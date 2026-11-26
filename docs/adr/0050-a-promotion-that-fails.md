@@ -53,6 +53,18 @@ ADR 0049 treats the expired locks of the same poll. Its first draft
 measured that a trigger which refuses the promotion of one row stops a
 worker that does not handle the row's type.
 
+ADR 0049 left one limit behind, because it changed no statement. A row
+whose expired lock cannot be recorded is set aside in the worker's
+memory, and the statement that reads the expired locks does not know of
+it. Such rows stay `RUNNING` with the oldest expired locks, so every
+poll reads them first: the whole row with its payload, locked `FOR
+UPDATE` until the poll ends, only to be skipped. The worker asks for a
+hundred rows plus the number set aside to get past them. With a few
+rows that is nothing; with hundreds, the read of every poll of every
+worker of the type grows by as many rows. Read from the code, not
+measured. This ADR changes the statements of the poll anyway and takes
+the limit away with them.
+
 ### Measured before the decision
 
 Measured on 2026-11-26 against PostgreSQL 17 with today's code. One
@@ -91,7 +103,8 @@ polls again.
 The one statement becomes two, both in the poll's transaction as today:
 
 1. read the ids of due rows, oldest `run_at` first, at most the batch
-   size, locked `FOR UPDATE SKIP LOCKED`;
+   size, locked `FOR UPDATE SKIP LOCKED`, leaving out the ids the worker
+   has set aside (below);
 2. promote the rows with these ids, still guarded by status and
    `run_at`.
 
@@ -144,8 +157,9 @@ A row that is set aside keeps its status, `SCHEDULED` or
   again; if it still refuses, that poll fails and the pass sets it
   aside again.
 
-The read asks for the batch size plus the number of rows set aside, so
-that rows set aside do not take the places of others.
+The read leaves these ids out by itself: the worker binds them as an
+array, and the statement carries `AND id <> ALL (?)`. Rows set aside
+are neither read nor locked and take no place in a batch.
 
 The ids are kept per worker and are lost with it. Every worker on the
 table finds such a row for itself, whatever types it handles.
@@ -153,6 +167,22 @@ table finds such a row for itself, whatever types it handles.
 No listener event. The row is overdue and shows as such: in the
 backlog of `Pendenz.backlog()` and in the gauge
 `pendenz.tasks.backlog.oldest` of `pendenz-micrometer`.
+
+### The read of the expired locks leaves out rows set aside
+
+The read of the expired locks (ADR 0049) gets the same parameter: the
+ids of the rows whose expired lock the worker has set aside, bound as
+an array and excluded by `AND id <> ALL (?)`. The worker then asks for
+the hundred rows of a poll and no longer for the rows set aside on top,
+and it filters nothing after the read. With no row set aside the array
+is empty and the statement returns what it returns today.
+
+When the time aside of a row has passed, the worker drops its id from
+the array, and the next poll reads and writes the row again, as ADR
+0049 decided.
+
+What ADR 0049 logs is not changed here: a row that still refuses is
+logged at ERROR with its stack trace once per worker and lock timeout.
 
 ### What stays as it is
 
@@ -166,8 +196,10 @@ backlog of `Pendenz.backlog()` and in the gauge
 ### Tests
 
 Contract tests for both stores: the read returns due rows of both
-statuses, oldest first, up to the limit; the update promotes the given
-ids and leaves a row alone that is not due or has another status.
+statuses, oldest first, up to the limit, without the ids it is told to
+leave out; the update promotes the given ids and leaves a row alone
+that is not due or has another status; the read of the expired locks
+leaves out the ids it is given and returns the rows after them.
 
 End-to-end on PostgreSQL, with a short lock timeout and poll interval:
 
@@ -181,7 +213,10 @@ End-to-end on PostgreSQL, with a short lock timeout and poll interval:
   row is set aside, and the rows are promoted once it stops throwing;
 - `runPending` with a row that refuses its promotion: returns, having
   run the other tasks;
-- a plan test: the read walks `_due_idx` in order and does not sort.
+- a plan test: the read walks `_due_idx` in order and does not sort,
+  with and without ids to leave out;
+- the test of ADR 0049 with 101 rows that cannot be recorded before a
+  newer expired lock stays as it is and passes on the changed read.
 
 Unit tests: `WorkerOptions` refuses a batch size below 1; the halving
 over a batch with one, several and only refusing rows. In the starter:
@@ -216,6 +251,10 @@ option.
 - **Set the row aside in the database**, with a status or a column. A
   status would be a new one in the model (ADR 0002), and the row
   refuses the very write that would set it.
+- **Leave the read of the expired locks as ADR 0049 left it.** No
+  change beyond the promotion. The read would keep growing with the
+  rows set aside, and a second ADR would break the same statement set
+  of a dialect again.
 - **A fixed batch size.** One option less. The right size depends on
   the statement timeout and on how many rows the application lets
   become due at once.
@@ -245,10 +284,14 @@ option.
 - The worker has state between polls: the rows it has set aside.
   `runPending` builds a worker per call, so each call meets such a row
   once.
+- A poll no longer reads or locks rows the worker has set aside,
+  neither for the promotion nor for the expired locks. The array of
+  ids a poll binds grows with the rows set aside, one id each.
 - Public API: `TaskStore.promoteDue` is replaced by a read of due ids
   and a promotion by ids, and `TaskSql.promoteDue` by the two
-  statements. That breaks a store or a dialect of an application; the
-  changelog names it under Changed. `WorkerOptions.promotionBatchSize`
+  statements; `TaskStore.expiredLocks` gains the ids to leave out, and
+  `TaskSql.expiredLocks` binds them. That breaks a store or a dialect
+  of an application; the changelog names it under Changed. `WorkerOptions.promotionBatchSize`
   with its builder method, and the property of the starter with its
   metadata. All visible in the `*.api` files.
 - Documentation: the guide's table of worker options and its section
@@ -275,3 +318,6 @@ Each with the proposal this draft follows.
    (proposed), a fixed time, or an option.
 7. **A signal beyond the log.** None, the backlog shows the row
    (proposed), or a listener event as for an expired lock.
+8. **The read of the expired locks.** It leaves out the rows set aside
+   by a bound array of ids, in this ADR (proposed); or it stays as
+   ADR 0049 left it.
