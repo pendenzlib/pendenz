@@ -39,6 +39,15 @@ Each criterion is answered, also when the answer is "nothing found".
 - The behaviour matches the ADR's text sentence by sentence; a
   difference is a bug or a missing note under "Noted during
   implementation".
+- The rule itself is questioned, not only its implementation: for each
+  rule, look for a concrete case in which the rule, followed to the
+  letter, gives the wrong result. A rule that was added during the
+  implementation is checked on every path that reaches it, not only on
+  the one it was written for.
+- Both directions: what the change misses, and what it refuses or
+  reports that worked before. An application that ran and no longer
+  starts, or a value that fits and is reported, weighs more than a
+  case the change overlooks.
 - Bounds: the value at the bound, one below, one above.
 - Time comes from the injected `Clock`; where wall time is used, the
   code says why.
@@ -143,7 +152,17 @@ Findings in the order of their weight:
 Each finding names the file and line, what happens, and the proposed
 fix. The report ends with the criteria that produced nothing.
 
-## 5. Fixes
+## 5. After this review
+
+This review reads the code as someone who knows the decision, and when
+its author runs it, as someone who knows the code. Both carry the same
+assumptions. A general review of the diff by readers who know neither
+(`/code-review`) follows it as a step of its own; the report says so
+and does not call the change reviewed before that has run. Twice it
+found what this review had not: a rule that was implemented and tested
+as worded, and whose wording did not cover every case.
+
+## 6. Fixes
 
 Fixes follow the maintainer's choice. Code and its tests in one commit
 when their changes share files, documents in another. The ADR gets a
