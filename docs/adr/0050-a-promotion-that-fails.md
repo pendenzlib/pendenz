@@ -134,6 +134,17 @@ of seven to twenty runs, each case of the pass ran once or twice.
   A half as one statement and a half as a locking read followed by the
   update took the same time within 0.3 s, in both directions.
 
+- **Polls that fail after the update of a full batch**, a hundred in a
+  row, each rolling back 10 000 promoted rows, with no vacuum between
+  them. The read of the next batch took 4 to 12 ms throughout, as
+  before the first, and its plan read the same number of pages. The
+  table with 100 001 rows grew from 12 MB to 132 MB and held 1 000 000
+  dead row versions, its indexes grew from 18 MB to 34 MB.
+- **The run of 34 s named above was not met again.** After three
+  updates of all 500 001 rows, each rolled back, the read of 100 000
+  ids took 150 ms the first time, 106 ms of it reading pages, and
+  about 40 ms after that. What made the one run slow is not known.
+
 Not measured: a pass against a database that is not local, and with a
 connection pool that hands out a connection per transaction.
 
@@ -190,10 +201,16 @@ at that moment is skipped: the half neither waits for it nor sets it
 aside, and a later poll reads it again. Two workers that run a pass
 over the same ids therefore do not wait for each other.
 
-The poll that failed is logged at WARN with its exception. One such
-pass per poll: when the second poll fails too, it is logged at ERROR
-and the worker polls again after the poll interval, as today. A worker
-that is stopping finishes the transaction it is in and does not go on.
+The poll that failed is logged at WARN with its exception. When the
+poll after the pass fails too, it is logged at ERROR and the worker
+polls again after the poll interval, as today; the two exceptions to
+that are named below. A worker that is stopping finishes the
+transaction it is in and does not go on.
+
+The promotion comes before the expired locks in a poll, so the poll
+after a pass can fail at an expired lock. The pass of ADR 0049 then
+runs and the poll is repeated once more: a poll is repeated once for
+each of the two kinds of pass.
 
 Without an answer of the database there is no pass, and the poll fails
 as today. The same holds inside the pass: a half that throws without
@@ -210,7 +227,15 @@ throws, down to every single row. Two bounds keep that small:
 
 - **A pass sets aside at most 100 rows.** With the hundredth it ends,
   and the worker polls again as after any pass. If rows that refuse are
-  left, that poll fails, and the next poll starts the next pass.
+  left, that poll fails at the promotion again. What follows depends
+  on the pass before it:
+  - it **promoted at least one row**: the database writes, so the
+    refusals are those of rows. The next pass follows at once, without
+    an ERROR entry and without the poll interval, up to ten passes in
+    a row;
+  - it **promoted none**: the failure may be the database's. The poll
+    is logged at ERROR as a second poll that fails, and the poll after
+    the poll interval starts the next pass.
 - **A worker has at most 1 000 rows set aside for the promotion.**
   A pass ends when the worker reaches that number, and a poll that
   fails at the promotion while the worker is at it starts no pass: it
@@ -219,9 +244,15 @@ throws, down to every single row. Two bounds keep that small:
 Both are constants, not options. Rows that are set aside stay so for
 their time, also when the error was not theirs.
 
+`runPending` follows the same rule inside one call: it goes on while
+its passes promote rows, and it throws the exception of the poll when
+a pass promoted none and the poll after it fails.
+
 When the poll failed at the promotion with SQL state `57014`, the
 statement cancelled, the WARN entry names `promotionBatchSize` as the
-option to lower. The pass runs as after any other answer.
+option to lower. The pass runs as after any other answer. A timeout
+shorter than a batch takes meets every poll, so the entry carries the
+stack trace once per lock timeout and the message alone in between.
 
 ### A row that is set aside
 
@@ -307,9 +338,19 @@ End-to-end on PostgreSQL, with a short lock timeout and poll interval:
 - a row of the batch that another transaction holds during the pass:
   it is neither promoted nor set aside, and it is promoted after that
   transaction ends;
-- more than 100 rows that refuse, beside due tasks of another type:
-  the first pass sets aside 100, a later one the rest, then the others
+- the partial unique index with more than 100 customers that have two
+  due tasks each, beside due tasks of another type, with a poll
+  interval longer than the test waits: all first tasks and the others
   run;
+- more than 100 rows that a trigger refuses, older than the due tasks
+  of another type: a pass sets aside 100, the pass of a later poll the
+  rest, then the others run;
+- a row that refuses its promotion and a row whose expired lock cannot
+  be recorded, in one poll, with a poll interval longer than the test
+  waits: both are set aside and the due tasks run;
+- `runPending` with the unique index and more than 100 such customers:
+  returns, having run the first tasks; with more than 100 rows a
+  trigger refuses, older than everything else: throws;
 - a plan test: the read walks `_due_idx` in order and does not sort,
   with and without ids to leave out;
 - the test of ADR 0049 with 101 rows that cannot be recorded before a
@@ -319,7 +360,8 @@ Behind a store of the test that throws: a half that throws without an
 SQL state ends the pass, the poll throws that exception, and the rows
 set aside before stay set aside; a promotion that every row refuses is
 given up after 100 rows; a worker with 1 000 rows set aside starts no
-pass and its poll throws.
+pass and its poll throws; passes that each promote a row and leave the
+poll failing end after ten in a row.
 
 Unit tests: `WorkerOptions` refuses a batch size below 1; the halving
 over a batch with one, several and only refusing rows. In the starter:
@@ -384,6 +426,16 @@ option.
   refusal ends by itself, the second task would wait longer each time.
   ADR 0049 brings its rows back through the poll, and the worker would
   have two ways for the same thing.
+- **The next pass at once after every pass that ended at its bound**,
+  whether it promoted a row or not. More than 100 refusing rows at the
+  head of a batch would not cost a poll interval per hundred. A
+  database that refuses every write would then set aside 1 000 rows
+  in ten passes within about a second, where the poll interval
+  between the passes gives it time to write again.
+- **Wait for a row that another transaction holds in a half** instead
+  of skipping it. A worker's pass would not end before it has tried
+  every row. Two passes over the same ids could wait for each other's
+  rows in different order, which the database ends as a deadlock.
 - **A commit that throws starts a pass too.** The halves commit one by
   one and would find a row whose rule is checked at the commit. The
   worker cannot tell that commit from one that failed for the claim,
@@ -398,11 +450,24 @@ option.
   stays overdue until someone repairs it, and each worker logs it once
   per lock timeout, with the stack trace the first time.
 - That holds up to the bounds. With more than 100 refusing rows in a
-  batch the worker gets past 100 per poll interval and claims nothing
-  until it is past all of them; each of those passes took up to 1.3 s
-  in the measurement. With 1 000 rows set aside a further refusing
-  row stops the worker as today, until the time aside of the first
-  ones has passed.
+  batch the worker claims nothing until it is past all of them. Where
+  the passes promote rows between the refusing ones, they follow each
+  other; a pass of 100 took up to 1.3 s in the measurement. Where the
+  hundred oldest rows of a batch all refuse, the pass promotes none
+  and the worker gets past 100 per poll interval, with an ERROR entry
+  for each poll in between. With 1 000 rows set aside a further
+  refusing row stops the worker as today, until the time aside of the
+  first ones has passed.
+- With several workers on the table, a pass can end without having
+  met the refusing row, because another worker's pass held it and the
+  half skipped it. The poll after that pass fails again; when the
+  pass promoted nothing, that costs the worker a poll interval and an
+  ERROR entry before its next pass finds the row.
+- A poll that fails after its update leaves the rows of its batch as
+  dead row versions until a vacuum, up to the batch size per poll; a
+  hundred such polls were measured at 120 MB on the table. Today a
+  failed promotion leaves a dead version of every due row. The reads
+  of the poll were not slower for it.
 - An error of the database that answers with an SQL state costs a
   worker at most ten passes of about 200 transactions and 1 000 ERROR
   entries, where the poll alone fails today. The up to 1 000 rows set
@@ -430,7 +495,8 @@ option.
   where it runs one today.
 - The worker has state between polls: the rows it has set aside.
   `runPending` builds a worker per call, so each call meets such a row
-  once.
+  once. More than 100 refusing rows of which a pass promotes none make
+  every call throw, since the next call starts at the same rows.
 - A poll no longer reads or locks rows the worker has set aside,
   neither for the promotion nor for the expired locks. The array of
   ids a poll binds grows with the rows set aside, one id each, up to
@@ -478,3 +544,6 @@ Each with the proposal this draft follows.
     for a batch of 10 000; or the poll keeps a plain update and the
     halves get a locking read of their own, a third statement for a
     dialect.
+11. **After a pass that ended at its bound.** The next pass at once
+    when the pass promoted a row, otherwise after the poll interval
+    (proposed); always after the poll interval; or always at once.
