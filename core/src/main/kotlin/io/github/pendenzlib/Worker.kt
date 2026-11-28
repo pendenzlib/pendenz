@@ -56,7 +56,8 @@ internal class Worker<ID : Any>(
     private val handlerEnded = Channel<Unit>(Channel.CONFLATED)
     private val runner = TaskRunner(workerId, store, registry, clock, options, listener)
     private val maintenance = Maintenance(store, registry, clock, options, listener)
-    private val promotion = Promotion(store, options.promotionBatchSize)
+    private val promotion = Promotion(workerId, store, options.promotionBatchSize, options.lockTimeout)
+    private val promotionPass = PromotionPass(store, promotion, clock)
     private val lockExpiry = LockExpiry(workerId, store, registry, listener)
 
     /** Whether the last poll promoted a full batch: more may be due, so the next poll follows at once (ADR 0050). */
@@ -128,32 +129,52 @@ internal class Worker<ID : Any>(
     }
 
     /**
-     * One poll, in one transaction. When it fails while it records expired
-     * locks and the database answered, the rows are recorded one by one,
-     * those that cannot be are set aside, and the poll runs once more, now
-     * [afterPass] (ADR 0049). Any other failure is the caller's, and so is
-     * one of the pass. A worker that is stopping claims nothing more.
+     * One poll, in one transaction, repeated after a pass that repaired
+     * what it failed at. A poll that fails at the promotion is followed by
+     * a [PromotionPass], as often as that pass allows (ADR 0050); one that
+     * fails while it records expired locks and got an answer of the
+     * database, once by an [ExpiredLockPass] (ADR 0049). Any other failure
+     * is the caller's, and so is one of a pass. A worker that is stopping
+     * claims nothing more.
      */
-    @Suppress("TooGenericExceptionCaught") // the marker of the expired locks may be anywhere among the causes
-    internal suspend fun pollOnce(
-        limit: Int,
-        afterPass: Boolean = false,
-    ): List<ClaimedTask<ID>> =
-        try {
-            pollInOneTransaction(limit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // A store or connection provider of the application may wrap what its transaction throws
-            val failure = ExpiredLockWriteException.failureIn(e)
-            if (failure == null || afterPass || !RefusedWrite.isAnswer(failure)) throw failure ?: e
-            log.warn(
-                "worker {} could not record expired locks in its poll, recording them one by one",
-                workerId,
-                failure,
-            )
-            if (expiredLockPass.run(clock.instant())) pollOnce(limit, afterPass = true) else emptyList()
+    @Suppress("TooGenericExceptionCaught") // the markers of the two steps may be anywhere among the causes
+    internal suspend fun pollOnce(limit: Int): List<ClaimedTask<ID>> {
+        val promotions = promotionPass.forOnePoll()
+        var expiredLocksRecorded = false
+        while (true) {
+            try {
+                return pollInOneTransaction(limit)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // A store or connection provider of the application may wrap what its transaction throws
+                val promotionFailure = PromotionWriteException.failureIn(e)
+                val expiredLockFailure = ExpiredLockWriteException.failureIn(e)
+                val repeat =
+                    when {
+                        promotionFailure != null -> {
+                            promotions.afterFailedPoll(promotionFailure)
+                        }
+
+                        expiredLockFailure == null || expiredLocksRecorded ||
+                            !RefusedWrite.isAnswer(expiredLockFailure) -> {
+                            throw expiredLockFailure ?: e
+                        }
+
+                        else -> {
+                            expiredLocksRecorded = true
+                            log.warn(
+                                "worker {} could not record expired locks in its poll, recording them one by one",
+                                workerId,
+                                expiredLockFailure,
+                            )
+                            expiredLockPass.run(clock.instant())
+                        }
+                    }
+                if (!repeat) return emptyList()
+            }
         }
+    }
 
     /**
      * One pass: promote due tasks, record expired locks as failed attempts,
