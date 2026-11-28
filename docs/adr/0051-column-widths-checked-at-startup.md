@@ -1,6 +1,6 @@
 # Column widths checked at startup
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-26
 
 ## Context
@@ -308,28 +308,18 @@ In Java: the function is called and a finding is read.
   documentation on `pendenz.schema-check`, the Java documentation with
   the call.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-11-28)
 
-Each with the proposal this draft follows.
+All as proposed.
 
-1. **Where the check lives.** A function in the core that the starter
-   calls (proposed), or the starter alone.
-2. **What it returns.** A list of findings (proposed), or an exception.
-3. **Whether the core calls it by itself.** No (proposed), or when a
-   worker starts.
-4. **Errors and warnings.** As in the table (proposed); in particular a
-   `last_error` narrower than the message of an expired lock is a
-   warning and not an error.
-5. **PostgreSQL only.** An object next to `PostgresDdl` (proposed), or
-   a method of `SqlDialect`.
-6. **The names.** `PostgresSchemaCheck.check` and `SchemaFinding`
-   (proposed).
-7. **Column types.** Beyond the length only two cases: `char(n)` for
-   a status as an error and `timestamp` without time zone as a warning
-   (proposed); no type at all; or every column against the type the
-   generated DDL gives it.
-8. **The connection.** The check reads on a `DataSource` given beside
-   the queue (proposed), or in a read transaction of the queue's
-   store, which makes the function suspend.
-9. **The archive table.** Not checked (proposed), or the queue reports
-   it among its tables and the check compares it with the task table.
+1. The check is a function in the core that the starter calls.
+2. It returns a list of findings.
+3. The core does not call it by itself.
+4. Errors and warnings are as in the table; a `last_error` narrower
+   than the message of an expired lock is a warning.
+5. The check is for PostgreSQL only, an object next to `PostgresDdl`.
+6. The names are `PostgresSchemaCheck.check` and `SchemaFinding`.
+7. Beyond the length, two column types are findings: `char(n)` for a
+   status as an error and `timestamp` without time zone as a warning.
+8. The check reads on a `DataSource` given beside the queue.
+9. The archive table is not checked.
