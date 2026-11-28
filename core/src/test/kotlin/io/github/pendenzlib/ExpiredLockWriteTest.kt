@@ -60,7 +60,7 @@ class ExpiredLockWriteTest {
         @Volatile
         var wrapsFailures: Boolean = false
 
-        @Suppress("TooGenericExceptionCaught")
+        @Suppress("TooGenericExceptionCaught") // a store that wraps does so for whatever its transaction throws
         override suspend fun <T> transaction(block: (StoreTransaction) -> T): T =
             try {
                 inner.transaction(block)
