@@ -89,6 +89,16 @@ class IndexUseEndToEndTest {
     }
 
     @Test
+    fun `promote - the ids of a batch - finds the rows by the primary key`() {
+        // Act
+        val plan = plan(sql.promote, PENDING, arrayOf(1L, 2L, 3L), "SCHEDULED", "RETRY_PENDING", now)
+
+        // Assert
+        assertThat(plan.indexes()).contains(index("_pkey"))
+        assertThat(plan.nodeTypes()).doesNotContain("Seq Scan")
+    }
+
+    @Test
     fun `expiredLocks - every poll - the index of running tasks`() {
         // Act
         val plan = plan(sql.expiredLocks, RUNNING, now, arrayOf("greet"), arrayOf(1L, 2L), 100)

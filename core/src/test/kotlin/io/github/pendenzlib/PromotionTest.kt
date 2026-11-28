@@ -341,7 +341,59 @@ class PromotionTest {
     }
 
     @Nested
+    inner class TimeAside {
+        @Test
+        fun `runPending - the pass takes longer than the lock timeout - the row it set aside first stays set aside`() =
+            runBlocking<Unit> {
+                // Arrange: every promotion takes 15 seconds, so the pass ends more than a lock timeout after it began
+                val pendenz = closing()
+                val ids = dueInvoices(8)
+                store.refusingRows += ids[0]
+                store.failure = { _ ->
+                    clock.advance(Duration.ofSeconds(15))
+                    null
+                }
+
+                val ran = pendenz.runPending()
+
+                // Assert: the poll after the pass leaves the row out, so it is tried alone only in the pass
+                assertThat(ran).isEqualTo(7)
+                assertThat(store.triedAlone(ids[0])).isOne()
+            }
+    }
+
+    @Nested
     inner class Bounds {
+        @Test
+        fun `runPending - 100 rows refuse before 20 that do not - one pass sets them aside, the others run`() =
+            runBlocking<Unit> {
+                // Arrange: as many refusing rows as a pass sets aside, and none beyond them
+                val pendenz = closing()
+                val ids = dueInvoices(120)
+                store.refusingRows += ids.take(100)
+
+                val ran = pendenz.runPending()
+
+                // Assert
+                assertThat(ran).isEqualTo(20)
+                assertThat(store.promotions.count { it.size == 1 && it.single() in store.refusingRows }).isEqualTo(100)
+            }
+
+        @Test
+        fun `runPending - 101 rows refuse before 19 that do not - throws after a pass that promoted none`() {
+            // Arrange: one refusing row more than a pass sets aside is left for the poll after it
+            val pendenz = closing()
+            val ids = runBlocking { dueInvoices(120) }
+            store.refusingRows += ids.take(101)
+
+            // Act
+            val run = ThrowingCallable { runBlocking { pendenz.runPending() } }
+
+            // Assert
+            assertThatThrownBy(run).isInstanceOf(SQLException::class.java).hasMessage("duplicate key value")
+            assertThat(store.triedAlone(ids[100])).isZero()
+        }
+
         @Test
         fun `runPending - every one of 150 rows refuses - gives up after 100 rows and throws the refusal`() {
             // Arrange: a database that takes no write answers each of them with an SQL state
