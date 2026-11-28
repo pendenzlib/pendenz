@@ -323,3 +323,58 @@ All as proposed.
    status as an error and `timestamp` without time zone as a warning.
 8. The check reads on a `DataSource` given beside the queue.
 9. The archive table is not checked.
+
+## Noted during implementation
+
+Deviations from the text above:
+
+- **The text of an expired lock is the class name and the message.**
+  The default `ErrorDescription` stores `Throwable.toString()`, so the
+  warning for `last_error` compares 149 characters for a worker id of
+  nine, not the message alone. The table of the decision says "the
+  message"; the check uses what is written.
+- **The message for a missing table does not name the property.** In
+  the core it ends with the `PostgresDdl` function that creates the
+  table; the starter appends "or set pendenz.schema-check=false" to
+  the one message that fails the startup. A missing column is a
+  finding of its own, where the starter's message listed the columns
+  of a table together.
+- **One finding per column.** A `last_error` too narrow for the class
+  name is reported as that error and not also as the warning.
+- **A table that exists and shows no column** to the user of the
+  connection is reported with every column missing, not as a missing
+  table: the check asks `to_regclass` first and reads the columns
+  after it.
+
+Decided without asking:
+
+- `SchemaFinding` has the properties `severity`, `table`, `column` and
+  `message`, an enum `SchemaFinding.Severity` with `ERROR` and
+  `WARNING`, and no public constructor.
+- The time columns compared are, per table: `run_at`, `locked_until`,
+  `created_at`, `finished_at` and `approved_at` of the task table,
+  `created_at` and `finished_at` of the cycle table, `blocked_until`
+  and `blocked_at` of the block table, `started_at` of the start
+  table.
+- The longest id of the lane is 20 characters for `bigint`, a negative
+  number with its sign, and 36 for `uuid`.
+- What the queue knows of its values reaches the check through an
+  internal property of `Pendenz`; nothing of it is public.
+- The starter logs each warning as one WARN entry that begins with
+  "pendenz schema check".
+- The test helper `PostgresDatabase.dataSourceAs` gives a data source
+  for another user or search path; the driver is on the classpath of
+  the test fixtures only.
+
+Counter-checks: with the comparison of widths and types switched off,
+28 of the 53 tests of the check fail. With the table's name matched in
+every schema of the search path, as the starter did, the two tests of
+that case fail. Of the four new tests of the starter, the two that
+expect a failed startup fail against the starter's old check; the two
+that expect a start, with the property off and with a warning only,
+pass against it, since it did not look at widths at all.
+
+Not verified: `char(n)` for a column other than a status, as before;
+the check on an embedded PostgreSQL, where the test with another role
+has run only against the container; what the WARN entries of the
+starter say, since no test reads the log.
