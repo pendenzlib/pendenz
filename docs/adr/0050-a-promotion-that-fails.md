@@ -92,6 +92,51 @@ Read from the code, not measured: the partial index `_due_idx` on
 polls only when it has a free permit, so a busy worker promotes when a
 handler ends.
 
+### Measured for the statements of this draft
+
+Measured on 2026-11-28 against PostgreSQL 17 in a local container, with
+the statements written by hand as this draft describes them, over JDBC
+and on a table with the generated indexes. The statements are medians
+of seven to twenty runs, each case of the pass ran once or twice.
+
+- **A batch in two statements**, the read of the ids and the update by
+  ids. With 100 001 due rows: 15 ms for a batch of 1 000, 85 ms for
+  10 000 (read 8 ms, update 77 ms), 775 ms for 100 000. With 500 001
+  due rows the medians are the same. On that table single runs took
+  seconds, one read of 100 000 ids 34 s, after updates of all rows had
+  been rolled back before them.
+- **The update with the lock in it**, `WHERE id IN (SELECT ... WHERE id
+  = ANY (?) ... FOR UPDATE SKIP LOCKED)`, after the same read: 82 ms
+  for 10 000 rows where the plain update takes 72 ms, 17 ms for 1 000
+  where it takes 10 ms.
+- **The read with ids to leave out**, the ids being those of the oldest
+  due rows, which the read meets first. For a batch of 10 000: 4 ms
+  without ids, 7 ms with 100, 27 ms with 1 000, 362 ms with 10 000.
+  For 100 rows: 0.6 ms, 0.6 ms, 1.1 ms, 3.7 ms. The plan walks
+  `_due_idx` and does not sort; the ids are a filter on each row.
+- **The read of the expired locks**, 1 200 `RUNNING` rows with an
+  expired lock and a payload of 2 kB, the 1 000 oldest set aside:
+  1.6 ms for a hundred rows with nothing set aside, 6.7 ms for the
+  1 100 rows ADR 0049 reads to get past them, 1.5 ms for a hundred
+  rows with the 1 000 ids left out.
+- **The pass in halves** over a batch of 10 000 with a trigger that
+  refuses some rows, every half a transaction on one connection:
+
+  | Refusing rows | Bound on rows set aside | Transactions | Time | Promoted |
+  |---|---|---|---|---|
+  | 1 | none | 28 | 0.3 s | 9 999 |
+  | 10, spread evenly | none | 218 | 0.35 s | 9 990 |
+  | 100, spread evenly | none | 1 526 | 1.1 s | 9 900 |
+  | 500, spread evenly | none | 5 422 | 2.5 s | 9 500 |
+  | 500, spread evenly | 100 | 1 086 | 0.5 s | 1 894 |
+  | all 10 000 | 100 | 208 | 0.1 s | 0 |
+
+  A half as one statement and a half as a locking read followed by the
+  update took the same time within 0.3 s, in both directions.
+
+Not measured: a pass against a database that is not local, and with a
+connection pool that hands out a connection per transaction.
+
 ## Decision
 
 The promotion takes a bounded number of rows per poll. When it fails in
@@ -106,15 +151,18 @@ The one statement becomes two, both in the poll's transaction as today:
    size, locked `FOR UPDATE SKIP LOCKED`, leaving out the ids the worker
    has set aside (below);
 2. promote the rows with these ids, still guarded by status and
-   `run_at`.
+   `run_at`. The update locks the rows itself, `FOR UPDATE SKIP
+   LOCKED`, as today's statement does. In the poll that changes
+   nothing, since the read holds the locks already. It lets the same
+   statement serve the pass below, which has no read before it.
 
 When nothing is due, the poll runs the read and no update: one
 statement, as today.
 
 The batch size is `WorkerOptions.promotionBatchSize`, 10 000 by default
 and at least 1, next to `retentionBatchSize`. The Spring starter binds
-it as `pendenz.worker.promotion-batch-size`. By the measurement above,
-a batch of 10 000 takes less than 0.1 s.
+it as `pendenz.worker.promotion-batch-size`. A batch of 10 000 was
+measured at about 0.1 s for both statements.
 
 A poll that promoted a full batch is followed by the next poll without
 waiting, whether it claimed or not, as far as the worker has a free
@@ -128,15 +176,19 @@ database answered, that is, an `SQLException` with an SQL state outside
 class 08 is among the causes (the rule of ADR 0049), it then
 
 1. promotes the ids of the batch **in halves**: each half in a
-   transaction of its own, and a half that throws is halved again,
-   down to single rows. One refusing row among 10 000 costs about 28
-   transactions;
+   transaction of its own that runs the second statement alone, and a
+   half that throws is halved again, the older half first, down to
+   single rows. One refusing row among 10 000 costs 28 transactions,
+   measured at 0.3 s;
 2. **sets aside** each single row whose promotion throws;
 3. **polls again** at once, in one transaction as before.
 
 The ids come from the read of the poll that failed. Between that read
 and a half's transaction a row can have changed; the guard of the
-update leaves such a row alone.
+update leaves such a row alone. A row that another transaction holds
+at that moment is skipped: the half neither waits for it nor sets it
+aside, and a later poll reads it again. Two workers that run a pass
+over the same ids therefore do not wait for each other.
 
 The poll that failed is logged at WARN with its exception. One such
 pass per poll: when the second poll fails too, it is logged at ERROR
@@ -144,7 +196,32 @@ and the worker polls again after the poll interval, as today. A worker
 that is stopping finishes the transaction it is in and does not go on.
 
 Without an answer of the database there is no pass, and the poll fails
-as today.
+as today. The same holds inside the pass: a half that throws without
+an answer of the database is not halved. It ends the pass, and the
+poll that started the pass fails with that exception like any other
+poll. Rows the pass has set aside before stay set aside.
+
+### The pass is bounded
+
+An error that does not come from a row answers with an SQL state too:
+a database that has become read-only after a failover (`25006`), a
+missing privilege (`42501`), a full disk (`53100`). Every half then
+throws, down to every single row. Two bounds keep that small:
+
+- **A pass sets aside at most 100 rows.** With the hundredth it ends,
+  and the worker polls again as after any pass. If rows that refuse are
+  left, that poll fails, and the next poll starts the next pass.
+- **A worker has at most 1 000 rows set aside for the promotion.**
+  A pass ends when the worker reaches that number, and a poll that
+  fails at the promotion while the worker is at it starts no pass: it
+  fails as today, and the ERROR entry says that the bound is reached.
+
+Both are constants, not options. Rows that are set aside stay so for
+their time, also when the error was not theirs.
+
+When the poll failed at the promotion with SQL state `57014`, the
+statement cancelled, the WARN entry names `promotionBatchSize` as the
+option to lower. The pass runs as after any other answer.
 
 ### A row that is set aside
 
@@ -155,11 +232,19 @@ A row that is set aside keeps its status, `SCHEDULED` or
 - keeps the id in memory and leaves the row out of its batches until
   one lock timeout has passed. After that the row is part of a batch
   again; if it still refuses, that poll fails and the pass sets it
-  aside again.
+  aside again;
+- logs a row that it sets aside again at ERROR with the id and the
+  message of the database, without the stack trace. For that it
+  remembers the id for one more lock timeout after the time aside has
+  passed. The WARN entry of the poll that failed carries the stack
+  trace of that refusal.
 
 The read leaves these ids out by itself: the worker binds them as an
 array, and the statement carries `AND id <> ALL (?)`. Rows set aside
-are neither read nor locked and take no place in a batch.
+are neither read nor locked and take no place in a batch. The ids are
+a filter on every row the read meets: with the 1 000 ids a worker can
+hold, a read of 10 000 rows was measured at 27 ms instead of 4 ms, a
+read of 100 rows at 1.1 ms instead of 0.6 ms.
 
 The ids are kept per worker and are lost with it. Every worker on the
 table finds such a row for itself, whatever types it handles.
@@ -192,6 +277,12 @@ logged at ERROR with its stack trace once per worker and lock timeout.
 - The claim. A row that refuses its claim stops the workers of its
   type (ADR 0049).
 - The schema and its indexes.
+- A rule that the database checks at the commit: a deferred constraint
+  trigger, or an exclusion constraint that is `DEFERRABLE INITIALLY
+  DEFERRED`. The update passes and the commit of the poll throws. The
+  worker cannot tell that failure from one of the claim, starts no
+  pass, and the poll fails as today. The guide names this limit.
+- How ADR 0049 logs a row and how long it sets it aside.
 
 ### Tests
 
@@ -213,10 +304,22 @@ End-to-end on PostgreSQL, with a short lock timeout and poll interval:
   row is set aside, and the rows are promoted once it stops throwing;
 - `runPending` with a row that refuses its promotion: returns, having
   run the other tasks;
+- a row of the batch that another transaction holds during the pass:
+  it is neither promoted nor set aside, and it is promoted after that
+  transaction ends;
+- more than 100 rows that refuse, beside due tasks of another type:
+  the first pass sets aside 100, a later one the rest, then the others
+  run;
 - a plan test: the read walks `_due_idx` in order and does not sort,
   with and without ids to leave out;
 - the test of ADR 0049 with 101 rows that cannot be recorded before a
   newer expired lock stays as it is and passes on the changed read.
+
+Behind a store of the test that throws: a half that throws without an
+SQL state ends the pass, the poll throws that exception, and the rows
+set aside before stay set aside; a promotion that every row refuses is
+given up after 100 rows; a worker with 1 000 rows set aside starts no
+pass and its poll throws.
 
 Unit tests: `WorkerOptions` refuses a batch size below 1; the halving
 over a batch with one, several and only refusing rows. In the starter:
@@ -255,6 +358,36 @@ option.
   change beyond the promotion. The read would keep growing with the
   rows set aside, and a second ADR would break the same statement set
   of a dialect again.
+- **The promotion behind a savepoint of the poll's transaction.** A
+  promotion that throws would be rolled back alone, and the same poll
+  could still claim. `StoreTransaction` (ADR 0006) has no savepoint;
+  every store and every `ConnectionProvider` of an application would
+  have to provide one, also where the transaction belongs to Spring.
+  The poll after the pass claims what that poll would have claimed.
+- **No bound on the rows a pass sets aside.** One pass would get past
+  any number of refusing rows; 500 among 10 000 were measured at 5 422
+  transactions and 2.5 s. A database that refuses every write would
+  cost about 20 000 transactions per batch and leave 10 000 rows set
+  aside, with an ERROR entry each.
+- **Tell an error of the database from one of a row by its SQL state.**
+  No bound would be needed. The classes do not separate the two: `42`
+  holds the missing privilege and the error inside a trigger of one
+  row, and a trigger can raise any state.
+- **A smaller batch after a pass that set no row aside**, on the
+  reading that the batch was too large for a statement timeout. A pass
+  also sets nothing aside when the error has passed meanwhile or when
+  another transaction held the refusing row, and the batch would
+  shrink without anyone having set it.
+- **Try a row alone before the poll once its time aside has passed,
+  and double the time with each refusal.** No poll would fail for a
+  row that refuses for good. With the unique index above, where a
+  refusal ends by itself, the second task would wait longer each time.
+  ADR 0049 brings its rows back through the poll, and the worker would
+  have two ways for the same thing.
+- **A commit that throws starts a pass too.** The halves commit one by
+  one and would find a row whose rule is checked at the commit. The
+  worker cannot tell that commit from one that failed for the claim,
+  and would run a pass after each of those.
 - **A fixed batch size.** One option less. The right size depends on
   the statement timeout and on how many rows the application lets
   become due at once.
@@ -263,11 +396,24 @@ option.
 
 - A row that refuses its promotion no longer stops any worker. It
   stays overdue until someone repairs it, and each worker logs it once
-  per lock timeout.
+  per lock timeout, with the stack trace the first time.
+- That holds up to the bounds. With more than 100 refusing rows in a
+  batch the worker gets past 100 per poll interval and claims nothing
+  until it is past all of them; each of those passes took up to 1.3 s
+  in the measurement. With 1 000 rows set aside a further refusing
+  row stops the worker as today, until the time aside of the first
+  ones has passed.
+- An error of the database that answers with an SQL state costs a
+  worker at most ten passes of about 200 transactions and 1 000 ERROR
+  entries, where the poll alone fails today. The up to 1 000 rows set
+  aside by it are promoted one lock timeout later, also when the
+  database writes again before that.
+- A rule checked at the commit still stops every worker on the table.
 - A statement timeout no longer meets a promotion of unbounded size.
   With a timeout shorter than one batch takes, every poll fails at the
   promotion and is repeated in halves; the batch size is then too
-  large for that timeout and is lowered by the option.
+  large for that timeout and is lowered by the option, which the WARN
+  entry of each such poll names. The worker does not lower it itself.
 - With more due rows than the batch size, tasks become `PENDING` in the
   order of `run_at`, a batch per poll. A due task of high priority can
   wait behind older due rows until its batch comes; today all become
@@ -276,9 +422,10 @@ option.
 - The unique index for "one waiting task per customer" works as a
   queue per customer: the second task is set aside and promoted up to
   one lock timeout after the first was claimed, with an ERROR entry
-  each time it is refused. A limit of 1 on a resource per customer
-  (ADR 0017) states the same rule without a refused write; the guide
-  points to it.
+  each time it is refused, and a poll that fails and is repeated each
+  time. More than 1 000 such rows at once stop the worker. A limit of
+  1 on a resource per customer (ADR 0017) states the same rule without
+  a refused write; the guide points to it.
 - When rows are due, the poll runs two statements for the promotion
   where it runs one today.
 - The worker has state between polls: the rows it has set aside.
@@ -286,7 +433,9 @@ option.
   once.
 - A poll no longer reads or locks rows the worker has set aside,
   neither for the promotion nor for the expired locks. The array of
-  ids a poll binds grows with the rows set aside, one id each.
+  ids a poll binds grows with the rows set aside, one id each, up to
+  1 000 for the promotion. For the expired locks ADR 0049 sets no
+  bound.
 - Public API: `TaskStore.promoteDue` is replaced by a read of due ids
   and a promotion by ids, and `TaskSql.promoteDue` by the two
   statements; `TaskStore.expiredLocks` gains the ids to leave out, and
@@ -321,3 +470,11 @@ Each with the proposal this draft follows.
 8. **The read of the expired locks.** It leaves out the rows set aside
    by a bound array of ids, in this ADR (proposed); or it stays as
    ADR 0049 left it.
+9. **The bounds of the pass.** At most 100 rows set aside per pass and
+   1 000 per worker, both constants (proposed); other numbers; options
+   of the worker; or no bound.
+10. **The statement of a half.** The update locks its rows itself and
+    serves the poll and the halves (proposed), 82 ms instead of 72 ms
+    for a batch of 10 000; or the poll keeps a plain update and the
+    halves get a locking read of their own, a third statement for a
+    dialect.
