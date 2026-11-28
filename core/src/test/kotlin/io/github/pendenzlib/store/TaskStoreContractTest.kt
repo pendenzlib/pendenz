@@ -996,6 +996,20 @@ abstract class TaskStoreContractTest {
             }
 
         @Test
+        fun `promote - the same id given twice - promotes the task once and returns 1`() =
+            runBlocking<Unit> {
+                // Arrange
+                val id = insert(pending("greet", "Ada", status = TaskStatus.SCHEDULED))
+                val before = store.transaction { store.find(it, id) }!!.version
+
+                val changed = store.transaction { store.promote(it, listOf(id, id), t0.plusSeconds(1)) }
+
+                // Assert
+                assertThat(changed).isOne()
+                assertThat(store.transaction { store.find(it, id) }!!.version).isEqualTo(before + 1)
+            }
+
+        @Test
         fun `promote - a promoted task - its version is raised by one`() =
             runBlocking<Unit> {
                 // Arrange

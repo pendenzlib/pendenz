@@ -147,9 +147,13 @@ internal fun <ID : Any> Collection<InMemoryRow<ID>>.dueIds(
         .map { it.id }
 }
 
-/** Promotes the rows among these that are due at [now] and returns how many (ADR 0050). */
+/**
+ * Promotes the rows among these that are due at [now] and returns how
+ * many (ADR 0050). A row given twice is promoted and counted once, as a
+ * statement with `= ANY (?)` does.
+ */
 internal fun Collection<InMemoryRow<*>>.promoteDue(now: Instant): Int =
-    filter { it.isDueForPromotion(now) }.onEach { it.promote() }.size
+    toSet().filter { it.isDueForPromotion(now) }.onEach { it.promote() }.size
 
 /**
  * Up to [limit] running rows of these [types] whose lock expired before
