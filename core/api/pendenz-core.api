@@ -1411,7 +1411,7 @@ public final class io/github/pendenzlib/store/InMemoryTaskStore : io/github/pend
 	public fun deleteFinishedCycles (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/time/Instant;I)I
 	public fun dueGroups (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Lio/github/pendenzlib/store/ClaimTerms;)Ljava/util/List;
 	public fun dueIds (Lio/github/pendenzlib/store/StoreTransaction;Ljava/time/Instant;ILjava/util/Collection;)Ljava/util/List;
-	public fun expiredLocks (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Ljava/time/Instant;I)Ljava/util/List;
+	public fun expiredLocks (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Ljava/time/Instant;ILjava/util/Collection;)Ljava/util/List;
 	public fun find (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;)Lio/github/pendenzlib/TaskRecord;
 	public fun findCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;)Lio/github/pendenzlib/CycleRecord;
 	public fun finish (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;JLio/github/pendenzlib/store/Outcome;Ljava/time/Instant;)Z
@@ -1476,7 +1476,7 @@ public final class io/github/pendenzlib/store/JdbcTaskStore : io/github/pendenzl
 	public fun deleteFinished (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/util/Set;Ljava/time/Instant;I)I
 	public fun dueGroups (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Lio/github/pendenzlib/store/ClaimTerms;)Ljava/util/List;
 	public fun dueIds (Lio/github/pendenzlib/store/StoreTransaction;Ljava/time/Instant;ILjava/util/Collection;)Ljava/util/List;
-	public fun expiredLocks (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Ljava/time/Instant;I)Ljava/util/List;
+	public fun expiredLocks (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Ljava/time/Instant;ILjava/util/Collection;)Ljava/util/List;
 	public fun find (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;)Lio/github/pendenzlib/TaskRecord;
 	public fun finish (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;JLio/github/pendenzlib/store/Outcome;Ljava/time/Instant;)Z
 	public fun getCycles ()Lio/github/pendenzlib/store/CycleStore;
@@ -1738,7 +1738,7 @@ public abstract interface class io/github/pendenzlib/store/TaskStore {
 	public fun deleteFinished (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/util/Set;Ljava/time/Instant;I)I
 	public abstract fun dueGroups (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Lio/github/pendenzlib/store/ClaimTerms;)Ljava/util/List;
 	public abstract fun dueIds (Lio/github/pendenzlib/store/StoreTransaction;Ljava/time/Instant;ILjava/util/Collection;)Ljava/util/List;
-	public abstract fun expiredLocks (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Ljava/time/Instant;I)Ljava/util/List;
+	public abstract fun expiredLocks (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Ljava/time/Instant;ILjava/util/Collection;)Ljava/util/List;
 	public abstract fun find (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;)Lio/github/pendenzlib/TaskRecord;
 	public abstract fun finish (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;JLio/github/pendenzlib/store/Outcome;Ljava/time/Instant;)Z
 	public fun getCycles ()Lio/github/pendenzlib/store/CycleStore;

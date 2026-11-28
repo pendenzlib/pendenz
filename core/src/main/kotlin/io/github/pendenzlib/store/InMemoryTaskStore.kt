@@ -139,12 +139,11 @@ public class InMemoryTaskStore<ID : Any>(
         types: Collection<String>,
         now: Instant,
         limit: Int,
+        except: Collection<ID>,
     ): List<ExpiredLock<ID>> =
         locked(tx) {
             rows.values
-                .filter { it.status == TaskStatus.RUNNING && it.type in types && it.lockedUntil?.isBefore(now) == true }
-                .sortedBy { it.lockedUntil }
-                .take(limit.coerceAtLeast(0))
+                .withExpiredLock(types, now, limit, except)
                 .map { ExpiredLock(it.claimed(it.runAt, now), it.lockedBy, it.lockedUntil!!) }
         }
 

@@ -58,9 +58,9 @@ internal class LockExpiry<ID : Any>(
 
     /**
      * Up to [limit] expired locks to record, oldest first, each read with
-     * its row lock. The read asks for the rows set aside on top of [limit],
-     * so that they do not take the places of others; a row whose time aside
-     * has passed is among the returned ones.
+     * its row lock. The read leaves out the rows set aside, so they are
+     * neither read nor locked and take no place of another (ADR 0050); a
+     * row whose time aside has passed is among the returned ones.
      */
     fun due(
         tx: StoreTransaction,
@@ -68,10 +68,7 @@ internal class LockExpiry<ID : Any>(
         limit: Int = PER_POLL,
     ): List<ExpiredLock<ID>> {
         setAside.values.removeIf { !it.isAfter(now) }
-        return store
-            .expiredLocks(tx, registry.typeNames, now, limit + setAside.size)
-            .filterNot { setAside.containsKey(it.task.id) }
-            .take(limit)
+        return store.expiredLocks(tx, registry.typeNames, now, limit, setAside.keys.toList())
     }
 
     /** Asks the retry policy and the error description about [expired]. */

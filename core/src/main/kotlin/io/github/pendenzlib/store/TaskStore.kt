@@ -121,9 +121,11 @@ public interface TaskStore<ID : Any> {
 
     /**
      * Up to [limit] [TaskStatus.RUNNING] tasks of the given [types] whose
-     * lock expired before [now] (ADR 0027), the longest expired first. The
-     * rows stay locked for this transaction and are skipped by every other
-     * one, but are not changed: the worker records each as a failed attempt
+     * lock expired before [now] (ADR 0027), the longest expired first,
+     * without the ids in [except]: the rows whose expired lock the worker
+     * could not record and has set aside (ADR 0049, ADR 0050). The rows
+     * stay locked for this transaction and are skipped by every other one,
+     * but are not changed: the worker records each as a failed attempt
      * through [finish] (ADR 0026).
      */
     public fun expiredLocks(
@@ -131,6 +133,7 @@ public interface TaskStore<ID : Any> {
         types: Collection<String>,
         now: Instant,
         limit: Int,
+        except: Collection<ID>,
     ): List<ExpiredLock<ID>>
 
     /**

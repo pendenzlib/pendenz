@@ -144,6 +144,7 @@ public class JdbcTaskStore<ID : Any>
             types: Collection<String>,
             now: Instant,
             limit: Int,
+            except: Collection<ID>,
         ): List<ExpiredLock<ID>> {
             if (types.isEmpty() || limit <= 0) return emptyList()
             val connection = tx.jdbc
@@ -151,6 +152,7 @@ public class JdbcTaskStore<ID : Any>
                 bind.string(TaskStatus.RUNNING.name)
                 bind.instant(now)
                 bind.stringArray(connection, types)
+                bind.idArray(connection, idType.sqlType, except)
                 bind.int(limit)
             }) { rs ->
                 buildList {

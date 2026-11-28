@@ -91,7 +91,7 @@ class IndexUseEndToEndTest {
     @Test
     fun `expiredLocks - every poll - the index of running tasks`() {
         // Act
-        val plan = plan(sql.expiredLocks, RUNNING, now, arrayOf("greet"), 100)
+        val plan = plan(sql.expiredLocks, RUNNING, now, arrayOf("greet"), arrayOf(1L, 2L), 100)
 
         // Assert
         assertThat(plan.indexes()).contains(index("_running_idx"))

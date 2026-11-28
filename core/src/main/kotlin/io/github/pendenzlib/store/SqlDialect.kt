@@ -72,9 +72,9 @@ public interface SqlDialect {
  * @property promote binds the PENDING status, the ids as an array of the id type, the SCHEDULED and
  *   RETRY_PENDING statuses, now; moves the rows with these ids that are still due, and skips rows another
  *   transaction holds (ADR 0050).
- * @property expiredLocks binds the RUNNING status, now, the task types as a string array, the limit;
- *   returns the same columns as [claim] plus lockedBy and lockedUntil, the longest expired first, locked
- *   with `FOR UPDATE SKIP LOCKED`.
+ * @property expiredLocks binds the RUNNING status, now, the task types as a string array, the ids to leave out
+ *   as an array of the id type, the limit; returns the same columns as [claim] plus lockedBy and lockedUntil,
+ *   the longest expired first, locked with `FOR UPDATE SKIP LOCKED` (ADR 0050).
  * @property claim binds the PENDING status, now, the task types as a string array, [the resource filter,] the
  *   limit, the RUNNING status, the worker id, the lock deadline; returns id, type, attempts, version, createdBy,
  *   payloadVersion, lane, priority, resource, parentId, correlationId, runAt, createdAt and every payload column. With

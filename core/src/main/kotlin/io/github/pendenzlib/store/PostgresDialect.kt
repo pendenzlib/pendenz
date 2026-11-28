@@ -404,6 +404,7 @@ public object PostgresDialect : SqlDialect {
             """
             SELECT $claimed, task.${c.lockedBy}, task.${c.lockedUntil} FROM $t AS task
             WHERE task.${c.status} = ? AND task.${c.lockedUntil} < ? AND task.${c.type} = ANY (?)
+              AND task.${c.id} <> ALL (?)
             ORDER BY task.${c.lockedUntil}
             LIMIT ?
             FOR UPDATE SKIP LOCKED

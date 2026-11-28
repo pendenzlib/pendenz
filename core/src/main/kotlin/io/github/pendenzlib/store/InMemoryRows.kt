@@ -150,3 +150,20 @@ internal fun <ID : Any> Collection<InMemoryRow<ID>>.dueIds(
 /** Promotes the rows among these that are due at [now] and returns how many (ADR 0050). */
 internal fun Collection<InMemoryRow<*>>.promoteDue(now: Instant): Int =
     filter { it.isDueForPromotion(now) }.onEach { it.promote() }.size
+
+/**
+ * Up to [limit] running rows of these [types] whose lock expired before
+ * [now], the longest expired first, without the ids in [except].
+ */
+internal fun <ID : Any> Collection<InMemoryRow<ID>>.withExpiredLock(
+    types: Collection<String>,
+    now: Instant,
+    limit: Int,
+    except: Collection<ID>,
+): List<InMemoryRow<ID>> {
+    val leftOut = except.toSet()
+    return filter { it.status == TaskStatus.RUNNING && it.type in types && it.lockedUntil?.isBefore(now) == true }
+        .filter { it.id !in leftOut }
+        .sortedBy { it.lockedUntil }
+        .take(limit.coerceAtLeast(0))
+}

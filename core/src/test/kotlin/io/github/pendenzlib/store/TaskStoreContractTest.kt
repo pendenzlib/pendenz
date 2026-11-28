@@ -11,6 +11,7 @@ import io.github.pendenzlib.TaskStatusTransitions
 import io.github.pendenzlib.testing.claim
 import io.github.pendenzlib.testing.claimFromGroup
 import io.github.pendenzlib.testing.dueGroups
+import io.github.pendenzlib.testing.expiredLocks
 import io.github.pendenzlib.testing.guest
 import io.github.pendenzlib.testing.promoteDue
 import kotlinx.coroutines.runBlocking
@@ -1005,7 +1006,10 @@ abstract class TaskStoreContractTest {
 
                 assertThat(store.transaction { store.find(it, id) }!!.version).isEqualTo(before + 1)
             }
+    }
 
+    @Nested
+    inner class ExpiredLocks {
         @Test
         fun `expiredLocks - lock deadline passed - returns the row with holder and deadline, still RUNNING`() =
             runBlocking<Unit> {
@@ -1063,6 +1067,21 @@ abstract class TaskStoreContractTest {
 
                 // Assert
                 assertThat(expired.map { it.lockedUntil }).containsExactly(t0.plusSeconds(10), t0.plusSeconds(20))
+            }
+
+        @Test
+        fun `expiredLocks - the longest expired id is to be left out - returns the ones after it up to the limit`() =
+            runBlocking<Unit> {
+                // Arrange
+                val ids = listOf("Ada", "Bob", "Cleo").map { name -> insert(pending("greet", name)) }
+                listOf(10L, 20L, 30L).forEach { seconds ->
+                    store.transaction { store.claim(it, "dead-worker", setOf("greet"), 1, t0, t0.plusSeconds(seconds)) }
+                }
+
+                val expired =
+                    store.transaction { store.expiredLocks(it, setOf("greet"), t0.plusSeconds(61), 2, listOf(ids[0])) }
+
+                assertThat(expired.map { it.task.id }).containsExactly(ids[1], ids[2])
             }
     }
 
