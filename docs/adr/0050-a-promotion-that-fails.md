@@ -201,16 +201,30 @@ at that moment is skipped: the half neither waits for it nor sets it
 aside, and a later poll reads it again. Two workers that run a pass
 over the same ids therefore do not wait for each other.
 
-The poll that failed is logged at WARN with its exception. When the
-poll after the pass fails too, it is logged at ERROR and the worker
-polls again after the poll interval, as today; the two exceptions to
-that are named below. A worker that is stopping finishes the
-transaction it is in and does not go on.
+The poll that failed is logged at WARN with its exception. A worker
+that is stopping finishes the transaction it is in and does not go on.
+
+The poll after a pass can fail at the promotion again: rows that
+refuse are left, or another worker's pass held the row. What follows
+depends on the pass before it, whatever number of rows it set aside:
+
+- it **promoted at least one row**: the database writes, so the
+  refusals are those of rows. The next pass follows at once, without
+  an ERROR entry and without the poll interval, up to ten passes in a
+  row;
+- it **promoted none**: the failure may be the database's. The poll is
+  logged at ERROR as a failed poll is today, and the poll after the
+  poll interval starts the next pass.
+
+`runPending` follows the same rule inside one call: it goes on while
+its passes promote rows, and it throws the exception of the poll when
+a pass promoted none and the poll after it fails.
 
 The promotion comes before the expired locks in a poll, so the poll
-after a pass can fail at an expired lock. The pass of ADR 0049 then
-runs and the poll is repeated once more: a poll is repeated once for
-each of the two kinds of pass.
+after a pass can also fail at an expired lock. The pass of ADR 0049
+then runs and the poll is repeated. That pass runs once per poll as
+ADR 0049 decided; only the pass for the promotion is repeated by the
+rule above.
 
 Without an answer of the database there is no pass, and the poll fails
 as today. The same holds inside the pass: a half that throws without
@@ -227,15 +241,8 @@ throws, down to every single row. Two bounds keep that small:
 
 - **A pass sets aside at most 100 rows.** With the hundredth it ends,
   and the worker polls again as after any pass. If rows that refuse are
-  left, that poll fails at the promotion again. What follows depends
-  on the pass before it:
-  - it **promoted at least one row**: the database writes, so the
-    refusals are those of rows. The next pass follows at once, without
-    an ERROR entry and without the poll interval, up to ten passes in
-    a row;
-  - it **promoted none**: the failure may be the database's. The poll
-    is logged at ERROR as a second poll that fails, and the poll after
-    the poll interval starts the next pass.
+  left, that poll fails at the promotion again, and the rule above
+  says when the next pass follows.
 - **A worker has at most 1 000 rows set aside for the promotion.**
   A pass ends when the worker reaches that number, and a poll that
   fails at the promotion while the worker is at it starts no pass: it
@@ -243,10 +250,6 @@ throws, down to every single row. Two bounds keep that small:
 
 Both are constants, not options. Rows that are set aside stay so for
 their time, also when the error was not theirs.
-
-`runPending` follows the same rule inside one call: it goes on while
-its passes promote rows, and it throws the exception of the poll when
-a pass promoted none and the poll after it fails.
 
 When the poll failed at the promotion with SQL state `57014`, the
 statement cancelled, the WARN entry names `promotionBatchSize` as the
@@ -345,6 +348,9 @@ End-to-end on PostgreSQL, with a short lock timeout and poll interval:
 - more than 100 rows that a trigger refuses, older than the due tasks
   of another type: a pass sets aside 100, the pass of a later poll the
   rest, then the others run;
+- two workers of different task types on one table and one row that
+  refuses its promotion, beside due tasks of both types: the tasks of
+  both types run, and the row keeps its status;
 - a row that refuses its promotion and a row whose expired lock cannot
   be recorded, in one poll, with a poll interval longer than the test
   waits: both are set aside and the due tasks run;
@@ -426,8 +432,8 @@ option.
   refusal ends by itself, the second task would wait longer each time.
   ADR 0049 brings its rows back through the poll, and the worker would
   have two ways for the same thing.
-- **The next pass at once after every pass that ended at its bound**,
-  whether it promoted a row or not. More than 100 refusing rows at the
+- **The next pass at once after every pass**, whether it promoted a
+  row or not. More than 100 refusing rows at the
   head of a batch would not cost a poll interval per hundred. A
   database that refuses every write would then set aside 1 000 rows
   in ten passes within about a second, where the poll interval
@@ -544,6 +550,7 @@ Each with the proposal this draft follows.
     for a batch of 10 000; or the poll keeps a plain update and the
     halves get a locking read of their own, a third statement for a
     dialect.
-11. **After a pass that ended at its bound.** The next pass at once
-    when the pass promoted a row, otherwise after the poll interval
-    (proposed); always after the poll interval; or always at once.
+11. **After a pass whose poll fails at the promotion again.** The
+    next pass at once when the pass promoted a row, otherwise after
+    the poll interval (proposed); always after the poll interval; or
+    always at once.
