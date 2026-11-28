@@ -458,6 +458,25 @@ class PromotionTest {
             }
 
         @Test
+        fun `worker - every other one of 300 rows refuses, poll interval of a minute - the others run`() =
+            runBlocking<Unit> {
+                // Arrange: two passes are needed; the second must not wait for the poll interval
+                val pendenz = closing()
+                val ids = dueInvoices(300)
+                store.refusingRows += ids.filterIndexed { index, _ -> index % 2 == 0 }
+
+                // Act
+                startWorker(pendenz, pollInterval = Duration.ofMinutes(1))
+
+                // Assert
+                await atMost Duration.ofSeconds(10) untilAsserted {
+                    val succeeded =
+                        runBlocking { pendenz.tasks(TaskQuery(statuses = setOf(TaskStatus.SUCCEEDED), limit = 300)) }
+                    assertThat(succeeded).hasSize(150)
+                }
+            }
+
+        @Test
         fun `runPending - 1100 of 2200 rows refuse - throws at 1000 rows set aside, naming the bound`() {
             // Arrange
             val pendenz = closing()
@@ -609,10 +628,13 @@ class PromotionTest {
             register(archiveInvoice) { _, _ -> }
         }
 
-    private fun startWorker(pendenz: Pendenz<Long>): Job {
+    private fun startWorker(
+        pendenz: Pendenz<Long>,
+        pollInterval: Duration = Duration.ofMillis(20),
+    ): Job {
         val options =
             WorkerOptions(
-                pollInterval = Duration.ofMillis(20),
+                pollInterval = pollInterval,
                 heartbeatInterval = Duration.ofSeconds(1),
                 lockTimeout = LOCK_TIMEOUT,
                 maintenanceInterval = Duration.ZERO,

@@ -246,32 +246,6 @@ class PromotionEndToEndTest {
     @Nested
     inner class Bounds {
         @Test
-        fun `worker - 101 customers with two due invoices each, poll interval of a minute - one of each runs`() =
-            runBlocking<Unit> {
-                // Arrange: more refusals than one pass sets aside, between rows that are promoted
-                oneWaitingTaskPerCustomer()
-                repeat(101) { customer ->
-                    scheduleInvoice(1000L + customer, customer = "customer-$customer")
-                    scheduleInvoice(2000L + customer, customer = "customer-$customer")
-                }
-                repeat(20) { scheduleReminder("customer-$it") }
-                makeDue("true")
-
-                // Act: the second invoice of a customer stays aside for the lock timeout, longer than the test waits
-                startWorker(office(), pollInterval = Duration.ofMinutes(1), lockTimeout = Duration.ofMinutes(1))
-
-                // Assert
-                awaitCount("task_type = 'close-invoice' AND status = 'SUCCEEDED'", 101)
-                awaitCount("task_type = 'send-reminder' AND status = 'SUCCEEDED'", 20)
-                assertThat(
-                    db.count(
-                        """SELECT count(DISTINCT correlation_id) FROM "${table.name}" WHERE status = 'SUCCEEDED' """ +
-                            "AND task_type = 'close-invoice'",
-                    ),
-                ).isEqualTo(101)
-            }
-
-        @Test
         fun `worker - 105 invoices a trigger refuses are due longer than the reminders - the reminders run`() =
             runBlocking<Unit> {
                 // Arrange: the first pass meets refusals only and ends at a hundred; a later poll starts the next
@@ -307,14 +281,6 @@ class PromotionEndToEndTest {
                 assertThat(ran).isEqualTo(101)
             }
     }
-
-    /** A queue with both task types, for a worker that runs invoices and reminders. */
-    private fun office(): Pendenz<Long> =
-        Pendenz.create(table) {
-            dataSource(db.dataSource)
-            register(closeInvoice) { _, _ -> }
-            register(sendReminder) { _, _ -> }
-        }
 
     private suspend fun scheduleInvoice(
         invoiceId: Long,
