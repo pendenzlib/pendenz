@@ -1,6 +1,6 @@
 # A promotion that fails
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-26
 
 ## Context
@@ -520,37 +520,25 @@ option.
   Spring documentation, `concepts.md` where it describes the stores, a
   note in ADR 0028 on the statement `_due_idx` serves.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-11-28)
 
-Each with the proposal this draft follows.
+All as proposed.
 
-1. **A limit.** A batch per poll, oldest first (proposed), or the
-   promotion of everything due as today, with only the pass for a
-   failure.
-2. **The batch size.** An option of the worker with a default of
-   10 000 (proposed), a fixed value, or another default.
-3. **Finding the refusing rows.** In halves (proposed), or row by row.
-4. **Where the promotion runs.** In the poll, with a pass after a
-   failure (proposed), or in a transaction of its own before every
-   poll.
-5. **The store and the dialect.** The two statements replace
-   `promoteDue` (proposed), or they are optional beside it.
-6. **How long a row is set aside.** One lock timeout, as in ADR 0049
-   (proposed), a fixed time, or an option.
-7. **A signal beyond the log.** None, the backlog shows the row
-   (proposed), or a listener event as for an expired lock.
-8. **The read of the expired locks.** It leaves out the rows set aside
-   by a bound array of ids, in this ADR (proposed); or it stays as
-   ADR 0049 left it.
-9. **The bounds of the pass.** At most 100 rows set aside per pass and
-   1 000 per worker, both constants (proposed); other numbers; options
-   of the worker; or no bound.
-10. **The statement of a half.** The update locks its rows itself and
-    serves the poll and the halves (proposed), 82 ms instead of 72 ms
-    for a batch of 10 000; or the poll keeps a plain update and the
-    halves get a locking read of their own, a third statement for a
-    dialect.
-11. **After a pass whose poll fails at the promotion again.** The
-    next pass at once when the pass promoted a row, otherwise after
-    the poll interval (proposed); always after the poll interval; or
-    always at once.
+1. The promotion takes a batch per poll, oldest first.
+2. The batch size is an option of the worker, `promotionBatchSize`,
+   with a default of 10 000.
+3. The rows that refuse are found in halves.
+4. The promotion stays in the poll, with a pass after a failure.
+5. The two statements replace `promoteDue` in the store and in the
+   dialect.
+6. A row is set aside for one lock timeout.
+7. No listener event; the backlog shows the row.
+8. The read of the expired locks leaves out the rows set aside by a
+   bound array of ids.
+9. A pass sets aside at most 100 rows and a worker at most 1 000, both
+   constants.
+10. The update locks its rows itself and serves the poll and the
+    halves.
+11. After a pass whose poll fails at the promotion again, the next
+    pass follows at once when the pass promoted a row, otherwise after
+    the poll interval.
