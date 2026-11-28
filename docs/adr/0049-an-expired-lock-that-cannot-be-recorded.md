@@ -369,3 +369,19 @@ Java: a listener overrides the new method.
 away: the read of the expired locks gets the ids of the rows set aside
 and leaves them out, so a poll neither reads nor locks them. What is
 logged and how long a row stays set aside is unchanged.
+
+## Corrected after ADR 0050 (2026-11-28)
+
+The time a row is set aside counts from the end of the pass that set
+it aside, not from its start. The implementation of
+[ADR 0050](0050-a-promotion-that-fails.md) had met the same fault in
+its own pass: when a pass takes longer than the lock timeout, the rows
+it set aside first are back in the poll that follows, and that poll
+fails again. Here a test shows it with two rows whose writes take 40
+seconds each under a lock timeout of 60: `runPending` threw the
+database's error instead of returning after the due task. With the
+default lock timeout a pass of at most a hundred rows does not come
+near that; with a lock timeout of a second or two it can.
+
+The decision is unchanged: a row that cannot be recorded is set aside
+for one lock timeout.

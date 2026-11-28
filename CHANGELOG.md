@@ -199,6 +199,11 @@ Before 1.0, a minor version may break the API; every break is named here.
   and polls again; at most 100 rows per pass and 1 000 per worker. A
   promotion of many due tasks no longer runs as one statement into a
   statement timeout (ADR 0050).
+- A row whose expired lock cannot be recorded stays set aside for one
+  lock timeout from the end of the pass that set it aside. The time
+  counted from the start of that pass, so a pass that took longer than
+  the lock timeout brought its rows back into the next poll, which
+  failed again (ADR 0049).
 - An expired lock whose failed attempt the table refuses no longer
   fails every poll of the workers of its type. After a poll that failed
   at an expired lock the worker records the expired locks one by one
