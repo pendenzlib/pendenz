@@ -65,6 +65,11 @@ For every mechanism the draft adds or changes:
   schema get logged as an error?
 - **Public API.** What breaks for a store, a dialect or a caller of an
   application, and does the draft name it?
+- **Who is turned away.** Which application that works today does the
+  change refuse, fail at startup or report: a value that fits and is
+  counted too long, a case the queue only may meet and that is treated
+  as one it will meet? Every number and every severity in the draft is
+  tried on a concrete example from the other side.
 
 ## 4. Weigh every fix
 

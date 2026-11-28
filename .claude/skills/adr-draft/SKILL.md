@@ -112,6 +112,9 @@ that answers them in its text needs fewer rounds:
 - For every "at most" and "once per": what happens one past it?
 - What is logged while a fault lasts, how often and at which level?
 - What breaks for a store, a dialect or a caller of an application?
+- Which application that works today does the change refuse or report,
+  and is each number and severity in the draft right for a concrete
+  example of it?
 
 For every answer that adds a rule, ask what that rule brings in turn.
 A rule that needs a second rule to be safe is a sign to look for a
