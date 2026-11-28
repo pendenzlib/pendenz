@@ -643,3 +643,31 @@ Left as it is:
 - The store of the test that throws for a promotion is the fourth of
   its kind in the repository, after those for the expired lock in the
   core, the Java facade and the Micrometer module.
+
+## Noted in the code review (2026-11-28)
+
+A review of the diff by readers who did not know the decision, after
+the review above. Found and changed:
+
+- **The time aside did not hold across the passes of one poll.** It
+  began anew at the end of a pass for the rows of that pass only. With
+  several passes in a row that together outlast the lock timeout, the
+  rows of the first came back into the batch, and the ten passes were
+  used up on the same rows. Every pass now restarts the time aside of
+  all rows the passes of its poll have set aside. A test with two
+  passes, each longer than the lock timeout, failed before the change.
+- The ids of a failed batch were still kept when no pass followed the
+  poll. They are taken before the worker decides about a pass.
+- `InMemoryTaskStore.promote` counted an id given twice as two rows.
+  Both stores promote and count it once now, by a contract test.
+- Three tests did not follow the conventions: block labels in two
+  end-to-end tests, two behaviours in one test, a suppression without
+  its reason.
+- The commit that carried a fix and four unrelated tests was split.
+
+The first point is the deviation noted during the implementation, one
+level up. The review of the implementation had checked the rule as it
+was worded there and not that the wording covered every case.
+
+Not verified by a test: that the ids of a failed batch are released,
+which no test can observe through the public API.
