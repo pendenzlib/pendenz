@@ -363,7 +363,9 @@ A row that is set aside is logged at ERROR, with the stack trace the
 first time and with the message of the database when it is refused
 again. There is no listener event: the row is overdue and shows in
 `Pendenz.backlog()` and in the gauge `pendenz.tasks.backlog.oldest`.
-Each worker on the table finds such a row for itself.
+Each worker on the table finds such a row for itself. The logged
+exception is the driver's: for a violated constraint its message quotes
+the values of the row.
 
 Two bounds keep a database that refuses every write, read-only after a
 failover for example, from setting aside a whole batch:

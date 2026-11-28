@@ -606,3 +606,40 @@ compiles against the changed store.
 Not verified: what the two log rules write, since no test reads the
 log; a pass through a connection pool; more than two workers on one
 refusing row.
+
+## Noted in the review of the implementation (2026-11-28)
+
+No behaviour was found that differs from the decision. Found and
+changed:
+
+- The rule that the time aside counts from the end of the pass had no
+  test: with the rule switched off, every test passed. It has one now,
+  behind the store of the test, whose promotions move the clock so that
+  the pass outlasts the lock timeout.
+- No test ran the new statements with `uuid` ids, which they bind as
+  arrays of the id type. A test on a table with `uuid` ids promotes a
+  due task beside one whose promotion is refused.
+- The bound of 100 rows per pass is tested at its value now: 100
+  refusing rows before others are one pass, 101 leave the poll failing.
+- The update has a plan test: it finds its rows by the primary key.
+- Whether a poll moved a full batch is read from the number of rows
+  the store changed, not from the number of ids it read. A store of an
+  application that reads a batch and moves nothing no longer makes the
+  worker poll without waiting.
+- The ids of a batch whose write threw are handed to the pass once and
+  not kept after it.
+- The guide says that the logged exception can quote the values of the
+  row.
+
+With each of these rules switched off in turn, the test written for it
+fails; with the bound at 99 or at 101, the tests at the bound fail.
+
+Left as it is:
+
+- Every row is logged with its stack trace the first time it is set
+  aside, so a database that refuses every write leaves up to 1 000
+  entries with the same trace. Logging the trace once per pass would
+  change what the decision says about the log.
+- The store of the test that throws for a promotion is the fourth of
+  its kind in the repository, after those for the expired lock in the
+  core, the Java facade and the Micrometer module.
