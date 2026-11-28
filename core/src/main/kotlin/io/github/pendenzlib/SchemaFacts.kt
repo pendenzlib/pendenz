@@ -8,32 +8,36 @@ import java.time.Instant
  *
  * @property workerId what the queue writes into the lock column.
  * @property typeNames the registered task types.
+ * @property payloadColumns the payload columns of the registered task types.
  * @property scheduleCreators the creator of every schedule's occurrences, `schedule:` and its name.
- * @property fixedResources the resource names fixed on registered task types.
+ * @property longestScheduleKey how long the longest idempotency key of a schedule's next occurrences is.
+ * @property fixedResources the resource names fixed on registered task types; every task of such a type has one.
+ * @property seededLimits the names of the limits the queue seeds when a worker starts, fixed names and patterns.
+ * @property seededRates the names of the rates the queue seeds when a worker starts.
  * @property describesErrorsByDefault false when the application writes the error text itself (ADR 0043).
  */
+@Suppress("LongParameterList") // one parameter per kind of value the check compares
 internal class SchemaFacts(
     val workerId: String,
     val typeNames: Set<String>,
+    val payloadColumns: List<String>,
     val scheduleCreators: List<String>,
+    val longestScheduleKey: Int?,
     val fixedResources: List<String>,
+    val seededLimits: List<String>,
+    val seededRates: List<String>,
     val describesErrorsByDefault: Boolean,
 ) {
-    /** The longest idempotency key of a schedule's occurrence: the creator, `@` and the fire time. */
-    val longestScheduleKey: Int? = scheduleCreators.maxOfOrNull { it.length + 1 + LONGEST_INSTANT }
-
     /**
      * How long the default text of an expired lock is when the worker that
      * held it has an id as long as this queue's. An estimate: the text names
-     * the other worker.
+     * the other worker. Its deadline is read from a `timestamptz` column,
+     * which keeps microseconds.
      */
     val expiredLockText: Int = LockExpiredException(workerId, SAMPLE).toString().length
 
     companion object {
-        /** `Instant.toString()` with nanoseconds, for a year of four digits. */
-        const val LONGEST_INSTANT = 30
-
-        private val SAMPLE: Instant = Instant.parse("2026-12-31T23:59:59.123456789Z")
+        private val SAMPLE: Instant = Instant.parse("2026-12-31T23:59:59.123456Z")
 
         /** What ADR 0049 writes for an expired lock when the table refuses the text. */
         val EXPIRED_LOCK_CLASS_NAME: String = LockExpiredException::class.java.name

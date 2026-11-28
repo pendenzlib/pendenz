@@ -33,7 +33,12 @@ class PostgresSchemaCheckTest {
         val number: String,
     )
 
-    private val closeInvoice = TaskType.json<Invoice>("close-invoice", resource = TaskResource.fixed("mail-server", 2))
+    /** Its resource seeds a limit and a rate under its name when a worker starts. */
+    private val closeInvoice =
+        TaskType.json<Invoice>(
+            "close-invoice",
+            resource = TaskResource.fixed("mail-server", maxRunning = 2, maxStarts = 10, per = Duration.ofMinutes(1)),
+        )
 
     /** A type without a resource, for the queues of a test that have the task table alone. */
     private val archiveInvoice = TaskType.json<Invoice>("archive-invoice")
@@ -64,26 +69,27 @@ class PostgresSchemaCheckTest {
     inner class Widths {
         @ParameterizedTest
         @CsvSource(
-            "task, status, 17",
-            "task, task_type, 13",
-            "task, locked_by, 9",
-            "task, created_by, 22",
-            "task, idempotency_key, 53",
-            "task, lane, 26",
-            "task, resource, 11",
-            "task, last_error, 41",
-            "cycle, status, 9",
-            "cycle, task_type, 13",
-            "cycle, created_by, 22",
-            "limit, name, 11",
-            "block, name, 11",
-            "rate, name, 11",
-            "start, resource, 11",
+            "task, status, 17, ERROR",
+            "task, task_type, 13, ERROR",
+            "task, locked_by, 9, ERROR",
+            "task, created_by, 22, ERROR",
+            "task, idempotency_key, 43, ERROR",
+            "task, lane, 26, ERROR",
+            "task, resource, 11, ERROR",
+            "task, last_error, 41, ERROR",
+            "cycle, status, 9, ERROR",
+            "cycle, task_type, 13, ERROR",
+            "cycle, created_by, 22, WARNING",
+            "limit, name, 11, ERROR",
+            "block, name, 11, WARNING",
+            "rate, name, 11, ERROR",
+            "start, resource, 11, WARNING",
         )
-        fun `check - a column one character too narrow for what the queue writes - an error naming the column`(
+        fun `check - a column one character too narrow for what the queue writes - a finding naming the column`(
             table: String,
             column: String,
             needed: Int,
+            severity: Severity,
         ) {
             // Arrange
             val name = nameOf(table)
@@ -95,7 +101,7 @@ class PostgresSchemaCheckTest {
             // Assert
             assertThat(findings).describedAs("%s.%s at %s", table, column, needed - 1).hasSize(1)
             val finding = findings.single()
-            assertThat(finding.severity).isEqualTo(Severity.ERROR)
+            assertThat(finding.severity).describedAs("%s.%s", table, column).isEqualTo(severity)
             assertThat(finding.table).isEqualTo(name)
             assertThat(finding.column).isEqualTo(column)
             assertThat(finding.message).contains(column, (needed - 1).toString(), needed.toString())
@@ -107,10 +113,10 @@ class PostgresSchemaCheckTest {
             "task, task_type, 13",
             "task, locked_by, 9",
             "task, created_by, 22",
-            "task, idempotency_key, 53",
+            "task, idempotency_key, 43",
             "task, lane, 26",
             "task, resource, 11",
-            "task, last_error, 149",
+            "task, last_error, 146",
             "cycle, status, 9",
             "cycle, task_type, 13",
             "cycle, created_by, 22",
@@ -135,7 +141,86 @@ class PostgresSchemaCheckTest {
         }
 
         @ParameterizedTest
-        @CsvSource("41", "148")
+        @CsvSource("PT24H, 43", "PT1.5S, 47")
+        fun `check - idempotency_key one character too narrow for the fire times of the schedule - an error`(
+            interval: Duration,
+            needed: Int,
+        ) {
+            // Arrange: fire times of whole seconds have 20 characters, those with milliseconds 24
+            db.sql("""ALTER TABLE "${task.name}" ALTER COLUMN idempotency_key TYPE varchar(${needed - 1})""")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, queue(every = interval))
+
+            // Assert
+            assertThat(findings.map { it.severity to it.column })
+                .describedAs("a schedule every %s", interval)
+                .containsExactly(Severity.ERROR to "idempotency_key")
+        }
+
+        @Test
+        fun `check - idempotency_key takes the fire times of a schedule every one and a half seconds - no finding`() {
+            // Arrange
+            db.sql("""ALTER TABLE "${task.name}" ALTER COLUMN idempotency_key TYPE varchar(47)""")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, queue(every = Duration.ofMillis(1500)))
+
+            // Assert
+            assertThat(findings).isEmpty()
+        }
+
+        @Test
+        fun `check - narrow lane and no cycles - no finding`() {
+            // Arrange
+            db.sql("""ALTER TABLE "${task.name}" ALTER COLUMN lane TYPE varchar(10)""")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, single(task))
+
+            // Assert
+            assertThat(findings).isEmpty()
+        }
+
+        @Test
+        fun `check - fixed resource without a limit or a rate, narrow limit and rate tables - no finding`() {
+            // Arrange: nothing seeds the name into these tables
+            val unlimited = TaskType.json<Invoice>("send-statement", resource = TaskResource.fixed("statement-printer"))
+            db.sql("""ALTER TABLE "${limits.name}" ALTER COLUMN name TYPE varchar(8)""")
+            db.sql("""ALTER TABLE "${rates.name}" ALTER COLUMN name TYPE varchar(8)""")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, queue(type = unlimited, scheduled = false))
+
+            // Assert
+            assertThat(findings).isEmpty()
+        }
+
+        @Test
+        fun `check - resource per payload seeds a limit under a pattern, limit table too narrow for it - an error`() {
+            // Arrange
+            val perCustomer =
+                TaskType.json<Invoice>(
+                    "mail-invoice",
+                    resource =
+                        TaskResource.FromPayload(
+                            { "customer-mail:${it.number}" },
+                            "customer-mail:%",
+                            maxRunning = 2,
+                        ),
+                )
+            db.sql("""ALTER TABLE "${limits.name}" ALTER COLUMN name TYPE varchar(14)""")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, queue(type = perCustomer, scheduled = false))
+
+            // Assert
+            assertThat(findings.map { Triple(it.severity, it.table, it.column) })
+                .containsExactly(Triple(Severity.ERROR, limits.name, "name"))
+        }
+
+        @ParameterizedTest
+        @CsvSource("41", "145")
         fun `check - last_error takes the class name of an expired lock and not its text - a warning`(width: Int) {
             // Arrange
             db.sql("""ALTER TABLE "${task.name}" ALTER COLUMN last_error TYPE varchar($width)""")
@@ -233,12 +318,30 @@ class PostgresSchemaCheckTest {
             assertThat(findings.single().message).contains("char(n)")
         }
 
+        @Test
+        fun `check - status of char(10), too narrow as well - one error, for the type`() {
+            // Arrange
+            db.sql("""ALTER TABLE "${task.name}" ALTER COLUMN status TYPE char(10)""")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, queue())
+
+            // Assert
+            assertThat(findings.map { it.severity to it.column }).containsExactly(Severity.ERROR to "status")
+            assertThat(findings.single().message).contains("char(n)")
+        }
+
         @ParameterizedTest
         @CsvSource(
             "task, run_at",
             "task, locked_until",
+            "task, created_at",
+            "task, finished_at",
+            "task, approved_at",
             "cycle, created_at",
+            "cycle, finished_at",
             "block, blocked_until",
+            "block, blocked_at",
             "start, started_at",
         )
         fun `check - a time column of timestamp without time zone - a warning naming the column`(
@@ -302,6 +405,33 @@ class PostgresSchemaCheckTest {
                 Triple(Severity.ERROR, task.name, "preview"),
                 Triple(Severity.ERROR, blocks.name, "blocked_at"),
             )
+        }
+
+        @Test
+        fun `check - the payload column of a registered type dropped - an error naming it`() {
+            // Arrange
+            db.sql("""ALTER TABLE "${task.name}" DROP COLUMN payload""")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, single(task))
+
+            // Assert
+            assertThat(findings.map { it.severity to it.column }).containsExactly(Severity.ERROR to "payload")
+        }
+
+        @Test
+        fun `check - a table of which the user of the connection may use no column - every column is missing`() {
+            // Arrange: a role without any privilege on the table, which exists for it all the same
+            val role = db.uniqueName("stranger")
+            db.sql("CREATE ROLE $role LOGIN PASSWORD 'stranger-secret'")
+            val asRole = db.dataSourceAs(user = role, password = "stranger-secret")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(asRole, single(task))
+
+            // Assert
+            assertThat(findings.map { it.column }).containsExactlyInAnyOrderElementsOf(task.columns.all + "payload")
+            assertThat(findings).allSatisfy { assertThat(it.message).doesNotContain("does not exist") }
         }
 
         @Test
@@ -405,9 +535,11 @@ class PostgresSchemaCheckTest {
             else -> starts.name
         }
 
-    /** The queue on every table of the test, with a schedule unless [scheduled] is false. */
+    /** The queue on every table of the test; [type] has a schedule at this interval unless [scheduled] is false. */
     private fun queue(
         scheduled: Boolean = true,
+        type: TaskType<Invoice> = closeInvoice,
+        every: Duration = Duration.ofDays(1),
         configure: Pendenz.Builder<Long>.() -> Unit = {},
     ): Pendenz<Long> =
         Pendenz.create(task) {
@@ -417,15 +549,8 @@ class PostgresSchemaCheckTest {
             enableResourceLimits(limits)
             enableResourceBlocks(blocks)
             enableResourceRates(rates, starts)
-            register(closeInvoice) { _, _ -> }
-            if (scheduled) {
-                schedule(
-                    "nightly-close",
-                    closeInvoice,
-                    Invoice("all-open"),
-                    Schedule.every(Duration.ofDays(1)),
-                )
-            }
+            register(type) { _, _ -> }
+            if (scheduled) schedule("nightly-close", type, Invoice("all-open"), Schedule.every(every))
             configure()
         }
 

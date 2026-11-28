@@ -30,8 +30,10 @@ public object PostgresSchemaCheck {
      * schema that fits, and for a queue without tables: `inMemory()` or a
      * store of the application.
      *
-     * A column the user of the connection has no privilege on is reported as
-     * missing, because the catalog does not show it.
+     * The columns compared are those of the queue's mappings and the payload
+     * columns of the registered task types. A column the user of the
+     * connection has no privilege on is reported as missing, because the
+     * catalog does not show it.
      *
      * @throws java.sql.SQLException when the catalog cannot be read.
      */
@@ -56,46 +58,40 @@ internal class CatalogColumn(
 
 /** Reads the columns of one table from PostgreSQL's catalog. */
 internal object Catalog {
-    private const val EXISTS = "SELECT to_regclass(?) IS NOT NULL"
-
-    // The base type and length of a domain's column are reported like those of a plain column
+    // One row per column; one row without a column for a table that shows none to the user; no row for no table.
+    // The base type and length of a domain's column are reported like those of a plain column.
     private const val COLUMNS =
         """
         SELECT c.column_name, c.data_type, c.character_maximum_length
-        FROM pg_catalog.pg_class r
+        FROM (SELECT to_regclass(?) AS oid) found
+        JOIN pg_catalog.pg_class r ON r.oid = found.oid
         JOIN pg_catalog.pg_namespace n ON n.oid = r.relnamespace
-        JOIN information_schema.columns c ON c.table_schema = n.nspname AND c.table_name = r.relname
-        WHERE r.oid = to_regclass(?)
+        LEFT JOIN information_schema.columns c ON c.table_schema = n.nspname AND c.table_name = r.relname
         """
 
     /**
      * The columns of [table] by name, or null when there is no such table.
      * The name is resolved once, quoted as the queue's statements quote it:
-     * of two tables of one name on the search path, the first is read.
+     * of two tables of one name on the search path, the first is read. A
+     * table of which the user of the connection may use no column has none.
      */
     fun columns(
         connection: Connection,
         table: String,
-    ): Map<String, CatalogColumn>? {
-        val quoted = SqlIdentifiers.table(table)
-        val exists =
-            connection.prepareStatement(EXISTS).use { statement ->
-                statement.setString(1, quoted)
-                statement.executeQuery().use { rs -> rs.next() && rs.getBoolean(1) }
-            }
-        if (!exists) return null
-        return connection.prepareStatement(COLUMNS).use { statement ->
-            statement.setString(1, quoted)
+    ): Map<String, CatalogColumn>? =
+        connection.prepareStatement(COLUMNS).use { statement ->
+            statement.setString(1, SqlIdentifiers.table(table))
             statement.executeQuery().use { rs ->
+                if (!rs.next()) return null
                 buildMap {
-                    while (rs.next()) {
+                    do {
+                        val name = rs.getString(NAME) ?: continue
                         val length = rs.getInt(LENGTH).takeUnless { rs.wasNull() }
-                        put(rs.getString(NAME), CatalogColumn(rs.getString(TYPE), length))
-                    }
+                        put(name, CatalogColumn(rs.getString(TYPE), length))
+                    } while (rs.next())
                 }
             }
         }
-    }
 
     private const val NAME = 1
     private const val TYPE = 2
@@ -137,12 +133,17 @@ internal class ExpectedTable(
         return missing + tooNarrow(present) + wrongType(present)
     }
 
-    /** One finding per column at most: the first width it does not take, errors before warnings. */
+    /**
+     * One finding per column at most: the first width it does not take,
+     * errors before warnings. A status of `char(n)` is left to [wrongType],
+     * which reports it whatever its width.
+     */
     private fun tooNarrow(present: Map<String, CatalogColumn>): List<SchemaFinding> =
         widths
             .sortedBy { it.severity }
             .groupBy { it.column }
             .mapNotNull { (column, needed) ->
+                if (column in statuses && present[column]?.dataType == CHAR) return@mapNotNull null
                 val length = present[column]?.length ?: return@mapNotNull null
                 val first = needed.firstOrNull { it.length > length } ?: return@mapNotNull null
                 val message =
@@ -180,40 +181,37 @@ internal object ExpectedTables {
     fun of(
         tables: QueueTables<*>,
         facts: SchemaFacts,
-    ): List<ExpectedTable> {
-        val resource = facts.fixedResources.maxByOrNull { it.length }
-
-        fun resourceWidth(column: String) = resource?.let { Width(column, it.length, "the resource $it") }
-        return listOfNotNull(
-            task(tables, facts, resourceWidth(tables.task.columns.resource)),
+    ): List<ExpectedTable> =
+        listOfNotNull(
+            task(tables, facts),
             tables.cycles?.let { cycles(it, facts) },
             tables.resourceLimits?.let {
-                val widths = listOfNotNull(resourceWidth(it.columns.name))
+                val widths = listOfNotNull(seeded(it.columns.name, facts.seededLimits, "limit"))
                 ExpectedTable("resource limit table", it.name, "createResourceLimitTable", it.columns.all, widths)
             },
             tables.resourceBlocks?.let {
-                val widths = listOfNotNull(resourceWidth(it.columns.name))
+                // A handler blocks a resource when it reports it unavailable, so the name may be written
+                val widths = listOfNotNull(resource(it.columns.name, facts, Severity.WARNING))
                 val times = listOf(it.columns.blockedUntil, it.columns.blockedAt)
                 val ddl = "createResourceBlockTable"
                 ExpectedTable("resource block table", it.name, ddl, it.columns.all, widths, times = times)
             },
             tables.resourceRates?.let {
-                val widths = listOfNotNull(resourceWidth(it.columns.name))
+                val widths = listOfNotNull(seeded(it.columns.name, facts.seededRates, "rate"))
                 ExpectedTable("resource rate table", it.name, "createResourceRateTable", it.columns.all, widths)
             },
             tables.resourceStarts?.let {
-                val widths = listOfNotNull(resourceWidth(it.columns.resource))
+                // A start is recorded only for a task whose resource has a rate, so the name may be written
+                val widths = listOfNotNull(resource(it.columns.resource, facts, Severity.WARNING))
                 val times = listOf(it.columns.startedAt)
                 val ddl = "createResourceStartTable"
                 ExpectedTable("resource start table", it.name, ddl, it.columns.all, widths, times = times)
             },
         )
-    }
 
     private fun task(
         tables: QueueTables<*>,
         facts: SchemaFacts,
-        resource: Width?,
     ): ExpectedTable {
         val table = tables.task
         val c = table.columns
@@ -225,12 +223,12 @@ internal object ExpectedTables {
                 Width(c.status, status.length, "the status $status"),
                 typeWidth(c.type, facts),
                 Width(c.lockedBy, facts.workerId.length, "the worker id ${facts.workerId}"),
-                creatorWidth(c.createdBy, facts),
+                creatorWidth(c.createdBy, facts, Severity.ERROR),
                 facts.longestScheduleKey?.let {
                     Width(c.idempotencyKey, it, "the idempotency key of a schedule's occurrence")
                 },
                 tables.cycles?.let { Width(c.lane, lane, "the lane of a cycle, ${CycleLane.PREFIX} and its id") },
-                resource,
+                resource(c.resource, facts, Severity.ERROR),
                 Width(c.lastError, className.length, "the class name $className, written for an expired lock"),
                 Width(
                     c.lastError,
@@ -240,7 +238,8 @@ internal object ExpectedTables {
                 ).takeIf { facts.describesErrorsByDefault },
             )
         val times = listOf(c.runAt, c.lockedUntil, c.createdAt, c.finishedAt, c.approvedAt)
-        return ExpectedTable("task table", table.name, "createTable", c.all, widths, listOf(c.status), times)
+        val columns = c.all + facts.payloadColumns
+        return ExpectedTable("task table", table.name, "createTable", columns, widths, listOf(c.status), times)
     }
 
     private fun cycles(
@@ -253,7 +252,8 @@ internal object ExpectedTables {
             listOfNotNull(
                 Width(c.status, status.length, "the cycle status $status"),
                 typeWidth(c.type, facts),
-                creatorWidth(c.createdBy, facts),
+                // Only a cycle that the handler of a scheduled task starts takes the schedule's creator
+                creatorWidth(c.createdBy, facts, Severity.WARNING),
             )
         val times = listOf(c.createdAt, c.finishedAt)
         return ExpectedTable("cycle table", table.name, "createCycleTable", c.all, widths, listOf(c.status), times)
@@ -267,8 +267,24 @@ internal object ExpectedTables {
     private fun creatorWidth(
         column: String,
         facts: SchemaFacts,
+        severity: Severity,
     ): Width? =
         facts.scheduleCreators.maxByOrNull { it.length }?.let {
-            Width(column, it.length, "the creator $it of a schedule's occurrences")
+            Width(column, it.length, "the creator $it of a schedule's occurrences", severity)
         }
+
+    /** The longest resource name fixed on a task type: every task of the type has it. */
+    private fun resource(
+        column: String,
+        facts: SchemaFacts,
+        severity: Severity,
+    ): Width? =
+        facts.fixedResources.maxByOrNull { it.length }?.let { Width(column, it.length, "the resource $it", severity) }
+
+    /** The longest name the queue seeds into a limit or rate table when a worker starts. */
+    private fun seeded(
+        column: String,
+        names: List<String>,
+        what: String,
+    ): Width? = names.maxByOrNull { it.length }?.let { Width(column, it.length, "the $what $it of a task type") }
 }

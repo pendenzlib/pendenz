@@ -435,8 +435,12 @@ public class Pendenz<ID : Any> private constructor(
             SchemaFacts(
                 workerId = workerId,
                 typeNames = registry.typeNames,
+                payloadColumns = payloadColumnsOf(registry.types).map { it.name },
                 scheduleCreators = registry.schedules.map { it.creator },
+                longestScheduleKey = registry.schedules.mapNotNull { it.longestKey(clock.instant()) }.maxOrNull(),
                 fixedResources = registry.types.mapNotNull { (it.resource as? TaskResource.Fixed)?.name },
+                seededLimits = registry.types.mapNotNull { it.resource.defaultLimit?.name },
+                seededRates = registry.types.mapNotNull { it.resource.defaultRate?.name },
                 describesErrorsByDefault = registry.describesErrorsByDefault,
             )
 
