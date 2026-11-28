@@ -318,6 +318,9 @@ internal class TaskRegistry<ID : Any>(
 ) {
     private val log = LoggerFactory.getLogger(TaskRegistry::class.java)
     val typeNames: Set<String> = entries.keys
+
+    /** False when the application writes the text of `last_error` itself (ADR 0043). */
+    val describesErrorsByDefault: Boolean = errorDescription === ErrorDescription.DEFAULT
     val types: List<TaskType<*>> = entries.values.map { it.type }
     val batchSizes: Map<String, Int> = entries.mapValues { it.value.type.claimBatchSize }
 
