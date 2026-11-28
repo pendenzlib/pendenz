@@ -378,3 +378,55 @@ Not verified: `char(n)` for a column other than a status, as before;
 the check on an embedded PostgreSQL, where the test with another role
 has run only against the container; what the WARN entries of the
 starter say, since no test reads the log.
+
+## Noted in the reviews of the implementation (2026-11-28)
+
+A review against this decision and a review of the diff by readers who
+did not know it. Neither found behaviour that loses or hides work.
+They found places where the check reported too much or too little, and
+the table of the decision changes in five rows:
+
+| Column | Now | Before |
+|---|---|---|
+| `idempotency_key` | the longest key among the next ten occurrences of each schedule | `schedule:`, the name, `@` and 30 characters |
+| name columns of the limit and rate tables | the longest name the queue seeds there: fixed names and patterns of task types that declare a limit or a rate | the longest fixed resource name |
+| resource and name columns of the start and block tables | as before, as a warning | an error |
+| `created_by` of the cycle table | as before, as a warning | an error |
+| `last_error`, the warning | the text with a deadline in microseconds, 146 characters for a worker id of nine | with nanoseconds, 149 |
+
+- **The key of a schedule was taken too long.** `Schedule.cron`,
+  `daily` and `every` on whole seconds give fire times of 20
+  characters. With 30, a column that took every key was an error, and
+  an application with the starter did not start.
+- **Values the queue may write were errors.** A fixed resource name
+  reaches the limit and rate tables only when its type declares a
+  limit or a rate, the start table only under a rate, the block table
+  only when a handler reports the resource unavailable, and the
+  creator of a schedule the cycle table only when a scheduled task
+  starts a cycle. The first is not compared any more; the others are
+  warnings, by the definition of the two severities above. A
+  `last_error` too narrow for the class name stays an error.
+- **A pattern the queue seeds was not compared.** A resource per
+  payload with a limit or a rate seeds it under its pattern when a
+  worker starts; a name column too narrow for it failed there.
+- **The estimate for an expired lock was three characters long.** The
+  deadline in the text is read from a `timestamptz` column, which
+  keeps microseconds.
+- **A status of `char(n)` that was also too narrow** gave two findings
+  for one column. It gives the one for the type now.
+- **Payload columns are among the columns that must exist.** The
+  starter's check had not looked at them either; a missing one failed
+  the first enqueue of its type. Their types and widths are still not
+  compared, also not for the warning on `timestamp` without time
+  zone, which covers the columns of the queue's own mappings.
+- **A table is resolved with one statement**, where the first
+  implementation asked `to_regclass` twice.
+- **Tests added:** the five time columns that had none, a narrow
+  `lane` without cycles, a table that shows the user no column, a
+  schedule whose fire times carry milliseconds.
+
+With each corrected rule switched back in turn, the tests for it fail.
+
+Left as it is: the role of the test with column privileges is not
+dropped, it goes with the test server; with more than one queue in the
+context the starter checks none, as before.

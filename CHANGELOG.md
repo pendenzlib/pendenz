@@ -117,8 +117,9 @@ Before 1.0, a minor version may break the API; every break is named here.
   of `SchemaFinding`, the tables and columns of a queue that are
   missing and the columns too narrow for values the queue will write:
   status names, registered task types, the worker id, what a schedule
-  writes, the lane of a cycle, fixed resources and the text of an
-  expired lock. A status of `char(n)` and a time column of `timestamp`
+  writes, the lane of a cycle, resources and the limits and rates the
+  queue seeds, and the text of an expired lock. The payload columns of
+  the registered task types are among the columns that must exist. A status of `char(n)` and a time column of `timestamp`
   without time zone are findings too (ADR 0051).
 - `WorkerOptions.promotionBatchSize` and
   `pendenz.worker.promotion-batch-size` set how many due tasks one poll

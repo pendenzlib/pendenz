@@ -88,20 +88,25 @@ named without its schema is the one the queue's statements reach.
 
 | Finding | Severity |
 |---|---|
-| a table the queue uses, or a column its mapping names, is missing | error |
+| a table the queue uses, a column its mapping names, or a payload column of a registered task type is missing | error |
 | `status` cannot take the longest status name, `AWAITING_APPROVAL` | error |
 | the type column cannot take the longest registered task type | error |
 | `locked_by` cannot take the worker id of this queue | error |
-| `created_by` or `idempotency_key` cannot take what a registered schedule writes | error |
+| `created_by` or `idempotency_key` of the task table cannot take what a registered schedule writes | error |
+| `created_by` of the cycle table cannot take the creator of a schedule, which a cycle started by a scheduled task gets | warning |
 | `lane` cannot take `cycle:` and an id, with cycles on | error |
-| a resource column cannot take a resource name fixed on a task type | error |
+| `resource` of the task table cannot take a resource name fixed on a task type | error |
+| the limit or rate table cannot take a name the queue seeds there when a worker starts | error |
+| the start or block table cannot take a resource name fixed on a task type | warning |
 | `last_error` cannot take the class name written for an expired lock | error |
 | `last_error` cannot take the text of an expired lock | warning |
 | a status column is `char(n)`: the status comes back padded with spaces | error |
 | a time column is `timestamp` without time zone | warning |
 
 Widths are compared for `varchar(n)` and `char(n)`, also through a
-domain; `text` takes everything. The worker id is compared for the
+domain; `text` takes everything. The idempotency key of a schedule is
+measured on its next occurrences: 20 characters for the fire time of a
+schedule on whole seconds, more for one with a fraction. The worker id is compared for the
 queue that is checked, so a node with a longer host name can have a
 finding where another has none. A column the user of the connection has
 no privilege on is reported as missing.
