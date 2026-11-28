@@ -69,6 +69,10 @@ class PromotionTest {
         @Volatile
         var wrapsFailures: Boolean = false
 
+        /** When set, a promotion changes no row and says so, as a store of an application might. */
+        @Volatile
+        var promotesNothing: Boolean = false
+
         fun triedAlone(id: Long): Int = promotions.count { it == listOf(id) }
 
         @Suppress("TooGenericExceptionCaught")
@@ -85,6 +89,12 @@ class PromotionTest {
             now: Instant,
         ): Int {
             promotions += ids.toList()
+            if (promotesNothing) {
+                check(
+                    promotions.size < ASKED_WITHOUT_END,
+                ) { "the worker polled ${promotions.size} times without waiting" }
+                return 0
+            }
             failure(ids)?.let { throw it }
             if (ids.any { it in refusingRows }) throw refusal()
             return inner.promote(tx, ids, now)
@@ -135,6 +145,19 @@ class PromotionTest {
                 // Assert
                 assertThat(ran).isOne()
                 assertThat(pendenz.find(own)!!.status).isEqualTo(TaskStatus.SUCCEEDED)
+            }
+
+        @Test
+        fun `runPending - the store reads a full batch and promotes none of it - returns instead of polling on`() =
+            runBlocking<Unit> {
+                // Arrange: a store that moves nothing; the test fails with its exception if it is asked without end
+                val pendenz = closing()
+                dueInvoices(2)
+                store.promotesNothing = true
+
+                val ran = pendenz.runPending(WorkerOptions(promotionBatchSize = 2))
+
+                assertThat(ran).isZero()
             }
 
         @Test
@@ -528,5 +551,8 @@ class PromotionTest {
 
     private companion object {
         val LOCK_TIMEOUT: Duration = Duration.ofSeconds(60)
+
+        /** Far more promotions than any test here needs; a store that is asked this often is asked without end. */
+        const val ASKED_WITHOUT_END = 50
     }
 }

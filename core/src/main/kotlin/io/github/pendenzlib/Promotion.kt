@@ -44,9 +44,12 @@ internal class Promotion<ID : Any>(
     val isAtBound: Boolean get() = setAside.size >= MAX_SET_ASIDE
 
     /**
-     * Promotes one batch inside the poll's transaction. Returns whether the
-     * batch was full, which means more may be due than this poll moved. A
-     * write that throws ends the poll with a [PromotionWriteException].
+     * Promotes one batch inside the poll's transaction. Returns whether it
+     * moved a full batch, which means more may be due than this poll took.
+     * What counts is the number of rows the store changed, not the number
+     * it read: a store that reads a batch and moves nothing gives the
+     * worker no reason to poll again at once. A write that throws ends the
+     * poll with a [PromotionWriteException].
      */
     @Suppress("TooGenericExceptionCaught") // whatever the store throws, the poll must know it failed here
     fun promote(
@@ -57,19 +60,24 @@ internal class Promotion<ID : Any>(
         refusedBefore.values.removeIf { !it.isAfter(now) }
         val ids = store.dueIds(tx, now, batchSize, setAside.keys.toList())
         if (ids.isEmpty()) return false
-        try {
-            store.promote(tx, ids, now)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            failedBatch = ids
-            throw PromotionWriteException(e)
-        }
-        return ids.size == batchSize
+        val promoted =
+            try {
+                store.promote(tx, ids, now)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failedBatch = ids
+                throw PromotionWriteException(e)
+            }
+        return promoted == batchSize
     }
 
-    /** The ids of the batch whose write threw in the last poll, the longest due first. */
-    fun failedBatch(): List<ID> = failedBatch
+    /**
+     * The ids of the batch whose write threw in the last poll, the longest
+     * due first. They are handed out once and not kept: a batch is up to
+     * [batchSize] ids.
+     */
+    fun takeFailedBatch(): List<ID> = failedBatch.also { failedBatch = emptyList() }
 
     /**
      * Leaves the row with this [id] out of the batches for [setAsideFor].

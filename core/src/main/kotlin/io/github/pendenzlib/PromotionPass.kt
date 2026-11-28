@@ -54,7 +54,7 @@ internal class PromotionPass<ID : Any>(
             promotion.logFailedPoll(failure, now)
             val pass = Pass(now)
             try {
-                pass.promote(promotion.failedBatch())
+                pass.promote(promotion.takeFailedBatch())
             } finally {
                 promotion.keepAsideFrom(pass.setAside, clock.instant())
             }
