@@ -163,6 +163,7 @@ class PromotionEndToEndTest {
                 makeDue("true")
                 refusePromotion("OLD.id = $invoice")
 
+                // Act
                 val ran = reminders.runPending()
 
                 // Assert
@@ -299,8 +300,10 @@ class PromotionEndToEndTest {
                 }
                 makeDue("true")
 
+                // Act
                 val ran = billing.runPending()
 
+                // Assert
                 assertThat(ran).isEqualTo(101)
             }
     }

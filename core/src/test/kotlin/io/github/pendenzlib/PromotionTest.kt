@@ -75,7 +75,7 @@ class PromotionTest {
 
         fun triedAlone(id: Long): Int = promotions.count { it == listOf(id) }
 
-        @Suppress("TooGenericExceptionCaught")
+        @Suppress("TooGenericExceptionCaught") // a store that wraps does so for whatever its transaction throws
         override suspend fun <T> transaction(block: (StoreTransaction) -> T): T =
             try {
                 inner.transaction(block)

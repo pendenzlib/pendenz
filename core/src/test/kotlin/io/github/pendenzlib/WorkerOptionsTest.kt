@@ -50,14 +50,17 @@ class WorkerOptionsTest {
         }
 
         @Test
-        fun `promotionBatchSize - not set, and set to 1 through the builder - 10000 and 1`() {
+        fun `promotionBatchSize - not set - 10000`() {
             val defaults = WorkerOptions()
 
-            val one = WorkerOptions.builder().promotionBatchSize(1).build()
-
-            // Assert
             assertThat(defaults.promotionBatchSize).isEqualTo(10_000)
-            assertThat(one.promotionBatchSize).isEqualTo(1)
+        }
+
+        @Test
+        fun `builder - promotionBatchSize set to 1, the smallest it takes - the options carry 1`() {
+            val options = WorkerOptions.builder().promotionBatchSize(1).build()
+
+            assertThat(options.promotionBatchSize).isEqualTo(1)
         }
 
         @Test
