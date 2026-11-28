@@ -135,6 +135,7 @@ internal class Promotion<ID : Any>(
      */
     fun logFailedPoll(
         failure: Exception,
+        batch: Int,
         now: Instant,
     ) {
         if (!RefusedWrite.hasState(failure, QUERY_CANCELLED)) {
@@ -147,9 +148,9 @@ internal class Promotion<ID : Any>(
         val last = timeoutTraceAt
         if (last == null || !last.plus(setAsideFor).isAfter(now)) {
             timeoutTraceAt = now
-            log.warn(message, workerId, failedBatch.size, failure)
+            log.warn(message, workerId, batch, failure)
         } else {
-            log.warn("$message: {}", workerId, failedBatch.size, RefusedWrite.reported(failure).toString())
+            log.warn("$message: {}", workerId, batch, RefusedWrite.reported(failure).toString())
         }
     }
 

@@ -44,6 +44,8 @@ internal class PromotionPass<ID : Any>(
          */
         suspend fun afterFailedPoll(failure: Exception): Boolean {
             val now = clock.instant()
+            // Taken before anything can throw, so the ids are not kept when no pass follows
+            val batch = promotion.takeFailedBatch()
             // After a pass that promoted a row the database writes, so what is left are refusals of rows
             val mayFollow = passes == 0 || (lastPromoted > 0 && passes < Promotion.PASSES_IN_A_ROW)
             val noPass =
@@ -54,10 +56,10 @@ internal class PromotionPass<ID : Any>(
                     else -> null
                 }
             if (noPass != null) throw noPass
-            promotion.logFailedPoll(failure, now)
+            promotion.logFailedPoll(failure, batch.size, now)
             val pass = Pass(now)
             try {
-                pass.promote(promotion.takeFailedBatch())
+                pass.promote(batch)
             } finally {
                 // Also the rows of the passes before: several passes in a row can outlast a short time aside
                 setAside += pass.setAside
