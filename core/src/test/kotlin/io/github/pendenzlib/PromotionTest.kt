@@ -360,6 +360,25 @@ class PromotionTest {
                 assertThat(ran).isEqualTo(7)
                 assertThat(store.triedAlone(ids[0])).isOne()
             }
+
+        @Test
+        fun `runPending - two passes in a row, each longer than the lock timeout - rows of the first stay aside`() =
+            runBlocking<Unit> {
+                // Arrange: 150 refusing rows need two passes, and every promotion takes a second
+                val pendenz = closing()
+                val ids = dueInvoices(300)
+                store.refusingRows += ids.filterIndexed { index, _ -> index % 2 == 0 }
+                store.failure = { _ ->
+                    clock.advance(Duration.ofSeconds(1))
+                    null
+                }
+
+                val ran = pendenz.runPending()
+
+                // Assert: no row of the first pass came back into a batch while the second ran
+                assertThat(ran).isEqualTo(150)
+                assertThat(store.promotions.count { it.size == 1 && it.single() in store.refusingRows }).isEqualTo(150)
+            }
     }
 
     @Nested

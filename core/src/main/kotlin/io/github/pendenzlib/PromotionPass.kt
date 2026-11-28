@@ -31,6 +31,9 @@ internal class PromotionPass<ID : Any>(
         private var passes = 0
         private var lastPromoted = 0
 
+        /** The rows every pass of this poll has set aside; their time aside begins anew when a pass ends. */
+        private val setAside = ArrayList<ID>()
+
         /**
          * Runs a pass after a poll that failed at the promotion with
          * [failure]. Returns true when the poll is to be repeated, false
@@ -56,7 +59,9 @@ internal class PromotionPass<ID : Any>(
             try {
                 pass.promote(promotion.takeFailedBatch())
             } finally {
-                promotion.keepAsideFrom(pass.setAside, clock.instant())
+                // Also the rows of the passes before: several passes in a row can outlast a short time aside
+                setAside += pass.setAside
+                promotion.keepAsideFrom(setAside, clock.instant())
             }
             passes++
             lastPromoted = pass.promoted

@@ -111,10 +111,10 @@ internal class Promotion<ID : Any>(
     }
 
     /**
-     * Lets the time aside of these rows begin at [now], the end of the pass
-     * that set them aside: a pass can take longer than a short
-     * [setAsideFor], and its first rows would be back in the batch of the
-     * very poll that follows it.
+     * Lets the time aside of these rows begin at [now], the end of a pass:
+     * a pass, or several in a row after one poll, can take longer than a
+     * short [setAsideFor], and the rows set aside first would be back in
+     * the batch of the very poll that follows.
      */
     fun keepAsideFrom(
         ids: Collection<ID>,
