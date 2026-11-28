@@ -44,7 +44,11 @@ worker, poll interval 50 ms, lock timeout 2 s.
   so was the second write of ADR 0048. Twenty more tasks of the other
   type, enqueued after the lock had expired, had not run 3 s later:
   every poll failed at the expired lock, which would be recorded as
-  `RETRY_PENDING` as well.
+  `RETRY_PENDING` as well. That was before ADR 0049 was implemented.
+  Measured again on 2026-11-28 with ADR 0049 and ADR 0050 in place:
+  all twenty tasks ran, and the failing task stayed `RUNNING` with no
+  error text. Its expired lock cannot be recorded either, and the
+  worker sets it aside.
 - **`locked_by varchar(8)`**, with the default worker id: none of
   twenty tasks had run after 2 s; 31 polls failed at the claim with
   `value too long for type character varying(8)`.
@@ -55,7 +59,7 @@ worker, poll interval 50 ms, lock timeout 2 s.
   and the length for a `char(n)`, and for a column of a domain over
   `varchar(50)` the base type, the length 50 and the domain's name.
 
-### Measured for the column types
+### Measured for the column types and the name of the table
 
 Measured on 2026-11-28 against PostgreSQL 17 with today's code.
 
@@ -69,6 +73,17 @@ Measured on 2026-11-28 against PostgreSQL 17 with today's code.
   `runPending` returned 0 and reported nothing. Through a session in
   UTC it ran.
 
+- **The table behind a name**, resolved with `to_regclass` and joined
+  to `information_schema.columns` by its schema and name. With a table
+  `"Task"` in each of two schemas on the search path, the query
+  returned the columns of the one in the first schema, and of the
+  other after the two schemas had changed places. A name with its
+  schema found that table without the search path. A table that does
+  not exist, a schema that does not exist and a table outside the
+  search path gave no row and no error. A column of a domain over
+  `varchar(10)` came back as `character varying`, 10 and the domain's
+  name, a `char(5)` as `character` and 5.
+
 Not measured: `char(n)` for a column other than `status`.
 
 ## Decision
@@ -81,7 +96,7 @@ narrow for values the queue will write.
 ### A function in the core
 
 ```kotlin
-val findings: List<SchemaFinding> = PostgresSchemaCheck.check(pendenz)
+val findings: List<SchemaFinding> = PostgresSchemaCheck.check(dataSource, pendenz)
 ```
 
 `PostgresSchemaCheck` is a public object in the package `schema`, next
@@ -90,11 +105,11 @@ queue knows its tables, its registered types, its schedules and its
 worker id. For a queue without tables, in memory or on a store of the
 application, it returns no findings.
 
-It reads the catalog and writes nothing, in a read transaction of the
-queue's store. The check thereby sees what the queue's statements see:
-the same user and the same search path. A `DataSource` given beside
-the queue could resolve a table name without a schema to another table
-than the one the queue writes.
+It reads the catalog on a connection of the `DataSource` and writes
+nothing. The `DataSource` is to be the one the queue was built on:
+the check then sees what the queue's statements see, the same user and
+the same search path. With another one it checks what that one
+reaches.
 
 Each table name is resolved once, with `to_regclass` and the name as
 the queue's statements quote it, and the columns of that one table are
@@ -102,16 +117,18 @@ read from `information_schema`. Today's check of the starter matches
 the name in every schema of the search path and takes the columns of
 all tables of that name together.
 
+`information_schema` shows a user only the columns it may use. A
+column the user of the connection has no privilege on is reported as
+missing.
+
 A `SchemaFinding` names the table, the column where there is one, a
 severity and a message that says what would not fit:
 
 - `ERROR`: a value the queue will write does not fit, or a table or
   column is missing.
 - `WARNING`: a value the queue may write does not fit, and the queue
-  goes on without it.
-
-- `WARNING` also for a column type under which the queue works only
-  as long as every session has the same time zone.
+  goes on without it; or a column has a type under which the queue
+  works only as long as every session has the same time zone.
 
 The function returns the findings and does not throw for them. When
 the catalog cannot be read, it throws what the store throws. The core
@@ -196,7 +213,7 @@ schedule is none; a queue with cycles and a narrow type column or
 `created_by` in the cycle table; an application's `ErrorDescription`
 leaves the warning for `last_error` out; a table named with its
 schema; two tables of one name in two schemas of the search path, of
-which the one the queue writes is checked; a table that does not
+which the one in the first schema is checked; a table that does not
 exist is a finding, and a catalog that cannot be read throws.
 
 In the starter: a narrow `status` fails the startup naming the column;
@@ -210,8 +227,10 @@ In Java: the function is called and a finding is read.
 ## Rejected alternatives
 
 - **Leave it to the first write.** For the columns above the first
-  write that fails is late, and with `status` and `locked_by` it stops
-  a worker.
+  write that fails is late. With `locked_by` it is the claim and stops
+  the workers of the queue. With `status` the task stays `RUNNING`:
+  since ADR 0049 the workers go on, and each of them sets the row
+  aside again once per lock timeout.
 - **Check when the queue is built or a worker starts.** No call to
   forget. The core would read the catalog of a database without being
   asked, on a connection the application may not want used at that
@@ -230,9 +249,13 @@ In Java: the function is called and a finding is read.
 - **Report every constraint and trigger on the table.** They are the
   application's and allowed; the library cannot tell which of them
   refuses one of its writes.
-- **A `DataSource` as a parameter beside the queue.** The starter has
-  one at hand and passes it today. The check could then read another
-  schema than the queue writes, with another user or search path.
+- **Read through the queue's store instead of a `DataSource`.** The
+  check could then not be given another database than the queue's.
+  The read transaction of a store suspends, so the function would
+  suspend too: Java would need a method of the facade for it, the
+  starter would block on it at startup, and the starter's bean method
+  would lose its `DataSource`, a second change to the signature of
+  ADR 0037.
 - **`char(n)` as an error for every column.** Measured for the status
   only. For the other columns the draft keeps the comparison of the
   width until a value read back padded is shown to fail.
@@ -268,10 +291,11 @@ In Java: the function is called and a finding is read.
   when a write is refused all the same.
 - Public API: `PostgresSchemaCheck`, `SchemaFinding` and its severity
   in the core, visible in `core/api/*.api`. The starter's own check
-  becomes a caller of the function. Its bean method no longer takes
-  the `DataSource`, which changes the signature ADR 0037 gave it; the
-  changelog names it under Changed. The message of a failed startup
-  can name several findings where it named one.
+  becomes a caller of the function, and its bean method keeps the
+  signature ADR 0037 gave it. The message of a failed startup can name
+  several findings where it named one.
+- An application that gives the function another `DataSource` than
+  the queue's gets the findings of that one.
 - Documentation: the guide under "Create the table", the Spring
   documentation on `pendenz.schema-check`, the Java documentation with
   the call.
@@ -296,8 +320,8 @@ Each with the proposal this draft follows.
    a status as an error and `timestamp` without time zone as a warning
    (proposed); no type at all; or every column against the type the
    generated DDL gives it.
-8. **The connection.** The check reads in a read transaction of the
-   queue's store (proposed), or on a `DataSource` given beside the
-   queue, which keeps the starter's bean signature.
+8. **The connection.** The check reads on a `DataSource` given beside
+   the queue (proposed), or in a read transaction of the queue's
+   store, which makes the function suspend.
 9. **The archive table.** Not checked (proposed), or the queue reports
    it among its tables and the check compares it with the task table.
