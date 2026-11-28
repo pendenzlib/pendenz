@@ -12,8 +12,9 @@ generated `varchar(200)`, `varchar(32)` or `text`.
 
 Some values the library writes into these columns are its own, and it
 knows them when the queue is built: the status names, the names of the
-registered task types, the worker id, the creator of a schedule's
-occurrences, the lane of a cycle, the text of an expired lock. A column
+registered task types, the worker id, the creator and the idempotency
+key of a schedule's occurrences, the lane of a cycle, the text of an
+expired lock. A column
 that is too narrow for one of them is found today when the value is
 first written. For some values that is the first enqueue. For others it
 is late, and the failure is not at the place of the cause:
@@ -54,6 +55,22 @@ worker, poll interval 50 ms, lock timeout 2 s.
   and the length for a `char(n)`, and for a column of a domain over
   `varchar(50)` the base type, the length 50 and the domain's name.
 
+### Measured for the column types
+
+Measured on 2026-11-28 against PostgreSQL 17 with today's code.
+
+- **`status char(32)`.** A task was enqueued and ran, and the column
+  held `SUCCEEDED` padded with spaces to 32 characters.
+  `Pendenz.tasks` then threw `IllegalArgumentException: No enum
+  constant` for the padded name.
+- **`timestamp` without time zone** for `run_at`, `locked_until`,
+  `created_at` and `finished_at`. A task enqueued for now through a
+  session in UTC was not due for a session in `America/New_York`:
+  `runPending` returned 0 and reported nothing. Through a session in
+  UTC it ran.
+
+Not measured: `char(n)` for a column other than `status`.
+
 ## Decision
 
 The core gets a check of the schema that an application can call and
@@ -64,15 +81,26 @@ narrow for values the queue will write.
 ### A function in the core
 
 ```kotlin
-val findings: List<SchemaFinding> = PostgresSchemaCheck.check(dataSource, pendenz)
+val findings: List<SchemaFinding> = PostgresSchemaCheck.check(pendenz)
 ```
 
 `PostgresSchemaCheck` is a public object in the package `schema`, next
-to `PostgresDdl`, with `@JvmStatic`. It reads `information_schema` and
-writes nothing. It takes the queue, because the queue knows its tables,
-its registered types, its schedules and its worker id. For a queue
-without tables, in memory or on a store of the application, it returns
-no findings.
+to `PostgresDdl`, with `@JvmStatic`. It takes the queue, because the
+queue knows its tables, its registered types, its schedules and its
+worker id. For a queue without tables, in memory or on a store of the
+application, it returns no findings.
+
+It reads the catalog and writes nothing, in a read transaction of the
+queue's store. The check thereby sees what the queue's statements see:
+the same user and the same search path. A `DataSource` given beside
+the queue could resolve a table name without a schema to another table
+than the one the queue writes.
+
+Each table name is resolved once, with `to_regclass` and the name as
+the queue's statements quote it, and the columns of that one table are
+read from `information_schema`. Today's check of the starter matches
+the name in every schema of the search path and takes the columns of
+all tables of that name together.
 
 A `SchemaFinding` names the table, the column where there is one, a
 severity and a message that says what would not fit:
@@ -82,37 +110,62 @@ severity and a message that says what would not fit:
 - `WARNING`: a value the queue may write does not fit, and the queue
   goes on without it.
 
-The function returns the findings and does not throw for them. The core
+- `WARNING` also for a column type under which the queue works only
+  as long as every session has the same time zone.
+
+The function returns the findings and does not throw for them. When
+the catalog cannot be read, it throws what the store throws. The core
 does not call it by itself: not when the queue is built and not when a
 worker starts.
 
 ### What is compared
 
-Only columns the catalog reports with a length, `varchar(n)` and
-`char(n)`, also through a domain. A `text` column and a `varchar`
-without a length take every value.
+Widths are compared for columns the catalog reports with a length,
+`varchar(n)` and `char(n)`, also through a domain. A `text` column and
+a `varchar` without a length take every value.
 
 | Column | Must take | Severity |
 |---|---|---|
 | `status` of the task table | the longest status name, `AWAITING_APPROVAL` | error |
 | `status` of the cycle table | the longest cycle status name | error |
-| task type | the longest registered type name | error |
+| task type, in the task table and the cycle table | the longest registered type name | error |
 | `locked_by` | the worker id of this queue | error |
-| `created_by` | `schedule:` and the longest schedule name | error |
+| `created_by`, in the task table and the cycle table | `schedule:` and the longest schedule name | error |
+| `idempotency_key` | `schedule:`, the longest schedule name, `@` and a point in time of 30 characters, when a schedule is registered | error |
 | `lane` | `cycle:` and the longest id of the id type, when cycles are on | error |
 | `resource`, and the name columns of the limit, rate, start and block tables | the longest resource name fixed on a registered type | error |
 | `last_error` | the class name of `LockExpiredException`, which is what ADR 0049 writes when the text is refused | error |
-| `last_error` | the message of an expired lock with this queue's worker id | warning |
+| `last_error` | the message of an expired lock that names a worker id as long as this queue's | warning |
+
+The message of an expired lock names the worker that held the lock,
+which is another node's. Its id is taken to be as long as this
+queue's; the warning is an estimate. With an `ErrorDescription` of the
+application (ADR 0043), which writes the text in place of the message,
+the warning is left out.
+
+A cycle started by a handler takes the creator of the handler's task
+(ADR 0047), so the creator of a schedule reaches the cycle table.
+
+Two column types are findings whatever the width:
+
+| Column | Type | Severity |
+|---|---|---|
+| `status` of the task table and of the cycle table | `char(n)` | error: the status is read back padded and is no status name |
+| every column the generated DDL gives `timestamptz` | `timestamp without time zone` | warning |
 
 The missing tables and columns the starter checks today become findings
 of the same function, with the messages they have now.
 
 Not compared, because the queue does not know the values: idempotency
-keys, correlation ids, actors, lanes and resources computed from a
-payload, the texts of the application's exceptions, payload columns.
+keys of the application, correlation ids, actors, lanes and resources
+computed from a payload, the texts of the application's exceptions,
+payload columns.
 
-Not looked at: `CHECK` constraints, triggers, policies, the type of a
-column beyond its length.
+Not looked at: `CHECK` constraints, triggers, policies, and the type of
+a column beyond its length and the two cases above. Nor the archive
+table of `Retention.archive`: it is named in the retention of a task
+type and is not among the tables the queue reports
+(`Pendenz.tables`).
 
 ### In the Spring starter
 
@@ -121,17 +174,35 @@ severity error fail the startup, all of them in one message; warnings
 are logged at WARN. `pendenz.schema-check=false` turns both off, as it
 turns the check off today.
 
+A missing table or column keeps the wording it has today. Today the
+startup fails at the first of them; with the function the message
+lists them all.
+
+With more than one queue in the context no queue is checked, as today
+(ADR 0037).
+
 ### Tests
 
 On PostgreSQL, one test per row of the table above: the column narrowed
 by `ALTER TABLE`, the finding with its column and severity, and no
 finding at the width that just fits. A table of the generated DDL has
-no findings. A domain over a narrow `varchar` is found; a `text` column
-is not.
+no findings. A domain over a narrow `varchar` is found, and so is a
+narrow `char(n)`; a `text` column is not.
+
+Further on PostgreSQL: a `status` of `char(n)` wide enough is an
+error; a `run_at` of `timestamp` is a warning; a queue with a schedule
+and a narrow `idempotency_key` is an error, the same column without a
+schedule is none; a queue with cycles and a narrow type column or
+`created_by` in the cycle table; an application's `ErrorDescription`
+leaves the warning for `last_error` out; a table named with its
+schema; two tables of one name in two schemas of the search path, of
+which the one the queue writes is checked; a table that does not
+exist is a finding, and a catalog that cannot be read throws.
 
 In the starter: a narrow `status` fails the startup naming the column;
-a `last_error` that takes the class name and not the message starts and
-logs the warning; with the property off, neither. The existing tests of
+a `last_error` that takes the class name and not the message starts;
+with the property off, the narrow `status` starts too. Two missing
+tables are both named in the one message. The existing tests of
 missing tables and columns stay.
 
 In Java: the function is called and a finding is read.
@@ -159,6 +230,15 @@ In Java: the function is called and a finding is read.
 - **Report every constraint and trigger on the table.** They are the
   application's and allowed; the library cannot tell which of them
   refuses one of its writes.
+- **A `DataSource` as a parameter beside the queue.** The starter has
+  one at hand and passes it today. The check could then read another
+  schema than the queue writes, with another user or search path.
+- **`char(n)` as an error for every column.** Measured for the status
+  only. For the other columns the draft keeps the comparison of the
+  width until a value read back padded is shown to fail.
+- **`timestamp` without time zone as an error.** An application whose
+  sessions all have one time zone works with it and would no longer
+  start.
 - **Keep the check in the starter only.** An application on the core
   alone would stay without it.
 
@@ -174,13 +254,24 @@ In Java: the function is called and a finding is read.
   the application runs is not seen.
 - The worker id is compared per queue, so a node with a longer host
   name can fail to start where another one starts.
+- A `CHECK` on the status that lacks a status name is not found, also
+  not the one copied from the generated DDL of a version that had
+  fewer statuses. Finding it needs a write, which the trial run among
+  the rejected alternatives would be.
+- An archive table that is narrower than the task table is not found;
+  it fails the retention sweep.
+- An application whose time columns are `timestamp` gets a warning at
+  every start until the columns are changed or the check is off.
 - Constraints, triggers and values of the application are not covered;
   ADR 0049 and
   [ADR 0050](0050-a-promotion-that-fails.md) treat what the worker does
   when a write is refused all the same.
 - Public API: `PostgresSchemaCheck`, `SchemaFinding` and its severity
   in the core, visible in `core/api/*.api`. The starter's own check
-  becomes a caller of the function; its bean signature stays.
+  becomes a caller of the function. Its bean method no longer takes
+  the `DataSource`, which changes the signature ADR 0037 gave it; the
+  changelog names it under Changed. The message of a failed startup
+  can name several findings where it named one.
 - Documentation: the guide under "Create the table", the Spring
   documentation on `pendenz.schema-check`, the Java documentation with
   the call.
@@ -201,5 +292,12 @@ Each with the proposal this draft follows.
    a method of `SqlDialect`.
 6. **The names.** `PostgresSchemaCheck.check` and `SchemaFinding`
    (proposed).
-7. **Column types.** Not compared beyond the length (proposed), or
-   also whether a column has the type the generated DDL gives it.
+7. **Column types.** Beyond the length only two cases: `char(n)` for
+   a status as an error and `timestamp` without time zone as a warning
+   (proposed); no type at all; or every column against the type the
+   generated DDL gives it.
+8. **The connection.** The check reads in a read transaction of the
+   queue's store (proposed), or on a `DataSource` given beside the
+   queue, which keeps the starter's bean signature.
+9. **The archive table.** Not checked (proposed), or the queue reports
+   it among its tables and the check compares it with the task table.
