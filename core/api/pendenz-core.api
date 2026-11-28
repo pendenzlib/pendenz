@@ -1139,6 +1139,11 @@ public final class io/github/pendenzlib/schema/PostgresOperatorDdl {
 	public static synthetic fun views$default (Lio/github/pendenzlib/schema/TaskTable;Ljava/time/Duration;ILjava/lang/Object;)Ljava/lang/String;
 }
 
+public final class io/github/pendenzlib/schema/PostgresSchemaCheck {
+	public static final field INSTANCE Lio/github/pendenzlib/schema/PostgresSchemaCheck;
+	public static final fun check (Ljavax/sql/DataSource;Lio/github/pendenzlib/Pendenz;)Ljava/util/List;
+}
+
 public final class io/github/pendenzlib/schema/QueueTables {
 	public fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/CycleTable;Lio/github/pendenzlib/schema/ResourceLimitTable;Lio/github/pendenzlib/schema/ResourceBlockTable;)V
 	public fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/CycleTable;Lio/github/pendenzlib/schema/ResourceLimitTable;Lio/github/pendenzlib/schema/ResourceBlockTable;Lio/github/pendenzlib/schema/ResourceRateTable;)V
@@ -1256,6 +1261,22 @@ public final class io/github/pendenzlib/schema/ResourceStartTable {
 }
 
 public final class io/github/pendenzlib/schema/ResourceStartTable$Companion {
+}
+
+public final class io/github/pendenzlib/schema/SchemaFinding {
+	public final fun getColumn ()Ljava/lang/String;
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getSeverity ()Lio/github/pendenzlib/schema/SchemaFinding$Severity;
+	public final fun getTable ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/pendenzlib/schema/SchemaFinding$Severity : java/lang/Enum {
+	public static final field ERROR Lio/github/pendenzlib/schema/SchemaFinding$Severity;
+	public static final field WARNING Lio/github/pendenzlib/schema/SchemaFinding$Severity;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/pendenzlib/schema/SchemaFinding$Severity;
+	public static fun values ()[Lio/github/pendenzlib/schema/SchemaFinding$Severity;
 }
 
 public final class io/github/pendenzlib/schema/TaskColumns {

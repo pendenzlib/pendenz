@@ -35,6 +35,24 @@ class PostgresDatabase : BeforeAllCallback {
     val username: String get() = Server.access.username
     val password: String get() = Server.access.password
 
+    /**
+     * A data source on the test server for another [user], or with
+     * [searchPath] as the search path of its connections; one connection
+     * per call, like [dataSource].
+     */
+    @JvmOverloads
+    fun dataSourceAs(
+        user: String = username,
+        password: String = this.password,
+        searchPath: String? = null,
+    ): DataSource =
+        PGSimpleDataSource().apply {
+            setUrl(jdbcUrl)
+            this.user = user
+            this.password = password
+            if (searchPath != null) currentSchema = searchPath
+        }
+
     override fun beforeAll(context: ExtensionContext) {
         Server.dataSource
     }

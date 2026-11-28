@@ -429,6 +429,21 @@ public class Pendenz<ID : Any> private constructor(
     private val cycles: CycleStore<ID>
         get() = checkNotNull(store.cycles) { "cycles are not enabled; call enableCycles() on the builder" }
 
+    /** What this queue will write into its tables, for `PostgresSchemaCheck` (ADR 0051). */
+    internal val schemaFacts: SchemaFacts
+        get() =
+            SchemaFacts(
+                workerId = workerId,
+                typeNames = registry.typeNames,
+                payloadColumns = payloadColumnsOf(registry.types).map { it.name },
+                scheduleCreators = registry.schedules.map { it.creator },
+                longestScheduleKey = registry.schedules.mapNotNull { it.longestKey(clock.instant()) }.maxOrNull(),
+                fixedResources = registry.types.mapNotNull { (it.resource as? TaskResource.Fixed)?.name },
+                seededLimits = registry.types.mapNotNull { it.resource.defaultLimit?.name },
+                seededRates = registry.types.mapNotNull { it.resource.defaultRate?.name },
+                describesErrorsByDefault = registry.describesErrorsByDefault,
+            )
+
     /**
      * Starts a cycle: inserts the cycle row and its tasks in one transaction
      * of its own. The tasks come from a query or a list, see [CycleTasks];

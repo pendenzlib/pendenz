@@ -105,7 +105,8 @@ replaces polling.
 ## Startup checks
 
 Startup fails, with a message saying why, when a table the queue uses is
-missing or lacks columns, the transaction manager does not manage the
+missing or lacks columns, a column is too narrow for a value the queue
+will write, the transaction manager does not manage the
 data source, beans are declared for another id type, or a handler named
 by its bean type has no bean or more than one. The tables checked are
 the task table and the cycle, resource limit, resource block, resource
@@ -113,7 +114,14 @@ rate and resource start tables a customizer turned on; the message
 names the `PostgresDdl` function that creates a missing one
 ([ADR 0037](adr/0037-schema-check-of-the-optional-tables.md),
 [ADR 0040](adr/0040-rate-limits-per-resource.md)).
-`pendenz.schema-check=false` turns the table check off.
+The check of the tables is the core's `PostgresSchemaCheck`
+([guide](guide.md#check-the-schema-against-the-queue),
+[ADR 0051](adr/0051-column-widths-checked-at-startup.md)): every
+finding of severity error is named in the one message that fails the
+startup, and warnings, such as a time column of `timestamp` without
+time zone, are logged at WARN. With more than one queue in the context
+no queue is checked. `pendenz.schema-check=false` turns the check
+off.
 
 ## Handlers that need what enqueues
 

@@ -128,3 +128,12 @@ and without the optional tables, and `null` for `inMemory()`.
 2. It is `null` for `inMemory()` and for an application's own store.
 3. No property turns an optional table on; a `PendenzCustomizer` does.
 4. `ResourceLimitColumns` and `ResourceBlockColumns` gain `all`.
+
+## Amended by ADR 0051 (2026-11-28)
+
+[ADR 0051](0051-column-widths-checked-at-startup.md) moves the check
+into the core as `PostgresSchemaCheck`, which the starter calls. It
+resolves each table once instead of matching its name in every schema
+of the search path, reports all missing tables and columns in one
+message, and also reports columns too narrow for values the queue
+writes. The property and the bean are unchanged.

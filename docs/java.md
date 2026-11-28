@@ -106,3 +106,8 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   failed attempt stores in `last_error`; a lambda
   `(context, error) -> ...` returns the text. See
   [`guide.md`](guide.md#what-last_error-says).
+- `PostgresSchemaCheck.check(dataSource, pendenz.asKotlin())` returns
+  the tables and columns that are missing or too narrow for what the
+  queue will write, as a `List<SchemaFinding>`; each has
+  `getSeverity()`, `getTable()`, `getColumn()` and `getMessage()`. See
+  [`guide.md`](guide.md#check-the-schema-against-the-queue).

@@ -65,10 +65,60 @@ fails until the row is repaired.
 `pendenz.tables` reports which of these tables a queue on the database
 store uses: the task table, and each optional table only when its
 `enable...()` call turned it on; it is null for `inMemory()` and for a
-`store(...)` of the application. A startup check or a migration test
-can compare it with the database
-([ADR 0037](adr/0037-schema-check-of-the-optional-tables.md)); the Spring
-starter does so, see [`spring.md`](spring.md).
+`store(...)` of the application.
+
+### Check the schema against the queue
+
+A migration of the application can leave a table out or give a column
+less room than the generated DDL. `PostgresSchemaCheck` compares the
+tables of a queue with what the queue will write into them and returns
+what it finds
+([ADR 0051](adr/0051-column-widths-checked-at-startup.md)):
+
+```kotlin
+val findings = PostgresSchemaCheck.check(dataSource, pendenz)
+check(findings.none { it.severity == SchemaFinding.Severity.ERROR }) { findings.joinToString("\n") }
+```
+
+It reads the catalog and writes nothing, and nothing in the core calls
+it: an application calls it at startup or in a test of its migrations.
+The Spring starter calls it at startup, see [`spring.md`](spring.md).
+The `DataSource` is the one the queue was built on, so that a table
+named without its schema is the one the queue's statements reach.
+
+| Finding | Severity |
+|---|---|
+| a table the queue uses, a column its mapping names, or a payload column of a registered task type is missing | error |
+| `status` cannot take the longest status name, `AWAITING_APPROVAL` | error |
+| the type column cannot take the longest registered task type | error |
+| `locked_by` cannot take the worker id of this queue | error |
+| `created_by` or `idempotency_key` of the task table cannot take what a registered schedule writes | error |
+| `created_by` of the cycle table cannot take the creator of a schedule, which a cycle started by a scheduled task gets | warning |
+| `lane` cannot take `cycle:` and an id, with cycles on | error |
+| `resource` of the task table cannot take a resource name fixed on a task type | error |
+| the limit or rate table cannot take a name the queue seeds there when a worker starts | error |
+| the start or block table cannot take a resource name fixed on a task type | warning |
+| `last_error` cannot take the class name written for an expired lock | error |
+| `last_error` cannot take the text of an expired lock | warning |
+| a status column is `char(n)`: the status comes back padded with spaces | error |
+| a time column is `timestamp` without time zone | warning |
+
+Widths are compared for `varchar(n)` and `char(n)`, also through a
+domain; `text` takes everything. The idempotency key of a schedule is
+measured on its next occurrences: 20 characters for the fire time of a
+schedule on whole seconds, more for one with a fraction. The worker id is compared for the
+queue that is checked, so a node with a longer host name can have a
+finding where another has none. A column the user of the connection has
+no privilege on is reported as missing.
+
+The check knows only values the queue knows when it is built. It does
+not look at idempotency keys, actors or error texts of the application,
+at `CHECK` constraints, triggers or policies, nor at the archive table
+of a retention rule. A write the table refuses all the same is treated
+as the sections on a refused
+[outcome](#when-the-outcome-cannot-be-written),
+[promotion](#when-the-promotion-of-a-due-task-is-refused) and
+[expired lock](#when-an-expired-lock-cannot-be-recorded) describe.
 
 ### Indexes the queries expect
 

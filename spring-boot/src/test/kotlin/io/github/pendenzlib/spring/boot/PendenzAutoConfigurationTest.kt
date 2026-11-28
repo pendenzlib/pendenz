@@ -811,6 +811,58 @@ class PendenzAutoConfigurationTest {
             }
         }
 
+        @Test
+        fun `schema check - status too narrow for AWAITING_APPROVAL - startup fails naming the column`() {
+            // Arrange
+            db.sql("ALTER TABLE ${table.name} ALTER COLUMN status TYPE varchar(10)")
+
+            // Act
+            app.run { context ->
+                // Assert
+                assertThat(context).hasFailed()
+                assertThat(context.failure()).contains(table.name, "status", "AWAITING_APPROVAL")
+            }
+        }
+
+        @Test
+        fun `schema check - switched off, status too narrow - starts`() {
+            // Arrange
+            db.sql("ALTER TABLE ${table.name} ALTER COLUMN status TYPE varchar(10)")
+            val app = app.withPropertyValues("pendenz.schema-check=false", "pendenz.worker.enabled=false")
+
+            // Act
+            app.run { context ->
+                // Assert
+                assertThat(context).hasNotFailed()
+            }
+        }
+
+        @Test
+        fun `schema check - last_error takes the class name of an expired lock and not its text - starts`() {
+            // Arrange: a warning of the check, which is no reason to refuse the start
+            db.sql("ALTER TABLE ${table.name} ALTER COLUMN last_error TYPE varchar(60)")
+
+            // Act
+            app.withPropertyValues("pendenz.worker.enabled=false").run { context ->
+                // Assert
+                assertThat(context).hasNotFailed()
+            }
+        }
+
+        @Test
+        fun `schema check - two optional tables missing - startup fails naming both in one message`() {
+            // Arrange
+            val cycles = db.uniqueName("cycle_missing")
+            val blocks = db.uniqueName("block_missing")
+
+            // Act
+            optionalTables("cycle" to cycles, "block" to blocks).run { context ->
+                // Assert
+                assertThat(context).hasFailed()
+                assertThat(context.failure()).contains(cycles, blocks)
+            }
+        }
+
         /** The application with a customizer that turns on the given optional tables. */
         private fun optionalTables(vararg tables: Pair<String, String>): ApplicationContextRunner =
             app

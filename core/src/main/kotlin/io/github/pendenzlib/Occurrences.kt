@@ -27,6 +27,23 @@ internal class ScheduledTask<P : Any>(
     val creator: String = ScheduleMark.PREFIX + name
 
     /**
+     * How long the longest idempotency key among the next occurrences after
+     * [from] is, or null when the schedule has none: a sample, since a
+     * schedule can be any function. The length depends on how fine its fire
+     * times are: 20 characters for whole seconds, up to 30 with a fraction.
+     */
+    fun longestKey(from: Instant): Int? {
+        var after = from
+        var longest: Int? = null
+        repeat(KEY_SAMPLES) {
+            val fireTime = schedule.next(after) ?: return longest
+            longest = maxOf(longest ?: 0, "$creator@$fireTime".length)
+            after = fireTime
+        }
+        return longest
+    }
+
+    /**
      * The occurrence at [fireTime], keyed by it, so that every instance inserts it at most once; a repeat
      * never replaces it, whatever the type's [OnDuplicateKey] (ADR 0044).
      */
@@ -42,6 +59,9 @@ internal class ScheduledTask<P : Any>(
 
     private companion object {
         const val MAX_NAME_LENGTH = 100
+
+        /** How many occurrences [longestKey] looks at; enough for fire times that alternate in their fraction. */
+        const val KEY_SAMPLES = 10
         val NAME = Regex("[A-Za-z0-9._-]{1,$MAX_NAME_LENGTH}")
     }
 }

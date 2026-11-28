@@ -113,6 +113,14 @@ Before 1.0, a minor version may break the API; every break is named here.
   stays `RUNNING`, and the worker tries again after one lock timeout.
   `pendenz-micrometer` counts these reports in
   `pendenz.tasks.unrecorded`, tagged with the task type (ADR 0049).
+- `PostgresSchemaCheck.check(dataSource, pendenz)` returns, as a list
+  of `SchemaFinding`, the tables and columns of a queue that are
+  missing and the columns too narrow for values the queue will write:
+  status names, registered task types, the worker id, what a schedule
+  writes, the lane of a cycle, resources and the limits and rates the
+  queue seeds, and the text of an expired lock. The payload columns of
+  the registered task types are among the columns that must exist. A status of `char(n)` and a time column of `timestamp`
+  without time zone are findings too (ADR 0051).
 - `WorkerOptions.promotionBatchSize` and
   `pendenz.worker.promotion-batch-size` set how many due tasks one poll
   moves to `PENDING`, 10 000 by default (ADR 0050).
@@ -153,6 +161,13 @@ Before 1.0, a minor version may break the API; every break is named here.
   and `TaskSql.defer`; with limits or blocks, the claim statements bind
   four arrays instead of three. Custom `TaskStore`s handle
   `Outcome.Deferred` and `Outcome.HandedOver` in `finish` (ADR 0035).
+- `pendenz-spring-boot-starter`: the schema check at startup also
+  fails for a column too narrow for a value the queue will write, where
+  such an application started before and failed at its first write of
+  that value. It names every finding in one message instead of the
+  first missing table, and it reads the table the queue's statements
+  resolve instead of every table of that name on the search path.
+  `pendenz.schema-check=false` turns it off (ADR 0051).
 - `pendenz-spring-boot-starter`: the schema check also covers the cycle,
   resource limit and resource block tables a `PendenzCustomizer` turned
   on, so a missing one fails startup instead of every poll; the message
