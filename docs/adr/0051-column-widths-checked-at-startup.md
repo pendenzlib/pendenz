@@ -14,10 +14,10 @@ Some values the library writes into these columns are its own, and it
 knows them when the queue is built: the status names, the names of the
 registered task types, the worker id, the creator and the idempotency
 key of a schedule's occurrences, the lane of a cycle, the text of an
-expired lock. A column
-that is too narrow for one of them is found today when the value is
-first written. For some values that is the first enqueue. For others it
-is late, and the failure is not at the place of the cause:
+expired lock. A column that is too narrow for one of them is found
+today when the value is first written. For some values that is the
+first enqueue. For others it is late, and the failure is not at the
+place of the cause:
 
 - a `status` column that takes `PENDING` and `SUCCEEDED` and not
   `RETRY_PENDING`, on the first retry;
@@ -51,7 +51,9 @@ worker, poll interval 50 ms, lock timeout 2 s.
   worker sets it aside.
 - **`locked_by varchar(8)`**, with the default worker id: none of
   twenty tasks had run after 2 s; 31 polls failed at the claim with
-  `value too long for type character varying(8)`.
+  `value too long for type character varying(8)`. Measured again on
+  2026-11-28 with ADR 0049 and ADR 0050 in place: still none of
+  twenty after 2 s.
 - **`last_error` too narrow for the text of an expired lock**: measured
   in ADR 0049.
 - **What the catalog reports.** `information_schema.columns` gives
@@ -72,7 +74,6 @@ Measured on 2026-11-28 against PostgreSQL 17 with today's code.
   session in UTC was not due for a session in `America/New_York`:
   `runPending` returned 0 and reported nothing. Through a session in
   UTC it ran.
-
 - **The table behind a name**, resolved with `to_regclass` and joined
   to `information_schema.columns` by its schema and name. With a table
   `"Task"` in each of two schemas on the search path, the query
@@ -83,6 +84,10 @@ Measured on 2026-11-28 against PostgreSQL 17 with today's code.
   search path gave no row and no error. A column of a domain over
   `varchar(10)` came back as `character varying`, 10 and the domain's
   name, a `char(5)` as `character` and 5.
+- **A column without a privilege.** A role with `SELECT` on two of
+  the three columns of a table saw these two in
+  `information_schema.columns`. `to_regclass` found the table for
+  that role.
 
 Not measured: `char(n)` for a column other than `status`.
 
@@ -117,9 +122,9 @@ read from `information_schema`. Today's check of the starter matches
 the name in every schema of the search path and takes the columns of
 all tables of that name together.
 
-`information_schema` shows a user only the columns it may use. A
-column the user of the connection has no privilege on is reported as
-missing.
+`information_schema` shows a user only the columns it may use, as
+measured above. A column the user of the connection has no privilege
+on is reported as missing.
 
 A `SchemaFinding` names the table, the column where there is one, a
 severity and a message that says what would not fit:
@@ -131,7 +136,8 @@ severity and a message that says what would not fit:
   works only as long as every session has the same time zone.
 
 The function returns the findings and does not throw for them. When
-the catalog cannot be read, it throws what the store throws. The core
+the catalog cannot be read, it throws the `SQLException` of the
+connection. The core
 does not call it by itself: not when the queue is built and not when a
 worker starts.
 
@@ -213,8 +219,10 @@ schedule is none; a queue with cycles and a narrow type column or
 `created_by` in the cycle table; an application's `ErrorDescription`
 leaves the warning for `last_error` out; a table named with its
 schema; two tables of one name in two schemas of the search path, of
-which the one in the first schema is checked; a table that does not
-exist is a finding, and a catalog that cannot be read throws.
+which the one in the first schema is checked; a column the user of
+the connection has no privilege on is a finding like a missing one; a
+table that does not exist is a finding, and a catalog that cannot be
+read throws.
 
 In the starter: a narrow `status` fails the startup naming the column;
 a `last_error` that takes the class name and not the message starts;
