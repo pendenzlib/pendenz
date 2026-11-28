@@ -113,8 +113,26 @@ Before 1.0, a minor version may break the API; every break is named here.
   stays `RUNNING`, and the worker tries again after one lock timeout.
   `pendenz-micrometer` counts these reports in
   `pendenz.tasks.unrecorded`, tagged with the task type (ADR 0049).
+- `WorkerOptions.promotionBatchSize` and
+  `pendenz.worker.promotion-batch-size` set how many due tasks one poll
+  moves to `PENDING`, 10 000 by default (ADR 0050).
 
 ### Changed
+
+- A poll promotes due tasks in batches, the longest due first, where it
+  promoted everything due in one statement. With more due tasks than
+  `promotionBatchSize`, a task of high priority can wait behind tasks
+  that are due longer until its batch comes; the polls follow each
+  other without waiting (ADR 0050).
+- Breaking for custom stores and dialects: `TaskStore.promoteDue` is
+  replaced by `dueIds` and `promote`, and `TaskSql.promoteDue` by the
+  statements `dueIds` and `promote`. `TaskStore.expiredLocks` takes the
+  ids to leave out as a fifth parameter, and `TaskSql.expiredLocks`
+  binds them as an array before the limit (ADR 0050).
+- Breaking for code that calls the constructor of `WorkerOptions`: it
+  takes `promotionBatchSize` as its last parameter, after
+  `refusedWriteRetry`. `WorkerOptions.builder()` is unchanged
+  (ADR 0050).
 
 - `ExponentialBackoff` gives no next attempt for an outcome the
   database refused to store, whatever its number of attempts; wrap it
@@ -173,6 +191,14 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Fixed
 
+- A due task whose promotion to `PENDING` the table refuses, by a
+  trigger or a unique index over the status for example, no longer
+  fails every poll of every worker on the table. After a poll that
+  failed at the promotion the worker promotes the batch in halves,
+  leaves the rows that refuse out of its batches for one lock timeout
+  and polls again; at most 100 rows per pass and 1 000 per worker. A
+  promotion of many due tasks no longer runs as one statement into a
+  statement timeout (ADR 0050).
 - An expired lock whose failed attempt the table refuses no longer
   fails every poll of the workers of its type. After a poll that failed
   at an expired lock the worker records the expired locks one by one

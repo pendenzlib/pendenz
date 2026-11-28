@@ -542,3 +542,67 @@ All as proposed.
 11. After a pass whose poll fails at the promotion again, the next
     pass follows at once when the pass promoted a row, otherwise after
     the poll interval.
+
+## Noted during implementation
+
+Deviations from the text above:
+
+- **The time aside counts from the end of the pass**, not from the
+  moment a row is set aside. A test on PostgreSQL with a lock timeout
+  of 1 s showed why: a pass over 222 rows, each transaction on a
+  connection of its own, took longer than that second, the first rows
+  it had set aside were back in the batch of the poll that followed,
+  and the next pass set the same hundred aside again without promoting
+  a row. The pass of ADR 0049 counts from its start and was not
+  changed; it writes at most a hundred rows.
+- **`runPending` goes on after a poll that promoted a full batch and
+  claimed nothing**, as the worker does. Without that a call returned
+  while tasks of its own types were still due behind a batch of other
+  types.
+- **A row that another transaction holds during the pass** is tested
+  in two parts: `promote` of the JDBC store skips a locked row, and a
+  due row held through a whole test is never set aside and runs after
+  the release. The moment between the read of a poll and a half of its
+  pass is not produced by a test.
+- **`runPending` with more than 100 rows that a trigger refuses** is
+  tested behind the store of the test only, where the number of rows
+  tried alone shows the pass. On PostgreSQL the call throws with and
+  without the pass, so that test said nothing and was dropped.
+- **The halving** is tested through `runPending` on the in-memory
+  store with a store of the test that records every promotion, not as
+  a unit of its class.
+
+Decided without asking:
+
+- The names: `TaskStore.dueIds` and `promote`, `TaskSql.dueIds` and
+  `promote`, `WorkerOptions.DEFAULT_PROMOTION_BATCH_SIZE`; internally
+  `Promotion`, `PromotionPass` and the bounds as constants of
+  `Promotion`.
+- `promotionBatchSize` is the last parameter of the constructor of
+  `WorkerOptions`, after `refusedWriteRetry`.
+- A poll at the bound of 1 000 rows throws an exception of the library
+  that names the bound, with what the store threw as its cause. The
+  worker logs it as the failed poll; `runPending` throws it.
+- Only a promotion that throws starts a pass. A read of the due ids
+  that throws fails the poll as before.
+- The entry for a cancelled statement carries its stack trace once per
+  lock timeout, counted per worker.
+- The rows of the in-memory store are classes in a file of their own,
+  with what the promotion and the read of the expired locks ask of
+  them, because the store had reached the size limit of detekt.
+- In the tests the customer of the unique index is the correlation id,
+  and the test with 101 customers runs with a lock timeout of a
+  minute, so that the second invoice of a customer stays set aside
+  while the test counts.
+
+Counter-checks: with the pass switched off, 28 of the 36 tests of the
+promotion fail; the eight that pass describe the batches and a
+database that does not answer, where the pass does nothing. With the
+ids left out of the read of the expired locks switched off, 9 of the
+22 tests of the expired locks fail. The tests of the batches were not
+run against the single statement they replace, which no longer
+compiles against the changed store.
+
+Not verified: what the two log rules write, since no test reads the
+log; a pass through a connection pool; more than two workers on one
+refusing row.

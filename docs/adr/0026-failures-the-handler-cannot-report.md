@@ -195,3 +195,7 @@ Changed with [ADR 0049](0049-an-expired-lock-that-cannot-be-recorded.md)
 (2026-11-26): a poll that fails while it records expired locks is
 followed by a pass that records them one by one, and a row whose failed
 attempt cannot be written is set aside and reported.
+
+Changed with [ADR 0050](0050-a-promotion-that-fails.md) (2026-11-28):
+`TaskStore.expiredLocks` takes a fifth parameter, the ids of the rows
+the worker has set aside, and leaves them out.
