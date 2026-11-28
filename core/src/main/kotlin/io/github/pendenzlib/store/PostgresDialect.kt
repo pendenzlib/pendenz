@@ -29,7 +29,8 @@ public object PostgresDialect : SqlDialect {
             insert = s.insert,
             insertWithId = s.insertWithId,
             findIdByKey = s.findIdByKey,
-            promoteDue = s.promoteDue,
+            dueIds = s.dueIds,
+            promote = s.promote,
             expiredLocks = s.expiredLocks,
             claim = s.claim,
             dueGroups = s.dueGroups,
@@ -378,12 +379,24 @@ public object PostgresDialect : SqlDialect {
             RETURNING ${c.id}
             """.trimIndent()
 
-        // Rows another transaction holds are promoted by the next poll; waiting for them would stall the claim
-        val promoteDue =
+        // Rows another transaction holds are promoted by a later poll; waiting for them would stall the claim
+        val dueIds =
+            """
+            SELECT ${c.id} FROM $t
+            WHERE ${c.status} IN (?, ?) AND ${c.runAt} <= ? AND ${c.id} <> ALL (?)
+            ORDER BY ${c.runAt}
+            LIMIT ?
+            FOR UPDATE SKIP LOCKED
+            """.trimIndent()
+
+        // The lock is in the statement, so that it also serves a pass that has no read before it (ADR 0050)
+        val promote =
             """
             UPDATE $t SET ${c.status} = ?, ${c.version} = ${c.version} + 1
             WHERE ${c.id} IN (
-                SELECT ${c.id} FROM $t WHERE ${c.status} IN (?, ?) AND ${c.runAt} <= ? FOR UPDATE SKIP LOCKED
+                SELECT ${c.id} FROM $t
+                WHERE ${c.id} = ANY (?) AND ${c.status} IN (?, ?) AND ${c.runAt} <= ?
+                FOR UPDATE SKIP LOCKED
             )
             """.trimIndent()
 

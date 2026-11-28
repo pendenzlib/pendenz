@@ -1,0 +1,152 @@
+package io.github.pendenzlib.store
+
+import io.github.pendenzlib.CycleRecord
+import io.github.pendenzlib.CycleStatus
+import io.github.pendenzlib.TaskRecord
+import io.github.pendenzlib.TaskStatus
+import java.time.Instant
+import java.util.concurrent.atomic.AtomicLong
+
+/** A task as [InMemoryTaskStore] keeps it: the columns of the task table as properties. */
+@Suppress("LongParameterList") // one parameter per column, by design
+internal class InMemoryRow<ID : Any>(
+    val id: ID,
+    val type: String,
+    var status: TaskStatus,
+    var payload: Map<String, Any?>,
+    var runAt: Instant,
+    val createdAt: Instant,
+    val idempotencyKey: String?,
+    val createdBy: String?,
+    var payloadVersion: Int,
+    var lane: String?,
+    var priority: Int,
+    var resource: String?,
+    val parentId: ID?,
+    val correlationId: String?,
+    var preview: String?,
+) {
+    val sequence: Long = ordinal.incrementAndGet()
+    var result: String? = null
+    var provenance: Map<String, String> = emptyMap()
+    var attempts: Int = 0
+    var lastError: String? = null
+    var lockedBy: String? = null
+    var lockedUntil: Instant? = null
+    var version: Long = 0
+    var finishedAt: Instant? = null
+    var approvedBy: String? = null
+    var approvedAt: Instant? = null
+
+    /** Takes [task]'s values when this row waits, as the PostgreSQL dialect does (ADR 0044). */
+    fun replaceIfWaiting(task: NewTask<ID>): Boolean {
+        if (status != TaskStatus.PENDING && status != TaskStatus.SCHEDULED) return false
+        status = task.status
+        runAt = task.runAt
+        payload = task.payload.toMap()
+        payloadVersion = task.payloadVersion
+        lane = task.lane
+        priority = task.priority
+        resource = task.resource
+        preview = task.preview
+        approvedBy = null
+        approvedAt = null
+        version++
+        return true
+    }
+
+    /** Becomes PENDING, as the promotion of a due task writes it. */
+    fun promote() {
+        status = TaskStatus.PENDING
+        version++
+    }
+
+    fun unlock() {
+        lockedBy = null
+        lockedUntil = null
+        version++
+    }
+
+    /** Writes an outcome's status, error, finish time and result, and gives up the lock. */
+    fun settle(
+        status: TaskStatus,
+        error: String?,
+        finishedAt: Instant?,
+        result: String?,
+    ) {
+        this.status = status
+        lastError = error
+        this.finishedAt = finishedAt
+        this.result = result
+        unlock()
+    }
+
+    fun toRecord() =
+        TaskRecord(
+            id,
+            type,
+            status,
+            payload,
+            runAt,
+            attempts,
+            lastError,
+            lockedBy,
+            lockedUntil,
+            version,
+            createdAt,
+            idempotencyKey,
+            createdBy,
+            payloadVersion,
+            finishedAt,
+            lane,
+            priority,
+            resource,
+            approvedBy,
+            approvedAt,
+            parentId,
+            correlationId,
+            result,
+            provenance,
+            preview,
+        )
+
+    private companion object {
+        val ordinal = AtomicLong()
+    }
+}
+
+/** A cycle as [InMemoryTaskStore] keeps it. */
+internal class InMemoryCycleRow<ID : Any>(
+    val id: ID,
+    val type: String,
+    val description: String?,
+    val createdAt: Instant,
+    val createdBy: String?,
+) {
+    var status: CycleStatus = CycleStatus.ACTIVE
+    var finishedAt: Instant? = null
+    var version: Long = 0
+
+    fun toRecord() = CycleRecord(id, type, status, description, createdAt, createdBy, finishedAt, version)
+}
+
+private val DUE_WHEN_PROMOTED = setOf(TaskStatus.SCHEDULED, TaskStatus.RETRY_PENDING)
+
+private fun InMemoryRow<*>.isDueForPromotion(now: Instant) = status in DUE_WHEN_PROMOTED && !runAt.isAfter(now)
+
+/** The ids of up to [limit] rows a promotion at [now] takes, the longest due first, without [except] (ADR 0050). */
+internal fun <ID : Any> Collection<InMemoryRow<ID>>.dueIds(
+    now: Instant,
+    limit: Int,
+    except: Collection<ID>,
+): List<ID> {
+    val leftOut = except.toSet()
+    return filter { it.isDueForPromotion(now) && it.id !in leftOut }
+        .sortedWith(compareBy<InMemoryRow<ID>> { it.runAt }.thenBy { it.sequence })
+        .take(limit.coerceAtLeast(0))
+        .map { it.id }
+}
+
+/** Promotes the rows among these that are due at [now] and returns how many (ADR 0050). */
+internal fun Collection<InMemoryRow<*>>.promoteDue(now: Instant): Int =
+    filter { it.isDueForPromotion(now) }.onEach { it.promote() }.size

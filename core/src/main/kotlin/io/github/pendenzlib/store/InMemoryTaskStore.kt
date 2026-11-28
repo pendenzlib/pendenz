@@ -32,8 +32,8 @@ public class InMemoryTaskStore<ID : Any>(
     CycleStore<ID>,
     ResourceLimitStore {
     private val lock = Any()
-    private val rows = LinkedHashMap<ID, Row<ID>>()
-    private val cycleRows = LinkedHashMap<ID, CycleRow<ID>>()
+    private val rows = LinkedHashMap<ID, InMemoryRow<ID>>()
+    private val cycleRows = LinkedHashMap<ID, InMemoryCycleRow<ID>>()
     private val limits = LinkedHashMap<String, Int>()
     private val blocks = InMemoryResourceBlockStore { tx -> require(tx === NoTransaction) { foreign(tx) } }
     private val rates = InMemoryResourceRateStore { tx -> require(tx === NoTransaction) { foreign(tx) } }
@@ -100,7 +100,7 @@ public class InMemoryTaskStore<ID : Any>(
             val id = task.id ?: idType.generate() ?: idType.fromSequence(sequence.incrementAndGet())
             require(id !in rows) { "a task with id $id already exists" }
             rows[id] =
-                Row(
+                InMemoryRow(
                     id,
                     task.type,
                     task.status,
@@ -121,18 +121,18 @@ public class InMemoryTaskStore<ID : Any>(
             InsertedTask(id, isNew = true)
         }
 
-    override fun promoteDue(
+    override fun dueIds(
         tx: StoreTransaction,
         now: Instant,
-    ): Int =
-        locked(tx) {
-            rows.values
-                .filter { it.status in DUE_WHEN_PROMOTED && !it.runAt.isAfter(now) }
-                .onEach {
-                    it.status = TaskStatus.PENDING
-                    it.version++
-                }.size
-        }
+        limit: Int,
+        except: Collection<ID>,
+    ): List<ID> = locked(tx) { rows.values.dueIds(now, limit, except) }
+
+    override fun promote(
+        tx: StoreTransaction,
+        ids: Collection<ID>,
+        now: Instant,
+    ): Int = locked(tx) { ids.mapNotNull { rows[it] }.promoteDue(now) }
 
     override fun expiredLocks(
         tx: StoreTransaction,
@@ -157,12 +157,12 @@ public class InMemoryTaskStore<ID : Any>(
         locked(tx) {
             due(terms) { it.type in types }
                 .sortedWith(
-                    compareByDescending<Row<ID>> { it.priority }.thenBy { it.runAt }.thenBy { it.sequence },
+                    compareByDescending<InMemoryRow<ID>> { it.priority }.thenBy { it.runAt }.thenBy { it.sequence },
                 ).claimWithinLimits(limit, terms)
         }
 
     /** Claims in order, skipping tasks whose resource is at its limit, counting what this call claims too. */
-    private fun List<Row<ID>>.claimWithinLimits(
+    private fun List<InMemoryRow<ID>>.claimWithinLimits(
         limit: Int,
         terms: ClaimTerms,
     ): List<ClaimedTask<ID>> {
@@ -176,7 +176,7 @@ public class InMemoryTaskStore<ID : Any>(
     }
 
     /** Whether one more task of the row's resource may run; this store counts exactly, under its lock. */
-    private fun Row<ID>.mayRun(now: Instant): Boolean {
+    private fun InMemoryRow<ID>.mayRun(now: Instant): Boolean {
         val resource = resource ?: return true
         return running(resource, now) < limitFor(resource)
     }
@@ -199,7 +199,7 @@ public class InMemoryTaskStore<ID : Any>(
     ): Int = rows.values.count { it.resource == resource && it.holdsSlot(now) }
 
     /** Running, or cancelled with a live lock: its handler has not returned yet (ADR 0031). */
-    private fun Row<ID>.holdsSlot(now: Instant): Boolean =
+    private fun InMemoryRow<ID>.holdsSlot(now: Instant): Boolean =
         status == TaskStatus.RUNNING ||
             (status == TaskStatus.CANCELLED && lockedUntil?.isAfter(now) == true)
 
@@ -233,27 +233,27 @@ public class InMemoryTaskStore<ID : Any>(
     ): List<ClaimedTask<ID>> =
         locked(tx) {
             due(terms) { it.type == group.type && it.lane == group.lane && it.priority == group.priority }
-                .sortedWith(compareBy<Row<ID>> { it.runAt }.thenBy { it.sequence })
+                .sortedWith(compareBy<InMemoryRow<ID>> { it.runAt }.thenBy { it.sequence })
                 .claimWithinLimits(limit, terms)
         }
 
     /** Pending rows due at the terms' time, leaving out the resources the terms call full. */
     private fun due(
         terms: ClaimTerms,
-        matches: (Row<ID>) -> Boolean,
-    ): List<Row<ID>> =
+        matches: (InMemoryRow<ID>) -> Boolean,
+    ): List<InMemoryRow<ID>> =
         rows.values.filter {
             it.status == TaskStatus.PENDING && !it.runAt.isAfter(terms.now) &&
                 it.resource !in terms.resources.full && !it.blockedBy(terms.resources) && matches(it)
         }
 
     /** Whether a block pattern of [filter] matches the row's resource (ADR 0035). */
-    private fun Row<ID>.blockedBy(filter: ResourceFilter): Boolean {
+    private fun InMemoryRow<ID>.blockedBy(filter: ResourceFilter): Boolean {
         val resource = resource ?: return false
         return filter.blockedPatterns.any { patterns.getOrPut(it) { likeRegex(it) }.matches(resource) }
     }
 
-    private fun Row<ID>.claimFor(
+    private fun InMemoryRow<ID>.claimFor(
         workerId: String,
         now: Instant,
         lockedUntil: Instant,
@@ -268,7 +268,7 @@ public class InMemoryTaskStore<ID : Any>(
         return claimed(dueAt, now)
     }
 
-    private fun Row<ID>.claimed(
+    private fun InMemoryRow<ID>.claimed(
         dueAt: Instant,
         claimedAt: Instant,
     ): ClaimedTask<ID> =
@@ -342,7 +342,7 @@ public class InMemoryTaskStore<ID : Any>(
     private fun cancelledFor(
         id: ID,
         workerId: String,
-    ): Row<ID>? = rows[id]?.takeIf { it.status == TaskStatus.CANCELLED && it.lockedBy == workerId }
+    ): InMemoryRow<ID>? = rows[id]?.takeIf { it.status == TaskStatus.CANCELLED && it.lockedBy == workerId }
 
     override fun finish(
         tx: StoreTransaction,
@@ -393,7 +393,7 @@ public class InMemoryTaskStore<ID : Any>(
     ): List<TaskRecord<ID>> =
         locked(tx) {
             val newestFirst =
-                compareByDescending<Row<ID>> { it.createdAt }.thenByDescending {
+                compareByDescending<InMemoryRow<ID>> { it.createdAt }.thenByDescending {
                     it.id
                         .comparable()
                 }
@@ -473,7 +473,7 @@ public class InMemoryTaskStore<ID : Any>(
                 .size
         }
 
-    private fun Row<ID>.approve(
+    private fun InMemoryRow<ID>.approve(
         actor: String,
         now: Instant,
     ) {
@@ -483,7 +483,7 @@ public class InMemoryTaskStore<ID : Any>(
     }
 
     /** An operator's move, as [OperatorMoves] describes it. */
-    private fun Row<ID>.moveTo(
+    private fun InMemoryRow<ID>.moveTo(
         to: TaskStatus,
         reason: String?,
         now: Instant,
@@ -496,7 +496,7 @@ public class InMemoryTaskStore<ID : Any>(
     }
 
     /** Back to PENDING when due, to SCHEDULED when the run time lies ahead, as [OperatorMoves] describes it. */
-    private fun Row<ID>.release(now: Instant) {
+    private fun InMemoryRow<ID>.release(now: Instant) {
         status = OperatorMoves.released(runAt, now)
         finishedAt = null
         unlock()
@@ -546,7 +546,7 @@ public class InMemoryTaskStore<ID : Any>(
         statuses: Set<TaskStatus>,
         finishedBefore: Instant,
         limit: Int,
-    ): List<Row<ID>> =
+    ): List<InMemoryRow<ID>> =
         rows.values
             .filter { it.type == type && it.status.isFinal && it.status in statuses }
             .filter { (it.finishedAt ?: it.createdAt).isBefore(finishedBefore) }
@@ -559,7 +559,7 @@ public class InMemoryTaskStore<ID : Any>(
         locked(tx) {
             val id = cycle.id ?: idType.generate() ?: idType.fromSequence(cycleSequence.incrementAndGet())
             require(id !in cycleRows) { "a cycle with id $id already exists" }
-            cycleRows[id] = CycleRow(id, cycle.type, cycle.description, cycle.createdAt, cycle.createdBy)
+            cycleRows[id] = InMemoryCycleRow(id, cycle.type, cycle.description, cycle.createdAt, cycle.createdBy)
             id
         }
 
@@ -711,125 +711,9 @@ public class InMemoryTaskStore<ID : Any>(
     private fun running(
         id: ID,
         version: Long,
-    ): Row<ID>? = rows[id]?.takeIf { it.status == TaskStatus.RUNNING && it.version == version }
-
-    @Suppress("LongParameterList") // one parameter per column, by design
-    private class Row<ID : Any>(
-        val id: ID,
-        val type: String,
-        var status: TaskStatus,
-        var payload: Map<String, Any?>,
-        var runAt: Instant,
-        val createdAt: Instant,
-        val idempotencyKey: String?,
-        val createdBy: String?,
-        var payloadVersion: Int,
-        var lane: String?,
-        var priority: Int,
-        var resource: String?,
-        val parentId: ID?,
-        val correlationId: String?,
-        var preview: String?,
-    ) {
-        val sequence: Long = ordinal.incrementAndGet()
-        var result: String? = null
-        var provenance: Map<String, String> = emptyMap()
-        var attempts: Int = 0
-        var lastError: String? = null
-        var lockedBy: String? = null
-        var lockedUntil: Instant? = null
-        var version: Long = 0
-        var finishedAt: Instant? = null
-        var approvedBy: String? = null
-        var approvedAt: Instant? = null
-
-        /** Takes [task]'s values when this row waits, as the PostgreSQL dialect does (ADR 0044). */
-        fun replaceIfWaiting(task: NewTask<ID>): Boolean {
-            if (status != TaskStatus.PENDING && status != TaskStatus.SCHEDULED) return false
-            status = task.status
-            runAt = task.runAt
-            payload = task.payload.toMap()
-            payloadVersion = task.payloadVersion
-            lane = task.lane
-            priority = task.priority
-            resource = task.resource
-            preview = task.preview
-            approvedBy = null
-            approvedAt = null
-            version++
-            return true
-        }
-
-        fun unlock() {
-            lockedBy = null
-            lockedUntil = null
-            version++
-        }
-
-        /** Writes an outcome's status, error, finish time and result, and gives up the lock. */
-        fun settle(
-            status: TaskStatus,
-            error: String?,
-            finishedAt: Instant?,
-            result: String?,
-        ) {
-            this.status = status
-            lastError = error
-            this.finishedAt = finishedAt
-            this.result = result
-            unlock()
-        }
-
-        fun toRecord() =
-            TaskRecord(
-                id,
-                type,
-                status,
-                payload,
-                runAt,
-                attempts,
-                lastError,
-                lockedBy,
-                lockedUntil,
-                version,
-                createdAt,
-                idempotencyKey,
-                createdBy,
-                payloadVersion,
-                finishedAt,
-                lane,
-                priority,
-                resource,
-                approvedBy,
-                approvedAt,
-                parentId,
-                correlationId,
-                result,
-                provenance,
-                preview,
-            )
-
-        private companion object {
-            val ordinal = AtomicLong()
-        }
-    }
-
-    private class CycleRow<ID : Any>(
-        val id: ID,
-        val type: String,
-        val description: String?,
-        val createdAt: Instant,
-        val createdBy: String?,
-    ) {
-        var status: CycleStatus = CycleStatus.ACTIVE
-        var finishedAt: Instant? = null
-        var version: Long = 0
-
-        fun toRecord() = CycleRecord(id, type, status, description, createdAt, createdBy, finishedAt, version)
-    }
+    ): InMemoryRow<ID>? = rows[id]?.takeIf { it.status == TaskStatus.RUNNING && it.version == version }
 
     private companion object {
-        val DUE_WHEN_PROMOTED = setOf(TaskStatus.SCHEDULED, TaskStatus.RETRY_PENDING)
         val FINAL = setOf(TaskStatus.SUCCEEDED, TaskStatus.CANCELLED)
         val FINISHABLE = CycleStatusTransitions.sourcesOf(CycleStatus.FINISHED)
     }

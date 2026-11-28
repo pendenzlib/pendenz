@@ -69,6 +69,13 @@ internal class Binder(
         connection: Connection,
         values: Collection<String>,
     ) = stmt.setArray(++index, connection.createArrayOf("varchar", values.toTypedArray()))
+
+    /** Task ids as an array of the id type's SQL type, for `= ANY (?)` and `<> ALL (?)`. */
+    fun idArray(
+        connection: Connection,
+        sqlType: String,
+        values: Collection<Any>,
+    ) = stmt.setArray(++index, connection.createArrayOf(sqlType, values.toTypedArray()))
 }
 
 internal inline fun <T> Connection.query(

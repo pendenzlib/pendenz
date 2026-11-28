@@ -142,7 +142,7 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
         }
 
     @Test
-    fun `promoteDue - a due row locked by another transaction - promotes the others without waiting`() =
+    fun `promote - a due row locked by another transaction - promotes the others without waiting`() =
         runBlocking<Unit> {
             // Arrange: an operator's transaction holds one of two due scheduled rows
             val store = newStore()
@@ -159,12 +159,15 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
                 }
 
                 // Act: on its own thread, so a promotion that waits for the lock fails the test instead of hanging
-                val promoting = async(Dispatchers.IO) { store.transaction { store.promoteDue(it, due.plusSeconds(1)) } }
+                val promoting =
+                    async(Dispatchers.IO) {
+                        store.transaction { store.promote(it, listOf(held, free), due.plusSeconds(1)) }
+                    }
                 val promoted = withTimeoutOrNull(5_000) { promoting.await() }
                 operator.rollback()
 
                 // Assert
-                assertThat(promoted).describedAs("promoteDue waited for the locked row").isEqualTo(1)
+                assertThat(promoted).describedAs("promote waited for the locked row").isEqualTo(1)
                 assertThat(store.transaction { store.find(it, free) }!!.status).isEqualTo(TaskStatus.PENDING)
                 assertThat(store.transaction { store.find(it, held) }!!.status).isEqualTo(TaskStatus.SCHEDULED)
                 promoting.await()

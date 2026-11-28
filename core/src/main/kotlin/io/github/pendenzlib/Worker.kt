@@ -56,7 +56,12 @@ internal class Worker<ID : Any>(
     private val handlerEnded = Channel<Unit>(Channel.CONFLATED)
     private val runner = TaskRunner(workerId, store, registry, clock, options, listener)
     private val maintenance = Maintenance(store, registry, clock, options, listener)
+    private val promotion = Promotion(store, options.promotionBatchSize)
     private val lockExpiry = LockExpiry(workerId, store, registry, listener)
+
+    /** Whether the last poll promoted a full batch: more may be due, so the next poll follows at once (ADR 0050). */
+    @Volatile
+    private var promotedFullBatch = false
     private val expiredLockPass = ExpiredLockPass(workerId, store, lockExpiry, listener, options.lockTimeout)
 
     /** Runs until the coroutine is cancelled, then drains running handlers before returning. */
@@ -96,7 +101,7 @@ internal class Worker<ID : Any>(
                     }
                 }
             }
-            if (claimed.isEmpty()) awaitWork()
+            if (claimed.isEmpty() && !promotedFullBatch) awaitWork()
         }
     }
 
@@ -111,9 +116,14 @@ internal class Worker<ID : Any>(
         maintenance.checkSchedules()
         var ran = 0
         while (true) {
-            val task = pollOnce(1).singleOrNull() ?: return ran
-            runner.runSafely(task)
-            ran++
+            val task = pollOnce(1).singleOrNull()
+            if (task != null) {
+                runner.runSafely(task)
+                ran++
+            } else if (!promotedFullBatch) {
+                // Nothing claimed, and the promotion had no further batch to move
+                return ran
+            }
         }
     }
 
@@ -154,10 +164,12 @@ internal class Worker<ID : Any>(
      */
     private suspend fun pollInOneTransaction(limit: Int): List<ClaimedTask<ID>> {
         val now = clock.instant()
+        promotedFullBatch = false
+        var fullBatch = false
         val (expired, claimed) =
             withContext(NonCancellable) {
                 store.transaction { tx ->
-                    store.promoteDue(tx, now)
+                    fullBatch = promotion.promote(tx, now)
                     val expired = lockExpiry.failExpired(tx, now)
                     val tally =
                         store.resourceLimits?.let { limits ->
@@ -176,6 +188,7 @@ internal class Worker<ID : Any>(
                     expired to claimed
                 }
             }
+        promotedFullBatch = fullBatch
         lockExpiry.report(expired)
         claimed.forEach { listener.onClaimed(it.context()) }
         return claimed

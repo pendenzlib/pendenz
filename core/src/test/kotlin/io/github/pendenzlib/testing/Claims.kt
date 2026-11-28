@@ -34,3 +34,9 @@ fun <ID : Any> TaskStore<ID>.dueGroups(
     types: Collection<String>,
     now: Instant,
 ): List<ClaimGroup> = dueGroups(tx, types, ClaimTerms("test", now, now))
+
+/** Promotes everything that is due, as the poll of a worker does batch by batch. */
+fun <ID : Any> TaskStore<ID>.promoteDue(
+    tx: StoreTransaction,
+    now: Instant,
+): Int = promote(tx, dueIds(tx, now, Int.MAX_VALUE, emptyList()), now)
