@@ -56,6 +56,9 @@ public class PendenzProperties {
         /** Unset, the default, is 300 ms or half the lock timeout where that is shorter. See ADR 0048. */
         public var refusedWriteRetry: Duration? = null
 
+        /** How many due tasks one poll moves to `PENDING` at most. See ADR 0050. */
+        public var promotionBatchSize: Int = WorkerOptions.DEFAULT_PROMOTION_BATCH_SIZE
+
         /** Wake the worker through LISTEN/NOTIFY; needs `pendenz-postgres-notify` and the trigger. See ADR 0014. */
         public var notify: Boolean = false
 
@@ -75,6 +78,7 @@ public class PendenzProperties {
                 wakeUp = wakeUp,
                 claimStrategy = claimStrategy,
                 refusedWriteRetry = refusedWriteRetry,
+                promotionBatchSize = promotionBatchSize,
             )
 
         private companion object {
