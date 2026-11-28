@@ -63,7 +63,7 @@ internal class Worker<ID : Any>(
     /** Whether the last poll promoted a full batch: more may be due, so the next poll follows at once (ADR 0050). */
     @Volatile
     private var promotedFullBatch = false
-    private val expiredLockPass = ExpiredLockPass(workerId, store, lockExpiry, listener, options.lockTimeout)
+    private val expiredLockPass = ExpiredLockPass(workerId, store, lockExpiry, listener, options.lockTimeout, clock)
 
     /** Runs until the coroutine is cancelled, then drains running handlers before returning. */
     suspend fun run() {

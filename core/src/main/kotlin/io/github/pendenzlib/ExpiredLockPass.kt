@@ -9,6 +9,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 
@@ -17,7 +18,9 @@ import java.time.Instant
  * row is read again and written in a transaction of its own. A write the
  * database refuses is followed by one with the class name as the text. A
  * row that still cannot be written stays RUNNING, is set aside for
- * [setAsideFor] and reported to the listener.
+ * [setAsideFor] and reported to the listener. The time aside counts from
+ * the end of the pass, so that a pass longer than a short [setAsideFor]
+ * does not bring its first rows back into the poll that follows it.
  */
 internal class ExpiredLockPass<ID : Any>(
     private val workerId: String,
@@ -25,8 +28,12 @@ internal class ExpiredLockPass<ID : Any>(
     private val expiry: LockExpiry<ID>,
     private val listener: TaskListener<ID>,
     private val setAsideFor: Duration,
+    private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(ExpiredLockPass::class.java)
+
+    /** The rows the pass in progress has set aside; their time aside begins anew when it ends. */
+    private val setAsideInPass = ArrayList<ID>()
 
     /**
      * Returns false when the worker is stopping and rows were left for
@@ -35,12 +42,18 @@ internal class ExpiredLockPass<ID : Any>(
      * started the pass then fails like any other.
      */
     suspend fun run(now: Instant): Boolean {
-        var rows = 0
-        while (rows++ < LockExpiry.PER_POLL) {
-            if (!currentCoroutineContext().isActive) return false
-            if (!recordNext(now)) break
+        setAsideInPass.clear()
+        try {
+            var rows = 0
+            while (rows++ < LockExpiry.PER_POLL) {
+                if (!currentCoroutineContext().isActive) return false
+                if (!recordNext(now)) break
+            }
+            return true
+        } finally {
+            val until = clock.instant().plus(setAsideFor)
+            setAsideInPass.forEach { expiry.setAside(it, until) }
         }
-        return true
     }
 
     /**
@@ -113,6 +126,7 @@ internal class ExpiredLockPass<ID : Any>(
         error: Exception,
     ) {
         expiry.setAside(task.id, now.plus(setAsideFor))
+        setAsideInPass += task.id
         log.error(
             "worker {} could not record the expired lock of task {}, leaving it RUNNING and trying again after {}",
             workerId,

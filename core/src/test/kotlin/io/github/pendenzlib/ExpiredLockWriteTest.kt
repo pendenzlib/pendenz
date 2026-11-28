@@ -212,6 +212,27 @@ class ExpiredLockWriteTest {
             }
 
         @Test
+        fun `runPending - the pass takes longer than the lock timeout - the rows it set aside stay set aside`() =
+            runBlocking<Unit> {
+                // Arrange: every write of a failed attempt takes 40 seconds, so two of them outlast the lock timeout
+                val pendenz = pendenz()
+                expiredLockOf("2026-0132")
+                expiredLockOf("2026-0133")
+                pendenz.enqueue(closeInvoice, Invoice("2026-0134"))
+                store.failure = { _, _ ->
+                    clock.advance(Duration.ofSeconds(40))
+                    SQLException("deadlock detected", "40P01")
+                }
+
+                // Act
+                val ran = pendenz.runPending()
+
+                // Assert: one write in the poll that failed and one per row in the pass, none after it
+                assertThat(ran).isOne()
+                assertThat(store.writes).hasValue(3)
+            }
+
+        @Test
         fun `set aside - lock timeout not passed - the worker does not write the row again`() =
             runBlocking<Unit> {
                 // Arrange
