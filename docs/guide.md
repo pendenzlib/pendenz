@@ -51,11 +51,16 @@ cycles, resource limits, resource blocks and resource rates come from
 The worker writes three things to a row without a handler having run:
 the promotion of a due task to `PENDING`, the claim, and the failed
 attempt of an expired lock. A constraint or a trigger of the
-application has to let these through. A row that refuses its promotion
-or its claim fails the poll that meets it, and the worker claims
-nothing until the row is repaired; an expired lock that cannot be
-written is set aside, see
+application has to let these through. A row that refuses its claim
+fails the poll that meets it, and the workers of its type claim nothing
+until the row is repaired. A row that refuses its promotion and an
+expired lock that cannot be written are set aside, see
+[When the promotion of a due task is refused](#when-the-promotion-of-a-due-task-is-refused)
+and
 [When an expired lock cannot be recorded](#when-an-expired-lock-cannot-be-recorded).
+A rule the database checks at the commit, such as a deferred constraint
+trigger, is met by neither: the commit of the poll throws, and the poll
+fails until the row is repaired.
 
 `pendenz.tables` reports which of these tables a queue on the database
 store uses: the task table, and each optional table only when its
@@ -332,6 +337,57 @@ holds the next one back, so it needs a person: remove what refuses the
 write, or move the row with SQL
 ([`sql-recipes.md`](sql-recipes.md#what-is-stuck)).
 
+### When the promotion of a due task is refused
+
+A task that waits for its run time is `SCHEDULED`, one that waits for
+its next attempt `RETRY_PENDING`. Every poll first moves what has become
+due to `PENDING`, for the whole table and not only for the task types
+of its worker: it reads the ids of up to `promotionBatchSize` due rows,
+the longest due first, and promotes them. A poll that moved a full
+batch is followed by the next one without waiting
+([ADR 0050](adr/0050-a-promotion-that-fails.md)).
+
+The table can refuse that write: a trigger, a `CHECK` over the status,
+or a rule such as `UNIQUE (customer_id) WHERE status = 'PENDING'` when
+two tasks of one customer become due. The poll is rolled back. The
+worker then promotes the ids of the batch in halves, each in a
+transaction of its own, down to single rows, and polls again:
+
+| The promotion of a row | Then | The row |
+|---|---|---|
+| throws with an answer of the database, whatever its SQL state | set aside for one lock timeout, then part of a batch again | keeps its status and its run time |
+| is held by another transaction at that moment | skipped; a later poll reads it again | keeps its status |
+| fails without an answer of the database | the pass ends and the poll fails; rows set aside before stay so | keeps its status |
+
+A row that is set aside is logged at ERROR, with the stack trace the
+first time and with the message of the database when it is refused
+again. There is no listener event: the row is overdue and shows in
+`Pendenz.backlog()` and in the gauge `pendenz.tasks.backlog.oldest`.
+Each worker on the table finds such a row for itself. The logged
+exception is the driver's: for a violated constraint its message quotes
+the values of the row.
+
+Two bounds keep a database that refuses every write, read-only after a
+failover for example, from setting aside a whole batch:
+
+- a pass sets aside at most 100 rows. When it promoted at least one
+  row, the next pass follows at once, up to ten in a row; when it
+  promoted none, the poll fails and the poll after the poll interval
+  starts the next pass;
+- a worker has at most 1 000 rows set aside. A poll that fails at the
+  promotion beyond that fails as it did before, and its ERROR entry
+  names the bound.
+
+A rule that lets only one task per customer wait works with this as a
+queue per customer, with an ERROR entry for each task that has to wait
+and up to one lock timeout between them. A limit of 1 on a resource per
+customer states the same rule without a refused write, see
+[`concepts.md`](concepts.md#resource-limits).
+
+When the database cancels the promotion at its statement timeout, the
+WARN entry of the poll names `promotionBatchSize`: a batch then takes
+longer than the timeout allows, and a smaller batch size ends that.
+
 ### Keep the errors of earlier attempts
 
 `last_error` holds the error of the latest failed attempt; the next
@@ -429,6 +485,7 @@ pendenz.startWorker(applicationScope, WorkerOptions(parallelism = 8, executionTi
 | `shutdownTimeout` | 30 s | how long a stopping worker lets running handlers finish before it cancels them and releases their tasks |
 | `maintenanceInterval` | 1 min | how often the sweep runs: schedules, finished cycles, retention; zero turns it off on this worker |
 | `retentionBatchSize` | 1000 | rows one retention statement removes at most |
+| `promotionBatchSize` | 10 000 | due tasks one poll moves to `PENDING` at most, the longest due first; a full batch is followed by the next poll at once ([ADR 0050](adr/0050-a-promotion-that-fails.md)) |
 | `wakeUp` | `WakeUp.POLLING` | how the worker waits; `PostgresNotify` wakes it on commit ([ADR 0014](adr/0014-wait-instead-of-poll.md)) |
 | `claimStrategy` | `FairClaim()` | which due tasks a poll takes; `FifoClaim` for arrival order ([ADR 0015](adr/0015-claim-strategy.md)) |
 | `refusedWriteRetry` | 300 ms | how long the write of an outcome is repeated when the database refuses it, at most half `lockTimeout`; a task type can set its own ([ADR 0048](adr/0048-an-outcome-that-cannot-be-written.md)) |

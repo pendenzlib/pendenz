@@ -647,6 +647,19 @@ class PendenzAutoConfigurationTest {
         }
 
         @Test
+        fun `worker - promotion batch size of zero - startup fails naming the bound value`() {
+            // Arrange
+            val app = app.withPropertyValues("pendenz.worker.promotion-batch-size=0")
+
+            // Act
+            app.run { context ->
+                // Assert
+                assertThat(context).hasFailed()
+                assertThat(context.failureChain()).contains("promotionBatchSize", "was 0")
+            }
+        }
+
+        @Test
         fun `worker - context closes while a handler runs - the handler finishes and the task succeeds`() {
             // Arrange
             var id = 0L

@@ -11,7 +11,9 @@ import io.github.pendenzlib.TaskStatusTransitions
 import io.github.pendenzlib.testing.claim
 import io.github.pendenzlib.testing.claimFromGroup
 import io.github.pendenzlib.testing.dueGroups
+import io.github.pendenzlib.testing.expiredLocks
 import io.github.pendenzlib.testing.guest
+import io.github.pendenzlib.testing.promoteDue
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -895,44 +897,128 @@ abstract class TaskStoreContractTest {
     }
 
     @Nested
-    inner class PromoteDue {
+    inner class Promotion {
         @Test
-        fun `promoteDue - scheduled task whose run time passed - becomes PENDING`() =
+        fun `dueIds - scheduled task and retry whose run time passed - both, the longest due first`() =
             runBlocking<Unit> {
                 // Arrange
-                val scheduled = pending("greet", "Ada", runAt = t0.plusSeconds(60), status = TaskStatus.SCHEDULED)
-                val id = store.transaction { store.insert(it, scheduled).id }
+                val retry = insert(pending("greet", "Ada", t0.plusSeconds(30), TaskStatus.RETRY_PENDING))
+                val scheduled = insert(pending("greet", "Bob", t0.plusSeconds(10), TaskStatus.SCHEDULED))
 
-                val changed = store.transaction { store.promoteDue(it, t0.plusSeconds(61)) }
+                val ids = store.transaction { store.dueIds(it, t0.plusSeconds(31), 10, emptyList()) }
 
-                // Assert
-                assertThat(changed).isEqualTo(1)
-                assertThat(store.transaction { store.find(it, id) }!!.status).isEqualTo(TaskStatus.PENDING)
+                assertThat(ids).containsExactly(scheduled, retry)
             }
 
         @Test
-        fun `promoteDue - retry whose run time passed - becomes PENDING, one still ahead stays`() =
+        fun `dueIds - task still ahead, pending task and succeeded task - returns none of them`() =
             runBlocking<Unit> {
                 // Arrange
-                val due =
-                    store.transaction {
-                        store
-                            .insert(
-                                it,
-                                pending("greet", "Ada", runAt = t0, status = TaskStatus.RETRY_PENDING),
-                            ).id
-                    }
-                val later =
-                    store.transaction {
-                        store.insert(it, pending("greet", "Bob", runAt = t1, status = TaskStatus.RETRY_PENDING)).id
-                    }
+                insert(pending("greet", "Ada", runAt = t1, status = TaskStatus.SCHEDULED))
+                insert(pending("greet", "Bob"))
+                insert(pending("greet", "Cleo", status = TaskStatus.SUCCEEDED))
 
-                val changed = store.transaction { store.promoteDue(it, t0.plusSeconds(1)) }
+                val ids = store.transaction { store.dueIds(it, t0.plusSeconds(1), 10, emptyList()) }
+
+                assertThat(ids).isEmpty()
+            }
+
+        @Test
+        fun `dueIds - three due and limit 2 - the two that are due longest`() =
+            runBlocking<Unit> {
+                // Arrange
+                val third = insert(pending("greet", "Ada", runAt = t0.plusSeconds(3), status = TaskStatus.SCHEDULED))
+                val first = insert(pending("greet", "Bob", runAt = t0.plusSeconds(1), status = TaskStatus.SCHEDULED))
+                val second = insert(pending("greet", "Cleo", runAt = t0.plusSeconds(2), status = TaskStatus.SCHEDULED))
+
+                val ids = store.transaction { store.dueIds(it, t1, 2, emptyList()) }
+
+                // Assert
+                assertThat(ids).containsExactly(first, second)
+                assertThat(ids).doesNotContain(third)
+            }
+
+        @Test
+        fun `dueIds - the longest due id is to be left out - returns the ones after it up to the limit`() =
+            runBlocking<Unit> {
+                // Arrange
+                val first = insert(pending("greet", "Ada", runAt = t0.plusSeconds(1), status = TaskStatus.SCHEDULED))
+                val second = insert(pending("greet", "Bob", runAt = t0.plusSeconds(2), status = TaskStatus.SCHEDULED))
+                val third = insert(pending("greet", "Cleo", runAt = t0.plusSeconds(3), status = TaskStatus.SCHEDULED))
+
+                val ids = store.transaction { store.dueIds(it, t1, 2, listOf(first)) }
+
+                assertThat(ids).containsExactly(second, third)
+            }
+
+        @Test
+        fun `promote - ids of a due scheduled task and a due retry - both PENDING, returns 2`() =
+            runBlocking<Unit> {
+                // Arrange
+                val scheduled = insert(pending("greet", "Ada", status = TaskStatus.SCHEDULED))
+                val retry = insert(pending("greet", "Bob", status = TaskStatus.RETRY_PENDING))
+
+                val changed = store.transaction { store.promote(it, listOf(scheduled, retry), t0.plusSeconds(1)) }
+
+                // Assert
+                assertThat(changed).isEqualTo(2)
+                assertThat(statusOf(scheduled)).isEqualTo(TaskStatus.PENDING)
+                assertThat(statusOf(retry)).isEqualTo(TaskStatus.PENDING)
+            }
+
+        @Test
+        fun `promote - a due task whose id is not given - stays SCHEDULED`() =
+            runBlocking<Unit> {
+                // Arrange
+                val given = insert(pending("greet", "Ada", status = TaskStatus.SCHEDULED))
+                val other = insert(pending("greet", "Bob", status = TaskStatus.SCHEDULED))
+
+                val changed = store.transaction { store.promote(it, listOf(given), t0.plusSeconds(1)) }
 
                 // Assert
                 assertThat(changed).isEqualTo(1)
-                assertThat(store.transaction { store.find(it, due) }!!.status).isEqualTo(TaskStatus.PENDING)
-                assertThat(store.transaction { store.find(it, later) }!!.status).isEqualTo(TaskStatus.RETRY_PENDING)
+                assertThat(statusOf(other)).isEqualTo(TaskStatus.SCHEDULED)
+            }
+
+        @Test
+        fun `promote - ids of a task not due yet and of a succeeded one - leaves both alone, returns 0`() =
+            runBlocking<Unit> {
+                // Arrange
+                val ahead = insert(pending("greet", "Ada", runAt = t1, status = TaskStatus.SCHEDULED))
+                val done = insert(pending("greet", "Bob", status = TaskStatus.SUCCEEDED))
+
+                val changed = store.transaction { store.promote(it, listOf(ahead, done), t0.plusSeconds(1)) }
+
+                // Assert
+                assertThat(changed).isZero()
+                assertThat(statusOf(ahead)).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(statusOf(done)).isEqualTo(TaskStatus.SUCCEEDED)
+            }
+
+        @Test
+        fun `promote - the same id given twice - promotes the task once and returns 1`() =
+            runBlocking<Unit> {
+                // Arrange
+                val id = insert(pending("greet", "Ada", status = TaskStatus.SCHEDULED))
+                val before = store.transaction { store.find(it, id) }!!.version
+
+                val changed = store.transaction { store.promote(it, listOf(id, id), t0.plusSeconds(1)) }
+
+                // Assert
+                assertThat(changed).isOne()
+                assertThat(store.transaction { store.find(it, id) }!!.version).isEqualTo(before + 1)
+            }
+
+        @Test
+        fun `promote - a promoted task - its version is raised by one`() =
+            runBlocking<Unit> {
+                // Arrange
+                val id = insert(pending("greet", "Ada", status = TaskStatus.SCHEDULED))
+                val before = store.transaction { store.find(it, id) }!!.version
+
+                store.transaction { store.promote(it, listOf(id), t0.plusSeconds(1)) }
+
+                assertThat(store.transaction { store.find(it, id) }!!.version).isEqualTo(before + 1)
             }
     }
 
@@ -995,6 +1081,21 @@ abstract class TaskStoreContractTest {
 
                 // Assert
                 assertThat(expired.map { it.lockedUntil }).containsExactly(t0.plusSeconds(10), t0.plusSeconds(20))
+            }
+
+        @Test
+        fun `expiredLocks - the longest expired id is to be left out - returns the ones after it up to the limit`() =
+            runBlocking<Unit> {
+                // Arrange
+                val ids = listOf("Ada", "Bob", "Cleo").map { name -> insert(pending("greet", name)) }
+                listOf(10L, 20L, 30L).forEach { seconds ->
+                    store.transaction { store.claim(it, "dead-worker", setOf("greet"), 1, t0, t0.plusSeconds(seconds)) }
+                }
+
+                val expired =
+                    store.transaction { store.expiredLocks(it, setOf("greet"), t0.plusSeconds(61), 2, listOf(ids[0])) }
+
+                assertThat(expired.map { it.task.id }).containsExactly(ids[1], ids[2])
             }
     }
 
@@ -2147,6 +2248,10 @@ abstract class TaskStoreContractTest {
             idempotencyKey = key,
             replaceWaiting = replaceWaiting,
         )
+
+    private suspend fun insert(task: NewTask<Long>): Long = store.transaction { store.insert(it, task).id }
+
+    private suspend fun statusOf(id: Long): TaskStatus = store.transaction { store.find(it, id) }!!.status
 
     protected fun pending(
         type: String,

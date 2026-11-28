@@ -39,6 +39,41 @@ class WorkerOptionsTest {
     }
 
     @Nested
+    inner class PromotionBatchSize {
+        @Test
+        fun `promotionBatchSize - zero - throws IllegalArgumentException naming it`() {
+            val attempt = { WorkerOptions(promotionBatchSize = 0) }
+
+            assertThatThrownBy { attempt() }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageContaining("promotionBatchSize")
+        }
+
+        @Test
+        fun `promotionBatchSize - not set - 10000`() {
+            val defaults = WorkerOptions()
+
+            assertThat(defaults.promotionBatchSize).isEqualTo(10_000)
+        }
+
+        @Test
+        fun `builder - promotionBatchSize set to 1, the smallest it takes - the options carry 1`() {
+            val options = WorkerOptions.builder().promotionBatchSize(1).build()
+
+            assertThat(options.promotionBatchSize).isEqualTo(1)
+        }
+
+        @Test
+        fun `toBuilder - options with a batch size of 250 - the built options keep it`() {
+            val given = WorkerOptions(promotionBatchSize = 250)
+
+            val rebuilt = given.toBuilder().parallelism(2).build()
+
+            assertThat(rebuilt.promotionBatchSize).isEqualTo(250)
+        }
+    }
+
+    @Nested
     inner class RefusedWriteRetry {
         @Test
         fun `refusedWriteRetry - above half the lock timeout - throws IllegalArgumentException naming it`() {

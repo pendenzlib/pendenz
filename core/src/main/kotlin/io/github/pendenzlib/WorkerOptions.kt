@@ -26,6 +26,8 @@ import java.time.Duration
  *   the attempt is recorded as failed, for task types that do not set their own `TaskType.refusedWriteRetry`;
  *   never more than half of [lockTimeout]. Zero writes once. Not given, or null, it is 300 ms, or half of
  *   [lockTimeout] where that is shorter. See ADR 0048.
+ * @property promotionBatchSize how many due tasks one poll moves to `PENDING` at most, the longest due first.
+ *   A poll that moved that many is followed by the next one without waiting. See ADR 0050.
  */
 @Suppress("LongParameterList") // one parameter per knob, by design
 public class WorkerOptions(
@@ -40,6 +42,7 @@ public class WorkerOptions(
     public val wakeUp: WakeUp = DEFAULT_WAKE_UP,
     public val claimStrategy: ClaimStrategy = FairClaim(),
     refusedWriteRetry: Duration? = null,
+    public val promotionBatchSize: Int = DEFAULT_PROMOTION_BATCH_SIZE,
 ) {
     /** What the caller gave, null for the default: a builder keeps a given value and lets the default follow. */
     private val givenRefusedWriteRetry: Duration? = refusedWriteRetry
@@ -60,6 +63,7 @@ public class WorkerOptions(
         require(!shutdownTimeout.isNegative) { "shutdownTimeout must not be negative" }
         require(!maintenanceInterval.isNegative) { "maintenanceInterval must not be negative" }
         require(retentionBatchSize >= 1) { "retentionBatchSize must be at least 1" }
+        require(promotionBatchSize >= 1) { "promotionBatchSize must be at least 1, was $promotionBatchSize" }
         require(!this.refusedWriteRetry.isNegative) {
             "refusedWriteRetry must not be negative, was ${this.refusedWriteRetry}"
         }
@@ -91,6 +95,7 @@ public class WorkerOptions(
         private var retentionBatchSize = from.retentionBatchSize
         private var wakeUp = from.wakeUp
         private var claimStrategy = from.claimStrategy
+        private var promotionBatchSize = from.promotionBatchSize
 
         // Null unless given: the default follows the lock timeout this builder ends up with
         private var refusedWriteRetry: Duration? = from.givenRefusedWriteRetry
@@ -120,6 +125,9 @@ public class WorkerOptions(
         /** How long a write the database refuses is repeated, at most half the lock timeout (ADR 0048). */
         public fun refusedWriteRetry(value: Duration): Builder = apply { refusedWriteRetry = value }
 
+        /** How many due tasks one poll moves to `PENDING` at most (ADR 0050). */
+        public fun promotionBatchSize(value: Int): Builder = apply { promotionBatchSize = value }
+
         public fun build(): WorkerOptions =
             WorkerOptions(
                 parallelism = parallelism,
@@ -133,6 +141,7 @@ public class WorkerOptions(
                 wakeUp = wakeUp,
                 claimStrategy = claimStrategy,
                 refusedWriteRetry = refusedWriteRetry,
+                promotionBatchSize = promotionBatchSize,
             )
     }
 
@@ -161,6 +170,7 @@ public class WorkerOptions(
         @JvmField
         public val DEFAULT_MAINTENANCE_INTERVAL: Duration = Duration.ofMinutes(1)
         public const val DEFAULT_RETENTION_BATCH_SIZE: Int = 1000
+        public const val DEFAULT_PROMOTION_BATCH_SIZE: Int = 10_000
 
         @JvmField
         public val DEFAULT_WAKE_UP: WakeUp = WakeUp.POLLING

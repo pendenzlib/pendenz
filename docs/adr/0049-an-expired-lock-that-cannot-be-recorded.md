@@ -362,3 +362,10 @@ Java: a listener overrides the new method.
   them, and each row is logged with a stack trace once per worker and
   lock timeout. A read that leaves them out needs a changed statement
   in `TaskSql` and is not part of this decision.
+
+## Amended by ADR 0050 (2026-11-28)
+
+[ADR 0050](0050-a-promotion-that-fails.md) takes the known limit above
+away: the read of the expired locks gets the ids of the rows set aside
+and leaves them out, so a poll neither reads nor locks them. What is
+logged and how long a row stays set aside is unchanged.

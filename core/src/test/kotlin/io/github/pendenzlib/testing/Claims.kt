@@ -4,6 +4,7 @@ import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.store.ClaimGroup
 import io.github.pendenzlib.store.ClaimTerms
 import io.github.pendenzlib.store.ClaimedTask
+import io.github.pendenzlib.store.ExpiredLock
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
 import java.time.Instant
@@ -34,3 +35,17 @@ fun <ID : Any> TaskStore<ID>.dueGroups(
     types: Collection<String>,
     now: Instant,
 ): List<ClaimGroup> = dueGroups(tx, types, ClaimTerms("test", now, now))
+
+/** Promotes everything that is due, as the poll of a worker does batch by batch. */
+fun <ID : Any> TaskStore<ID>.promoteDue(
+    tx: StoreTransaction,
+    now: Instant,
+): Int = promote(tx, dueIds(tx, now, Int.MAX_VALUE, emptyList()), now)
+
+/** The expired locks as a worker reads them that has set no row aside. */
+fun <ID : Any> TaskStore<ID>.expiredLocks(
+    tx: StoreTransaction,
+    types: Collection<String>,
+    now: Instant,
+    limit: Int,
+): List<ExpiredLock<ID>> = expiredLocks(tx, types, now, limit, emptyList())

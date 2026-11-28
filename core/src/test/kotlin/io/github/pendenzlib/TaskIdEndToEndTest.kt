@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import java.sql.SQLException
 import java.time.Duration
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -144,6 +145,38 @@ class TaskIdEndToEndTest {
 
                 // Assert
                 awaitStatus(pendenz, seenId(seen), TaskStatus.SUCCEEDED)
+            }
+
+        @Test
+        fun `promotion - a task became due beside one whose promotion is refused - it runs, the other stays`() =
+            runBlocking<Unit> {
+                // Arrange: the ids of the batch and of the row set aside are bound as arrays of uuid
+                val table = db.createTable(IdType.UUID)
+                val type = TaskType.json<Greeting>("greet")
+                val pendenz = pendenz(table) { register(type) { _, _ -> } }
+                val inAnHour = Instant.now().plusSeconds(3600)
+                val refused = pendenz.enqueue(type, Greeting("Hal"), runAt = inAnHour)
+                val due = pendenz.enqueue(type, Greeting("Ivy"), runAt = inAnHour)
+                db.sql("""UPDATE "${table.name}" SET run_at = now() - interval '1 minute'""")
+                db.sql(
+                    """
+                    CREATE FUNCTION refuse_${table.name}() RETURNS trigger AS $$
+                    BEGIN
+                        RAISE EXCEPTION 'this row is closed';
+                    END $$ LANGUAGE plpgsql
+                    """.trimIndent(),
+                )
+                db.sql(
+                    """CREATE TRIGGER refuse BEFORE UPDATE ON "${table.name}" FOR EACH ROW """ +
+                        "WHEN (OLD.id = '$refused') EXECUTE FUNCTION refuse_${table.name}()",
+                )
+
+                // Act
+                startWorker(pendenz)
+
+                // Assert
+                awaitStatus(pendenz, due, TaskStatus.SUCCEEDED)
+                assertThat(pendenz.find(refused)!!.status).isEqualTo(TaskStatus.SCHEDULED)
             }
 
         private fun seenId(seen: List<UUID>): UUID {

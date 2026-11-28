@@ -106,22 +106,45 @@ public class JdbcTaskStore<ID : Any>
             tasks: List<NewTask<ID>>,
         ): List<InsertedTask<ID>> = inserts.insertAll(tx, tasks)
 
-        override fun promoteDue(
+        override fun dueIds(
             tx: StoreTransaction,
             now: Instant,
-        ): Int =
-            tx.jdbc.update(sql.promoteDue) { bind ->
+            limit: Int,
+            except: Collection<ID>,
+        ): List<ID> {
+            if (limit <= 0) return emptyList()
+            val connection = tx.jdbc
+            return connection.query(sql.dueIds, { bind ->
+                bind.string(TaskStatus.SCHEDULED.name)
+                bind.string(TaskStatus.RETRY_PENDING.name)
+                bind.instant(now)
+                bind.idArray(connection, idType.sqlType, except)
+                bind.int(limit)
+            }) { rs -> buildList { while (rs.next()) add(rs.id()) } }
+        }
+
+        override fun promote(
+            tx: StoreTransaction,
+            ids: Collection<ID>,
+            now: Instant,
+        ): Int {
+            if (ids.isEmpty()) return 0
+            val connection = tx.jdbc
+            return connection.update(sql.promote) { bind ->
                 bind.string(TaskStatus.PENDING.name)
+                bind.idArray(connection, idType.sqlType, ids)
                 bind.string(TaskStatus.SCHEDULED.name)
                 bind.string(TaskStatus.RETRY_PENDING.name)
                 bind.instant(now)
             }
+        }
 
         override fun expiredLocks(
             tx: StoreTransaction,
             types: Collection<String>,
             now: Instant,
             limit: Int,
+            except: Collection<ID>,
         ): List<ExpiredLock<ID>> {
             if (types.isEmpty() || limit <= 0) return emptyList()
             val connection = tx.jdbc
@@ -129,6 +152,7 @@ public class JdbcTaskStore<ID : Any>
                 bind.string(TaskStatus.RUNNING.name)
                 bind.instant(now)
                 bind.stringArray(connection, types)
+                bind.idArray(connection, idType.sqlType, except)
                 bind.int(limit)
             }) { rs ->
                 buildList {

@@ -55,3 +55,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0047](0047-start-a-cycle-from-a-handler.md) | Start a cycle from a handler | accepted |
 | [0048](0048-an-outcome-that-cannot-be-written.md) | An outcome that cannot be written is a failed attempt | accepted |
 | [0049](0049-an-expired-lock-that-cannot-be-recorded.md) | An expired lock that cannot be recorded | accepted |
+| [0050](0050-a-promotion-that-fails.md) | A promotion that fails | accepted |

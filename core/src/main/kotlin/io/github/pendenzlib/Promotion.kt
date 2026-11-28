@@ -1,0 +1,196 @@
+package io.github.pendenzlib
+
+import io.github.pendenzlib.store.StoreTransaction
+import io.github.pendenzlib.store.TaskStore
+import kotlinx.coroutines.CancellationException
+import org.slf4j.LoggerFactory
+import java.time.Duration
+import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Moves due `SCHEDULED` and `RETRY_PENDING` tasks to `PENDING` at the
+ * start of a poll, a batch at a time: the ids are read, the longest due
+ * first, and then written (ADR 0050). The promotion covers the whole
+ * table, not the task types of the worker.
+ *
+ * When the write throws, a [PromotionPass] looks for the rows it is due
+ * to. A row whose promotion throws is set aside here: it keeps its status
+ * and is left out of the batches for [setAsideFor].
+ */
+internal class Promotion<ID : Any>(
+    private val workerId: String,
+    private val store: TaskStore<ID>,
+    private val batchSize: Int,
+    private val setAsideFor: Duration,
+) {
+    private val log = LoggerFactory.getLogger(Promotion::class.java)
+
+    /** Rows whose promotion threw, and when each is part of a batch again. */
+    private val setAside = ConcurrentHashMap<ID, Instant>()
+
+    /** Rows that were set aside, kept one time aside longer: one that refuses again is logged without its trace. */
+    private val refusedBefore = ConcurrentHashMap<ID, Instant>()
+
+    /** The ids of the batch whose write threw last, for the pass that follows. */
+    @Volatile
+    private var failedBatch: List<ID> = emptyList()
+
+    /** When a poll that ran into a statement timeout was last logged with its stack trace. */
+    @Volatile
+    private var timeoutTraceAt: Instant? = null
+
+    /** Whether the worker has as many rows set aside as it may; no further pass starts then. */
+    val isAtBound: Boolean get() = setAside.size >= MAX_SET_ASIDE
+
+    /**
+     * Promotes one batch inside the poll's transaction. Returns whether it
+     * moved a full batch, which means more may be due than this poll took.
+     * What counts is the number of rows the store changed, not the number
+     * it read: a store that reads a batch and moves nothing gives the
+     * worker no reason to poll again at once. A write that throws ends the
+     * poll with a [PromotionWriteException].
+     */
+    @Suppress("TooGenericExceptionCaught") // whatever the store throws, the poll must know it failed here
+    fun promote(
+        tx: StoreTransaction,
+        now: Instant,
+    ): Boolean {
+        setAside.values.removeIf { !it.isAfter(now) }
+        refusedBefore.values.removeIf { !it.isAfter(now) }
+        val ids = store.dueIds(tx, now, batchSize, setAside.keys.toList())
+        if (ids.isEmpty()) return false
+        val promoted =
+            try {
+                store.promote(tx, ids, now)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failedBatch = ids
+                throw PromotionWriteException(e)
+            }
+        return promoted == batchSize
+    }
+
+    /**
+     * The ids of the batch whose write threw in the last poll, the longest
+     * due first. They are handed out once and not kept: a batch is up to
+     * [batchSize] ids.
+     */
+    fun takeFailedBatch(): List<ID> = failedBatch.also { failedBatch = emptyList() }
+
+    /**
+     * Leaves the row with this [id] out of the batches for [setAsideFor].
+     * The first refusal is logged with its stack trace, a refusal after the
+     * row came back with the message of the database alone.
+     */
+    fun setAside(
+        id: ID,
+        now: Instant,
+        error: Exception,
+    ) {
+        val until = now.plus(setAsideFor)
+        setAside[id] = until
+        if (refusedBefore.put(id, until.plus(setAsideFor)) == null) {
+            log.error(
+                "worker {} could not promote task {}, leaving it as it is and trying again after {}",
+                workerId,
+                id,
+                setAsideFor,
+                error,
+            )
+        } else {
+            log.error(
+                "worker {} could not promote task {} again, trying again after {}: {}",
+                workerId,
+                id,
+                setAsideFor,
+                RefusedWrite.reported(error).toString(),
+            )
+        }
+    }
+
+    /**
+     * Lets the time aside of these rows begin at [now], the end of a pass:
+     * a pass, or several in a row after one poll, can take longer than a
+     * short [setAsideFor], and the rows set aside first would be back in
+     * the batch of the very poll that follows.
+     */
+    fun keepAsideFrom(
+        ids: Collection<ID>,
+        now: Instant,
+    ) {
+        val until = now.plus(setAsideFor)
+        ids.forEach { id ->
+            setAside[id] = until
+            refusedBefore[id] = until.plus(setAsideFor)
+        }
+    }
+
+    /**
+     * Logs the poll that failed at the promotion, before its pass. A
+     * statement that was cancelled names the option to lower, and carries
+     * its stack trace once per [setAsideFor]: a timeout shorter than a batch
+     * takes meets every poll.
+     */
+    fun logFailedPoll(
+        failure: Exception,
+        batch: Int,
+        now: Instant,
+    ) {
+        if (!RefusedWrite.hasState(failure, QUERY_CANCELLED)) {
+            log.warn("worker {} could not promote due tasks in its poll, promoting them in halves", workerId, failure)
+            return
+        }
+        val message =
+            "worker {} had the promotion of {} due tasks cancelled, promoting them in halves; " +
+                "a smaller WorkerOptions.promotionBatchSize keeps a batch below the statement timeout"
+        val last = timeoutTraceAt
+        if (last == null || !last.plus(setAsideFor).isAfter(now)) {
+            timeoutTraceAt = now
+            log.warn(message, workerId, batch, failure)
+        } else {
+            log.warn("$message: {}", workerId, batch, RefusedWrite.reported(failure).toString())
+        }
+    }
+
+    companion object {
+        /** How many rows one pass sets aside at most (ADR 0050). */
+        const val PER_PASS = 100
+
+        /** How many rows a worker has set aside at most (ADR 0050). */
+        const val MAX_SET_ASIDE = 1000
+
+        /** How many passes follow each other without a poll interval between them (ADR 0050). */
+        const val PASSES_IN_A_ROW = 10
+
+        /** The SQL state of a statement the database cancelled, for example at a statement timeout. */
+        private const val QUERY_CANCELLED = "57014"
+    }
+}
+
+/** A poll failed while it promoted due tasks; [failure] is what the store threw (ADR 0050). */
+internal class PromotionWriteException(
+    val failure: Exception,
+) : RuntimeException(failure) {
+    companion object {
+        private const val CHAIN_LIMIT = 20
+
+        /** What the store threw for the promotion, when [thrown] or one of its causes is the marker. */
+        fun failureIn(thrown: Throwable): Exception? =
+            generateSequence(thrown) { it.cause }
+                .take(CHAIN_LIMIT)
+                .filterIsInstance<PromotionWriteException>()
+                .firstOrNull()
+                ?.failure
+    }
+}
+
+/** A poll failed at the promotion while the worker had [Promotion.MAX_SET_ASIDE] rows set aside (ADR 0050). */
+internal class PromotionBoundException(
+    cause: Exception,
+) : RuntimeException(
+        "the promotion of due tasks failed, and ${Promotion.MAX_SET_ASIDE} rows that refuse their promotion are " +
+            "set aside already; no further row is set aside until the time aside of the first has passed",
+        cause,
+    )

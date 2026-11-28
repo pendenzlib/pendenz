@@ -69,4 +69,11 @@ class TaskTypeBuilderFromJavaTest {
         assertThat(patient.getRefusedWriteRetry()).isEqualTo(Duration.ofSeconds(20));
         assertThat(options.getRefusedWriteRetry()).isEqualTo(Duration.ofSeconds(1));
     }
+
+    @Test
+    void workerOptionsBuilder_promotionBatchSizeOf500_optionsCarryIt() {
+        WorkerOptions options = WorkerOptions.builder().promotionBatchSize(500).build();
+
+        assertThat(options.getPromotionBatchSize()).isEqualTo(500);
+    }
 }

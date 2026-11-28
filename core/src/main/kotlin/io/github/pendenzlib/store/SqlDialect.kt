@@ -66,10 +66,15 @@ public interface SqlDialect {
  *   JDBC store runs it as a batch for [TaskStore.insertAll] and tells the rows apart by type and key (ADR 0046).
  * @property insertWithId binds id, then the same as [insert].
  * @property findIdByKey binds type and idempotencyKey; returns the id column.
- * @property promoteDue binds the PENDING status, the SCHEDULED and RETRY_PENDING statuses, now.
- * @property expiredLocks binds the RUNNING status, now, the task types as a string array, the limit;
- *   returns the same columns as [claim] plus lockedBy and lockedUntil, the longest expired first, locked
- *   with `FOR UPDATE SKIP LOCKED`.
+ * @property dueIds binds the SCHEDULED and RETRY_PENDING statuses, now, the ids to leave out as an array of
+ *   the id type, the limit; returns the id column, the earliest run time first, locked with
+ *   `FOR UPDATE SKIP LOCKED` (ADR 0050).
+ * @property promote binds the PENDING status, the ids as an array of the id type, the SCHEDULED and
+ *   RETRY_PENDING statuses, now; moves the rows with these ids that are still due, and skips rows another
+ *   transaction holds (ADR 0050).
+ * @property expiredLocks binds the RUNNING status, now, the task types as a string array, the ids to leave out
+ *   as an array of the id type, the limit; returns the same columns as [claim] plus lockedBy and lockedUntil,
+ *   the longest expired first, locked with `FOR UPDATE SKIP LOCKED` (ADR 0050).
  * @property claim binds the PENDING status, now, the task types as a string array, [the resource filter,] the
  *   limit, the RUNNING status, the worker id, the lock deadline; returns id, type, attempts, version, createdBy,
  *   payloadVersion, lane, priority, resource, parentId, correlationId, runAt, createdAt and every payload column. With
@@ -128,7 +133,8 @@ public class TaskSql
         public val insert: String,
         public val insertWithId: String,
         public val findIdByKey: String,
-        public val promoteDue: String,
+        public val dueIds: String,
+        public val promote: String,
         public val expiredLocks: String,
         public val claim: String,
         public val dueGroups: String,

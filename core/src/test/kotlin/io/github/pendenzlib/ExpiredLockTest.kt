@@ -4,6 +4,7 @@ import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.InMemoryTaskStore
 import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.claim
+import io.github.pendenzlib.testing.promoteDue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat

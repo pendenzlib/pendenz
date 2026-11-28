@@ -187,6 +187,11 @@ Noted during implementation:
 - The retention fallback to `created_at` gained a contract test on both
   stores.
 
+Amended with [ADR 0050](0050-a-promotion-that-fails.md) (2026-11-28):
+`promoteDue` is two statements now. `_due_idx` serves the first, the
+read of the ids of due rows in the order of `run_at`, which it walks
+without a sort; the second finds its rows by the primary key.
+
 Amended with ADR 0031 (2026-10-28): a ninth index, `_held_idx` on
 `(resource) WHERE status = 'CANCELLED' AND locked_by IS NOT NULL`,
 serves the running count for cancelled tasks whose handler has not

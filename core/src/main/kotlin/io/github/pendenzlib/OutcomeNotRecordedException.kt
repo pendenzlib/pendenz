@@ -78,6 +78,12 @@ internal object RefusedWrite {
     fun isAnswer(failure: Throwable): Boolean =
         sqlExceptions(failure).any { it.sqlState?.startsWith(CONNECTION_CLASS) == false }
 
+    /** Whether an [SQLException] among the causes carries this SQL [state]. */
+    fun hasState(
+        failure: Throwable,
+        state: String,
+    ): Boolean = sqlExceptions(failure).any { it.sqlState == state }
+
     /**
      * What the database reported: the innermost [SQLException] among the
      * causes, since a batch wraps the server's error in one that quotes the

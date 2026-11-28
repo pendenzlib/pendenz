@@ -92,19 +92,40 @@ public interface TaskStore<ID : Any> {
     }
 
     /**
-     * Moves due [TaskStatus.SCHEDULED] and [TaskStatus.RETRY_PENDING] tasks to
-     * [TaskStatus.PENDING]. Returns how many rows changed.
+     * The ids of up to [limit] due [TaskStatus.SCHEDULED] and
+     * [TaskStatus.RETRY_PENDING] tasks, the longest due first, without the
+     * ids in [except]. The rows stay locked for this transaction and are
+     * skipped by every other one, but are not changed: [promote] moves
+     * them (ADR 0050).
      */
-    public fun promoteDue(
+    public fun dueIds(
         tx: StoreTransaction,
+        now: Instant,
+        limit: Int,
+        except: Collection<ID>,
+    ): List<ID>
+
+    /**
+     * Moves the tasks with these [ids] to [TaskStatus.PENDING], as far as
+     * they are still [TaskStatus.SCHEDULED] or [TaskStatus.RETRY_PENDING]
+     * and due at [now]. A row another transaction holds is skipped, not
+     * waited for. Returns how many rows changed. The worker calls it after
+     * [dueIds] in the poll, and alone when it looks for the rows a failed
+     * promotion is due to (ADR 0050).
+     */
+    public fun promote(
+        tx: StoreTransaction,
+        ids: Collection<ID>,
         now: Instant,
     ): Int
 
     /**
      * Up to [limit] [TaskStatus.RUNNING] tasks of the given [types] whose
-     * lock expired before [now] (ADR 0027), the longest expired first. The
-     * rows stay locked for this transaction and are skipped by every other
-     * one, but are not changed: the worker records each as a failed attempt
+     * lock expired before [now] (ADR 0027), the longest expired first,
+     * without the ids in [except]: the rows whose expired lock the worker
+     * could not record and has set aside (ADR 0049, ADR 0050). The rows
+     * stay locked for this transaction and are skipped by every other one,
+     * but are not changed: the worker records each as a failed attempt
      * through [finish] (ADR 0026).
      */
     public fun expiredLocks(
@@ -112,6 +133,7 @@ public interface TaskStore<ID : Any> {
         types: Collection<String>,
         now: Instant,
         limit: Int,
+        except: Collection<ID>,
     ): List<ExpiredLock<ID>>
 
     /**

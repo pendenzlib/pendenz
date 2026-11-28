@@ -69,18 +69,39 @@ class IndexUseEndToEndTest {
     }
 
     @Test
-    fun `promoteDue - every poll - the due index`() {
+    fun `dueIds - every poll, no id to leave out - walks the due index in order, no sort`() {
         // Act
-        val plan = plan(sql.promoteDue, PENDING, "SCHEDULED", "RETRY_PENDING", now)
+        val plan = plan(sql.dueIds, "SCHEDULED", "RETRY_PENDING", now, emptyArray<Long>(), 100)
 
         // Assert
         assertThat(plan.indexes()).contains(index("_due_idx"))
+        assertThat(plan.nodeTypes()).doesNotContain("Seq Scan", "Sort")
+    }
+
+    @Test
+    fun `dueIds - three ids to leave out - walks the due index in order, no sort`() {
+        // Act
+        val plan = plan(sql.dueIds, "SCHEDULED", "RETRY_PENDING", now, arrayOf(1L, 2L, 3L), 100)
+
+        // Assert
+        assertThat(plan.indexes()).contains(index("_due_idx"))
+        assertThat(plan.nodeTypes()).doesNotContain("Seq Scan", "Sort")
+    }
+
+    @Test
+    fun `promote - the ids of a batch - finds the rows by the primary key`() {
+        // Act
+        val plan = plan(sql.promote, PENDING, arrayOf(1L, 2L, 3L), "SCHEDULED", "RETRY_PENDING", now)
+
+        // Assert
+        assertThat(plan.indexes()).contains(index("_pkey"))
+        assertThat(plan.nodeTypes()).doesNotContain("Seq Scan")
     }
 
     @Test
     fun `expiredLocks - every poll - the index of running tasks`() {
         // Act
-        val plan = plan(sql.expiredLocks, RUNNING, now, arrayOf("greet"), 100)
+        val plan = plan(sql.expiredLocks, RUNNING, now, arrayOf("greet"), arrayOf(1L, 2L), 100)
 
         // Assert
         assertThat(plan.indexes()).contains(index("_running_idx"))
@@ -148,9 +169,11 @@ class IndexUseEndToEndTest {
             connection.createStatement().use { it.execute("SET enable_seqscan = off") }
             connection.prepareStatement("EXPLAIN (FORMAT JSON) $statement").use { explain ->
                 values.forEachIndexed { i, value ->
+                    val array = value as? Array<*>
+                    val arrayType = if (array?.isArrayOf<Long>() == true) "bigint" else "text"
                     when (value) {
                         is Instant -> explain.setObject(i + 1, OffsetDateTime.ofInstant(value, ZoneOffset.UTC))
-                        is Array<*> -> explain.setArray(i + 1, connection.createArrayOf("text", value))
+                        is Array<*> -> explain.setArray(i + 1, connection.createArrayOf(arrayType, value))
                         else -> explain.setObject(i + 1, value)
                     }
                 }
