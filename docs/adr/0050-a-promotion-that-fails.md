@@ -671,3 +671,15 @@ was worded there and not that the wording covered every case.
 
 Not verified by a test: that the ids of a failed batch are released,
 which no test can observe through the public API.
+
+## Noted after the first build on GitHub (2026-11-28)
+
+The end-to-end test for passes that follow each other, a worker with a
+poll interval of a minute on 101 customers with two due invoices each,
+failed on all three JDKs: its passes are about 800 transactions, each
+on a connection of its own, which took 6.8 s on the developer's
+machine and more than the ten seconds a test waits on the runners. The
+rule is tested by a worker on the store of the test now, where every
+other one of 300 rows refuses; with the rule switched off that test
+fails. On PostgreSQL the unique index with 101 customers is still run
+through `runPending`, which waits for nothing.
