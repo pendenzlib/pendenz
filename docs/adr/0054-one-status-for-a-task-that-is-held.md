@@ -1,0 +1,372 @@
+# One status for a task that is held
+
+- Status: proposed
+- Date: 2026-12-02
+
+## Context
+
+Two statuses say that a task does not run until somebody acts:
+
+| | `AWAITING_APPROVAL` | `QUARANTINED` |
+|---|---|---|
+| Written by | `enqueue`, when the `Approval` rule of the type says so (ADR 0018) | an operator's `quarantine`, a handler's `HandOverException` (ADR 0035), the pause of a cycle (ADR 0016) |
+| Text in `last_error` | none | the reason: the operator's, the handler's, or `cycle paused` |
+| Leaves by | `approve` to `PENDING` or `SCHEDULED` by its run time, `decline` or `cancel` to `CANCELLED` | `restart` to `PENDING` now, `complete`, `cancel`, the resume of a cycle to `PENDING` or `SCHEDULED` by its run time |
+| `restart`, `complete`, `quarantine` | refused | `restart` and `complete` allowed |
+| An occurrence of a schedule in it | holds its series (ADR 0033) | does not |
+
+For the worker the two are the same: the claim takes `PENDING` rows
+only, the promotion takes neither, and nothing happens to the row by
+itself. They differ in what an operator may do next, and those
+differences come from one rule: a task that awaits approval must not
+run by any other way than the approval, because a restart "would
+bypass the approval, and a quarantine would forget that one was due"
+(ADR 0002, amended with ADR 0018). ADR 0052 takes the decision who may
+do what out of the core. With it, the core has no reason to tell a
+task that waits for an approval from a task that waits for anything
+else.
+
+What remains particular to approval, read from the code:
+
+- `Approval.requires(createdBy, payload)` is asked wherever a task is
+  inserted: `enqueue`, `enqueueAll`, a cycle from a list, a cycle from
+  a query (with a null payload), a follow-up, an occurrence of a
+  schedule, and a repeat enqueue that replaces a waiting task
+  (ADR 0044).
+- `approve` and `approveCycle` write `approved_by` and `approved_at`.
+  No other operation writes them; a replacement clears them.
+- `approveCycle` releases the awaiting tasks of the cycle's type in
+  the cycle's lane in one statement, for an `ACTIVE` cycle.
+- `decline` is a cancel with a reason, written to `last_error`.
+  `cancel` takes no reason.
+- The listener has `onAwaitingApproval`, `onApproved`, `onDeclined`
+  and `onCycleApproved`; `pendenz-micrometer` counts them as
+  `pendenz.tasks.approvals`.
+- The resume of a cycle recognises the tasks its pause set aside by
+  the text `cycle paused` in `last_error`, so that a task an operator
+  quarantined for another reason stays where it is.
+
+The statuses a type never uses are still part of what an application
+meets: the enum, the generated `CHECK`, one column per status in the
+cycle progress view, the documents. An application without an approval
+rule never has a row in `AWAITING_APPROVAL`.
+
+The statements for an existing table were measured for this ADR, ADR
+0053 and ADR 0055 together; ADR 0053 has the numbers. Nothing else in
+this draft was measured. What it says about today is read from the
+code.
+
+## Decision
+
+`AWAITING_APPROVAL` and `QUARANTINED` become one status, `ON_HOLD`:
+the task has not finished and does not run until it is resumed. Why a
+task is held is a text in the row, given by whoever holds it. A task
+type can say that its tasks are held when they are enqueued; what they
+wait for, and who may resume them, is the application's.
+
+### The status
+
+| Status | Group | Meaning |
+|---|---|---|
+| `ON_HOLD` | held | Not finished; does not run until it is resumed |
+
+`TaskStatus.Kind.WAITING_FOR_HUMAN` becomes `HELD`. While a task is
+`ON_HOLD`, the error column holds the reason of the hold. No operation
+replaces the reason of a held task: a task that is held cannot be held
+again, and the pause of a cycle leaves it alone.
+
+### Four ways into it
+
+- **The rule of the type.** `Approval` becomes `Hold`:
+
+  ```kotlin
+  public fun interface Hold<in P : Any> {
+      /** The reason to hold this task when it is enqueued, or null to let it run. */
+      public fun reason(createdBy: String?, payload: P?): String?
+  }
+  ```
+
+  with `Hold.NEVER`, the default, `Hold.always(reason)` and
+  `Hold.rule { createdBy, payload -> ... }`. `TaskType.approval`
+  becomes `TaskType.hold`, in the constructors, the factories and the
+  builder (ADR 0041). The rule is asked wherever `Approval` is asked
+  today; a task it holds is inserted as `ON_HOLD` with the reason in
+  the error column. For a cycle from a query the payload is null, as
+  today. A blank reason is refused with an `IllegalArgumentException`
+  at the enqueue.
+- **An operator.** `hold(id, reason, actor)` replaces `quarantine`,
+  from `PENDING` and `SCHEDULED`.
+- **The handler.** `HandOverException` writes `ON_HOLD` with its
+  reason, without asking the retry policy (ADR 0035).
+- **The pause of a cycle**, with the reason `cycle paused`, for the
+  tasks of the lane that are `PENDING` or `SCHEDULED`, as today.
+
+### Three ways out of it
+
+| Operation | To | Writes |
+|---|---|---|
+| `resume(id, actor)` | `PENDING`, or `SCHEDULED` when the run time lies ahead | the reason cleared; actor and time in the columns `resumedBy` and `resumedAt` |
+| `complete(id, actor)` | `SUCCEEDED` | as today |
+| `cancel(id, actor, reason)` | `CANCELLED` | the reason, when one is given, in the error column |
+
+- `resume` replaces `approve`. It is the release of ADR 0031: the task
+  keeps its run time. The actor is required, as for `approve`.
+- `cancel` gains an optional reason and replaces `decline`. It takes
+  the reason for every status it cancels from.
+- `restart` no longer takes a held task. It runs a finished task again
+  (ADR 0053); a held task is resumed. A held task whose run time lies
+  ahead and that should run now is resumed and then given an earlier
+  run time, with the recipe that postpones a task.
+- The concepts `approvedBy` and `approvedAt` of the table mapping
+  become `resumedBy` and `resumedAt`. A replacement (ADR 0044) clears
+  them, as today.
+
+In a cycle:
+
+- `resumeCycle` moves a `PAUSED` cycle to `ACTIVE` and gives back the
+  tasks held with the reason `cycle paused`, as today.
+- `resumeHeld(cycleId, reason, actor)` replaces `approveCycle`: for an
+  `ACTIVE` cycle it resumes every task of the lane that is held with
+  exactly this reason, in one statement, and records the actor. It is
+  `releaseLane` of today with the actor. Tasks of every type in the
+  lane are covered when they carry the reason.
+- A single `resume` of a task in a paused cycle lets that task run, as
+  a single approval does today.
+
+The generated functions follow: `_hold(id, version, reason)`,
+`_resume(id, version, actor)` and `_cancel(id, version, reason)` with
+a reason that may be NULL; `_approve`, `_decline` and `_quarantine`
+go. `_resume` refuses a NULL actor and `_hold` a NULL reason, as their
+predecessors do.
+
+### Schedules
+
+An occurrence that is `ON_HOLD` is open: while it is held, no further
+occurrence of its series is inserted (ADR 0033). This is today's rule
+for an occurrence that awaits approval. It is new for an occurrence an
+operator held or a handler handed over: its series waits until the
+occurrence is resumed, completed or cancelled, where today the next
+occurrence runs. The worker therefore inserts no next occurrence with
+a hand-over.
+
+### What the listener hears
+
+- `onHeld(id, type, reason)` replaces `onAwaitingApproval`: a task was
+  inserted on hold, or a replacement put it on hold.
+- `resume`, `hold` and `cancel` are operator moves and are reported by
+  `onOperatorMove`, with the actor and the reason. `onApproved` and
+  `onDeclined` go.
+- `onCycleMoved` reports `resumeHeld` with the number of tasks;
+  `onCycleApproved` goes. `CycleEvent.awaitingApproval` becomes
+  `held`.
+- `onHandedOver` stays.
+- `Action` has `HOLD` in place of `QUARANTINE`, `RESUME`, and
+  `RESUME_HELD` in place of `APPROVE_CYCLE`.
+- `pendenz-micrometer`: `pendenz.tasks.approvals` goes. Tasks held at
+  the enqueue are counted as `pendenz.tasks.held`; resumes, holds and
+  cancels are in `pendenz.tasks.operator`, as the operator moves of
+  today.
+
+### What follows for readers of the schema
+
+- The view `_needs_human` becomes `_on_hold`: the tasks with the
+  status `ON_HOLD`, with the columns of today.
+- The cycle progress view has one column `on_hold` in place of two.
+- The MCP module answers an enqueue that was held with the status and
+  the reason, and `ErrorText.REASONS` shows the text of a held task.
+
+### What stays as it is
+
+- What the worker does with a held task: nothing. The claim, the
+  promotion and the lock expiry do not read the status.
+- The preview of a type (ADR 0020), computed at the enqueue.
+- A repeat enqueue replaces a task only while it is `PENDING` or
+  `SCHEDULED` (ADR 0044). A held task is not replaced; a replacement
+  whose new payload the rule holds puts the task on hold.
+- The two guards of ADR 0018 that keep a task from getting around the
+  rule of its type: `enqueue` takes only the registered instance of a
+  type, and lanes that start with `cycle:` are reserved for
+  `startCycle`.
+- The reason `cycle paused` is not reserved. A task an operator holds
+  with exactly this text in a cycle is given back by the resume of
+  that cycle, as today.
+- A cycle with a held task is not `FINISHED`.
+- `RETRY_PENDING` is treated as today wherever this ADR names
+  `SCHEDULED`: an operator may hold such a task and the pause of a
+  cycle holds it. ADR 0055 is about that status.
+- The known limits of pausing (ADR 0016): a task of a paused cycle
+  that was running is released or retried without consulting the
+  cycle, and a task paused during its backoff loses the text of its
+  last failure to the reason.
+- The core has no column for what a task waits for beyond the text.
+  An application that needs more, a kind of approval, a deadline, an
+  approver, keeps it in columns of its own (principle 2).
+
+### Tests
+
+Unit tests of the model:
+
+- `ON_HOLD` is neither active nor finished; from it a task may become
+  `PENDING`, `SCHEDULED`, `SUCCEEDED` or `CANCELLED` and nothing else;
+- `PENDING`, `SCHEDULED` and `RUNNING` may become `ON_HOLD`, and no
+  other status may;
+- `restartable` and `holdable` do not contain it; `completable` and
+  `cancellable` do.
+
+In-memory store, through the public API with `runPending`:
+
+- a type with `Hold.always("second pair of eyes")`: an enqueued task
+  is `ON_HOLD` with the reason, is not run, and `onHeld` was heard
+  once; `resume` clears the reason, records the actor, and the task
+  runs;
+- a rule that holds one payload and not another; a rule that returns a
+  blank reason: the enqueue fails and no row exists;
+- `resume` of a held task whose run time lies ahead: `SCHEDULED` with
+  that run time;
+- `hold` of a pending task with a reason, and of a held task: the
+  second returns false and the first reason stays;
+- `restart` of a held task: false; `complete` and `cancel` with a
+  reason: `SUCCEEDED`, and `CANCELLED` with the reason;
+- a handler that throws `HandOverException`: `ON_HOLD` with its
+  reason;
+- a cycle whose type holds its tasks, paused and resumed: the tasks
+  are still held with the reason of the rule; `resumeHeld` with that
+  reason resumes them and returns their number; with another reason it
+  returns 0;
+- `resumeHeld` on a paused cycle: 0;
+- an occurrence of a schedule that is held by the rule, by an operator
+  and by its handler: no next occurrence while it is held, the next
+  one after it was resumed and ran, and after it was cancelled;
+- a follow-up and a replacement that the rule holds.
+
+Store contract, for both stores: an insert on hold stores the reason;
+`resume` and the release of a lane by reason; the test of ADR 0031
+over every operation and every status.
+
+PostgreSQL: the generated table takes `ON_HOLD`; a cycle from a query
+of a type that holds; the row the API leaves and the row the generated
+function leaves are equal for `_hold`, `_resume` and `_cancel` with
+and without a reason; the view `_on_hold`.
+
+Java, in `core-java`: a type built with a `Hold` rule from a lambda,
+`resume`, `hold`, `cancel` with a reason and `resumeHeld`.
+Micrometer: a held enqueue counts in `pendenz.tasks.held`. MCP: the
+answer of an enqueue that was held names the reason.
+
+## Rejected alternatives
+
+- **Keep both statuses.** Nothing changes for existing rows. Every
+  application keeps a status for a function most types do not use,
+  and the difference between the two, what an operator may do, is a
+  rule about permissions that ADR 0052 takes out of the core.
+- **A column for the kind of hold** beside the status, with values the
+  library knows (`approval`, `operator`, `cycle`, `handler`) and
+  values of the application. It would make "why" a value to filter on.
+  It is a column more in the minimum schema (principle 8) for
+  something the library itself needs in one place, the resume of a
+  cycle, where the text serves today.
+- **A rule that answers yes or no**, as `Approval` does, with no text
+  for a task held at the enqueue. Then a held task of a cycle could
+  only be told from the others by the absence of a text, and
+  `resumeHeld` would have nothing to select by.
+- **Pause without touching the tasks:** the tasks stay `PENDING` or
+  `SCHEDULED`, and the claim skips the lanes of paused cycles. Pause
+  and resume would change one row, and nothing would have to be
+  recognised. Read from the claim statements, not measured: `dueGroups`
+  and the plain claim would read past the paused rows at every poll of
+  every worker for as long as the pause lasts, the claim would have to
+  learn which cycles are paused, and the backlog and its age would
+  count paused tasks as waiting for a worker.
+- **`restart` takes a held task as well**, as it takes a quarantined
+  one today. Two operations would then lead from `ON_HOLD` to running,
+  differing only in the run time.
+- **Keep `decline`** beside `cancel`. It is a cancel with a reason,
+  and the reason is useful for every cancel.
+- **A held occurrence does not hold its series.** The next occurrence
+  would run as after a quarantine today. A type whose rule holds every
+  occurrence would then collect one held task per fire time, which
+  ADR 0033 decided against.
+- **`WAITING` or `HELD` as the name.** `SCHEDULED` and `PENDING` wait
+  as well; `ON_HOLD` says that somebody holds the task and somebody
+  has to let it go.
+
+## Consequences
+
+- An application with an approval rule changes the rule to a `Hold`
+  that returns a reason, calls `resume` in place of `approve`, and
+  `cancel` with a reason in place of `decline`. With ADR 0052 it also
+  checks itself who may resume.
+- An operator can complete a task that was held before its first run,
+  which `AWAITING_APPROVAL` did not allow, and can no longer restart a
+  held task.
+- An occurrence of a schedule that an operator holds or that its
+  handler hands over stops its series until somebody acts. A handler
+  that hands over a nightly task, and an application that reads
+  `onHandedOver`, have to expect that; today the next night runs.
+- The insert statements gain the error column, for the reason of a
+  task held at the enqueue. A custom dialect and a custom store change
+  with them.
+- An existing table needs, before workers of this version start: its
+  `AWAITING_APPROVAL` and `QUARANTINED` rows renamed to `ON_HOLD`, and
+  the `CHECK` of the status column replaced, since the generated one
+  refuses `ON_HOLD`. Until then an enqueue that is held and the pause
+  of a cycle fail at the caller, and a hand-over is refused and goes
+  the way of ADR 0048. The columns `approved_by` and `approved_at`
+  need no change: the mapping names them for the new concepts. Views
+  and functions are generated anew. Workers of the earlier version are
+  stopped first.
+- User interfaces and queries on the schema filter by `ON_HOLD` and
+  read the reason where they filtered by two statuses.
+- A Kotlin `when` over `TaskStatus` stops compiling.
+- Public API. Removed: `TaskStatus.AWAITING_APPROVAL` and
+  `QUARANTINED`, `Approval`, `TaskType.approval`, `approve`,
+  `decline`, `quarantine`, `approveCycle`, `onAwaitingApproval`,
+  `onApproved`, `onDeclined`, `onCycleApproved`, the values of
+  `Action` named above, `TaskColumns.approvedBy` and `approvedAt`,
+  `TaskSql.approve` and `approveLane`, `TaskStore.approve` and
+  `approveLane`. Added: `TaskStatus.ON_HOLD`, `Hold`, `TaskType.hold`,
+  `hold`, `resume`, `resumeHeld`, the reason of `cancel`, `onHeld`,
+  the new values of `Action`, `resumedBy` and `resumedAt`, and their
+  counterparts in `PendenzJava`. `NewTask` gains the reason. The API
+  files of `core`, `core-java` and `micrometer` change.
+- ADR 0002, 0016, 0018, 0031, 0033, 0035 and 0044 get a note that
+  points here.
+- Documents: the README and the concepts page ("Tasks and their
+  status", "Approval and permissions", "Decisions a handler reports",
+  "Recurring tasks"), the guide ("Read and steer from code", "Create
+  the table" with the statements for an existing table), the SQL
+  recipes for approving, pausing, setting aside and "What needs a
+  human?", `agents.md`, `metrics.md`, `java.md`, the helpdesk and
+  catalog examples, the changelog.
+
+## Open decisions
+
+Each with the proposal this draft follows.
+
+1. **One status.** `AWAITING_APPROVAL` and `QUARANTINED` become one
+   (proposed). Or both stay.
+2. **The names.** `ON_HOLD`, `hold`, `resume`, `Hold`, `resumeHeld`
+   (proposed). Or `WAITING` or `HELD` for the status, and other names
+   for the operations.
+3. **What the rule of the type returns.** The reason, or null
+   (proposed). Or yes or no, with no text for a task held at the
+   enqueue.
+4. **`restart` of a held task.** Refused; a held task is resumed
+   (proposed). Or allowed as for a quarantined task today.
+5. **`decline`.** Replaced by `cancel` with an optional reason
+   (proposed). Or kept.
+6. **Resuming many tasks of a cycle.** `resumeHeld(cycleId, reason,
+   actor)` over every type in the lane (proposed). Or over the cycle's
+   type only, as `approveCycle` today. Or no such operation, and a
+   recipe in SQL.
+7. **The columns for who resumed.** Kept and renamed `resumedBy` and
+   `resumedAt` (proposed). Or kept under their names. Or dropped, with
+   the listener as the only record.
+8. **A held occurrence of a schedule.** Holds its series, whatever
+   held it (proposed). Or never holds it. Or holds it only when the
+   occurrence has not run yet.
+9. **Listener events.** `onHeld`, and operator moves for the rest
+   (proposed). Or events of their own for a resume and a cancel with a
+   reason, as `onApproved` and `onDeclined` today.
+10. **The view.** `_on_hold` (proposed). Or the name `_needs_human`
+    stays.
