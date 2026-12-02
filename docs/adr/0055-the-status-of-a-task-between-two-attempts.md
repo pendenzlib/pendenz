@@ -1,0 +1,202 @@
+# The status of a task between two attempts
+
+- Status: proposed
+- Date: 2026-12-02
+
+## Context
+
+A task whose attempt failed and that has attempts left becomes
+`RETRY_PENDING`, with `run_at` at the time the retry policy gave
+(ADR 0002). A task its handler deferred (ADR 0035) becomes
+`RETRY_PENDING` as well, with `attempts` set back to the value before
+the claim.
+
+For the worker the status is `SCHEDULED` under another name. Read from
+the code:
+
+- The promotion reads and moves both with the same statements:
+  `dueIds` and `promote` bind `status IN (?, ?)` with `SCHEDULED` and
+  `RETRY_PENDING`, and the generated `_due_idx` has both in its
+  predicate. Once its run time has passed, a task between two attempts
+  is `PENDING` like any other.
+- The claim, the lock expiry and the heartbeat do not read the status.
+
+Where the two are told apart today:
+
+| Place | `SCHEDULED` | `RETRY_PENDING` |
+|---|---|---|
+| A repeat enqueue with `OnDuplicateKey.REPLACE` (ADR 0044) | replaces the task | is ignored |
+| The same once the task was promoted to `PENDING` | replaces the task | replaces the task |
+| Backlog and the gauge `pendenz.tasks.backlog` | a count of its own | a count of its own |
+| The cycle progress view | a column of its own | a column of its own |
+| The pause of a cycle, and its resume | held, given back as `SCHEDULED` | held, given back as `SCHEDULED` |
+| An operator's quarantine, a cancel, the open occurrences of a schedule | same | same |
+
+Two of these already blur the status:
+
+- A task the pause of a cycle set aside during its backoff comes back
+  as `SCHEDULED` with its retry time. ADR 0031 rejected restoring
+  `RETRY_PENDING` "for a difference the `attempts` column already
+  shows".
+- A deferred task is `RETRY_PENDING` although no attempt of it failed.
+  ADR 0035 chose the status because it "already means: waits for its
+  time to try again".
+
+What the status adds is a count: how many tasks are in a backoff right
+now. The worker reports every retry as it happens, through
+`onRetryScheduled`, `onDeferred` and the outcomes `retry` and
+`deferred` of `pendenz.tasks.execution`.
+
+The statements for an existing table were measured for this ADR, ADR
+0053 and ADR 0054 together; ADR 0053 has the numbers, the rename of
+2 000 `RETRY_PENDING` rows among them. Nothing else in this draft was
+measured.
+
+## Decision
+
+`RETRY_PENDING` is removed. A task that waits for its next attempt is
+`SCHEDULED`, with the run time the retry policy or the handler gave.
+
+### What is written
+
+- `finish` writes an `Outcome.Retry` as `SCHEDULED`, with what it
+  writes today beside the status: the run time, the error of the
+  attempt in `last_error`, no finish time, the lock cleared.
+- `defer` writes `SCHEDULED`, with the run time, the reason and
+  `attempts` set back, as today.
+- `SCHEDULED` means what it says today: the run time lies ahead. That
+  a task ran before is read from `attempts`, and why it waits from
+  `last_error`: the error of the failed attempt, or the text of the
+  deferral with its prefix.
+
+### What reads it
+
+- The promotion takes `SCHEDULED` rows; `dueIds` and `promote` bind
+  one status. The generated `_due_idx` has the predicate `status IN
+  ('SCHEDULED')`.
+- `TaskStatusTransitions`: `RUNNING` may become `SCHEDULED`. Every set
+  that names `RETRY_PENDING` today names `SCHEDULED` already.
+- The backlog and its gauge count such a task under `SCHEDULED`, and
+  the cycle progress view under `scheduled`.
+
+### A repeat enqueue between two attempts
+
+`OnDuplicateKey.REPLACE` replaces a task that is `PENDING` or
+`SCHEDULED` (ADR 0044). With this ADR that includes a task in its
+backoff, as it includes a task after its backoff today. The
+replacement writes what it writes today: payload, run time, lane,
+priority, resource and preview are the new ones; `attempts` and
+`last_error` stay, so the retry policy goes on counting from the
+earlier attempts.
+
+### What stays as it is
+
+- `Outcome.Retry` and `Outcome.Deferred` in the store seam,
+  `onRetryScheduled` and `onDeferred` in the listener, and the
+  outcomes `retry` and `deferred` in `pendenz-micrometer`.
+- The retry policy and what it is asked.
+- `run_at` is overwritten by a retry and by a deferral, as today. The
+  time a task was first planned for is in no column.
+- The pause of a cycle holds a task in its backoff, and the resume
+  gives it back as `SCHEDULED` with its run time.
+- A `CHECK` on the status column that still lists `RETRY_PENDING`
+  takes everything this ADR writes. An existing `_due_idx` with both
+  statuses in its predicate still serves the promotion: `status =
+  'SCHEDULED'` implies it. Derived from the rule PostgreSQL uses for
+  partial indexes, not measured.
+
+### Tests
+
+Unit tests of the model: `RUNNING` may become `SCHEDULED`; the rules
+that hold for all statuses hold for the remaining ones.
+
+In-memory store, with a controlled clock:
+
+- a handler that throws with attempts left: `SCHEDULED` with the run
+  time of the policy, `attempts` 1, the error stored, `onRetryScheduled`
+  heard once; at the run time it is promoted and runs again;
+- a handler that throws `RetryLaterException` on its first run:
+  `SCHEDULED` with the given time and `attempts` 0;
+- a type with `REPLACE`: a repeat enqueue during the backoff replaces
+  payload and run time and keeps `attempts` and `last_error`; the
+  next failure is counted from the earlier attempts;
+- a type with `KEEP`: the repeat is ignored;
+- the backlog counts a task in its backoff under `SCHEDULED`.
+
+Store contract, for both stores: `finish` with `Outcome.Retry` and
+`defer` leave `SCHEDULED`; a promotion takes the row once it is due.
+
+PostgreSQL: the generated `_due_idx` names `SCHEDULED`; a retry and a
+deferral are promoted at their run time; the cycle progress view has
+no column for the removed status.
+
+## Rejected alternatives
+
+- **Keep the status.** Nothing changes for readers of the schema, and
+  the number of tasks in a backoff stays a count per status. The
+  status keeps its two inexact cases, the deferral and the resume
+  after a pause, and the promotion keeps two statuses for one rule.
+- **Keep it and make it exact**, with a status of its own for a
+  deferral and the status restored after a pause. ADR 0035 rejected
+  the first because the status model is part of the schema, and
+  ADR 0031 the second because it needs a column for the status before
+  the pause.
+- **Refuse a replacement while `attempts` is above zero.** It would
+  keep the reason ADR 0044 gave: the error and the attempts belong to
+  the old payload. It would also refuse a replacement of a `PENDING`
+  task that ran before, which is replaced today, and a deferred task
+  on its first run has `attempts` 0 and would be replaced anyway.
+- **A replacement that clears `attempts` and `last_error`.** The new
+  payload would get all attempts of the policy. A caller could then
+  keep a failing task alive by enqueueing it again, and ADR 0044
+  decided that the task stays the one the first enqueue created.
+
+## Consequences
+
+- A reader of the schema that filtered by `RETRY_PENDING`, a query, a
+  dashboard or a user interface, filters by `SCHEDULED` and
+  `attempts > 0`. That is true for a task after a failed attempt, and
+  also for a task that failed once, was deferred or paused, and waits
+  again.
+- The backlog has no count of tasks in a backoff, and the gauge
+  `pendenz.tasks.backlog` loses the series with the status
+  `RETRY_PENDING`. A rate of retries is read from
+  `pendenz.tasks.execution` with the outcome `retry`.
+- A type with `OnDuplicateKey.REPLACE` has its task replaced during a
+  backoff, where the repeat was ignored. The new run time takes the
+  place of the retry time: a repeat that asks for "now" ends the
+  backoff.
+- An existing table needs its `RETRY_PENDING` rows renamed to
+  `SCHEDULED` before workers of this version start. A row left with
+  the old name is not promoted and cannot be read, since `TaskStatus`
+  no longer has it. Workers of the earlier version are stopped first:
+  one that still runs writes the old name.
+- A Kotlin `when` over `TaskStatus` stops compiling.
+- A custom `TaskStore` writes a retry and a deferral as `SCHEDULED`. A
+  custom dialect binds one status in `dueIds` and `promote`.
+- Removed public API: `TaskStatus.RETRY_PENDING`. Changed:
+  `TaskStatusTransitions`, and what `SqlDialect` documents for `dueIds`
+  and `promote`. The API file of `core` changes.
+- With ADR 0053 and ADR 0054 the status model has seven statuses:
+  `SCHEDULED`, `PENDING` and `RUNNING`, `ON_HOLD`, and `SUCCEEDED`,
+  `FAILED` and `CANCELLED`. ADR 0002 is then superseded by the three
+  together.
+- ADR 0002, 0031, 0035 and 0044 get a note that points here.
+- Documents: the README and the concepts page (the status table,
+  "Decisions a handler reports"), the guide ("When a handler fails",
+  "Idempotency", "Indexes the queries expect", "Create the table"),
+  the recipes that list waiting statuses, `metrics.md`, the catalog
+  and helpdesk examples, the changelog.
+
+## Open decisions
+
+Each with the proposal this draft follows.
+
+1. **The status.** Removed; a task between two attempts is `SCHEDULED`
+   (proposed). Or kept.
+2. **A repeat enqueue during a backoff.** Replaces the task and keeps
+   `attempts` and `last_error` (proposed). Or is ignored while
+   `attempts` is above zero. Or replaces the task and clears both.
+3. **A count of tasks in a backoff.** None; the listener and the
+   execution counter report retries (proposed). Or the backlog gains a
+   count of `SCHEDULED` tasks whose `attempts` is above zero.
