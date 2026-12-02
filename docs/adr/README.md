@@ -58,3 +58,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0050](0050-a-promotion-that-fails.md) | A promotion that fails | accepted |
 | [0051](0051-column-widths-checked-at-startup.md) | Column widths checked at startup | accepted |
 | [0052](0052-permissions-belong-to-the-application.md) | Permissions belong to the application | proposed |
+| [0053](0053-a-finished-task-can-run-again.md) | A finished task can run again | proposed |

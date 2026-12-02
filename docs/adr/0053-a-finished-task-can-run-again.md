@@ -1,0 +1,503 @@
+# A finished task can run again
+
+- Status: proposed
+- Date: 2026-12-02
+
+## Context
+
+ADR 0002 sorts the statuses into three groups by who acts next:
+active, waiting for a human, final. Three rules hang on the groups:
+
+- A final status, `SUCCEEDED` or `CANCELLED`, has no outgoing
+  transition.
+- Retention removes final rows only (ADR 0011, ADR 0045).
+- A cycle is `FINISHED` when none of its tasks is active or waiting
+  for a human (ADR 0016).
+
+`FAILED` and `REJECTED` are in the group that waits for a human: the
+attempts are used up, or the validator refused the result (ADR 0020),
+and the library does nothing more until a person restarts the task,
+marks it done or cancels it.
+
+That fits work somebody wants done: an invoice that was not sent has
+to be sent. It does not fit work the next run does again. An example:
+a cycle starts every night with one task per data source and refreshes
+that source through an external API. A source whose API does not
+answer fails three attempts. Tomorrow's cycle has a task for the same
+source. Nobody restarts tonight's task and nobody cancels it; at most
+somebody reads the next day why it failed. For such a type, each run
+with a failure leaves behind
+
+- its `FAILED` rows, which retention never removes,
+- its cycle row, which stays `ACTIVE` and is never removed either,
+- and, for a task with an idempotency key, the key, which stays taken
+  as long as the row exists (ADR 0009).
+
+What an application can do today is the path ADR 0011 names: cancel
+the failed row, by hand, by a job, or by a `TaskListener` that calls
+`cancel` in `onFailed`. The row is then `CANCELLED` with the handler's
+error in `last_error`.
+
+The other side of the same rule: a task that is `SUCCEEDED` or
+`CANCELLED` cannot run again. An application that wants the work once
+more enqueues a new task, and for a task with an idempotency key that
+is refused until retention has removed the row.
+
+What the code does at the places this ADR changes, read from it:
+
+- `restart` takes a task from `FAILED`, `REJECTED` or `QUARANTINED` to
+  `PENDING`, sets `run_at` to the earlier of its value and now, clears
+  the finish time and the lock, and keeps `attempts`, `last_error`,
+  the result and the approval columns (ADR 0031). The API statement
+  locks the row with `FOR UPDATE` and checks the status; the generated
+  `_restart` checks the version as well.
+- `complete` takes the same three statuses to `SUCCEEDED` and does not
+  touch the result: a `REJECTED` task keeps the result the validator
+  refused, which is thereby accepted.
+- `cancel` takes every status that is not final; `quarantine` takes
+  `PENDING`, `SCHEDULED`, `RETRY_PENDING`, `FAILED` and `REJECTED`.
+- `finish` writes a rejected result as `REJECTED` with the result in
+  the result column, the validator's reason in `last_error` and a
+  finish time. A failure has no result.
+- A cancelled task whose handler has not returned keeps its lock until
+  the handler returns or the lock expires (ADR 0031).
+- `deleteFinished` and `archiveFinished` bind two statuses,
+  `status IN (?, ?)`; the generated `_retention_idx` has the predicate
+  `status IN ('SUCCEEDED', 'CANCELLED')`. The set of final statuses is
+  written out in `Maintenance`, `TaskStore`, `JdbcTaskStore` and
+  `InMemoryTaskStore`.
+- `finishCycles` marks an `ACTIVE` cycle `FINISHED` when no task of its
+  lane has a status that is not final. `CycleStatusTransitions` gives
+  `FINISHED` and `CANCELLED` no outgoing transition.
+- Nothing checks the status of a cycle when a task of it is restarted.
+  Today a `FINISHED` cycle holds only `SUCCEEDED` and `CANCELLED`
+  tasks, which cannot be restarted.
+
+### Measured before the decision
+
+Against PostgreSQL 17.11 through `PostgresDatabase`, in throwaway
+tests that are not committed. The statements were written by hand in
+the form this draft describes, on tables with the generated indexes.
+
+**A cycle with failed tasks, today** (2026-12-01). A cycle of 20
+tasks; the type has `ExponentialBackoff(maxAttempts = 3)` and
+`Retention.delete(1 ms)`; the handler throws for 2 of the 20 tasks on
+every attempt. Read 2 s after the last task had left the active
+statuses, after about 20 maintenance sweeps, one run per case:
+
+| Case | Task rows left | Cycle row |
+|---|---|---|
+| Today | 2, both `FAILED` | `ACTIVE`, no finish time |
+| A listener cancels in `onFailed` | none | removed |
+
+**Retention over three statuses** (2026-12-02). A table of 400 000
+rows: 200 000 of the type `refresh-source` (185 000 `SUCCEEDED`, 5 000
+`CANCELLED`, 5 000 `FAILED`, 5 000 in the other statuses) and 200 000
+`SUCCEEDED` rows of a second type, finish times spread over 30 days,
+analysed. The statement is `deleteFinished` with `LIMIT 500`, run
+through the JDBC driver as the store does, a new `PreparedStatement`
+per call with bound values, 40 times on one connection; the time is
+that of the call, median of runs 11 to 40, for a sweep that finds
+nothing due:
+
+| Statement | Retention index | Median | Range |
+|---|---|---|---|
+| `IN (?, ?)`, `SUCCEEDED` and `CANCELLED` (today) | as generated today | 0.51 ms | 0.43 to 0.99 |
+| `= ANY (?)`, all three | as generated today | 20.5 ms | 18.3 to 25.0 |
+| `= ANY (?)`, all three | over three statuses | 0.45 ms | 0.36 to 0.74 |
+| `= ANY (?)`, `FAILED` alone | over three statuses | 0.46 ms | 0.38 to 0.64 |
+
+Dropping the retention index and creating it over three statuses took
+190 ms (188 to 202, five runs). With today's index, a statement over
+three statuses is not implied by the predicate of the index, and the
+planner reads every row of the type; this was read from the plan on
+2026-12-01 for the same shape with another third status.
+
+**A restart against retention** (2026-12-02). One `FAILED` row past
+its period, two connections, one run per case. The restart is the
+`move` statement of today with the three finished statuses and the
+lock condition of this draft:
+
+| Case | Result |
+|---|---|
+| The restart runs first and has not committed | Retention removes nothing; after the commit the row is `PENDING` and retention still removes nothing |
+| Retention runs first and has not committed | The restart waits; after the commit it changes no row, and the row is gone |
+| The row is `CANCELLED` with a lock | The restart changes no row; after the lock is cleared it changes one |
+
+**A restart in a cycle** (2026-12-02). The restart as this draft
+describes it: lock the cycle row, move the task, set a `FINISHED`
+cycle to `ACTIVE`. One run per case:
+
+| Case | Result |
+|---|---|
+| The sweep over an `ACTIVE` cycle with one `FAILED` and one `SUCCEEDED` task, with `FAILED` no longer blocking | The cycle is `FINISHED` |
+| Restart of a `FAILED` task in a `FINISHED` cycle | Task `PENDING`, cycle `ACTIVE`; the next sweep leaves it; a sweep after the task succeeded finishes it again |
+| Restart holds the cycle row, a cancel of the cycle comes meanwhile | The cancel waits, then cancels the cycle and both of its unfinished tasks, the restarted one included |
+| The cancel holds the cycle row, the restart comes meanwhile | The restart waits, finds the cycle `CANCELLED` and changes nothing |
+| As before, the restart without the lock on the cycle row | The restart does not wait; the cycle is `CANCELLED` and has a `PENDING` task |
+
+The restart of a task without a cycle took 0.60 ms (0.45 to 4.34), the
+restart with the lock and the reopening 1.13 ms (0.91 to 2.62), each
+the median of runs 11 to 40 with its commit.
+
+**An existing table** (2026-12-02), on the 400 000 rows above, five
+runs. The numbers are for the statuses of this ADR, of ADR 0054 and
+of ADR 0055 together, which is how they were measured:
+
+| Statement | Median | Range |
+|---|---|---|
+| One `UPDATE` that renames the status of 4 000 rows | 30.3 ms | 28.3 to 37.1 |
+| `DROP CONSTRAINT` of the status `CHECK` | 1.1 ms | 1.0 to 2.8 |
+| `ADD CONSTRAINT` with the new list (three runs) | 41.3 ms | 37.0 to 43.2 |
+| the same with `NOT VALID` (two runs) | 0.8 ms | 0.7 to 0.8 |
+| `VALIDATE CONSTRAINT` afterwards (two runs) | 44.3 ms | 37.9 to 44.3 |
+
+Read from the code, not measured: everything in the list at the end
+of the context. Derived, not measured: the listener that cancels is
+delivered at most once (ADR 0032), so a process that ends between the
+commit of `FAILED` and the call leaves the row `FAILED`. Not run,
+because it does not exist yet: the worker and the stores with the
+changes of this draft.
+
+## Decision
+
+A task that has ended, `SUCCEEDED`, `FAILED` or `CANCELLED`, is
+**finished**: retention may remove it, a cycle is finished with it,
+and as long as the row exists it can be restarted. `FAILED` moves into
+this group, `REJECTED` becomes `FAILED`, and the group loses the rule
+that nothing leads out of it.
+
+### The groups
+
+| Group | Statuses | Rule |
+|---|---|---|
+| active | `SCHEDULED`, `PENDING`, `RUNNING`, `RETRY_PENDING` | the worker acts |
+| waiting for a human | `AWAITING_APPROVAL`, `QUARANTINED` | nothing happens until somebody decides |
+| finished | `SUCCEEDED`, `FAILED`, `CANCELLED` | the run has ended; retention applies; a restart is possible |
+
+In `TaskStatus.Kind`, `FINAL` becomes `FINISHED`, and `isFinal`
+becomes `isFinished`. ADR 0054 and ADR 0055 are about the first two
+rows; this ADR decides the third.
+
+`FAILED` keeps its meaning for a reader of the row: the attempts are
+used up or the result was refused. What changes is what follows from
+it.
+
+### A rejected result is a failure
+
+The status `REJECTED` is removed. A result the validator refuses is
+written as `FAILED`, with what `REJECTED` rows hold today: the result
+in the result column, the validator's reason in `last_error`, the
+finish time. The retry policy is still not asked, and follow-ups are
+still dropped (ADR 0020).
+
+- A `FAILED` row with a result is a refused result; one without is a
+  failure of the handler, of the lock or of the write.
+- `Outcome.Rejected` stays in the store seam and `onRejected` stays in
+  the listener; `pendenz-micrometer` keeps the outcome `rejected`. Who
+  reacts to a refused result does not have to read the row.
+- `complete` accepts the result, as today: the row becomes `SUCCEEDED`
+  and keeps it.
+
+### Leaving a finished status
+
+| Operation | From | To | Condition |
+|---|---|---|---|
+| `restart` | `SUCCEEDED`, `FAILED`, `CANCELLED` (and `QUARANTINED`, as today) | `PENDING` | a `CANCELLED` row has no lock |
+| `complete` | `FAILED` (and `QUARANTINED`, as today) | `SUCCEEDED` | |
+
+- **The restart writes what it writes today** (ADR 0031): `PENDING`,
+  `run_at` the earlier of its value and now, finish time and lock
+  cleared, the version raised. `attempts`, `last_error`, the result
+  and the provenance stay until the next outcome overwrites them. A
+  task whose attempts were used up therefore has one attempt after a
+  restart, as today.
+- **A cancelled task that still has a lock is not restarted.** Its
+  handler has not returned (ADR 0031), and a restart would let a
+  second handler of the same task run beside it. The restart returns
+  false; it succeeds once the worker or the maintenance sweep has
+  cleared the lock.
+- **`cancel` and `quarantine` no longer take a `FAILED` task.** Both
+  stop a task that would otherwise run or wait; a finished task does
+  neither. `cancellable` is every status that is not finished.
+- **Restarting a `SUCCEEDED` task runs its handler again**, with
+  everything a success writes: the result is replaced, and follow-ups
+  (ADR 0019) and cycle starts (ADR 0047) of the handler are written
+  again. A follow-up with an idempotency key meets its earlier row and
+  is not inserted twice; one without is.
+- **An occurrence of a schedule** that is restarted runs beside the
+  open occurrence of its series, as a restarted failed occurrence does
+  today (ADR 0033, noted during implementation).
+
+The generated functions `_restart`, `_complete`, `_quarantine` and
+`_cancel` take the same statuses and the same condition, from
+`TaskStatusTransitions`.
+
+### Retention
+
+- `Retention.delete` and `Retention.archive` cover all three finished
+  statuses.
+- `Retention.byStatus(succeeded, failed, cancelled)` has three parts,
+  each required. A rule per status names every finished status.
+- `deleteFinished` and `archiveFinished` of the dialect bind the
+  statuses as one array, `status = ANY (?)`, in place of the two
+  values of today: all three for `delete` and `archive`, one for each
+  part of a `ByStatus`. The sweep stays one statement per rule.
+- `_retention_idx` has the predicate `status IN ('SUCCEEDED',
+  'FAILED', 'CANCELLED')`.
+- The default stays `Retention.keep()`: a type without a rule keeps
+  its failed rows, as today.
+- A row that retention removed cannot be restarted, and its
+  idempotency key is free (ADR 0009). When retention and a restart
+  meet the same row, the one that locks it first wins, as measured.
+- Finished cycles of the type go after the shortest of the periods,
+  once no task of theirs is left (ADR 0045).
+
+The finished statuses are named in one place, `TaskStatus.Kind`, and
+the four written-out copies go.
+
+### Cycles
+
+- **A cycle is `FINISHED` when every task of it is finished.** A `FAILED` task no longer keeps it `ACTIVE`. How a run
+  ended is read from the progress view, which keeps its count per
+  status.
+- **A restart in a `FINISHED` cycle sets the cycle `ACTIVE` again**,
+  in the transaction of the restart, and clears its finish time.
+  `CycleStatusTransitions` gains `FINISHED -> ACTIVE`. The sweep marks
+  the cycle `FINISHED` again when the task has ended.
+- **A restart in a `CANCELLED` cycle is refused.** It returns false
+  and changes nothing. A cancelled cycle stays one whose tasks do not
+  run.
+- **The restart locks the cycle row first**, then moves the task. The
+  cancel of a cycle locks the cycle row and then its tasks; with the
+  same order the two cannot pass each other, as measured: without the
+  lock, a cancelled cycle was left with a `PENDING` task.
+- A restart in a `PAUSED` cycle runs the task, as approving a single
+  task of a paused cycle does today (ADR 0018).
+- `resumeCycle` still takes a `PAUSED` cycle only; it does not reopen
+  a finished one.
+- No cycle event is fired for the reopening. The restart is reported
+  as the operator move it is.
+
+A restart of a task without a cycle lane runs the statement of today
+and reads no cycle. The generated `_restart` does the same as the API
+when the functions were generated with a cycle table.
+
+### What follows for readers of the schema
+
+- The view `_needs_human` lists the tasks that wait for a human and
+  no longer `FAILED` ones. `_failures` lists `FAILED` rows as today,
+  refused results among them, grouped by their text.
+- The backlog counts the statuses that are not finished, so `FAILED`
+  leaves it, and with it the gauge `pendenz.tasks.backlog` with the
+  status `FAILED`. Failures are counted by `pendenz.tasks.execution`
+  with the outcomes `failed` and `rejected`, as today.
+- `ErrorText.REASONS` of the MCP module shows the text of a `FAILED`
+  task that has a result, which is the validator's reason, where it
+  shows the text of a `REJECTED` task today.
+
+### What stays as it is
+
+- A type without a retention rule, and a task outside a cycle, behave
+  as today except for the operations named above.
+- The places that write `FAILED` (ADR 0026, 0038, 0048, 0049) and what
+  they write.
+- `FAILED` is not open for a schedule, and the next occurrence runs
+  (ADR 0033).
+- A repeat enqueue with the key of a finished task is ignored
+  (ADR 0009, ADR 0044). A restart is the way to run it again.
+- The retry policy and its signature. It is not asked on a restart.
+- `PostgresSchemaCheck`. It reads neither `CHECK` constraints nor
+  indexes (ADR 0051).
+- A `CHECK` on the status column that still lists `REJECTED` takes
+  everything this ADR writes.
+- The known limits of pausing a cycle (ADR 0016).
+
+### Tests
+
+Unit tests of the model:
+
+- the finished statuses are `SUCCEEDED`, `FAILED` and `CANCELLED`, for
+  every status `isFinished` agrees with its kind;
+- `restartable` holds the three finished statuses and `QUARANTINED`;
+  `completable` holds `FAILED` and `QUARANTINED`; `cancellable` and
+  `quarantinable` hold no finished status;
+- `CycleStatusTransitions` allows `FINISHED -> ACTIVE` and nothing
+  else out of `FINISHED`, and nothing out of `CANCELLED`.
+
+In-memory store, through the public API with `runPending`:
+
+- `restart` of a succeeded, of a failed and of a cancelled task: each
+  is `PENDING` and runs again;
+- `restart` of a succeeded task whose handler enqueues a follow-up
+  with a key and one without: one row for the first, two for the
+  second;
+- `cancel` and `quarantine` of a failed task: false, row unchanged;
+- a result the validator refuses: `FAILED` with the result and the
+  reason, `onRejected` heard once and `onFailed` not; `complete` makes
+  it `SUCCEEDED` with the same result;
+- retention: a failed row past the period is removed by `delete`;
+  with `byStatus` it follows the part for failed rows and not the
+  other two;
+- a cycle whose handler fails for some tasks: `FINISHED` after the
+  sweep; a restart of one failed task: `ACTIVE`, then `FINISHED` again
+  after the task ran;
+- a restart of a failed task in a cancelled cycle: false, row and
+  cycle unchanged.
+
+Store contract, for both stores:
+
+- `move` to `PENDING` from each finished status; from `CANCELLED` with
+  a lock it changes nothing;
+- `deleteFinished` and `archiveFinished` with all three statuses and
+  with each one alone; a waiting row stays in both;
+- every operation on a task in every status leaves the status
+  unchanged or makes a legal transition (the test of ADR 0031).
+
+PostgreSQL:
+
+- the generated retention index names the three statuses;
+- the row the API leaves and the row the generated function leaves
+  are equal, for `_restart` from each finished status with and without
+  a cycle;
+- a restart while retention holds the row, and retention while a
+  restart holds it, with two connections;
+- a restart and a cancel of the cycle with two connections, in both
+  orders: never a cancelled cycle with a task that is not finished;
+- a task cancelled while its handler blocks: `restart` returns false
+  until the handler has returned, then true, and the handler ran once
+  at a time.
+
+Java, in `core-java`: `Retention.byStatus` with its three parts.
+Micrometer: a refused result counts as `rejected`; the backlog gauge
+has no series for `FAILED`. MCP: `ErrorText.REASONS` shows the reason
+of a refused result and no text of a failed handler.
+
+## Rejected alternatives
+
+- **An eleventh, final status `ABANDONED` and an option on the task
+  type** that makes the worker write it in place of `FAILED`. This was
+  the first draft for the example in the context. It keeps `FAILED`
+  as a status that waits and adds a status, an option, an outcome and
+  a listener event for types whose failures nobody decides. An
+  abandoned task could not be restarted, also not one whose payload a
+  worker of an older version could not read during a deploy.
+- **Leave it and document the listener that cancels.** It works, as
+  measured, and is delivered at most once, so an application also
+  needs a job for what the listener missed. The row is then
+  `CANCELLED` with a handler's error.
+- **`FAILED` final without a restart.** The smallest rule. A failure
+  that somebody does want to repair could then only be enqueued anew,
+  and for a task with a key not before retention removed the row.
+- **Restart from `FAILED` only**, with `SUCCEEDED` and `CANCELLED`
+  final as today. One status of the group would then have a rule of
+  its own, and a cancelled or succeeded task with a key still could
+  not run again.
+- **Keep `REJECTED`** as a status that waits. A cycle of a type with a
+  validator would then stay `ACTIVE` on a refused result, which is the
+  situation of the context under another name. ADR 0002 rejected the
+  merge because a retry does not help with a refused result; the
+  retry policy is still not asked.
+- **The maintenance sweep reopens a cycle** that has a task which is
+  not finished, as it finishes one. No change to the restart and to
+  the generated function. The cycle would be `FINISHED` with a running
+  task for up to one maintenance interval, and every sweep would probe
+  every finished cycle, whose number grows without a retention rule.
+- **The restarted task runs in a cycle that stays `FINISHED`.** No new
+  transition. Pause and cancel take only an `ACTIVE` or `PAUSED`
+  cycle, so the task could not be reached through its cycle.
+- **A second execution of today's retention statement** for `FAILED`,
+  so that a table with today's index keeps its plan. It costs one more
+  statement per type and sweep for good, to spare an existing table
+  one statement that took 190 ms.
+- **Clearing `attempts`, the error and the result on a restart.** The
+  row would look new while it runs. `attempts` then no longer says how
+  often the task ran, and ADR 0031 decided what a restart writes.
+
+## Consequences
+
+- **`Retention.delete` and `Retention.archive` remove failed rows.**
+  An application that has such a rule and reads its failed rows later
+  than the period loses them with this version. It names the period
+  for failed rows with `Retention.byStatus`, with `keep()` for the
+  behaviour of today.
+- A cycle with failed tasks is `FINISHED`. Who recognised a run with
+  failures by its cycle staying `ACTIVE` reads the count `failed` of
+  the progress view.
+- `cancel` and `quarantine` return false for a failed task. The
+  recipes "bulk cancel" for failed rows and "put a task aside for
+  investigation" change; the first is no longer needed for retention.
+- A restart of a succeeded task repeats what its handler does,
+  follow-ups without a key included. Handlers are written for more
+  than one run already, since an attempt can be repeated.
+- An existing table needs, before workers of this version start:
+  the `REJECTED` rows renamed to `FAILED`, since `TaskStatus` no
+  longer reads the old name; the retention index built anew, 190 ms
+  for 400 000 rows, without which each sweep reads every row of each
+  type with a rule, 20 ms for 200 000 rows; and the views and
+  functions generated anew. The changelog and the guide give the
+  statements. Workers of the earlier version are stopped first: one
+  that still runs writes `REJECTED`.
+- An operator finds a refused result under `FAILED`, in `_failures`
+  and with `result IS NOT NULL`, and no failed task in `_needs_human`
+  or in the backlog. A dashboard on the backlog gauge with the status
+  `FAILED` loses its series.
+- A Kotlin `when` over `TaskStatus` or over `TaskStatus.Kind` stops
+  compiling. Status names are stable from 1.0 on (principle 8); this
+  change comes before.
+- A custom `TaskStore` removes failed rows in its retention methods
+  without statuses, refuses a move out of `CANCELLED` while the row
+  has a lock, and writes `Outcome.Rejected` as `FAILED`. A custom
+  `CycleStore` gains the lock of a cycle row. A custom dialect binds
+  one array in `deleteFinished` and `archiveFinished`.
+- Changed public API: `TaskStatus.REJECTED` removed;
+  `TaskStatus.Kind` and `isFinal` renamed; the sets of
+  `TaskStatusTransitions`; `CycleStatusTransitions`;
+  `Retention.byStatus` and `Retention.ByStatus` with three parts, so a
+  call with two stops compiling; `SqlDialect.deleteFinished` and
+  `archiveFinished`. The API files of `core` and `core-java` change.
+- ADR 0002, 0011, 0016, 0020, 0031 and 0045 get a note that points
+  here.
+- Documents: the README and the concepts page (the status table and
+  "ten states"), the guide ("When a handler fails", "Retention",
+  "Create the table" with the statements for an existing table,
+  "Leaving Pendenz"), the SQL recipes, `metrics.md`, `agents.md`, the
+  catalog and demo examples, the changelog.
+
+## Open decisions
+
+Each with the proposal this draft follows.
+
+1. **What `FAILED` is.** Finished: retention applies, a cycle
+   finishes, a restart stays possible (proposed). Or waiting as today,
+   with a status `ABANDONED` and an option on the type for failures
+   nobody decides.
+2. **Which finished statuses can be restarted.** All three (proposed).
+   Or `FAILED` only. Or `FAILED` and `CANCELLED`, so that a success is
+   never repeated by an operator.
+3. **`REJECTED`.** Removed; a refused result is `FAILED` with its
+   result (proposed). Or kept as a status that waits.
+4. **`cancel` and `quarantine` of a failed task.** Refused (proposed).
+   Or allowed as today, which lets an operator protect a failed row
+   from retention by quarantining it.
+5. **`complete`.** From `FAILED` as today (proposed), which is how a
+   refused result is accepted. Or from `CANCELLED` as well.
+6. **What a restart resets.** Nothing more than today (proposed). Or
+   `attempts`, so that the retry policy starts over.
+7. **A restart in a `FINISHED` cycle.** Reopens the cycle in the same
+   transaction, with a lock on the cycle row (proposed). Or the sweep
+   reopens it. Or the cycle stays `FINISHED`.
+8. **A restart in a `CANCELLED` cycle.** Refused (proposed). Or the
+   task runs and the cycle stays `CANCELLED`.
+9. **Retention.** `delete` and `archive` cover failed rows, and
+   `byStatus` requires a part for them (proposed). Or the part is
+   optional with `keep()`, and `delete` and `archive` leave failed
+   rows alone, so that no existing rule removes more than today.
+10. **How retention reaches failed rows.** One statement that binds
+    the statuses as an array, with the index over three statuses
+    (proposed). Or a second execution of today's statement.
+11. **The backlog.** Counts what is not finished, so failed tasks
+    leave it (proposed). Or `FAILED` stays in the backlog as the one
+    finished status it counts.
+12. **Names.** `Kind.FINISHED` and `isFinished` (proposed). Or
+    `FINAL` and `isFinal` stay, for a group that now has ways out.
