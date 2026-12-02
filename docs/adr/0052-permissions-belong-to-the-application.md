@@ -138,7 +138,7 @@ val mcp = PendenzMcp.create(pendenz, actor = "ticket-agent") {
 - **Approval.** The rule of the type, the status `AWAITING_APPROVAL`,
   `approve`, `decline` and `approveCycle`, and that `restart`,
   `complete` and `quarantine` do not take a task that awaits approval.
-  The status model is the subject of ADR 0053.
+  The status of a task that waits is the subject of ADR 0054.
 - **The two guards from the review of 2026-10-25 that protect the
   approval rule and not a permission:** `enqueue` takes only the
   registered instance of a type, and lanes that start with `cycle:`
