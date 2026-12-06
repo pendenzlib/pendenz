@@ -280,10 +280,16 @@ public object PostgresDialect : SqlDialect {
             """.trimIndent()
 
         // Two statements (ADR 0053): the lock first, so that the second reads the tasks after every restart
-        // that held a cycle row has committed or is skipped.
+        // that held a cycle row has committed or is skipped. The first locks only cycles that look finishable,
+        // so a sweep leaves the rows of cycles with open tasks alone; the second decides.
         val lockFinishableCycles =
             """
-            SELECT ${cc.id} FROM $ct WHERE ${cc.status} = ANY (?) FOR UPDATE SKIP LOCKED
+            SELECT cycle.${cc.id} FROM $ct AS cycle
+            WHERE cycle.${cc.status} = ANY (?) AND NOT EXISTS (
+                SELECT 1 FROM $t AS task
+                WHERE task.${c.lane} = ${CycleLane.sql("cycle.${cc.id}")} AND task.${c.status} = ANY (?)
+            )
+            FOR UPDATE OF cycle SKIP LOCKED
             """.trimIndent()
 
         val finishCycles =

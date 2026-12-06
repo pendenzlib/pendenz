@@ -24,9 +24,10 @@ import io.github.pendenzlib.PayloadColumn
  *   with, lane.
  * @property cancelLane binds now, null, lane, then the statuses to cancel as a string array.
  * @property countLane binds lane; returns the task status column and a count column named `count`.
- * @property lockFinishableCycles binds the cycle statuses a cycle may finish from as an array; locks those
- *   cycle rows until the transaction ends, skipping rows another transaction holds, and returns their ids in
- *   the id column (ADR 0053).
+ * @property lockFinishableCycles binds the cycle statuses a cycle may finish from as an array, then the task
+ *   statuses that keep a cycle from finishing as an array; locks the rows of the cycles in those statuses
+ *   that have no such task until the transaction ends, skipping rows another transaction holds, and returns
+ *   their ids in the id column (ADR 0053).
  * @property finishCycles binds the FINISHED status, finishedAt, the ids [lockFinishableCycles] returned as an
  *   array of the cycle id's SQL type, then the task statuses that keep a cycle from finishing as an array.
  * @property deleteFinishedCycles binds type, the FINISHED and CANCELLED cycle statuses, the instant before which a

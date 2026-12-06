@@ -1,5 +1,6 @@
 package io.github.pendenzlib.store
 
+import io.github.pendenzlib.CycleLane
 import io.github.pendenzlib.DataSourceConnectionProvider
 import io.github.pendenzlib.PayloadColumn
 import io.github.pendenzlib.SqlType
@@ -23,6 +24,7 @@ import org.assertj.core.api.Assertions.catchThrowable
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import java.sql.SQLException
 import java.time.Instant
 
 class JdbcTaskStoreTest : TaskStoreContractTest() {
@@ -171,6 +173,48 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
                 assertThat(store.transaction { store.find(it, free) }!!.status).isEqualTo(TaskStatus.PENDING)
                 assertThat(store.transaction { store.find(it, held) }!!.status).isEqualTo(TaskStatus.SCHEDULED)
                 promoting.await()
+            }
+        }
+
+    @Test
+    fun `finishCycles - cycle with an open task beside a finishable one - only the finishable row is locked`() =
+        runBlocking<Unit> {
+            // Arrange
+            val store = newStore()
+            val cycles = store.cycles!!
+            val now = Instant.parse("2026-10-25T09:00:00Z")
+            val (open, done) =
+                store.transaction { tx ->
+                    List(2) { cycles.insertCycle(tx, NewCycle(null, "invoice-run", "October", now, "ops")) }
+                }
+            val task = { cycle: Long, status: TaskStatus ->
+                NewTask<Long>(null, "greet", mapOf("payload" to "{}"), now, status, now, lane = CycleLane.of(cycle))
+            }
+            store.transaction { tx ->
+                store.insert(tx, task(open, TaskStatus.PENDING))
+                store.insert(tx, task(done, TaskStatus.SUCCEEDED))
+            }
+
+            // Act: the sweep's transaction stays open while another connection asks for each row
+            val free =
+                store.transaction { tx ->
+                    cycles.finishCycles(tx, now)
+                    listOf(open, done).map { lockableElsewhere(it) }
+                }
+
+            assertThat(free).containsExactly(true, false)
+        }
+
+    /** Whether another transaction gets the lock of the cycle row [id] at once. */
+    private fun lockableElsewhere(id: Long): Boolean =
+        db.dataSource.connection.use { other ->
+            other.createStatement().use { statement ->
+                try {
+                    statement.execute("""SELECT 1 FROM "${table.name}_cycle" WHERE id = $id FOR UPDATE NOWAIT""")
+                    true
+                } catch (_: SQLException) {
+                    false
+                }
             }
         }
 

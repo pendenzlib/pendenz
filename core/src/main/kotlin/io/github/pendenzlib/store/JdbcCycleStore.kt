@@ -161,16 +161,18 @@ internal class JdbcCycleStore<ID : Any>(
     ): Int {
         val connection = tx.jdbc
         val finishable = CycleStatusTransitions.sourcesOf(CycleStatus.FINISHED).map { it.name }
+        val unfinished = OperatorMoves.unfinished.map { it.name }
         val locked =
-            connection.query(sql.lockFinishableCycles, { bind -> bind.stringArray(connection, finishable) }) { rs ->
-                buildList<Any> { while (rs.next()) add(rs.id()) }
-            }
+            connection.query(sql.lockFinishableCycles, { bind ->
+                bind.stringArray(connection, finishable)
+                bind.stringArray(connection, unfinished)
+            }) { rs -> buildList<Any> { while (rs.next()) add(rs.id()) } }
         if (locked.isEmpty()) return 0
         return connection.update(sql.finishCycles) { bind ->
             bind.string(CycleStatus.FINISHED.name)
             bind.instant(now)
             bind.idArray(connection, idType.sqlType, locked)
-            bind.stringArray(connection, OperatorMoves.unfinished.map { it.name })
+            bind.stringArray(connection, unfinished)
         }
     }
 

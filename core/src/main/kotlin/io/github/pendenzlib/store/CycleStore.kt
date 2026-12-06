@@ -111,10 +111,10 @@ public interface CycleStore<ID : Any> {
     /**
      * Marks cycles FINISHED whose tasks are all finished, from the states
      * [io.github.pendenzlib.CycleStatusTransitions] allows it; returns how
-     * many. The store locks the cycle rows it may finish before it reads
-     * their tasks, and leaves a cycle whose row another transaction holds
-     * to the next call: a restart that holds the row is about to reopen
-     * the cycle (ADR 0053).
+     * many. The store locks the rows of the cycles that look finished
+     * and then reads their tasks again, and leaves a cycle whose row
+     * another transaction holds to the next call: a restart that holds
+     * the row is about to reopen the cycle (ADR 0053).
      */
     public fun finishCycles(
         tx: StoreTransaction,
