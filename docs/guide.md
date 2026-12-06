@@ -600,13 +600,14 @@ val pendenz = Pendenz.create(TaskTable(name = "billing_task")) {
 
 - A value passed in the call wins; null from the defaults leaves the
   field empty.
-- The filled actor is the one `Permissions` checks and the one stored in
-  `created_by`.
+- The filled actor is the one stored in `created_by` and reported to
+  listeners.
 - The defaults are read on the caller's thread before anything else, so
   thread-local state of the request is visible. What they throw reaches
   the caller, and nothing is written.
 - `approve`, `approveCycle` and `decline` always take their actor
-  explicitly, because the four-eyes rule compares it with the creator.
+  explicitly, because it is recorded: `approved_by` of an approved task
+  always names someone.
 - Follow-ups and cycles a handler starts keep the creator and
   correlation of the handler's task, and schedule occurrences carry the
   schedule's mark; none of them asks the defaults.
@@ -647,8 +648,8 @@ different types may share a list. The creator is one per call. The
 result is that of calling `enqueue` for each request in order: a taken
 key returns the existing task's id, or replaces a waiting task when the
 type says so, also when the key appears twice in the list. Every
-request is checked before the first row is written, so a type the
-creator may not enqueue stores nothing of the list. Rows that are
+request is checked before the first row is written, so a type that
+is not registered stores nothing of the list. Rows that are
 already in a table become tasks through a [cycle](concepts.md#cycles)
 instead ([ADR 0046](adr/0046-enqueue-many-tasks-at-once.md)).
 
@@ -765,8 +766,8 @@ val sendInvoice = TaskType.json<SendInvoice>(
 
 ## Read and steer from code
 
-What the SQL recipes do, the queue also does from code, with permission
-checks and listener events. `find` reads one task, `tasks` lists them
+What the SQL recipes do, the queue also does from code, with listener
+events. `find` reads one task, `tasks` lists them
 newest first:
 
 ```kotlin
@@ -798,10 +799,39 @@ return whether it moved; a task in another status is left alone:
 | `decline(id, actor, reason)` | `AWAITING_APPROVAL` | `CANCELLED` |
 
 The first four take an optional `actor`, filled from `CallerDefaults`
-when left out ([Who calls](#who-calls)); `Permissions` decide whether
-that actor may, and a refusal throws `NotPermittedException` before
-anything is written. Every move is reported to listeners as
-`onOperatorMove` ([ADR 0031](adr/0031-status-transitions-of-operator-actions.md)).
+when left out ([Who calls](#who-calls)). Every move is reported to
+listeners as `onOperatorMove`
+([ADR 0031](adr/0031-status-transitions-of-operator-actions.md)).
+
+### Who may do what
+
+The queue records who called and refuses nobody
+([ADR 0052](adr/0052-permissions-belong-to-the-application.md)). Whether
+a user may approve, restart or cancel a task is checked by the code
+that calls the queue, which knows the user, the session and the roles:
+
+```kotlin
+suspend fun approve(taskId: Long, user: User) {
+    val task = pendenz.find(taskId) ?: throw NotFound(taskId)
+    if (!user.may("approve", task.type)) throw Forbidden()
+    if (task.createdBy == user.name) throw Forbidden("the creator may not approve")
+    pendenz.approve(taskId, actor = user.name)
+}
+```
+
+- Type and creator of a task do not change after the insert, also not
+  when a repeat enqueue replaces it, so reading them before the call is
+  enough. The call itself still refuses a task that is not in the
+  status it expects.
+- The second check is the four-eyes rule. The queue does not apply it:
+  `approve` called with the creator's name releases the task. For a
+  cycle, `findCycle(id)` returns the creator to compare with before
+  `approveCycle`.
+- The check belongs at every entry point that reaches the queue: a
+  controller, a job, a tool of the application's own.
+- The generated SQL functions check nothing of this either. A user
+  interface that calls `_approve` and needs the four-eyes rule wraps
+  the call in a function of its own.
 
 Resource limits, rates and blocks have their calls too, beside the SQL:
 `setResourceLimit(name, maxRunning)`, `removeResourceLimit(name)` and

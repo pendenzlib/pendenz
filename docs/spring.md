@@ -52,8 +52,7 @@ pendenz.worker.parallelism=8
       PendenzCustomizer { it.enableResourceBlocks(ResourceBlockTable("billing_resource_block")) }
   ```
 
-  `TaskListener` beans and one
-  `Permissions` bean are picked up. Listener events of an enqueue or an
+  `TaskListener` beans are picked up. Listener events of an enqueue or an
   operator action inside a Spring transaction arrive after its commit,
   and not at all on rollback ([ADR 0032](adr/0032-listener-events-after-the-commit.md)).
 - `TaskInterceptor` beans enclose every handler, in `@Order` order with

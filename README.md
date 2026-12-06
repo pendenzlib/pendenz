@@ -198,7 +198,7 @@ Around that:
   one; fair turns across lanes, priorities, batch claims,
   concurrency and rate limits per resource. [Concepts](docs/concepts.md#cycles)
 - **Control.** Chained follow-ups in the outcome's transaction, validated
-  results with provenance, previews, human approval, permissions.
+  results with provenance, previews, human approval.
   [Concepts](docs/concepts.md#approval-and-permissions)
 - **Recurring tasks.** Schedules with intervals, daily times or cron, one
   occurrence ahead as an ordinary row, without a leader among instances.

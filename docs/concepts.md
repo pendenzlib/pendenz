@@ -111,8 +111,8 @@ Pendenz.create(table) {
   schedule therefore carries `schedule:<name>` as its creator.
 - The cycle gets a lane of its own, also when the starting task is
   itself part of a cycle.
-- Permissions are not asked, as for follow-ups; the approval rule of
-  the cycle's type applies with the inherited creator.
+- The approval rule of the cycle's type applies with the inherited
+  creator.
 - `startCycle` returns nothing, because the id is generated at the
   insert. A handler that needs the id passes `id`.
 - A mistake the call can see fails the attempt with its own message:
@@ -202,40 +202,27 @@ register(scoreTicket, TaskResult.json<Ticket, Score> { _, s -> if (s.value in 0.
 ## Approval and permissions
 
 Some tasks need a second pair of eyes. An approval rule on the task type
-holds them as `AWAITING_APPROVAL` until someone who is not their creator
-approves or declines. A cycle's tasks are approved in one call; follow-ups
-of other types they enqueue wait for their own approval. Who may enqueue,
-approve, restart or cancel what is a `Permissions` implementation over the
-application's own permission system, checked before anything is written:
+holds them as `AWAITING_APPROVAL` until someone approves or declines. A
+cycle's tasks are approved in one call; follow-ups of other types they
+enqueue wait for their own approval:
 
 ```kotlin
 val refund = TaskType.json<Refund>("refund", approval = Approval.rule { createdBy, p -> p == null || p.amount > 1000 })
 
 Pendenz.create {
-    permissions { actor, action, type -> myAuth.may(actor, action.name.lowercase(), type) }
     register(refund) { _, r -> payments.refund(r) }
 }
 pendenz.approve(id, actor = "manager")
 ```
 
-`Action` names every guarded operation: `ENQUEUE`, `APPROVE`, `DECLINE`,
-`RESTART`, `COMPLETE`, `QUARANTINE`, `CANCEL`, and for cycles
-`START_CYCLE`, `APPROVE_CYCLE`, `PAUSE_CYCLE`, `RESUME_CYCLE` and
-`CANCEL_CYCLE`. Without a permission system of its own, an application
-lists grants in a `PermissionTable`; anyone not listed, and every
-anonymous caller, may do nothing:
-
-```kotlin
-permissions(Permissions.table {
-    actor("clerk").may(Action.ENQUEUE, "refund")
-    actor("manager").may(Action.APPROVE, "refund").may(Action.DECLINE, "refund")
-    actor("ops").may(Action.RESTART).may(Action.CANCEL)    // on every type
-})
-```
-
-The default, `Permissions.ALLOW_ALL`, allows everything. The check
-covers the API, the Java facade and the MCP server; SQL is governed by
-the database's grants ([ADR 0018](adr/0018-approval-and-permissions.md)).
+Who may enqueue, approve, restart or cancel what is decided by the
+application, in the code that calls the queue and knows the user. The
+queue records the actor of every such call and refuses nobody: it has
+no permission check, and it does not compare the approver with the
+creator. [The guide](guide.md#who-may-do-what) shows the check in front
+of a call. SQL is governed by the database's grants
+([ADR 0018](adr/0018-approval-and-permissions.md),
+[ADR 0052](adr/0052-permissions-belong-to-the-application.md)).
 
 ## Resource limits
 
@@ -374,7 +361,6 @@ Every part the queue uses has a default and an interface (principle 1):
 | `WakeUp` | `WakeUp.POLLING` | `WorkerOptions.wakeUp`; `PostgresNotify` in `pendenz-postgres-notify` |
 | `ConnectionProvider` | with `dataSource(...)`, one connection and transaction per operation | `connectionProvider(...)`; Spring's in `pendenz-spring` |
 | `Clock` | `Clock.systemUTC()` | `clock(...)` |
-| `Permissions` | `Permissions.ALLOW_ALL` | `permissions(...)` |
 | `ErrorDescription` | `Throwable.toString()` | `errorDescription(...)` |
 | `TaskInterceptor` | none | `interceptor(...)`, several in order |
 | `CallerDefaults` | none: actor and correlation id stay empty when a call leaves them out | `callerDefaults(...)` |

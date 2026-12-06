@@ -283,3 +283,32 @@ All as proposed.
 5. The MCP module gets the gate `enqueueAllowed(type)` on its builder.
 6. A refused gate tells the agent a fixed sentence.
 7. The actor of `approve`, `decline` and `approveCycle` stays required.
+
+## Noted during implementation
+
+- The gate is an interface of its own, `EnqueueGate`, with the method
+  `allows(taskType)` and the constant `EnqueueGate.OPEN` for the
+  default. A Kotlin lambda and a Java lambda both convert to it.
+- The sentence a refused gate gives the agent is `task type '<name>'
+  is not accepted at the moment`.
+- `Action` moved to a file of its own and is documented as the
+  vocabulary of `OperatorMove` and `CycleEvent`.
+- Two of the three tests that used a refused permission to show
+  something else were removed and not rewritten, because a test beside
+  them showed the same already: `enqueueAll` with a type that is not
+  registered stores nothing, and the actor from `CallerDefaults` is
+  read from `created_by`. The third, in `pendenz-spring`, now uses a
+  type that is not registered.
+- The starter's test of a circle through the queue used a
+  `Permissions` bean and now uses a `CallerDefaults` bean. Its test of
+  two `Permissions` beans went; the same rule is tested for
+  `CallerDefaults` and `ErrorDescription`.
+- The Java test of the facade has no test of the creator as the
+  approver; the two tests in `core` and the one of the generated
+  function cover it.
+- The heading "Approval and permissions" of the concepts page stays,
+  since links point to it; the section now says that the application
+  decides.
+- The helpdesk example needed no change: its escalations are created
+  by the agent and approved by a person through the generated
+  function.

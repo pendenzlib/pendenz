@@ -13,8 +13,8 @@ servletContext.addServlet("mcp", mcp.servlet("/mcp")).addMapping("/mcp")   // or
 ```
 
 - Every call acts as one actor. An approval rule on the task type can
-  hold what the agent creates, and the agent can never approve it: a
-  task's creator may not approve it.
+  hold what the agent creates, and the agent cannot approve it: the
+  server has no tool that approves.
 - The agent sees only its own tasks. Its idempotency keys are stored as
   `mcp:<actor>:<key>`, so they never meet the keys of the application.
 - `get_task` shows a task's `lastError` only for a reason someone gave:
@@ -57,8 +57,17 @@ itself. The application decides at four points:
   server the instance started and ends their sessions. A servlet that
   stays mounted in the container answers every further request with
   503, a tool call on an open session included, and writes nothing.
-- **Enqueueing refused.** Every call acts as the server's actor, so
-  `Permissions` that no longer grant that actor `ENQUEUE` turn each
-  enqueue tool into a tool error that writes nothing, without a
-  restart. `get_task` and `list_tasks` keep answering, so the agent can
-  still follow the tasks it created.
+- **Enqueueing refused.** `enqueueAllowed` on the builder takes a gate
+  that is asked with the type's name before every call of an enqueue
+  tool. While it answers false, the tool is a tool error that writes
+  nothing, without a restart, for one type or for all. `get_task` and
+  `list_tasks` keep answering, so the agent can still follow the tasks
+  it created
+  ([ADR 0052](adr/0052-permissions-belong-to-the-application.md)).
+
+  ```kotlin
+  val mcp = PendenzMcp.create(pendenz, IdType.BIGINT, actor = "ticket-agent") {
+      tool(escalateTicket, description = "...", inputSchema = schema)
+      enqueueAllowed { type -> agentSwitch.isOn(type) }
+  }
+  ```

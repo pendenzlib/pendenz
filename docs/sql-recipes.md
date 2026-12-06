@@ -285,15 +285,16 @@ ON CONFLICT (name) DO UPDATE SET blocked_until = EXCLUDED.blocked_until, reason 
 
 ## Approve or decline a task
 
-A task held by its type's approval rule waits as `AWAITING_APPROVAL`. The
-approver is never the creator; the generated `_approve` function enforces
-that, and the recipe does too.
+A task held by its type's approval rule waits as `AWAITING_APPROVAL`.
+Neither the recipe nor the generated `_approve` function compares the
+approver with the creator; add `AND created_by IS DISTINCT FROM
+'manager'` where the four-eyes rule is wanted.
 
 ```sql
 UPDATE pendenz_task
 SET status = CASE WHEN run_at > now() THEN 'SCHEDULED' ELSE 'PENDING' END,
     approved_by = 'manager', approved_at = now(), version = version + 1
-WHERE id = 42 AND status = 'AWAITING_APPROVAL' AND created_by IS DISTINCT FROM 'manager';
+WHERE id = 42 AND status = 'AWAITING_APPROVAL';
 
 UPDATE pendenz_task
 SET status = 'CANCELLED', last_error = 'not this month', finished_at = now(), version = version + 1

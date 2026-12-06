@@ -124,6 +124,10 @@ Before 1.0, a minor version may break the API; every break is named here.
 - `WorkerOptions.promotionBatchSize` and
   `pendenz.worker.promotion-batch-size` set how many due tasks one poll
   moves to `PENDING`, 10 000 by default (ADR 0050).
+- `pendenz-mcp`: `PendenzMcp.Builder.enqueueAllowed` takes an
+  `EnqueueGate` that is asked before every enqueue tool call; while it
+  answers false the tool is a tool error and nothing is written
+  (ADR 0052).
 
 ### Changed
 
@@ -203,6 +207,22 @@ Before 1.0, a minor version may break the API; every break is named here.
   `schedule:<name>` as its creator no longer takes the schedule's lock
   or inserts the next occurrence when it ends; the occurrence itself, a
   starting worker and the maintenance sweep do, as before (ADR 0047).
+- **The queue no longer checks who may do what** (ADR 0052).
+  `Permissions`, `PermissionTable`, `NotPermittedException`,
+  `permissions(...)` on both builders and the pickup of a `Permissions`
+  bean in the Spring Boot starter are removed, with the values
+  `ENQUEUE`, `APPROVE` and `DECLINE` of `Action`. Code that uses them
+  stops compiling; the check moves in front of the call, see "Who may
+  do what" in the guide.
+- **The creator of a task or a cycle may approve it** (ADR 0052).
+  `approve` and `approveCycle` called with the creator's name release
+  the tasks, where they threw `NotPermittedException`; this change
+  shows in no compile error. An application that relies on the
+  four-eyes rule compares `createdBy` with the approver before it
+  calls. The generated `_approve` function loses the same condition
+  once it is generated anew.
+- `pendenz-mcp`: an agent's enqueues are refused through
+  `enqueueAllowed`, no longer through `Permissions` (ADR 0052).
 
 ### Fixed
 
