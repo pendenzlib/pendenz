@@ -637,3 +637,20 @@ the first call failed with `column reference "restart_lane" is
 ambiguous`. The signatures of the functions are unchanged. The
 qualified columns are in the clauses the JDBC statements share, whose
 text changes with them and whose effect does not.
+
+A review of that correction (2026-12-06) found that the label of the
+block, `restart`, made `_restart` fail for a task table of that name
+without a schema: `"restart"."lane"` could be the variable or the
+column. Run against PostgreSQL, it failed with `column reference
+"restart.lane" is ambiguous`; with a schema in the table's name it did
+not. The functions now give their tables the aliases `move_task` and
+`move_cycle` and read every column through them, and the label is
+`move_var`, so no name of the application is a qualifier.
+`CustomMappingEndToEndTest` has three tests in place of the one above:
+the task functions and the cancel function of the cycle table on
+columns named `task_id`, `expected_version`, `actor`, `cycle_id`,
+`cycle_status` and `lane`, the second with two open tasks that it
+cancels, and `_restart` on tables named `move_var` and `move_task`.
+The first two fail against the code before the correction; the third
+fails against the correction with its label set to `move_var`.
+

@@ -434,10 +434,11 @@ Before 1.0, a minor version may break the API; every break is named here.
 ### Fixed
 
 - The generated operator functions work on a table that has a column
-  named like one of their parameters or variables: `task_id`,
-  `expected_version`, `actor`, `reason` or `cycle_id`. Their first call
-  failed with `column reference ... is ambiguous`. The signatures are
-  unchanged.
+  named like one of their parameters, `task_id`, `expected_version`,
+  `actor`, `reason` or `cycle_id`, or like a variable of `_restart`
+  beside a cycle table, which were `restart_lane`, `restart_cycle_id`
+  and `restart_cycle`. Their first call failed with `column reference
+  ... is ambiguous`. The signatures are unchanged.
 - A due task whose promotion to `PENDING` the table refuses, by a
   trigger or a unique index over the status for example, no longer
   fails every poll of every worker on the table. After a poll that
