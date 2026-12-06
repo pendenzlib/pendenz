@@ -371,6 +371,54 @@ class McpEndToEndTest {
             }
 
         @Test
+        fun `enqueue tool - task held, errorText shows nothing - ON_HOLD with the note and no reason`() {
+            // Arrange
+            val mcp =
+                PendenzMcp
+                    .create(pendenz(), IdType.BIGINT, AGENT) {
+                        tool(escalate, "Escalates a ticket to second level.", JsonSchema.of<Escalation>())
+                        errorText { null }
+                    }.also { closeables += it }
+
+            // Act
+            val answer =
+                client(mcp).call(
+                    "escalate-ticket",
+                    """{"payload": {"ticketId": 4711, "reason": "printer on fire"}}""",
+                )
+
+            // Assert
+            assertThat(answer.text("status")).isEqualTo("ON_HOLD")
+            assertThat(answer.text("note")).contains("resumes")
+            assertThat(answer.body).doesNotContainKey("reason")
+        }
+
+        @Test
+        fun `enqueue tool - hold rule returns a blank reason - the general error, not a refused input`() =
+            runBlocking<Unit> {
+                // Arrange
+                val vetted = TaskType.json<Reply>("vetted-reply", hold = Hold.rule { _, _ -> " " })
+                val pendenz =
+                    Pendenz.create(table) {
+                        dataSource(db.dataSource)
+                        register(vetted) { _, _ -> }
+                    }
+                val mcp =
+                    PendenzMcp
+                        .create(pendenz, IdType.BIGINT, AGENT) {
+                            tool(vetted, "Sends a vetted reply.", JsonSchema.of<Reply>())
+                        }.also { closeables += it }
+
+                // Act
+                val answer = client(mcp).call("vetted-reply", """{"payload": {"ticketId": 1, "text": "Hi"}}""")
+
+                // Assert
+                assertThat(answer.isError).isTrue()
+                assertThat(answer.text("error")).isEqualTo("the call failed on the server; the error is in its log")
+                assertThat(pendenz.tasks()).isEmpty()
+            }
+
+        @Test
         fun `enqueue tool - gate answers false for its type - an error naming the type, nothing written`() =
             runBlocking<Unit> {
                 // Arrange

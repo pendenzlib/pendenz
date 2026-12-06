@@ -15,7 +15,8 @@ servletContext.addServlet("mcp", mcp.servlet("/mcp")).addMapping("/mcp")   // or
 - Every call acts as one actor. A hold rule on the task type can hold
   what the agent creates, and the agent cannot resume it: the server
   has no tool that resumes. The answer of an enqueue that was held
-  carries the status `ON_HOLD` and the reason the rule returned
+  carries the status `ON_HOLD` and the reason of the hold, as far as
+  `errorText` shows it, which the default does
   ([ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)).
 - The agent sees only its own tasks. Its idempotency keys are stored as
   `mcp:<actor>:<key>`, so they never meet the keys of the application.

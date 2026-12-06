@@ -103,8 +103,9 @@ internal class TaskTools<ID : Any>(
                     put("status", task.status.name)
                     task.preview?.let { put("preview", it) }
                     if (task.status == TaskStatus.ON_HOLD) {
-                        // The reason is the one the rule of the type returned for this enqueue (ADR 0054)
-                        task.lastError?.let { put("reason", it) }
+                        // Through the rule get_task shows the text by: a repeat with a taken key answers with
+                        // the existing task, which an operator or its handler may have held (ADR 0054)
+                        errorText.of(task)?.let { put("reason", it) }
                         put("note", ON_HOLD_NOTE)
                     }
                 }
