@@ -155,6 +155,29 @@ class StatusReasonEndToEndTest {
             }
     }
 
+    @Nested
+    inner class HeldWithoutAReason {
+        @Test
+        fun `resume - row set ON_HOLD by SQL without a reason - read without one and resumed`() =
+            runBlocking<Unit> {
+                // Arrange
+                val post = TaskType.json<Invoice>("post-invoice")
+                val pendenz = pendenz { register(post) { _, _ -> } }
+                val id = pendenz.enqueue(post, Invoice("R-1"))
+                db.sql("""UPDATE "${table.name}" SET status = 'ON_HOLD', version = version + 1 WHERE id = $id""")
+                val held = pendenz.find(id)!!
+
+                // Act
+                val resumed = pendenz.resume(id, actor = "bob")
+
+                // Assert
+                assertThat(held.status).isEqualTo(TaskStatus.ON_HOLD)
+                assertThat(held.statusReason).isNull()
+                assertThat(resumed).isTrue()
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.PENDING)
+            }
+    }
+
     /** The status reason and the error of the row, read with SQL. */
     private fun columns(id: Long): Pair<String?, String?> {
         val row = """FROM "${table.name}" WHERE id = $id"""
