@@ -10,7 +10,7 @@ import javax.sql.DataSource
 /**
  * The queue of the catalogue: cycles and resource limits enabled, and the
  * handler that asks the model for a product's category. The handler
- * refuses products it cannot classify; those end up FAILED for a person.
+ * refuses products it cannot classify; those end up FAILED with the answer kept.
  */
 fun catalogQueue(
     dataSource: DataSource,
