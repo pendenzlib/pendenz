@@ -624,3 +624,16 @@ Left as it is:
   `expected_version`, `actor` and `cycle_id`, collide in the same way
   with a column mapped to one of these names. That was so before this
   ADR and is not changed here.
+
+Corrected afterwards, on the maintainer's word (2026-12-06): the
+generated functions name their parameters only inside the derived
+table of their arguments, where no column of the updated table can be
+meant; every column they read is qualified with its table; and the
+variables of `_restart` beside a cycle table are read through the
+label of their block. `CustomMappingEndToEndTest` calls every function
+on tables with the columns `task_id`, `expected_version`, `actor`,
+`restart_lane`, `cycle_id` and `restart_cycle`; before the correction
+the first call failed with `column reference "restart_lane" is
+ambiguous`. The signatures of the functions are unchanged. The
+qualified columns are in the clauses the JDBC statements share, whose
+text changes with them and whose effect does not.
