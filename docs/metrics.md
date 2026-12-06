@@ -36,6 +36,13 @@ val metrics = PendenzMetrics<Long>(meterRegistry, Tags.of("queue", "billing"))
 metrics.watchBacklog(pendenz, applicationScope, every = Duration.ofSeconds(30))  // the worker's scope
 ```
 
+The gauge `pendenz.tasks.backlog` has one series per task type and
+status that is not finished: `FAILED`, `SUCCEEDED` and `CANCELLED` tasks
+are not part of the backlog
+([ADR 0053](adr/0053-a-finished-task-can-run-again.md)). Failures are
+counted as they happen, by the execution timer with `outcome=failed`
+and, for a result the validator refused, `outcome=rejected`.
+
 The same refresh reads the state of every schedule ([ADR 0033](adr/0033-recurring-tasks.md)) and keeps
 two time gauges per schedule, tagged with `schedule` and `type`:
 

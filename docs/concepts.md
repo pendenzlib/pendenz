@@ -7,7 +7,7 @@ behind each are in [`adr/`](adr); how to use them is in [`guide.md`](guide.md).
 
 A task is a row. The queue's own columns, status, run time, attempts, lock,
 version, are the same for every row; the payload columns belong to the
-task type. Its `status` column holds one of ten states; the library
+task type. Its `status` column holds one of nine states; the library
 enforces the legal transitions, and so do the generated SQL functions
 ([Operating with SQL](#operating-with-sql)).
 
@@ -17,12 +17,15 @@ enforces the legal transitions, and so do the generated SQL functions
 | `SCHEDULED` | Pendenz | Run time in the future |
 | `RUNNING` | Pendenz | Claimed, heartbeat running |
 | `RETRY_PENDING` | Pendenz | Failed with attempts left, or deferred by its handler; waits for its run time |
-| `SUCCEEDED` | nobody | Done |
-| `CANCELLED` | nobody | Will never run |
-| `FAILED` | a human | Attempts exhausted |
-| `REJECTED` | a human | Result refused by validation |
 | `QUARANTINED` | a human | Set aside with a reason, by an operator or by its handler |
 | `AWAITING_APPROVAL` | a human | Task type requires approval |
+| `SUCCEEDED` | nobody | Finished: done |
+| `FAILED` | nobody | Finished: attempts exhausted, or the result refused by validation |
+| `CANCELLED` | nobody | Finished: stopped before it ran, or while it ran |
+
+A finished task has ended: retention may remove it, a cycle is finished
+with it, and as long as the row exists an operator can restart it
+([ADR 0053](adr/0053-a-finished-task-can-run-again.md)).
 
 ## Workers and claiming
 
@@ -186,8 +189,8 @@ time, the occurrence's handler
 
 A handler may produce a result. It is registered with how to store and
 how to validate it; the worker validates before it writes, and a refused
-result lands in `REJECTED` for a person, with the result and the reason
-in the row. Handlers attach provenance, the code or model version that
+result makes the task `FAILED`, with the result and the reason in the
+row and without a retry. Handlers attach provenance, the code or model version that
 produced the result, and a task type may compute a preview of what a
 task would do, stored at enqueue for the person who approves it:
 
@@ -411,7 +414,7 @@ outside the core. Before 1.0 they may still break, as [ADR 0035](adr/0035-decisi
 
 `PostgresOperatorDdl.views` generates three views for operators: failed
 tasks grouped by error, running tasks whose heartbeat stopped, and
-everything that waits for a human. `PostgresOperatorDdl.functions`
+everything that waits for a human, which a failed task does not. `PostgresOperatorDdl.functions`
 generates `_restart`, `_complete`, `_quarantine` and `_cancel` functions
 that take the id and the version the caller saw, apply the legal
 transition and return whether the row changed, so a UI or a script never

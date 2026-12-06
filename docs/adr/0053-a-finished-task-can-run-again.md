@@ -551,3 +551,73 @@ All as proposed.
     own.
 14. A task that was declined can be restarted; the application decides
     who may restart.
+
+## Noted during implementation
+
+- The finished statuses are named once, as the internal set
+  `FINISHED_STATUSES` beside `TaskStatus`, computed from the kind.
+  Maintenance, both stores, the default methods of `TaskStore` and the
+  generated retention index read it.
+- `CycleStatus.isFinal` keeps its name. It covers `CANCELLED` and
+  `FINISHED` and decides whether the cycle row has a finish time; the
+  ADR renames the property of `TaskStatus` only.
+- The lock of a cycle row is `CycleStore.lockCycle(tx, lane)`. It takes
+  the lane of the task, not the id of the cycle, because the facade has
+  the lane and the store has the id type that reads the id out of it.
+  It returns null for a lane that is no cycle's, for text after the
+  prefix that is no id, and for a cycle that no longer exists; the
+  restart then runs as outside a cycle.
+- `CycleSql` has two new statements, `lockCycle` and
+  `lockFinishableCycles`, and `finishCycles` binds the ids the second
+  returned. The JDBC store runs both sweep statements in the
+  transaction `finishCycles` is called in.
+- The rule for a cancelled row with a lock is part of every move, in
+  `OperatorMoves.movable` and `PostgresMoves.movable`, not of the
+  restart alone. No other move leads out of `CANCELLED`, so it changes
+  nothing else, and the generated functions get it from the same place.
+- `resumeCycle` names `PAUSED` as its only source. It read the sources
+  from `CycleStatusTransitions` before, which now has `FINISHED` among
+  the sources of `ACTIVE`.
+- The cancel of a cycle no longer touches failed tasks of the cycle,
+  since `cancellable` holds no finished status. A cancelled cycle can
+  therefore have `FAILED` tasks beside its `CANCELLED` ones. The ADR
+  does not name this; it follows from decision 4.
+- The generated `_restart` reads the lane of the task before it locks
+  the cycle row, and uses the variables `restart_lane` and
+  `restart_cycle`. A mapping with a column of one of these names would
+  make the function ambiguous; the parameters `task_id`,
+  `expected_version` and `reason` of the functions have the same limit
+  already.
+- The catalog example no longer quarantines the task of the recalled
+  product: a quarantine refuses a failed task. The task stays `FAILED`.
+  The demo example keeps failed invoices with `Retention.byStatus`,
+  because its operator restarts one and the type archives after two
+  seconds.
+- The statements for an existing table are in the guide under "A table
+  created by an earlier version", and the changelog points there.
+- Tests the ADR lists and where they are: the model in
+  `TaskStatusTransitionsTest` and `CycleStatusTransitionsTest`; the
+  in-memory cases in `OperatorInterventionsTest`, `RetentionTest`,
+  `ResultTest` and `CycleTest`; the store contract in
+  `TaskStoreContractTest`; PostgreSQL in `RestartEndToEndTest`,
+  `IndexUseEndToEndTest` and `PostgresOperatorDdlEndToEndTest`. The
+  two-connection tests hold a row with a second JDBC connection and
+  wait until `pg_stat_activity` shows the other statement waiting for
+  the lock. The order "the sweep holds the cycle, then the restart"
+  writes the sweep's update by hand on the held connection, since the
+  sweep of the API commits before it returns.
+- Counter-check, each new test run against the earlier behaviour:
+  with `FAILED` set back to waiting for a human, 27 runs of the tests
+  of that step failed, the store contract counted once per store; the
+  tests of a young or kept failed row passed, as the other side of the
+  bound. With the lock of the cycle row removed from the restart, the
+  two tests in which the restart has to wait failed. With a cancelled
+  row moved despite its lock, 5 failed. With the reopening removed, 4
+  failed.
+- Not run against the earlier behaviour: the sweep without its lock
+  statement. The two tests that hold the cycle row would wait for that
+  row without end, which shows the difference but does not end.
+- Found and not changed: `Retention.archive` writes failed rows into
+  the archive table as it writes the others; an archive table needs no
+  change for them.
+

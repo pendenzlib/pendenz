@@ -18,7 +18,7 @@ servletContext.addServlet("mcp", mcp.servlet("/mcp")).addMapping("/mcp")   // or
 - The agent sees only its own tasks. Its idempotency keys are stored as
   `mcp:<actor>:<key>`, so they never meet the keys of the application.
 - `get_task` shows a task's `lastError` only for a reason someone gave:
-  a validator's for a `REJECTED` task, an approver's or operator's for a
+  a validator's for a `FAILED` task whose result it refused, an approver's or operator's for a
   `CANCELLED` one. A handler's exception text, which may name hosts or
   data, stays in the log; `errorText(ErrorText.EVERYTHING)` on the
   builder lets it through. What it lets through is the stored

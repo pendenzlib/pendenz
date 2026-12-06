@@ -38,10 +38,21 @@ WHERE i.sent_at IS NULL;
 UPDATE pendenz_task
 SET status = 'PENDING', locked_by = NULL, locked_until = NULL, finished_at = NULL,
     run_at = LEAST(run_at, now()), version = version + 1
-WHERE id = 42 AND status IN ('FAILED', 'REJECTED', 'QUARANTINED');
+WHERE id = 42 AND status IN ('SUCCEEDED', 'FAILED', 'CANCELLED', 'QUARANTINED')
+  AND (status <> 'CANCELLED' OR locked_by IS NULL);
 ```
 
-The next poll claims it. A restart runs the task now: a run time that still
+The next poll claims it. Every finished task can be restarted, and a
+quarantined one; a succeeded task runs its handler again. The last line
+leaves a cancelled task alone whose handler has not returned: the worker
+clears `locked_by` when it has.
+
+For a task of a cycle (`lane` starts with `cycle:`), use the generated
+function `pendenz_task_restart(id, version)` instead
+([Generated functions](#generated-functions)): it locks the cycle row
+first, changes nothing in a cancelled cycle and sets a finished cycle
+to `ACTIVE` again. The plain statement would leave a finished cycle
+with a task that runs. A restart runs the task now: a run time that still
 lay ahead, as for a scheduled task that was quarantined, becomes now, so
 `PENDING` always means due. To put a task back for later, postpone it
 instead (see below). `attempts` keeps counting, so the row tells the
@@ -61,15 +72,15 @@ WHERE task_type = 'send-invoice' AND status = 'FAILED';
 ```sql
 UPDATE pendenz_task
 SET status = 'SUCCEEDED', locked_by = NULL, locked_until = NULL, finished_at = now(), version = version + 1
-WHERE id = 42 AND status IN ('FAILED', 'REJECTED', 'QUARANTINED');
+WHERE id = 42 AND status IN ('FAILED', 'QUARANTINED');
 ```
 
-`finished_at` is what retention counts from; a final row without it is
-retained from `created_at` instead.
+`finished_at` is what retention counts from; a finished row without it
+is retained from `created_at` instead.
 
 ## Cancel a task
 
-Works in every non-final state, including a running one. A running handler is
+Works in every status that is not finished, including a running one. A running handler is
 cancelled at its next heartbeat and its result is discarded. The lock stays
 in place: the worker keeps it while the handler has not returned, so the
 task's resource slot stays taken, and clears it afterwards. A handler that
@@ -79,7 +90,7 @@ otherwise share the server with the next task the limit lets in.
 ```sql
 UPDATE pendenz_task
 SET status = 'CANCELLED', finished_at = now(), version = version + 1
-WHERE id = 42 AND status NOT IN ('SUCCEEDED', 'CANCELLED');
+WHERE id = 42 AND status NOT IN ('SUCCEEDED', 'FAILED', 'CANCELLED');
 ```
 
 Clearing `locked_by` and `locked_until` as well frees the slot at once, while
@@ -91,8 +102,11 @@ the handler may still be running.
 UPDATE pendenz_task
 SET status = 'QUARANTINED', last_error = 'held back until ticket #123 is fixed', finished_at = NULL,
     version = version + 1
-WHERE id = 42 AND status IN ('PENDING', 'SCHEDULED', 'RETRY_PENDING', 'FAILED', 'REJECTED');
+WHERE id = 42 AND status IN ('PENDING', 'SCHEDULED', 'RETRY_PENDING');
 ```
+
+A failed task is finished and stays where it is; nothing runs it unless
+somebody restarts it.
 
 ## Postpone a task
 
@@ -324,9 +338,12 @@ enqueued.
 ```sql
 SELECT id, status, preview, result, provenance ->> 'model' AS model, last_error
 FROM pendenz_task
-WHERE status IN ('REJECTED', 'AWAITING_APPROVAL')
+WHERE (status = 'FAILED' AND result IS NOT NULL) OR status = 'AWAITING_APPROVAL'
 ORDER BY created_at;
 ```
+
+A `FAILED` task with a result is one whose result the validator refused;
+`last_error` holds the validator's reason.
 
 ## What finished in the last hour, and how long did it take?
 
@@ -421,7 +438,8 @@ The first line of the message goes into `last_error`.
 table. `pendenz_task_failures` groups failed tasks by type and error;
 `pendenz_task_stuck` lists running tasks whose lock expired more than five
 minutes ago (the period is a parameter); `pendenz_task_needs_human` lists
-every task that waits for a decision.
+every task that waits for a decision, quarantined or awaiting approval.
+Failed tasks are finished and appear in `pendenz_task_failures` only.
 
 ```sql
 SELECT * FROM pendenz_task_failures ORDER BY tasks DESC;
@@ -448,14 +466,26 @@ SELECT pendenz_cycle_cancel(7, 1);
 
 The allowed source states come from the library's transition table, and
 each function changes the same columns as the recipe above for the same
-operation.
+operation. Generated with a cycle table, `_restart` also looks at the
+cycle of its task, as `restart` of the API does: it returns false in a
+cancelled cycle and sets a finished cycle to `ACTIVE` again.
 
 ## What needs a human?
 
 ```sql
 SELECT status, task_type, count(*)
 FROM pendenz_task
-WHERE status IN ('FAILED', 'REJECTED', 'QUARANTINED', 'AWAITING_APPROVAL')
+WHERE status IN ('QUARANTINED', 'AWAITING_APPROVAL')
 GROUP BY status, task_type
 ORDER BY status, task_type;
+```
+
+Failed tasks wait for nobody. What failed, and why:
+
+```sql
+SELECT task_type, last_error, count(*), max(finished_at) AS last_failed
+FROM pendenz_task
+WHERE status = 'FAILED'
+GROUP BY task_type, last_error
+ORDER BY count(*) DESC;
 ```

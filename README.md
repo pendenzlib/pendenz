@@ -151,7 +151,7 @@ SQL act on the same rows the workers do.
 
 ## What it does
 
-A task is a row, and its `status` column holds one of ten states. The
+A task is a row, and its `status` column holds one of nine states. The
 library enforces the legal transitions, and so do the generated SQL
 functions:
 
@@ -161,12 +161,15 @@ functions:
 | `SCHEDULED` | Pendenz | Run time in the future |
 | `RUNNING` | Pendenz | Claimed, heartbeat running |
 | `RETRY_PENDING` | Pendenz | Failed with attempts left, or deferred by its handler; waits for its run time |
-| `SUCCEEDED` | nobody | Done |
-| `CANCELLED` | nobody | Will never run |
-| `FAILED` | a human | Attempts exhausted |
-| `REJECTED` | a human | Result refused by validation |
 | `QUARANTINED` | a human | Set aside with a reason, by an operator or by its handler |
 | `AWAITING_APPROVAL` | a human | Task type requires approval |
+| `SUCCEEDED` | nobody | Finished: done |
+| `FAILED` | nobody | Finished: attempts exhausted, or the result refused by validation |
+| `CANCELLED` | nobody | Finished: stopped before it ran, or while it ran |
+
+A finished task has ended: retention may remove it, a cycle is finished
+with it, and as long as the row exists an operator can restart it
+([ADR 0053](docs/adr/0053-a-finished-task-can-run-again.md)).
 
 Around that:
 
@@ -182,7 +185,7 @@ Around that:
   [Many at once](docs/guide.md#enqueue-many-tasks-at-once)
 - **Idempotency and retention.** A repeat enqueue with the same key keeps
   the existing task, or replaces it while it still waits; finished rows
-  are deleted or moved into an archive table, with a rule per final
+  are deleted or moved into an archive table, with a rule per finished
   status. [Idempotency](docs/guide.md#idempotency),
   [Retention](docs/guide.md#retention)
 - **Reliable workers.** Claim with `SKIP LOCKED`, heartbeats, lock
@@ -265,7 +268,7 @@ changes from release to release is in the [changelog](CHANGELOG.md).
 | 0.3 | Control: human approval, permissions, chaining, result validation, provenance metadata, preview |
 | 0.4 | Agents: MCP server exposing registered task types as tools |
 | 0.5 | Examples and evidence: a demo service, an example agent, a catalogue cycle against a local model, Micrometer metrics, Spring Boot starter, recurring tasks |
-| 0.6 (unreleased) | Extension points: decisions a handler reports by throwing (defer, block a resource, hand over), rate limits per resource, interceptors and caller defaults, retry policies that see the task, execution timeout and repeat-enqueue replacement per task type, retention per final status, the stored error text, an outcome that cannot be written recorded with its cause, a promotion or an expired lock that the table refuses set aside without stopping the workers, a check of the schema against what the queue writes, many tasks enqueued in one call (`enqueueAll`), a cycle started by a handler (`startCycle`), schedules in Spring and Micrometer |
+| 0.6 (unreleased) | Extension points: decisions a handler reports by throwing (defer, block a resource, hand over), rate limits per resource, interceptors and caller defaults, retry policies that see the task, execution timeout and repeat-enqueue replacement per task type, retention per finished status, the stored error text, an outcome that cannot be written recorded with its cause, a promotion or an expired lock that the table refuses set aside without stopping the workers, a check of the schema against what the queue writes, many tasks enqueued in one call (`enqueueAll`), a cycle started by a handler (`startCycle`), schedules in Spring and Micrometer |
 
 Next, when there is a need for them: adapters for Quarkus and Ktor,
 further databases through the dialect seam.

@@ -62,6 +62,10 @@ A rule the database checks at the commit, such as a deferred constraint
 trigger, is met by neither: the commit of the poll throws, and the poll
 fails until the row is repaired.
 
+An existing table is brought to a new version of the status model with
+the statements under
+[A table created by an earlier version](#a-table-created-by-an-earlier-version).
+
 `pendenz.tables` reports which of these tables a queue on the database
 store uses: the task table, and each optional table only when its
 `enable...()` call turned it on; it is null for `inMemory()` and for a
@@ -135,7 +139,7 @@ suffix, shortened with a hash when they would exceed 63 bytes
 | `_running_idx` | `(resource) WHERE status = 'RUNNING'` | resource limits, expired locks |
 | `_held_idx` | `(resource) WHERE status = 'CANCELLED' AND locked_by IS NOT NULL` | resource limits, the sweep of locks left by dead workers |
 | `_lane_idx` | `(lane, status) WHERE lane IS NOT NULL` | cycles |
-| `_retention_idx` | `(task_type, finished_at) WHERE status IN ('SUCCEEDED', 'CANCELLED')` | retention |
+| `_retention_idx` | `(task_type, finished_at) WHERE status IN ('SUCCEEDED', 'FAILED', 'CANCELLED')` | retention |
 | `_creator_idx` | `(created_by, created_at DESC, id DESC) WHERE created_by IS NOT NULL` | `tasks(TaskQuery)` by creator, the MCP listing |
 | `_correlation_idx` | `(correlation_id) WHERE correlation_id IS NOT NULL` | follow-ups by correlation |
 | `_idempotency_idx` | unique `(task_type, idempotency_key)` | idempotency keys |
@@ -144,6 +148,39 @@ Two are left to you: with `FifoClaim`, add `(status, priority DESC,
 run_at, id)`; to list tasks without a creator filter on a large table,
 add `(created_at DESC, id DESC)`. `locked_until` has no index on
 purpose, so the heartbeat stays a cheap update.
+
+### A table created by an earlier version
+
+The status model changed after 0.5
+([ADR 0053](adr/0053-a-finished-task-can-run-again.md)). A table that an
+earlier version created needs the following before workers of this
+version start; workers of the earlier version are stopped first, since
+one that still runs writes the old names. The statements are shown for
+a table `billing_task`.
+
+```sql
+-- TaskStatus no longer has REJECTED: a refused result is FAILED and keeps its result
+UPDATE billing_task SET status = 'FAILED', version = version + 1 WHERE status = 'REJECTED';
+
+-- Retention reads failed rows through the index
+DROP INDEX billing_task_retention_idx;
+CREATE INDEX billing_task_retention_idx ON billing_task (task_type, finished_at)
+    WHERE status IN ('SUCCEEDED', 'FAILED', 'CANCELLED');
+
+-- Views and functions are created without OR REPLACE: drop them, then run the generated DDL again
+DROP VIEW billing_task_failures, billing_task_stuck, billing_task_needs_human;
+DROP FUNCTION billing_task_restart, billing_task_complete, billing_task_quarantine,
+    billing_task_cancel, billing_task_approve, billing_task_decline;
+DROP FUNCTION billing_cycle_cancel;  -- with a cycle table
+```
+
+`PostgresDdl.indexes(table)`, `PostgresOperatorDdl.views(table)` and
+`PostgresOperatorDdl.functions(table, cycleTable)` print the current
+definitions. A `CHECK` constraint on the status column that still lists
+`REJECTED` takes everything this version writes. Before the first
+sweep, look at the retention rules: `Retention.delete` and
+`Retention.archive` now remove failed rows as well, see
+[Retention](#retention).
 
 ## Register handlers and start a worker
 
@@ -171,8 +208,11 @@ handlers get `shutdownTimeout` to finish, see [`concepts.md`](concepts.md#stoppi
 Whatever a handler throws is a failed attempt, and the task type's
 `RetryPolicy` decides whether the task runs again and when. The default
 is `ExponentialBackoff()`: five attempts in all, the retries after about
-1, 2, 4 and 8 seconds. After the last attempt the task is `FAILED` and
-waits for a person.
+1, 2, 4 and 8 seconds. After the last attempt the task is `FAILED`. That
+is a finished status: nothing happens to the task by itself, the type's
+[retention](#retention) applies, and an operator can
+[restart](#read-and-steer-from-code) it as long as the row exists
+([ADR 0053](adr/0053-a-finished-task-can-run-again.md)).
 
 ```kotlin
 val sendInvoice = TaskType.json<SendInvoice>(
@@ -190,7 +230,7 @@ val importFile = TaskType.json<ImportFile>("import-file", retryPolicy = NoRetry)
 | `maxDelay` | 1 hour | upper bound for one delay |
 | `jitter` | 0.2 | share of the delay that is randomised in both directions; 0 in tests |
 
-`NoRetry` makes the first failure final. A policy of your own is one
+`NoRetry` makes the first failure the last attempt. A policy of your own is one
 function. It gets a `FailedAttempt`: the attempt that failed, counted
 from 1, the time, what was thrown, and the task as `TaskContext` with
 its resource, lane, priority and creator. It returns the next run time
@@ -693,31 +733,40 @@ are never replaced.
 
 ## Retention
 
-A task type says what happens to its finished rows, those in `SUCCEEDED`
-and `CANCELLED`, and workers apply the rule during their maintenance sweep:
+A task type says what happens to its finished rows, those in
+`SUCCEEDED`, `FAILED` and `CANCELLED`, and workers apply the rule during
+their maintenance sweep:
 
 ```kotlin
 val sendInvoice = TaskType.json<SendInvoice>("send-invoice", retention = Retention.delete(after = Duration.ofDays(30)))
 val archiveOrder = TaskType.json<ArchiveOrder>("archive-order", retention = Retention.archive(Duration.ofDays(7), "order_task_archive"))
 ```
 
-`Retention.byStatus` gives each of the two statuses a rule of its own,
-for example to drop successes soon and keep cancellations, with who
-cancelled, for a year
-([ADR 0045](adr/0045-retention-per-final-status.md)):
+`Retention.byStatus` gives each of the three statuses a rule of its
+own, for example to drop successes soon, keep failures until somebody
+has looked at them, and keep cancellations, with who cancelled, for a
+year ([ADR 0045](adr/0045-retention-per-final-status.md),
+[ADR 0053](adr/0053-a-finished-task-can-run-again.md)). Every part is
+required:
 
 ```kotlin
 val sendInvoice = TaskType.json<SendInvoice>(
     "send-invoice",
     retention = Retention.byStatus(
         succeeded = Retention.delete(Duration.ofDays(1)),
+        failed = Retention.keep(),
         cancelled = Retention.archive(Duration.ofDays(365), "billing_task_archive"),
     ),
 )
 ```
 
-Rows in `FAILED`, `REJECTED` and `QUARANTINED` wait for a person and
-are never removed; cancelling one hands it to the rule for `CANCELLED`
+`Retention.delete` and `Retention.archive` alone cover all three
+statuses, failed rows included: a failure nobody has read within the
+period is gone with it. The default, `Retention.keep()`, removes
+nothing. A row that retention removed cannot be restarted, and its
+idempotency key is free again. Rows in `QUARANTINED` and
+`AWAITING_APPROVAL` wait for a person and are never removed; cancelling
+one hands it to the rule for `CANCELLED`
 ([ADR 0011](adr/0011-retention.md)).
 
 The sweep runs beside the claim loop every `maintenanceInterval` (one
@@ -791,10 +840,10 @@ return whether it moved; a task in another status is left alone:
 
 | Call | From | To |
 |---|---|---|
-| `restart(id)` | `FAILED`, `REJECTED`, `QUARANTINED` | `PENDING`, to run now; attempts kept |
-| `complete(id)` | `FAILED`, `REJECTED`, `QUARANTINED` | `SUCCEEDED`, without running |
-| `quarantine(id, reason)` | `SCHEDULED`, `PENDING`, `RETRY_PENDING`, `FAILED`, `REJECTED` | `QUARANTINED` |
-| `cancel(id)` | every status that is not final | `CANCELLED`; a running task at its next heartbeat |
+| `restart(id)` | `SUCCEEDED`, `FAILED`, `CANCELLED`, `QUARANTINED` | `PENDING`, to run now; attempts kept |
+| `complete(id)` | `FAILED`, `QUARANTINED` | `SUCCEEDED`, without running |
+| `quarantine(id, reason)` | `SCHEDULED`, `PENDING`, `RETRY_PENDING` | `QUARANTINED` |
+| `cancel(id)` | every status that is not finished | `CANCELLED`; a running task at its next heartbeat |
 | `approve(id, actor)` | `AWAITING_APPROVAL` | `PENDING` or `SCHEDULED` |
 | `decline(id, actor, reason)` | `AWAITING_APPROVAL` | `CANCELLED` |
 
@@ -802,6 +851,26 @@ The first four take an optional `actor`, filled from `CallerDefaults`
 when left out ([Who calls](#who-calls)). Every move is reported to
 listeners as `onOperatorMove`
 ([ADR 0031](adr/0031-status-transitions-of-operator-actions.md)).
+
+A restart takes every finished task
+([ADR 0053](adr/0053-a-finished-task-can-run-again.md)):
+
+- A restarted `SUCCEEDED` task runs its handler again, with everything a
+  success writes: the result is replaced and follow-ups are enqueued
+  again. A follow-up with an idempotency key meets its earlier row; one
+  without is inserted a second time.
+- A `CANCELLED` task whose handler has not returned is not restarted:
+  `restart` returns false until the worker has cleared the lock.
+- A task that was declined, or cancelled while it awaited approval, runs
+  after a restart without an approval. Who may restart is checked where
+  [who may approve](#who-may-do-what) is.
+- In a cycle that is `FINISHED`, the restart makes the cycle `ACTIVE`
+  again in the same transaction, and the maintenance sweep finishes it
+  once the task has ended. In a `CANCELLED` cycle `restart` returns
+  false; in a `PAUSED` one the task runs.
+- `attempts`, `last_error`, the result and the provenance stay until the
+  next outcome overwrites them. A task whose attempts were used up has
+  one attempt after a restart.
 
 ### Who may do what
 
@@ -823,6 +892,10 @@ suspend fun approve(taskId: Long, user: User) {
   when a repeat enqueue replaces it, so reading them before the call is
   enough. The call itself still refuses a task that is not in the
   status it expects.
+- `restart` runs a task that was declined, without an approval. An
+  application that holds tasks for approval checks who may restart as
+  it checks who may approve; `task.approvedBy` is null and
+  `task.status` is `CANCELLED` for such a task.
 - The second check is the four-eyes rule. The queue does not apply it:
   `approve` called with the creator's name releases the task. For a
   cycle, `findCycle(id)` returns the creator to compare with before
@@ -889,16 +962,17 @@ shows in SQL:
 ```sql
 SELECT status, task_type, count(*), min(run_at)
 FROM billing_task
-WHERE status NOT IN ('SUCCEEDED', 'CANCELLED')
+WHERE status NOT IN ('SUCCEEDED', 'FAILED', 'CANCELLED')
 GROUP BY status, task_type
 ORDER BY status, task_type;
 ```
 
-- Tasks waiting for a person, in `FAILED`, `REJECTED`, `QUARANTINED`
-  or `AWAITING_APPROVAL`, and tasks with a run time far ahead do not
-  finish on their own. Decide per group: restart and let them run,
-  complete or cancel them ([`sql-recipes.md`](sql-recipes.md)), or
-  hand them to the replacement. Their payload is JSON or plain columns,
+- Tasks waiting for a person, in `QUARANTINED` or `AWAITING_APPROVAL`,
+  and tasks with a run time far ahead do not finish on their own.
+  Decide per group: restart and let them run, complete or cancel them
+  ([`sql-recipes.md`](sql-recipes.md)), or hand them to the
+  replacement. `FAILED` tasks are finished; look through them the same
+  way if their work is still owed. Their payload is JSON or plain columns,
   so a query reads it; writing into another library usually goes
   through that library's API.
 - Remove the `schedule(...)` registrations. Each schedule's open

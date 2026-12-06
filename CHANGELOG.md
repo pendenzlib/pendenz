@@ -79,11 +79,16 @@ Before 1.0, a minor version may break the API; every break is named here.
   task while it is `PENDING` or `SCHEDULED`, with payload, run time,
   lane, priority, resource and preview; `KEEP` stays the default
   (ADR 0044).
-- `Retention.byStatus(succeeded, cancelled)` gives `SUCCEEDED` and
-  `CANCELLED` rows a rule each; `TaskStore` gains overloads of
-  `deleteFinished` and `archiveFinished` with the statuses to remove,
-  whose default serves both statuses together, so custom stores keep
-  compiling (ADR 0045).
+- `Retention.byStatus(succeeded, failed, cancelled)` gives `SUCCEEDED`,
+  `FAILED` and `CANCELLED` rows a rule each; `TaskStore` gains overloads
+  of `deleteFinished` and `archiveFinished` with the statuses to remove,
+  whose default serves all three statuses together, so custom stores
+  keep compiling (ADR 0045, ADR 0053).
+- `restart` takes every finished task, `SUCCEEDED`, `FAILED` or
+  `CANCELLED`, as well as a quarantined one. A restart in a `FINISHED`
+  cycle makes the cycle `ACTIVE` again in the same transaction; in a
+  `CANCELLED` cycle it returns false. The generated `_restart` does the
+  same when it is generated with a cycle table (ADR 0053).
 - `Pendenz.enqueueAll` and `PendenzJava.enqueueAll` enqueue a list of
   `EnqueueRequest`s in one transaction, of their own or the caller's,
   with the result of single enqueues in order; the JDBC store writes
@@ -130,6 +135,50 @@ Before 1.0, a minor version may break the API; every break is named here.
   (ADR 0052).
 
 ### Changed
+
+- **The status model: a failed task is finished** (ADR 0053). `FAILED`
+  joins `SUCCEEDED` and `CANCELLED`: retention removes it, a cycle is
+  `FINISHED` with it, the backlog and the view `_needs_human` no longer
+  list it, and `cancel` and `quarantine` return false for it. `restart`
+  and `complete` take it as before.
+- **`Retention.delete` and `Retention.archive` remove failed rows.** An
+  application that reads its failed rows later than the period names a
+  rule for them with `Retention.byStatus`, `Retention.keep()` for the
+  earlier behaviour (ADR 0053).
+- **`TaskStatus.REJECTED` is removed.** A result the validator refuses
+  makes the task `FAILED`, with the result in the result column and the
+  reason in `last_error`; `onRejected` and the outcome `rejected` of
+  `pendenz-micrometer` stay (ADR 0053).
+- **An existing table** needs, before workers of this version start and
+  after workers of the earlier version have stopped: its `REJECTED`
+  rows renamed to `FAILED`, the retention index created anew over the
+  three finished statuses, and the generated views and functions
+  dropped and generated again. The guide has the statements under
+  "A table created by an earlier version" (ADR 0053).
+- A task that was declined, or cancelled while it awaited approval, can
+  be restarted and then runs without an approval. An application that
+  offers `restart` to its users checks who may call it (ADR 0053).
+- A `CANCELLED` task whose handler has not returned is not moved by an
+  operator: `restart` returns false while the row has its lock
+  (ADR 0053).
+- `cancelCycle` leaves failed tasks of the cycle `FAILED`, where it
+  cancelled them before (ADR 0053).
+- `pendenz-micrometer`: the gauge `pendenz.tasks.backlog` has no series
+  with the status `FAILED` (ADR 0053).
+- Breaking for callers: `TaskStatus.Kind.FINAL` is `FINISHED` and
+  `TaskStatus.isFinal` is `isFinished`; `Retention.byStatus` and
+  `Retention.ByStatus` take three parts, so a call with two stops
+  compiling; `TaskStatusTransitions` and `CycleStatusTransitions`
+  allow the transitions named above; a `when` over `TaskStatus` or
+  `TaskStatus.Kind` stops compiling (ADR 0053).
+- Breaking for custom stores and dialects: `deleteFinished` and
+  `archiveFinished` bind the statuses to remove as one array, and the
+  methods without statuses remove failed rows as well; `move` leaves a
+  `CANCELLED` row that has a lock; `Outcome.Rejected` is written as
+  `FAILED`. `CycleStore` gains `lockCycle`, and `finishCycles` locks the
+  cycles it may finish before it reads their tasks; `CycleSql` gains
+  `lockCycle` and `lockFinishableCycles`, and `finishCycles` binds the
+  locked ids in place of the cycle statuses (ADR 0053).
 
 - A poll promotes due tasks in batches, the longest due first, where it
   promoted everything due in one statement. With more due tasks than
