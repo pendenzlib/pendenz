@@ -197,6 +197,11 @@ UPDATE billing_task SET status = 'ON_HOLD', status_reason = COALESCE(last_error,
     last_error = NULL, version = version + 1
 WHERE status = 'QUARANTINED';
 
+-- decline wrote its reason to last_error of the CANCELLED row. A task that never ran has no error,
+-- so its text is that reason; for a task that ran before, the two cannot be told apart.
+UPDATE billing_task SET status_reason = last_error, last_error = NULL, version = version + 1
+WHERE status = 'CANCELLED' AND attempts = 0 AND last_error IS NOT NULL;
+
 -- TaskStatus no longer has RETRY_PENDING: a task that waits for its next attempt is SCHEDULED
 UPDATE billing_task SET status = 'SCHEDULED', version = version + 1 WHERE status = 'RETRY_PENDING';
 
@@ -217,7 +222,10 @@ returns. Rows that were `QUARANTINED` keep the reason they have, now in
 are given back by `resumeCycle` as before. The text `quarantined` for a
 row without one is an example as well. A `REJECTED` row that keeps its
 text in `last_error` is `FAILED` with a result and no reason: neither
-the view `_failures` nor `pendenz-mcp` shows it as refused. A row that
+the view `_failures` nor `pendenz-mcp` shows it as refused. A task that
+was declined after it had run keeps the reason of the decline in
+`last_error`, where it stands beside the errors of attempts: the
+statement moves the text only for tasks that never ran. A row that
 waits with `deferred until ...` in `last_error`, written by an earlier
 version, keeps that text until its next outcome and runs as every
 `SCHEDULED` row. The archive table needs the new column at the same
@@ -364,8 +372,9 @@ becomes `FAILED` with the handler's error. The context in a
 
 `last_error` holds what the last failed attempt left, and nothing else.
 No operator action writes it: a task that is held, resumed, cancelled or
-deferred keeps the error of the attempt before, and the next outcome of
-a run replaces or clears it. What somebody said about the status of a
+deferred keeps the error of the attempt before. The next failed attempt
+replaces it, and a success or a refused result clears it; a run that
+ends in a hand-over or a deferral keeps it. What somebody said about the status of a
 task is in `status_reason`: the reason of a hold, of a cancel, of a
 deferral, and the validator's reason of a refused result, which has no
 error ([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)).

@@ -34,8 +34,10 @@ being cancelled; a restart does not take it
 ([ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)).
 
 Two columns hold text about a task, and neither is written for the
-other. `last_error` holds what the last failed attempt left and stays
-until the next outcome of a run. `status_reason` holds what somebody
+other. `last_error` holds what the last failed attempt left. The next
+failed attempt replaces it, a success or a refused result clears it,
+and a hand-over or a deferral keeps it: on a task that is `ON_HOLD` or
+`SCHEDULED` it can be the error of an attempt before the latest run. `status_reason` holds what somebody
 said about the status: why the task is held, why it was cancelled when
 a reason was given, why its handler deferred it, and why a validator
 refused its result. It is null in every other case
