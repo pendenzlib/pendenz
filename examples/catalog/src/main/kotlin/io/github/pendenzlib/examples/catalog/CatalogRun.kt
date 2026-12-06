@@ -195,7 +195,7 @@ private class Operator(
     fun showFailed() {
         val query =
             """
-            SELECT t.id, t.status, t.attempts, p.name, t.last_error
+            SELECT t.id, t.status, t.attempts, p.name, COALESCE(t.status_reason, t.last_error) AS cause
             FROM catalog_task t JOIN product p ON p.id = t.product_id
             WHERE t.status = 'FAILED' ORDER BY t.id
             """.trimIndent()
@@ -207,7 +207,7 @@ private class Operator(
                     rs.getString("status"),
                     rs.getInt("attempts"),
                     rs.getString("name"),
-                    rs.getString("last_error"),
+                    rs.getString("cause"),
                 )
             }
         }
