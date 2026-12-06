@@ -19,7 +19,8 @@ the code:
   `RETRY_PENDING`, and the generated `_due_idx` has both in its
   predicate. Once its run time has passed, a task between two attempts
   is `PENDING` like any other.
-- The claim, the lock expiry and the heartbeat do not read the status.
+- The claim, the lock expiry and the heartbeat do not name this
+  status; the claim takes `PENDING` rows.
 
 Where the two are told apart today:
 
@@ -49,8 +50,29 @@ now. The worker reports every retry as it happens, through
 
 The statements for an existing table were measured for this ADR, ADR
 0053 and ADR 0054 together; ADR 0053 has the numbers, the rename of
-2 000 `RETRY_PENDING` rows among them. Nothing else in this draft was
-measured.
+2 000 `RETRY_PENDING` rows among them.
+
+### Measurements
+
+2026-12-06, PostgreSQL 17.11 through the test helper, a throwaway test
+that is not part of the repository. A table of 400 000 rows with the
+indexes generated today, so `_due_idx` has both statuses in its
+predicate; 4 000 rows `SCHEDULED`, half of them due; analysed. `dueIds`
+as a prepared statement, nine runs each with `EXPLAIN (ANALYZE,
+BUFFERS)`, a limit of 100:
+
+| `dueIds` binds | Plan | Median | Range |
+|---|---|---|---|
+| two statuses, as today | index scan on `_due_idx` | 0.08 ms | 0.07 to 0.30 |
+| one status, as this ADR decides | index scan on `_due_idx` | 0.08 ms | 0.07 to 0.11 |
+
+Twelve executions of the one-status form through one
+`PreparedStatement` of the driver showed the index scan on `_due_idx`
+every time.
+
+Not measured: `promote`, which finds its rows by the primary key
+today; a table with an index regenerated for one status; a worker of
+this version on a table that still has `RETRY_PENDING` rows.
 
 ## Decision
 
@@ -101,9 +123,8 @@ earlier attempts.
   gives it back as `SCHEDULED` with its run time.
 - A `CHECK` on the status column that still lists `RETRY_PENDING`
   takes everything this ADR writes. An existing `_due_idx` with both
-  statuses in its predicate still serves the promotion: `status =
-  'SCHEDULED'` implies it. Derived from the rule PostgreSQL uses for
-  partial indexes, not measured.
+  statuses in its predicate still serves the promotion (measured,
+  above).
 
 ### Tests
 
@@ -126,9 +147,10 @@ In-memory store, with a controlled clock:
 Store contract, for both stores: `finish` with `Outcome.Retry` and
 `defer` leave `SCHEDULED`; a promotion takes the row once it is due.
 
-PostgreSQL: the generated `_due_idx` names `SCHEDULED`; a retry and a
-deferral are promoted at their run time; the cycle progress view has
-no column for the removed status.
+PostgreSQL: a retry and a deferral are promoted at their run time;
+the plan tests of ADR 0028 bind one status and `dueIds` still walks
+`_due_idx`; the cycle progress view has no column for the removed
+status.
 
 ## Rejected alternatives
 
@@ -165,12 +187,24 @@ no column for the removed status.
 - A type with `OnDuplicateKey.REPLACE` has its task replaced during a
   backoff, where the repeat was ignored. The new run time takes the
   place of the retry time: a repeat that asks for "now" ends the
-  backoff.
+  backoff. A caller that enqueues such a task again and again while
+  its handler fails uses up the attempts at its own pace, not at the
+  pace of the retry policy, and the task is `FAILED` sooner. A repeat
+  after a deferral runs the handler before the time it asked for; a
+  resource that is blocked (ADR 0035) stays blocked for the claim.
 - An existing table needs its `RETRY_PENDING` rows renamed to
   `SCHEDULED` before workers of this version start. A row left with
   the old name is not promoted and cannot be read, since `TaskStatus`
-  no longer has it. Workers of the earlier version are stopped first:
-  one that still runs writes the old name.
+  no longer has it. Read from the code, not run: `find` and `tasks`
+  throw `IllegalArgumentException` when they meet such a row, and so
+  do `cycleProgress` for its cycle and the check of a schedule whose
+  newest occurrence it is, on every pass. Workers of the earlier
+  version are stopped first: one that still runs writes the old name.
+- Going back to the earlier version needs no statement: it reads the
+  renamed rows as `SCHEDULED` tasks and promotes them at their run
+  time.
+- The tool `list_tasks` of the MCP module loses the value in its
+  status filter; a call that still sends it is refused.
 - A Kotlin `when` over `TaskStatus` stops compiling.
 - A custom `TaskStore` writes a retry and a deferral as `SCHEDULED`. A
   custom dialect binds one status in `dueIds` and `promote`.
@@ -196,7 +230,10 @@ Each with the proposal this draft follows.
    (proposed). Or kept.
 2. **A repeat enqueue during a backoff.** Replaces the task and keeps
    `attempts` and `last_error` (proposed). Or is ignored while
-   `attempts` is above zero. Or replaces the task and clears both.
+   `attempts` is above zero. Or replaces the task and clears both. Or
+   replaces the task and keeps the later of the two run times, so a
+   repeat cannot end a backoff; a deferral on the first run has
+   `attempts` 0 and would need a rule of its own.
 3. **A count of tasks in a backoff.** None; the listener and the
    execution counter report retries (proposed). Or the backlog gains a
    count of `SCHEDULED` tasks whose `attempts` is above zero.
