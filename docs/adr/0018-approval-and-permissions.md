@@ -204,3 +204,9 @@ creator may not approve, from the API and from the generated
 `_approve`. Who may do what is decided by the application before it
 calls. Approval as a property of the task type stays as described
 here.
+
+Changed with ADR 0054 (2026-12-06): `Approval` is replaced by `Hold`, a
+rule that returns the reason to hold a task at its enqueue; the status
+is `ON_HOLD`, `approve` is `resume`, `decline` is `cancel` with a
+reason, and the columns for the approver are `resumedBy` and
+`resumedAt` in the mapping.

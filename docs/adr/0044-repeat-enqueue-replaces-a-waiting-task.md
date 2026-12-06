@@ -132,3 +132,7 @@ Underneath:
 5. Schedule occurrences never replace.
 6. A replacement fires no `onEnqueued`, and `onAwaitingApproval` when
    it sends the task to approval.
+
+Changed with ADR 0054 (2026-12-06): a replacement whose new payload the
+rule of the type holds puts the task `ON_HOLD` and writes the reason
+into the error column, over the error of an earlier attempt.

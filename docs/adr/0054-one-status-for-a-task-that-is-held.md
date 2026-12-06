@@ -1,6 +1,6 @@
 # One status for a task that is held
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-02
 
 ## Context
@@ -373,37 +373,21 @@ enqueue that was held names the reason.
   human?", `agents.md`, `metrics.md`, `java.md`, the helpdesk and
   catalog examples, the changelog.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-06)
 
-Each with the proposal this draft follows.
+All as proposed.
 
-1. **One status.** `AWAITING_APPROVAL` and `QUARANTINED` become one
-   (proposed). Or both stay.
-2. **The names.** `ON_HOLD`, `hold`, `resume`, `Hold`, `resumeHeld`
-   (proposed). Or `WAITING` or `HELD` for the status, and other names
-   for the operations.
-3. **What the rule of the type returns.** The reason, or null
-   (proposed). Or yes or no, with no text for a task held at the
-   enqueue.
-4. **`restart` of a held task.** Refused; a held task is resumed
-   (proposed). Or allowed as for a quarantined task today.
-5. **`decline`.** Replaced by `cancel` with an optional reason
-   (proposed). Or kept.
-6. **Resuming many tasks of a cycle.** `resumeHeld(cycleId, reason,
-   actor)` over every type in the lane (proposed). Or over the cycle's
-   type only, as `approveCycle` today. Or no such operation, and a
-   recipe in SQL.
-7. **The columns for who resumed.** Kept and renamed `resumedBy` and
-   `resumedAt` (proposed). Or kept under their names. Or dropped, with
-   the listener as the only record.
-8. **A held occurrence of a schedule.** Holds its series, whatever
-   held it (proposed). Or never holds it. Or holds it only when the
-   occurrence has not run yet.
-9. **Listener events.** `onHeld`, and operator moves for the rest
-   (proposed). Or events of their own for a resume and a cancel with a
-   reason, as `onApproved` and `onDeclined` today.
-10. **The view.** `_on_hold` (proposed). Or the name `_needs_human`
-    stays.
-11. **The reason `cycle paused` from a rule.** Refused at the enqueue,
-    like a blank one (proposed). Or allowed and documented: the resume
-    of the cycle then releases such tasks.
+1. `AWAITING_APPROVAL` and `QUARANTINED` become one status.
+2. The names are `ON_HOLD`, `hold`, `resume`, `Hold` and `resumeHeld`.
+3. The rule of the type returns the reason, or null.
+4. `restart` refuses a held task; a held task is resumed.
+5. `decline` is replaced by `cancel` with an optional reason.
+6. `resumeHeld(cycleId, reason, actor)` resumes the tasks of every type
+   in the lane that are held with this reason.
+7. The columns for who resumed are kept and named `resumedBy` and
+   `resumedAt` in the mapping.
+8. A held occurrence of a schedule holds its series, whatever held it.
+9. The listener has `onHeld`, and operator moves for the rest.
+10. The view is `_on_hold`.
+11. A rule that returns the reason `cycle paused` is refused at the
+    enqueue, like a blank one.

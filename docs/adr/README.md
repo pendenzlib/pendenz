@@ -59,5 +59,5 @@ consecutively, never deleted. A superseded decision gets the status
 | [0051](0051-column-widths-checked-at-startup.md) | Column widths checked at startup | accepted |
 | [0052](0052-permissions-belong-to-the-application.md) | Permissions belong to the application | accepted |
 | [0053](0053-a-finished-task-can-run-again.md) | A finished task can run again | accepted |
-| [0054](0054-one-status-for-a-task-that-is-held.md) | One status for a task that is held | proposed |
+| [0054](0054-one-status-for-a-task-that-is-held.md) | One status for a task that is held | accepted |
 | [0055](0055-the-status-of-a-task-between-two-attempts.md) | The status of a task between two attempts | proposed |

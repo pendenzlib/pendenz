@@ -231,3 +231,7 @@ Noted during implementation:
 Changed with ADR 0053 (2026-12-06): `restart` takes `SUCCEEDED`,
 `FAILED` and `CANCELLED` tasks, a `CANCELLED` one only without a lock;
 `cancel` and `quarantine` no longer take a `FAILED` task.
+
+Changed with ADR 0054 (2026-12-06): `quarantine` is `hold`, from
+`PENDING` and `SCHEDULED`; the release of a held task is `resume`;
+`restart` no longer takes a held task; `cancel` takes a reason.

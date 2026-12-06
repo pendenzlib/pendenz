@@ -68,3 +68,7 @@ and the generated functions.
 Changed with ADR 0053 (2026-12-06): `FAILED` is a finished status beside
 `SUCCEEDED` and `CANCELLED`, `REJECTED` is removed, and a finished task
 can be restarted. The group "final" with no way out no longer exists.
+
+Changed with ADR 0054 (2026-12-06): `AWAITING_APPROVAL` and `QUARANTINED`
+are one status, `ON_HOLD`, and the group "waiting for a human" is
+"held".
