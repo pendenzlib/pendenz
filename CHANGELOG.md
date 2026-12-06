@@ -337,6 +337,31 @@ Before 1.0, a minor version may break the API; every break is named here.
   `decision` are removed; the backlog gauge has one series for
   `ON_HOLD`, the operator counter the actions `hold` and `resume`, the
   cycle counter `resume_held` in place of `approve` (ADR 0054).
+- **The status model: a task between two attempts is `SCHEDULED`**
+  (ADR 0055). `TaskStatus.RETRY_PENDING` is removed; code that names it
+  and a Kotlin `when` over `TaskStatus` stop compiling. A failed
+  attempt with attempts left and a deferral leave the task `SCHEDULED`
+  with its run time; `attempts` says that it ran before, `last_error`
+  why it waits. With ADR 0053 and ADR 0054 the model has seven
+  statuses.
+- Without a compile error (ADR 0055): a type with
+  `OnDuplicateKey.REPLACE` has its task replaced during a backoff,
+  where the repeat was ignored; the new run time takes the place of
+  the retry time, `attempts` and `last_error` stay. The backlog and the
+  gauge `pendenz.tasks.backlog` count such a task under `SCHEDULED`,
+  and the series with the status `RETRY_PENDING` is gone. `list_tasks`
+  of `pendenz-mcp` refuses the removed value in its status filter.
+- Generated SQL (ADR 0055): `_due_idx` has the predicate
+  `status IN ('SCHEDULED')`, the generated `CHECK` lists seven
+  statuses, and the cycle progress view has no column `retry_pending`.
+  An existing table needs its `RETRY_PENDING` rows renamed to
+  `SCHEDULED` before workers of this version start; see the guide,
+  "A table created by an earlier version".
+- Stores and dialects (ADR 0055): a `TaskStore` writes
+  `Outcome.Retry` and `Outcome.Deferred` as `SCHEDULED`; `dueIds` and
+  `promote` of `TaskSql` bind one status where they bound two.
+- The schema check asks for a status column of 9 characters, the
+  length of `SCHEDULED` (ADR 0055).
 
 ### Fixed
 

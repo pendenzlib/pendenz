@@ -7,16 +7,15 @@ behind each are in [`adr/`](adr); how to use them is in [`guide.md`](guide.md).
 
 A task is a row. The queue's own columns, status, run time, attempts, lock,
 version, are the same for every row; the payload columns belong to the
-task type. Its `status` column holds one of eight states; the library
+task type. Its `status` column holds one of seven states; the library
 enforces the legal transitions, and so do the generated SQL functions
 ([Operating with SQL](#operating-with-sql)).
 
 | Status | Who acts next | Meaning |
 |---|---|---|
 | `PENDING` | Pendenz | Due, waiting to be claimed |
-| `SCHEDULED` | Pendenz | Run time in the future |
+| `SCHEDULED` | Pendenz | Run time in the future: planned for later, waiting for its next attempt after a failure, or deferred by its handler |
 | `RUNNING` | Pendenz | Claimed, heartbeat running |
-| `RETRY_PENDING` | Pendenz | Failed with attempts left, or deferred by its handler; waits for its run time |
 | `ON_HOLD` | a person | Held with a reason, by the rule of its type, an operator, its handler or the pause of its cycle; runs when it is resumed |
 | `SUCCEEDED` | nobody | Finished: done |
 | `FAILED` | nobody | Finished: attempts exhausted, or the result refused by validation |
@@ -330,7 +329,7 @@ without asking the retry policy
 
 | Thrown | Outcome |
 |---|---|
-| `RetryLaterException(at, reason)` | `RETRY_PENDING` until `at`; the attempt does not count |
+| `RetryLaterException(at, reason)` | `SCHEDULED` until `at`; the attempt does not count |
 | `ResourceUnavailableException(until, reason, resource)` | as above, and no task of the resource is claimed before `until` |
 | `HandOverException(reason)` | `ON_HOLD` with the reason, until a person resumes, completes or cancels it |
 

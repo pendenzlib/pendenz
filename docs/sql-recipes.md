@@ -111,7 +111,7 @@ cancels it ([ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)).
 UPDATE pendenz_task
 SET status = 'ON_HOLD', last_error = 'held back until ticket #123 is fixed', finished_at = NULL,
     version = version + 1
-WHERE id = 42 AND status IN ('PENDING', 'SCHEDULED', 'RETRY_PENDING');
+WHERE id = 42 AND status IN ('PENDING', 'SCHEDULED');
 ```
 
 A failed task is finished and stays where it is; nothing runs it unless
@@ -207,7 +207,7 @@ WHERE id = 7 AND status = 'ACTIVE';
 
 UPDATE pendenz_task
 SET status = 'ON_HOLD', last_error = 'cycle paused', version = version + 1
-WHERE lane = 'cycle:7' AND status IN ('PENDING', 'SCHEDULED', 'RETRY_PENDING');
+WHERE lane = 'cycle:7' AND status IN ('PENDING', 'SCHEDULED');
 
 COMMIT;
 ```
@@ -397,7 +397,7 @@ due, nothing below it runs.
 ```sql
 UPDATE pendenz_task
 SET priority = 10, version = version + 1
-WHERE id = 42 AND status IN ('PENDING', 'SCHEDULED', 'RETRY_PENDING');
+WHERE id = 42 AND status IN ('PENDING', 'SCHEDULED');
 ```
 
 ## When does each schedule run next?
@@ -409,7 +409,7 @@ schedule's name ([ADR 0033](adr/0033-recurring-tasks.md)). The open one is the n
 SELECT created_by, task_type, status, run_at
 FROM pendenz_task
 WHERE created_by LIKE 'schedule:%'
-  AND status IN ('SCHEDULED', 'PENDING', 'RUNNING', 'RETRY_PENDING', 'ON_HOLD')
+  AND status IN ('SCHEDULED', 'PENDING', 'RUNNING', 'ON_HOLD')
 ORDER BY run_at;
 ```
 

@@ -93,7 +93,7 @@ named without its schema is the one the queue's statements reach.
 | Finding | Severity |
 |---|---|
 | a table the queue uses, a column its mapping names, or a payload column of a registered task type is missing | error |
-| `status` cannot take the longest status name, `RETRY_PENDING` | error |
+| `status` cannot take the longest status name, 9 characters as in `SCHEDULED` | error |
 | the type column cannot take the longest registered task type | error |
 | `locked_by` cannot take the worker id of this queue | error |
 | `created_by` or `idempotency_key` of the task table cannot take what a registered schedule writes | error |
@@ -135,7 +135,7 @@ suffix, shortened with a hash when they would exceed 63 bytes
 | Suffix | Columns | Used by |
 |---|---|---|
 | `_claim_idx` | `(status, task_type, lane, priority, run_at, id)` | every poll: due groups, claims |
-| `_due_idx` | `(run_at) WHERE status IN ('SCHEDULED', 'RETRY_PENDING')` | every poll: promoting due tasks |
+| `_due_idx` | `(run_at) WHERE status IN ('SCHEDULED')` | every poll: promoting due tasks |
 | `_running_idx` | `(resource) WHERE status = 'RUNNING'` | resource limits, expired locks |
 | `_held_idx` | `(resource) WHERE status = 'CANCELLED' AND locked_by IS NOT NULL` | resource limits, the sweep of locks left by dead workers |
 | `_lane_idx` | `(lane, status) WHERE lane IS NOT NULL` | cycles |
@@ -153,7 +153,8 @@ purpose, so the heartbeat stays a cheap update.
 
 The status model changed after 0.5
 ([ADR 0053](adr/0053-a-finished-task-can-run-again.md),
-[ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)). A table that an
+[ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md),
+[ADR 0055](adr/0055-the-status-of-a-task-between-two-attempts.md)). A table that an
 earlier version created needs the following before workers of this
 version start; workers of the earlier version are stopped first, since
 one that still runs writes the old names. The statements are shown for
@@ -181,8 +182,12 @@ ALTER TABLE billing_task DROP CONSTRAINT billing_task_status_check;
 UPDATE billing_task SET status = 'ON_HOLD', last_error = 'awaiting approval', version = version + 1
 WHERE status = 'AWAITING_APPROVAL';
 UPDATE billing_task SET status = 'ON_HOLD', version = version + 1 WHERE status = 'QUARANTINED';
+
+-- TaskStatus no longer has RETRY_PENDING: a task that waits for its next attempt is SCHEDULED
+UPDATE billing_task SET status = 'SCHEDULED', version = version + 1 WHERE status = 'RETRY_PENDING';
+
 ALTER TABLE billing_task ADD CONSTRAINT billing_task_status_check CHECK (status IN (
-    'PENDING', 'SCHEDULED', 'ON_HOLD', 'RUNNING', 'SUCCEEDED', 'RETRY_PENDING', 'FAILED', 'CANCELLED'));
+    'PENDING', 'SCHEDULED', 'ON_HOLD', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELLED'));
 
 -- The mapping names who resumed a task; either rename the columns or map the concepts to the old names
 ALTER TABLE billing_task RENAME COLUMN approved_by TO resumed_by;
@@ -202,8 +207,12 @@ caller with the error of the database.
 `PostgresDdl.indexes(table)`, `PostgresDdl.cycleProgressView(table,
 cycleTable)`, `PostgresOperatorDdl.views(table)` and
 `PostgresOperatorDdl.functions(table, cycleTable)` print the current
-definitions. A `CHECK` constraint that still lists `REJECTED` beside
-the current names takes everything this version writes. Before the first
+definitions. A `CHECK` constraint that still lists `REJECTED` or
+`RETRY_PENDING` beside the current names takes everything this version
+writes, and a `_due_idx` whose predicate still names both `SCHEDULED`
+and `RETRY_PENDING` keeps serving the promotion; it may be dropped and
+generated anew. A row left as `RETRY_PENDING` is not promoted, and
+`find` and `tasks` cannot read it. Before the first
 sweep, look at the retention rules: `Retention.delete` and
 `Retention.archive` now remove failed rows as well, see
 [Retention](#retention).
@@ -239,6 +248,17 @@ is a finished status: nothing happens to the task by itself, the type's
 [retention](#retention) applies, and an operator can
 [restart](#read-and-steer-from-code) it as long as the row exists
 ([ADR 0053](adr/0053-a-finished-task-can-run-again.md)).
+
+Between two attempts the task is `SCHEDULED` with the run time the
+policy gave. `attempts` says that it ran before, and `last_error` holds
+the error of the failed attempt
+([ADR 0055](adr/0055-the-status-of-a-task-between-two-attempts.md)):
+
+```sql
+SELECT id, task_type, attempts, run_at, last_error
+FROM billing_task
+WHERE status = 'SCHEDULED' AND attempts > 0;
+```
 
 ```kotlin
 val sendInvoice = TaskType.json<SendInvoice>(
@@ -455,8 +475,9 @@ write, or move the row with SQL
 
 ### When the promotion of a due task is refused
 
-A task that waits for its run time is `SCHEDULED`, one that waits for
-its next attempt `RETRY_PENDING`. Every poll first moves what has become
+A task that waits for its run time is `SCHEDULED`, whether it was
+planned for later, waits for its next attempt or was deferred by its
+handler. Every poll first moves what has become
 due to `PENDING`, for the whole table and not only for the task types
 of its worker: it reads the ids of up to `promotionBatchSize` due rows,
 the longest due first, and promotes them. A poll that moved a full
@@ -756,6 +777,13 @@ A replacement keeps the task's id, creation time, creator and
 correlation id, and fires no second `onEnqueued`. Schedule occurrences
 are never replaced.
 
+A task that waits for its next attempt is `SCHEDULED` and is replaced
+as well. The new run time takes the place of the retry time, so a
+repeat that asks for "now" ends the backoff; `attempts` and
+`last_error` stay, and the retry policy goes on counting from the
+earlier attempts
+([ADR 0055](adr/0055-the-status-of-a-task-between-two-attempts.md)).
+
 ## Retention
 
 A task type says what happens to its finished rows, those in
@@ -867,7 +895,7 @@ return whether it moved; a task in another status is left alone:
 |---|---|---|
 | `restart(id)` | `SUCCEEDED`, `FAILED`, `CANCELLED` | `PENDING`, to run now; attempts kept |
 | `complete(id)` | `FAILED`, `ON_HOLD` | `SUCCEEDED`, without running |
-| `hold(id, reason)` | `SCHEDULED`, `PENDING`, `RETRY_PENDING` | `ON_HOLD`, with the reason in `last_error` |
+| `hold(id, reason)` | `SCHEDULED`, `PENDING` | `ON_HOLD`, with the reason in `last_error` |
 | `resume(id, actor)` | `ON_HOLD` | `PENDING`, or `SCHEDULED` when the run time lies ahead; the reason cleared |
 | `cancel(id, reason = null)` | every status that is not finished | `CANCELLED`; a running task at its next heartbeat |
 
@@ -1032,7 +1060,7 @@ ORDER BY status, task_type;
   ```sql
   UPDATE billing_task
   SET status = 'CANCELLED', finished_at = now(), version = version + 1
-  WHERE created_by LIKE 'schedule:%' AND status IN ('SCHEDULED', 'PENDING', 'RETRY_PENDING');
+  WHERE created_by LIKE 'schedule:%' AND status IN ('SCHEDULED', 'PENDING');
   ```
 
 **Drop what acts on the table.** The generated views, functions and the

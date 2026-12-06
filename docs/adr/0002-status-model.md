@@ -1,6 +1,6 @@
 # Status model
 
-- Status: accepted
+- Status: superseded by ADR 0053, ADR 0054 and ADR 0055
 - Date: 2026-10-18
 
 ## Context

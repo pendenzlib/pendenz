@@ -151,16 +151,15 @@ SQL act on the same rows the workers do.
 
 ## What it does
 
-A task is a row, and its `status` column holds one of eight states. The
+A task is a row, and its `status` column holds one of seven states. The
 library enforces the legal transitions, and so do the generated SQL
 functions:
 
 | Status | Who acts next | Meaning |
 |---|---|---|
 | `PENDING` | Pendenz | Due, waiting to be claimed |
-| `SCHEDULED` | Pendenz | Run time in the future |
+| `SCHEDULED` | Pendenz | Run time in the future: planned for later, waiting for its next attempt after a failure, or deferred by its handler |
 | `RUNNING` | Pendenz | Claimed, heartbeat running |
-| `RETRY_PENDING` | Pendenz | Failed with attempts left, or deferred by its handler; waits for its run time |
 | `ON_HOLD` | a person | Held with a reason, by the rule of its type, an operator, its handler or the pause of its cycle; runs when it is resumed |
 | `SUCCEEDED` | nobody | Finished: done |
 | `FAILED` | nobody | Finished: attempts exhausted, or the result refused by validation |

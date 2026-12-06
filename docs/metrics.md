@@ -43,6 +43,12 @@ are not part of the backlog
 counted as they happen, by the execution timer with `outcome=failed`
 and, for a result the validator refused, `outcome=rejected`.
 
+A task that waits for its next attempt is in the series
+`status=SCHEDULED`, beside the tasks planned for later; the backlog has
+no count of tasks in a backoff. Retries are counted as they happen, by
+the execution timer with `outcome=retry`
+([ADR 0055](adr/0055-the-status-of-a-task-between-two-attempts.md)).
+
 Held tasks are part of the backlog, in the series `status=ON_HOLD`: what
 is held right now. The counter `pendenz.tasks.held`, tagged with the
 task type, counts the tasks the rule of their type put on hold, at an

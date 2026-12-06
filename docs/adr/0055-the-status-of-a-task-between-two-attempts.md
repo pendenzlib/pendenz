@@ -232,3 +232,45 @@ All as proposed.
    `attempts` and `last_error`.
 3. The backlog has no count of tasks in a backoff; the listener and the
    execution counter report retries.
+
+## Noted during implementation
+
+No deviation from the text.
+
+Decided without asking:
+
+- `TaskStatusTransitions.holdable` is `SCHEDULED` and `PENDING`. A task
+  in its backoff was holdable before, as `RETRY_PENDING`, and stays so
+  under its new status.
+- `JdbcTaskStore.finish` writes the finish time when the status of the
+  outcome is finished, read from `TaskStatus.isFinished`, where it
+  compared with `RETRY_PENDING` before.
+- The schema check takes the longest status name from `TaskStatus`. It
+  now asks for 9 characters, the length of `SCHEDULED` and `CANCELLED`;
+  a column of `varchar(10)`, which the check reported before, passes.
+- `Occurrences.OPEN` and the set of waiting statuses of the backlog
+  lose the removed status and are otherwise unchanged. An occurrence in
+  its backoff keeps the series of its schedule waiting, as before.
+- The examples `catalog` and `helpdesk` listed the removed status in
+  the sets they use to tell running work from finished work; the entry
+  is removed.
+
+Tests:
+
+- Run against the main code before this ADR, 37 of 1255 tests of
+  `core` fail. Four of the new tests pass there as well, because they
+  state what stays: a repeat enqueue with `OnDuplicateKey.KEEP` during
+  a backoff is ignored, `dueIds` returns no retry and no deferral
+  before its run time, `promote` takes both once they are due, and a
+  deferral runs at its time on PostgreSQL.
+- The test of the cycle progress view counts the status columns of the
+  view and expects seven. It names the number, so a status added later
+  changes this test with the view.
+
+Found and not changed:
+
+- The prefix `deferred` in `last_error` is the only mark that tells a
+  deferral from a failed attempt in the row; `attempts` is 0 for a task
+  deferred on its first run and for a task that never ran.
+- No earlier entry of the changelog names `RETRY_PENDING`, so none
+  needed a note.
