@@ -392,7 +392,7 @@ class PendenzMetricsTest {
             }
 
         @Test
-        fun `operator counter - one task cancelled, one restart without effect - counts the cancel only`() =
+        fun `operator counter - one task cancelled, one complete without effect - counts the cancel only`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { register(greet) { _, _ -> } }
@@ -400,12 +400,12 @@ class PendenzMetricsTest {
 
                 // Act
                 pendenz.cancel(id, actor = "ops")
-                pendenz.restart(id, actor = "ops")
+                pendenz.complete(id, actor = "ops")
 
                 // Assert
                 val cancels = registry.find(PendenzMetrics.OPERATOR).tags(PendenzMetrics.ACTION, "cancel").counter()
                 assertThat(cancels?.count()).isEqualTo(1.0)
-                assertThat(registry.find(PendenzMetrics.OPERATOR).tags(PendenzMetrics.ACTION, "restart").counter())
+                assertThat(registry.find(PendenzMetrics.OPERATOR).tags(PendenzMetrics.ACTION, "complete").counter())
                     .isNull()
             }
 

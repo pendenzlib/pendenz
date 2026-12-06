@@ -175,11 +175,13 @@ public object PostgresDialect : SqlDialect {
             insertCycleWithId = s.insertCycleWithId,
             insertTasksFromQuery = s::insertTasksFromQuery,
             findCycle = s.findCycle,
+            lockCycle = s.lockCycle,
             updateCycleStatus = s.updateCycleStatus,
             quarantineLane = s.quarantineLane,
             releaseLane = s.releaseLane,
             cancelLane = s.cancelLane,
             countLane = s.countLane,
+            lockFinishableCycles = s.lockFinishableCycles,
             finishCycles = s.finishCycles,
             deleteFinishedCycles = s.deleteFinishedCycles,
         )
@@ -233,6 +235,11 @@ public object PostgresDialect : SqlDialect {
             SELECT $allCycleColumns FROM $ct WHERE ${cc.id} = ?
             """.trimIndent()
 
+        val lockCycle =
+            """
+            SELECT $allCycleColumns FROM $ct WHERE ${cc.id} = ? FOR UPDATE
+            """.trimIndent()
+
         val updateCycleStatus =
             """
             UPDATE $ct SET ${cc.status} = ?, ${cc.finishedAt} = ?, ${cc.version} = ${cc.version} + 1
@@ -271,10 +278,17 @@ public object PostgresDialect : SqlDialect {
             SELECT ${c.status}, count(*) AS count FROM $t WHERE ${c.lane} = ? GROUP BY ${c.status}
             """.trimIndent()
 
+        // Two statements (ADR 0053): the lock first, so that the second reads the tasks after every restart
+        // that held a cycle row has committed or is skipped.
+        val lockFinishableCycles =
+            """
+            SELECT ${cc.id} FROM $ct WHERE ${cc.status} = ANY (?) FOR UPDATE SKIP LOCKED
+            """.trimIndent()
+
         val finishCycles =
             """
             UPDATE $ct AS cycle SET ${cc.status} = ?, ${cc.finishedAt} = ?, ${cc.version} = cycle.${cc.version} + 1
-            WHERE cycle.${cc.status} = ANY (?) AND NOT EXISTS (
+            WHERE cycle.${cc.id} = ANY (?) AND NOT EXISTS (
                 SELECT 1 FROM $t AS task
                 WHERE task.${c.lane} = ${CycleLane.sql("cycle.${cc.id}")} AND task.${c.status} = ANY (?)
             )
@@ -561,7 +575,7 @@ public object PostgresDialect : SqlDialect {
             UPDATE $t SET ${moves.to(to)}
             FROM $args, (
                 SELECT ${c.id} AS moved_id, ${c.status} AS ${TaskSql.MOVED_FROM} FROM $t
-                WHERE ${c.id} = ? AND ${c.status} = ANY (?) FOR UPDATE
+                WHERE ${c.id} = ? AND ${c.status} = ANY (?) AND ${moves.movable()} FOR UPDATE
             ) AS moved
             WHERE ${c.id} = moved.moved_id
             RETURNING moved.${TaskSql.MOVED_FROM}

@@ -331,15 +331,40 @@ public class Pendenz<ID : Any> private constructor(
         }
 
     /**
-     * Restarts a task that waits for a human: PENDING, to run now even if its
-     * run time lay ahead, attempts kept. Returns whether it changed. See ADR 0031.
+     * Restarts a finished or quarantined task: PENDING, to run now even if
+     * its run time lay ahead, attempts kept (ADR 0031). A succeeded task
+     * runs its handler again, a declined one runs without an approval
+     * (ADR 0053).
+     *
+     * Returns false and changes nothing for a task in another status, for a
+     * cancelled task whose handler has not returned, and for a task of a
+     * cancelled cycle. A restart in a finished cycle makes the cycle ACTIVE
+     * again, in the same transaction.
      */
     public suspend fun restart(
         id: ID,
         actor: String? = null,
-    ): Boolean = operate(id, actor, Action.RESTART, TaskStatusTransitions.restartable, TaskStatus.PENDING, null)
+    ): Boolean {
+        val who = actorOr(actor)
+        return reported { tx, events ->
+            val task = store.find(tx, id) ?: return@reported false
+            // The cycle row first, then the task: the order the cancel of a cycle takes its locks in
+            val cycle = task.lane?.takeIf { CycleLane.isCycleLane(it) }?.let { store.cycles?.lockCycle(tx, it) }
+            if (cycle?.status == CycleStatus.CANCELLED) return@reported false
+            val now = clock.instant()
+            val left =
+                store.move(tx, id, TaskStatusTransitions.restartable, TaskStatus.PENDING, null, now)
+                    ?: return@reported false
+            if (cycle?.status == CycleStatus.FINISHED) {
+                cycles.updateCycleStatus(tx, cycle.id, setOf(CycleStatus.FINISHED), CycleStatus.ACTIVE, now)
+            }
+            val move = OperatorMove(id, task.type, Action.RESTART, left, TaskStatus.PENDING, who, null)
+            events.add { it.onOperatorMove(move) }
+            true
+        }
+    }
 
-    /** Marks a task that waits for a human as SUCCEEDED without running it. Returns whether it changed. */
+    /** Marks a failed or quarantined task as SUCCEEDED without running it. Returns whether it changed. */
     public suspend fun complete(
         id: ID,
         actor: String? = null,
@@ -636,11 +661,11 @@ public class Pendenz<ID : Any> private constructor(
         id: ID,
         actor: String? = null,
     ): Boolean =
-        moveCycle(id, actor, Action.RESUME_CYCLE, CycleStatus.ACTIVE) { tx, now ->
+        moveCycle(id, actor, Action.RESUME_CYCLE, CycleStatus.ACTIVE, setOf(CycleStatus.PAUSED)) { tx, now ->
             cycles.releaseLane(tx, CycleLane.of(id), CycleStore.PAUSED_REASON, now)
         }
 
-    /** Cancels an ACTIVE or PAUSED cycle and every task of it that is not final. Returns false otherwise. */
+    /** Cancels an ACTIVE or PAUSED cycle and every task of it that is not finished. Returns false otherwise. */
     public suspend fun cancelCycle(
         id: ID,
         actor: String? = null,
@@ -672,14 +697,16 @@ public class Pendenz<ID : Any> private constructor(
         }
 
     /**
-     * Moves a cycle to [to] from any state the transitions allow it from (ADR 0031), moves its tasks with
-     * [tasks], which returns how many, and reports both once committed (ADR 0032).
+     * Moves a cycle to [to] from [from], by default any state the transitions allow it from (ADR 0031),
+     * moves its tasks with [tasks], which returns how many, and reports both once committed (ADR 0032).
      */
+    @Suppress("LongParameterList") // one parameter per aspect of the move
     private suspend fun moveCycle(
         id: ID,
         actor: String?,
         action: Action,
         to: CycleStatus,
+        from: Set<CycleStatus> = CycleStatusTransitions.sourcesOf(to),
         tasks: (StoreTransaction, Instant) -> Int,
     ): Boolean {
         val who = actorOr(actor)
@@ -687,7 +714,7 @@ public class Pendenz<ID : Any> private constructor(
             val cycle = cycles.findCycle(tx, id) ?: return@reported false
             val now = clock.instant()
             val left =
-                cycles.updateCycleStatus(tx, id, CycleStatusTransitions.sourcesOf(to), to, now)
+                cycles.updateCycleStatus(tx, id, from, to, now)
                     ?: return@reported false
             val event = CycleEvent(id, cycle.type, action, left, to, who, tasks(tx, now), 0)
             events.add { it.onCycleMoved(event) }

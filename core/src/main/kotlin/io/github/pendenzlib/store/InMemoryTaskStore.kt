@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * @param idType decides how ids are generated when the caller gives none.
  */
-@Suppress("TooManyFunctions") // one function per TaskStore operation, the interface dictates the count
+@Suppress("TooManyFunctions", "LargeClass") // one function per store operation; the interfaces dictate count and size
 public class InMemoryTaskStore<ID : Any>(
     private val idType: IdType<ID>,
 ) : TaskStore<ID>,
@@ -442,6 +442,7 @@ public class InMemoryTaskStore<ID : Any>(
     ): TaskStatus? =
         locked(tx) {
             val row = rows[id]?.takeIf { it.status in from } ?: return null
+            if (!OperatorMoves.movable(row.status, row.lockedBy)) return null
             val left = row.status
             row.moveTo(to, reason, now)
             left
@@ -607,6 +608,12 @@ public class InMemoryTaskStore<ID : Any>(
         id: ID,
     ): CycleRecord<ID>? = locked(tx) { cycleRows[id]?.toRecord() }
 
+    /** One process and one lock object: the row is read, and the lock of the store is the lock. */
+    override fun lockCycle(
+        tx: StoreTransaction,
+        lane: String,
+    ): CycleRecord<ID>? = locked(tx) { cycleRows.values.firstOrNull { CycleLane.of(it.id) == lane }?.toRecord() }
+
     override fun updateCycleStatus(
         tx: StoreTransaction,
         id: ID,
@@ -618,7 +625,7 @@ public class InMemoryTaskStore<ID : Any>(
             val row = cycleRows[id]?.takeIf { it.status in from } ?: return null
             val left = row.status
             row.status = to
-            if (to.isFinal) row.finishedAt = now
+            row.finishedAt = now.takeIf { to.isFinal }
             row.version++
             left
         }

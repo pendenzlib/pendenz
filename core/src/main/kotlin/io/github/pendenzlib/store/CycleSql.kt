@@ -15,6 +15,8 @@ import io.github.pendenzlib.PayloadColumn
  *   correlationId and the parent's id or null, and inserts one task per row of the query, whose columns are those
  *   payload columns in the given order.
  * @property findCycle binds id; returns all mapped cycle columns.
+ * @property lockCycle binds id; locks the cycle row until the transaction ends, waiting for a lock another
+ *   transaction holds, and returns all mapped cycle columns (ADR 0053).
  * @property updateCycleStatus binds the new status, finishedAt or null, id, the expected statuses as an array;
  *   returns the status the row left under [MOVED_FROM], read from the row it locked (ADR 0032).
  * @property quarantineLane binds now, the reason, lane, then the statuses to set aside as a string array.
@@ -22,8 +24,11 @@ import io.github.pendenzlib.PayloadColumn
  *   with, lane.
  * @property cancelLane binds now, null, lane, then the statuses to cancel as a string array.
  * @property countLane binds lane; returns the task status column and a count column named `count`.
- * @property finishCycles binds the FINISHED status, finishedAt, the cycle statuses it may finish from as an
- *   array, then the task statuses that keep a cycle from finishing as an array.
+ * @property lockFinishableCycles binds the cycle statuses a cycle may finish from as an array; locks those
+ *   cycle rows until the transaction ends, skipping rows another transaction holds, and returns their ids in
+ *   the id column (ADR 0053).
+ * @property finishCycles binds the FINISHED status, finishedAt, the ids [lockFinishableCycles] returned as an
+ *   array of the cycle id's SQL type, then the task statuses that keep a cycle from finishing as an array.
  * @property deleteFinishedCycles binds type, the FINISHED and CANCELLED cycle statuses, the instant before which a
  *   cycle counts as expired, the limit; deletes only cycles with no task left in their lane.
  */
@@ -33,11 +38,13 @@ public class CycleSql(
     public val insertCycleWithId: String,
     public val insertTasksFromQuery: (query: String, columns: List<PayloadColumn>, resourceSql: String?) -> String,
     public val findCycle: String,
+    public val lockCycle: String,
     public val updateCycleStatus: String,
     public val quarantineLane: String,
     public val releaseLane: String,
     public val cancelLane: String,
     public val countLane: String,
+    public val lockFinishableCycles: String,
     public val finishCycles: String,
     public val deleteFinishedCycles: String,
 ) {

@@ -61,7 +61,11 @@ public object PostgresOperatorDdl {
      * the caller saw and returning whether the row changed: `_restart`,
      * `_complete`, `_quarantine(id, version, reason)` and `_cancel`. With a
      * [cycleTable], `<cycle table>_cancel(id, version)` cancels a cycle and
-     * every non-final task of it. `_approve(id, version, approver)` and
+     * every task of it that is not finished, and `_restart` treats the
+     * cycle of its task as the API does: it locks the cycle row first,
+     * changes nothing in a cancelled cycle and makes a finished cycle
+     * ACTIVE again (ADR 0053). Without a [cycleTable], `_restart` reads no
+     * cycle. `_approve(id, version, approver)` and
      * `_decline(id, version, actor, reason)` serve approval (ADR 0018).
      * A NULL approver, actor or reason
      * changes nothing and returns false. The allowed source states come from
@@ -73,13 +77,17 @@ public object PostgresOperatorDdl {
         table: TaskTable<*>,
         cycleTable: CycleTable<*>? = null,
     ): String {
-        val functions = taskFunctions(table)
+        val functions = taskFunctions(table, cycleTable)
         return if (cycleTable == null) functions else functions + "\n\n" + cycleCancel(table, cycleTable)
     }
 
-    private fun taskFunctions(table: TaskTable<*>): String {
+    private fun taskFunctions(
+        table: TaskTable<*>,
+        cycleTable: CycleTable<*>?,
+    ): String {
         val f = Fragments(table)
-        return f.operatorFunctions() + "\n\n" + f.approvalFunctions()
+        val restart = if (cycleTable == null) f.restart() else f.restartInCycle(cycleTable)
+        return restart + "\n\n" + f.operatorFunctions() + "\n\n" + f.approvalFunctions()
     }
 
     /** The pieces every generated function is built from, for one mapping. */
@@ -100,7 +108,7 @@ public object PostgresOperatorDdl {
 
         fun from(states: Set<TaskStatus>) = states.sortedBy { it.ordinal }.sqlList()
 
-        /** The UPDATE of one move, the same SET clause as the API's (ADR 0031). */
+        /** The UPDATE of one move, the same SET clause and the same condition as the API's (ADR 0031). */
         fun move(
             to: TaskStatus,
             from: Set<TaskStatus>,
@@ -110,17 +118,56 @@ public object PostgresOperatorDdl {
             """
             |    UPDATE $t SET ${moves.to(to)}
             |    FROM ${PostgresMoves.functionArgs(reason)}
-            |    WHERE $guard AND $status IN (${from(from)})$condition;
+            |    WHERE $guard AND $status IN (${from(from)}) AND ${moves.movable()}$condition;
             """.trimMargin()
 
-        fun operatorFunctions(): String =
+        /** `_restart` for a table without cycles: the move alone. */
+        fun restart(): String =
             """
             |CREATE FUNCTION ${fn("_restart")}(task_id $id, expected_version bigint) RETURNS boolean AS $$
             |BEGIN
             |${move(TaskStatus.PENDING, TaskStatusTransitions.restartable)}
             |    RETURN FOUND;
             |END $$ LANGUAGE plpgsql;
-            |
+            """.trimMargin()
+
+        /**
+         * `_restart` beside a cycle table, as the API does it (ADR 0053): the cycle row is locked before the
+         * task moves, a cancelled cycle refuses, a finished one is ACTIVE again.
+         */
+        fun restartInCycle(cycleTable: CycleTable<*>): String {
+            val cc = QuotedCycleColumns(cycleTable)
+            val ct = SqlIdentifiers.table(cycleTable.name)
+            val cycleId = "CAST(substr(restart_lane, ${CycleLane.PREFIX.length + 1}) AS ${cycleTable.idType.sqlType})"
+            return """
+                |CREATE FUNCTION ${fn("_restart")}(task_id $id, expected_version bigint) RETURNS boolean AS $$
+                |DECLARE
+                |    restart_lane text;
+                |    restart_cycle text;
+                |BEGIN
+                |    SELECT ${c.lane} INTO restart_lane FROM $t WHERE ${c.id} = task_id;
+                |    IF left(restart_lane, ${CycleLane.PREFIX.length}) = '${CycleLane.PREFIX}' THEN
+                |        SELECT ${cc.status} INTO restart_cycle FROM $ct WHERE ${cc.id} = $cycleId FOR UPDATE;
+                |        IF restart_cycle = '${CycleStatus.CANCELLED.name}' THEN
+                |            RETURN false;
+                |        END IF;
+                |    END IF;
+                |${move(TaskStatus.PENDING, TaskStatusTransitions.restartable)}
+                |    IF NOT FOUND THEN
+                |        RETURN false;
+                |    END IF;
+                |    IF restart_cycle = '${CycleStatus.FINISHED.name}' THEN
+                |        UPDATE $ct SET ${cc.status} = '${CycleStatus.ACTIVE.name}', ${cc.finishedAt} = NULL,
+                |            ${cc.version} = ${cc.version} + 1
+                |        WHERE ${cc.id} = $cycleId;
+                |    END IF;
+                |    RETURN true;
+                |END $$ LANGUAGE plpgsql;
+                """.trimMargin()
+        }
+
+        fun operatorFunctions(): String =
+            """
             |CREATE FUNCTION ${fn("_complete")}(task_id $id, expected_version bigint) RETURNS boolean AS $$
             |BEGIN
             |${move(TaskStatus.SUCCEEDED, TaskStatusTransitions.completable)}

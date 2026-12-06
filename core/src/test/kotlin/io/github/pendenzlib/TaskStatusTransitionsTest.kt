@@ -37,8 +37,8 @@ class TaskStatusTransitionsTest {
 
         @ParameterizedTest
         @EnumSource(TaskStatus::class, names = ["SUCCEEDED", "CANCELLED"])
-        fun `transitions - succeeded or cancelled task - has no targets`(status: TaskStatus) {
-            assertThat(TaskStatusTransitions.targetsFrom(status)).isEmpty()
+        fun `transitions - succeeded or cancelled task - may be restarted, nothing else`(status: TaskStatus) {
+            assertThat(TaskStatusTransitions.targetsFrom(status)).containsExactly(TaskStatus.PENDING)
         }
 
         @Test
@@ -112,6 +112,25 @@ class TaskStatusTransitionsTest {
         fun `restart or complete - failed or quarantined task - is allowed`(status: TaskStatus) {
             assertThat(TaskStatusTransitions.isAllowed(status, TaskStatus.PENDING)).isTrue()
             assertThat(TaskStatusTransitions.isAllowed(status, TaskStatus.SUCCEEDED)).isTrue()
+        }
+
+        @Test
+        fun `restartable - every status - exactly the three finished ones and QUARANTINED`() {
+            assertThat(TaskStatusTransitions.restartable).containsExactlyInAnyOrder(
+                TaskStatus.SUCCEEDED,
+                TaskStatus.FAILED,
+                TaskStatus.CANCELLED,
+                TaskStatus.QUARANTINED,
+            )
+        }
+
+        @Test
+        fun `restartable - every status in it - may become PENDING`() {
+            TaskStatusTransitions.restartable.forEach { status ->
+                assertThat(TaskStatusTransitions.isAllowed(status, TaskStatus.PENDING))
+                    .describedAs("%s", status)
+                    .isTrue()
+            }
         }
 
         @Test

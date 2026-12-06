@@ -35,19 +35,21 @@ public object TaskStatusTransitions {
             FAILED to setOf(PENDING, SUCCEEDED),
             // Resuming a cycle puts a task back on its schedule when its run time lies ahead (ADR 0031).
             QUARANTINED to humanDecisions - QUARANTINED + SCHEDULED,
-            SUCCEEDED to emptySet(),
-            CANCELLED to emptySet(),
+            // Finished, and restarted as long as the row exists (ADR 0053).
+            SUCCEEDED to setOf(PENDING),
+            CANCELLED to setOf(PENDING),
         ).mapValues { (_, targets) -> frozen(targets) }
 
     /**
-     * The states an operator's restart takes a task from: those waiting for
-     * a human, except `AWAITING_APPROVAL`, which only an approval moves on.
-     * Restarting it would bypass the approval (ADR 0018).
+     * The states an operator's restart takes a task from: the finished ones
+     * (ADR 0053) and `QUARANTINED`. Not `AWAITING_APPROVAL`, which only an
+     * approval moves on (ADR 0018). A `CANCELLED` task whose handler has not
+     * returned, so that the row still has its lock, is not restarted.
      */
     @JvmField
-    public val restartable: Set<TaskStatus> = frozen(setOf(FAILED, QUARANTINED))
+    public val restartable: Set<TaskStatus> = frozen(setOf(SUCCEEDED, FAILED, CANCELLED, QUARANTINED))
 
-    /** The states an operator may mark done from: those waiting for a human, except `AWAITING_APPROVAL`. */
+    /** The states an operator may mark done from: `FAILED` and `QUARANTINED`. */
     @JvmField
     public val completable: Set<TaskStatus> = frozen(setOf(FAILED, QUARANTINED))
 

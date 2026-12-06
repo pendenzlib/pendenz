@@ -14,6 +14,7 @@ import java.util.Collections
  * - `finished_at` is now for a finished target and cleared otherwise.
  * - The lock is cleared, except by a cancel: a running handler holds its resource slot until it returns.
  * - The error column takes the reason when there is one, and is kept otherwise.
+ * - A cancelled row that still has its lock is not moved: its handler has not returned (ADR 0053).
  * - A move to PENDING runs the task now: a run time ahead becomes now, so PENDING always means due.
  * - A released task is PENDING when due and SCHEDULED when its run time lies ahead.
  */
@@ -27,6 +28,12 @@ internal object OperatorMoves {
 
     /** The states that keep a cycle from finishing: every one that is not finished. */
     val unfinished: Set<TaskStatus> = frozen(TaskStatus.entries.filter { !it.isFinished })
+
+    /** Whether a row in [status] with the lock holder [lockedBy] may be moved: not a cancelled one with a lock. */
+    fun movable(
+        status: TaskStatus,
+        lockedBy: String?,
+    ): Boolean = status != TaskStatus.CANCELLED || lockedBy == null
 
     /** Whether a move to [to] leaves the lock in place: only a cancel, so a running task keeps its slot. */
     fun keepsLock(to: TaskStatus): Boolean = to == TaskStatus.CANCELLED

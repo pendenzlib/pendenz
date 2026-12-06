@@ -263,7 +263,10 @@ public interface TaskStore<ID : Any> {
         query: TaskQuery,
     ): List<TaskRecord<ID>>
 
-    /** One [Backlog] per task type that has rows in a status that is not final, sorted by type; due means by [now]. */
+    /**
+     * One [Backlog] per task type that has rows in a status that is not finished, sorted by type; due means
+     * by [now].
+     */
     public fun backlog(
         tx: StoreTransaction,
         now: Instant,
@@ -272,9 +275,11 @@ public interface TaskStore<ID : Any> {
     /**
      * An operator's move: from one of [from] to [to], clearing the lock
      * unless [to] is CANCELLED (a running handler holds its slot until it
-     * returns, ADR 0031), setting the finish time for a final [to] and clearing it otherwise,
+     * returns, ADR 0031), setting the finish time for a finished [to] and clearing it otherwise,
      * and writing [reason] into the error column when given. A move to
      * PENDING runs the task now: a run time after [now] becomes [now].
+     * A CANCELLED row that still has its lock is not moved: its handler
+     * has not returned (ADR 0053).
      * Returns the status the row left, read from the row it changed, or
      * null when no row changed. See ADR 0018, ADR 0031 and ADR 0032.
      */

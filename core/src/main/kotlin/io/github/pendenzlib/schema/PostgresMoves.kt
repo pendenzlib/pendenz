@@ -33,6 +33,12 @@ internal class PostgresMoves(
             bump,
         ).joinToString(", ")
 
+    /**
+     * The condition every move has beside its source statuses: a cancelled row that still has its lock
+     * stays, because its handler has not returned (ADR 0053).
+     */
+    fun movable(): String = "(${c.status} <> '${TaskStatus.CANCELLED.name}' OR ${c.lockedBy} IS NULL)"
+
     /** Releases the row: PENDING when due, SCHEDULED when its run time lies ahead; the error is kept. */
     fun release(): String =
         listOf(

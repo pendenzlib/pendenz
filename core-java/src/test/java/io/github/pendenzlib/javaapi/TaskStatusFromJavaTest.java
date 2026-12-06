@@ -19,8 +19,8 @@ class TaskStatusFromJavaTest {
     }
 
     @Test
-    void transitions_succeededTask_hasNoTargets() {
-        assertThat(TaskStatusTransitions.targetsFrom(TaskStatus.SUCCEEDED)).isEmpty();
+    void transitions_succeededTask_mayOnlyBeRestarted() {
+        assertThat(TaskStatusTransitions.targetsFrom(TaskStatus.SUCCEEDED)).containsExactly(TaskStatus.PENDING);
     }
 
     @Test
@@ -31,7 +31,7 @@ class TaskStatusFromJavaTest {
 
     @Test
     void restartable_changedFromJava_throwsUnsupportedOperationException() {
-        Throwable thrown = catchThrowable(() -> TaskStatusTransitions.restartable.add(TaskStatus.SUCCEEDED));
+        Throwable thrown = catchThrowable(() -> TaskStatusTransitions.restartable.add(TaskStatus.RUNNING));
 
         assertThat(thrown).isInstanceOf(UnsupportedOperationException.class);
     }

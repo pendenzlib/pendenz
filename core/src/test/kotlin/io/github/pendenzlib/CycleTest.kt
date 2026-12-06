@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Cycles (ADR 0016) through the in-memory mode: start from payloads, pause, resume, cancel, finish. */
 class CycleTest {
@@ -215,6 +216,142 @@ class CycleTest {
 
                 // Assert
                 assertThat(pendenz.cycleProgress(id)).containsEntry(TaskStatus.FAILED, 1)
+                assertThat(pendenz.findCycle(id)!!.status).isEqualTo(CycleStatus.FINISHED)
+            }
+    }
+
+    @Nested
+    inner class RestartInACycle {
+        /** A cycle of five invoices whose third fails, swept: FINISHED with one FAILED task. */
+        private suspend fun finishedWithOneFailure(printerJammed: AtomicBoolean): Pair<Pendenz<Long>, Long> {
+            val fragile = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetry)
+            val pendenz =
+                Pendenz.create {
+                    store(store)
+                    clock(clock)
+                    register(fragile) { _, invoice ->
+                        check(invoice.number != 3 || !printerJammed.get()) { "printer jam" }
+                    }
+                }
+            val id = pendenz.startCycle(fragile, CycleTasks.of(invoices))
+            pendenz.runPending()
+            pendenz.runMaintenance()
+            return pendenz to id
+        }
+
+        private fun failedTask(): Long = store.tasks().single { it.status == TaskStatus.FAILED }.id
+
+        @Test
+        fun `restart - failed task of a FINISHED cycle - the cycle is ACTIVE again without a finish time`() =
+            runBlocking<Unit> {
+                // Arrange
+                val (pendenz, id) = finishedWithOneFailure(AtomicBoolean(true))
+                val finished = pendenz.findCycle(id)!!
+
+                val restarted = pendenz.restart(failedTask())
+
+                // Assert
+                assertThat(restarted).isTrue()
+                val cycle = pendenz.findCycle(id)!!
+                assertThat(finished.status).isEqualTo(CycleStatus.FINISHED)
+                assertThat(cycle.status).isEqualTo(CycleStatus.ACTIVE)
+                assertThat(cycle.finishedAt).isNull()
+                assertThat(cycle.version).isEqualTo(finished.version + 1)
+            }
+
+        @Test
+        fun `runMaintenance - reopened cycle whose restarted task has run - FINISHED again`() =
+            runBlocking<Unit> {
+                // Arrange
+                val printerJammed = AtomicBoolean(true)
+                val (pendenz, id) = finishedWithOneFailure(printerJammed)
+                printerJammed.set(false)
+                pendenz.restart(failedTask())
+                pendenz.runPending()
+
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.SUCCEEDED to 5))
+                assertThat(pendenz.findCycle(id)!!.status).isEqualTo(CycleStatus.FINISHED)
+            }
+
+        @Test
+        fun `runMaintenance - reopened cycle whose restarted task has not run yet - stays ACTIVE`() =
+            runBlocking<Unit> {
+                // Arrange
+                val (pendenz, id) = finishedWithOneFailure(AtomicBoolean(true))
+                pendenz.restart(failedTask())
+
+                pendenz.runMaintenance()
+
+                assertThat(pendenz.findCycle(id)!!.status).isEqualTo(CycleStatus.ACTIVE)
+            }
+
+        @Test
+        fun `restart - failed task of a CANCELLED cycle - returns false, task and cycle unchanged`() =
+            runBlocking<Unit> {
+                // Arrange: the third invoice failed, the cycle was cancelled before the sweep finished it
+                val fragile = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetry)
+                val pendenz =
+                    Pendenz.create {
+                        store(store)
+                        clock(clock)
+                        register(fragile) { _, invoice -> check(invoice.number != 3) { "printer jam" } }
+                    }
+                val id = pendenz.startCycle(fragile, CycleTasks.of(invoices))
+                pendenz.runPending()
+                pendenz.cancelCycle(id)
+                val cancelled = pendenz.findCycle(id)!!
+                val failed = pendenz.find(failedTask())!!
+
+                val restarted = pendenz.restart(failed.id)
+
+                // Assert
+                assertThat(restarted).isFalse()
+                assertThat(pendenz.find(failed.id)).usingRecursiveComparison().isEqualTo(failed)
+                assertThat(pendenz.findCycle(id)).usingRecursiveComparison().isEqualTo(cancelled)
+            }
+
+        @Test
+        fun `restart - failed task of a PAUSED cycle - runs, the cycle stays PAUSED`() =
+            runBlocking<Unit> {
+                // Arrange
+                val printerJammed = AtomicBoolean(true)
+                val fragile = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetry)
+                val pendenz =
+                    Pendenz.create {
+                        store(store)
+                        clock(clock)
+                        register(fragile) { _, invoice ->
+                            check(invoice.number != 3 || !printerJammed.get()) { "printer jam" }
+                        }
+                    }
+                val id = pendenz.startCycle(fragile, CycleTasks.of(invoices))
+                pendenz.runPending()
+                pendenz.pauseCycle(id)
+                printerJammed.set(false)
+
+                // Act
+                val restarted = pendenz.restart(failedTask())
+                pendenz.runPending()
+
+                // Assert
+                assertThat(restarted).isTrue()
+                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.SUCCEEDED to 5))
+                assertThat(pendenz.findCycle(id)!!.status).isEqualTo(CycleStatus.PAUSED)
+            }
+
+        @Test
+        fun `resumeCycle - FINISHED cycle - returns false and the cycle stays FINISHED`() =
+            runBlocking<Unit> {
+                // Arrange
+                val (pendenz, id) = finishedWithOneFailure(AtomicBoolean(true))
+
+                val resumed = pendenz.resumeCycle(id)
+
+                // Assert
+                assertThat(resumed).isFalse()
                 assertThat(pendenz.findCycle(id)!!.status).isEqualTo(CycleStatus.FINISHED)
             }
     }

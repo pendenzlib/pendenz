@@ -25,6 +25,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -1869,18 +1870,59 @@ abstract class TaskStoreContractTest {
 
     @Nested
     inner class OperatorMoves {
+        @ParameterizedTest
+        @EnumSource(TaskStatus::class, names = ["SUCCEEDED", "FAILED", "CANCELLED"])
+        fun `move - finished task to PENDING - PENDING without a finish time, returns the status left`(
+            status: TaskStatus,
+        ) = runBlocking<Unit> {
+            // Arrange
+            val id = store.transaction { store.insert(it, pending("greet", "Ada")).id }
+            store.transaction { store.move(it, id, setOf(TaskStatus.PENDING), status, null, t0) }
+
+            val from = TaskStatusTransitions.restartable
+            val moved = store.transaction { store.move(it, id, from, TaskStatus.PENDING, null, t1) }
+
+            // Assert
+            assertThat(moved).isEqualTo(status)
+            val record = store.transaction { store.find(it, id) }!!
+            assertThat(record.status).isEqualTo(TaskStatus.PENDING)
+            assertThat(record.finishedAt).isNull()
+        }
+
+        @Test
+        fun `move - cancelled task that still has its lock - changes nothing and returns null`() =
+            runBlocking<Unit> {
+                // Arrange: claimed by w1, then cancelled; the cancel keeps the lock
+                val id = store.transaction { store.insert(it, pending("greet", "Ada")).id }
+                store.transaction { store.claim(it, "w1", setOf("greet"), 1, t0) }
+                store.transaction { store.move(it, id, setOf(TaskStatus.RUNNING), TaskStatus.CANCELLED, null, t0) }
+                val cancelled = store.transaction { store.find(it, id) }!!
+
+                val moved =
+                    store.transaction {
+                        store.move(it, id, TaskStatusTransitions.restartable, TaskStatus.PENDING, null, t1)
+                    }
+
+                // Assert
+                assertThat(moved).isNull()
+                val record = store.transaction { store.find(it, id) }!!
+                assertThat(record.status).isEqualTo(TaskStatus.CANCELLED)
+                assertThat(record.lockedBy).isEqualTo("w1")
+                assertThat(record.version).isEqualTo(cancelled.version)
+            }
+
         @Test
         fun `move - task in a source status - writes status, reason and finish time, returns the status left`() =
             runBlocking<Unit> {
                 // Arrange
-                val id = store.transaction { store.insert(it, pending("greet", "Ada", status = TaskStatus.FAILED)).id }
+                val id = store.transaction { store.insert(it, pending("greet", "Ada")).id }
 
                 val moved =
                     store.transaction {
                         store.move(
                             it,
                             id,
-                            setOf(TaskStatus.FAILED),
+                            setOf(TaskStatus.PENDING),
                             TaskStatus.CANCELLED,
                             "duplicate",
                             t1,
@@ -1888,7 +1930,7 @@ abstract class TaskStoreContractTest {
                     }
 
                 // Assert
-                assertThat(moved).isEqualTo(TaskStatus.FAILED)
+                assertThat(moved).isEqualTo(TaskStatus.PENDING)
                 val record = store.transaction { store.find(it, id) }!!
                 assertThat(record.status).isEqualTo(TaskStatus.CANCELLED)
                 assertThat(record.lastError).isEqualTo("duplicate")
@@ -2187,6 +2229,56 @@ abstract class TaskStoreContractTest {
                 val tasks = store.transaction { tx -> listOf(due, ahead).map { store.find(tx, it)!! } }
                 assertThat(tasks.map { it.status }).containsExactly(TaskStatus.PENDING, TaskStatus.SCHEDULED)
                 assertThat(tasks.map { it.runAt }).containsExactly(t0, later)
+            }
+
+        @Test
+        fun `lockCycle - lane of a cycle - returns the cycle as findCycle reads it`() =
+            runBlocking<Unit> {
+                val id = startCycle()
+
+                val locked = store.transaction { cycleStore.lockCycle(it, CycleLane.of(id)) }
+
+                // Assert
+                val found = store.transaction { cycleStore.findCycle(it, id) }
+                assertThat(locked).usingRecursiveComparison().isEqualTo(found)
+            }
+
+        @ParameterizedTest
+        @ValueSource(strings = ["tenant-7", "cycle:999999", "cycle:not-an-id"])
+        fun `lockCycle - lane of no cycle that exists - returns null`(lane: String) =
+            runBlocking<Unit> {
+                startCycle()
+
+                val locked = store.transaction { cycleStore.lockCycle(it, lane) }
+
+                assertThat(locked).isNull()
+            }
+
+        @Test
+        fun `updateCycleStatus - FINISHED cycle back to ACTIVE - clears the finish time`() =
+            runBlocking<Unit> {
+                // Arrange
+                val id = startCycle()
+                store.transaction { cycleStore.finishCycles(it, t0) }
+
+                val left =
+                    store.transaction {
+                        cycleStore.updateCycleStatus(it, id, setOf(CycleStatus.FINISHED), CycleStatus.ACTIVE, t1)
+                    }
+
+                // Assert
+                assertThat(left).isEqualTo(CycleStatus.FINISHED)
+                val cycle = store.transaction { cycleStore.findCycle(it, id) }!!
+                assertThat(cycle.status).isEqualTo(CycleStatus.ACTIVE)
+                assertThat(cycle.finishedAt).isNull()
+            }
+
+        @Test
+        fun `finishCycles - no cycle at all - returns zero`() =
+            runBlocking<Unit> {
+                val finished = store.transaction { cycleStore.finishCycles(it, t1) }
+
+                assertThat(finished).isZero()
             }
 
         @Test

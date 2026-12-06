@@ -10,6 +10,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** What an operator does to a single task through the API, in the in-memory mode. */
 class OperatorInterventionsTest {
@@ -23,7 +25,7 @@ class OperatorInterventionsTest {
     @Nested
     inner class Restart {
         @Test
-        fun `restart - PENDING task - returns false, nothing waits for a human`() =
+        fun `restart - PENDING task - returns false, it is neither finished nor quarantined`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
@@ -50,6 +52,147 @@ class OperatorInterventionsTest {
                 assertThat(task.status).isEqualTo(TaskStatus.PENDING)
                 assertThat(task.runAt).isEqualTo(clock.now)
                 assertThat(pendenz.runPending()).isEqualTo(1)
+            }
+    }
+
+    @Nested
+    inner class RestartOfFinishedTasks {
+        @Test
+        fun `restart - SUCCEEDED task - PENDING, and its handler runs a second time`() =
+            runBlocking<Unit> {
+                // Arrange
+                val greeted = CopyOnWriteArrayList<String>()
+                val pendenz = pendenz { _, greeting -> greeted += greeting.name }
+                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                pendenz.runPending()
+
+                val restarted = pendenz.restart(id)
+
+                // Assert
+                assertThat(restarted).isTrue()
+                val task = pendenz.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.PENDING)
+                assertThat(task.finishedAt).isNull()
+                assertThat(pendenz.runPending()).isEqualTo(1)
+                assertThat(greeted).containsExactly("Ada", "Ada")
+            }
+
+        @Test
+        fun `restart - FAILED task whose cause is repaired - PENDING with its attempts kept, then SUCCEEDED`() =
+            runBlocking<Unit> {
+                // Arrange
+                val printerJammed = AtomicBoolean(true)
+                val pendenz = pendenz { _, _ -> check(!printerJammed.get()) { "printer jam" } }
+                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                pendenz.runPending()
+                printerJammed.set(false)
+
+                val restarted = pendenz.restart(id)
+
+                // Assert
+                assertThat(restarted).isTrue()
+                val task = pendenz.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.PENDING)
+                assertThat(task.attempts).isEqualTo(1)
+                pendenz.runPending()
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.SUCCEEDED)
+            }
+
+        @Test
+        fun `restart - CANCELLED task that never ran - PENDING, and it runs`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                pendenz.cancel(id, actor = "ops@example.com")
+
+                val restarted = pendenz.restart(id)
+
+                // Assert
+                assertThat(restarted).isTrue()
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.PENDING)
+                pendenz.runPending()
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.SUCCEEDED)
+            }
+
+        @Test
+        fun `restart - task cancelled while its worker holds the lock - false until the lock is cleared`() =
+            runBlocking<Unit> {
+                // Arrange: worker w1 claimed the task and vanished; an operator cancelled it meanwhile
+                val clock = MutableClock()
+                val store = InMemoryTaskStore(IdType.BIGINT)
+                val pendenz =
+                    Pendenz.create {
+                        store(store)
+                        clock(clock)
+                        register(greet) { _, _ -> }
+                    }
+                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                store.transaction { store.claim(it, "w1", setOf("greet"), 1, clock.now) }
+                pendenz.cancel(id)
+
+                // Act
+                val whileLocked = pendenz.restart(id)
+                clock.advance(WorkerOptions.DEFAULT_LOCK_TIMEOUT.plusSeconds(1))
+                pendenz.runMaintenance()
+                val afterwards = pendenz.restart(id)
+
+                // Assert
+                assertThat(whileLocked).isFalse()
+                assertThat(afterwards).isTrue()
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.PENDING)
+            }
+
+        @Test
+        fun `restart - declined task - PENDING and run without an approval`() =
+            runBlocking<Unit> {
+                // Arrange
+                val vetted = TaskType.json<Greeting>("vetted", approval = Approval.ALWAYS)
+                val greeted = CopyOnWriteArrayList<String>()
+                val pendenz =
+                    Pendenz.create {
+                        inMemory()
+                        register(vetted) { _, greeting -> greeted += greeting.name }
+                    }
+                val id = pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada")
+                pendenz.decline(id, actor = "bob", reason = "not this month")
+
+                val restarted = pendenz.restart(id, actor = "ops@example.com")
+
+                // Assert
+                assertThat(restarted).isTrue()
+                pendenz.runPending()
+                val task = pendenz.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.SUCCEEDED)
+                assertThat(task.approvedBy).isNull()
+                assertThat(greeted).containsExactly("Ada")
+            }
+
+        @Test
+        fun `restart - succeeded task whose handler enqueues follow-ups - the keyed one once, the other twice`() =
+            runBlocking<Unit> {
+                // Arrange
+                val remind = TaskType.json<Greeting>("remind")
+                val pendenz =
+                    Pendenz.create {
+                        inMemory()
+                        register(remind) { _, _ -> }
+                        register(greet) { context, greeting ->
+                            context.enqueue(remind, greeting, idempotencyKey = "remind-${greeting.name}")
+                            context.enqueue(remind, greeting)
+                        }
+                    }
+                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                pendenz.runPending()
+
+                // Act
+                pendenz.restart(id)
+                pendenz.runPending()
+
+                // Assert
+                val reminders = pendenz.tasks(TaskQuery(types = setOf("remind")))
+                assertThat(reminders.count { it.idempotencyKey == "remind-Ada" }).isEqualTo(1)
+                assertThat(reminders.count { it.idempotencyKey == null }).isEqualTo(2)
             }
     }
 

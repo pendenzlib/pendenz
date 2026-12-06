@@ -11,6 +11,7 @@ import java.time.Instant
  * operations on the tasks of one lane. Implemented by the stores beside
  * [TaskStore]; the JDBC store needs a cycle table mapping to be enabled.
  */
+@Suppress("TooManyFunctions") // one function per thing the queue does to a cycle; splitting would hide that
 public interface CycleStore<ID : Any> {
     /**
      * Whether [insertTasksFromQuery] works. A handler that starts a cycle
@@ -51,6 +52,18 @@ public interface CycleStore<ID : Any> {
     ): CycleRecord<ID>?
 
     /**
+     * Locks the row of the cycle whose tasks share [lane] until the
+     * transaction ends, and returns it as it is then; null when [lane] is
+     * not the lane of a cycle that exists. A restart takes this lock before
+     * it moves a task, as the cancel of a cycle locks the cycle before its
+     * tasks, so the two cannot pass each other (ADR 0053).
+     */
+    public fun lockCycle(
+        tx: StoreTransaction,
+        lane: String,
+    ): CycleRecord<ID>?
+
+    /**
      * Moves a cycle to [to] if it is still in one of [from]; returns the
      * status the row left, read from the row it changed, or null when no
      * row changed (ADR 0032).
@@ -79,7 +92,7 @@ public interface CycleStore<ID : Any> {
         now: Instant,
     ): Int
 
-    /** Cancels every non-final task of [lane]; returns how many. */
+    /** Cancels every task of [lane] that is not finished; returns how many. */
     public fun cancelLane(
         tx: StoreTransaction,
         lane: String,
@@ -93,8 +106,12 @@ public interface CycleStore<ID : Any> {
     ): Map<TaskStatus, Int>
 
     /**
-     * Marks cycles FINISHED whose tasks are all final, from the states
-     * [io.github.pendenzlib.CycleStatusTransitions] allows it; returns how many.
+     * Marks cycles FINISHED whose tasks are all finished, from the states
+     * [io.github.pendenzlib.CycleStatusTransitions] allows it; returns how
+     * many. The store locks the cycle rows it may finish before it reads
+     * their tasks, and leaves a cycle whose row another transaction holds
+     * to the next call: a restart that holds the row is about to reopen
+     * the cycle (ADR 0053).
      */
     public fun finishCycles(
         tx: StoreTransaction,
@@ -102,7 +119,7 @@ public interface CycleStore<ID : Any> {
     ): Int
 
     /**
-     * Deletes up to [limit] final cycles of [type] that finished before
+     * Deletes up to [limit] finished or cancelled cycles of [type] that finished before
      * [finishedBefore] and have no task left in their lane. Returns how
      * many rows went. Retention of the cycle row follows the type's rule
      * (ADR 0016).
