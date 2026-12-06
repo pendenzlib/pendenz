@@ -104,7 +104,7 @@ internal class Decisions<ID : Any>(
             return null
         }
         log.debug("task {} deferred until {}: {}", task.id, at, reason)
-        return Decided(Outcome.Deferred(at, "deferred until $at: $reason", provenance), block(), reason)
+        return Decided(Outcome.Deferred(at, reason, provenance), block(), reason)
     }
 
     /** The block a [decision] asks for, or null when there is no resource or blocks are not enabled. */

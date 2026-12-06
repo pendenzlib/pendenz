@@ -89,7 +89,7 @@ internal class OutcomeWriter<ID : Any>(
         buildList {
             followUps.zip(inserted).forEach { (followUp, stored) ->
                 if (stored.isNew) add { it.onEnqueued(stored.id, followUp.type) }
-                val reason = followUp.reason
+                val reason = followUp.statusReason
                 if ((stored.isNew || stored.replaced) && reason != null) {
                     add { it.onHeld(stored.id, followUp.type, reason) }
                 }

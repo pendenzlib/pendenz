@@ -118,7 +118,7 @@ public class InMemoryTaskStore<ID : Any>(
                     task.parentId,
                     task.correlationId,
                     task.preview,
-                ).also { it.lastError = task.reason }
+                ).also { it.statusReason = task.statusReason }
             InsertedTask(id, isNew = true)
         }
 
@@ -356,11 +356,11 @@ public class InMemoryTaskStore<ID : Any>(
             row.provenance = outcome.provenance
             when (outcome) {
                 is Outcome.Succeeded -> row.settle(TaskStatus.SUCCEEDED, null, now, outcome.result)
-                is Outcome.Rejected -> row.settle(TaskStatus.FAILED, outcome.reason, now, outcome.result)
+                is Outcome.Rejected -> row.settle(TaskStatus.FAILED, null, now, outcome.result, outcome.reason)
                 is Outcome.Failed -> row.settle(TaskStatus.FAILED, outcome.error, now, null)
-                is Outcome.HandedOver -> row.settle(TaskStatus.ON_HOLD, outcome.reason, null, null)
+                is Outcome.HandedOver -> row.settle(TaskStatus.ON_HOLD, null, null, null, outcome.reason, true)
                 is Outcome.Retry -> row.settle(TaskStatus.SCHEDULED, outcome.error, null, null)
-                is Outcome.Deferred -> row.settle(TaskStatus.SCHEDULED, outcome.reason, null, null)
+                is Outcome.Deferred -> row.settle(TaskStatus.SCHEDULED, null, null, null, outcome.reason, true)
             }
             when (outcome) {
                 is Outcome.Retry -> row.runAt = outcome.runAt
@@ -469,7 +469,7 @@ public class InMemoryTaskStore<ID : Any>(
     ): Int =
         locked(tx) {
             rows.values
-                .filter { it.lane == lane && it.status == TaskStatus.ON_HOLD && it.lastError == reason }
+                .filter { it.lane == lane && it.status == TaskStatus.ON_HOLD && it.statusReason == reason }
                 .onEach { it.resume(actor, now) }
                 .size
         }
@@ -479,7 +479,6 @@ public class InMemoryTaskStore<ID : Any>(
         now: Instant,
     ) {
         release(now)
-        lastError = null
         resumedBy = actor
         resumedAt = now
     }
@@ -492,7 +491,7 @@ public class InMemoryTaskStore<ID : Any>(
     ) {
         status = to
         finishedAt = now.takeIf { to.isFinished }
-        if (reason != null) lastError = reason
+        statusReason = OperatorMoves.statusReason(to, reason, statusReason)
         runAt = OperatorMoves.runAt(to, runAt, now)
         if (OperatorMoves.keepsLock(to)) version++ else unlock()
     }
@@ -500,6 +499,7 @@ public class InMemoryTaskStore<ID : Any>(
     /** Back to PENDING when due, to SCHEDULED when the run time lies ahead, as [OperatorMoves] describes it. */
     private fun InMemoryRow<ID>.release(now: Instant) {
         status = OperatorMoves.released(runAt, now)
+        statusReason = null
         finishedAt = null
         unlock()
     }
@@ -652,11 +652,9 @@ public class InMemoryTaskStore<ID : Any>(
     ): Int =
         locked(tx) {
             rows.values
-                .filter { it.lane == lane && it.status == TaskStatus.ON_HOLD && it.lastError == reason }
-                .onEach {
-                    it.release(now)
-                    it.lastError = null
-                }.size
+                .filter { it.lane == lane && it.status == TaskStatus.ON_HOLD && it.statusReason == reason }
+                .onEach { it.release(now) }
+                .size
         }
 
     override fun cancelLane(

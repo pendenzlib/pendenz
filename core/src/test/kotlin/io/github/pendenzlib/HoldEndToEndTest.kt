@@ -78,7 +78,7 @@ class HoldEndToEndTest {
                 delay(500) // fixed wait on purpose: the worker polls meanwhile and must leave the task alone
                 val record = pendenz.find(id)!!
                 assertThat(record.status).isEqualTo(TaskStatus.ON_HOLD)
-                assertThat(record.lastError).isEqualTo(SECOND_PAIR_OF_EYES)
+                assertThat(record.statusReason).isEqualTo(SECOND_PAIR_OF_EYES)
                 assertThat(record.lockedBy).isNull()
                 assertThat(refunded).isEmpty()
             }
@@ -99,7 +99,7 @@ class HoldEndToEndTest {
                 val record = awaitStatus(pendenz, id, TaskStatus.SUCCEEDED)
                 assertThat(record.resumedBy).isEqualTo("bob")
                 assertThat(record.resumedAt).isNotNull()
-                assertThat(record.lastError).isNull()
+                assertThat(record.statusReason).isNull()
                 assertThat(refunded).containsExactly(Refund("acme", 50))
                 assertThat(
                     db.count("""SELECT count(*) FROM "${table.name}" WHERE resumed_by = 'bob'"""),
@@ -124,7 +124,7 @@ class HoldEndToEndTest {
             }
 
         @Test
-        fun `cancel - held task with a reason - CANCELLED with the reason in last_error, the handler never runs`() =
+        fun `cancel - held task with a reason - CANCELLED with the reason, the handler never runs`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
@@ -138,7 +138,7 @@ class HoldEndToEndTest {
                 assertThat(cancelled).isTrue()
                 val record = pendenz.find(id)!!
                 assertThat(record.status).isEqualTo(TaskStatus.CANCELLED)
-                assertThat(record.lastError).isEqualTo("duplicate claim")
+                assertThat(record.statusReason).isEqualTo("duplicate claim")
                 assertThat(record.finishedAt).isNotNull()
                 assertThat(refunded).isEmpty()
             }
@@ -180,7 +180,7 @@ class HoldEndToEndTest {
                 assertThat(
                     db.count(
                         """SELECT count(*) FROM "${table.name}"
-                           WHERE status = 'ON_HOLD' AND last_error = '$SECOND_PAIR_OF_EYES'""",
+                           WHERE status = 'ON_HOLD' AND status_reason = '$SECOND_PAIR_OF_EYES'""",
                     ),
                 ).isEqualTo(2)
             }
@@ -201,7 +201,7 @@ class HoldEndToEndTest {
                 delay(500) // fixed wait on purpose: the worker polls meanwhile and must leave the task alone
                 val record = pendenz.find(id)!!
                 assertThat(record.status).isEqualTo(TaskStatus.ON_HOLD)
-                assertThat(record.lastError).isEqualTo("address unclear")
+                assertThat(record.statusReason).isEqualTo("address unclear")
                 assertThat(refunded).isEmpty()
             }
 
@@ -218,7 +218,7 @@ class HoldEndToEndTest {
 
                 // Assert
                 val record = awaitStatus(pendenz, id, TaskStatus.ON_HOLD)
-                assertThat(record.lastError).isEqualTo("IBAN looks wrong")
+                assertThat(record.statusReason).isEqualTo("IBAN looks wrong")
                 assertThat(record.finishedAt).isNull()
                 assertThat(record.lockedBy).isNull()
             }
@@ -279,7 +279,7 @@ class HoldEndToEndTest {
                 assertThat(
                     db.count(
                         """SELECT count(*) FROM "${table.name}"
-                           WHERE status = 'ON_HOLD' AND last_error = '$SECOND_PAIR_OF_EYES'""",
+                           WHERE status = 'ON_HOLD' AND status_reason = '$SECOND_PAIR_OF_EYES'""",
                     ),
                 ).isEqualTo(3)
             }

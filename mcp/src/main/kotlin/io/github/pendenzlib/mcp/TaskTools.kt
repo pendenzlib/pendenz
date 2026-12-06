@@ -48,7 +48,7 @@ internal class TaskTools<ID : Any>(
     private val ids: IdType<ID>,
     private val actor: String,
     private val exposed: List<ExposedType<*>>,
-    private val errorText: ErrorText,
+    private val shown: ShownTexts,
     private val gate: EnqueueGate,
 ) {
     fun all(): List<Tool> =
@@ -102,12 +102,10 @@ internal class TaskTools<ID : Any>(
                     put("id", task.id.toString())
                     put("status", task.status.name)
                     task.preview?.let { put("preview", it) }
-                    if (task.status == TaskStatus.ON_HOLD) {
-                        // Through the rule get_task shows the text by: a repeat with a taken key answers with
-                        // the existing task, which an operator or its handler may have held (ADR 0054)
-                        errorText.of(task)?.let { put("reason", it) }
-                        put("note", ON_HOLD_NOTE)
-                    }
+                    // Through the rule get_task shows the reason by: a repeat with a taken key answers with the
+                    // existing task, which an operator or its handler may have held or deferred (ADR 0056)
+                    shown.reason.of(task)?.let { put("reason", it) }
+                    if (task.status == TaskStatus.ON_HOLD) put("note", ON_HOLD_NOTE)
                 }
             }
         }
@@ -153,7 +151,7 @@ internal class TaskTools<ID : Any>(
                 val text = args.string("id") ?: throw ToolError("id is missing")
                 val id = runCatching { ids.parse(text) }.getOrElse { throw ToolError("no task $text") }
                 val task = runBlocking { pendenz.find(id) }?.takeIf { it.createdBy == actor }
-                task?.details(errorText) ?: throw ToolError("no task $text")
+                task?.details(shown) ?: throw ToolError("no task $text")
             }
         }
 

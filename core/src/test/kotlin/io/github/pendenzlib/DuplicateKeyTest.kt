@@ -199,13 +199,13 @@ class DuplicateKeyTest {
                 // Assert
                 val task = pendenz.find(id)!!
                 assertThat(task.status).isEqualTo(TaskStatus.ON_HOLD)
-                assertThat(task.lastError).isEqualTo("second pair of eyes")
+                assertThat(task.statusReason).isEqualTo("second pair of eyes")
                 assertThat(task.resumedBy).isNull()
                 assertThat(events).containsExactly("held reindex-product: second pair of eyes")
             }
 
         @Test
-        fun `enqueue - restarted task with an error replaced by a held one - carries the reason, not the error`() =
+        fun `enqueue - restarted task with an error replaced by a held one - the reason beside the error`() =
             runBlocking<Unit> {
                 // Arrange: the task failed, was restarted and waits with the error of its failure
                 val guarded =
@@ -225,7 +225,30 @@ class DuplicateKeyTest {
                 // Assert
                 val task = pendenz.find(id)!!
                 assertThat(task.status).isEqualTo(TaskStatus.ON_HOLD)
-                assertThat(task.lastError).isEqualTo("price change")
+                assertThat(task.statusReason).isEqualTo("price change")
+                assertThat(task.lastError).contains("index unreachable")
+            }
+
+        @Test
+        fun `enqueue - resumed task replaced by one the rule does not hold - waits without a reason`() =
+            runBlocking<Unit> {
+                // Arrange
+                val guarded =
+                    TaskType.json<Reindex>(
+                        "reindex-product",
+                        hold = Hold.rule { _, payload -> "price change".takeIf { "price" in payload!!.fields } },
+                        onDuplicateKey = OnDuplicateKey.REPLACE,
+                    )
+                val pendenz = pendenz { register(guarded) { _, _ -> } }
+                val id = pendenz.enqueue(guarded, Reindex("P-42", listOf("price")), later(), idempotencyKey = "P-42")
+                pendenz.resume(id, "ops@example.com")
+
+                pendenz.enqueue(guarded, Reindex("P-42", listOf("title")), later(), idempotencyKey = "P-42")
+
+                // Assert
+                val task = pendenz.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(task.statusReason).isNull()
             }
 
         @Test

@@ -24,9 +24,10 @@ internal fun TaskRecord<*>.summary(): JsonObject =
 
 /**
  * What `get_task` shows of a task: everything an agent may act on, nothing
- * about locks or versions, and of the error what [errorText] lets through.
+ * about locks or versions, and of the error and the status reason what
+ * [shown] lets through.
  */
-internal fun TaskRecord<*>.details(errorText: ErrorText): JsonObject =
+internal fun TaskRecord<*>.details(shown: ShownTexts): JsonObject =
     buildJsonObject {
         put("id", id.toString())
         put("type", type)
@@ -35,7 +36,8 @@ internal fun TaskRecord<*>.details(errorText: ErrorText): JsonObject =
         put("runAt", runAt.toString())
         put("createdAt", createdAt.toString())
         finishedAt?.let { put("finishedAt", it.toString()) }
-        errorText.of(this@details)?.let { put("lastError", it) }
+        shown.reason.of(this@details)?.let { put("reason", it) }
+        shown.error.of(this@details)?.let { put("lastError", it) }
         preview?.let { put("preview", it) }
         result?.let { put("result", parsedOrText(it)) }
         if (provenance.isNotEmpty()) put("provenance", JsonObject(provenance.mapValues { JsonPrimitive(it.value) }))

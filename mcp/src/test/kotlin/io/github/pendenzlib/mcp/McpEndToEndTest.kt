@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import java.time.Duration
 
@@ -371,29 +372,6 @@ class McpEndToEndTest {
             }
 
         @Test
-        fun `enqueue tool - task held, errorText shows nothing - ON_HOLD with the note and no reason`() {
-            // Arrange
-            val mcp =
-                PendenzMcp
-                    .create(pendenz(), IdType.BIGINT, AGENT) {
-                        tool(escalate, "Escalates a ticket to second level.", JsonSchema.of<Escalation>())
-                        errorText { null }
-                    }.also { closeables += it }
-
-            // Act
-            val answer =
-                client(mcp).call(
-                    "escalate-ticket",
-                    """{"payload": {"ticketId": 4711, "reason": "printer on fire"}}""",
-                )
-
-            // Assert
-            assertThat(answer.text("status")).isEqualTo("ON_HOLD")
-            assertThat(answer.text("note")).contains("resumes")
-            assertThat(answer.body).doesNotContainKey("reason")
-        }
-
-        @Test
         fun `enqueue tool - hold rule returns a blank reason - the general error, not a refused input`() =
             runBlocking<Unit> {
                 // Arrange
@@ -587,33 +565,66 @@ class McpEndToEndTest {
     @Nested
     inner class ErrorTexts {
         @Test
-        fun `get_task - FAILED with an exception text - no lastError, the status tells what happened`() =
+        fun `get_task - FAILED with an exception text - neither lastError nor reason, only the status`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = failed(pendenz, "FAILED", "java.sql.SQLException: no route to db-internal-7")
+                val id = row(pendenz, "FAILED", error = "java.sql.SQLException: no route to db-internal-7")
 
                 val answer = client(pendenz).call("get_task", """{"id": "$id"}""")
 
                 // Assert
                 assertThat(answer.text("status")).isEqualTo("FAILED")
+                assertThat(answer.body).doesNotContainKeys("lastError", "reason")
+            }
+
+        @Test
+        fun `get_task - errorText EVERYTHING - the exception text reaches the agent`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val id = row(pendenz, "FAILED", error = "java.sql.SQLException: no route to db-internal-7")
+                val mcp = mcp(pendenz) { errorText(ErrorText.EVERYTHING) }
+
+                val answer = client(mcp).call("get_task", """{"id": "$id"}""")
+
+                assertThat(answer.text("lastError")).contains("db-internal-7")
+            }
+
+        @Test
+        fun `get_task - cancelled without a reason after a failed attempt - neither lastError nor reason`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val id = row(pendenz, "CANCELLED", error = "java.sql.SQLException: no route to db-internal-7")
+
+                val answer = client(pendenz).call("get_task", """{"id": "$id"}""")
+
+                // Assert
+                assertThat(answer.text("status")).isEqualTo("CANCELLED")
+                assertThat(answer.body).doesNotContainKeys("lastError", "reason")
+            }
+    }
+
+    @Nested
+    inner class ReasonTexts {
+        @Test
+        fun `get_task - FAILED with a refused result - reason carries the validator's reason, no lastError`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val refused = "replies may not promise refunds"
+                val id = row(pendenz, "FAILED", reason = refused, result = """{"sentences":0}""")
+
+                val answer = client(pendenz).call("get_task", """{"id": "$id"}""")
+
+                // Assert
+                assertThat(answer.text("reason")).isEqualTo(refused)
                 assertThat(answer.body).doesNotContainKey("lastError")
             }
 
         @Test
-        fun `get_task - FAILED with a refused result - lastError carries the validator's reason`() =
-            runBlocking<Unit> {
-                // Arrange
-                val pendenz = pendenz()
-                val id = failed(pendenz, "FAILED", "replies may not promise refunds", result = """{"sentences":0}""")
-
-                val answer = client(pendenz).call("get_task", """{"id": "$id"}""")
-
-                assertThat(answer.text("lastError")).isEqualTo("replies may not promise refunds")
-            }
-
-        @Test
-        fun `get_task - task held by the rule - lastError carries the reason of the hold`() {
+        fun `get_task - task held by the rule - reason carries the reason of the hold`() {
             // Arrange
             val client = client(pendenz())
             val held =
@@ -626,8 +637,77 @@ class McpEndToEndTest {
 
             // Assert
             assertThat(answer.text("status")).isEqualTo("ON_HOLD")
-            assertThat(answer.text("lastError")).isEqualTo(AGENT_HOLD)
+            assertThat(answer.text("reason")).isEqualTo(AGENT_HOLD)
         }
+
+        @ParameterizedTest
+        @CsvSource("CANCELLED, ticket closed by the customer", "SCHEDULED, mail quota used up")
+        fun `get_task - task cancelled with a reason, task deferred - reason carries it, the error stays out`(
+            status: String,
+            reason: String,
+        ) = runBlocking<Unit> {
+            // Arrange
+            val pendenz = pendenz()
+            val id = row(pendenz, status, error = "java.sql.SQLException: no route to db-internal-7", reason = reason)
+
+            val answer = client(pendenz).call("get_task", """{"id": "$id"}""")
+
+            // Assert
+            assertThat(answer.text("reason")).describedAs(status).isEqualTo(reason)
+            assertThat(answer.body).describedAs(status).doesNotContainKey("lastError")
+        }
+
+        @Test
+        fun `get_task - reasonText NOTHING, task held by the rule - no reason`() {
+            // Arrange
+            val client = client(mcp(pendenz()) { reasonText(ReasonText.NOTHING) })
+            val held =
+                client.call(
+                    "escalate-ticket",
+                    """{"payload": {"ticketId": 4711, "reason": "printer on fire"}}""",
+                )
+
+            val answer = client.call("get_task", """{"id": "${held.text("id")}"}""")
+
+            // Assert
+            assertThat(answer.text("status")).isEqualTo("ON_HOLD")
+            assertThat(answer.body).doesNotContainKey("reason")
+        }
+
+        @Test
+        fun `enqueue tool - reasonText NOTHING, task held by the rule - ON_HOLD with the note and no reason`() {
+            // Arrange
+            val client = client(mcp(pendenz()) { reasonText(ReasonText.NOTHING) })
+
+            val answer =
+                client.call(
+                    "escalate-ticket",
+                    """{"payload": {"ticketId": 4711, "reason": "printer on fire"}}""",
+                )
+
+            // Assert
+            assertThat(answer.text("status")).isEqualTo("ON_HOLD")
+            assertThat(answer.text("note")).contains("resumes")
+            assertThat(answer.body).doesNotContainKey("reason")
+        }
+
+        @Test
+        fun `get_task - rule that hides the reason of held tasks - none for a held task, a cancelled one shows its`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val notWhileHeld = ReasonText { task -> task.statusReason.takeIf { task.status != TaskStatus.ON_HOLD } }
+                val client = client(mcp(pendenz) { reasonText(notWhileHeld) })
+                val held = row(pendenz, "ON_HOLD", reason = "IBAN looks wrong")
+                val cancelled = row(pendenz, "CANCELLED", reason = "ticket closed by the customer")
+
+                // Act
+                val answers = listOf(held, cancelled).map { client.call("get_task", """{"id": "$it"}""") }
+
+                // Assert
+                assertThat(answers[0].body).doesNotContainKey("reason")
+                assertThat(answers[1].text("reason")).isEqualTo("ticket closed by the customer")
+            }
 
         @Test
         fun `enqueue tool - task that is not held - the answer has no reason and no note`() {
@@ -640,39 +720,35 @@ class McpEndToEndTest {
             assertThat(answer.text("status")).isEqualTo("PENDING")
             assertThat(answer.body).doesNotContainKeys("reason", "note")
         }
-
-        @Test
-        fun `get_task - errorText EVERYTHING - the exception text reaches the agent`() =
-            runBlocking<Unit> {
-                // Arrange
-                val pendenz = pendenz()
-                val id = failed(pendenz, "FAILED", "java.sql.SQLException: no route to db-internal-7")
-                val mcp =
-                    PendenzMcp
-                        .create(pendenz, IdType.BIGINT, AGENT) {
-                            tool(reply, "Sends a reply.", JsonSchema.of<Reply>())
-                            errorText(ErrorText.EVERYTHING)
-                        }.also { closeables += it }
-
-                val answer = client(mcp).call("get_task", """{"id": "$id"}""")
-
-                assertThat(answer.text("lastError")).contains("db-internal-7")
-            }
-
-        /** A task of the agent's, moved to [status] with [error] by SQL, as a worker or a validator would. */
-        private suspend fun failed(
-            pendenz: Pendenz<Long>,
-            status: String,
-            error: String,
-            result: String? = null,
-        ): Long {
-            val id = pendenz.enqueue(reply, Reply(9, "Hi"), createdBy = AGENT)
-            val stored = result?.let { "'$it'::jsonb" } ?: "NULL"
-            val row = "status = '$status', last_error = '$error', result = $stored"
-            db.sql("""UPDATE "${table.name}" SET $row WHERE id = $id""")
-            return id
-        }
     }
+
+    /** A task of the agent's with [status], [error] and [reason] written by SQL, as a worker or an operator would. */
+    private suspend fun row(
+        pendenz: Pendenz<Long>,
+        status: String,
+        error: String? = null,
+        reason: String? = null,
+        result: String? = null,
+    ): Long {
+        val id = pendenz.enqueue(reply, Reply(9, "Hi"), createdBy = AGENT)
+        val text = { value: String? -> value?.let { "'$it'" } ?: "NULL" }
+        val stored = result?.let { "'$it'::jsonb" } ?: "NULL"
+        val row = "status = '$status', last_error = ${text(error)}, status_reason = ${text(reason)}, result = $stored"
+        db.sql("""UPDATE "${table.name}" SET $row WHERE id = $id""")
+        return id
+    }
+
+    /** A server over [pendenz] with both tools of the tests and what [configure] adds. */
+    private fun mcp(
+        pendenz: Pendenz<Long>,
+        configure: PendenzMcp.Builder<Long>.() -> Unit,
+    ): PendenzMcp<Long> =
+        PendenzMcp
+            .create(pendenz, IdType.BIGINT, AGENT) {
+                tool(escalate, "Escalates a ticket to second level.", JsonSchema.of<Escalation>())
+                tool(reply, "Sends a reply to the customer of a ticket.", JsonSchema.of<Reply>())
+                configure()
+            }.also { closeables += it }
 
     @Nested
     inner class ListTasks {

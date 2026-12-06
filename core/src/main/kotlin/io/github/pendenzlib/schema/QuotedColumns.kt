@@ -29,6 +29,7 @@ internal class QuotedColumns(
     val result = SqlIdentifiers.column(cols.result)
     val provenance = SqlIdentifiers.column(cols.provenance)
     val preview = SqlIdentifiers.column(cols.preview)
+    val statusReason = SqlIdentifiers.column(cols.statusReason)
 }
 
 /** The mapped cycle column names, quoted for use in SQL text. */

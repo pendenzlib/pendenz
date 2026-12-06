@@ -59,7 +59,7 @@ internal class JdbcCycleStore<ID : Any>(
             if (resourceSql == null) bind.string(fixed.resource)
             bind.string(fixed.correlationId)
             bind.idOrNull(fixed.parentId)
-            bind.string(fixed.reason)
+            bind.string(fixed.statusReason)
         }
 
     override fun findCycle(

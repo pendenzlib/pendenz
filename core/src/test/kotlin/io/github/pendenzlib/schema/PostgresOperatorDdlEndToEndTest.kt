@@ -5,8 +5,10 @@ import io.github.pendenzlib.CycleTasks
 import io.github.pendenzlib.Hold
 import io.github.pendenzlib.NoRetry
 import io.github.pendenzlib.Pendenz
+import io.github.pendenzlib.TaskResult
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.Verdict
 import io.github.pendenzlib.testing.PostgresDatabase
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
@@ -29,6 +31,11 @@ class PostgresOperatorDdlEndToEndTest {
 
     private val greet = TaskType.json<Greeting>("greet", retryPolicy = NoRetry)
     private val vetted = TaskType.json<Greeting>("vetted", hold = Hold.always(SECOND_PAIR_OF_EYES))
+    private val scored = TaskType.json<Greeting>("scored", retryPolicy = NoRetry)
+    private val shortNames =
+        TaskResult.json<Greeting, Greeting> { _, greeting ->
+            if (greeting.name.length <= SHORT) Verdict.accept() else Verdict.reject(NAME_TOO_LONG)
+        }
     private val previewed =
         TaskType.json<Greeting>("previewed", hold = Hold.always(SECOND_PAIR_OF_EYES), preview = {
             "Greet ${it.name}"
@@ -42,7 +49,7 @@ class PostgresOperatorDdlEndToEndTest {
         val suffix = db.uniqueSuffix()
         table = TaskTable(name = "task_$suffix")
         cycleTable = CycleTable(name = "cycle_$suffix")
-        db.sql(PostgresDdl.createTable(table, greet, vetted, previewed))
+        db.sql(PostgresDdl.createTable(table, greet, vetted, previewed, scored))
         db.sql(PostgresDdl.createCycleTable(cycleTable))
         db.sql(PostgresOperatorDdl.views(table, stuckAfter = Duration.ofMinutes(2)))
         db.sql(PostgresOperatorDdl.functions(table, cycleTable))
@@ -53,6 +60,10 @@ class PostgresOperatorDdlEndToEndTest {
                 register(greet) { _, greeting -> check(greeting.name != "Mallory") { "refused: ${greeting.name}" } }
                 register(vetted) { _, _ -> }
                 register(previewed) { _, _ -> }
+                register(scored, shortNames) { _, greeting ->
+                    check(greeting.name != "Mallory") { "refused: ${greeting.name}" }
+                    greeting
+                }
             }
     }
 
@@ -78,6 +89,22 @@ class PostgresOperatorDdlEndToEndTest {
                 // Assert
                 assertThat(db.count("""SELECT count(*) FROM "${table.name}_failures"""")).isEqualTo(1)
                 assertThat(db.long("""SELECT tasks FROM "${table.name}_failures"""")).isEqualTo(2)
+            }
+
+        @Test
+        fun `failures view - two results refused for one reason, one failed handler - a row for the two, one apart`() =
+            runBlocking<Unit> {
+                // Arrange
+                listOf("Alexander", "Bartholomew", "Mallory").forEach { pendenz.enqueue(scored, Greeting(it)) }
+
+                // Act
+                pendenz.runPending()
+
+                // Assert
+                val failures = "\"${table.name}_failures\""
+                assertThat(db.count("SELECT count(*) FROM $failures")).isEqualTo(2)
+                assertThat(db.long("SELECT tasks FROM $failures WHERE status_reason = '$NAME_TOO_LONG'")).isEqualTo(2)
+                assertThat(db.long("SELECT tasks FROM $failures WHERE status_reason IS NULL")).isEqualTo(1)
             }
 
         @Test
@@ -110,7 +137,7 @@ class PostgresOperatorDdlEndToEndTest {
                 // Assert
                 assertThat(preview).isEqualTo("Greet Ada")
                 assertThat(
-                    db.string("""SELECT last_error FROM "${table.name}_on_hold" WHERE id = $id"""),
+                    db.string("""SELECT status_reason FROM "${table.name}_on_hold" WHERE id = $id"""),
                 ).isEqualTo(SECOND_PAIR_OF_EYES)
             }
 
@@ -215,7 +242,7 @@ class PostgresOperatorDdlEndToEndTest {
                 assertThat(held).isEqualTo(1)
                 val record = pendenz.find(id)!!
                 assertThat(record.status).isEqualTo(TaskStatus.ON_HOLD)
-                assertThat(record.lastError).isEqualTo("ticket #123")
+                assertThat(record.statusReason).isEqualTo("ticket #123")
                 assertThat(record.finishedAt).isNull()
             }
 
@@ -230,11 +257,11 @@ class PostgresOperatorDdlEndToEndTest {
 
                 // Assert
                 assertThat(held).isZero()
-                assertThat(pendenz.find(id)!!.lastError).isEqualTo(SECOND_PAIR_OF_EYES)
+                assertThat(pendenz.find(id)!!.statusReason).isEqualTo(SECOND_PAIR_OF_EYES)
             }
 
         @Test
-        fun `cancel - PENDING task without a reason - CANCELLED with a finish time and no error text`() =
+        fun `cancel - PENDING task without a reason - CANCELLED with a finish time and no reason`() =
             runBlocking<Unit> {
                 // Arrange
                 val id = pendenz.enqueue(greet, Greeting("Ada"))
@@ -247,7 +274,7 @@ class PostgresOperatorDdlEndToEndTest {
                 val record = pendenz.find(id)!!
                 assertThat(record.status).isEqualTo(TaskStatus.CANCELLED)
                 assertThat(record.finishedAt).isNotNull()
-                assertThat(record.lastError).isNull()
+                assertThat(record.statusReason).isNull()
             }
 
         @Test
@@ -263,7 +290,7 @@ class PostgresOperatorDdlEndToEndTest {
                 assertThat(cancelled).isEqualTo(1)
                 val record = pendenz.find(id)!!
                 assertThat(record.status).isEqualTo(TaskStatus.CANCELLED)
-                assertThat(record.lastError).isEqualTo("not this month")
+                assertThat(record.statusReason).isEqualTo("not this month")
             }
 
         @Test
@@ -279,7 +306,7 @@ class PostgresOperatorDdlEndToEndTest {
                 assertThat(resumed).isEqualTo(1)
                 val record = pendenz.find(id)!!
                 assertThat(record.status).isEqualTo(TaskStatus.PENDING)
-                assertThat(record.lastError).isNull()
+                assertThat(record.statusReason).isNull()
                 assertThat(record.resumedBy).isEqualTo("bob")
                 assertThat(record.resumedAt).isNotNull()
             }
@@ -424,19 +451,49 @@ class PostgresOperatorDdlEndToEndTest {
                 Move.RESUME_AHEAD -> {
                     pendenz.enqueue(vetted, Greeting("Ada"), runAt = Instant.now().plusSeconds(3600))
                 }
+
+                Move.HOLD_WITH_AN_ERROR, Move.CANCEL_WITH_AN_ERROR -> {
+                    pendenz.enqueue(greet, Greeting("Ada")).also { withAnError(it) }
+                }
+
+                Move.RESUME_WITH_AN_ERROR -> {
+                    pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada").also { withAnError(it) }
+                }
             }
+
+        /** The row as an earlier attempt left it: no generated function may write this column (ADR 0056). */
+        private fun withAnError(id: Long) {
+            db.sql("UPDATE $t SET last_error = 'refused: an earlier attempt' WHERE id = $id")
+        }
 
         private suspend fun throughApi(
             move: Move,
             id: Long,
         ): Boolean =
             when (move) {
-                Move.RESTART -> pendenz.restart(id)
-                Move.COMPLETE, Move.COMPLETE_HELD -> pendenz.complete(id)
-                Move.HOLD -> pendenz.hold(id, "held for ticket #123")
-                Move.CANCEL, Move.CANCEL_HELD -> pendenz.cancel(id)
-                Move.CANCEL_WITH_REASON, Move.CANCEL_HELD_WITH_REASON -> pendenz.cancel(id, reason = "not this month")
-                Move.RESUME, Move.RESUME_AHEAD -> pendenz.resume(id, "bob")
+                Move.RESTART -> {
+                    pendenz.restart(id)
+                }
+
+                Move.COMPLETE, Move.COMPLETE_HELD -> {
+                    pendenz.complete(id)
+                }
+
+                Move.HOLD, Move.HOLD_WITH_AN_ERROR -> {
+                    pendenz.hold(id, "held for ticket #123")
+                }
+
+                Move.CANCEL, Move.CANCEL_HELD -> {
+                    pendenz.cancel(id)
+                }
+
+                Move.CANCEL_WITH_REASON, Move.CANCEL_HELD_WITH_REASON, Move.CANCEL_WITH_AN_ERROR -> {
+                    pendenz.cancel(id, reason = "not this month")
+                }
+
+                Move.RESUME, Move.RESUME_AHEAD, Move.RESUME_WITH_AN_ERROR -> {
+                    pendenz.resume(id, "bob")
+                }
             }
 
         private fun throughSql(
@@ -453,7 +510,7 @@ class PostgresOperatorDdlEndToEndTest {
                     call("${table.name}_complete", "$id, $version")
                 }
 
-                Move.HOLD -> {
+                Move.HOLD, Move.HOLD_WITH_AN_ERROR -> {
                     call("${table.name}_hold", "$id, $version, 'held for ticket #123'")
                 }
 
@@ -461,11 +518,11 @@ class PostgresOperatorDdlEndToEndTest {
                     call("${table.name}_cancel", "$id, $version, NULL")
                 }
 
-                Move.CANCEL_WITH_REASON, Move.CANCEL_HELD_WITH_REASON -> {
+                Move.CANCEL_WITH_REASON, Move.CANCEL_HELD_WITH_REASON, Move.CANCEL_WITH_AN_ERROR -> {
                     call("${table.name}_cancel", "$id, $version, 'not this month'")
                 }
 
-                Move.RESUME, Move.RESUME_AHEAD -> {
+                Move.RESUME, Move.RESUME_AHEAD, Move.RESUME_WITH_AN_ERROR -> {
                     call("${table.name}_resume", "$id, $version, 'bob'")
                 }
             }
@@ -477,6 +534,7 @@ class PostgresOperatorDdlEndToEndTest {
             return listOf(
                 task.status,
                 task.lastError,
+                task.statusReason,
                 task.lockedBy,
                 task.lockedUntil,
                 task.finishedAt != null,
@@ -517,10 +575,15 @@ class PostgresOperatorDdlEndToEndTest {
         CANCEL_HELD_WITH_REASON,
         RESUME,
         RESUME_AHEAD,
+        HOLD_WITH_AN_ERROR,
+        CANCEL_WITH_AN_ERROR,
+        RESUME_WITH_AN_ERROR,
     }
 
     companion object {
         const val SECOND_PAIR_OF_EYES = "second pair of eyes"
+        const val NAME_TOO_LONG = "name too long"
+        const val SHORT = 5
 
         @JvmField
         @RegisterExtension

@@ -73,7 +73,7 @@ class DecisionsFromJavaTest {
             // Assert
             TaskRecord<Long> task = pendenz.find(id).orElseThrow();
             assertThat(task.getStatus()).isEqualTo(TaskStatus.ON_HOLD);
-            assertThat(task.getLastError()).isEqualTo("no such recipient");
+            assertThat(task.getStatusReason()).isEqualTo("no such recipient");
         }
     }
 

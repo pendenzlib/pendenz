@@ -51,7 +51,7 @@ class HoldFromJavaTest {
             // Assert
             TaskRecord<Long> task = pendenz.find(id).orElseThrow();
             assertThat(task.getStatus()).isEqualTo(TaskStatus.ON_HOLD);
-            assertThat(task.getLastError()).isEqualTo(UNKNOWN_SENDER);
+            assertThat(task.getStatusReason()).isEqualTo(UNKNOWN_SENDER);
         }
     }
 
@@ -78,7 +78,7 @@ class HoldFromJavaTest {
             assertThat(task.getStatus()).isEqualTo(TaskStatus.PENDING);
             assertThat(task.getResumedBy()).isEqualTo("manager");
             assertThat(task.getResumedAt()).isNotNull();
-            assertThat(task.getLastError()).isNull();
+            assertThat(task.getStatusReason()).isNull();
         }
     }
 
@@ -94,7 +94,7 @@ class HoldFromJavaTest {
             assertThat(held).isTrue();
             TaskRecord<Long> task = pendenz.find(id).orElseThrow();
             assertThat(task.getStatus()).isEqualTo(TaskStatus.ON_HOLD);
-            assertThat(task.getLastError()).isEqualTo("address unclear");
+            assertThat(task.getStatusReason()).isEqualTo("address unclear");
         }
     }
 
@@ -110,7 +110,7 @@ class HoldFromJavaTest {
             assertThat(cancelled).isTrue();
             TaskRecord<Long> task = pendenz.find(id).orElseThrow();
             assertThat(task.getStatus()).isEqualTo(TaskStatus.CANCELLED);
-            assertThat(task.getLastError()).isEqualTo("duplicate greeting");
+            assertThat(task.getStatusReason()).isEqualTo("duplicate greeting");
         }
     }
 

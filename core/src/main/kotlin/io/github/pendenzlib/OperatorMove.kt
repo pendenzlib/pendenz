@@ -8,7 +8,7 @@ package io.github.pendenzlib
  * @property from the status the task left, read from the row the move changed.
  * @property to the status the task reached.
  * @property actor who moved it, as passed to the operation, or null.
- * @property reason the reason written into the error column, or null.
+ * @property reason the reason written into the status reason column, or null.
  */
 @Suppress("LongParameterList") // one parameter per aspect of the move, by design
 public class OperatorMove<ID : Any> internal constructor(

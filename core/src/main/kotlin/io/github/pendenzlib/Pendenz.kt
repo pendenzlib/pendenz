@@ -196,7 +196,7 @@ public class Pendenz<ID : Any> private constructor(
         val stored = store.insertAll(tx, tasks)
         tasks.zip(stored).forEach { (task, inserted) ->
             if (inserted.isNew) events.add { it.onEnqueued(inserted.id, task.type) }
-            val reason = task.reason
+            val reason = task.statusReason
             if ((inserted.isNew || inserted.replaced) && reason != null) {
                 events.add { it.onHeld(inserted.id, task.type, reason) }
             }
@@ -267,7 +267,7 @@ public class Pendenz<ID : Any> private constructor(
     ): Stored<ID> {
         val task = type.newTask(payload, spec, clock.instant())
         val inserted = store.insert(tx, task)
-        return Stored(inserted.id, inserted.isNew, inserted.replaced, task.reason)
+        return Stored(inserted.id, inserted.isNew, inserted.replaced, task.statusReason)
     }
 
     /** The events of one operation, held until its transaction has committed (ADR 0032). */
@@ -380,7 +380,7 @@ public class Pendenz<ID : Any> private constructor(
 
     /**
      * Cancels a task in any status that is not finished, with [reason] in
-     * the error column when one is given; without one the column keeps its
+     * the status reason column when one is given; without one the column keeps its
      * text, and a blank one is refused as [hold] refuses it. A running one
      * is cancelled at its next heartbeat and holds its resource slot until
      * its handler has returned (ADR 0031).

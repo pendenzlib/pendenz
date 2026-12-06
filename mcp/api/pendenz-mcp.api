@@ -10,7 +10,7 @@ public final class io/github/pendenzlib/mcp/EnqueueGate$Companion {
 public abstract interface class io/github/pendenzlib/mcp/ErrorText {
 	public static final field Companion Lio/github/pendenzlib/mcp/ErrorText$Companion;
 	public static final field EVERYTHING Lio/github/pendenzlib/mcp/ErrorText;
-	public static final field REASONS Lio/github/pendenzlib/mcp/ErrorText;
+	public static final field NOTHING Lio/github/pendenzlib/mcp/ErrorText;
 	public abstract fun of (Lio/github/pendenzlib/TaskRecord;)Ljava/lang/String;
 }
 
@@ -42,6 +42,7 @@ public final class io/github/pendenzlib/mcp/PendenzMcp$Builder {
 	public final fun build ()Lio/github/pendenzlib/mcp/PendenzMcp;
 	public final fun enqueueAllowed (Lio/github/pendenzlib/mcp/EnqueueGate;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
 	public final fun errorText (Lio/github/pendenzlib/mcp/ErrorText;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
+	public final fun reasonText (Lio/github/pendenzlib/mcp/ReasonText;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
 	public final fun serverName (Ljava/lang/String;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
 	public final fun tool (Lio/github/pendenzlib/TaskType;Ljava/lang/String;Ljava/lang/String;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
 	public final fun tool (Lio/github/pendenzlib/TaskType;Ljava/lang/String;Ljava/lang/String;Lio/github/pendenzlib/PayloadCodec;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
@@ -51,5 +52,15 @@ public final class io/github/pendenzlib/mcp/PendenzMcp$Builder {
 public final class io/github/pendenzlib/mcp/PendenzMcp$Companion {
 	public final fun builder (Lio/github/pendenzlib/Pendenz;Lio/github/pendenzlib/schema/IdType;Ljava/lang/String;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
 	public final fun create (Lio/github/pendenzlib/Pendenz;Lio/github/pendenzlib/schema/IdType;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/mcp/PendenzMcp;
+}
+
+public abstract interface class io/github/pendenzlib/mcp/ReasonText {
+	public static final field Companion Lio/github/pendenzlib/mcp/ReasonText$Companion;
+	public static final field EVERYTHING Lio/github/pendenzlib/mcp/ReasonText;
+	public static final field NOTHING Lio/github/pendenzlib/mcp/ReasonText;
+	public abstract fun of (Lio/github/pendenzlib/TaskRecord;)Ljava/lang/String;
+}
+
+public final class io/github/pendenzlib/mcp/ReasonText$Companion {
 }
 

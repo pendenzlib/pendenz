@@ -192,7 +192,7 @@ class ChainingTest {
                 // Assert
                 val followUp = store.tasks().single { it.type == "vetted-remind" }
                 assertThat(followUp.status).isEqualTo(TaskStatus.ON_HOLD)
-                assertThat(followUp.lastError).isEqualTo("second pair of eyes")
+                assertThat(followUp.statusReason).isEqualTo("second pair of eyes")
             }
 
         @Test

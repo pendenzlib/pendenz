@@ -70,7 +70,7 @@ class TicketAgentEndToEndTest {
             // Assert
             val escalation = task("escalate-ticket", ticket = 1)
             assertThat(escalation.status).isEqualTo("ON_HOLD")
-            assertThat(escalation.lastError).isEqualTo(Helpdesk.AGENT_ESCALATION)
+            assertThat(escalation.statusReason).isEqualTo(Helpdesk.AGENT_ESCALATION)
             assertThat(escalation.createdBy).isEqualTo(Helpdesk.AGENT)
             assertThat(escalation.preview).isEqualTo("Escalate ticket #1 to NETWORK: all sites answer 502 since 06:10")
             assertThat(desk().find(1)!!.status).isEqualTo("OPEN")
@@ -130,7 +130,7 @@ class TicketAgentEndToEndTest {
             // Assert
             val reply = task("reply-to-ticket", ticket = 4)
             assertThat(reply.status).isEqualTo("FAILED")
-            assertThat(reply.lastError).isEqualTo("replies may not promise refunds")
+            assertThat(reply.statusReason).isEqualTo("replies may not promise refunds")
             assertThat(desk().find(4)!!.status).isEqualTo("OPEN")
         }
 
@@ -275,7 +275,7 @@ class TicketAgentEndToEndTest {
         val status: String,
         val createdBy: String?,
         val preview: String?,
-        val lastError: String?,
+        val statusReason: String?,
     )
 
     private fun task(
@@ -284,7 +284,7 @@ class TicketAgentEndToEndTest {
     ): TaskRow =
         dataSource.connection.use { c ->
             val sql =
-                "SELECT id, status, created_by, preview, last_error FROM helpdesk_task " +
+                "SELECT id, status, created_by, preview, status_reason FROM helpdesk_task " +
                     "WHERE task_type = ? AND correlation_id = ?"
             c.prepareStatement(sql).use {
                 it.setString(1, type)

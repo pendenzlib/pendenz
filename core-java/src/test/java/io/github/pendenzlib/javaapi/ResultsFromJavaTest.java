@@ -60,7 +60,7 @@ class ResultsFromJavaTest {
 
             // Assert
             assertThat(pendenz.find(id).orElseThrow().getStatus()).isEqualTo(TaskStatus.FAILED);
-            assertThat(pendenz.find(id).orElseThrow().getLastError()).isEqualTo("not polite: Hey Bob");
+            assertThat(pendenz.find(id).orElseThrow().getStatusReason()).isEqualTo("not polite: Hey Bob");
         }
     }
 

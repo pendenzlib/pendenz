@@ -219,6 +219,7 @@ public object PostgresDdl {
             |    ${c.runAt} timestamptz NOT NULL,
             |    ${c.attempts} integer NOT NULL DEFAULT 0,
             |    ${c.lastError} text,
+            |    ${c.statusReason} text,
             |    ${c.lockedBy} varchar(200),
             |    ${c.lockedUntil} timestamptz,
             |    ${c.version} bigint NOT NULL DEFAULT 0,

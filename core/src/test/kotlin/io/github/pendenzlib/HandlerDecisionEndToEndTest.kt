@@ -55,7 +55,7 @@ class HandlerDecisionEndToEndTest {
                 assertThat(task.runAt).isEqualTo(inAnHour)
                 assertThat(task.attempts).isZero()
                 assertThat(task.lockedBy).isNull()
-                assertThat(task.lastError).isEqualTo("deferred until $inAnHour: export not ready")
+                assertThat(task.statusReason).isEqualTo("export not ready")
             }
 
         @Test
@@ -116,7 +116,7 @@ class HandlerDecisionEndToEndTest {
                 // Assert
                 val task = pendenz.find(id)!!
                 assertThat(task.status).isEqualTo(TaskStatus.ON_HOLD)
-                assertThat(task.lastError).isEqualTo("lines do not add up")
+                assertThat(task.statusReason).isEqualTo("lines do not add up")
                 assertThat(task.finishedAt).isNull()
             }
     }

@@ -17,9 +17,11 @@ import java.time.Duration
 public object PostgresOperatorDdl {
     /**
      * Three views, named after the table: `_failures` groups `FAILED`
-     * tasks by type and error, `_stuck` lists `RUNNING` tasks whose lock
-     * expired more than [stuckAfter] ago, `_on_hold` lists every task that
-     * is `ON_HOLD`, with the reason in its error column (ADR 0054).
+     * tasks by type, error and status reason, so that results a validator
+     * refused for one reason are one row, `_stuck` lists `RUNNING` tasks
+     * whose lock expired more than [stuckAfter] ago, `_on_hold` lists every
+     * task that is `ON_HOLD`, with the reason in its status reason column
+     * (ADR 0054, ADR 0056).
      */
     @JvmStatic
     @JvmOverloads
@@ -33,11 +35,11 @@ public object PostgresOperatorDdl {
         fun view(suffix: String) = SqlIdentifiers.derived(table.name, suffix)
         return """
             |CREATE VIEW ${view("_failures")} AS
-            |SELECT ${c.type}, ${c.lastError}, count(*) AS tasks,
+            |SELECT ${c.type}, ${c.lastError}, ${c.statusReason}, count(*) AS tasks,
             |    min(${c.finishedAt}) AS first_failed, max(${c.finishedAt}) AS last_failed
             |FROM $t
             |WHERE ${c.status} = '${TaskStatus.FAILED.name}'
-            |GROUP BY ${c.type}, ${c.lastError};
+            |GROUP BY ${c.type}, ${c.lastError}, ${c.statusReason};
             |
             |CREATE VIEW ${view("_stuck")} AS
             |SELECT ${c.id}, ${c.type}, ${c.lane}, ${c.lockedBy}, ${c.lockedUntil},
@@ -48,7 +50,7 @@ public object PostgresOperatorDdl {
             |
             |CREATE VIEW ${view("_on_hold")} AS
             |SELECT ${c.id}, ${c.type}, ${c.status}, ${c.lane}, ${c.priority},
-            |    ${c.attempts}, ${c.lastError}, ${c.createdBy}, ${c.createdAt}, ${c.finishedAt},
+            |    ${c.attempts}, ${c.statusReason}, ${c.lastError}, ${c.createdBy}, ${c.createdAt}, ${c.finishedAt},
             |    ${c.preview}, ${c.result}, ${c.provenance}
             |FROM $t
             |WHERE ${c.status} = '${TaskStatus.ON_HOLD.name}';
@@ -67,8 +69,11 @@ public object PostgresOperatorDdl {
      * ACTIVE again (ADR 0053). Without a [cycleTable], `_restart` reads no
      * cycle. A NULL reason of `_hold` and a NULL actor of `_resume` change
      * nothing and return false; the reason of `_cancel` may be NULL, and
-     * the error column then keeps its text. The allowed source states come from
-     * `TaskStatusTransitions`, the single source of truth.
+     * the status reason column then keeps its text. `_hold` and `_cancel`
+     * write that column, `_resume`, `_restart` and `_complete` clear it,
+     * and none of them writes the error column (ADR 0056). The allowed
+     * source states come from `TaskStatusTransitions`, the single source
+     * of truth.
      */
     @JvmStatic
     @JvmOverloads
@@ -198,7 +203,7 @@ public object PostgresOperatorDdl {
             |CREATE FUNCTION ${fn("_resume")}(task_id $id, expected_version bigint, actor text) RETURNS boolean AS $$
             |BEGIN
             |    UPDATE $t
-            |    SET ${moves.release()}, ${c.lastError} = NULL,
+            |    SET ${moves.release()},
             |        ${c.resumedBy} = actor, ${c.resumedAt} = ${PostgresMoves.ARGS}.${PostgresMoves.NOW}
             |    FROM ${PostgresMoves.functionArgs()}
             |    WHERE $guard AND $status = ${literal(TaskStatus.ON_HOLD)}

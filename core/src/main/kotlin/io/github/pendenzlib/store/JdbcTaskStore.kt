@@ -341,14 +341,22 @@ public class JdbcTaskStore<ID : Any>
             now: Instant,
         ): Boolean {
             if (outcome is Outcome.Deferred) return defer(tx, id, expectedVersion, outcome)
+            // The error is what a failed attempt left; what somebody said about the outcome is the status
+            // reason (ADR 0056)
             val (status, runAt, error) =
                 when (outcome) {
                     is Outcome.Succeeded -> Triple(TaskStatus.SUCCEEDED, null, null)
-                    is Outcome.Rejected -> Triple(TaskStatus.FAILED, null, outcome.reason)
+                    is Outcome.Rejected -> Triple(TaskStatus.FAILED, null, null)
                     is Outcome.Retry -> Triple(TaskStatus.SCHEDULED, outcome.runAt, outcome.error)
                     is Outcome.Failed -> Triple(TaskStatus.FAILED, null, outcome.error)
-                    is Outcome.HandedOver -> Triple(TaskStatus.ON_HOLD, null, outcome.reason)
+                    is Outcome.HandedOver -> Triple(TaskStatus.ON_HOLD, null, null)
                     is Outcome.Deferred -> error("handled above")
+                }
+            val reason =
+                when (outcome) {
+                    is Outcome.Rejected -> outcome.reason
+                    is Outcome.HandedOver -> outcome.reason
+                    else -> null
                 }
             // A refused result is a failure that keeps its result (ADR 0053)
             val result =
@@ -361,7 +369,10 @@ public class JdbcTaskStore<ID : Any>
                 tx.jdbc.update(sql.finish) { bind ->
                     bind.string(status.name)
                     bind.instant(runAt)
+                    // A hand-over did not fail: the error of an earlier attempt stays
+                    bind.boolean(outcome is Outcome.HandedOver)
                     bind.string(error)
+                    bind.string(reason)
                     // A retry and a hand-over leave the task open, so it has no finish time
                     bind.instant(now.takeIf { status.isFinished })
                     bind.string(result)
@@ -472,6 +483,7 @@ public class JdbcTaskStore<ID : Any>
                 runAt = instant(names.runAt)!!,
                 attempts = getInt(names.attempts),
                 lastError = getString(names.lastError),
+                statusReason = getString(names.statusReason),
                 lockedBy = getString(names.lockedBy),
                 lockedUntil = instant(names.lockedUntil),
                 version = getLong(names.version),

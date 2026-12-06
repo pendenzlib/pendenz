@@ -49,7 +49,7 @@ class HandlerDecisionTest {
                 assertThat(task.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(task.runAt).isEqualTo(inAnHour)
                 assertThat(task.attempts).isZero()
-                assertThat(task.lastError).isEqualTo("deferred until $inAnHour: export not ready before 10:00")
+                assertThat(task.statusReason).isEqualTo("export not ready before 10:00")
                 assertThat(policyAsked).isEmpty()
             }
 
@@ -172,7 +172,7 @@ class HandlerDecisionTest {
                 // Assert
                 val task = pendenz.find(id)!!
                 assertThat(task.status).isEqualTo(TaskStatus.ON_HOLD)
-                assertThat(task.lastError).isEqualTo("total 120.00 does not match lines 112.00")
+                assertThat(task.statusReason).isEqualTo("total 120.00 does not match lines 112.00")
                 assertThat(task.finishedAt).isNull()
                 assertThat(policyAsked).isEmpty()
             }

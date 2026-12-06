@@ -6,6 +6,7 @@ import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.SchemaFacts
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.schema.SchemaFinding.Severity
+import io.github.pendenzlib.store.CycleStore
 import java.sql.Connection
 import javax.sql.DataSource
 
@@ -228,6 +229,11 @@ internal object ExpectedTables {
                     Width(c.idempotencyKey, it, "the idempotency key of a schedule's occurrence")
                 },
                 tables.cycles?.let { Width(c.lane, lane, "the lane of a cycle, ${CycleLane.PREFIX} and its id") },
+                // The one reason the queue writes by itself; every other comes from the application (ADR 0056)
+                tables.cycles?.let {
+                    val paused = CycleStore.PAUSED_REASON
+                    Width(c.statusReason, paused.length, "the reason of a paused cycle, $paused,", Severity.WARNING)
+                },
                 resource(c.resource, facts, Severity.ERROR),
                 Width(c.lastError, className.length, "the class name $className, written for an expired lock"),
                 Width(

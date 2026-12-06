@@ -5,7 +5,7 @@ import io.github.pendenzlib.store.CycleStore
 /**
  * Whether a task of a type is held when it is enqueued, and why
  * (ADR 0054). A task the rule holds is stored as [TaskStatus.ON_HOLD] with
- * the reason in the error column and is not claimed until someone resumes
+ * the reason in the status reason column and is not claimed until someone resumes
  * it. What a held task waits for, and who may resume it, is decided by the
  * application (ADR 0052).
  */

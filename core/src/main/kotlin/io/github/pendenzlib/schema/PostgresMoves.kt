@@ -22,16 +22,23 @@ internal class PostgresMoves(
     private val unlock = "${c.lockedBy} = NULL, ${c.lockedUntil} = NULL"
     private val bump = "${c.version} = ${c.version} + 1"
 
-    /** Moves the row to [to]: finish time, lock, error and run time as `OperatorMoves` describes. */
+    /** Moves the row to [to]: finish time, lock, status reason and run time as `OperatorMoves` describes. */
     fun to(to: TaskStatus): String =
         listOfNotNull(
             "${c.status} = '${to.name}'",
             "${c.finishedAt} = ${if (to.isFinished) now else "NULL"}",
             unlock.takeUnless { OperatorMoves.keepsLock(to) },
-            "${c.lastError} = COALESCE($reason, ${c.lastError})",
+            "${c.statusReason} = ${statusReason(to)}",
             "${c.runAt} = LEAST(${c.runAt}, $now)".takeIf { to == TaskStatus.PENDING },
             bump,
         ).joinToString(", ")
+
+    private fun statusReason(to: TaskStatus): String =
+        when (to) {
+            TaskStatus.ON_HOLD -> reason
+            TaskStatus.CANCELLED -> "COALESCE($reason, ${c.statusReason})"
+            else -> "NULL"
+        }
 
     /**
      * The condition every move has beside its source statuses: a cancelled row that still has its lock
@@ -39,11 +46,15 @@ internal class PostgresMoves(
      */
     fun movable(): String = "(${c.status} <> '${TaskStatus.CANCELLED.name}' OR ${c.lockedBy} IS NULL)"
 
-    /** Releases the row: PENDING when due, SCHEDULED when its run time lies ahead; the error is kept. */
+    /**
+     * Releases the row: PENDING when due, SCHEDULED when its run time lies ahead. The status reason is
+     * cleared, the error is kept.
+     */
     fun release(): String =
         listOf(
             "${c.status} = CASE WHEN ${c.runAt} > $now THEN '${TaskStatus.SCHEDULED.name}' " +
                 "ELSE '${TaskStatus.PENDING.name}' END",
+            "${c.statusReason} = NULL",
             "${c.finishedAt} = NULL",
             unlock,
             bump,

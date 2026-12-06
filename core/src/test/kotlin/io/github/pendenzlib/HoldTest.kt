@@ -51,7 +51,7 @@ class HoldTest {
                 // Assert
                 val task = pendenz.find(id)!!
                 assertThat(task.status).isEqualTo(TaskStatus.ON_HOLD)
-                assertThat(task.lastError).isEqualTo(SECOND_PAIR_OF_EYES)
+                assertThat(task.statusReason).isEqualTo(SECOND_PAIR_OF_EYES)
                 assertThat(task.finishedAt).isNull()
                 assertThat(refunded).isEmpty()
                 assertThat(events).containsExactly("held refund #$id: $SECOND_PAIR_OF_EYES")
@@ -68,9 +68,9 @@ class HoldTest {
 
                 // Assert
                 assertThat(pendenz.find(small)!!.status).isEqualTo(TaskStatus.PENDING)
-                assertThat(pendenz.find(small)!!.lastError).isNull()
+                assertThat(pendenz.find(small)!!.statusReason).isNull()
                 assertThat(pendenz.find(large)!!.status).isEqualTo(TaskStatus.ON_HOLD)
-                assertThat(pendenz.find(large)!!.lastError).isEqualTo(LARGE_AMOUNT)
+                assertThat(pendenz.find(large)!!.statusReason).isEqualTo(LARGE_AMOUNT)
             }
 
         @Test
@@ -169,7 +169,7 @@ class HoldTest {
                 assertThat(resumed).isTrue()
                 val record = pendenz.find(id)!!
                 assertThat(record.status).isEqualTo(TaskStatus.PENDING)
-                assertThat(record.lastError).isNull()
+                assertThat(record.statusReason).isNull()
                 assertThat(record.resumedBy).isEqualTo("bob")
                 assertThat(record.resumedAt).isEqualTo(clock.now)
             }
@@ -271,7 +271,7 @@ class HoldTest {
                 assertThat(held).isTrue()
                 val record = pendenz.find(id)!!
                 assertThat(record.status).isEqualTo(TaskStatus.ON_HOLD)
-                assertThat(record.lastError).isEqualTo("address unclear")
+                assertThat(record.statusReason).isEqualTo("address unclear")
                 assertThat(record.finishedAt).isNull()
                 assertThat(refunded).isEmpty()
             }
@@ -320,7 +320,7 @@ class HoldTest {
 
                 // Assert
                 assertThat(again).isFalse()
-                assertThat(pendenz.find(id)!!.lastError).isEqualTo("address unclear")
+                assertThat(pendenz.find(id)!!.statusReason).isEqualTo("address unclear")
             }
 
         @Test
@@ -388,7 +388,7 @@ class HoldTest {
                 assertThat(cancelled).isTrue()
                 val record = pendenz.find(id)!!
                 assertThat(record.status).isEqualTo(TaskStatus.CANCELLED)
-                assertThat(record.lastError).isEqualTo("duplicate claim")
+                assertThat(record.statusReason).isEqualTo("duplicate claim")
                 assertThat(record.finishedAt).isEqualTo(clock.now)
                 assertThat(moves.single().reason).isEqualTo("duplicate claim")
             }
@@ -405,7 +405,7 @@ class HoldTest {
                 // Assert
                 val record = pendenz.find(id)!!
                 assertThat(record.status).isEqualTo(TaskStatus.CANCELLED)
-                assertThat(record.lastError).isEqualTo(SECOND_PAIR_OF_EYES)
+                assertThat(record.statusReason).isEqualTo(SECOND_PAIR_OF_EYES)
             }
 
         @Test
@@ -421,7 +421,7 @@ class HoldTest {
                 assertThatThrownBy(attempt).isInstanceOf(IllegalArgumentException::class.java)
                 val record = pendenz.find(id)!!
                 assertThat(record.status).isEqualTo(TaskStatus.ON_HOLD)
-                assertThat(record.lastError).isEqualTo(SECOND_PAIR_OF_EYES)
+                assertThat(record.statusReason).isEqualTo(SECOND_PAIR_OF_EYES)
             }
 
         @Test
@@ -436,7 +436,7 @@ class HoldTest {
                 // Assert
                 val record = pendenz.find(id)!!
                 assertThat(record.status).isEqualTo(TaskStatus.CANCELLED)
-                assertThat(record.lastError).isEqualTo("customer withdrew")
+                assertThat(record.statusReason).isEqualTo("customer withdrew")
             }
     }
 
@@ -490,7 +490,7 @@ class HoldTest {
                 // Assert
                 val record = pendenz.find(id)!!
                 assertThat(record.status).isEqualTo(TaskStatus.ON_HOLD)
-                assertThat(record.lastError).isEqualTo("IBAN looks wrong")
+                assertThat(record.statusReason).isEqualTo("IBAN looks wrong")
                 assertThat(record.finishedAt).isNull()
             }
 
@@ -531,7 +531,7 @@ class HoldTest {
 
                 // Assert
                 assertThat(pendenz.cycleProgress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 3))
-                assertThat(store.tasks().map { it.lastError }).containsOnly(SECOND_PAIR_OF_EYES)
+                assertThat(store.tasks().map { it.statusReason }).containsOnly(SECOND_PAIR_OF_EYES)
             }
 
         @Test
@@ -623,7 +623,7 @@ class HoldTest {
 
                 // Assert
                 assertThat(pendenz.cycleProgress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 2))
-                assertThat(store.tasks().map { it.lastError }).containsOnly(SECOND_PAIR_OF_EYES)
+                assertThat(store.tasks().map { it.statusReason }).containsOnly(SECOND_PAIR_OF_EYES)
             }
 
         @Test

@@ -35,6 +35,11 @@ public class TaskRecord<ID : Any>(
     public val result: String?,
     public val provenance: Map<String, String>,
     public val preview: String?,
+    /**
+     * What somebody said about the status of the task: why it is held, cancelled or deferred, or why its
+     * result was refused. Null when nobody did, and in every other status (ADR 0056).
+     */
+    public val statusReason: String?,
 ) {
     override fun toString(): String =
         "TaskRecord(id=$id, type=$type, status=$status, attempts=$attempts, lane=$lane, lastError=$lastError)"

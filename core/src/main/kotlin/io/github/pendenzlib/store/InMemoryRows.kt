@@ -31,6 +31,7 @@ internal class InMemoryRow<ID : Any>(
     var provenance: Map<String, String> = emptyMap()
     var attempts: Int = 0
     var lastError: String? = null
+    var statusReason: String? = null
     var lockedBy: String? = null
     var lockedUntil: Instant? = null
     var version: Long = 0
@@ -49,7 +50,7 @@ internal class InMemoryRow<ID : Any>(
         priority = task.priority
         resource = task.resource
         preview = task.preview
-        task.reason?.let { lastError = it }
+        statusReason = task.statusReason
         resumedBy = null
         resumedAt = null
         version++
@@ -59,6 +60,7 @@ internal class InMemoryRow<ID : Any>(
     /** Becomes PENDING, as the promotion of a due task writes it. */
     fun promote() {
         status = TaskStatus.PENDING
+        statusReason = null
         version++
     }
 
@@ -68,15 +70,21 @@ internal class InMemoryRow<ID : Any>(
         version++
     }
 
-    /** Writes an outcome's status, error, finish time and result, and gives up the lock. */
+    /**
+     * Writes an outcome's status, error, status reason, finish time and result, and gives up the lock.
+     * A hand-over and a deferral did not fail and keep the error of an earlier attempt (ADR 0056).
+     */
     fun settle(
         status: TaskStatus,
         error: String?,
         finishedAt: Instant?,
         result: String?,
+        reason: String? = null,
+        keepsError: Boolean = false,
     ) {
         this.status = status
-        lastError = error
+        if (!keepsError) lastError = error
+        statusReason = reason
         this.finishedAt = finishedAt
         this.result = result
         unlock()
@@ -109,6 +117,7 @@ internal class InMemoryRow<ID : Any>(
             result,
             provenance,
             preview,
+            statusReason,
         )
 
     private companion object {

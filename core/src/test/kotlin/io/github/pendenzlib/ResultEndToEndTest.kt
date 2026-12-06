@@ -75,7 +75,7 @@ class ResultEndToEndTest {
             }
 
         @Test
-        fun `worker - refused result - FAILED with the result kept, the reason in last_error and no retry`() =
+        fun `worker - refused result - FAILED with the result kept, the reason and no retry`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> Score(500) }
@@ -87,7 +87,7 @@ class ResultEndToEndTest {
                 // Assert
                 val record = awaitStatus(pendenz, id, TaskStatus.FAILED)
                 assertThat(score(record.result)).isEqualTo(Score(500))
-                assertThat(record.lastError).isEqualTo("score 500 out of range")
+                assertThat(record.statusReason).isEqualTo("score 500 out of range")
                 assertThat(record.attempts).isEqualTo(1)
                 assertThat(record.lockedBy).isNull()
                 assertThat(record.finishedAt).isNotNull()

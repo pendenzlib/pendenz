@@ -87,7 +87,7 @@ internal class CycleStarter<ID : Any>(
                         resource = own ?: (type.resource as? TaskResource.Fixed)?.name,
                         parentId = start.parentId,
                         correlationId = start.correlationId,
-                        reason = reason,
+                        statusReason = reason,
                     )
                 val count =
                     cycles.insertTasksFromQuery(

@@ -229,7 +229,7 @@ class OperatorInterventionsTest {
                 assertThat(held).isTrue()
                 val record = pendenz.find(id)!!
                 assertThat(record.status).isEqualTo(TaskStatus.ON_HOLD)
-                assertThat(record.lastError).isEqualTo("ticket #123")
+                assertThat(record.statusReason).isEqualTo("ticket #123")
             }
     }
 

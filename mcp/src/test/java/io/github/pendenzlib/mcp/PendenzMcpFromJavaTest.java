@@ -2,6 +2,7 @@ package io.github.pendenzlib.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.pendenzlib.Hold;
 import io.github.pendenzlib.PayloadCodec;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
@@ -98,6 +99,26 @@ class PendenzMcpFromJavaTest {
 
             // Assert
             assertThat(status).isEqualTo(403);
+        }
+    }
+
+    @Test
+    void getTask_reasonTextFromALambdaAndErrorTextEverything_showsTheReasonTheRuleLetsThrough() {
+        TaskType<Greeting> vetted = GREET.toBuilder().hold(Hold.always("second pair of eyes")).build();
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(vetted, (ctx, p) -> {}).build();
+                PendenzMcp<Long> mcp = PendenzMcp.builder(pendenz.asKotlin(), IdType.BIGINT, "ticket-agent")
+                        .tool(vetted, "Greets a customer by name.", SCHEMA)
+                        .errorText(ErrorText.EVERYTHING)
+                        .reasonText(task -> "held: " + task.getStatusReason())
+                        .build();
+                McpHttpClient client = new McpHttpClient(mcp)) {
+            String id = client.call("greet", "{\"payload\": {\"name\": \"Ada\"}}").text("id");
+
+            // Act
+            ToolAnswer answer = client.call("get_task", "{\"id\": \"" + id + "\"}");
+
+            // Assert
+            assertThat(answer.text("reason")).isEqualTo("held: second pair of eyes");
         }
     }
 }

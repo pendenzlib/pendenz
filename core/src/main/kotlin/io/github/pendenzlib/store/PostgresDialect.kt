@@ -224,7 +224,7 @@ public object PostgresDialect : SqlDialect {
             return """
                 INSERT INTO $t (${c.type}, ${c.status}, ${c.runAt}, ${c.attempts}, ${c.version}, ${c.createdAt},
                                 ${c.createdBy}, ${c.payloadVersion}, ${c.lane}, ${c.priority}, ${c.resource},
-                                ${c.correlationId}, ${c.parentId}, ${c.lastError}$payload)
+                                ${c.correlationId}, ${c.parentId}, ${c.statusReason}$payload)
                 SELECT ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ${resourceSql ?: "?"}, ?, CAST(? AS $idSqlType),
                        CAST(? AS text), q.*
                 FROM ($query) AS q
@@ -261,10 +261,10 @@ public object PostgresDialect : SqlDialect {
 
         val releaseLane =
             """
-            UPDATE $t SET ${moves.release()}, ${c.lastError} = NULL
+            UPDATE $t SET ${moves.release()}
             FROM $args
             WHERE ${c.lane} = ? AND ${c.status} = '${TaskStatus.ON_HOLD.name}'
-              AND ${c.lastError} = ${PostgresMoves.ARGS}.${PostgresMoves.REASON}
+              AND ${c.statusReason} = ${PostgresMoves.ARGS}.${PostgresMoves.REASON}
             """.trimIndent()
 
         val cancelLane =
@@ -356,7 +356,7 @@ public object PostgresDialect : SqlDialect {
         private val insertColumns =
             "${c.type}, ${c.status}, ${c.runAt}, ${c.attempts}, ${c.version}, ${c.createdAt}, " +
                 "${c.idempotencyKey}, ${c.createdBy}, ${c.payloadVersion}, ${c.lane}, ${c.priority}, " +
-                "${c.resource}, ${c.parentId}, ${c.correlationId}, ${c.preview}, ${c.lastError}$payload"
+                "${c.resource}, ${c.parentId}, ${c.correlationId}, ${c.preview}, ${c.statusReason}$payload"
         private val claimed =
             "task.${c.id}, task.${c.type}, task.${c.attempts}, task.${c.version}, task.${c.createdBy}, " +
                 "task.${c.payloadVersion}, task.${c.lane}, task.${c.priority}, task.${c.resource}, " +
@@ -390,11 +390,12 @@ public object PostgresDialect : SqlDialect {
             }
 
         // Who resumed belonged to the old payload; the rule of the type holds the new one again, with its reason
-        // in the error column (ADR 0044, ADR 0054). A replacement that is not held leaves the error column.
+        // in the status reason column, and one that is not held clears it; the error column stays (ADR 0044,
+        // ADR 0054, ADR 0056).
         val replaceWaiting =
             """
             UPDATE $t SET ${c.status} = ?, ${c.runAt} = ?, ${c.payloadVersion} = ?, ${c.lane} = ?, ${c.priority} = ?,
-                ${c.resource} = ?, ${c.preview} = ?, ${c.lastError} = COALESCE(?, ${c.lastError}),
+                ${c.resource} = ?, ${c.preview} = ?, ${c.statusReason} = ?,
                 ${c.resumedBy} = NULL, ${c.resumedAt} = NULL,
                 ${c.version} = ${c.version} + 1$payloadSet
             WHERE ${c.type} = ? AND ${c.idempotencyKey} = ?
@@ -415,7 +416,7 @@ public object PostgresDialect : SqlDialect {
         // The lock is in the statement, so that it also serves a pass that has no read before it (ADR 0050)
         val promote =
             """
-            UPDATE $t SET ${c.status} = ?, ${c.version} = ${c.version} + 1
+            UPDATE $t SET ${c.status} = ?, ${c.statusReason} = NULL, ${c.version} = ${c.version} + 1
             WHERE ${c.id} IN (
                 SELECT ${c.id} FROM $t
                 WHERE ${c.id} = ANY (?) AND ${c.status} = ? AND ${c.runAt} <= ?
@@ -522,7 +523,9 @@ public object PostgresDialect : SqlDialect {
             """
             UPDATE $t
             SET ${c.status} = ?, ${c.lockedBy} = NULL, ${c.lockedUntil} = NULL,
-                ${c.runAt} = COALESCE(?, ${c.runAt}), ${c.lastError} = ?, ${c.finishedAt} = ?,
+                ${c.runAt} = COALESCE(?, ${c.runAt}),
+                ${c.lastError} = CASE WHEN ? THEN ${c.lastError} ELSE ? END, ${c.statusReason} = ?,
+                ${c.finishedAt} = ?,
                 ${c.result} = ?::jsonb, ${c.provenance} = ?::jsonb, ${c.version} = ${c.version} + 1
             WHERE ${c.id} = ? AND ${c.version} = ? AND ${c.status} = ?
             """.trimIndent()
@@ -531,7 +534,7 @@ public object PostgresDialect : SqlDialect {
             """
             UPDATE $t
             SET ${c.status} = ?, ${c.lockedBy} = NULL, ${c.lockedUntil} = NULL,
-                ${c.runAt} = ?, ${c.lastError} = ?, ${c.finishedAt} = NULL,
+                ${c.runAt} = ?, ${c.statusReason} = ?, ${c.finishedAt} = NULL,
                 ${c.result} = NULL, ${c.provenance} = ?::jsonb,
                 ${c.attempts} = greatest(${c.attempts} - 1, 0), ${c.version} = ${c.version} + 1
             WHERE ${c.id} = ? AND ${c.version} = ? AND ${c.status} = ?
@@ -550,7 +553,7 @@ public object PostgresDialect : SqlDialect {
                    ${c.lastError}, ${c.lockedBy}, ${c.lockedUntil}, ${c.version}, ${c.createdAt}, ${c.idempotencyKey},
                    ${c.createdBy}, ${c.payloadVersion}, ${c.finishedAt}, ${c.lane}, ${c.priority}, ${c.resource},
                    ${c.resumedBy}, ${c.resumedAt}, ${c.parentId}, ${c.correlationId}, ${c.result}, ${c.provenance},
-                   ${c.preview}$payload
+                   ${c.preview}, ${c.statusReason}$payload
             FROM $t
             """.trimIndent()
 
@@ -592,7 +595,7 @@ public object PostgresDialect : SqlDialect {
 
         private val resumeSet =
             """
-            SET ${moves.release()}, ${c.lastError} = NULL, ${c.resumedBy} = ?,
+            SET ${moves.release()}, ${c.resumedBy} = ?,
                 ${c.resumedAt} = ${PostgresMoves.ARGS}.${PostgresMoves.NOW}
             FROM $args
             """.trimIndent()
@@ -609,7 +612,7 @@ public object PostgresDialect : SqlDialect {
             UPDATE $t
             $resumeSet
             WHERE ${c.lane} = ? AND ${c.status} = '${TaskStatus.ON_HOLD.name}'
-              AND ${c.lastError} = ${PostgresMoves.ARGS}.${PostgresMoves.REASON}
+              AND ${c.statusReason} = ${PostgresMoves.ARGS}.${PostgresMoves.REASON}
             """.trimIndent()
 
         private val expired =

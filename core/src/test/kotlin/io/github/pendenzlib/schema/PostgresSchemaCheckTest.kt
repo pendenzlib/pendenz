@@ -77,6 +77,7 @@ class PostgresSchemaCheckTest {
             "task, lane, 26, ERROR",
             "task, resource, 11, ERROR",
             "task, last_error, 41, ERROR",
+            "task, status_reason, 12, WARNING",
             "cycle, status, 9, ERROR",
             "cycle, task_type, 13, ERROR",
             "cycle, created_by, 22, WARNING",
@@ -117,6 +118,7 @@ class PostgresSchemaCheckTest {
             "task, lane, 26",
             "task, resource, 11",
             "task, last_error, 146",
+            "task, status_reason, 12",
             "cycle, status, 9",
             "cycle, task_type, 13",
             "cycle, created_by, 22",
@@ -174,6 +176,18 @@ class PostgresSchemaCheckTest {
         fun `check - narrow lane and no cycles - no finding`() {
             // Arrange
             db.sql("""ALTER TABLE "${task.name}" ALTER COLUMN lane TYPE varchar(10)""")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, single(task))
+
+            // Assert
+            assertThat(findings).isEmpty()
+        }
+
+        @Test
+        fun `check - status_reason too narrow for the reason of a paused cycle, and no cycles - no finding`() {
+            // Arrange
+            db.sql("""ALTER TABLE "${task.name}" ALTER COLUMN status_reason TYPE varchar(11)""")
 
             // Act
             val findings = PostgresSchemaCheck.check(db.dataSource, single(task))
@@ -389,6 +403,19 @@ class PostgresSchemaCheckTest {
             assertThat(finding.table).isEqualTo(missing.name)
             assertThat(finding.column).isNull()
             assertThat(finding.message).contains(missing.name, "does not exist", "PostgresDdl.createTable")
+        }
+
+        @Test
+        fun `check - task table without the status reason column - an error naming the column`() {
+            // Arrange
+            db.sql("""ALTER TABLE "${task.name}" DROP COLUMN status_reason""")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, queue())
+
+            // Assert
+            assertThat(findings.map { Triple(it.severity, it.table, it.column) })
+                .containsExactly(Triple(Severity.ERROR, task.name, "status_reason"))
         }
 
         @Test

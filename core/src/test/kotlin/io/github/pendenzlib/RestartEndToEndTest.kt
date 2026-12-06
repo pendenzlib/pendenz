@@ -344,6 +344,7 @@ class RestartEndToEndTest {
             return listOf(
                 task.status,
                 task.lastError,
+                task.statusReason,
                 task.lockedBy,
                 task.lockedUntil,
                 task.finishedAt != null,

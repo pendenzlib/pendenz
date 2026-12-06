@@ -63,7 +63,8 @@ class ResultTest {
                 val record = pendenz.find(id)!!
                 assertThat(record.status).isEqualTo(TaskStatus.FAILED)
                 assertThat(record.result).isEqualTo("""{"value":500}""")
-                assertThat(record.lastError).isEqualTo("score 500 out of range")
+                assertThat(record.statusReason).isEqualTo("score 500 out of range")
+                assertThat(record.lastError).isNull()
                 assertThat(record.attempts).isEqualTo(1)
                 assertThat(record.finishedAt).isEqualTo(clock.now)
                 assertThat(events).contains("rejected #$id: score 500 out of range")

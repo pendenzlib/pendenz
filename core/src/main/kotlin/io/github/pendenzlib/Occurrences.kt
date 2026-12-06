@@ -88,7 +88,7 @@ internal class Occurrence<ID : Any>(
 ) {
     fun report(listener: TaskListener<ID>) {
         listener.onEnqueued(id, task.type)
-        task.reason?.let { listener.onHeld(id, task.type, it) }
+        task.statusReason?.let { listener.onHeld(id, task.type, it) }
     }
 }
 

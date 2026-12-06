@@ -21,7 +21,8 @@ public enum class TaskStatus(
     /**
      * Not finished, and not run until it is resumed: held by the rule of
      * its type at the enqueue, by an operator, by its handler or by the
-     * pause of its cycle. The error column says why (ADR 0054).
+     * pause of its cycle. The status reason column says why (ADR 0054,
+     * ADR 0056).
      */
     ON_HOLD(Kind.HELD),
 

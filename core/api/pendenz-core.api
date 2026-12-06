@@ -702,7 +702,7 @@ public final class io/github/pendenzlib/TaskQuery$Companion {
 }
 
 public final class io/github/pendenzlib/TaskRecord {
-	public fun <init> (Ljava/lang/Object;Ljava/lang/String;Lio/github/pendenzlib/TaskStatus;Ljava/util/Map;Ljava/time/Instant;ILjava/lang/String;Ljava/lang/String;Ljava/time/Instant;JLjava/time/Instant;Ljava/lang/String;Ljava/lang/String;ILjava/time/Instant;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;Ljava/time/Instant;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/Object;Ljava/lang/String;Lio/github/pendenzlib/TaskStatus;Ljava/util/Map;Ljava/time/Instant;ILjava/lang/String;Ljava/lang/String;Ljava/time/Instant;JLjava/time/Instant;Ljava/lang/String;Ljava/lang/String;ILjava/time/Instant;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;Ljava/time/Instant;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Ljava/lang/String;)V
 	public final fun getAttempts ()I
 	public final fun getCorrelationId ()Ljava/lang/String;
 	public final fun getCreatedAt ()Ljava/time/Instant;
@@ -726,6 +726,7 @@ public final class io/github/pendenzlib/TaskRecord {
 	public final fun getResumedBy ()Ljava/lang/String;
 	public final fun getRunAt ()Ljava/time/Instant;
 	public final fun getStatus ()Lio/github/pendenzlib/TaskStatus;
+	public final fun getStatusReason ()Ljava/lang/String;
 	public final fun getType ()Ljava/lang/String;
 	public final fun getVersion ()J
 	public fun toString ()Ljava/lang/String;
@@ -1235,8 +1236,8 @@ public final class io/github/pendenzlib/schema/SchemaFinding$Severity : java/lan
 
 public final class io/github/pendenzlib/schema/TaskColumns {
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAll ()Ljava/util/List;
 	public final fun getAttempts ()Ljava/lang/String;
 	public final fun getCorrelationId ()Ljava/lang/String;
@@ -1260,6 +1261,7 @@ public final class io/github/pendenzlib/schema/TaskColumns {
 	public final fun getResumedBy ()Ljava/lang/String;
 	public final fun getRunAt ()Ljava/lang/String;
 	public final fun getStatus ()Ljava/lang/String;
+	public final fun getStatusReason ()Ljava/lang/String;
 	public final fun getType ()Ljava/lang/String;
 	public final fun getVersion ()Ljava/lang/String;
 }
@@ -1501,11 +1503,11 @@ public final class io/github/pendenzlib/store/NewTask {
 	public final fun getPayloadVersion ()I
 	public final fun getPreview ()Ljava/lang/String;
 	public final fun getPriority ()I
-	public final fun getReason ()Ljava/lang/String;
 	public final fun getReplaceWaiting ()Z
 	public final fun getResource ()Ljava/lang/String;
 	public final fun getRunAt ()Ljava/time/Instant;
 	public final fun getStatus ()Lio/github/pendenzlib/TaskStatus;
+	public final fun getStatusReason ()Ljava/lang/String;
 	public final fun getType ()Ljava/lang/String;
 }
 

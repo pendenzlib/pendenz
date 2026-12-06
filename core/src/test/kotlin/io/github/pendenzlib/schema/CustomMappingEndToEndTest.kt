@@ -102,7 +102,7 @@ class CustomMappingEndToEndTest {
             assertThat(db.count("""SELECT sum(tasks) FROM "$schema"."Invoice Tasks_failures"""")).isEqualTo(2)
             assertThat(db.long("""SELECT $restart($first, $version)::int""")).isEqualTo(1)
             assertThat(db.long("""SELECT $hold($first, ${version + 1}, 'held')::int""")).isEqualTo(1)
-            assertThat(db.count("""SELECT count(*) FROM "$schema"."Invoice Tasks_on_hold"""")).isEqualTo(1)
+            assertThat(db.string("""SELECT "Why" FROM "$schema"."Invoice Tasks_on_hold"""")).isEqualTo("held")
             assertThat(db.long("""SELECT $resume($first, ${version + 2}, 'ops')::int""")).isEqualTo(1)
             assertThat(db.count("""SELECT count(*) FROM $t WHERE "Resumer" = 'ops'""")).isEqualTo(1)
         }
@@ -150,6 +150,7 @@ class CustomMappingEndToEndTest {
                 runAt = "Due",
                 attempts = "Tries",
                 lastError = "Error",
+                statusReason = "Why",
                 lockedBy = "Holder",
                 lockedUntil = "HeldUntil",
                 version = "Rev",

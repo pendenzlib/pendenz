@@ -223,13 +223,16 @@ public interface TaskStore<ID : Any> {
      * transaction when the outcome applied (ADR 0019).
      *
      * Every outcome releases the lock and stores its provenance. `Succeeded`
-     * and `Rejected` store their result, clear or set the error and set the
+     * and `Rejected` store their result, clear the error and set the
      * finish time; `Retry` sets the new run time and the error and clears
      * result and finish time; `Failed` sets the error and the finish time and
-     * clears the result. `Deferred` is a `Retry` that also takes back the
-     * attempt the claim counted; `HandedOver` moves the task to
-     * `ON_HOLD` with its reason as the error and clears result and
-     * finish time (ADR 0035, ADR 0054).
+     * clears the result. `Deferred` sets the new run time, keeps the error,
+     * clears result and finish time and takes back the attempt the claim
+     * counted; `HandedOver` moves the task to `ON_HOLD`, keeps the error
+     * and clears result and finish time (ADR 0035, ADR 0054).
+     *
+     * `Rejected`, `Deferred` and `HandedOver` write their reason to the
+     * status reason column; every other outcome clears it (ADR 0056).
      */
     public fun finish(
         tx: StoreTransaction,
@@ -274,7 +277,9 @@ public interface TaskStore<ID : Any> {
      * An operator's move: from one of [from] to [to], clearing the lock
      * unless [to] is CANCELLED (a running handler holds its slot until it
      * returns, ADR 0031), setting the finish time for a finished [to] and clearing it otherwise,
-     * and writing [reason] into the error column when given. A move to
+     * and writing the status reason column: [reason] for a move to ON_HOLD,
+     * [reason] when given for one to CANCELLED, null for every other. The
+     * error column is left as it is (ADR 0056). A move to
      * PENDING runs the task now: a run time after [now] becomes [now].
      * A CANCELLED row that still has its lock is not moved: its handler
      * has not returned (ADR 0053).
@@ -293,7 +298,7 @@ public interface TaskStore<ID : Any> {
 
     /**
      * Resumes an ON_HOLD task: records [actor] and [now] as who resumed it
-     * and when, clears the reason in the error column, and moves the task
+     * and when, clears the status reason column, and moves the task
      * to PENDING, or to SCHEDULED when its run time is still ahead.
      * Returns whether the row changed. See ADR 0054.
      */
@@ -417,8 +422,8 @@ public class InsertedTask<ID : Any>
  * @property preview what running the task would do, computed by the type at enqueue, or null. See ADR 0020.
  * @property replaceWaiting when [idempotencyKey] is taken: replace the existing row if it is PENDING or
  *   SCHEDULED, instead of leaving it. See ADR 0044.
- * @property reason why the task is held, written to the error column; set exactly when [status] is
- *   ON_HOLD. See ADR 0054.
+ * @property statusReason why the task is held, written to the status reason column; set exactly when
+ *   [status] is ON_HOLD. See ADR 0054 and ADR 0056.
  */
 @Suppress("LongParameterList") // one parameter per concept the caller may set, by design
 public class NewTask<ID : Any>(
@@ -438,10 +443,10 @@ public class NewTask<ID : Any>(
     public val correlationId: String? = null,
     public val preview: String? = null,
     public val replaceWaiting: Boolean = false,
-    public val reason: String? = null,
+    public val statusReason: String? = null,
 ) {
     init {
-        require((status == TaskStatus.ON_HOLD) == (reason != null)) {
+        require((status == TaskStatus.ON_HOLD) == (statusReason != null)) {
             "a task is inserted ON_HOLD with a reason, and with a reason only ON_HOLD"
         }
     }
@@ -557,7 +562,10 @@ public sealed interface Outcome {
             override val provenance: Map<String, String> = emptyMap(),
         ) : Outcome
 
-    /** The handler returned, but the validator refused the result. */
+    /**
+     * The handler returned, but the validator refused the result: FAILED with [reason] in the status reason
+     * column and no error (ADR 0056).
+     */
     public class Rejected
         @JvmOverloads
         constructor(
@@ -577,7 +585,8 @@ public sealed interface Outcome {
 
     /**
      * The handler reported that the task cannot run before [runAt] (ADR 0035): like [Retry], but the attempt
-     * the claim counted is taken back. [reason] goes into the error column as given.
+     * the claim counted is taken back. [reason] goes into the status reason column as given; the error column
+     * keeps what an earlier attempt left (ADR 0056).
      */
     public class Deferred
         @JvmOverloads

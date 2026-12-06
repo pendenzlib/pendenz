@@ -221,7 +221,7 @@ class CycleEndToEndTest {
                 assertThat(
                     db.count(
                         """SELECT count(*) FROM "${table.name}"
-                           WHERE lane = 'cycle:$id' AND last_error = 'second pair of eyes'""",
+                           WHERE lane = 'cycle:$id' AND status_reason = 'second pair of eyes'""",
                     ),
                 ).isEqualTo(15)
             }
@@ -385,7 +385,7 @@ class CycleEndToEndTest {
                 val pendenz = pendenz { _, _ -> }
                 val id = pendenz.startCycle(sendInvoice, CycleTasks.query(unsentInvoices))
                 pendenz.pauseCycle(id)
-                val held = """UPDATE "${table.name}" SET last_error = 'held by operator', version = version + 1"""
+                val held = """UPDATE "${table.name}" SET status_reason = 'held by operator', version = version + 1"""
                 db.sql("$held WHERE invoice_id = 7")
 
                 // Act

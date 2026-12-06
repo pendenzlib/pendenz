@@ -55,7 +55,7 @@ public class TaskTable<ID : Any>
  * @property status one of the [io.github.pendenzlib.TaskStatus] names.
  * @property runAt when the task is due.
  * @property attempts how many times a worker has claimed the task.
- * @property lastError message of the most recent failure, null when none.
+ * @property lastError what the most recent attempt left when it failed, null when none.
  * @property lockedBy id of the worker that holds the task, null when none.
  * @property lockedUntil until when that worker holds its lock, moved on by each heartbeat, null when none.
  *   See ADR 0027.
@@ -76,6 +76,8 @@ public class TaskTable<ID : Any>
  * @property result what the handler produced, as JSON, null when none. See ADR 0020.
  * @property provenance what produced the result, key-value pairs as JSON.
  * @property preview what running the task would do, computed at enqueue for the screen that resumes held tasks.
+ * @property statusReason what somebody said about the status of the task: why it is held, cancelled or
+ *   deferred, or why its result was refused; null when nobody did. See ADR 0056.
  */
 @Suppress("LongParameterList") // one parameter per mapped concept, by design
 public class TaskColumns(
@@ -103,6 +105,7 @@ public class TaskColumns(
     public val result: String = "result",
     public val provenance: String = "provenance",
     public val preview: String = "preview",
+    public val statusReason: String = "status_reason",
 ) {
     /** All column names, used to check the mapping for duplicates. */
     public val all: List<String> =
@@ -131,6 +134,7 @@ public class TaskColumns(
             result,
             provenance,
             preview,
+            statusReason,
         )
 
     init {

@@ -314,7 +314,7 @@ abstract class TaskStoreContractTest {
                 // Assert
                 val record = store.transaction { store.find(it, id) }!!
                 assertThat(record.status).isEqualTo(TaskStatus.ON_HOLD)
-                assertThat(record.lastError).isEqualTo(HELD_REASON)
+                assertThat(record.statusReason).isEqualTo(HELD_REASON)
                 assertThat(record.resumedBy).isNull()
                 assertThat(record.resumedAt).isNull()
             }
@@ -1332,7 +1332,7 @@ abstract class TaskStoreContractTest {
                 // Arrange
                 store.transaction { store.insert(it, pending("greet", "Ada")).id }
                 val claimed = store.transaction { store.claim(it, "w1", setOf("greet"), 1, t0) }.single()
-                val deferred = Outcome.Deferred(t0.plusSeconds(3600), "deferred: quota used up")
+                val deferred = Outcome.Deferred(t0.plusSeconds(3600), "quota used up")
 
                 val applied = store.transaction { store.finish(it, claimed.id, claimed.version, deferred, t1) }
 
@@ -1341,7 +1341,7 @@ abstract class TaskStoreContractTest {
                 val record = store.transaction { store.find(it, claimed.id) }!!
                 assertThat(record.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(record.runAt).isEqualTo(t0.plusSeconds(3600))
-                assertThat(record.lastError).isEqualTo("deferred: quota used up")
+                assertThat(record.statusReason).isEqualTo("quota used up")
                 assertThat(record.attempts).isZero()
                 assertThat(record.lockedBy).isNull()
                 assertThat(record.finishedAt).isNull()
@@ -1361,7 +1361,7 @@ abstract class TaskStoreContractTest {
                 assertThat(applied).isTrue()
                 val record = store.transaction { store.find(it, claimed.id) }!!
                 assertThat(record.status).isEqualTo(TaskStatus.ON_HOLD)
-                assertThat(record.lastError).isEqualTo("lines do not add up")
+                assertThat(record.statusReason).isEqualTo("lines do not add up")
                 assertThat(record.attempts).isOne()
                 assertThat(record.lockedBy).isNull()
                 assertThat(record.finishedAt).isNull()
@@ -1673,7 +1673,7 @@ abstract class TaskStoreContractTest {
                 val record = store.transaction { store.find(it, claimed.id) }!!
                 assertThat(record.status).isEqualTo(TaskStatus.FAILED)
                 assertThat(record.result!!.normalised()).isEqualTo("""{"score":500}""")
-                assertThat(record.lastError).isEqualTo("out of range")
+                assertThat(record.statusReason).isEqualTo("out of range")
                 assertThat(record.finishedAt).isEqualTo(t1)
             }
 
@@ -1841,7 +1841,7 @@ abstract class TaskStoreContractTest {
             correlationId = correlationId,
             lane = lane,
             parentId = parentId,
-            reason = HELD_REASON.takeIf { status == TaskStatus.ON_HOLD },
+            statusReason = HELD_REASON.takeIf { status == TaskStatus.ON_HOLD },
         )
     }
 
@@ -1992,7 +1992,7 @@ abstract class TaskStoreContractTest {
                 assertThat(moved).isEqualTo(TaskStatus.PENDING)
                 val record = store.transaction { store.find(it, id) }!!
                 assertThat(record.status).isEqualTo(TaskStatus.CANCELLED)
-                assertThat(record.lastError).isEqualTo("duplicate")
+                assertThat(record.statusReason).isEqualTo("duplicate")
                 assertThat(record.finishedAt).isEqualTo(t1)
             }
 
@@ -2093,7 +2093,7 @@ abstract class TaskStoreContractTest {
     @Nested
     inner class Hold {
         @Test
-        fun `insert - task on hold - stores the reason in the error column, without a finish time`() =
+        fun `insert - task on hold - stores the reason, without a finish time`() =
             runBlocking<Unit> {
                 val id =
                     store.transaction {
@@ -2107,7 +2107,7 @@ abstract class TaskStoreContractTest {
                 // Assert
                 val record = store.transaction { store.find(it, id) }!!
                 assertThat(record.status).isEqualTo(TaskStatus.ON_HOLD)
-                assertThat(record.lastError).isEqualTo(HELD_REASON)
+                assertThat(record.statusReason).isEqualTo(HELD_REASON)
                 assertThat(record.finishedAt).isNull()
             }
 
@@ -2120,8 +2120,8 @@ abstract class TaskStoreContractTest {
                 val ids = store.transaction { tx -> store.insertAll(tx, tasks).map { it.id } }
 
                 // Assert
-                val errors = store.transaction { tx -> ids.map { store.find(tx, it)!!.lastError } }
-                assertThat(errors).containsExactly(HELD_REASON, null)
+                val reasons = store.transaction { tx -> ids.map { store.find(tx, it)!!.statusReason } }
+                assertThat(reasons).containsExactly(HELD_REASON, null)
             }
 
         @Test
@@ -2143,7 +2143,7 @@ abstract class TaskStoreContractTest {
                 assertThat(resumed).isTrue()
                 val record = store.transaction { store.find(it, id) }!!
                 assertThat(record.status).isEqualTo(TaskStatus.PENDING)
-                assertThat(record.lastError).isNull()
+                assertThat(record.statusReason).isNull()
                 assertThat(record.resumedBy).isEqualTo("grace")
                 assertThat(record.resumedAt).isEqualTo(t1)
                 assertThat(record.version).isOne()
@@ -2194,7 +2194,7 @@ abstract class TaskStoreContractTest {
                 assertThat(left).isEqualTo(TaskStatus.PENDING)
                 val record = store.transaction { store.find(it, id) }!!
                 assertThat(record.status).isEqualTo(TaskStatus.ON_HOLD)
-                assertThat(record.lastError).isEqualTo("address unclear")
+                assertThat(record.statusReason).isEqualTo("address unclear")
                 assertThat(record.finishedAt).isNull()
                 assertThat(record.lockedBy).isNull()
             }
@@ -2218,11 +2218,11 @@ abstract class TaskStoreContractTest {
                 }
 
                 // Assert
-                val errors =
+                val reasons =
                     store.transaction { tx ->
-                        listOf(withReason, without).map { store.find(tx, it)!!.lastError }
+                        listOf(withReason, without).map { store.find(tx, it)!!.statusReason }
                     }
-                assertThat(errors).containsExactly("duplicate claim", HELD_REASON)
+                assertThat(reasons).containsExactly("duplicate claim", HELD_REASON)
             }
 
         @Test
@@ -2251,7 +2251,345 @@ abstract class TaskStoreContractTest {
                     store.transaction { tx -> ids.map { store.find(tx, it)!! } }
                 assertThat(tasks.map { it.status }).containsExactly(TaskStatus.PENDING, TaskStatus.PENDING, held, held)
                 assertThat(tasks.map { it.resumedBy }).containsExactly("grace", "grace", null, null)
-                assertThat(tasks.map { it.lastError }).containsExactly(null, null, "address unclear", HELD_REASON)
+                assertThat(tasks.map { it.statusReason }).containsExactly(null, null, "address unclear", HELD_REASON)
+            }
+    }
+
+    /** What each operation leaves in the status reason column and in the error column (ADR 0056). */
+    @Nested
+    inner class StatusReason {
+        /** A task whose first attempt failed with [DOWN], claimed for its second run at [t0]. */
+        private suspend fun runningAgain(): ClaimedTask<Long> =
+            store.transaction { tx ->
+                store.insert(tx, pending("greet", "Ada"))
+                val first = store.claim(tx, "w1", setOf("greet"), 1, t0).single()
+                store.finish(tx, first.id, first.version, Outcome.Retry(t0, DOWN), t0)
+                store.promoteDue(tx, t0)
+                store.claim(tx, "w1", setOf("greet"), 1, t0).single()
+            }
+
+        /** A task whose first attempt failed with [DOWN] and that waits for its next one at [t1]. */
+        private suspend fun failedOnce(): Long =
+            store.transaction { tx ->
+                store.insert(tx, pending("greet", "Ada"))
+                val first = store.claim(tx, "w1", setOf("greet"), 1, t0).single()
+                store.finish(tx, first.id, first.version, Outcome.Retry(t1, DOWN), t0)
+                first.id
+            }
+
+        /** A task whose first attempt failed with [DOWN] and whose second run was deferred until [runAt]. */
+        private suspend fun deferredAfterAFailure(runAt: Instant): Long {
+            val again = runningAgain()
+            store.transaction { store.finish(it, again.id, again.version, Outcome.Deferred(runAt, QUOTA), t0) }
+            return again.id
+        }
+
+        private suspend fun find(id: Long) = store.transaction { store.find(it, id) }!!
+
+        @Test
+        fun `finish - handed over after a failed attempt - the reason beside the error of that attempt`() =
+            runBlocking<Unit> {
+                // Arrange
+                val again = runningAgain()
+                val handedOver = Outcome.HandedOver("lines do not add up")
+
+                store.transaction { store.finish(it, again.id, again.version, handedOver, t1) }
+
+                // Assert
+                val record = find(again.id)
+                assertThat(record.status).isEqualTo(TaskStatus.ON_HOLD)
+                assertThat(record.statusReason).isEqualTo("lines do not add up")
+                assertThat(record.lastError).isEqualTo(DOWN)
+            }
+
+        @Test
+        fun `finish - deferred after a failed attempt - the reason beside the error of that attempt`() =
+            runBlocking<Unit> {
+                val id = deferredAfterAFailure(t1)
+
+                // Assert
+                val record = find(id)
+                assertThat(record.status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(record.statusReason).isEqualTo(QUOTA)
+                assertThat(record.lastError).isEqualTo(DOWN)
+            }
+
+        @Test
+        fun `finish - handed over on the first run - the reason and no error`() =
+            runBlocking<Unit> {
+                // Arrange
+                store.transaction { store.insert(it, pending("greet", "Ada")) }
+                val claimed = store.transaction { store.claim(it, "w1", setOf("greet"), 1, t0) }.single()
+                val handedOver = Outcome.HandedOver("lines do not add up")
+
+                store.transaction { store.finish(it, claimed.id, claimed.version, handedOver, t1) }
+
+                // Assert
+                val record = find(claimed.id)
+                assertThat(record.statusReason).isEqualTo("lines do not add up")
+                assertThat(record.lastError).isNull()
+            }
+
+        @Test
+        fun `finish - rejected after a failed attempt - the validator's reason, the error cleared`() =
+            runBlocking<Unit> {
+                // Arrange
+                val again = runningAgain()
+                val rejected = Outcome.Rejected("""{"score": 500}""", "out of range")
+
+                store.transaction { store.finish(it, again.id, again.version, rejected, t1) }
+
+                // Assert
+                val record = find(again.id)
+                assertThat(record.status).isEqualTo(TaskStatus.FAILED)
+                assertThat(record.statusReason).isEqualTo("out of range")
+                assertThat(record.lastError).isNull()
+            }
+
+        @Test
+        fun `finish - failed attempt after a deferral, with and without a retry - the error, no reason`() =
+            runBlocking<Unit> {
+                // Arrange
+                val outcomes = listOf(Outcome.Retry(t1, "timeout"), Outcome.Failed("timeout"))
+                val claimed =
+                    outcomes.map {
+                        deferredAfterAFailure(t0)
+                        store.transaction { tx ->
+                            store.promoteDue(tx, t0)
+                            store.claim(tx, "w1", setOf("greet"), 1, t0).single()
+                        }
+                    }
+
+                // Act
+                store.transaction { tx ->
+                    claimed.zip(outcomes).forEach { (task, outcome) ->
+                        store.finish(tx, task.id, task.version, outcome, t1)
+                    }
+                }
+
+                // Assert
+                val records = claimed.map { find(it.id) }
+                assertThat(records.map { it.status }).containsExactly(TaskStatus.SCHEDULED, TaskStatus.FAILED)
+                assertThat(records.map { it.statusReason }).containsOnlyNulls()
+                assertThat(records.map { it.lastError }).containsOnly("timeout")
+            }
+
+        @Test
+        fun `finish - succeeded after a deferral - neither a reason nor an error`() =
+            runBlocking<Unit> {
+                // Arrange
+                val id = deferredAfterAFailure(t0)
+                val claimed =
+                    store.transaction { tx ->
+                        store.promoteDue(tx, t0)
+                        store.claim(tx, "w1", setOf("greet"), 1, t0).single()
+                    }
+
+                store.transaction { store.finish(it, id, claimed.version, Outcome.Succeeded(), t1) }
+
+                // Assert
+                val record = find(id)
+                assertThat(record.status).isEqualTo(TaskStatus.SUCCEEDED)
+                assertThat(record.statusReason).isNull()
+                assertThat(record.lastError).isNull()
+            }
+
+        @Test
+        fun `promoteDue - deferred task that is due - PENDING without a reason, the error stays`() =
+            runBlocking<Unit> {
+                // Arrange
+                val id = deferredAfterAFailure(t1)
+
+                store.transaction { store.promoteDue(it, t1) }
+
+                // Assert
+                val record = find(id)
+                assertThat(record.status).isEqualTo(TaskStatus.PENDING)
+                assertThat(record.statusReason).isNull()
+                assertThat(record.lastError).isEqualTo(DOWN)
+            }
+
+        @Test
+        fun `promoteDue - deferred task that is not due - SCHEDULED with its reason`() =
+            runBlocking<Unit> {
+                // Arrange
+                val id = deferredAfterAFailure(t1)
+
+                store.transaction { store.promoteDue(it, t1.minusMillis(1)) }
+
+                // Assert
+                val record = find(id)
+                assertThat(record.status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(record.statusReason).isEqualTo(QUOTA)
+            }
+
+        @Test
+        fun `move - task with an error to ON_HOLD - the reason beside the error`() =
+            runBlocking<Unit> {
+                // Arrange
+                val id = failedOnce()
+
+                store.transaction {
+                    store.move(it, id, setOf(TaskStatus.SCHEDULED), TaskStatus.ON_HOLD, "address unclear", t1)
+                }
+
+                // Assert
+                val record = find(id)
+                assertThat(record.statusReason).isEqualTo("address unclear")
+                assertThat(record.lastError).isEqualTo(DOWN)
+            }
+
+        @Test
+        fun `resume - held task with an error - the reason cleared, the error stays`() =
+            runBlocking<Unit> {
+                // Arrange
+                val id = failedOnce()
+                store.transaction {
+                    store.move(it, id, setOf(TaskStatus.SCHEDULED), TaskStatus.ON_HOLD, "address unclear", t0)
+                }
+
+                store.transaction { store.resume(it, id, "grace", t0) }
+
+                // Assert
+                val record = find(id)
+                assertThat(record.status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(record.statusReason).isNull()
+                assertThat(record.lastError).isEqualTo(DOWN)
+            }
+
+        @Test
+        fun `move - task with an error to CANCELLED, with and without a reason - the reason or none, error kept`() =
+            runBlocking<Unit> {
+                // Arrange
+                val withReason = failedOnce()
+                val without = failedOnce()
+                val waiting = setOf(TaskStatus.SCHEDULED)
+
+                // Act
+                store.transaction { tx ->
+                    store.move(tx, withReason, waiting, TaskStatus.CANCELLED, "customer withdrew", t1)
+                    store.move(tx, without, waiting, TaskStatus.CANCELLED, null, t1)
+                }
+
+                // Assert
+                val records = listOf(withReason, without).map { find(it) }
+                assertThat(records.map { it.statusReason }).containsExactly("customer withdrew", null)
+                assertThat(records.map { it.lastError }).containsOnly(DOWN)
+            }
+
+        @Test
+        fun `move - deferred task to CANCELLED without a reason - the reason of the deferral stays`() =
+            runBlocking<Unit> {
+                // Arrange
+                val id = deferredAfterAFailure(t1)
+
+                store.transaction { store.move(it, id, setOf(TaskStatus.SCHEDULED), TaskStatus.CANCELLED, null, t1) }
+
+                // Assert
+                val record = find(id)
+                assertThat(record.status).isEqualTo(TaskStatus.CANCELLED)
+                assertThat(record.statusReason).isEqualTo(QUOTA)
+            }
+
+        @Test
+        fun `move - deferred task to PENDING - no reason, the error stays`() =
+            runBlocking<Unit> {
+                // Arrange
+                val id = deferredAfterAFailure(t1)
+
+                store.transaction { store.move(it, id, setOf(TaskStatus.SCHEDULED), TaskStatus.PENDING, null, t0) }
+
+                // Assert
+                val record = find(id)
+                assertThat(record.status).isEqualTo(TaskStatus.PENDING)
+                assertThat(record.statusReason).isNull()
+                assertThat(record.lastError).isEqualTo(DOWN)
+            }
+
+        @Test
+        fun `move - cancelled task to PENDING, held task to SUCCEEDED - no reason, the error stays`() =
+            runBlocking<Unit> {
+                // Arrange
+                val cancelled = failedOnce()
+                val held = failedOnce()
+                store.transaction { tx ->
+                    val waiting = setOf(TaskStatus.SCHEDULED)
+                    store.move(tx, cancelled, waiting, TaskStatus.CANCELLED, "customer withdrew", t0)
+                    store.move(tx, held, waiting, TaskStatus.ON_HOLD, "address unclear", t0)
+                }
+
+                // Act
+                store.transaction { tx ->
+                    store.move(tx, cancelled, setOf(TaskStatus.CANCELLED), TaskStatus.PENDING, null, t1)
+                    store.move(tx, held, setOf(TaskStatus.ON_HOLD), TaskStatus.SUCCEEDED, null, t1)
+                }
+
+                // Assert
+                val records = listOf(cancelled, held).map { find(it) }
+                assertThat(records.map { it.status }).containsExactly(TaskStatus.PENDING, TaskStatus.SUCCEEDED)
+                assertThat(records.map { it.statusReason }).containsOnlyNulls()
+                assertThat(records.map { it.lastError }).containsOnly(DOWN)
+            }
+
+        @Test
+        fun `insert - key taken, replacing a deferred task, held or not - the rule's reason or none, error kept`() =
+            runBlocking<Unit> {
+                // Arrange
+                val ids =
+                    listOf("t-1", "t-2").map { key ->
+                        store.transaction { tx ->
+                            store.insert(tx, pending("greet", "Ada").withKey(key))
+                            val first = store.claim(tx, "w1", setOf("greet"), 1, t0).single()
+                            store.finish(tx, first.id, first.version, Outcome.Retry(t0, DOWN), t0)
+                            store.promoteDue(tx, t0)
+                            val again = store.claim(tx, "w1", setOf("greet"), 1, t0).single()
+                            store.finish(tx, again.id, again.version, Outcome.Deferred(t1, QUOTA), t0)
+                            again.id
+                        }
+                    }
+
+                // Act
+                store.transaction { tx ->
+                    store.insert(tx, replacing("greet", "Bob", t1, TaskStatus.ON_HOLD).withKey("t-1"))
+                    store.insert(tx, replacing("greet", "Bob", t1).withKey("t-2"))
+                }
+
+                // Assert
+                val records = ids.map { find(it) }
+                assertThat(records.map { it.status }).containsExactly(TaskStatus.ON_HOLD, TaskStatus.SCHEDULED)
+                assertThat(records.map { it.statusReason }).containsExactly(HELD_REASON, null)
+                assertThat(records.map { it.lastError }).containsOnly(DOWN)
+            }
+
+        @Test
+        fun `releaseLane - task with an error held by the pause - the reason cleared, the error stays`() =
+            runBlocking<Unit> {
+                // Arrange
+                val cycleStore = store.cycles!!
+                val cycle =
+                    store.transaction {
+                        cycleStore.insertCycle(it, NewCycle(null, "invoice-run", "October", t0, "ops"))
+                    }
+                val lane = CycleLane.of(cycle)
+                val id =
+                    store.transaction { tx ->
+                        store.insert(tx, pending("greet", "Ada").inLane(lane))
+                        val first = store.claim(tx, "w1", setOf("greet"), 1, t0).single()
+                        store.finish(tx, first.id, first.version, Outcome.Retry(t1, DOWN), t0)
+                        first.id
+                    }
+                store.transaction { cycleStore.holdLane(it, lane, CycleStore.PAUSED_REASON, t0) }
+                val paused = find(id)
+
+                store.transaction { cycleStore.releaseLane(it, lane, CycleStore.PAUSED_REASON, t0) }
+
+                // Assert
+                val record = find(id)
+                assertThat(paused.statusReason).isEqualTo(CycleStore.PAUSED_REASON)
+                assertThat(paused.lastError).isEqualTo(DOWN)
+                assertThat(record.status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(record.statusReason).isNull()
+                assertThat(record.lastError).isEqualTo(DOWN)
             }
     }
 
@@ -2516,7 +2854,7 @@ abstract class TaskStoreContractTest {
         payloadVersion,
         lane,
         priority,
-        reason = reason,
+        statusReason = statusReason,
     )
 
     private fun NewTask<Long>.against(resource: String) =
@@ -2533,7 +2871,7 @@ abstract class TaskStoreContractTest {
             lane,
             priority,
             resource,
-            reason = reason,
+            statusReason = statusReason,
         )
 
     private fun replacing(
@@ -2549,7 +2887,7 @@ abstract class TaskStoreContractTest {
         status,
         t0,
         replaceWaiting = true,
-        reason = HELD_REASON.takeIf { status == TaskStatus.ON_HOLD },
+        statusReason = HELD_REASON.takeIf { status == TaskStatus.ON_HOLD },
     )
 
     private fun NewTask<Long>.withKey(key: String) =
@@ -2562,7 +2900,7 @@ abstract class TaskStoreContractTest {
             createdAt,
             idempotencyKey = key,
             replaceWaiting = replaceWaiting,
-            reason = reason,
+            statusReason = statusReason,
         )
 
     private suspend fun insert(task: NewTask<Long>): Long = store.transaction { store.insert(it, task).id }
@@ -2576,7 +2914,7 @@ abstract class TaskStoreContractTest {
             store.insert(tx, pending("greet", "Bob"))
             val (first, second) = store.claim(tx, "w1", setOf("greet"), 2, t0)
             store.finish(tx, first.id, first.version, Outcome.Retry(runAt, "downstream is down"), t0)
-            store.finish(tx, second.id, second.version, Outcome.Deferred(runAt, "deferred: quota used up"), t0)
+            store.finish(tx, second.id, second.version, Outcome.Deferred(runAt, "quota used up"), t0)
             listOf(first.id, second.id)
         }
 
@@ -2593,7 +2931,7 @@ abstract class TaskStoreContractTest {
             runAt,
             status,
             createdAt = t0,
-            reason = HELD_REASON.takeIf { status == TaskStatus.ON_HOLD },
+            statusReason = HELD_REASON.takeIf { status == TaskStatus.ON_HOLD },
         )
 
     protected fun json(document: String): Map<String, Any?> = mapOf("payload" to document)
@@ -2603,6 +2941,8 @@ abstract class TaskStoreContractTest {
 
     companion object {
         const val HELD_REASON = "second pair of eyes"
+        const val DOWN = "downstream is down"
+        const val QUOTA = "quota used up"
 
         @JvmStatic
         fun everyOperationOnEveryStatus(): List<Arguments> =

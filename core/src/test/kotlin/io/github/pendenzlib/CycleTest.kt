@@ -371,7 +371,7 @@ class CycleTest {
                 assertThat(paused).isTrue()
                 assertThat(pendenz.findCycle(id)!!.status).isEqualTo(CycleStatus.PAUSED)
                 assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 5))
-                assertThat(store.tasks().map { it.lastError }).containsOnly(CycleStore.PAUSED_REASON)
+                assertThat(store.tasks().map { it.statusReason }).containsOnly(CycleStore.PAUSED_REASON)
                 assertThat(pendenz.runPending()).isZero()
             }
 
