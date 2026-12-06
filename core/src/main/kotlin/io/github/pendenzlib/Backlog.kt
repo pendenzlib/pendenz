@@ -3,12 +3,12 @@ package io.github.pendenzlib
 import java.time.Instant
 
 /**
- * What the table holds for one task type that is not final yet, as
+ * What the table holds for one task type that is not finished yet, as
  * [Pendenz.backlog] reads it. Final rows are not counted: they grow without
  * bound, and retention removes them (ADR 0011).
  *
  * @property type the task type.
- * @property counts how many tasks are in each status that is not final; every such status is present, 0 when none.
+ * @property counts how many tasks are in each status that is not finished; every such status is present, 0 when none.
  * @property oldestDue the run time of the task that has waited longest for a worker: a `PENDING` task, or a
  *   `SCHEDULED` one whose run time has passed but that no poll has promoted yet. Null when
  *   nothing is due.
@@ -18,13 +18,13 @@ public class Backlog(
     public val counts: Map<TaskStatus, Long>,
     public val oldestDue: Instant?,
 ) {
-    /** How many tasks of [type] are in [status]; 0 for a final status. */
+    /** How many tasks of [type] are in [status]; 0 for a finished status. */
     public fun count(status: TaskStatus): Long = counts[status] ?: 0
 
     override fun toString(): String = "Backlog(type=$type, counts=$counts, oldestDue=$oldestDue)"
 
     internal companion object {
-        /** The statuses a backlog counts: every one that is not final. */
+        /** The statuses a backlog counts: every one that is not finished. */
         val STATUSES: List<TaskStatus> = TaskStatus.entries.filterNot { it.isFinished }
 
         /** The statuses of a task that waits for a worker once its run time has passed. */
