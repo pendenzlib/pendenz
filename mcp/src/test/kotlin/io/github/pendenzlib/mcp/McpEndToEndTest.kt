@@ -31,6 +31,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import java.time.Duration
 
 /** An agent's view of the queue through MCP over HTTP, against PostgreSQL and a worker (ADR 0021). */
@@ -399,12 +401,14 @@ class McpEndToEndTest {
                 assertThat(pendenz.tasks()).singleElement().extracting { it.type }.isEqualTo("escalate-ticket")
             }
 
-        @Test
-        fun `enqueue tool - gate throws IllegalArgumentException - the general error, nothing written`() =
+        @ParameterizedTest
+        @ValueSource(classes = [IllegalArgumentException::class, IllegalStateException::class])
+        fun `enqueue tool - gate throws - the general error, nothing written`(thrown: Class<out RuntimeException>) =
             runBlocking<Unit> {
                 // Arrange
+                val failure = thrown.getConstructor(String::class.java).newInstance("the switch table is missing")
                 val pendenz = pendenz()
-                val client = client(pendenz) { throw IllegalArgumentException("the switch table is missing") }
+                val client = client(pendenz) { throw failure }
 
                 // Act
                 val answer = client.call("reply-to-ticket", """{"payload": {"ticketId": 1, "text": "Hi"}}""")
