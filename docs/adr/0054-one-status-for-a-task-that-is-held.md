@@ -474,3 +474,31 @@ Found and not changed:
 - Left as it is: `ErrorText.REASONS` shows the error column of every
   `CANCELLED` task, noted above. A task cancelled without a reason
   after a failed attempt shows the agent the text of that attempt.
+
+Found by the general review of the diff that followed, and fixed:
+
+- The answer of an MCP enqueue tool put the error column of a held
+  task into `reason` without asking `ErrorText`. A repeat with a taken
+  key answers with the existing task, which an operator or its handler
+  may have held meanwhile. The answer now shows what `ErrorText` shows.
+- A reason of the hold rule that cannot be used, blank or `cycle
+  paused`, was found for a cycle a handler starts only when the outcome
+  was written. `TaskContext.startCycle` now asks the rule when it is
+  called, so the attempt fails with the message of the rule; the rule
+  is asked again when the tasks are inserted.
+- Deviation from the text: such a reason is refused with an
+  `IllegalStateException`, where the decision says
+  `IllegalArgumentException`. The fault is the rule's and not the
+  caller's; the MCP module reports an `IllegalArgumentException` of an
+  enqueue to the agent as refused input. `Hold.always` and `hold(id,
+  reason)` still refuse their argument with an
+  `IllegalArgumentException`. Maintainer's decision in the review.
+- `cancel` took a blank reason, which replaced the reason of a hold
+  with an empty text. It refuses one as `hold` does. The generated
+  `_cancel` takes any text, as `_hold` does.
+- Tests: end-to-end tests without their labels got them, and the group
+  `OtherWaysOut` of `HoldTest` is three groups named after the
+  operations.
+
+Counter-check: the six tests added or changed for these fixes fail
+against the code before them.
