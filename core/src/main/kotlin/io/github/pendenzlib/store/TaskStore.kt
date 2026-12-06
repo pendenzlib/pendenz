@@ -1,6 +1,7 @@
 package io.github.pendenzlib.store
 
 import io.github.pendenzlib.Backlog
+import io.github.pendenzlib.FINISHED_STATUSES
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskRecord
 import io.github.pendenzlib.TaskStatus
@@ -333,8 +334,8 @@ public interface TaskStore<ID : Any> {
     ): Int
 
     /**
-     * Like [deleteFinished], for the final [statuses] only, SUCCEEDED, CANCELLED or both (ADR 0045). The
-     * default handles both through [deleteFinished] and refuses a single status.
+     * Like [deleteFinished], for the finished [statuses] only: SUCCEEDED, FAILED, CANCELLED or several of
+     * them (ADR 0045, ADR 0053). The default handles all three through [deleteFinished] and refuses fewer.
      */
     public fun deleteFinished(
         tx: StoreTransaction,
@@ -343,13 +344,13 @@ public interface TaskStore<ID : Any> {
         finishedBefore: Instant,
         limit: Int,
     ): Int {
-        requireBothFinal(statuses)
+        requireAllFinished(statuses)
         return deleteFinished(tx, type, finishedBefore, limit)
     }
 
     /**
-     * Like [archiveFinished], for the final [statuses] only (ADR 0045). The default handles both through
-     * [archiveFinished] and refuses a single status.
+     * Like [archiveFinished], for the finished [statuses] only (ADR 0045, ADR 0053). The default handles all
+     * three through [archiveFinished] and refuses fewer.
      */
     public fun archiveFinished(
         tx: StoreTransaction,
@@ -359,14 +360,14 @@ public interface TaskStore<ID : Any> {
         limit: Int,
         archiveTable: String,
     ): Int {
-        requireBothFinal(statuses)
+        requireAllFinished(statuses)
         return archiveFinished(tx, type, finishedBefore, limit, archiveTable)
     }
 
-    private fun requireBothFinal(statuses: Set<TaskStatus>) {
-        if (statuses != FINAL_STATUSES) {
+    private fun requireAllFinished(statuses: Set<TaskStatus>) {
+        if (statuses != FINISHED_STATUSES) {
             throw UnsupportedOperationException(
-                "${this::class.simpleName} removes SUCCEEDED and CANCELLED rows only together; " +
+                "${this::class.simpleName} removes SUCCEEDED, FAILED and CANCELLED rows only together; " +
                     "Retention.byStatus needs a store that overrides the overloads with statuses",
             )
         }
@@ -589,6 +590,3 @@ public sealed interface Outcome {
             override val provenance: Map<String, String> = emptyMap(),
         ) : Outcome
 }
-
-/** The statuses retention removes (ADR 0011); rows that wait for a person are never among them. */
-private val FINAL_STATUSES = setOf(TaskStatus.SUCCEEDED, TaskStatus.CANCELLED)

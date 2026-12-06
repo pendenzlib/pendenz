@@ -25,28 +25,28 @@ public enum class TaskStatus(
     RUNNING(Kind.ACTIVE),
 
     /** Handler finished and the result was accepted. */
-    SUCCEEDED(Kind.FINAL),
+    SUCCEEDED(Kind.FINISHED),
 
     /** Handler threw, attempts remain. Becomes [PENDING] once the backoff elapsed. */
     RETRY_PENDING(Kind.ACTIVE),
 
     /**
      * Attempts exhausted, or the result was refused by the task type's
-     * validation; a refused result is kept in the result column (ADR 0053).
-     * Stays until a human restarts, completes or cancels it.
+     * validation; a refused result is kept in the result column. The run
+     * has ended: retention applies and a cycle finishes with it (ADR 0053).
      */
-    FAILED(Kind.WAITING_FOR_HUMAN),
+    FAILED(Kind.FINISHED),
 
     /** Deliberately taken out of circulation, with a reason, until a human decides. */
     QUARANTINED(Kind.WAITING_FOR_HUMAN),
 
-    /** Will never run. */
-    CANCELLED(Kind.FINAL),
+    /** Stopped before it ran, or while it ran. */
+    CANCELLED(Kind.FINISHED),
     ;
 
-    /** Convenience for [Kind.FINAL]. */
-    public val isFinal: Boolean
-        get() = kind == Kind.FINAL
+    /** Convenience for [Kind.FINISHED]. */
+    public val isFinished: Boolean
+        get() = kind == Kind.FINISHED
 
     /** Who acts next while a task is in a given state. */
     public enum class Kind {
@@ -56,7 +56,11 @@ public enum class TaskStatus(
         /** Nothing happens until a person restarts, completes, cancels or releases the task. */
         WAITING_FOR_HUMAN,
 
-        /** Nothing happens any more, except retention. */
-        FINAL,
+        /** The run has ended; retention applies (ADR 0053). */
+        FINISHED,
     }
 }
+
+/** The finished statuses, named in one place: what retention removes and what lets a cycle finish (ADR 0053). */
+internal val FINISHED_STATUSES: Set<TaskStatus> =
+    java.util.Collections.unmodifiableSet(TaskStatus.entries.filterTo(LinkedHashSet()) { it.isFinished })

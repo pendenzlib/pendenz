@@ -91,6 +91,41 @@ class OperatorInterventionsTest {
     }
 
     @Nested
+    inner class FinishedTasks {
+        @Test
+        fun `quarantine - FAILED task - returns false and the task stays FAILED with its error`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz { _, _ -> error("printer jam") }
+                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                pendenz.runPending()
+                val failed = pendenz.find(id)!!
+
+                val held = pendenz.quarantine(id, reason = "ticket #123")
+
+                // Assert
+                assertThat(held).isFalse()
+                assertThat(pendenz.find(id)).usingRecursiveComparison().isEqualTo(failed)
+            }
+
+        @Test
+        fun `cancel - FAILED task - returns false and the task stays FAILED with its error`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz { _, _ -> error("printer jam") }
+                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                pendenz.runPending()
+                val failed = pendenz.find(id)!!
+
+                val cancelled = pendenz.cancel(id, actor = "ops@example.com")
+
+                // Assert
+                assertThat(cancelled).isFalse()
+                assertThat(pendenz.find(id)).usingRecursiveComparison().isEqualTo(failed)
+            }
+    }
+
+    @Nested
     inner class Cancel {
         @Test
         fun `runMaintenance - task cancelled while running, its worker died - the expired lock is cleared`() =

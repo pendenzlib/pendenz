@@ -112,7 +112,7 @@ class PostgresOperatorDdlEndToEndTest {
             }
 
         @Test
-        fun `needs_human view - a failed and a quarantined task beside a scheduled one - lists the two`() =
+        fun `needs_human view - a quarantined task beside a failed and a scheduled one - lists the quarantined`() =
             runBlocking<Unit> {
                 // Arrange
                 val later = Instant.now().plusSeconds(3600)
@@ -123,10 +123,10 @@ class PostgresOperatorDdlEndToEndTest {
                 pendenz.runPending()
 
                 // Act
-                val waiting = db.count("""SELECT count(*) FROM "${table.name}_needs_human"""")
+                val waiting = db.long("""SELECT id FROM "${table.name}_needs_human"""")
 
                 // Assert
-                assertThat(waiting).isEqualTo(2)
+                assertThat(waiting).isEqualTo(held)
             }
     }
 
@@ -383,11 +383,11 @@ class PostgresOperatorDdlEndToEndTest {
     inner class SameRowAsTheApi {
         private suspend fun arrange(move: Move): Long =
             when (move) {
-                Move.RESTART, Move.COMPLETE, Move.QUARANTINE -> {
+                Move.RESTART, Move.COMPLETE -> {
                     pendenz.enqueue(greet, Greeting("Mallory")).also { pendenz.runPending() }
                 }
 
-                Move.CANCEL -> {
+                Move.QUARANTINE, Move.CANCEL -> {
                     pendenz.enqueue(greet, Greeting("Ada"))
                 }
 

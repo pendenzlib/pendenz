@@ -92,13 +92,16 @@ class CustomMappingEndToEndTest {
 
             // Assert
             val t = "\"$schema\".\"Invoice Tasks\""
+            val restart = "\"$schema\".\"Invoice Tasks_restart\""
             val quarantine = "\"$schema\".\"Invoice Tasks_quarantine\""
             val first = db.long("""SELECT min("Nr") FROM $t""")
             val version = db.long("""SELECT "Rev" FROM $t WHERE "Nr" = $first""")
             assertThat(pendenz.cycleProgress(cycle)).containsEntry(TaskStatus.FAILED, 2)
             assertThat(db.count("""SELECT count(*) FROM "$schema"."Runs_progress"""")).isEqualTo(1)
-            assertThat(db.count("""SELECT count(*) FROM "$schema"."Invoice Tasks_needs_human"""")).isEqualTo(2)
-            assertThat(db.long("""SELECT $quarantine($first, $version, 'held')::int""")).isEqualTo(1)
+            assertThat(db.count("""SELECT sum(tasks) FROM "$schema"."Invoice Tasks_failures"""")).isEqualTo(2)
+            assertThat(db.long("""SELECT $restart($first, $version)::int""")).isEqualTo(1)
+            assertThat(db.long("""SELECT $quarantine($first, ${version + 1}, 'held')::int""")).isEqualTo(1)
+            assertThat(db.count("""SELECT count(*) FROM "$schema"."Invoice Tasks_needs_human"""")).isEqualTo(1)
         }
 
     @Test

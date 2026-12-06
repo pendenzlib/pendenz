@@ -26,7 +26,7 @@ internal class PostgresMoves(
     fun to(to: TaskStatus): String =
         listOfNotNull(
             "${c.status} = '${to.name}'",
-            "${c.finishedAt} = ${if (to.isFinal) now else "NULL"}",
+            "${c.finishedAt} = ${if (to.isFinished) now else "NULL"}",
             unlock.takeUnless { OperatorMoves.keepsLock(to) },
             "${c.lastError} = COALESCE($reason, ${c.lastError})",
             "${c.runAt} = LEAST(${c.runAt}, $now)".takeIf { to == TaskStatus.PENDING },

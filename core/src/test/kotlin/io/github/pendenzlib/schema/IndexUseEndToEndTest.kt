@@ -142,7 +142,7 @@ class IndexUseEndToEndTest {
         val cutOff = now.minusSeconds(3600)
 
         // Act
-        val plan = plan(sql.deleteFinished, "greet", "SUCCEEDED", "CANCELLED", cutOff, cutOff, 1000)
+        val plan = plan(sql.deleteFinished, "greet", arrayOf("SUCCEEDED", "FAILED", "CANCELLED"), cutOff, cutOff, 1000)
 
         // Assert
         assertThat(plan.indexes()).contains(index("_retention_idx"))

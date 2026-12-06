@@ -24,9 +24,9 @@ class TaskStatusFromJavaTest {
     }
 
     @Test
-    void status_failedTask_isWaitingForAHumanAndNotFinal() {
-        assertThat(TaskStatus.FAILED.getKind()).isEqualTo(TaskStatus.Kind.WAITING_FOR_HUMAN);
-        assertThat(TaskStatus.FAILED.isFinal()).isFalse();
+    void status_failedTask_isFinished() {
+        assertThat(TaskStatus.FAILED.getKind()).isEqualTo(TaskStatus.Kind.FINISHED);
+        assertThat(TaskStatus.FAILED.isFinished()).isTrue();
     }
 
     @Test

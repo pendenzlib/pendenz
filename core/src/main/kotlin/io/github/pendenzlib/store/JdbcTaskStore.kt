@@ -2,6 +2,7 @@ package io.github.pendenzlib.store
 
 import io.github.pendenzlib.Backlog
 import io.github.pendenzlib.ConnectionProvider
+import io.github.pendenzlib.FINISHED_STATUSES
 import io.github.pendenzlib.PayloadColumn
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskRecord
@@ -548,7 +549,7 @@ public class JdbcTaskStore<ID : Any>
             type: String,
             finishedBefore: Instant,
             limit: Int,
-        ): Int = deleteFinished(tx, type, FINAL, finishedBefore, limit)
+        ): Int = deleteFinished(tx, type, FINISHED_STATUSES, finishedBefore, limit)
 
         override fun deleteFinished(
             tx: StoreTransaction,
@@ -556,7 +557,10 @@ public class JdbcTaskStore<ID : Any>
             statuses: Set<TaskStatus>,
             finishedBefore: Instant,
             limit: Int,
-        ): Int = tx.jdbc.update(sql.deleteFinished) { bind -> bind.expired(type, statuses, finishedBefore, limit) }
+        ): Int =
+            tx.jdbc.update(sql.deleteFinished) { bind ->
+                bind.expired(tx.jdbc, type, statuses, finishedBefore, limit)
+            }
 
         override fun archiveFinished(
             tx: StoreTransaction,
@@ -564,7 +568,7 @@ public class JdbcTaskStore<ID : Any>
             finishedBefore: Instant,
             limit: Int,
             archiveTable: String,
-        ): Int = archiveFinished(tx, type, FINAL, finishedBefore, limit, archiveTable)
+        ): Int = archiveFinished(tx, type, FINISHED_STATUSES, finishedBefore, limit, archiveTable)
 
         override fun archiveFinished(
             tx: StoreTransaction,
@@ -576,19 +580,19 @@ public class JdbcTaskStore<ID : Any>
         ): Int =
             tx.jdbc.update(
                 sql.archiveFinished(archiveTable),
-            ) { bind -> bind.expired(type, statuses, finishedBefore, limit) }
+            ) { bind -> bind.expired(tx.jdbc, type, statuses, finishedBefore, limit) }
 
-        /** The statement takes two final statuses; one of them alone is bound twice (ADR 0045). */
+        /** The statement takes the finished statuses to remove as one array (ADR 0053). */
         private fun Binder.expired(
+            connection: Connection,
             type: String,
             statuses: Set<TaskStatus>,
             finishedBefore: Instant,
             limit: Int,
         ) {
-            require(statuses.isNotEmpty() && statuses.all { it in FINAL }) { "retention removes final rows only" }
+            require(statuses.isNotEmpty() && statuses.all { it.isFinished }) { "retention removes finished rows only" }
             string(type)
-            string(statuses.first().name)
-            string(statuses.last().name)
+            stringArray(connection, statuses.map { it.name })
             instant(finishedBefore)
             instant(finishedBefore)
             int(limit)
@@ -598,6 +602,3 @@ public class JdbcTaskStore<ID : Any>
 
         private fun ResultSet.idOrNull(column: String): ID? = getObject(column, idType.javaType)
     }
-
-/** The statuses retention removes (ADR 0011). */
-private val FINAL = setOf(TaskStatus.SUCCEEDED, TaskStatus.CANCELLED)

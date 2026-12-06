@@ -198,7 +198,7 @@ class CycleTest {
             }
 
         @Test
-        fun `runMaintenance - a task of the cycle FAILED - the cycle stays ACTIVE for a human`() =
+        fun `runMaintenance - a task of the cycle FAILED, the others succeeded - the cycle is FINISHED`() =
             runBlocking<Unit> {
                 // Arrange
                 val fragile = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetry)
@@ -215,7 +215,7 @@ class CycleTest {
 
                 // Assert
                 assertThat(pendenz.cycleProgress(id)).containsEntry(TaskStatus.FAILED, 1)
-                assertThat(pendenz.findCycle(id)!!.status).isEqualTo(CycleStatus.ACTIVE)
+                assertThat(pendenz.findCycle(id)!!.status).isEqualTo(CycleStatus.FINISHED)
             }
     }
 

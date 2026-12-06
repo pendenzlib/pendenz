@@ -590,7 +590,7 @@ public object PostgresDialect : SqlDialect {
         private val expired =
             """
             SELECT ${c.id} FROM $t
-            WHERE ${c.type} = ? AND ${c.status} IN (?, ?)
+            WHERE ${c.type} = ? AND ${c.status} = ANY (?)
               AND (${c.finishedAt} < ? OR (${c.finishedAt} IS NULL AND ${c.createdAt} < ?))
             LIMIT ?
             FOR UPDATE SKIP LOCKED

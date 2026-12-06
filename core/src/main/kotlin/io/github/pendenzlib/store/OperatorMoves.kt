@@ -11,7 +11,7 @@ import java.util.Collections
  * these rules directly; [io.github.pendenzlib.schema.PostgresMoves]
  * spells them out in SQL for the JDBC statements and the generated functions.
  *
- * - `finished_at` is now for a final target and cleared otherwise.
+ * - `finished_at` is now for a finished target and cleared otherwise.
  * - The lock is cleared, except by a cancel: a running handler holds its resource slot until it returns.
  * - The error column takes the reason when there is one, and is kept otherwise.
  * - A move to PENDING runs the task now: a run time ahead becomes now, so PENDING always means due.
@@ -25,8 +25,8 @@ internal object OperatorMoves {
     /** The states a cycle's cancel takes its tasks from. */
     val cancellable: Set<TaskStatus> = TaskStatusTransitions.cancellable
 
-    /** The states that keep a cycle from finishing: every one that is not final. */
-    val unfinished: Set<TaskStatus> = frozen(TaskStatus.entries.filter { !it.isFinal })
+    /** The states that keep a cycle from finishing: every one that is not finished. */
+    val unfinished: Set<TaskStatus> = frozen(TaskStatus.entries.filter { !it.isFinished })
 
     /** Whether a move to [to] leaves the lock in place: only a cancel, so a running task keeps its slot. */
     fun keepsLock(to: TaskStatus): Boolean = to == TaskStatus.CANCELLED

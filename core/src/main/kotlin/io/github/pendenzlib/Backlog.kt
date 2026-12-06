@@ -25,7 +25,7 @@ public class Backlog(
 
     internal companion object {
         /** The statuses a backlog counts: every one that is not final. */
-        val STATUSES: List<TaskStatus> = TaskStatus.entries.filterNot { it.isFinal }
+        val STATUSES: List<TaskStatus> = TaskStatus.entries.filterNot { it.isFinished }
 
         /** The statuses of a task that waits for a worker once its run time has passed. */
         val WAITING: Set<TaskStatus> = setOf(TaskStatus.PENDING, TaskStatus.SCHEDULED, TaskStatus.RETRY_PENDING)

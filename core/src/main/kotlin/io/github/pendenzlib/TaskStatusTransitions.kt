@@ -31,7 +31,8 @@ public object TaskStatusTransitions {
             // QUARANTINED when the handler hands the task over to a person (ADR 0035).
             RUNNING to setOf(SUCCEEDED, RETRY_PENDING, FAILED, PENDING, CANCELLED, QUARANTINED),
             RETRY_PENDING to setOf(PENDING, CANCELLED, QUARANTINED),
-            FAILED to humanDecisions,
+            // Finished: an operator restarts it or marks it done (ADR 0053).
+            FAILED to setOf(PENDING, SUCCEEDED),
             // Resuming a cycle puts a task back on its schedule when its run time lies ahead (ADR 0031).
             QUARANTINED to humanDecisions - QUARANTINED + SCHEDULED,
             SUCCEEDED to emptySet(),
@@ -60,7 +61,7 @@ public object TaskStatusTransitions {
     public val quarantinable: Set<TaskStatus> =
         frozen(TaskStatus.entries.filter { it != RUNNING && isAllowed(it, QUARANTINED) })
 
-    /** The states an operator may cancel from: every non-final one. */
+    /** The states an operator may cancel from: every one that is not finished (ADR 0053). */
     @JvmField
     public val cancellable: Set<TaskStatus> = frozen(TaskStatus.entries.filter { isAllowed(it, CANCELLED) })
 

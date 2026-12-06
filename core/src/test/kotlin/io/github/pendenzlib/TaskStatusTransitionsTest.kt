@@ -16,13 +16,35 @@ class TaskStatusTransitionsTest {
         }
     }
 
+    @Test
+    fun `isFinished - every status - agrees with its kind`() {
+        TaskStatus.entries.forEach { status ->
+            assertThat(status.isFinished)
+                .describedAs("%s", status)
+                .isEqualTo(status.kind == TaskStatus.Kind.FINISHED)
+        }
+    }
+
     @Nested
-    inner class FinalStates {
+    inner class FinishedStatuses {
+        @Test
+        fun `finished - every status - exactly SUCCEEDED, FAILED and CANCELLED`() {
+            val finished = TaskStatus.entries.filter { it.isFinished }
+
+            assertThat(finished)
+                .containsExactlyInAnyOrder(TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED)
+        }
+
         @ParameterizedTest
         @EnumSource(TaskStatus::class, names = ["SUCCEEDED", "CANCELLED"])
-        fun `transitions - final state - has no targets`(status: TaskStatus) {
-            assertThat(status.isFinal).isTrue()
+        fun `transitions - succeeded or cancelled task - has no targets`(status: TaskStatus) {
             assertThat(TaskStatusTransitions.targetsFrom(status)).isEmpty()
+        }
+
+        @Test
+        fun `transitions - failed task - may be restarted or marked done, nothing else`() {
+            assertThat(TaskStatusTransitions.targetsFrom(TaskStatus.FAILED))
+                .containsExactlyInAnyOrder(TaskStatus.PENDING, TaskStatus.SUCCEEDED)
         }
     }
 
@@ -57,9 +79,18 @@ class TaskStatusTransitionsTest {
     @Nested
     inner class OperatorDecisions {
         @ParameterizedTest
-        @EnumSource(TaskStatus::class, mode = EnumSource.Mode.EXCLUDE, names = ["SUCCEEDED", "CANCELLED"])
-        fun `cancel - any non-final status - is allowed`(status: TaskStatus) {
+        @EnumSource(TaskStatus::class, mode = EnumSource.Mode.EXCLUDE, names = ["SUCCEEDED", "FAILED", "CANCELLED"])
+        fun `cancel - status that is not finished - is allowed`(status: TaskStatus) {
             assertThat(TaskStatusTransitions.isAllowed(status, TaskStatus.CANCELLED)).isTrue()
+        }
+
+        @Test
+        fun `cancellable and quarantinable - every status - hold no finished one`() {
+            val finished = TaskStatus.entries.filter { it.isFinished }
+
+            // Assert
+            assertThat(TaskStatusTransitions.cancellable).doesNotContainAnyElementsOf(finished)
+            assertThat(TaskStatusTransitions.quarantinable).doesNotContainAnyElementsOf(finished)
         }
 
         @Test
@@ -68,7 +99,6 @@ class TaskStatusTransitionsTest {
                 TaskStatus.SCHEDULED,
                 TaskStatus.PENDING,
                 TaskStatus.RETRY_PENDING,
-                TaskStatus.FAILED,
             )
         }
 
@@ -79,23 +109,15 @@ class TaskStatusTransitionsTest {
 
         @ParameterizedTest
         @EnumSource(TaskStatus::class, names = ["FAILED", "QUARANTINED"])
-        fun `restart or complete - status waiting for a human - is allowed`(status: TaskStatus) {
-            assertThat(status.kind).isEqualTo(TaskStatus.Kind.WAITING_FOR_HUMAN)
+        fun `restart or complete - failed or quarantined task - is allowed`(status: TaskStatus) {
             assertThat(TaskStatusTransitions.isAllowed(status, TaskStatus.PENDING)).isTrue()
             assertThat(TaskStatusTransitions.isAllowed(status, TaskStatus.SUCCEEDED)).isTrue()
         }
 
         @Test
-        fun `restartable and completable - every status - exactly the states waiting for a human but approval`() {
-            val waiting =
-                TaskStatus.entries.filter {
-                    it.kind == TaskStatus.Kind.WAITING_FOR_HUMAN &&
-                        it != TaskStatus.AWAITING_APPROVAL
-                }
-
-            // Assert
-            assertThat(TaskStatusTransitions.restartable).containsExactlyInAnyOrderElementsOf(waiting)
-            assertThat(TaskStatusTransitions.completable).containsExactlyInAnyOrderElementsOf(waiting)
+        fun `completable - every status - exactly FAILED and QUARANTINED`() {
+            assertThat(TaskStatusTransitions.completable)
+                .containsExactlyInAnyOrder(TaskStatus.FAILED, TaskStatus.QUARANTINED)
         }
 
         @Test

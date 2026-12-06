@@ -5,6 +5,7 @@ import io.github.pendenzlib.CycleLane
 import io.github.pendenzlib.CycleRecord
 import io.github.pendenzlib.CycleStatus
 import io.github.pendenzlib.CycleStatusTransitions
+import io.github.pendenzlib.FINISHED_STATUSES
 import io.github.pendenzlib.PayloadColumn
 import io.github.pendenzlib.ResourceLimit
 import io.github.pendenzlib.TaskQuery
@@ -422,7 +423,7 @@ public class InMemoryTaskStore<ID : Any>(
         locked(tx) {
             val rows =
                 rows.values
-                    .filter { !it.status.isFinal }
+                    .filter { !it.status.isFinished }
                     .groupBy { it.type to it.status }
                     .map { (key, group) ->
                         val due = group.map { it.runAt }.filter { !it.isAfter(now) }
@@ -488,7 +489,7 @@ public class InMemoryTaskStore<ID : Any>(
         now: Instant,
     ) {
         status = to
-        finishedAt = now.takeIf { to.isFinal }
+        finishedAt = now.takeIf { to.isFinished }
         if (reason != null) lastError = reason
         runAt = OperatorMoves.runAt(to, runAt, now)
         if (OperatorMoves.keepsLock(to)) version++ else unlock()
@@ -506,7 +507,7 @@ public class InMemoryTaskStore<ID : Any>(
         type: String,
         finishedBefore: Instant,
         limit: Int,
-    ): Int = deleteFinished(tx, type, FINAL, finishedBefore, limit)
+    ): Int = deleteFinished(tx, type, FINISHED_STATUSES, finishedBefore, limit)
 
     override fun deleteFinished(
         tx: StoreTransaction,
@@ -522,7 +523,7 @@ public class InMemoryTaskStore<ID : Any>(
         finishedBefore: Instant,
         limit: Int,
         archiveTable: String,
-    ): Int = archiveFinished(tx, type, FINAL, finishedBefore, limit, archiveTable)
+    ): Int = archiveFinished(tx, type, FINISHED_STATUSES, finishedBefore, limit, archiveTable)
 
     override fun archiveFinished(
         tx: StoreTransaction,
@@ -547,7 +548,7 @@ public class InMemoryTaskStore<ID : Any>(
         limit: Int,
     ): List<InMemoryRow<ID>> =
         rows.values
-            .filter { it.type == type && it.status.isFinal && it.status in statuses }
+            .filter { it.type == type && it.status.isFinished && it.status in statuses }
             .filter { (it.finishedAt ?: it.createdAt).isBefore(finishedBefore) }
             .take(limit.coerceAtLeast(0))
 
@@ -713,7 +714,6 @@ public class InMemoryTaskStore<ID : Any>(
     ): InMemoryRow<ID>? = rows[id]?.takeIf { it.status == TaskStatus.RUNNING && it.version == version }
 
     private companion object {
-        val FINAL = setOf(TaskStatus.SUCCEEDED, TaskStatus.CANCELLED)
         val FINISHABLE = CycleStatusTransitions.sourcesOf(CycleStatus.FINISHED)
     }
 }

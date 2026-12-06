@@ -2,6 +2,7 @@ package io.github.pendenzlib.schema
 
 import io.github.pendenzlib.CycleLane
 import io.github.pendenzlib.CycleStatus
+import io.github.pendenzlib.FINISHED_STATUSES
 import io.github.pendenzlib.JsonPayload
 import io.github.pendenzlib.PayloadColumn
 import io.github.pendenzlib.SqlType
@@ -255,14 +256,16 @@ public object PostgresDdl {
 
         fun index(suffix: String) = SqlIdentifiers.column(SqlIdentifiers.fit("", bareName, suffix))
 
-        fun inStates(vararg states: TaskStatus) = "${c.status} IN (${states.joinToString { "'${it.name}'" }})"
+        fun inStates(states: Collection<TaskStatus>) = "${c.status} IN (${states.joinToString { "'${it.name}'" }})"
+
+        fun inStates(vararg states: TaskStatus) = inStates(states.asList())
         val claimColumns = listOf(c.status, c.type, c.lane, c.priority, c.runAt, c.id).joinToString()
         val due = inStates(TaskStatus.SCHEDULED, TaskStatus.RETRY_PENDING)
         val running = inStates(TaskStatus.RUNNING)
         // Cancelled while running, the handler not yet returned (ADR 0031). `locked_by`, not `locked_until`, in
         // the predicate: the heartbeat writes only `locked_until` and stays a HOT update.
         val held = "${inStates(TaskStatus.CANCELLED)} AND ${c.lockedBy} IS NOT NULL"
-        val final = inStates(TaskStatus.SUCCEEDED, TaskStatus.CANCELLED)
+        val finished = inStates(FINISHED_STATUSES)
         val creatorOrder = "${c.createdBy}, ${c.createdAt} DESC, ${c.id} DESC"
         return """
             |CREATE INDEX ${index("_claim_idx")} ON $t ($claimColumns);
@@ -271,7 +274,7 @@ public object PostgresDdl {
             |CREATE INDEX ${index("_held_idx")} ON $t (${c.resource}) WHERE $held;
             |CREATE INDEX ${index("_lane_idx")}
             |    ON $t (${c.lane}, ${c.status}) WHERE ${c.lane} IS NOT NULL;
-            |CREATE INDEX ${index("_retention_idx")} ON $t (${c.type}, ${c.finishedAt}) WHERE $final;
+            |CREATE INDEX ${index("_retention_idx")} ON $t (${c.type}, ${c.finishedAt}) WHERE $finished;
             |CREATE INDEX ${index("_creator_idx")} ON $t ($creatorOrder) WHERE ${c.createdBy} IS NOT NULL;
             |CREATE INDEX ${index("_correlation_idx")}
             |    ON $t (${c.correlationId}) WHERE ${c.correlationId} IS NOT NULL;

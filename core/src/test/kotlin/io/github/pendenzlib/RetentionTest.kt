@@ -63,7 +63,7 @@ class RetentionTest {
             }
 
         @Test
-        fun `runMaintenance - failed task older than the retention period - stays for a human`() =
+        fun `runMaintenance - failed task older than the retention period - is deleted`() =
             runBlocking<Unit> {
                 // Arrange
                 val type =
@@ -71,7 +71,42 @@ class RetentionTest {
                 val pendenz = pendenz { register(type) { _, _ -> error("broken") } }
                 val id = pendenz.enqueue(type, Greeting("Ada"))
                 pendenz.runPending()
-                clock.advance(Duration.ofDays(30))
+                clock.advance(sevenDays.plusMinutes(1))
+
+                val removed = pendenz.runMaintenance()
+
+                // Assert
+                assertThat(removed).isEqualTo(1)
+                assertThat(pendenz.find(id)).isNull()
+            }
+
+        @Test
+        fun `runMaintenance - failed task younger than the retention period - stays`() =
+            runBlocking<Unit> {
+                // Arrange
+                val type =
+                    TaskType.json<Greeting>("greet", retryPolicy = NoRetry, retention = Retention.delete(sevenDays))
+                val pendenz = pendenz { register(type) { _, _ -> error("broken") } }
+                val id = pendenz.enqueue(type, Greeting("Ada"))
+                pendenz.runPending()
+                clock.advance(sevenDays.minusMinutes(1))
+
+                val removed = pendenz.runMaintenance()
+
+                // Assert
+                assertThat(removed).isZero()
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.FAILED)
+            }
+
+        @Test
+        fun `runMaintenance - failed task of a type kept forever - stays however old`() =
+            runBlocking<Unit> {
+                // Arrange
+                val type = TaskType.json<Greeting>("greet", retryPolicy = NoRetry)
+                val pendenz = pendenz { register(type) { _, _ -> error("broken") } }
+                val id = pendenz.enqueue(type, Greeting("Ada"))
+                pendenz.runPending()
+                clock.advance(Duration.ofDays(3650))
 
                 val removed = pendenz.runMaintenance()
 
@@ -98,22 +133,13 @@ class RetentionTest {
             }
 
         @Test
-        fun `runMaintenance - quarantined and rejected tasks older than the retention period - stay for a human`() =
+        fun `runMaintenance - quarantined task older than the retention period - stays for a human`() =
             runBlocking<Unit> {
                 // Arrange
                 val type = TaskType.json<Greeting>("greet", retention = Retention.delete(sevenDays))
-                val rude =
-                    TaskType.json<Greeting>("rude", retryPolicy = NoRetry, retention = Retention.delete(sevenDays))
-                val refused = TaskResult.json<Greeting, Greeting> { _, _ -> Verdict.reject("rude") }
-                val pendenz =
-                    pendenz {
-                        register(type) { _, _ -> }
-                        register(rude, refused) { _, g -> g }
-                    }
+                val pendenz = pendenz { register(type) { _, _ -> } }
                 val held = pendenz.enqueue(type, Greeting("Ada"))
                 pendenz.quarantine(held, "ticket #123")
-                val rejected = pendenz.enqueue(rude, Greeting("Bob"))
-                pendenz.runPending()
                 clock.advance(Duration.ofDays(30))
 
                 val removed = pendenz.runMaintenance()
@@ -121,7 +147,25 @@ class RetentionTest {
                 // Assert
                 assertThat(removed).isZero()
                 assertThat(pendenz.find(held)!!.status).isEqualTo(TaskStatus.QUARANTINED)
-                assertThat(pendenz.find(rejected)!!.status).isEqualTo(TaskStatus.FAILED)
+            }
+
+        @Test
+        fun `runMaintenance - refused result older than the retention period - is deleted`() =
+            runBlocking<Unit> {
+                // Arrange
+                val rude =
+                    TaskType.json<Greeting>("rude", retryPolicy = NoRetry, retention = Retention.delete(sevenDays))
+                val refused = TaskResult.json<Greeting, Greeting> { _, _ -> Verdict.reject("rude") }
+                val pendenz = pendenz { register(rude, refused) { _, g -> g } }
+                val rejected = pendenz.enqueue(rude, Greeting("Bob"))
+                pendenz.runPending()
+                clock.advance(sevenDays.plusMinutes(1))
+
+                val removed = pendenz.runMaintenance()
+
+                // Assert
+                assertThat(removed).isEqualTo(1)
+                assertThat(pendenz.find(rejected)).isNull()
             }
 
         @Test
@@ -182,15 +226,18 @@ class RetentionTest {
     @Nested
     inner class ByStatus {
         private val oneDay = Duration.ofDays(1)
+        private val thirtyDays = Duration.ofDays(30)
         private val ninetyDays = Duration.ofDays(90)
 
-        /** Successes go after a day; cancellations, with who cancelled, are archived after ninety. */
+        /** Successes go after a day, failures after thirty; cancellations are archived after ninety. */
         private val invoice =
             TaskType.json<Greeting>(
                 "send-invoice",
+                retryPolicy = NoRetry,
                 retention =
                     Retention.byStatus(
                         succeeded = Retention.delete(oneDay),
+                        failed = Retention.delete(thirtyDays),
                         cancelled = Retention.archive(ninetyDays, "invoice_archive"),
                     ),
             )
@@ -231,6 +278,39 @@ class RetentionTest {
             }
 
         @Test
+        fun `runMaintenance - failed task two days old - stays, the part for failed rows gives it thirty`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz { register(invoice) { _, _ -> error("printer offline") } }
+                val failed = pendenz.enqueue(invoice, Greeting("Ada"))
+                pendenz.runPending()
+                clock.advance(Duration.ofDays(2))
+
+                val removed = pendenz.runMaintenance()
+
+                // Assert
+                assertThat(removed).isZero()
+                assertThat(pendenz.find(failed)!!.status).isEqualTo(TaskStatus.FAILED)
+            }
+
+        @Test
+        fun `runMaintenance - failed task past the period for failed rows - is deleted, not archived`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz { register(invoice) { _, _ -> error("printer offline") } }
+                val failed = pendenz.enqueue(invoice, Greeting("Ada"))
+                pendenz.runPending()
+                clock.advance(thirtyDays.plusMinutes(1))
+
+                val removed = pendenz.runMaintenance()
+
+                // Assert
+                assertThat(removed).isEqualTo(1)
+                assertThat(pendenz.find(failed)).isNull()
+                assertThat(store.archived()).isEmpty()
+            }
+
+        @Test
         fun `runMaintenance - one status kept - its rows stay however old`() =
             runBlocking<Unit> {
                 // Arrange
@@ -240,6 +320,7 @@ class RetentionTest {
                         retention =
                             Retention.byStatus(
                                 succeeded = Retention.delete(oneDay),
+                                failed = Retention.delete(oneDay),
                                 cancelled = Retention.keep(),
                             ),
                     )
@@ -298,10 +379,11 @@ class RetentionTest {
 
         @Test
         fun `byStatus - a part that is itself byStatus - throws IllegalArgumentException`() {
-            val nested = Retention.byStatus(Retention.keep(), Retention.keep())
+            val nested = Retention.byStatus(Retention.keep(), Retention.keep(), Retention.keep())
 
-            assertThatThrownBy { Retention.byStatus(succeeded = nested, cancelled = Retention.keep()) }
-                .isInstanceOf(IllegalArgumentException::class.java)
+            assertThatThrownBy {
+                Retention.byStatus(succeeded = Retention.keep(), failed = nested, cancelled = Retention.keep())
+            }.isInstanceOf(IllegalArgumentException::class.java)
         }
     }
 

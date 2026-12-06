@@ -511,7 +511,7 @@ public abstract interface class io/github/pendenzlib/ResultValidator {
 public abstract class io/github/pendenzlib/Retention {
 	public static final field Companion Lio/github/pendenzlib/Retention$Companion;
 	public static final fun archive (Ljava/time/Duration;Ljava/lang/String;)Lio/github/pendenzlib/Retention;
-	public static final fun byStatus (Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/Retention;)Lio/github/pendenzlib/Retention;
+	public static final fun byStatus (Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/Retention;)Lio/github/pendenzlib/Retention;
 	public static final fun delete (Ljava/time/Duration;)Lio/github/pendenzlib/Retention;
 	public static final fun keep ()Lio/github/pendenzlib/Retention;
 }
@@ -524,15 +524,16 @@ public final class io/github/pendenzlib/Retention$Archive : io/github/pendenzlib
 }
 
 public final class io/github/pendenzlib/Retention$ByStatus : io/github/pendenzlib/Retention {
-	public fun <init> (Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/Retention;)V
+	public fun <init> (Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/Retention;)V
 	public final fun getCancelled ()Lio/github/pendenzlib/Retention;
+	public final fun getFailed ()Lio/github/pendenzlib/Retention;
 	public final fun getSucceeded ()Lio/github/pendenzlib/Retention;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/pendenzlib/Retention$Companion {
 	public final fun archive (Ljava/time/Duration;Ljava/lang/String;)Lio/github/pendenzlib/Retention;
-	public final fun byStatus (Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/Retention;)Lio/github/pendenzlib/Retention;
+	public final fun byStatus (Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/Retention;)Lio/github/pendenzlib/Retention;
 	public final fun delete (Ljava/time/Duration;)Lio/github/pendenzlib/Retention;
 	public final fun keep ()Lio/github/pendenzlib/Retention;
 }
@@ -817,14 +818,14 @@ public final class io/github/pendenzlib/TaskStatus : java/lang/Enum {
 	public static final field SUCCEEDED Lio/github/pendenzlib/TaskStatus;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public final fun getKind ()Lio/github/pendenzlib/TaskStatus$Kind;
-	public final fun isFinal ()Z
+	public final fun isFinished ()Z
 	public static fun valueOf (Ljava/lang/String;)Lio/github/pendenzlib/TaskStatus;
 	public static fun values ()[Lio/github/pendenzlib/TaskStatus;
 }
 
 public final class io/github/pendenzlib/TaskStatus$Kind : java/lang/Enum {
 	public static final field ACTIVE Lio/github/pendenzlib/TaskStatus$Kind;
-	public static final field FINAL Lio/github/pendenzlib/TaskStatus$Kind;
+	public static final field FINISHED Lio/github/pendenzlib/TaskStatus$Kind;
 	public static final field WAITING_FOR_HUMAN Lio/github/pendenzlib/TaskStatus$Kind;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lio/github/pendenzlib/TaskStatus$Kind;

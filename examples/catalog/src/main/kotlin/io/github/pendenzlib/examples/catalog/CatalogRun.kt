@@ -52,8 +52,6 @@ data class CatalogReport(
     val setAsideByPause: Int,
     /** FAILED tasks, refused results among them, that the operator restarted with SQL. */
     val restartedByOperator: Int,
-    /** The recalled product's task, taken out of the run with SQL. */
-    val quarantinedByOperator: Int,
     /** Runs that ended in a retry, from the execution timer. */
     val retries: Long,
     /** Classified products whose category matches what a person would say. */
@@ -66,8 +64,9 @@ data class CatalogReport(
  * model, one request at a time. Midway an operator pauses and resumes it.
  * Injected faults cause retries and refused answers, three products fail
  * for reasons the handler cannot fix; once the model is done, the
- * operator repairs the data and restarts or quarantines with SQL, and the
- * cycle finishes what is left.
+ * operator repairs the data and restarts with SQL, and the cycle finishes
+ * what is left. The recalled product's task stays FAILED: it is finished
+ * and nobody runs it again.
  */
 fun runCatalog(
     database: DatabaseAccess,
@@ -129,10 +128,9 @@ private class Run(
         log.info("operator resumed the cycle")
 
         waitUntil(cycle, "waiting for the rest") { active(it) == 0 }
-        logProgress(cycle, "the model is through; these wait for a person")
-        operator.showNeedsHuman()
+        logProgress(cycle, "the model is through; these failed")
+        operator.showFailed()
         val restarted = operator.repairAndRestart()
-        val quarantined = operator.quarantineRecalled()
 
         waitUntil(cycle, "after the operator's restart") { active(it) == 0 }
         logProgress(cycle, "final")
@@ -143,7 +141,6 @@ private class Run(
             statuses = progress(cycle),
             setAsideByPause = setAside,
             restartedByOperator = restarted,
-            quarantinedByOperator = quarantined,
             retries = registry.retries(),
             correct = correct,
             classified = classified,
@@ -195,7 +192,7 @@ private class Run(
 private class Operator(
     private val dataSource: DataSource,
 ) {
-    fun showNeedsHuman() {
+    fun showFailed() {
         val query =
             """
             SELECT t.id, t.status, t.attempts, p.name, t.last_error
@@ -235,16 +232,6 @@ private class Operator(
             """.trimIndent(),
         )
     }
-
-    /** Takes the recalled product's task out of the run, with the reason in its row. */
-    fun quarantineRecalled(): Int =
-        count(
-            """
-            SELECT count(*) FILTER (WHERE catalog_task_quarantine(t.id, t.version, 'recalled, not part of the catalogue'))
-            FROM catalog_task t JOIN product p ON p.id = t.product_id
-            WHERE t.status = 'FAILED' AND p.recalled
-            """.trimIndent(),
-        )
 
     /** How many succeeded classifications match the expected category, and how many there are. */
     fun accuracy(): Pair<Int, Int> =
