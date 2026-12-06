@@ -140,6 +140,25 @@ The restart of a task without a cycle took 0.60 ms (0.45 to 4.34), the
 restart with the lock and the reopening 1.13 ms (0.91 to 2.62), each
 the median of runs 11 to 40 with its commit.
 
+**A restart against the sweep that finishes cycles** (2026-12-06). An
+`ACTIVE` cycle with one `FAILED` and one `SUCCEEDED` task, so the next
+sweep would finish it. Two connections, three runs per case, the same
+result in each:
+
+| Case | Result |
+|---|---|
+| The restart holds the cycle row; the sweep is `finishCycles` of today with `FAILED` no longer blocking | The sweep waits, and after the commit of the restart it marks the cycle `FINISHED`; its task is `PENDING` |
+| As before, the restart also writes the cycle row | The same |
+| The restart holds the cycle row; the sweep first locks its candidates with `FOR UPDATE SKIP LOCKED` and finishes only those | The sweep does not wait and finishes nothing; the cycle is `ACTIVE`, and the next sweep leaves it |
+| That sweep holds the cycle row and has finished it; the restart comes meanwhile | The restart waits, reads `FINISHED`, reopens the cycle; cycle `ACTIVE`, task `PENDING` |
+
+In the first two cases the sweep judges the tasks by the snapshot its
+statement took before it waited. The sweep in two statements, on 2 000
+cycles of which 20 are `ACTIVE` with 20 tasks each and nothing to
+finish, took 0.84 ms (0.67 to 5.14) against 0.65 ms (0.55 to 1.31) for
+the one statement of today, each with its commit, the median of runs
+11 to 40.
+
 **An existing table** (2026-12-02), on the 400 000 rows above, five
 runs. The numbers are for the statuses of this ADR, of ADR 0054 and
 of ADR 0055 together, which is how they were measured:
@@ -153,11 +172,12 @@ of ADR 0055 together, which is how they were measured:
 | `VALIDATE CONSTRAINT` afterwards (two runs) | 44.3 ms | 37.9 to 44.3 |
 
 Read from the code, not measured: everything in the list at the end
-of the context. Derived, not measured: the listener that cancels is
-delivered at most once (ADR 0032), so a process that ends between the
-commit of `FAILED` and the call leaves the row `FAILED`. Not run,
-because it does not exist yet: the worker and the stores with the
-changes of this draft.
+of the context, and that every place that writes `FAILED` goes through
+`finish`, which writes the result column with every outcome. Derived,
+not measured: the listener that cancels is delivered at most once
+(ADR 0032), so a process that ends between the commit of `FAILED` and
+the call leaves the row `FAILED`. Not run, because it does not exist
+yet: the worker and the stores with the changes of this draft.
 
 ## Decision
 
@@ -217,6 +237,12 @@ still dropped (ADR 0020).
   second handler of the same task run beside it. The restart returns
   false; it succeeds once the worker or the maintenance sweep has
   cleared the lock.
+- **A task that was declined can be restarted.** `decline` writes
+  `CANCELLED`, and a restart moves the row to `PENDING` without asking
+  the approval rule of the type and without an approval. The same
+  holds for a task cancelled while it awaited approval. An application
+  that holds tasks for approval decides who may call `restart` as it
+  decides who may approve (ADR 0052).
 - **`cancel` and `quarantine` no longer take a `FAILED` task.** Both
   stop a task that would otherwise run or wait; a finished task does
   neither. `cancellable` is every status that is not finished.
@@ -258,9 +284,9 @@ the four written-out copies go.
 
 ### Cycles
 
-- **A cycle is `FINISHED` when every task of it is finished.** A `FAILED` task no longer keeps it `ACTIVE`. How a run
-  ended is read from the progress view, which keeps its count per
-  status.
+- **A cycle is `FINISHED` when every task of it is finished.** A
+  `FAILED` task no longer keeps it `ACTIVE`. How a run ended is read
+  from the progress view, which keeps its count per status.
 - **A restart in a `FINISHED` cycle sets the cycle `ACTIVE` again**,
   in the transaction of the restart, and clears its finish time.
   `CycleStatusTransitions` gains `FINISHED -> ACTIVE`. The sweep marks
@@ -272,6 +298,15 @@ the four written-out copies go.
   cancel of a cycle locks the cycle row and then its tasks; with the
   same order the two cannot pass each other, as measured: without the
   lock, a cancelled cycle was left with a `PENDING` task.
+- **The sweep locks the cycles it may finish before it looks at their
+  tasks.** `finishCycles` becomes two statements in one transaction:
+  the first locks the `ACTIVE` cycle rows with `FOR UPDATE SKIP
+  LOCKED` and returns their ids, the second finishes those of them
+  that have no unfinished task. The lock of the restart alone does not
+  keep the sweep of today from finishing the cycle, as measured. A
+  cycle whose row another transaction holds is left to the next
+  sweep. Without an `ACTIVE` cycle the sweep runs the first statement
+  only.
 - A restart in a `PAUSED` cycle runs the task, as approving a single
   task of a paused cycle does today (ADR 0018).
 - `resumeCycle` still takes a `PAUSED` cycle only; it does not reopen
@@ -356,7 +391,8 @@ Store contract, for both stores:
 
 PostgreSQL:
 
-- the generated retention index names the three statuses;
+- the plan test of ADR 0028 for retention binds the three statuses
+  and still reads the retention index;
 - the row the API leaves and the row the generated function leaves
   are equal, for `_restart` from each finished status with and without
   a cycle;
@@ -364,6 +400,10 @@ PostgreSQL:
   restart holds it, with two connections;
 - a restart and a cancel of the cycle with two connections, in both
   orders: never a cancelled cycle with a task that is not finished;
+- a restart and the sweep with two connections, in both orders: never
+  a finished cycle with a task that is not finished; a cycle whose row
+  is held is finished by the sweep after it;
+- a declined task: `restart` returns true and the task runs;
 - a task cancelled while its handler blocks: `restart` returns false
   until the handler has returned, then true, and the handler ran once
   at a time.
@@ -410,6 +450,15 @@ of a refused result and no text of a failed handler.
   so that a table with today's index keeps its plan. It costs one more
   statement per type and sweep for good, to spare an existing table
   one statement that took 190 ms.
+- **The restart asks the approval rule of the type again**, so that a
+  declined task waits for approval once more. The rule is code of the
+  application, which the generated `_restart` cannot call; the API and
+  the function would then write different rows, which ADR 0031 ended.
+- **Leave the sweep as it is** and name a finished cycle with a
+  running task as a known limit. The window is small: a restart that
+  commits while the sweep's statement runs, in a cycle whose tasks are
+  all finished. Until the task has ended, pause and cancel would not
+  take the cycle. The lock costs one statement per sweep.
 - **Clearing `attempts`, the error and the result on a restart.** The
   row would look new while it runs. `attempts` then no longer says how
   often the task ran, and ADR 0031 decided what a restart writes.
@@ -427,6 +476,13 @@ of a refused result and no text of a failed handler.
 - `cancel` and `quarantine` return false for a failed task. The
   recipes "bulk cancel" for failed rows and "put a task aside for
   investigation" change; the first is no longer needed for retention.
+  A `TaskListener` that cancels in `onFailed`, the path ADR 0011
+  names, gets false and no exception; with a retention rule it is no
+  longer needed.
+- `restart` is a way to run a task that was declined. An application
+  that offers `restart` to its users without a check of its own
+  offers a way around the approval. The guide says so where it shows
+  the checks of ADR 0052.
 - A restart of a succeeded task repeats what its handler does,
   follow-ups without a key included. Handlers are written for more
   than one run already, since an attempt can be repeated.
@@ -435,7 +491,8 @@ of a refused result and no text of a failed handler.
   longer reads the old name; the retention index built anew, 190 ms
   for 400 000 rows, without which each sweep reads every row of each
   type with a rule, 20 ms for 200 000 rows; and the views and
-  functions generated anew. The changelog and the guide give the
+  functions dropped and generated anew, since they are created
+  without `OR REPLACE`. The changelog and the guide give the
   statements. Workers of the earlier version are stopped first: one
   that still runs writes `REJECTED`.
 - An operator finds a refused result under `FAILED`, in `_failures`
@@ -448,14 +505,20 @@ of a refused result and no text of a failed handler.
 - A custom `TaskStore` removes failed rows in its retention methods
   without statuses, refuses a move out of `CANCELLED` while the row
   has a lock, and writes `Outcome.Rejected` as `FAILED`. A custom
-  `CycleStore` gains the lock of a cycle row. A custom dialect binds
-  one array in `deleteFinished` and `archiveFinished`.
+  `CycleStore` gains the lock of a cycle row and locks the cycles it
+  finishes before it reads their tasks. A custom dialect binds one
+  array in `deleteFinished` and `archiveFinished`, and has two
+  statements for `finishCycles`.
+- The sweep runs one more statement when a cycle is `ACTIVE`, 0.2 ms
+  in the measurement. A cycle whose row a long transaction of the
+  application holds is not finished until that transaction has ended.
 - Changed public API: `TaskStatus.REJECTED` removed;
   `TaskStatus.Kind` and `isFinal` renamed; the sets of
   `TaskStatusTransitions`; `CycleStatusTransitions`;
   `Retention.byStatus` and `Retention.ByStatus` with three parts, so a
   call with two stops compiling; `SqlDialect.deleteFinished` and
-  `archiveFinished`. The API files of `core` and `core-java` change.
+  `archiveFinished`; `CycleSql.finishCycles`, and what `CycleStore`
+  documents for it. The API files of `core` and `core-java` change.
 - ADR 0002, 0011, 0016, 0020, 0031 and 0045 get a note that points
   here.
 - Documents: the README and the concepts page (the status table and
@@ -501,3 +564,10 @@ Each with the proposal this draft follows.
     finished status it counts.
 12. **Names.** `Kind.FINISHED` and `isFinished` (proposed). Or
     `FINAL` and `isFinal` stay, for a group that now has ways out.
+13. **A restart that meets the sweep.** The sweep locks its candidates
+    first, in a statement of its own (proposed). Or the sweep stays
+    one statement, and a finished cycle with a running task is a known
+    limit.
+14. **A restart of a task that was declined.** Allowed; the
+    application decides who may restart (proposed). Or the restart
+    asks the approval rule again, in the API only.
