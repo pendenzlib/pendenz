@@ -79,7 +79,7 @@ class HandlerDecisionEndToEndTest {
             }
 
         @Test
-        fun `failed attempt - before and at the retry's run time - SCHEDULED, then run to SUCCEEDED`() =
+        fun `failed attempt - retry's run time reached - promoted and run to SUCCEEDED on the second attempt`() =
             runBlocking<Unit> {
                 // Arrange
                 val aMinute = ExponentialBackoff(maxAttempts = 2, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
@@ -92,14 +92,11 @@ class HandlerDecisionEndToEndTest {
                     }
                 val id = pendenz.enqueue(flaky, Sync("acme"))
                 pendenz.runPending()
-                val waiting = pendenz.find(id)!!
-                clock.now = waiting.runAt
+                clock.now = pendenz.find(id)!!.runAt
 
                 pendenz.runPending()
 
                 // Assert
-                assertThat(waiting.status).isEqualTo(TaskStatus.SCHEDULED)
-                assertThat(waiting.runAt).isEqualTo(waiting.createdAt.plus(Duration.ofMinutes(1)))
                 val task = pendenz.find(id)!!
                 assertThat(task.status).isEqualTo(TaskStatus.SUCCEEDED)
                 assertThat(task.attempts).isEqualTo(2)

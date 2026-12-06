@@ -276,6 +276,28 @@ abstract class TaskStoreContractTest {
             }
 
         @Test
+        fun `insert - key taken, replacing a row that waits for its next attempt - keeps attempts and error`() =
+            runBlocking<Unit> {
+                // Arrange
+                val id = store.transaction { store.insert(it, pending("greet", "Ada").withKey("t-1")).id }
+                val claimed = store.transaction { store.claim(it, "w1", setOf("greet"), 1, t0) }.single()
+                val retry = Outcome.Retry(t0.plusSeconds(30), "downstream is down")
+                store.transaction { store.finish(it, id, claimed.version, retry, t0) }
+                val repeat = replacing("greet", "Bob", runAt = t1).withKey("t-1")
+
+                val inserted = store.transaction { store.insert(it, repeat) }
+
+                // Assert
+                assertThat(inserted.id).isEqualTo(id)
+                val record = store.transaction { store.find(it, id) }!!
+                assertThat(record.status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(record.payload["payload"].toString()).contains("Bob")
+                assertThat(record.runAt).isEqualTo(t1)
+                assertThat(record.attempts).isEqualTo(1)
+                assertThat(record.lastError).isEqualTo("downstream is down")
+            }
+
+        @Test
         fun `insert - key taken, replacing a resumed row with a held one - ON_HOLD, nobody resumed it`() =
             runBlocking<Unit> {
                 // Arrange
@@ -1326,7 +1348,7 @@ abstract class TaskStoreContractTest {
             }
 
         @Test
-        fun `finish - handed over - QUARANTINED with the reason, unlocked, without a finish time`() =
+        fun `finish - handed over - ON_HOLD with the reason, unlocked, without a finish time`() =
             runBlocking<Unit> {
                 // Arrange
                 store.transaction { store.insert(it, pending("greet", "Ada")).id }

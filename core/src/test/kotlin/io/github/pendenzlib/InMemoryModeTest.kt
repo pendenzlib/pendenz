@@ -100,7 +100,10 @@ class InMemoryModeTest {
                 assertThat(record.attempts).isEqualTo(1)
                 assertThat(retries).containsExactly(inFiveMinutes)
             }
+    }
 
+    @Nested
+    inner class Backlog {
         @Test
         fun `backlog - task waiting for its next attempt - counted under SCHEDULED`() =
             runBlocking<Unit> {
