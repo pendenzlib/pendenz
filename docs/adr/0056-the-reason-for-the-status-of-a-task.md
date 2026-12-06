@@ -1,4 +1,4 @@
-# The reason a task is held or cancelled
+# The reason for the status of a task
 
 - Status: proposed
 - Date: 2026-12-06
@@ -10,11 +10,12 @@ two kinds of text since ADR 0054:
 
 - what an attempt left: the description of what the handler threw
   (ADR 0049), the validator's reason for a refused result, the text of
-  a lock that expired, the text of a deferral;
+  a lock that expired;
 - what somebody said about the status of the task: the reason of a
   hold, from the rule of the type, an operator, the handler's
-  `HandOverException` or the pause of a cycle, and the reason of a
-  cancel.
+  `HandOverException` or the pause of a cycle, the reason of a cancel,
+  and the reason a handler gave when it deferred the task with
+  `RetryLaterException` or `ResourceUnavailableException` (ADR 0035).
 
 ADR 0054 put the second kind there to add no column. Read from the
 code after its implementation, the two kinds meet in one column at
@@ -42,6 +43,12 @@ these places:
   the diff of ADR 0052 to 0055 found this; it is open.
 - **The resume of a cycle and `resumeHeld` select by the text of the
   error column** (`releaseLane`, `resumeLane`).
+- **A deferral replaces the error of the last attempt.** `defer`
+  writes `deferred until <time>: <reason>` into the error column. A
+  task that failed once and is deferred on its next run loses the text
+  of the failure. The prefix is the only mark that tells the row of a
+  deferred task from the row of a failed attempt (ADR 0055, noted
+  during implementation).
 
 `cancel` with a blank reason replaced the reason of a hold with an
 empty text until the same review; it is refused now.
@@ -57,8 +64,8 @@ is derived from that, not measured.
 
 The reason somebody gave for the status of a task gets a column of its
 own, the **status reason**. The error column holds what an attempt
-left and nothing else. A hold, a resume and a cancel no longer write
-the error column.
+left and nothing else. A hold, a resume, a cancel and a deferral no
+longer write the error column.
 
 ### The column
 
@@ -66,9 +73,10 @@ the error column.
   column name `status_reason`. The generated table has it as `text`,
   nullable, as `last_error` is.
 - `TaskRecord` gains `statusReason: String?`.
-- The column is not null exactly while the task is `ON_HOLD`, and it
-  may be not null while the task is `CANCELLED`. In every other status
-  it is null.
+- The column is not null while the task is `ON_HOLD`. It is not null
+  while the task is `SCHEDULED` exactly when its handler deferred it,
+  and it may be not null while the task is `CANCELLED`. In every other
+  status it is null.
 
 ### What writes it
 
@@ -83,15 +91,32 @@ the error column.
 | `resume`, `resumeHeld`, `resumeCycle` | null | kept |
 | `complete` | null | kept |
 | `cancel` with a reason | the reason | kept |
-| `cancel` without one | kept: the reason of the hold for a held task, null otherwise | kept |
+| `cancel` without one | kept | kept |
 | `restart` | null | kept |
+| a deferral | the reason the handler gave | kept |
+| promotion of a due task | null | kept |
+| a failed attempt, with or without a retry | null, as it is | the error |
 
 - A hand-over ends an attempt that has not failed. The error column
   keeps the text of an earlier attempt, if there was one, as a restart
   keeps it today.
-- `finish` and `defer` write the error column as today and leave the
-  status reason alone: a task they are called for is `RUNNING` and has
-  none.
+- **A deferral** writes the reason as the handler gave it, without
+  the prefix and the time of today: the time is the run time of the
+  row. `Outcome.Deferred.reason` carries that text. `attempts` is set
+  back as today.
+- **The promotion clears the column** in the statement that moves the
+  task to `PENDING`; it sets one column more and is no further
+  statement. A task that runs again therefore has no status reason,
+  and neither has a task that is `PENDING` or `RUNNING`.
+- **A cancel without a reason keeps the column**, whatever it holds:
+  the reason of the hold for a held task, as ADR 0054 decided, and the
+  reason of the deferral for a deferred one. The row then says what
+  the task waited for when it was cancelled.
+- A task that is held while it is deferred gets the reason of the
+  hold, and is `SCHEDULED` without a reason after its resume.
+- `finish` writes the error column as today, for a failed attempt, a
+  refused result and an expired lock, and leaves the status reason
+  alone: a task it is called for is `RUNNING` and has none.
 - `NewTask.reason` stays and is written to the new column. It is still
   required exactly when the status is `ON_HOLD`.
 
@@ -108,10 +133,27 @@ the error column.
   missing column of the mapping (ADR 0051): an error.
 - `OperatorMove.reason` and `onHeld(id, type, reason)` are unchanged.
 
+- A deferred task is told from a task that waits for its next attempt
+  by the column: `SCHEDULED` with a status reason was deferred,
+  `SCHEDULED` with `attempts` above 0 and none waits after a failure.
+
 ### The MCP module
 
 - `get_task` and the answer of an enqueue tool show the status reason
-  as `reason`, for every task that has one.
+  as `reason`, through a rule of its own:
+
+  ```kotlin
+  public fun interface ReasonText {
+      /** The reason the agent sees for [task], or null to show none. */
+      public fun of(task: TaskRecord<*>): String?
+  }
+  ```
+
+  with `ReasonText.EVERYTHING`, the default, which shows the column as
+  it is, and `ReasonText.NOTHING`. `PendenzMcp.Builder` gains
+  `reasonText(...)`. An application that keeps the reason of a
+  hand-over from the agent and shows the others writes the rule over
+  the status of the task.
 - `ErrorText` decides about `lastError` only. `ErrorText.REASONS`, the
   default, shows the error column of a `FAILED` task that kept its
   refused result, which is the validator's reason, and of no other
@@ -125,9 +167,8 @@ the error column.
   still knows its tasks by that text.
 - The validator's reason for a refused result stays in the error
   column. It is what the last attempt left.
-- The text of a deferral stays in the error column, with its prefix
-  (ADR 0035, ADR 0055). It replaces the error of an earlier attempt,
-  as today.
+- `onDeferred(task, runAt, reason)` and the log entry of a deferral.
+- A resource block (ADR 0035) and its reason in the block table.
 - `resumedBy` and `resumedAt`.
 - The listener and the meters of `pendenz-micrometer`.
 - The core has no column for the kind of a hold; ADR 0054 rejected
@@ -148,6 +189,15 @@ In-memory store, through the public API:
   after;
 - the same through the pause and the resume of its cycle;
 - a hand-over after a failed attempt: both texts are in the row;
+- a task that failed once and is deferred on its next run:
+  `statusReason` holds the handler's reason without a prefix,
+  `last_error` the error of the first attempt; once due and promoted,
+  `statusReason` is null and the error is still there;
+- a task deferred on its first run: `SCHEDULED`, `attempts` 0, a
+  status reason and no error;
+- a deferred task that is cancelled without a reason keeps the reason
+  of the deferral; one that is held and resumed is `SCHEDULED` without
+  a reason;
 - `cancel` with a reason on a task with an error: the reason in
   `statusReason`, the error unchanged; without a reason: `statusReason`
   null for a waiting task, the reason of the hold for a held one;
@@ -159,7 +209,9 @@ In-memory store, through the public API:
 
 Store contract, for both stores: every operation in the table above
 leaves the two columns as the table says; `resumeLane` and
-`releaseLane` take only the tasks with the given reason.
+`releaseLane` take only the tasks with the given reason; `promote`
+clears the reason of a deferred task and leaves a task that is not due
+as it is.
 
 PostgreSQL: the row the API leaves and the row the generated function
 leaves are equal for `_hold`, `_resume` and `_cancel` (the test of
@@ -169,8 +221,11 @@ differently works end to end.
 
 MCP: `get_task` of a task cancelled without a reason after a failed
 attempt shows no `lastError` and no `reason` with the default; with a
-reason it shows `reason`; a held task shows `reason`; `ErrorText`
-that shows nothing still leaves `reason`.
+reason it shows `reason`; a held task and a deferred task show
+`reason`; `ErrorText` that shows nothing still leaves `reason`;
+`ReasonText.NOTHING` shows none, in `get_task` and in the answer of an
+enqueue tool; a rule that hides the reason of held tasks shows the
+reason of a cancelled one.
 
 Java: `TaskRecord.getStatusReason()` read in a test written in Java.
 
@@ -191,6 +246,15 @@ Java: `TaskRecord.getStatusReason()` read in a test written in Java.
   one. Every reader of the schema would have to know it, a rule or an
   operator could write a text that starts with it, and a hold would
   still replace the error.
+- **Leave the text of a deferral in the error column**, as the first
+  version of this draft did, because ADR 0055 reads why a task waits
+  from there and the promotion would not have to clear anything. The
+  error column would still hold two kinds of text, and a deferral
+  would still replace the error of an earlier attempt.
+- **Show the agent every status reason, without a rule.** The reason
+  of a hand-over is written by the handler for the person who takes
+  the task over; an application can keep it from the agent today with
+  its `ErrorText` and could not any more.
 - **Keep the reason in the provenance column**, which is JSON. It is
   written by the handler (ADR 0020) and would need a reserved key, and
   the resume of a cycle would compare a JSON path.
@@ -218,23 +282,39 @@ Java: `TaskRecord.getStatusReason()` read in a test written in Java.
   the column was cleared. A reader that took a null error column of a
   `PENDING` task for "never failed" reads `attempts`.
 - The insert statements bind the reason to another column; the moves,
-  the replacement and the resume write one column more or another one.
-  No statement is added and none reads more rows. Derived, not
-  measured.
-- An agent sees the reason of every held or cancelled task it created,
-  whatever `ErrorText` says, and no longer the error column of a
-  cancelled task under the default. An application that hid the reason
-  of a hold with an `ErrorText` of its own cannot do that any more.
+  the replacement, the resume, the deferral and the promotion write
+  one column more or another one. No statement is added and none reads
+  more rows. Derived, not measured: the promotion runs at every poll
+  and now writes two columns and the version where it wrote one and
+  the version.
+- A reader of the schema that looked for `deferred` at the start of
+  `last_error` reads `status_reason` of `SCHEDULED` rows. The text no
+  longer carries the time; `run_at` does.
+- A statement of an operator that moves a deferred task to `PENDING`
+  by hand clears the status reason, as the recipes will show; one that
+  does not leaves a `PENDING` row with a reason, which the library
+  reads without harm and overwrites or clears at the next move.
+- An agent sees, under the defaults, the reason of every held,
+  cancelled or deferred task it created, and no longer the error
+  column of a cancelled task. The reason of a deferral is new for it:
+  `ErrorText.REASONS` does not show the text of a `SCHEDULED` task
+  today. An application that hid the reason of a hold with an
+  `ErrorText` of its own sets a `ReasonText` as well.
 - Custom stores and dialects: `TaskStore` reads and writes the new
   field; the statements of `TaskSql` and `CycleSql` that bind a reason
   bind it to the new column; `resume`, `resumeLane` and `releaseLane`
-  no longer clear the error column.
+  no longer clear the error column; `defer` writes the new column and
+  leaves the error column; `promote` clears the new column.
 - Public API: `TaskColumns.statusReason` and `TaskRecord.statusReason`
-  are added; the constructors of both change. The API files of `core`
-  and `core-java` change.
+  are added, and the constructors of both change; `pendenz-mcp` gains
+  `ReasonText` and `Builder.reasonText`. The API files of `core`,
+  `core-java` and `mcp` change.
 - ADR 0054 gets a note: the reason of a hold is no longer in the error
-  column. The open finding of the review, `ErrorText.REASONS` and
-  cancelled tasks, is closed by this ADR.
+  column. ADR 0035 and ADR 0055 get one: the reason of a deferral is
+  in the status reason, and a waiting task reads why from there or,
+  after a failed attempt, from the error column. The open finding of
+  the review, `ErrorText.REASONS` and cancelled tasks, is closed by
+  this ADR.
 - Documents: README and concepts (the status table, held tasks), the
   guide (hold and resume, the table for an existing table, "What
   `last_error` says"), the recipes, `agents.md`, the changelog.
@@ -250,7 +330,7 @@ Each with the proposal this draft follows.
 2. **The name.** The concept `statusReason` with the default column
    `status_reason` (proposed), or `reason`, which is shorter and more
    likely to meet a column of the application, or `hold_reason`, which
-   does not fit the reason of a cancel.
+   does not fit the reason of a cancel or of a deferral.
 3. **Whether the reason of a cancel goes there too.** Yes (proposed):
    the row then says why it is cancelled apart from what its last
    attempt left. Or only the reason of a hold, with the cancel writing
@@ -260,19 +340,24 @@ Each with the proposal this draft follows.
    (proposed): the column says why the task is in its present status.
    Or they keep it as history, and the column is then not null in
    statuses where nobody reads it.
-5. **A cancel without a reason on a held task.** Keeps the reason of
-   the hold (proposed, as ADR 0054 decided for the error column), or
-   clears it.
+5. **A cancel without a reason.** Keeps what the column holds
+   (proposed, as ADR 0054 decided for a held task), also the reason of
+   a deferral; or keeps the reason of a hold only; or always clears.
 6. **The validator's reason for a refused result.** Stays in the error
    column (proposed): it is what the attempt left, and `FAILED` with a
    result tells it apart. Or it moves to the status reason, and
    `FAILED` becomes a third status with one.
-7. **The text of a deferral.** Stays in the error column (proposed):
-   ADR 0055 says a waiting task reads why from there, and the
-   promotion would have to clear the new column otherwise. Or it moves
-   to the status reason, and a deferral no longer replaces the error
-   of an earlier attempt.
-8. **What the MCP module shows.** `reason` always, and `ErrorText`
-   for `lastError` only (proposed), or a second rule for the reason,
-   for an application that wants to keep the reason of a hand-over
-   from the agent.
+7. **The reason of a deferral.** Moves to the status reason
+   (proposed, the maintainer's direction of 2026-12-06: no column for
+   two things), cleared by the promotion. Or it stays in the error
+   column.
+8. **The form of a deferral's reason.** The handler's text alone
+   (proposed); the time is in `run_at`. Or the text of today with its
+   prefix and the time.
+9. **What the MCP module shows.** The status reason through a rule of
+   its own, `ReasonText` (proposed, the maintainer's direction of
+   2026-12-06), or always.
+10. **The default of that rule.** Everything in the column (proposed),
+    which shows an agent the reason of a deferral, new for it. Or the
+    reasons of held and cancelled tasks only, which is what an agent
+    sees today.
