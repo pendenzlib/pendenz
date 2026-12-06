@@ -503,6 +503,23 @@ class PendenzMetricsTest {
             }
 
         @Test
+        fun `backlog gauge - a failed task beside a pending one - no series for FAILED, it is finished`() =
+            runBlocking<Unit> {
+                // Arrange
+                val fragile = TaskType.json<Greeting>("fragile", retryPolicy = NoRetry)
+                val pendenz = pendenz { register(fragile) { _, greeting -> check(greeting.name != "Mallory") } }
+                pendenz.enqueue(fragile, Greeting("Mallory"))
+                pendenz.runPending()
+                pendenz.enqueue(fragile, Greeting("Ada"))
+
+                metrics.refreshBacklog(pendenz)
+
+                // Assert
+                assertThat(backlog("fragile", TaskStatus.PENDING)).isEqualTo(1.0)
+                assertThat(backlog("fragile", TaskStatus.FAILED)).isNull()
+            }
+
+        @Test
         fun `backlog gauge - type drained since the last refresh - reports 0 instead of the last value`() =
             runBlocking<Unit> {
                 // Arrange
