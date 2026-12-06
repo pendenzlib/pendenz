@@ -97,7 +97,8 @@ suspend fun approve(taskId: Long, user: User) {
 ```
 
 The guide gets this as a section, with the rule of the creator as one
-of its examples. Type and creator of a task do not change after the
+of its examples, for a task and for a cycle: `findCycle` returns the
+creator of a cycle. Type and creator of a task do not change after the
 insert, also not when a repeat enqueue replaces the task (ADR 0044),
 so reading them before the call is enough for both checks above. The
 call itself still refuses a task that is not in the status it expects,
@@ -123,18 +124,26 @@ val mcp = PendenzMcp.create(pendenz, actor = "ticket-agent") {
 - `preview_<type>`, `get_task` and `list_tasks` do not ask it.
 - A gate that throws is handled like any other failure of a tool
   call: the agent gets the general error, the exception is logged at
-  ERROR, nothing is written.
+  ERROR, nothing is written. That holds for every exception, an
+  `IllegalArgumentException` included: the gate is not asked where the
+  module runs the type's preview and approval rule, whose
+  `IllegalArgumentException` reaches the agent with its message.
 - Java: the parameter is a functional interface with one method that
   takes a `String` and returns a `boolean`.
 
 ### What stays as it is
 
 - **The actor.** `createdBy` of `enqueue` and `startCycle`, the actor
-  of `approve`, `decline` and `approveCycle` (required), the optional
-  actor of the operator and cycle moves, `CallerDefaults` (ADR 0036),
+  of `approve`, `decline` and `approveCycle`, the optional actor of
+  the operator and cycle moves, `CallerDefaults` (ADR 0036),
   the columns `created_by`, `approved_by` and `approved_at`, and the
   actor in `OperatorMove`, `CycleEvent`, `onApproved` and
   `onDeclined`.
+- **The required actor of `approve`, `decline` and `approveCycle`.**
+  ADR 0036 kept it required and the guide gives the creator rule as
+  the reason. The reason is now the record: `approved_by` of an
+  approved task always names someone, and `onDeclined` always carries
+  an actor. `CallerDefaults` do not fill it.
 - **Approval.** The rule of the type, the status `AWAITING_APPROVAL`,
   `approve`, `decline` and `approveCycle`, and that `restart`,
   `complete` and `quarantine` do not take a task that awaits approval.
@@ -172,7 +181,8 @@ MCP:
 - the same server: `get_task` and `list_tasks` still answer;
 - a gate that answers true for one type and false for another: the
   first tool enqueues, the second is an error;
-- a gate that throws: the general error, no row.
+- a gate that throws, an `IllegalArgumentException` among the cases:
+  the general error, no row.
 
 Java: a server built with `enqueueAllowed` from Java, in the module's
 Java test.
@@ -180,6 +190,17 @@ Java test.
 Removed with the code: the tests of `PermissionTable`, of refused
 operations and of the creator rule in `core`, `core-java`, `mcp`,
 `spring` and `spring-boot`.
+
+Three tests use a refused permission to show something else, and what
+they show stays. They get another trigger:
+
+- `enqueueAll` stores nothing of a list when one request is refused:
+  shown with a type that is not registered;
+- an enqueue that fails before the first statement and whose exception
+  the caller catches lets the caller's transaction commit
+  (`pendenz-spring`): shown the same way;
+- the actor from `CallerDefaults` is the one the call uses: read from
+  `created_by`.
 
 ## Rejected alternatives
 
@@ -222,8 +243,7 @@ operations and of the creator rule in `core`, `core-java`, `mcp`,
   names this first, and the guide shows the check to add.
 - An application that calls `permissions(...)`, implements
   `Permissions`, catches `NotPermittedException` or defines a
-  `Permissions` bean stops compiling, or, for the bean, starts without
-  the check. The changelog names the bean as well.
+  `Permissions` bean stops compiling.
 - A protection that held for every caller with one line of
   configuration has to be placed at each entry point of the
   application: its controllers, its jobs, its own MCP tools.
@@ -243,9 +263,11 @@ operations and of the creator rule in `core`, `core-java`, `mcp`,
   rule is superseded by this ADR; ADR 0021 and ADR 0036 get a note
   where they name the permission check.
 - Documents: the concepts page ("Approval and permissions",
-  "Replacing parts", "A cycle started by a task"), the guide ("Read
-  and steer from code", "Who calls"), `agents.md` ("Switching the
-  server off"), `spring.md`, the recipe "Approve or decline a task",
+  "Replacing parts", "A cycle started by a task"), the README (the
+  list of features), the guide ("Read and steer from code", "Who
+  calls", the paragraph on a refused `enqueueAll`), `agents.md`
+  ("Switching the server off"), `spring.md`, the recipe "Approve or
+  decline a task",
   the helpdesk example where it describes who may approve, and the
   changelog.
 
@@ -272,3 +294,8 @@ Each with the proposal this draft follows.
 6. **What a refused gate tells the agent.** A fixed sentence that the
    type is not accepted at the moment (proposed). Or a text the gate
    returns.
+7. **The actor of `approve`, `decline` and `approveCycle`.** Stays
+   required, because it is recorded (proposed). Or optional and filled
+   from `CallerDefaults`, like the actor of the operator moves, now
+   that no rule compares it with the creator. ADR 0054 builds on the
+   answer for `resume`.
