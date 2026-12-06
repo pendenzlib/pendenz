@@ -522,7 +522,8 @@ Found on the way and not changed:
 
 - The examples `demo` and `catalog` print `last_error` of failed
   tasks, which is still where a handler's error is; neither holds a
-  task.
+  task. (Corrected in the code review below: `catalog` refuses
+  results, and the reason of a refusal is no longer in `last_error`.)
 - `docs/java.md`, `docs/spring.md` and `docs/metrics.md` name
   `last_error` only for the error of a failed attempt and stay as
   they are.
@@ -576,3 +577,50 @@ Left as it is:
 - Not run against the earlier behaviour: the tests of the schema
   check, and the tests of `pendenz-mcp` other than the one above.
 
+## Noted in the code review (2026-12-06)
+
+A review of the diff by readers who knew neither the decision nor the
+code. Ten findings; nine were corrected, one is the decision as taken.
+
+Corrected:
+
+- A status reason column mapped to the name `reason` made the
+  generated functions `_hold` and `_cancel` fail at their first call
+  with `column reference "reason" is ambiguous`: both have a parameter
+  of that name, and the shared SET clause named the column
+  unqualified. The clause now qualifies the column with the table, and
+  the condition of `_hold` reads the reason from the derived table of
+  the arguments. `CustomMappingEndToEndTest` has the case; it failed
+  before the correction with that message.
+- The example `catalog` listed `last_error` of its failed tasks. It
+  refuses results, so the cause of those rows was no longer shown. It
+  now shows the status reason and, without one, the error.
+- The guide's statements for a table of an earlier version did not
+  move the reason of a declined task. A statement moves it for rows
+  that are `CANCELLED` and never ran; for a task declined after it had
+  run, the text in `last_error` cannot be told from an error and
+  stays, which the guide says. The statement was run against
+  PostgreSQL on one row of each kind: the first was moved, the second
+  left.
+- `docs/concepts.md` and `docs/guide.md` said that the error of the
+  last failed attempt stays until the next attempt. It is replaced by
+  the next failed attempt, cleared by a success or a refused result,
+  and kept by a hand-over or a deferral.
+- Tests: missing `// Act` and `// Assert` labels in `McpEndToEndTest`
+  and `// Arrange` in one Java test; a contract test whose Act was in
+  its Arrange; groups named after a situation (`StatusReasonTest`,
+  `StatusReasonEndToEndTest`); and a statement in
+  `MetricsEndToEndTest` that wrote the reason of a hold to
+  `last_error`.
+- The commit that closed the gaps of the implementation review carried
+  four intentions and was split into four.
+
+Left as it is:
+
+- `ReasonText.EVERYTHING` is the default, so a server that hid texts
+  with an `ErrorText` shows the reasons of its tasks until it sets a
+  `ReasonText`. That is decision 10, and the changelog names it.
+- The other parameters of the generated functions, `task_id`,
+  `expected_version`, `actor` and `cycle_id`, collide in the same way
+  with a column mapped to one of these names. That was so before this
+  ADR and is not changed here.
