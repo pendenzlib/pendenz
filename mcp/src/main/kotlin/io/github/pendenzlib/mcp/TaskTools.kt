@@ -50,6 +50,7 @@ internal class TaskTools<ID : Any>(
     private val actor: String,
     private val exposed: List<ExposedType<*>>,
     private val errorText: ErrorText,
+    private val gate: EnqueueGate,
 ) {
     fun all(): List<Tool> =
         exposed.map { enqueueTool(it) } +
@@ -77,6 +78,10 @@ internal class TaskTools<ID : Any>(
         ) { args ->
             guarded {
                 val payload = decode(exposed, args)
+                // Outside `refusable`: whatever the gate throws is a failure of the server, not of the input
+                if (!gate.allows(exposed.type.name)) {
+                    throw ToolError("task type '${exposed.type.name}' is not accepted at the moment")
+                }
                 val id =
                     refusable {
                         runBlocking {

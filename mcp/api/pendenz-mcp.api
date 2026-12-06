@@ -1,3 +1,12 @@
+public abstract interface class io/github/pendenzlib/mcp/EnqueueGate {
+	public static final field Companion Lio/github/pendenzlib/mcp/EnqueueGate$Companion;
+	public static final field OPEN Lio/github/pendenzlib/mcp/EnqueueGate;
+	public abstract fun allows (Ljava/lang/String;)Z
+}
+
+public final class io/github/pendenzlib/mcp/EnqueueGate$Companion {
+}
+
 public abstract interface class io/github/pendenzlib/mcp/ErrorText {
 	public static final field Companion Lio/github/pendenzlib/mcp/ErrorText$Companion;
 	public static final field EVERYTHING Lio/github/pendenzlib/mcp/ErrorText;
@@ -31,6 +40,7 @@ public final class io/github/pendenzlib/mcp/PendenzMcp : java/lang/AutoCloseable
 
 public final class io/github/pendenzlib/mcp/PendenzMcp$Builder {
 	public final fun build ()Lio/github/pendenzlib/mcp/PendenzMcp;
+	public final fun enqueueAllowed (Lio/github/pendenzlib/mcp/EnqueueGate;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
 	public final fun errorText (Lio/github/pendenzlib/mcp/ErrorText;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
 	public final fun serverName (Ljava/lang/String;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
 	public final fun tool (Lio/github/pendenzlib/TaskType;Ljava/lang/String;Ljava/lang/String;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;

@@ -43,9 +43,10 @@ public class PendenzMcp<ID : Any> internal constructor(
     exposed: List<ExposedType<*>>,
     private val serverName: String,
     errorText: ErrorText,
+    gate: EnqueueGate,
 ) : AutoCloseable {
     private val mapper: McpJsonMapper = McpJsonDefaults.getMapper()
-    private val tools: List<Tool> = TaskTools(pendenz, ids, actor, exposed, errorText).all()
+    private val tools: List<Tool> = TaskTools(pendenz, ids, actor, exposed, errorText, gate).all()
     private val servers = CopyOnWriteArrayList<McpSyncServer>()
 
     /** The names of the tools an agent sees. */
@@ -153,6 +154,7 @@ public class PendenzMcp<ID : Any> internal constructor(
         private val exposed = mutableListOf<ExposedType<*>>()
         private var serverName = "pendenz"
         private var errorText = ErrorText.REASONS
+        private var gate = EnqueueGate.OPEN
 
         /**
          * Exposes [type] as a tool. [inputSchema] is the JSON Schema of the
@@ -182,7 +184,17 @@ public class PendenzMcp<ID : Any> internal constructor(
         /** What `get_task` shows of a task's error; [ErrorText.REASONS] by default. */
         public fun errorText(errorText: ErrorText): Builder<ID> = apply { this.errorText = errorText }
 
-        public fun build(): PendenzMcp<ID> = PendenzMcp(pendenz, ids, actor, exposed.toList(), serverName, errorText)
+        /**
+         * Asked with the type's name before every call of an enqueue tool,
+         * once the arguments are decoded and before anything is written;
+         * false is a tool error that says the type is not accepted at the
+         * moment. `preview_<type>`, `get_task` and `list_tasks` do not ask
+         * it. Every call is taken by default. See ADR 0052.
+         */
+        public fun enqueueAllowed(gate: EnqueueGate): Builder<ID> = apply { this.gate = gate }
+
+        public fun build(): PendenzMcp<ID> =
+            PendenzMcp(pendenz, ids, actor, exposed.toList(), serverName, errorText, gate)
 
         private fun schemaObject(
             type: TaskType<*>,

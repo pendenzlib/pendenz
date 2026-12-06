@@ -9,6 +9,7 @@ import io.github.pendenzlib.javaapi.PendenzJava;
 import io.github.pendenzlib.mcp.testing.McpHttpClient;
 import io.github.pendenzlib.mcp.testing.ToolAnswer;
 import io.github.pendenzlib.schema.IdType;
+import io.github.pendenzlib.TaskQuery;
 import io.github.pendenzlib.TaskRecord;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -61,6 +62,25 @@ class PendenzMcpFromJavaTest {
             TaskRecord<Long> task = pendenz.find(Long.parseLong(answer.text("id"))).orElseThrow();
             assertThat(task.getStatus()).isEqualTo(TaskStatus.PENDING);
             assertThat(task.getCreatedBy()).isEqualTo("ticket-agent");
+        }
+    }
+
+    @Test
+    void enqueueTool_gateFromALambdaAnswersFalse_isAToolErrorAndStoresNothing() {
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build();
+                PendenzMcp<Long> mcp = PendenzMcp.builder(pendenz.asKotlin(), IdType.BIGINT, "ticket-agent")
+                        .tool(GREET, "Greets a customer by name.", SCHEMA)
+                        .enqueueAllowed(type -> !type.equals("greet"))
+                        .build();
+                McpHttpClient client = new McpHttpClient(mcp)) {
+
+            // Act
+            ToolAnswer answer = client.call("greet", "{\"payload\": {\"name\": \"Ada\"}}");
+
+            // Assert
+            assertThat(answer.isError()).isTrue();
+            assertThat(answer.text("error")).contains("greet").contains("not accepted");
+            assertThat(pendenz.tasks(new TaskQuery())).isEmpty();
         }
     }
 

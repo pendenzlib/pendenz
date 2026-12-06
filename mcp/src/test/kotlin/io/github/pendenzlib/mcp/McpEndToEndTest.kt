@@ -385,6 +385,70 @@ class McpEndToEndTest {
                 assertThat(answer.text("error")).contains(AGENT).contains("ENQUEUE")
                 assertThat(pendenz.tasks()).isEmpty()
             }
+
+        @Test
+        fun `enqueue tool - gate answers false for its type - an error naming the type, nothing written`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val client = client(pendenz) { type -> type != "reply-to-ticket" }
+
+                // Act
+                val answer = client.call("reply-to-ticket", """{"payload": {"ticketId": 1, "text": "Hi"}}""")
+
+                // Assert
+                assertThat(answer.isError).isTrue()
+                assertThat(answer.text("error")).isEqualTo("task type 'reply-to-ticket' is not accepted at the moment")
+                assertThat(pendenz.tasks()).isEmpty()
+            }
+
+        @Test
+        fun `enqueue tool - gate answers false for another type - the task is enqueued`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val client = client(pendenz) { type -> type != "reply-to-ticket" }
+
+                // Act
+                val answer = client.call("escalate-ticket", """{"payload": {"ticketId": 42, "reason": "outage"}}""")
+
+                // Assert
+                assertThat(answer.isError).isFalse()
+                assertThat(pendenz.tasks()).singleElement().extracting { it.type }.isEqualTo("escalate-ticket")
+            }
+
+        @Test
+        fun `enqueue tool - gate throws IllegalArgumentException - the general error, nothing written`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val client = client(pendenz) { throw IllegalArgumentException("the switch table is missing") }
+
+                // Act
+                val answer = client.call("reply-to-ticket", """{"payload": {"ticketId": 1, "text": "Hi"}}""")
+
+                // Assert
+                assertThat(answer.isError).isTrue()
+                assertThat(answer.text("error")).isEqualTo("the call failed on the server; the error is in its log")
+                assertThat(pendenz.tasks()).isEmpty()
+            }
+
+        @Test
+        fun `read tools - gate answers false for every type - get_task and list_tasks still answer`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val id = pendenz.enqueue(reply, Reply(1, "Hi"), createdBy = AGENT)
+                val client = client(pendenz) { false }
+
+                // Act
+                val found = client.call("get_task", """{"id": "$id"}""")
+                val listed = client.call("list_tasks", "{}")
+
+                // Assert
+                assertThat(found.isError).isFalse()
+                assertThat(listed.isError).isFalse()
+            }
     }
 
     @Nested
@@ -759,12 +823,16 @@ class McpEndToEndTest {
             register(notify) { _, _ -> }
         }
 
-    private fun client(pendenz: Pendenz<Long>): McpHttpClient =
+    private fun client(
+        pendenz: Pendenz<Long>,
+        gate: EnqueueGate = EnqueueGate.OPEN,
+    ): McpHttpClient =
         client(
             PendenzMcp
                 .create(pendenz, IdType.BIGINT, AGENT) {
                     tool(escalate, "Escalates a ticket to second level.", JsonSchema.of<Escalation>())
                     tool(reply, "Sends a reply to the customer of a ticket.", JsonSchema.of<Reply>())
+                    enqueueAllowed(gate)
                 }.also { closeables += it },
         )
 
