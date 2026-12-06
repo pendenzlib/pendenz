@@ -151,6 +151,18 @@ Before 1.0, a minor version may break the API; every break is named here.
 - `pendenz-mcp`: the answer of an enqueue that was held carries the
   `reason`, and `ErrorText.REASONS` shows the reason of a held task
   (ADR 0054).
+- The concept `statusReason` of the task table, by default the column
+  `status_reason`: what somebody said about the status of a task, why
+  it is held, cancelled or deferred, or why its result was refused.
+  `TaskColumns.statusReason`, `TaskRecord.statusReason` and, from
+  Java, `getStatusReason()` (ADR 0056).
+- `pendenz-mcp`: `ReasonText` with `EVERYTHING`, the default, and
+  `NOTHING`, set with `PendenzMcp.Builder.reasonText`. `get_task` and
+  the answer of an enqueue tool show the status reason as `reason`
+  through it (ADR 0056).
+- The schema check reports a task table without the status reason
+  column as an error and, with a cycle table, a column that cannot
+  take `cycle paused` as a warning (ADR 0056).
 
 ### Changed
 
@@ -367,6 +379,57 @@ Before 1.0, a minor version may break the API; every break is named here.
   `promote` of `TaskSql` bind one status where they bound two.
 - The schema check asks for a status column of 9 characters, the
   length of `SCHEDULED` (ADR 0055).
+- **The reason for a status has a column of its own, and `last_error`
+  holds only what an attempt left** (ADR 0056). The entries above that
+  place a reason in `last_error` or in the error column describe steps
+  on the way; this entry says where it is in this release.
+  - The reason of a hold, by the rule of a type, by an operator, by a
+    handler or by the pause of a cycle, the reason of a cancel, the
+    reason of a deferral and the validator's reason of a refused result
+    are written to `status_reason`. No operator action writes
+    `last_error`: a task that is held keeps the error of the attempt
+    before, and `resume` no longer clears it.
+  - A refused result is `FAILED` with the reason in `status_reason`
+    and no error.
+  - A deferral stores the handler's reason alone; the text
+    `deferred until <time>:` is no longer written, and `run_at` holds
+    the time.
+  - `resume`, `resumeHeld`, `resumeCycle`, `complete`, `restart`, the
+    promotion of a due task and every outcome of a run that is not a
+    deferral, a hand-over or a refused result clear `status_reason`.
+    `cancel` without a reason leaves it as it is.
+  - Code that reads `TaskRecord.lastError` for one of these reasons
+    reads `statusReason`; it compiles unchanged and finds null or the
+    error of an earlier attempt.
+- **An existing table** needs the column before a queue of this
+  version starts on it, `ALTER TABLE ... ADD COLUMN status_reason
+  text`, and so does the archive table of a type with
+  `Retention.archive`, which takes the rows by position. The guide has
+  the statements, also for moving the reasons of earlier rows, under
+  "A table created by an earlier version" (ADR 0056).
+- Generated SQL (ADR 0056): the table has `status_reason text`;
+  `_hold` and `_cancel` write it, `_resume`, `_restart` and `_complete`
+  clear it, and none of them writes `last_error`; the view `_on_hold`
+  shows it, and `_failures` groups by type, error and status reason.
+  The views are created without `OR REPLACE`: an existing one is
+  dropped first.
+- Stores and dialects (ADR 0056): the constructors of `TaskColumns` and
+  `TaskRecord` take `statusReason` as their last parameter;
+  `NewTask.reason` is `NewTask.statusReason`. The insert statements,
+  `insertTasksFromQuery`, `replaceWaiting` and `move` write the reason
+  to the status reason column; `resume`, `resumeLane` and
+  `releaseLane` clear it and leave the error column, and the two lane
+  statements compare it; `promote` clears it; `defer` writes it and
+  leaves the error column; `finish` binds two parameters more, whether
+  the error column keeps its text and the status reason.
+- `pendenz-mcp` (ADR 0056): `ErrorText.REASONS` is replaced by
+  `ErrorText.NOTHING`, the default, and code that names it stops
+  compiling. `get_task` shows the validator's reason of a refused
+  result, the reason of a hold and of a cancel as `reason`, where they
+  were in `lastError`, and no longer the error column of a cancelled
+  task. The reason of a deferral is shown as well. An application that
+  hid the reason of a hold with an `ErrorText` of its own sets a
+  `ReasonText`.
 
 ### Fixed
 

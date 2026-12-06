@@ -168,9 +168,11 @@ functions:
 A finished task has ended: retention may remove it, a cycle is finished
 with it, and as long as the row exists an operator can restart it
 ([ADR 0053](docs/adr/0053-a-finished-task-can-run-again.md)). A task
-that is `ON_HOLD` has not finished; its `last_error` column says why it
-is held, and it is resumed, completed or cancelled
-([ADR 0054](docs/adr/0054-one-status-for-a-task-that-is-held.md)).
+that is `ON_HOLD` has not finished; its `status_reason` column says why
+it is held, and it is resumed, completed or cancelled
+([ADR 0054](docs/adr/0054-one-status-for-a-task-that-is-held.md)). The
+error of the last failed attempt has a column of its own, `last_error`
+([ADR 0056](docs/adr/0056-the-reason-for-the-status-of-a-task.md)).
 
 Around that:
 

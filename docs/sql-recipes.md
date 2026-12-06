@@ -37,7 +37,7 @@ WHERE i.sent_at IS NULL;
 ```sql
 UPDATE pendenz_task
 SET status = 'PENDING', locked_by = NULL, locked_until = NULL, finished_at = NULL,
-    run_at = LEAST(run_at, now()), version = version + 1
+    status_reason = NULL, run_at = LEAST(run_at, now()), version = version + 1
 WHERE id = 42 AND status IN ('SUCCEEDED', 'FAILED', 'CANCELLED')
   AND (status <> 'CANCELLED' OR locked_by IS NULL);
 ```
@@ -59,12 +59,18 @@ lay ahead, as for a scheduled task that was cancelled, becomes now, so
 instead (see below). `attempts` keeps counting, so the row tells the
 whole story. Reset it to 0 if you want the retry policy to start over.
 
+`status_reason` holds what somebody said about the status the task
+leaves, the reason of a cancel or of a refused result, and is cleared;
+`last_error` holds what the last failed attempt left and stays until the
+next outcome
+([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)).
+
 ## Restart every failed task of one type
 
 ```sql
 UPDATE pendenz_task
 SET status = 'PENDING', locked_by = NULL, locked_until = NULL, finished_at = NULL,
-    run_at = LEAST(run_at, now()), version = version + 1
+    status_reason = NULL, run_at = LEAST(run_at, now()), version = version + 1
 WHERE task_type = 'send-invoice' AND status = 'FAILED';
 ```
 
@@ -72,7 +78,8 @@ WHERE task_type = 'send-invoice' AND status = 'FAILED';
 
 ```sql
 UPDATE pendenz_task
-SET status = 'SUCCEEDED', locked_by = NULL, locked_until = NULL, finished_at = now(), version = version + 1
+SET status = 'SUCCEEDED', locked_by = NULL, locked_until = NULL, finished_at = now(),
+    status_reason = NULL, version = version + 1
 WHERE id = 42 AND status IN ('FAILED', 'ON_HOLD');
 ```
 
@@ -94,9 +101,10 @@ SET status = 'CANCELLED', finished_at = now(), version = version + 1
 WHERE id = 42 AND status NOT IN ('SUCCEEDED', 'FAILED', 'CANCELLED');
 ```
 
-To record why, add `last_error = 'not this month'` to the `SET` list,
+To record why, add `status_reason = 'not this month'` to the `SET` list,
 as `cancel(id, actor, reason)` and `pendenz_task_cancel(id, version,
-reason)` do.
+reason)` do. Without it the column keeps what it holds: the reason a
+held task was held for, the reason of a deferral, or nothing.
 
 Clearing `locked_by` and `locked_until` as well frees the slot at once, while
 the handler may still be running.
@@ -104,12 +112,13 @@ the handler may still be running.
 ## Hold a task and resume it
 
 A task that waits to run is held with a reason. It stays `ON_HOLD`,
-with the reason in `last_error`, until somebody resumes, completes or
+with the reason in `status_reason`, until somebody resumes, completes or
 cancels it ([ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)).
+The error of an earlier attempt stays in `last_error`.
 
 ```sql
 UPDATE pendenz_task
-SET status = 'ON_HOLD', last_error = 'held back until ticket #123 is fixed', finished_at = NULL,
+SET status = 'ON_HOLD', status_reason = 'held back until ticket #123 is fixed', finished_at = NULL,
     version = version + 1
 WHERE id = 42 AND status IN ('PENDING', 'SCHEDULED');
 ```
@@ -126,7 +135,7 @@ an operator held and one its handler handed over.
 ```sql
 UPDATE pendenz_task
 SET status = CASE WHEN run_at > now() THEN 'SCHEDULED' ELSE 'PENDING' END,
-    last_error = NULL, resumed_by = 'manager', resumed_at = now(), version = version + 1
+    status_reason = NULL, resumed_by = 'manager', resumed_at = now(), version = version + 1
 WHERE id = 42 AND status = 'ON_HOLD';
 ```
 
@@ -134,7 +143,7 @@ Neither the recipe nor the generated `_resume` function compares who
 resumes with the creator; add `AND created_by IS DISTINCT FROM
 'manager'` where the four-eyes rule is wanted. To resume everything
 that is held for one reason, replace the condition on the id by
-`last_error = 'second pair of eyes'`, with the lane or the type as
+`status_reason = 'second pair of eyes'`, with the lane or the type as
 needed.
 
 ## Postpone a task
@@ -143,6 +152,17 @@ needed.
 UPDATE pendenz_task
 SET status = 'SCHEDULED', run_at = now() + interval '1 hour', version = version + 1
 WHERE id = 42 AND status = 'PENDING';
+```
+
+The other way round, a statement that makes a `SCHEDULED` task due by
+hand sets `status_reason = NULL` beside the status: a task its handler
+deferred carries the handler's reason there, and the promotion of a due
+task clears it.
+
+```sql
+UPDATE pendenz_task
+SET status = 'PENDING', run_at = now(), status_reason = NULL, version = version + 1
+WHERE id = 42 AND status = 'SCHEDULED';
 ```
 
 ## What is stuck?
@@ -206,7 +226,7 @@ UPDATE pendenz_cycle SET status = 'PAUSED', version = version + 1
 WHERE id = 7 AND status = 'ACTIVE';
 
 UPDATE pendenz_task
-SET status = 'ON_HOLD', last_error = 'cycle paused', version = version + 1
+SET status = 'ON_HOLD', status_reason = 'cycle paused', version = version + 1
 WHERE lane = 'cycle:7' AND status IN ('PENDING', 'SCHEDULED');
 
 COMMIT;
@@ -222,8 +242,8 @@ WHERE id = 7 AND status = 'PAUSED';
 
 UPDATE pendenz_task
 SET status = CASE WHEN run_at > now() THEN 'SCHEDULED' ELSE 'PENDING' END,
-    last_error = NULL, version = version + 1
-WHERE lane = 'cycle:7' AND status = 'ON_HOLD' AND last_error = 'cycle paused';
+    status_reason = NULL, version = version + 1
+WHERE lane = 'cycle:7' AND status = 'ON_HOLD' AND status_reason = 'cycle paused';
 
 COMMIT;
 ```
@@ -347,14 +367,14 @@ the preview is what the task was going to do, computed when it was
 enqueued.
 
 ```sql
-SELECT id, status, preview, result, provenance ->> 'model' AS model, last_error
+SELECT id, status, preview, result, provenance ->> 'model' AS model, status_reason
 FROM pendenz_task
 WHERE (status = 'FAILED' AND result IS NOT NULL) OR status = 'ON_HOLD'
 ORDER BY created_at;
 ```
 
 A `FAILED` task with a result is one whose result the validator refused;
-`last_error` holds the validator's reason.
+`status_reason` holds the validator's reason, and `last_error` is null.
 
 ## What finished in the last hour, and how long did it take?
 
@@ -446,10 +466,11 @@ The first line of the message goes into `last_error`.
 ## Generated views
 
 `PostgresOperatorDdl.views(table)` creates three views named after the
-table. `pendenz_task_failures` groups failed tasks by type and error;
+table. `pendenz_task_failures` groups failed tasks by type, error and
+status reason, so results a validator refused for one reason are one row;
 `pendenz_task_stuck` lists running tasks whose lock expired more than five
 minutes ago (the period is a parameter); `pendenz_task_on_hold` lists
-every task that is `ON_HOLD`, with the reason in `last_error`.
+every task that is `ON_HOLD`, with the reason in `status_reason`.
 Failed tasks are finished and appear in `pendenz_task_failures` only.
 
 ```sql
@@ -484,19 +505,23 @@ cancelled cycle and sets a finished cycle to `ACTIVE` again.
 ## What is on hold, and why?
 
 ```sql
-SELECT task_type, last_error AS reason, count(*)
+SELECT task_type, status_reason, count(*)
 FROM pendenz_task
 WHERE status = 'ON_HOLD'
-GROUP BY task_type, last_error
+GROUP BY task_type, status_reason
 ORDER BY task_type, count(*) DESC;
 ```
 
 Failed tasks wait for nobody. What failed, and why:
 
 ```sql
-SELECT task_type, last_error, count(*), max(finished_at) AS last_failed
+SELECT task_type, last_error, status_reason, count(*), max(finished_at) AS last_failed
 FROM pendenz_task
 WHERE status = 'FAILED'
-GROUP BY task_type, last_error
+GROUP BY task_type, last_error, status_reason
 ORDER BY count(*) DESC;
 ```
+
+`last_error` is what the handler threw on the last attempt;
+`status_reason` is what a validator said when it refused the result, and
+such a row has no error.

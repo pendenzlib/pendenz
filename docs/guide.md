@@ -104,6 +104,7 @@ named without its schema is the one the queue's statements reach.
 | the start or block table cannot take a resource name fixed on a task type | warning |
 | `last_error` cannot take the class name written for an expired lock | error |
 | `last_error` cannot take the text of an expired lock | warning |
+| `status_reason` cannot take `cycle paused`, the reason the pause of a cycle writes, with cycles on | warning |
 | a status column is `char(n)`: the status comes back padded with spaces | error |
 | a time column is `timestamp` without time zone | warning |
 
@@ -154,15 +155,24 @@ purpose, so the heartbeat stays a cheap update.
 The status model changed after 0.5
 ([ADR 0053](adr/0053-a-finished-task-can-run-again.md),
 [ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md),
-[ADR 0055](adr/0055-the-status-of-a-task-between-two-attempts.md)). A table that an
+[ADR 0055](adr/0055-the-status-of-a-task-between-two-attempts.md)), and
+the reason for a status has a column of its own
+([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)). A table that an
 earlier version created needs the following before workers of this
 version start; workers of the earlier version are stopped first, since
 one that still runs writes the old names. The statements are shown for
 a table `billing_task`.
 
 ```sql
--- TaskStatus no longer has REJECTED: a refused result is FAILED and keeps its result
-UPDATE billing_task SET status = 'FAILED', version = version + 1 WHERE status = 'REJECTED';
+-- The reason for a status has a column of its own, beside last_error
+ALTER TABLE billing_task ADD COLUMN status_reason text;
+-- with Retention.archive: the archive table takes the rows by position and needs the column as well
+ALTER TABLE billing_task_archive ADD COLUMN status_reason text;
+
+-- TaskStatus no longer has REJECTED: a refused result is FAILED and keeps its result.
+-- The validator's reason moves to the new column; last_error holds only what an attempt left.
+UPDATE billing_task SET status = 'FAILED', status_reason = last_error, last_error = NULL, version = version + 1
+WHERE status = 'REJECTED';
 
 -- Retention reads failed rows through the index
 DROP INDEX billing_task_retention_idx;
@@ -176,12 +186,16 @@ DROP FUNCTION billing_task_restart, billing_task_complete, billing_task_quaranti
 DROP FUNCTION billing_cycle_cancel;  -- with a cycle table
 DROP VIEW billing_cycle_progress;    -- with a cycle table: it has a column per status
 
--- AWAITING_APPROVAL and QUARANTINED are one status, ON_HOLD, with the reason in last_error.
+-- AWAITING_APPROVAL and QUARANTINED are one status, ON_HOLD, with the reason in status_reason.
 -- The generated CHECK refuses the new name, so it goes first and comes back with the current list.
 ALTER TABLE billing_task DROP CONSTRAINT billing_task_status_check;
-UPDATE billing_task SET status = 'ON_HOLD', last_error = 'awaiting approval', version = version + 1
+UPDATE billing_task SET status = 'ON_HOLD', status_reason = 'awaiting approval', last_error = NULL,
+    version = version + 1
 WHERE status = 'AWAITING_APPROVAL';
-UPDATE billing_task SET status = 'ON_HOLD', version = version + 1 WHERE status = 'QUARANTINED';
+-- The reason of a quarantine moves; a held task has a reason, so a row without a text gets one
+UPDATE billing_task SET status = 'ON_HOLD', status_reason = COALESCE(last_error, 'quarantined'),
+    last_error = NULL, version = version + 1
+WHERE status = 'QUARANTINED';
 
 -- TaskStatus no longer has RETRY_PENDING: a task that waits for its next attempt is SCHEDULED
 UPDATE billing_task SET status = 'SCHEDULED', version = version + 1 WHERE status = 'RETRY_PENDING';
@@ -198,9 +212,19 @@ Instead of the two renames, `TaskColumns(resumedBy = "approved_by",
 resumedAt = "approved_at")` keeps the columns as they are. The reason
 `awaiting approval` is an example: it is what `resumeHeld` is called
 with for these rows, and a rule of this version writes the reason it
-returns. Rows that were `QUARANTINED` keep the reason they have; those
-of a paused cycle carry `cycle paused` and are given back by
-`resumeCycle` as before. Until the rows are renamed and the `CHECK`
+returns. Rows that were `QUARANTINED` keep the reason they have, now in
+`status_reason`; those of a paused cycle carry `cycle paused` there and
+are given back by `resumeCycle` as before. The text `quarantined` for a
+row without one is an example as well. A `REJECTED` row that keeps its
+text in `last_error` is `FAILED` with a result and no reason: neither
+the view `_failures` nor `pendenz-mcp` shows it as refused. A row that
+waits with `deferred until ...` in `last_error`, written by an earlier
+version, keeps that text until its next outcome and runs as every
+`SCHEDULED` row. The archive table needs the new column at the same
+position as the task table, since rows are archived with `INSERT ...
+SELECT *`; with the column in the task table alone the queue starts and
+every sweep of a type with `Retention.archive` fails and is logged,
+without losing a row. Until the rows are renamed and the `CHECK`
 replaced, an enqueue that is held and the pause of a cycle fail at the
 caller with the error of the database.
 
@@ -337,6 +361,14 @@ becomes `FAILED` with the handler's error. The context in a
   [`concepts.md`](concepts.md#decisions-a-handler-reports).
 
 ### What `last_error` says
+
+`last_error` holds what the last failed attempt left, and nothing else.
+No operator action writes it: a task that is held, resumed, cancelled or
+deferred keeps the error of the attempt before, and the next outcome of
+a run replaces or clears it. What somebody said about the status of a
+task is in `status_reason`: the reason of a hold, of a cancel, of a
+deferral, and the validator's reason of a refused result, which has no
+error ([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)).
 
 A failed attempt stores `Throwable.toString()` of what was thrown in
 `last_error`, on a retry and on `FAILED`. That column is read by
@@ -884,8 +916,9 @@ val nextPage = pendenz.tasks(query.after(page.last()))
 `correlationId`, `lane` and `parentId`, all optional; `limit` is 50 by
 default and at most 1000. Pages continue with `after`, and neither skip
 nor repeat a task while new ones arrive. A `TaskRecord` has every mapped
-column: status, attempts, `lastError`, run and creation times, lock,
-creator, who resumed it, lane, resource, correlation and result. Its `payload`
+column: status, attempts, `lastError`, `statusReason`, run and creation
+times, lock, creator, who resumed it, lane, resource, correlation and
+result. Its `payload`
 is the map of stored column values, not the decoded class.
 
 The operator actions move a task the way the status model allows and
@@ -895,7 +928,7 @@ return whether it moved; a task in another status is left alone:
 |---|---|---|
 | `restart(id)` | `SUCCEEDED`, `FAILED`, `CANCELLED` | `PENDING`, to run now; attempts kept |
 | `complete(id)` | `FAILED`, `ON_HOLD` | `SUCCEEDED`, without running |
-| `hold(id, reason)` | `SCHEDULED`, `PENDING` | `ON_HOLD`, with the reason in `last_error` |
+| `hold(id, reason)` | `SCHEDULED`, `PENDING` | `ON_HOLD`, with the reason in `status_reason` |
 | `resume(id, actor)` | `ON_HOLD` | `PENDING`, or `SCHEDULED` when the run time lies ahead; the reason cleared |
 | `cancel(id, reason = null)` | every status that is not finished | `CANCELLED`; a running task at its next heartbeat |
 
@@ -916,8 +949,9 @@ A held task has three ways out
   time ([recipe](sql-recipes.md#postpone-a-task)).
 - `complete` ends it as `SUCCEEDED` without running it.
 - `cancel` ends it as `CANCELLED`. Its `reason`, when given, is written
-  to `last_error`, for a held task and for every other task it cancels;
-  without one the column keeps its text.
+  to `status_reason`, for a held task and for every other task it
+  cancels; without one the column keeps its text, the reason of the
+  hold for a held task.
 - `hold` of a task that is held already returns false, and the first
   reason stays. A running task is not held by an operator; its handler
   hands it over.
@@ -944,7 +978,8 @@ A restart takes every finished task
   once the task has ended. In a `CANCELLED` cycle `restart` returns
   false; in a `PAUSED` one the task runs.
 - `attempts`, `last_error`, the result and the provenance stay until the
-  next outcome overwrites them. A task whose attempts were used up has
+  next outcome overwrites them; `status_reason`, the reason of a cancel
+  or of a refused result, is cleared by the restart. A task whose attempts were used up has
   one attempt after a restart.
 
 ### Who may do what
@@ -976,7 +1011,7 @@ suspend fun resume(taskId: Long, user: User) {
   `resume` called with the creator's name releases the task. For a
   cycle, `findCycle(id)` returns the creator to compare with before
   `resumeHeld`.
-- `task.lastError` of a held task is the reason it is held for. A check
+- `task.statusReason` of a held task is the reason it is held for. A check
   that depends on why a task is held, for example that only a manager
   resumes what the rule of the type held, reads it there.
 - The check belongs at every entry point that reaches the queue: a

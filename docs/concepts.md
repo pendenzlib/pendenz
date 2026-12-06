@@ -26,12 +26,20 @@ with it, and as long as the row exists an operator can restart it
 ([ADR 0053](adr/0053-a-finished-task-can-run-again.md)).
 
 A task that is `ON_HOLD` has not finished and does not run. Its
-`last_error` column holds the reason: the one the rule of its type
+`status_reason` column holds the reason: the one the rule of its type
 returned, an operator's, the one its handler handed it over with, or
 `cycle paused`. It leaves the status by being resumed, to `PENDING` or
 to `SCHEDULED` when its run time lies ahead, by being completed or by
 being cancelled; a restart does not take it
 ([ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)).
+
+Two columns hold text about a task, and neither is written for the
+other. `last_error` holds what the last failed attempt left and stays
+until the next outcome of a run. `status_reason` holds what somebody
+said about the status: why the task is held, why it was cancelled when
+a reason was given, why its handler deferred it, and why a validator
+refused its result. It is null in every other case
+([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)).
 
 ## Workers and claiming
 
@@ -199,8 +207,8 @@ time, the occurrence's handler
 
 A handler may produce a result. It is registered with how to store and
 how to validate it; the worker validates before it writes, and a refused
-result makes the task `FAILED`, with the result and the reason in the
-row and without a retry. Handlers attach provenance, the code or model version that
+result makes the task `FAILED`, with the result and the validator's
+reason, in `status_reason`, in the row and without a retry. Handlers attach provenance, the code or model version that
 produced the result, and a task type may compute a preview of what a
 task would do, stored at enqueue for the person who resumes it:
 
@@ -330,9 +338,9 @@ without asking the retry policy
 
 | Thrown | Outcome |
 |---|---|
-| `RetryLaterException(at, reason)` | `SCHEDULED` until `at`; the attempt does not count |
+| `RetryLaterException(at, reason)` | `SCHEDULED` until `at`, with the reason in `status_reason` until the task is due; the attempt does not count |
 | `ResourceUnavailableException(until, reason, resource)` | as above, and no task of the resource is claimed before `until` |
-| `HandOverException(reason)` | `ON_HOLD` with the reason, until a person resumes, completes or cancels it |
+| `HandOverException(reason)` | `ON_HOLD` with the reason in `status_reason`, until a person resumes, completes or cancels it |
 
 ```kotlin
 register(syncCustomer) { _, sync ->

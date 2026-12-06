@@ -438,3 +438,91 @@ All as proposed.
 12. A refused result clears the error column, as a success does.
 13. The schema check warns about a status reason column too narrow for
     `cycle paused`, with a cycle table only.
+
+## Noted during implementation
+
+Deviations from the text above:
+
+- `finish` of `TaskSql` binds two parameters more, not one: whether the
+  error column keeps its text, true for a hand-over, and the status
+  reason. One statement serves every outcome but the deferral, and a
+  hand-over is the only one of them that leaves the error column, so
+  the statement decides with `CASE WHEN ? THEN last_error ELSE ? END`.
+  `defer` binds as many parameters as before; its reason goes to the
+  status reason column, and the error column is no longer in its
+  `SET` list.
+- The API file of `core-java` does not change: the facade hands
+  `TaskRecord` through, and `getStatusReason()` is in the API file of
+  `core`.
+- The answer of an enqueue tool shows `reason` whenever `ReasonText`
+  gives one, not only for a task that is `ON_HOLD`: a repeat with a
+  taken key answers with the existing task, which may be deferred or
+  cancelled with a reason. The note about the hold stays with
+  `ON_HOLD`.
+- Core, the tests of the Java facade, `pendenz-mcp` and the test of the
+  helpdesk example are one commit. With the reasons in a new column
+  the tests of the three other modules fail until they read it, and a
+  commit of the core alone would not have had a green build.
+
+Decided without asking:
+
+- `statusReason` is the last constructor parameter of `TaskColumns`,
+  with the default `status_reason`, and of `TaskRecord`, without a
+  default. The generated table has `status_reason text` right after
+  `last_error`; the view `_on_hold` lists it before `last_error`,
+  which it keeps.
+- `OperatorMoves.statusReason(to, given, current)` states what a move
+  writes to the column, for the in-memory store; `PostgresMoves`
+  writes the same in SQL, for the store and the generated functions.
+- `Binder.boolean` is new, internal, for the flag of `finish`.
+- In `pendenz-mcp` the two rules travel as one internal class,
+  `ShownTexts`: with one parameter more, the constructor of
+  `PendenzMcp` reaches the limit detekt sets for constructor
+  parameters.
+- The finding of the schema check reads `the reason of a paused cycle,
+  cycle paused, has 12`.
+- Test names and groups: `StatusReasonTest` (in-memory, through the
+  API), `StatusReasonEndToEndTest` (PostgreSQL), a group
+  `StatusReason` in the store contract, a group `ReasonTexts` in the
+  test of `pendenz-mcp`.
+
+Tests, where they differ from the list:
+
+- "Once due and promoted, `statusReason` is null and the error is
+  still there" is shown in the store contract with `promoteDue`, for
+  both stores. Through the API a promotion cannot be seen apart from
+  the run that follows it; the tests there show the run: a deferred
+  task that is due and throws has the new error and no reason, one
+  that succeeds has neither.
+- A reason the column refuses is tested for the hand-over, from both
+  sides of the width. The deferral and the refused result with a
+  reason that does not fit are not tested; the refused result goes
+  through the same statement as the hand-over, the deferral through
+  `defer`.
+- An `ON_HOLD` row without a reason, written with SQL, is read as it
+  is and taken by `resume`; that `resumeHeld` and `resumeCycle` do not
+  find it follows from the comparison with the reason and has no test
+  of its own.
+- Counter-check against the earlier behaviour, emulated in the code as
+  it is now, since the tests do not compile against the code before:
+  with the in-memory store keeping reason and error in one field, 18
+  of 21 tests of `StatusReasonTest`, 13 of 16 of the contract group
+  and both new tests of `DuplicateKeyTest` fail. With the moves and
+  `finish` on PostgreSQL writing the reason to the error column, 9 of
+  16 of the contract group, 4 of 5 of `StatusReasonEndToEndTest`, 4 of
+  `PostgresOperatorDdlEndToEndTest` and the mapping test fail; with
+  `defer`, `promote` and `replaceWaiting` changed back, 6 more of the
+  contract group and the fifth end-to-end test. The tests that pass
+  under the emulation state what holds either way: a success leaves
+  neither text, a cancel without a reason keeps the reason of a
+  deferral. Not run against the earlier behaviour: the tests of the
+  schema check and of `pendenz-mcp`.
+
+Found on the way and not changed:
+
+- The examples `demo` and `catalog` print `last_error` of failed
+  tasks, which is still where a handler's error is; neither holds a
+  task.
+- `docs/java.md`, `docs/spring.md` and `docs/metrics.md` name
+  `last_error` only for the error of a failed attempt and stay as
+  they are.

@@ -15,21 +15,29 @@ servletContext.addServlet("mcp", mcp.servlet("/mcp")).addMapping("/mcp")   // or
 - Every call acts as one actor. A hold rule on the task type can hold
   what the agent creates, and the agent cannot resume it: the server
   has no tool that resumes. The answer of an enqueue that was held
-  carries the status `ON_HOLD` and the reason of the hold, as far as
-  `errorText` shows it, which the default does
+  carries the status `ON_HOLD` and the reason of the hold as `reason`,
+  as far as `reasonText` shows it, which the default does
   ([ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)).
 - The agent sees only its own tasks. Its idempotency keys are stored as
   `mcp:<actor>:<key>`, so they never meet the keys of the application.
-- `get_task` shows a task's `lastError` only for a reason someone gave:
-  a validator's for a `FAILED` task whose result it refused, an
-  operator's for a `CANCELLED` one, and the reason an `ON_HOLD` task is
-  held for. A handler's exception text, which may name hosts or
-  data, stays in the log; `errorText(ErrorText.EVERYTHING)` on the
-  builder lets it through. What it lets through is the stored
-  `last_error`, so an `ErrorDescription` on the queue that removes such
-  data before it is written applies to the agent as well
-  ([guide](guide.md#what-last_error-says)). `ErrorText` is a one-method
-  interface, for a rule between the two.
+- `get_task` shows two texts of a task, each through a rule of its own
+  ([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)):
+  - `reason` is the status reason, what somebody said about the task:
+    why it is held, why it was cancelled when a reason was given, why
+    its handler deferred it, and the validator's reason for a `FAILED`
+    task whose result it refused. The default, `ReasonText.EVERYTHING`,
+    shows it; `reasonText(ReasonText.NOTHING)` on the builder shows
+    none. `ReasonText` is a one-method interface, for a rule between
+    the two, such as one that keeps the reason of a hand-over from the
+    agent and decides over `task.status`.
+  - `lastError` is what a failed attempt left, by default the handler's
+    exception text, which may name hosts or data. The default,
+    `ErrorText.NOTHING`, shows none: the text stays in the log and the
+    table. `errorText(ErrorText.EVERYTHING)` lets it through. What it
+    lets through is the stored `last_error`, so an `ErrorDescription`
+    on the queue that removes such data before it is written applies
+    to the agent as well ([guide](guide.md#what-last_error-says)).
+    `ErrorText` is a one-method interface too.
 - What a tool may do is what the task type allows; the handler, written
   by the developer, decides what happens. Pendenz has no model client and
   no agent framework (principle 7, [ADR 0021](adr/0021-mcp-module.md)).
