@@ -80,11 +80,12 @@ class TaskListenerTest {
             events += "retention $type removed $count"
         }
 
-        override fun onAwaitingApproval(
+        override fun onHeld(
             id: Long,
             type: String,
+            reason: String,
         ) {
-            events += "awaiting $type #$id"
+            events += "held $type #$id: $reason"
         }
 
         override fun onOperatorMove(move: OperatorMove<Long>) {
@@ -93,11 +94,7 @@ class TaskListenerTest {
 
         override fun onCycleStarted(cycle: CycleEvent<Long>) {
             events +=
-                "cycle started ${cycle.type} #${cycle.id}: ${cycle.tasks} tasks, ${cycle.awaitingApproval} waiting"
-        }
-
-        override fun onCycleApproved(cycle: CycleEvent<Long>) {
-            events += "cycle approved #${cycle.id} by ${cycle.actor}: ${cycle.tasks} tasks"
+                "cycle started ${cycle.type} #${cycle.id}: ${cycle.tasks} tasks, ${cycle.held} held"
         }
 
         override fun onCycleMoved(cycle: CycleEvent<Long>) {
@@ -274,57 +271,61 @@ class TaskListenerTest {
             }
 
         @Test
-        fun `listener - repeat of an approved task under its key - asks for no second approval`() =
+        fun `listener - repeat of a resumed task under its key - hears no second hold`() =
             runBlocking<Unit> {
                 // Arrange
-                val refund = TaskType.json<Greeting>("refund", approval = Approval.ALWAYS)
+                val refund = TaskType.json<Greeting>("refund", hold = Hold.always("second pair of eyes"))
                 val pendenz = pendenz { register(refund) { _, _ -> } }
                 val id = pendenz.enqueue(refund, Greeting("Ada"), idempotencyKey = "order-7", createdBy = "agent")
-                pendenz.approve(id, actor = "clerk")
+                pendenz.resume(id, actor = "clerk")
 
                 pendenz.enqueue(refund, Greeting("Ada"), idempotencyKey = "order-7", createdBy = "agent")
 
-                assertThat(recording.events).containsExactly("enqueued refund #$id", "awaiting refund #$id")
+                assertThat(recording.events).containsExactly(
+                    "enqueued refund #$id",
+                    "held refund #$id: second pair of eyes",
+                    "RESUME #$id ON_HOLD -> PENDING by clerk: null",
+                )
             }
     }
 
     @Nested
     inner class OperatorMoves {
         @Test
-        fun `listener - operator quarantines a pending task - hears the move with source, target, actor and reason`() =
+        fun `listener - operator holds a pending task - hears the move with source, target, actor and reason`() =
             runBlocking<Unit> {
                 // Arrange
                 val type = TaskType.json<Greeting>("greet")
                 val pendenz = pendenz { register(type) { _, _ -> } }
                 val id = pendenz.enqueue(type, Greeting("Ada"))
 
-                pendenz.quarantine(id, "address unknown", actor = "ops")
+                pendenz.hold(id, "address unknown", actor = "ops")
 
                 assertThat(
                     recording.events.last(),
-                ).isEqualTo("QUARANTINE #$id PENDING -> QUARANTINED by ops: address unknown")
+                ).isEqualTo("HOLD #$id PENDING -> ON_HOLD by ops: address unknown")
             }
 
         @ParameterizedTest
-        @EnumSource(Action::class, names = ["RESTART", "COMPLETE", "CANCEL"])
-        fun `listener - operator action on a quarantined task - hears one move of that action`(action: Action) =
+        @EnumSource(Action::class, names = ["RESUME", "COMPLETE", "CANCEL"])
+        fun `listener - operator action on a held task - hears one move of that action`(action: Action) =
             runBlocking<Unit> {
                 // Arrange
                 val type = TaskType.json<Greeting>("greet")
                 val pendenz = pendenz { register(type) { _, _ -> } }
                 val id = pendenz.enqueue(type, Greeting("Ada"))
-                pendenz.quarantine(id, "address unknown", actor = "ops")
+                pendenz.hold(id, "address unknown", actor = "ops")
                 recording.events.clear()
 
                 when (action) {
-                    Action.RESTART -> pendenz.restart(id, actor = "ops")
+                    Action.RESUME -> pendenz.resume(id, actor = "ops")
                     Action.COMPLETE -> pendenz.complete(id, actor = "ops")
                     else -> pendenz.cancel(id, actor = "ops")
                 }
 
                 // Assert
                 val target = pendenz.find(id)!!.status
-                assertThat(recording.events).containsExactly("$action #$id QUARANTINED -> $target by ops: null")
+                assertThat(recording.events).containsExactly("$action #$id ON_HOLD -> $target by ops: null")
             }
 
         @Test
@@ -344,30 +345,30 @@ class TaskListenerTest {
 
     @Nested
     inner class Cycles {
-        private val refund = TaskType.json<Greeting>("refund", approval = Approval.ALWAYS)
+        private val refund = TaskType.json<Greeting>("refund", hold = Hold.always("second pair of eyes"))
         private val payloads = CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
 
         @Test
-        fun `listener - cycle of three payloads held for approval - hears one start and no single enqueue`() =
+        fun `listener - cycle of three payloads held by the rule - hears one start and no single enqueue`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { register(refund) { _, _ -> } }
 
                 val id = pendenz.startCycle(refund, payloads, createdBy = "billing-run")
 
-                assertThat(recording.events).containsExactly("cycle started refund #$id: 3 tasks, 3 waiting")
+                assertThat(recording.events).containsExactly("cycle started refund #$id: 3 tasks, 3 held")
             }
 
         @Test
-        fun `listener - cycle approved - hears one approval with the number of tasks`() =
+        fun `listener - held tasks of a cycle resumed - hears one move with the number of tasks`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { register(refund) { _, _ -> } }
                 val id = pendenz.startCycle(refund, payloads, createdBy = "billing-run")
 
-                pendenz.approveCycle(id, actor = "clerk")
+                pendenz.resumeHeld(id, "second pair of eyes", actor = "clerk")
 
-                assertThat(recording.events.last()).isEqualTo("cycle approved #$id by clerk: 3 tasks")
+                assertThat(recording.events.last()).isEqualTo("RESUME_HELD #$id ACTIVE -> ACTIVE by clerk: 3 tasks")
             }
 
         @Test

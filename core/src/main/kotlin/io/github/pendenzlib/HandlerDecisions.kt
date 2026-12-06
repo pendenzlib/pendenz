@@ -46,8 +46,8 @@ public class ResourceUnavailableException
     ) : HandlerDecisionException(reason)
 
 /**
- * A person must look at this task: it is set aside as `QUARANTINED` with
- * [reason], without a retry, as an operator's quarantine would.
+ * A person must look at this task: it is put `ON_HOLD` with [reason],
+ * without a retry, as an operator's hold would (ADR 0054).
  */
 public class HandOverException(
     public val reason: String,

@@ -402,7 +402,7 @@ internal class TaskRegistry<ID : Any>(
 
     /**
      * Refuses a type that is not registered, and another instance under a
-     * registered name: only the registered one carries the approval rule,
+     * registered name: only the registered one carries the hold rule,
      * payload mapping and version the queue was built with (ADR 0018).
      */
     fun isRegistered(type: TaskType<*>): Boolean = entries[type.name]?.type === type

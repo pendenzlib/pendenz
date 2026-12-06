@@ -118,7 +118,7 @@ public class InMemoryTaskStore<ID : Any>(
                     task.parentId,
                     task.correlationId,
                     task.preview,
-                )
+                ).also { it.lastError = task.reason }
             InsertedTask(id, isNew = true)
         }
 
@@ -358,7 +358,7 @@ public class InMemoryTaskStore<ID : Any>(
                 is Outcome.Succeeded -> row.settle(TaskStatus.SUCCEEDED, null, now, outcome.result)
                 is Outcome.Rejected -> row.settle(TaskStatus.FAILED, outcome.reason, now, outcome.result)
                 is Outcome.Failed -> row.settle(TaskStatus.FAILED, outcome.error, now, null)
-                is Outcome.HandedOver -> row.settle(TaskStatus.QUARANTINED, outcome.reason, null, null)
+                is Outcome.HandedOver -> row.settle(TaskStatus.ON_HOLD, outcome.reason, null, null)
                 is Outcome.Retry -> row.settle(TaskStatus.RETRY_PENDING, outcome.error, null, null)
                 is Outcome.Deferred -> row.settle(TaskStatus.RETRY_PENDING, outcome.reason, null, null)
             }
@@ -448,39 +448,40 @@ public class InMemoryTaskStore<ID : Any>(
             left
         }
 
-    override fun approve(
+    override fun resume(
         tx: StoreTransaction,
         id: ID,
         actor: String,
         now: Instant,
     ): Boolean =
         locked(tx) {
-            val row = rows[id]?.takeIf { it.status == TaskStatus.AWAITING_APPROVAL } ?: return false
-            row.approve(actor, now)
+            val row = rows[id]?.takeIf { it.status == TaskStatus.ON_HOLD } ?: return false
+            row.resume(actor, now)
             true
         }
 
-    override fun approveLane(
+    override fun resumeLane(
         tx: StoreTransaction,
         lane: String,
-        type: String,
+        reason: String,
         actor: String,
         now: Instant,
     ): Int =
         locked(tx) {
             rows.values
-                .filter { it.lane == lane && it.type == type && it.status == TaskStatus.AWAITING_APPROVAL }
-                .onEach { it.approve(actor, now) }
+                .filter { it.lane == lane && it.status == TaskStatus.ON_HOLD && it.lastError == reason }
+                .onEach { it.resume(actor, now) }
                 .size
         }
 
-    private fun InMemoryRow<ID>.approve(
+    private fun InMemoryRow<ID>.resume(
         actor: String,
         now: Instant,
     ) {
         release(now)
-        approvedBy = actor
-        approvedAt = now
+        lastError = null
+        resumedBy = actor
+        resumedAt = now
     }
 
     /** An operator's move, as [OperatorMoves] describes it. */
@@ -630,7 +631,7 @@ public class InMemoryTaskStore<ID : Any>(
             left
         }
 
-    override fun quarantineLane(
+    override fun holdLane(
         tx: StoreTransaction,
         lane: String,
         reason: String,
@@ -639,7 +640,7 @@ public class InMemoryTaskStore<ID : Any>(
         locked(tx) {
             rows.values
                 .filter { it.lane == lane && it.status in OperatorMoves.pausable }
-                .onEach { it.moveTo(TaskStatus.QUARANTINED, reason, now) }
+                .onEach { it.moveTo(TaskStatus.ON_HOLD, reason, now) }
                 .size
         }
 
@@ -651,7 +652,7 @@ public class InMemoryTaskStore<ID : Any>(
     ): Int =
         locked(tx) {
             rows.values
-                .filter { it.lane == lane && it.status == TaskStatus.QUARANTINED && it.lastError == reason }
+                .filter { it.lane == lane && it.status == TaskStatus.ON_HOLD && it.lastError == reason }
                 .onEach {
                     it.release(now)
                     it.lastError = null

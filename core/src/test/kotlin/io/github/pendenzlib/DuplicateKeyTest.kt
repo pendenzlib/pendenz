@@ -122,27 +122,75 @@ class DuplicateKeyTest {
             }
 
         @Test
-        fun `enqueue - approved task replaced - waits for approval again, with the event`() =
+        fun `enqueue - resumed task replaced - ON_HOLD again with the reason, with the event`() =
             runBlocking<Unit> {
                 // Arrange
-                val approved =
+                val held =
                     TaskType.json<Reindex>(
                         "reindex-product",
-                        approval = Approval.ALWAYS,
+                        hold = Hold.always("second pair of eyes"),
                         onDuplicateKey = OnDuplicateKey.REPLACE,
                     )
-                val pendenz = pendenz { register(approved) { _, _ -> } }
-                val id = pendenz.enqueue(approved, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
-                pendenz.approve(id, "ops@example.com")
+                val pendenz = pendenz { register(held) { _, _ -> } }
+                val id = pendenz.enqueue(held, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
+                pendenz.resume(id, "ops@example.com")
                 events.clear()
 
-                pendenz.enqueue(approved, Reindex("P-42", listOf("title")), idempotencyKey = "P-42")
+                pendenz.enqueue(held, Reindex("P-42", listOf("title")), idempotencyKey = "P-42")
 
                 // Assert
                 val task = pendenz.find(id)!!
-                assertThat(task.status).isEqualTo(TaskStatus.AWAITING_APPROVAL)
-                assertThat(task.approvedBy).isNull()
-                assertThat(events).containsExactly("awaiting approval reindex-product")
+                assertThat(task.status).isEqualTo(TaskStatus.ON_HOLD)
+                assertThat(task.lastError).isEqualTo("second pair of eyes")
+                assertThat(task.resumedBy).isNull()
+                assertThat(events).containsExactly("held reindex-product: second pair of eyes")
+            }
+
+        @Test
+        fun `enqueue - restarted task with an error replaced by a held one - carries the reason, not the error`() =
+            runBlocking<Unit> {
+                // Arrange: the task failed, was restarted and waits with the error of its failure
+                val guarded =
+                    TaskType.json<Reindex>(
+                        "reindex-product",
+                        hold = Hold.rule { _, payload -> "price change".takeIf { "price" in payload!!.fields } },
+                        onDuplicateKey = OnDuplicateKey.REPLACE,
+                        retryPolicy = NoRetry,
+                    )
+                val pendenz = pendenz { register(guarded) { _, _ -> error("index unreachable") } }
+                val id = pendenz.enqueue(guarded, Reindex("P-42", listOf("title")), idempotencyKey = "P-42")
+                pendenz.runPending()
+                pendenz.restart(id)
+
+                pendenz.enqueue(guarded, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
+
+                // Assert
+                val task = pendenz.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.ON_HOLD)
+                assertThat(task.lastError).isEqualTo("price change")
+            }
+
+        @Test
+        fun `enqueue - key taken by a held task - the held task stays as it was`() =
+            runBlocking<Unit> {
+                // Arrange
+                val held =
+                    TaskType.json<Reindex>(
+                        "reindex-product",
+                        hold = Hold.always("second pair of eyes"),
+                        onDuplicateKey = OnDuplicateKey.REPLACE,
+                    )
+                val pendenz = pendenz { register(held) { _, _ -> } }
+                val id = pendenz.enqueue(held, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
+                events.clear()
+
+                pendenz.enqueue(held, Reindex("P-42", listOf("title")), idempotencyKey = "P-42")
+
+                // Assert
+                val task = pendenz.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.ON_HOLD)
+                assertThat(task.payload["payload"].toString()).contains("price").doesNotContain("title")
+                assertThat(events).isEmpty()
             }
 
         @Test
@@ -187,11 +235,12 @@ class DuplicateKeyTest {
                         events += "enqueued $type"
                     }
 
-                    override fun onAwaitingApproval(
+                    override fun onHeld(
                         id: Long,
                         type: String,
+                        reason: String,
                     ) {
-                        events += "awaiting approval $type"
+                        events += "held $type: $reason"
                     }
                 },
             )

@@ -31,6 +31,7 @@ class RecurringTaskTest {
     private val events = CopyOnWriteArrayList<String>()
     private val digest = TaskType.json<Digest>("send-digest", retryPolicy = NoRetry)
     private val mail = TaskType.json<Mail>("send-mail")
+    private val heldDigest = TaskType.json<Digest>("send-digest", hold = Hold.always("second pair of eyes"))
     private val hourly = Schedule.every(Duration.ofHours(1))
 
     @Nested
@@ -173,11 +174,10 @@ class RecurringTaskTest {
             }
 
         @Test
-        fun `occurrence - type requires approval - AWAITING_APPROVAL holds the series past its fire times`() =
+        fun `occurrence - type that holds - the held occurrence keeps the series waiting past its fire times`() =
             runBlocking<Unit> {
                 // Arrange
-                val approved = TaskType.json<Digest>("send-digest", approval = Approval.ALWAYS)
-                val pendenz = pendenz(type = approved)
+                val pendenz = pendenz(type = heldDigest)
                 pendenz.runPending()
                 clock.now = Instant.parse("2026-10-19T12:30:00Z")
 
@@ -185,9 +185,48 @@ class RecurringTaskTest {
 
                 // Assert
                 val occurrence = store.tasks().single()
-                assertThat(occurrence.status).isEqualTo(TaskStatus.AWAITING_APPROVAL)
+                assertThat(occurrence.status).isEqualTo(TaskStatus.ON_HOLD)
                 assertThat(occurrence.runAt).isEqualTo(Instant.parse("2026-10-19T10:00:00Z"))
                 assertThat(sentAt).isEmpty()
+            }
+
+        @Test
+        fun `occurrence - held by the rule, resumed and run - the next one is inserted, held as well`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz(type = heldDigest)
+                pendenz.runPending()
+                clock.now = Instant.parse("2026-10-19T10:05:00Z")
+
+                // Act
+                pendenz.resume(store.tasks().single().id, actor = "ops")
+                pendenz.runPending()
+
+                // Assert
+                assertThat(store.tasks().map { it.status to it.runAt }).containsExactly(
+                    TaskStatus.SUCCEEDED to Instant.parse("2026-10-19T10:00:00Z"),
+                    TaskStatus.ON_HOLD to Instant.parse("2026-10-19T11:00:00Z"),
+                )
+            }
+
+        @Test
+        fun `occurrence - held by the rule, then cancelled - the next one is inserted, held as well`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz(type = heldDigest)
+                pendenz.runPending()
+                clock.now = Instant.parse("2026-10-19T10:05:00Z")
+
+                // Act
+                pendenz.cancel(store.tasks().single().id, actor = "ops", reason = "no digest today")
+                pendenz.runPending()
+
+                // Assert
+                assertThat(sentAt).isEmpty()
+                assertThat(store.tasks().map { it.status to it.runAt }).containsExactly(
+                    TaskStatus.CANCELLED to Instant.parse("2026-10-19T10:00:00Z"),
+                    TaskStatus.ON_HOLD to Instant.parse("2026-10-19T11:00:00Z"),
+                )
             }
     }
 
@@ -227,18 +266,59 @@ class RecurringTaskTest {
             }
 
         @Test
-        fun `check - occurrence quarantined - the next one is scheduled`() =
+        fun `check - occurrence held by an operator - no next one while it is held`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
                 pendenz.runPending()
-                pendenz.quarantine(store.tasks().single().id, "report template broken", actor = "ops")
+                pendenz.hold(store.tasks().single().id, "report template broken", actor = "ops")
                 clock.now = Instant.parse("2026-10-19T10:05:00Z")
 
                 pendenz.runMaintenance()
 
                 assertThat(store.tasks().map { it.status to it.runAt }).containsExactly(
-                    TaskStatus.QUARANTINED to Instant.parse("2026-10-19T10:00:00Z"),
+                    TaskStatus.ON_HOLD to Instant.parse("2026-10-19T10:00:00Z"),
+                )
+            }
+
+        @Test
+        fun `check - occurrence held by an operator, resumed and run - the next one is scheduled`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                pendenz.runPending()
+                val id = store.tasks().single().id
+                pendenz.hold(id, "report template broken", actor = "ops")
+                clock.now = Instant.parse("2026-10-19T10:05:00Z")
+
+                // Act
+                pendenz.resume(id, actor = "ops")
+                pendenz.runPending()
+
+                // Assert
+                assertThat(store.tasks().map { it.status to it.runAt }).containsExactly(
+                    TaskStatus.SUCCEEDED to Instant.parse("2026-10-19T10:00:00Z"),
+                    TaskStatus.SCHEDULED to Instant.parse("2026-10-19T11:00:00Z"),
+                )
+            }
+
+        @Test
+        fun `check - occurrence held by an operator, then cancelled - the next one is scheduled`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                pendenz.runPending()
+                val id = store.tasks().single().id
+                pendenz.hold(id, "report template broken", actor = "ops")
+                clock.now = Instant.parse("2026-10-19T10:05:00Z")
+
+                // Act
+                pendenz.cancel(id, actor = "ops")
+                pendenz.runPending()
+
+                // Assert
+                assertThat(store.tasks().map { it.status to it.runAt }).containsExactly(
+                    TaskStatus.CANCELLED to Instant.parse("2026-10-19T10:00:00Z"),
                     TaskStatus.SCHEDULED to Instant.parse("2026-10-19T11:00:00Z"),
                 )
             }

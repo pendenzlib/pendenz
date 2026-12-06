@@ -52,7 +52,7 @@ abstract class TaskStoreContractTest {
     }
 
     /**
-     * Every operation an operator, a cycle or an approval performs, on a
+     * Every operation an operator or a cycle performs, on a
      * task in every status: the status stays or takes a legal transition
      * (ADR 0002, ADR 0031). The run time lies ahead, so a restart and a
      * release take their different ways.
@@ -68,10 +68,8 @@ abstract class TaskStoreContractTest {
         val pendenz = Pendenz.create { store(store).clock(Clock.fixed(t0, ZoneOffset.UTC)) }
         val cycle = store.transaction { cycles.insertCycle(it, NewCycle(null, "invoice", "October", t0, "ops")) }
         val lane = CycleLane.of(cycle)
-        val inserted = if (status == TaskStatus.QUARANTINED) TaskStatus.PENDING else status
-        val id = store.transaction { store.insert(it, pending("invoice", "Ada", runAt = t1, inserted).inLane(lane)).id }
+        val id = store.transaction { store.insert(it, pending("invoice", "Ada", runAt = t1, status).inLane(lane)).id }
         store.transaction { tx ->
-            if (status == TaskStatus.QUARANTINED) cycles.quarantineLane(tx, lane, CycleStore.PAUSED_REASON, t0)
             if (operation == Operation.RESUME_CYCLE) {
                 cycles.updateCycleStatus(tx, cycle, setOf(CycleStatus.ACTIVE), CycleStatus.PAUSED, t0)
             }
@@ -97,28 +95,28 @@ abstract class TaskStoreContractTest {
         when (operation) {
             Operation.RESTART -> restart(id)
             Operation.COMPLETE -> complete(id)
-            Operation.QUARANTINE -> quarantine(id, "held for ticket #123")
+            Operation.HOLD -> hold(id, "held for ticket #123")
             Operation.CANCEL -> cancel(id)
-            Operation.APPROVE -> approve(id, "grace")
-            Operation.DECLINE -> decline(id, "grace", "not this month")
+            Operation.RESUME -> resume(id, "grace")
+            Operation.CANCEL_WITH_REASON -> cancel(id, "grace", "not this month")
             Operation.PAUSE_CYCLE -> pauseCycle(cycle)
             Operation.RESUME_CYCLE -> resumeCycle(cycle)
             Operation.CANCEL_CYCLE -> cancelCycle(cycle)
-            Operation.APPROVE_CYCLE -> approveCycle(cycle, "grace")
+            Operation.RESUME_HELD -> resumeHeld(cycle, HELD_REASON, "grace")
         }
     }
 
     enum class Operation {
         RESTART,
         COMPLETE,
-        QUARANTINE,
+        HOLD,
         CANCEL,
-        APPROVE,
-        DECLINE,
+        RESUME,
+        CANCEL_WITH_REASON,
         PAUSE_CYCLE,
         RESUME_CYCLE,
         CANCEL_CYCLE,
-        APPROVE_CYCLE,
+        RESUME_HELD,
     }
 
     @Nested
@@ -278,24 +276,25 @@ abstract class TaskStoreContractTest {
             }
 
         @Test
-        fun `insert - key taken, replacing an approved row - clears approver and approval time`() =
+        fun `insert - key taken, replacing a resumed row with a held one - ON_HOLD, nobody resumed it`() =
             runBlocking<Unit> {
                 // Arrange
                 val id =
                     store
                         .transaction {
-                            store.insert(it, pending("greet", "Ada", t1, TaskStatus.AWAITING_APPROVAL).withKey("t-1"))
+                            store.insert(it, pending("greet", "Ada", t1, TaskStatus.ON_HOLD).withKey("t-1"))
                         }.id
-                store.transaction { store.approve(it, id, "ops@example.com", t0) }
-                val repeat = replacing("greet", "Bob", runAt = t1, status = TaskStatus.AWAITING_APPROVAL).withKey("t-1")
+                store.transaction { store.resume(it, id, "ops@example.com", t0) }
+                val repeat = replacing("greet", "Bob", runAt = t1, status = TaskStatus.ON_HOLD).withKey("t-1")
 
                 store.transaction { store.insert(it, repeat) }
 
                 // Assert
                 val record = store.transaction { store.find(it, id) }!!
-                assertThat(record.status).isEqualTo(TaskStatus.AWAITING_APPROVAL)
-                assertThat(record.approvedBy).isNull()
-                assertThat(record.approvedAt).isNull()
+                assertThat(record.status).isEqualTo(TaskStatus.ON_HOLD)
+                assertThat(record.lastError).isEqualTo(HELD_REASON)
+                assertThat(record.resumedBy).isNull()
+                assertThat(record.resumedAt).isNull()
             }
     }
 
@@ -1313,7 +1312,7 @@ abstract class TaskStoreContractTest {
                 // Assert
                 assertThat(applied).isTrue()
                 val record = store.transaction { store.find(it, claimed.id) }!!
-                assertThat(record.status).isEqualTo(TaskStatus.QUARANTINED)
+                assertThat(record.status).isEqualTo(TaskStatus.ON_HOLD)
                 assertThat(record.lastError).isEqualTo("lines do not add up")
                 assertThat(record.attempts).isOne()
                 assertThat(record.lockedBy).isNull()
@@ -1420,7 +1419,7 @@ abstract class TaskStoreContractTest {
                 val refused = store.transaction { store.insert(it, pending("greet", "Bob")).id }
                 val claimed = store.transaction { store.claim(it, "w1", setOf("greet"), 1, t0) }.single()
                 store.transaction { store.finish(it, refused, claimed.version, Outcome.Rejected(null, "rude"), t0) }
-                val waiting = insertInEveryFinishedStatusAndQuarantined()
+                val waiting = insertInEveryFinishedStatusAndHeld()
 
                 val removed = store.transaction { store.deleteFinished(it, "greet", t0.plusSeconds(1), 100) }
 
@@ -1433,7 +1432,7 @@ abstract class TaskStoreContractTest {
         @EnumSource(TaskStatus::class, names = ["SUCCEEDED", "FAILED", "CANCELLED"])
         fun `deleteFinished - one finished status asked - only its expired row goes`(status: TaskStatus) =
             runBlocking<Unit> {
-                insertInEveryFinishedStatusAndQuarantined()
+                insertInEveryFinishedStatusAndHeld()
 
                 val removed =
                     store.transaction { store.deleteFinished(it, "greet", setOf(status), t0.plusSeconds(1), 100) }
@@ -1449,7 +1448,7 @@ abstract class TaskStoreContractTest {
             runBlocking<Unit> {
                 // Arrange
                 val archive = createArchiveTable()
-                val waiting = insertInEveryFinishedStatusAndQuarantined()
+                val waiting = insertInEveryFinishedStatusAndHeld()
 
                 val moved = store.transaction { store.archiveFinished(it, "greet", t0.plusSeconds(1), 100, archive) }
 
@@ -1465,7 +1464,7 @@ abstract class TaskStoreContractTest {
             runBlocking<Unit> {
                 // Arrange
                 val archive = createArchiveTable()
-                insertInEveryFinishedStatusAndQuarantined()
+                insertInEveryFinishedStatusAndHeld()
 
                 val moved =
                     store.transaction {
@@ -1567,13 +1566,13 @@ abstract class TaskStoreContractTest {
                 assertThat(archivedCount(archive)).isEqualTo(1)
             }
 
-        /** One row per finished status and a quarantined one, created at t0; the id of the quarantined row. */
-        private suspend fun insertInEveryFinishedStatusAndQuarantined(): Long =
+        /** One row per finished status and a held one, created at t0; the id of the held row. */
+        private suspend fun insertInEveryFinishedStatusAndHeld(): Long =
             store.transaction { tx ->
                 store.insert(tx, pending("greet", "Ada", status = TaskStatus.SUCCEEDED))
                 store.insert(tx, pending("greet", "Cleo", status = TaskStatus.FAILED))
                 store.insert(tx, pending("greet", "Dan", status = TaskStatus.CANCELLED))
-                store.insert(tx, pending("greet", "Eve", status = TaskStatus.QUARANTINED)).id
+                store.insert(tx, pending("greet", "Eve", status = TaskStatus.ON_HOLD)).id
             }
 
         private suspend fun finished(
@@ -1711,7 +1710,7 @@ abstract class TaskStoreContractTest {
                     TaskQuery(
                         createdBy = "ticket-agent",
                         types = setOf("greet"),
-                        statuses = setOf(TaskStatus.PENDING, TaskStatus.AWAITING_APPROVAL),
+                        statuses = setOf(TaskStatus.PENDING, TaskStatus.ON_HOLD),
                         correlationId = "ticket-4711",
                     )
 
@@ -1794,6 +1793,7 @@ abstract class TaskStoreContractTest {
             correlationId = correlationId,
             lane = lane,
             parentId = parentId,
+            reason = HELD_REASON.takeIf { status == TaskStatus.ON_HOLD },
         )
     }
 
@@ -1806,10 +1806,10 @@ abstract class TaskStoreContractTest {
                 store.transaction { tx ->
                     store.insert(tx, pending("greet", "Ada")).id
                     store.insert(tx, pending("greet", "Bob")).id
-                    store.insert(tx, pending("greet", "Cleo", status = TaskStatus.QUARANTINED)).id
+                    store.insert(tx, pending("greet", "Cleo", status = TaskStatus.ON_HOLD)).id
                     store.insert(tx, pending("greet", "Dan", status = TaskStatus.SUCCEEDED)).id
                     store.insert(tx, pending("greet", "Gus", status = TaskStatus.FAILED)).id
-                    store.insert(tx, pending("remind", "Eve", status = TaskStatus.AWAITING_APPROVAL)).id
+                    store.insert(tx, pending("remind", "Eve", status = TaskStatus.ON_HOLD)).id
                     store.insert(tx, pending("archive", "Fay", status = TaskStatus.CANCELLED)).id
                 }
 
@@ -1819,11 +1819,11 @@ abstract class TaskStoreContractTest {
                 assertThat(backlog.map { it.type }).containsExactly("greet", "remind")
                 val greet = backlog.first { it.type == "greet" }
                 assertThat(greet.count(TaskStatus.PENDING)).isEqualTo(2)
-                assertThat(greet.count(TaskStatus.QUARANTINED)).isEqualTo(1)
+                assertThat(greet.count(TaskStatus.ON_HOLD)).isEqualTo(1)
                 assertThat(greet.count(TaskStatus.RUNNING)).isZero()
                 assertThat(greet.counts.keys)
                     .doesNotContain(TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED)
-                assertThat(backlog.first { it.type == "remind" }.count(TaskStatus.AWAITING_APPROVAL)).isEqualTo(1)
+                assertThat(backlog.first { it.type == "remind" }.count(TaskStatus.ON_HOLD)).isEqualTo(1)
             }
 
         @Test
@@ -1970,16 +1970,16 @@ abstract class TaskStoreContractTest {
                             store
                                 .insert(
                                     tx,
-                                    pending("greet", "Ada", runAt = later, status = TaskStatus.QUARANTINED),
+                                    pending("greet", "Ada", runAt = later, status = TaskStatus.CANCELLED),
                                 ).id,
-                            store.insert(tx, pending("greet", "Bob", status = TaskStatus.QUARANTINED)).id,
+                            store.insert(tx, pending("greet", "Bob", status = TaskStatus.CANCELLED)).id,
                         )
                     }
 
                 // Act
                 store.transaction { tx ->
                     listOf(ahead, past).forEach {
-                        store.move(tx, it, setOf(TaskStatus.QUARANTINED), TaskStatus.PENDING, null, t1)
+                        store.move(tx, it, setOf(TaskStatus.CANCELLED), TaskStatus.PENDING, null, t1)
                     }
                 }
 
@@ -2032,9 +2032,41 @@ abstract class TaskStoreContractTest {
     }
 
     @Nested
-    inner class Approval {
+    inner class Hold {
         @Test
-        fun `approve - task awaiting approval and due - becomes PENDING and names the actor`() =
+        fun `insert - task on hold - stores the reason in the error column, without a finish time`() =
+            runBlocking<Unit> {
+                val id =
+                    store.transaction {
+                        store
+                            .insert(
+                                it,
+                                pending("refund", "Ada", status = TaskStatus.ON_HOLD),
+                            ).id
+                    }
+
+                // Assert
+                val record = store.transaction { store.find(it, id) }!!
+                assertThat(record.status).isEqualTo(TaskStatus.ON_HOLD)
+                assertThat(record.lastError).isEqualTo(HELD_REASON)
+                assertThat(record.finishedAt).isNull()
+            }
+
+        @Test
+        fun `insertAll - one task on hold, one pending - only the held one has a reason`() =
+            runBlocking<Unit> {
+                // Arrange
+                val tasks = listOf(pending("refund", "Ada", status = TaskStatus.ON_HOLD), pending("refund", "Bob"))
+
+                val ids = store.transaction { tx -> store.insertAll(tx, tasks).map { it.id } }
+
+                // Assert
+                val errors = store.transaction { tx -> ids.map { store.find(tx, it)!!.lastError } }
+                assertThat(errors).containsExactly(HELD_REASON, null)
+            }
+
+        @Test
+        fun `resume - held task that is due - PENDING, the reason cleared, actor and time stored`() =
             runBlocking<Unit> {
                 // Arrange
                 val id =
@@ -2042,68 +2074,125 @@ abstract class TaskStoreContractTest {
                         store
                             .insert(
                                 it,
-                                pending("refund", "Ada", status = TaskStatus.AWAITING_APPROVAL),
+                                pending("refund", "Ada", status = TaskStatus.ON_HOLD),
                             ).id
                     }
 
-                val approved = store.transaction { store.approve(it, id, "grace", t1) }
+                val resumed = store.transaction { store.resume(it, id, "grace", t1) }
 
                 // Assert
-                assertThat(approved).isTrue()
+                assertThat(resumed).isTrue()
                 val record = store.transaction { store.find(it, id) }!!
                 assertThat(record.status).isEqualTo(TaskStatus.PENDING)
-                assertThat(record.approvedBy).isEqualTo("grace")
-                assertThat(record.approvedAt).isEqualTo(t1)
+                assertThat(record.lastError).isNull()
+                assertThat(record.resumedBy).isEqualTo("grace")
+                assertThat(record.resumedAt).isEqualTo(t1)
+                assertThat(record.version).isOne()
             }
 
         @Test
-        fun `approve - task awaiting approval with a later run time - becomes SCHEDULED`() =
+        fun `resume - held task with a later run time - SCHEDULED with that run time`() =
             runBlocking<Unit> {
                 // Arrange
-                val later = pending("refund", "Ada", runAt = t1, status = TaskStatus.AWAITING_APPROVAL)
+                val later = pending("refund", "Ada", runAt = t1, status = TaskStatus.ON_HOLD)
                 val id = store.transaction { store.insert(it, later).id }
 
-                store.transaction { store.approve(it, id, "grace", t0) }
+                store.transaction { store.resume(it, id, "grace", t0) }
 
-                assertThat(store.transaction { store.find(it, id) }!!.status).isEqualTo(TaskStatus.SCHEDULED)
+                // Assert
+                val record = store.transaction { store.find(it, id) }!!
+                assertThat(record.status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(record.runAt).isEqualTo(t1)
             }
 
         @Test
-        fun `approve - task not awaiting approval - returns false and leaves it PENDING`() =
+        fun `resume - task not held - returns false and leaves it PENDING`() =
             runBlocking<Unit> {
                 // Arrange
                 val id = store.transaction { store.insert(it, pending("refund", "Ada")).id }
 
-                val approved = store.transaction { store.approve(it, id, "grace", t1) }
+                val resumed = store.transaction { store.resume(it, id, "grace", t1) }
 
                 // Assert
-                assertThat(approved).isFalse()
-                assertThat(store.transaction { store.find(it, id) }!!.approvedBy).isNull()
+                assertThat(resumed).isFalse()
+                val record = store.transaction { store.find(it, id) }!!
+                assertThat(record.status).isEqualTo(TaskStatus.PENDING)
+                assertThat(record.resumedBy).isNull()
             }
 
         @Test
-        fun `approveLane - tasks of the type in the lane and elsewhere - approves only those in the lane`() =
+        fun `move - pending task to ON_HOLD with a reason - stores the reason, no finish time, no lock`() =
             runBlocking<Unit> {
                 // Arrange
-                val waiting = TaskStatus.AWAITING_APPROVAL
-                val (inLane, otherType, otherLane) =
+                val id = store.transaction { store.insert(it, pending("refund", "Ada")).id }
+
+                val left =
+                    store.transaction {
+                        store.move(it, id, setOf(TaskStatus.PENDING), TaskStatus.ON_HOLD, "address unclear", t1)
+                    }
+
+                // Assert
+                assertThat(left).isEqualTo(TaskStatus.PENDING)
+                val record = store.transaction { store.find(it, id) }!!
+                assertThat(record.status).isEqualTo(TaskStatus.ON_HOLD)
+                assertThat(record.lastError).isEqualTo("address unclear")
+                assertThat(record.finishedAt).isNull()
+                assertThat(record.lockedBy).isNull()
+            }
+
+        @Test
+        fun `move - held task to CANCELLED with and without a reason - the reason given, or the one of the hold`() =
+            runBlocking<Unit> {
+                // Arrange
+                val (withReason, without) =
                     store.transaction { tx ->
                         listOf(
-                            store.insert(tx, pending("refund", "Ada", status = waiting).inLane("batch-7")).id,
-                            store.insert(tx, pending("notify", "Bob", status = waiting).inLane("batch-7")).id,
-                            store.insert(tx, pending("refund", "Cleo", status = waiting).inLane("batch-8")).id,
+                            "Ada",
+                            "Bob",
+                        ).map { store.insert(tx, pending("refund", it, status = TaskStatus.ON_HOLD)).id }
+                    }
+
+                // Act
+                store.transaction { tx ->
+                    store.move(tx, withReason, setOf(TaskStatus.ON_HOLD), TaskStatus.CANCELLED, "duplicate claim", t1)
+                    store.move(tx, without, setOf(TaskStatus.ON_HOLD), TaskStatus.CANCELLED, null, t1)
+                }
+
+                // Assert
+                val errors =
+                    store.transaction { tx ->
+                        listOf(withReason, without).map { store.find(tx, it)!!.lastError }
+                    }
+                assertThat(errors).containsExactly("duplicate claim", HELD_REASON)
+            }
+
+        @Test
+        fun `resumeLane - tasks held with the reason, another reason, another lane - resumes only the first`() =
+            runBlocking<Unit> {
+                // Arrange
+                val held = TaskStatus.ON_HOLD
+                // In this order: the same reason, another type with it, another reason, another lane
+                val ids =
+                    store.transaction { tx ->
+                        val other = store.insert(tx, pending("refund", "Cleo").inLane("batch-7")).id
+                        store.move(tx, other, setOf(TaskStatus.PENDING), held, "address unclear", t0)
+                        listOf(
+                            store.insert(tx, pending("refund", "Ada", status = held).inLane("batch-7")).id,
+                            store.insert(tx, pending("notify", "Bob", status = held).inLane("batch-7")).id,
+                            other,
+                            store.insert(tx, pending("refund", "Dan", status = held).inLane("batch-8")).id,
                         )
                     }
 
-                val approved = store.transaction { store.approveLane(it, "batch-7", "refund", "grace", t1) }
+                val resumed = store.transaction { store.resumeLane(it, "batch-7", HELD_REASON, "grace", t1) }
 
                 // Assert
-                assertThat(approved).isEqualTo(1)
-                val statuses =
-                    store.transaction { tx ->
-                        listOf(inLane, otherType, otherLane).map { store.find(tx, it)!!.status }
-                    }
-                assertThat(statuses).containsExactly(TaskStatus.PENDING, waiting, waiting)
+                assertThat(resumed).isEqualTo(2)
+                val tasks =
+                    store.transaction { tx -> ids.map { store.find(tx, it)!! } }
+                assertThat(tasks.map { it.status }).containsExactly(TaskStatus.PENDING, TaskStatus.PENDING, held, held)
+                assertThat(tasks.map { it.resumedBy }).containsExactly("grace", "grace", null, null)
+                assertThat(tasks.map { it.lastError }).containsExactly(null, null, "address unclear", HELD_REASON)
             }
     }
 
@@ -2172,11 +2261,11 @@ abstract class TaskStoreContractTest {
             }
 
         @Test
-        fun `quarantineLane and releaseLane - waiting, running and foreign tasks - move only the waiting ones back`() =
+        fun `holdLane and releaseLane - waiting, running and otherwise held tasks - move only the waiting ones back`() =
             runBlocking<Unit> {
                 // Arrange
                 val lane = CycleLane.of(startCycle())
-                val (waiting, running, quarantinedElsewhere) =
+                val (waiting, running, heldOtherwise) =
                     store.transaction { tx ->
                         listOf(
                             store.insert(tx, pending("invoice", "Ada").inLane(lane)).id,
@@ -2184,24 +2273,23 @@ abstract class TaskStoreContractTest {
                             store
                                 .insert(
                                     tx,
-                                    pending("invoice", "Cleo", status = TaskStatus.QUARANTINED).inLane(lane),
+                                    pending("invoice", "Cleo", status = TaskStatus.ON_HOLD).inLane(lane),
                                 ).id,
                         )
                     }
                 store.transaction { store.claim(it, "w1", setOf("invoice"), 1, t0) }
-                val quarantined =
-                    store.transaction { cycleStore.quarantineLane(it, lane, CycleStore.PAUSED_REASON, t0) }
+                val held = store.transaction { cycleStore.holdLane(it, lane, CycleStore.PAUSED_REASON, t0) }
 
                 val released = store.transaction { cycleStore.releaseLane(it, lane, CycleStore.PAUSED_REASON, t1) }
 
                 // Assert
-                assertThat(quarantined).isEqualTo(1)
+                assertThat(held).isEqualTo(1)
                 assertThat(released).isEqualTo(1)
                 val statuses =
                     store.transaction { tx ->
-                        listOf(waiting, running, quarantinedElsewhere).map { store.find(tx, it)!!.status }
+                        listOf(waiting, running, heldOtherwise).map { store.find(tx, it)!!.status }
                     }
-                assertThat(statuses).containsExactly(TaskStatus.PENDING, TaskStatus.RUNNING, TaskStatus.QUARANTINED)
+                assertThat(statuses).containsExactly(TaskStatus.PENDING, TaskStatus.RUNNING, TaskStatus.ON_HOLD)
             }
 
         @Test
@@ -2221,7 +2309,7 @@ abstract class TaskStoreContractTest {
                                 ).id,
                         )
                     }
-                store.transaction { cycleStore.quarantineLane(it, lane, CycleStore.PAUSED_REASON, t0) }
+                store.transaction { cycleStore.holdLane(it, lane, CycleStore.PAUSED_REASON, t0) }
 
                 store.transaction { cycleStore.releaseLane(it, lane, CycleStore.PAUSED_REASON, t1) }
 
@@ -2369,6 +2457,7 @@ abstract class TaskStoreContractTest {
         payloadVersion,
         lane,
         priority,
+        reason = reason,
     )
 
     private fun NewTask<Long>.against(resource: String) =
@@ -2385,6 +2474,7 @@ abstract class TaskStoreContractTest {
             lane,
             priority,
             resource,
+            reason = reason,
         )
 
     private fun replacing(
@@ -2392,7 +2482,16 @@ abstract class TaskStoreContractTest {
         name: String,
         runAt: Instant,
         status: TaskStatus = TaskStatus.SCHEDULED,
-    ) = NewTask<Long>(null, type, json("""{"name":"$name"}"""), runAt, status, t0, replaceWaiting = true)
+    ) = NewTask<Long>(
+        null,
+        type,
+        json("""{"name":"$name"}"""),
+        runAt,
+        status,
+        t0,
+        replaceWaiting = true,
+        reason = HELD_REASON.takeIf { status == TaskStatus.ON_HOLD },
+    )
 
     private fun NewTask<Long>.withKey(key: String) =
         NewTask(
@@ -2404,6 +2503,7 @@ abstract class TaskStoreContractTest {
             createdAt,
             idempotencyKey = key,
             replaceWaiting = replaceWaiting,
+            reason = reason,
         )
 
     private suspend fun insert(task: NewTask<Long>): Long = store.transaction { store.insert(it, task).id }
@@ -2415,7 +2515,16 @@ abstract class TaskStoreContractTest {
         name: String,
         runAt: Instant = t0,
         status: TaskStatus = TaskStatus.PENDING,
-    ): NewTask<Long> = NewTask(null, type, json("""{"name":"$name"}"""), runAt, status, createdAt = t0)
+    ): NewTask<Long> =
+        NewTask(
+            null,
+            type,
+            json("""{"name":"$name"}"""),
+            runAt,
+            status,
+            createdAt = t0,
+            reason = HELD_REASON.takeIf { status == TaskStatus.ON_HOLD },
+        )
 
     protected fun json(document: String): Map<String, Any?> = mapOf("payload" to document)
 
@@ -2423,6 +2532,8 @@ abstract class TaskStoreContractTest {
     private fun String.normalised(): String = replace(": ", ":")
 
     companion object {
+        const val HELD_REASON = "second pair of eyes"
+
         @JvmStatic
         fun everyOperationOnEveryStatus(): List<Arguments> =
             Operation.entries.flatMap { operation -> TaskStatus.entries.map { Arguments.of(operation, it) } }

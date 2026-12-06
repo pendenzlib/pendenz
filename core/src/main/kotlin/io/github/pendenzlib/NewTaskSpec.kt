@@ -18,7 +18,7 @@ internal class NewTaskSpec<ID : Any>(
 )
 
 /**
- * The row for [payload] at [now]: status by approval rule and run time, resource by spec or type. A taken key
+ * The row for [payload] at [now]: status by hold rule and run time, resource by spec or type. A taken key
  * replaces a waiting row when the type says so and [replaceable] allows it (ADR 0044).
  */
 internal fun <ID : Any, P : Any> TaskType<P>.newTask(
@@ -28,9 +28,10 @@ internal fun <ID : Any, P : Any> TaskType<P>.newTask(
     replaceable: Boolean = true,
 ): NewTask<ID> {
     val due = spec.runAt ?: now
+    val reason = hold.checkedReason(spec.createdBy, payload)
     val status =
         when {
-            approval.requires(spec.createdBy, payload) -> TaskStatus.AWAITING_APPROVAL
+            reason != null -> TaskStatus.ON_HOLD
             due.isDue(now) -> TaskStatus.PENDING
             else -> TaskStatus.SCHEDULED
         }
@@ -51,5 +52,6 @@ internal fun <ID : Any, P : Any> TaskType<P>.newTask(
         correlationId = spec.correlationId,
         preview = preview?.invoke(payload),
         replaceWaiting = replaceable && onDuplicateKey == OnDuplicateKey.REPLACE && spec.idempotencyKey != null,
+        reason = reason,
     )
 }

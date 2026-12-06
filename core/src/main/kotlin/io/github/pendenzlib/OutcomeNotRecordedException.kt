@@ -34,7 +34,7 @@ public class OutcomeNotRecordedException(
                 when (intended) {
                     is Outcome.Succeeded -> TaskStatus.SUCCEEDED.name
                     is Outcome.Rejected -> TaskStatus.FAILED.name
-                    is Outcome.HandedOver -> TaskStatus.QUARANTINED.name
+                    is Outcome.HandedOver -> TaskStatus.ON_HOLD.name
                     is Outcome.Deferred -> "deferral"
                     is Outcome.Retry -> TaskStatus.RETRY_PENDING.name
                     is Outcome.Failed -> TaskStatus.FAILED.name

@@ -359,7 +359,7 @@ class CycleTest {
     @Nested
     inner class PauseAndResume {
         @Test
-        fun `pauseCycle - ACTIVE cycle - waiting tasks are QUARANTINED with the reason and do not run`() =
+        fun `pauseCycle - ACTIVE cycle - waiting tasks are ON_HOLD with the reason and do not run`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
@@ -370,7 +370,7 @@ class CycleTest {
                 // Assert
                 assertThat(paused).isTrue()
                 assertThat(pendenz.findCycle(id)!!.status).isEqualTo(CycleStatus.PAUSED)
-                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.QUARANTINED to 5))
+                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 5))
                 assertThat(store.tasks().map { it.lastError }).containsOnly(CycleStore.PAUSED_REASON)
                 assertThat(pendenz.runPending()).isZero()
             }
@@ -392,7 +392,7 @@ class CycleTest {
             }
 
         @Test
-        fun `pauseCycle - a task waits for its retry - it is QUARANTINED too and does not run`() =
+        fun `pauseCycle - a task waits for its retry - it is ON_HOLD too and does not run`() =
             runBlocking<Unit> {
                 // Arrange: the first invoice fails once and waits five minutes for its retry
                 val flaky =
@@ -415,7 +415,7 @@ class CycleTest {
 
                 // Assert
                 clock.advance(Duration.ofMinutes(10))
-                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.QUARANTINED to 1))
+                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 1))
                 assertThat(pendenz.runPending()).isZero()
             }
 
@@ -474,7 +474,7 @@ class CycleTest {
                 // Assert
                 assertThat(pausedAgain).isFalse()
                 assertThat(pendenz.findCycle(id)!!.status).isEqualTo(CycleStatus.PAUSED)
-                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.QUARANTINED to 5))
+                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 5))
             }
     }
 

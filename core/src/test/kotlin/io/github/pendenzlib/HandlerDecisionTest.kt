@@ -161,7 +161,7 @@ class HandlerDecisionTest {
     @Nested
     inner class HandOver {
         @Test
-        fun `hand over - handler throws - QUARANTINED with the reason, the retry policy not asked`() =
+        fun `hand over - handler throws - ON_HOLD with the reason, the retry policy not asked`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> throw HandOverException("total 120.00 does not match lines 112.00") }
@@ -171,7 +171,7 @@ class HandlerDecisionTest {
 
                 // Assert
                 val task = pendenz.find(id)!!
-                assertThat(task.status).isEqualTo(TaskStatus.QUARANTINED)
+                assertThat(task.status).isEqualTo(TaskStatus.ON_HOLD)
                 assertThat(task.lastError).isEqualTo("total 120.00 does not match lines 112.00")
                 assertThat(task.finishedAt).isNull()
                 assertThat(policyAsked).isEmpty()
@@ -190,7 +190,7 @@ class HandlerDecisionTest {
             }
 
         @Test
-        fun `hand over - restarted by an operator - runs again`() =
+        fun `hand over - resumed by an operator - runs again`() =
             runBlocking<Unit> {
                 // Arrange
                 var handedOver = false
@@ -203,7 +203,7 @@ class HandlerDecisionTest {
                     }
                 val id = pendenz.enqueue(sync, Sync("acme"))
                 pendenz.runPending()
-                pendenz.restart(id, actor = "ops")
+                pendenz.resume(id, actor = "ops")
 
                 pendenz.runPending()
 
@@ -211,7 +211,7 @@ class HandlerDecisionTest {
             }
 
         @Test
-        fun `hand over - occurrence of a schedule - the next occurrence is scheduled`() =
+        fun `hand over - occurrence of a schedule - no next occurrence while it is held`() =
             runBlocking<Unit> {
                 // Arrange
                 clock.now = Instant.parse("2026-11-04T08:59:00Z")
@@ -224,8 +224,64 @@ class HandlerDecisionTest {
 
                 pendenz.runPending()
 
+                // Assert
+                clock.now = Instant.parse("2026-11-04T11:30:00Z")
+                pendenz.runPending()
                 assertThat(store.tasks().map { it.status to it.runAt }).containsExactly(
-                    TaskStatus.QUARANTINED to Instant.parse("2026-11-04T09:00:00Z"),
+                    TaskStatus.ON_HOLD to Instant.parse("2026-11-04T09:00:00Z"),
+                )
+            }
+
+        @Test
+        fun `hand over - occurrence of a schedule, resumed and run - the next occurrence is scheduled`() =
+            runBlocking<Unit> {
+                // Arrange
+                clock.now = Instant.parse("2026-11-04T08:59:00Z")
+                var handedOver = false
+                val pendenz =
+                    pendenz(schedule = Schedule.every(Duration.ofHours(1))) { _, _ ->
+                        if (!handedOver) {
+                            handedOver = true
+                            throw HandOverException("lines do not add up")
+                        }
+                    }
+                pendenz.runPending()
+                clock.now = Instant.parse("2026-11-04T09:00:00Z")
+                pendenz.runPending()
+                clock.now = Instant.parse("2026-11-04T09:05:00Z")
+
+                // Act
+                pendenz.resume(store.tasks().single().id, actor = "ops")
+                pendenz.runPending()
+
+                // Assert
+                assertThat(store.tasks().map { it.status to it.runAt }).containsExactly(
+                    TaskStatus.SUCCEEDED to Instant.parse("2026-11-04T09:00:00Z"),
+                    TaskStatus.SCHEDULED to Instant.parse("2026-11-04T10:00:00Z"),
+                )
+            }
+
+        @Test
+        fun `hand over - occurrence of a schedule, then cancelled - the next occurrence is scheduled`() =
+            runBlocking<Unit> {
+                // Arrange
+                clock.now = Instant.parse("2026-11-04T08:59:00Z")
+                val pendenz =
+                    pendenz(schedule = Schedule.every(Duration.ofHours(1))) { _, _ ->
+                        throw HandOverException("lines do not add up")
+                    }
+                pendenz.runPending()
+                clock.now = Instant.parse("2026-11-04T09:00:00Z")
+                pendenz.runPending()
+                clock.now = Instant.parse("2026-11-04T09:05:00Z")
+
+                // Act
+                pendenz.cancel(store.tasks().single().id, actor = "ops", reason = "booked by hand")
+                pendenz.runPending()
+
+                // Assert
+                assertThat(store.tasks().map { it.status to it.runAt }).containsExactly(
+                    TaskStatus.CANCELLED to Instant.parse("2026-11-04T09:00:00Z"),
                     TaskStatus.SCHEDULED to Instant.parse("2026-11-04T10:00:00Z"),
                 )
             }

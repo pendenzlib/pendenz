@@ -230,8 +230,8 @@ public interface TaskStore<ID : Any> {
      * result and finish time; `Failed` sets the error and the finish time and
      * clears the result. `Deferred` is a `Retry` that also takes back the
      * attempt the claim counted; `HandedOver` moves the task to
-     * `QUARANTINED` with its reason as the error and clears result and
-     * finish time (ADR 0035).
+     * `ON_HOLD` with its reason as the error and clears result and
+     * finish time (ADR 0035, ADR 0054).
      */
     public fun finish(
         tx: StoreTransaction,
@@ -294,11 +294,12 @@ public interface TaskStore<ID : Any> {
     ): TaskStatus?
 
     /**
-     * Approves an AWAITING_APPROVAL task: records [actor] and [now], and
-     * moves it to PENDING, or to SCHEDULED when its run time is still
-     * ahead. Returns whether the row changed.
+     * Resumes an ON_HOLD task: records [actor] and [now] as who resumed it
+     * and when, clears the reason in the error column, and moves the task
+     * to PENDING, or to SCHEDULED when its run time is still ahead.
+     * Returns whether the row changed. See ADR 0054.
      */
-    public fun approve(
+    public fun resume(
         tx: StoreTransaction,
         id: ID,
         actor: String,
@@ -306,13 +307,13 @@ public interface TaskStore<ID : Any> {
     ): Boolean
 
     /**
-     * Approves every AWAITING_APPROVAL task of [type] in [lane]; returns how
-     * many. Follow-ups of other types in the lane are approved one by one.
+     * Resumes every ON_HOLD task in [lane] that is held with exactly
+     * [reason], of whatever type, as [resume] does one; returns how many.
      */
-    public fun approveLane(
+    public fun resumeLane(
         tx: StoreTransaction,
         lane: String,
-        type: String,
+        reason: String,
         actor: String,
         now: Instant,
     ): Int
@@ -418,6 +419,8 @@ public class InsertedTask<ID : Any>
  * @property preview what running the task would do, computed by the type at enqueue, or null. See ADR 0020.
  * @property replaceWaiting when [idempotencyKey] is taken: replace the existing row if it is PENDING or
  *   SCHEDULED, instead of leaving it. See ADR 0044.
+ * @property reason why the task is held, written to the error column; set exactly when [status] is
+ *   ON_HOLD. See ADR 0054.
  */
 @Suppress("LongParameterList") // one parameter per concept the caller may set, by design
 public class NewTask<ID : Any>(
@@ -437,7 +440,14 @@ public class NewTask<ID : Any>(
     public val correlationId: String? = null,
     public val preview: String? = null,
     public val replaceWaiting: Boolean = false,
-)
+    public val reason: String? = null,
+) {
+    init {
+        require((status == TaskStatus.ON_HOLD) == (reason != null)) {
+            "a task is inserted ON_HOLD with a reason, and with a reason only ON_HOLD"
+        }
+    }
+}
 
 /**
  * Who claims, when, and which resources are off limits.
@@ -579,7 +589,7 @@ public sealed interface Outcome {
             override val provenance: Map<String, String> = emptyMap(),
         ) : Outcome
 
-    /** The handler handed the task over to a person: QUARANTINED with [reason] (ADR 0035). */
+    /** The handler handed the task over to a person: ON_HOLD with [reason] (ADR 0035, ADR 0054). */
     public class HandedOver
         @JvmOverloads
         constructor(

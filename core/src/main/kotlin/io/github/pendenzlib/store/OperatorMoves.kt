@@ -6,7 +6,7 @@ import java.time.Instant
 import java.util.Collections
 
 /**
- * What a move by an operator, a cycle operation or an approval writes
+ * What a move by an operator, a cycle operation or a resume writes
  * beside the status, described once (ADR 0031). The in-memory store follows
  * these rules directly; [io.github.pendenzlib.schema.PostgresMoves]
  * spells them out in SQL for the JDBC statements and the generated functions.
@@ -19,9 +19,8 @@ import java.util.Collections
  * - A released task is PENDING when due and SCHEDULED when its run time lies ahead.
  */
 internal object OperatorMoves {
-    /** The states a pause sets aside: those the library moves on by itself and a quarantine may stop. */
-    val pausable: Set<TaskStatus> =
-        frozen(TaskStatusTransitions.quarantinable.filter { it.kind == TaskStatus.Kind.ACTIVE })
+    /** The states a pause holds a task from: those an operator may hold from. A held task is left alone. */
+    val pausable: Set<TaskStatus> = TaskStatusTransitions.holdable
 
     /** The states a cycle's cancel takes its tasks from. */
     val cancellable: Set<TaskStatus> = TaskStatusTransitions.cancellable

@@ -9,7 +9,7 @@ import org.flywaydb.core.api.migration.Context
 /**
  * The product table, the task table with the classification's payload
  * column, the cycle and resource limit tables, and the views and functions
- * an operator uses: `catalog_cycle_progress`, `catalog_task_needs_human`,
+ * an operator uses: `catalog_cycle_progress`, `catalog_task_on_hold`,
  * `catalog_task_restart(id, version)` and the rest.
  */
 @Suppress("ClassName") // Flyway derives version and description from the name

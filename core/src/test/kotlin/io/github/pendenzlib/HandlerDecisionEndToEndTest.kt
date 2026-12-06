@@ -58,7 +58,7 @@ class HandlerDecisionEndToEndTest {
             }
 
         @Test
-        fun `hand over - on PostgreSQL - QUARANTINED with the reason and no finish time`() =
+        fun `hand over - on PostgreSQL - ON_HOLD with the reason and no finish time`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> throw HandOverException("lines do not add up") }
@@ -68,7 +68,7 @@ class HandlerDecisionEndToEndTest {
 
                 // Assert
                 val task = pendenz.find(id)!!
-                assertThat(task.status).isEqualTo(TaskStatus.QUARANTINED)
+                assertThat(task.status).isEqualTo(TaskStatus.ON_HOLD)
                 assertThat(task.lastError).isEqualTo("lines do not add up")
                 assertThat(task.finishedAt).isNull()
             }

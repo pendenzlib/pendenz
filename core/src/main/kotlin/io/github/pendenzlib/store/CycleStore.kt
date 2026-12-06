@@ -76,15 +76,18 @@ public interface CycleStore<ID : Any> {
         now: Instant,
     ): CycleStatus?
 
-    /** Sets aside the waiting tasks of [lane] as QUARANTINED with [reason] at [now]; returns how many. */
-    public fun quarantineLane(
+    /**
+     * Holds the waiting tasks of [lane]: ON_HOLD with [reason] at [now]; returns how many. A task that is held
+     * already keeps its reason (ADR 0054).
+     */
+    public fun holdLane(
         tx: StoreTransaction,
         lane: String,
         reason: String,
         now: Instant,
     ): Int
 
-    /** Gives back the tasks of [lane] that were quarantined with [reason]; returns how many. */
+    /** Gives back the tasks of [lane] that are held with exactly [reason]; returns how many. */
     public fun releaseLane(
         tx: StoreTransaction,
         lane: String,
@@ -132,7 +135,7 @@ public interface CycleStore<ID : Any> {
     ): Int
 
     public companion object {
-        /** The reason written into quarantined tasks of a paused cycle; resuming releases exactly those. */
+        /** The reason written into the tasks a paused cycle holds; resuming the cycle releases exactly those. */
         public const val PAUSED_REASON: String = "cycle paused"
     }
 }

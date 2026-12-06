@@ -349,7 +349,7 @@ public class JdbcTaskStore<ID : Any>
                     is Outcome.Rejected -> Triple(TaskStatus.FAILED, null, outcome.reason)
                     is Outcome.Retry -> Triple(TaskStatus.RETRY_PENDING, outcome.runAt, outcome.error)
                     is Outcome.Failed -> Triple(TaskStatus.FAILED, null, outcome.error)
-                    is Outcome.HandedOver -> Triple(TaskStatus.QUARANTINED, null, outcome.reason)
+                    is Outcome.HandedOver -> Triple(TaskStatus.ON_HOLD, null, outcome.reason)
                     is Outcome.Deferred -> error("handled above")
                 }
             // A refused result is a failure that keeps its result (ADR 0053)
@@ -365,7 +365,7 @@ public class JdbcTaskStore<ID : Any>
                     bind.instant(runAt)
                     bind.string(error)
                     // A retry and a hand-over leave the task open, so it has no finish time
-                    bind.instant(now.takeIf { status != TaskStatus.RETRY_PENDING && status != TaskStatus.QUARANTINED })
+                    bind.instant(now.takeIf { status != TaskStatus.RETRY_PENDING && status != TaskStatus.ON_HOLD })
                     bind.string(result)
                     bind.string(ProvenanceJson.encode(outcome.provenance))
                     bind.id(id)
@@ -485,8 +485,8 @@ public class JdbcTaskStore<ID : Any>
                 lane = getString(names.lane),
                 priority = getInt(names.priority),
                 resource = getString(names.resource),
-                approvedBy = getString(names.approvedBy),
-                approvedAt = instant(names.approvedAt),
+                resumedBy = getString(names.resumedBy),
+                resumedAt = instant(names.resumedAt),
                 parentId = idOrNull(names.parentId),
                 correlationId = getString(names.correlationId),
                 result = getString(names.result),
@@ -511,38 +511,32 @@ public class JdbcTaskStore<ID : Any>
             }) { rs -> if (rs.next()) TaskStatus.valueOf(rs.getString(TaskSql.MOVED_FROM)) else null }
         }
 
-        override fun approve(
+        override fun resume(
             tx: StoreTransaction,
             id: ID,
             actor: String,
             now: Instant,
         ): Boolean =
-            tx.jdbc.update(sql.approve) { bind ->
-                bind.approval(actor, now)
+            tx.jdbc.update(sql.resume) { bind ->
+                bind.string(actor)
+                bind.instant(now)
+                bind.string(null)
                 bind.id(id)
             } == 1
 
-        override fun approveLane(
+        override fun resumeLane(
             tx: StoreTransaction,
             lane: String,
-            type: String,
+            reason: String,
             actor: String,
             now: Instant,
         ): Int =
-            tx.jdbc.update(sql.approveLane) { bind ->
-                bind.approval(actor, now)
+            tx.jdbc.update(sql.resumeLane) { bind ->
+                bind.string(actor)
+                bind.instant(now)
+                bind.string(reason)
                 bind.string(lane)
-                bind.string(type)
             }
-
-        private fun Binder.approval(
-            actor: String,
-            now: Instant,
-        ) {
-            string(actor)
-            instant(now)
-            string(null)
-        }
 
         override fun deleteFinished(
             tx: StoreTransaction,

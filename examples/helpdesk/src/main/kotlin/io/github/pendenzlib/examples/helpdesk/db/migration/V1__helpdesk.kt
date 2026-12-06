@@ -9,7 +9,7 @@ import org.flywaydb.core.api.migration.Context
 /**
  * The ticket tables, the task table with the payload columns of the three
  * task types, and the operator views and functions, so that a person can
- * approve an escalation with `SELECT helpdesk_task_approve(id, version, 'name')`.
+ * release an escalation with `SELECT helpdesk_task_resume(id, version, 'name')`.
  */
 @Suppress("ClassName") // Flyway derives version and description from the name
 class V1__helpdesk : BaseJavaMigration() {

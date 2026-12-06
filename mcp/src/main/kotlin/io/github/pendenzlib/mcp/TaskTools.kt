@@ -102,7 +102,11 @@ internal class TaskTools<ID : Any>(
                     put("id", task.id.toString())
                     put("status", task.status.name)
                     task.preview?.let { put("preview", it) }
-                    if (task.status == TaskStatus.AWAITING_APPROVAL) put("note", AWAITING_APPROVAL_NOTE)
+                    if (task.status == TaskStatus.ON_HOLD) {
+                        // The reason is the one the rule of the type returned for this enqueue (ADR 0054)
+                        task.lastError?.let { put("reason", it) }
+                        put("note", ON_HOLD_NOTE)
+                    }
                 }
             }
         }
@@ -213,7 +217,7 @@ internal class TaskTools<ID : Any>(
 
     /**
      * Runs the type's own code over the agent's input, its preview or its
-     * approval rule. An IllegalArgumentException from there refuses the
+     * hold rule. An IllegalArgumentException from there refuses the
      * input: the agent learns why, and the log gets a warning, not an error.
      */
     private fun <T> refusable(block: () -> T): T =
@@ -254,6 +258,6 @@ internal class TaskTools<ID : Any>(
         /** The length of the queue's text columns in the generated DDL, `varchar(200)`. */
         const val COLUMN_LENGTH = 200
         const val ENQUEUE_NOTE = " Enqueues a task and returns its id and status; it runs later, see get_task."
-        const val AWAITING_APPROVAL_NOTE = "A person has to approve this task before it runs."
+        const val ON_HOLD_NOTE = "The task is on hold: it does not run until somebody resumes it."
     }
 }

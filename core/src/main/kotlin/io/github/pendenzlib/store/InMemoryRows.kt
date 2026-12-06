@@ -35,8 +35,8 @@ internal class InMemoryRow<ID : Any>(
     var lockedUntil: Instant? = null
     var version: Long = 0
     var finishedAt: Instant? = null
-    var approvedBy: String? = null
-    var approvedAt: Instant? = null
+    var resumedBy: String? = null
+    var resumedAt: Instant? = null
 
     /** Takes [task]'s values when this row waits, as the PostgreSQL dialect does (ADR 0044). */
     fun replaceIfWaiting(task: NewTask<ID>): Boolean {
@@ -49,8 +49,9 @@ internal class InMemoryRow<ID : Any>(
         priority = task.priority
         resource = task.resource
         preview = task.preview
-        approvedBy = null
-        approvedAt = null
+        task.reason?.let { lastError = it }
+        resumedBy = null
+        resumedAt = null
         version++
         return true
     }
@@ -101,8 +102,8 @@ internal class InMemoryRow<ID : Any>(
             lane,
             priority,
             resource,
-            approvedBy,
-            approvedAt,
+            resumedBy,
+            resumedAt,
             parentId,
             correlationId,
             result,

@@ -33,13 +33,7 @@ class EnqueueAllTest {
     private val refund =
         TaskType.json<Refund>(
             "refund",
-            approval =
-                Approval.rule {
-                    _,
-                    refund,
-                    ->
-                    refund!!.amount > 1000
-                },
+            hold = Hold.rule { _, refund -> "more than 1000".takeIf { refund!!.amount > 1000 } },
         )
     private val unregistered = TaskType.json<Order>("archive-order")
 
@@ -173,7 +167,7 @@ class EnqueueAllTest {
     @Nested
     inner class Listener {
         @Test
-        fun `enqueueAll - one key taken, one refund over the limit - hears of new rows and the approval only`() =
+        fun `enqueueAll - one key taken, one refund over the limit - hears of the new row and its hold only`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
@@ -190,7 +184,7 @@ class EnqueueAllTest {
 
                 // Assert
                 assertThat(ids[0]).isEqualTo(existing)
-                assertThat(events).containsExactly("enqueued ${ids[1]} refund", "awaiting approval ${ids[1]} refund")
+                assertThat(events).containsExactly("enqueued ${ids[1]} refund", "held ${ids[1]} refund: more than 1000")
             }
     }
 
@@ -208,11 +202,12 @@ class EnqueueAllTest {
                         events += "enqueued $id $type"
                     }
 
-                    override fun onAwaitingApproval(
+                    override fun onHeld(
                         id: Long,
                         type: String,
+                        reason: String,
                     ) {
-                        events += "awaiting approval $id $type"
+                        events += "held $id $type: $reason"
                     }
                 },
             )

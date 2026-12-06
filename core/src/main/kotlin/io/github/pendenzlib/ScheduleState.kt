@@ -20,8 +20,8 @@ public class ScheduleState<ID : Any>(
     public val lastSuccess: TaskRecord<ID>?,
 ) {
     /**
-     * The run time of [latest] while it is open: it will still run, or waits
-     * for approval. Null when no occurrence is open: before the first check,
+     * The run time of [latest] while it is open: it will still run, or is on
+     * hold. Null when no occurrence is open: before the first check,
      * when the series is broken and no check has repaired it yet, or when
      * the schedule has ended (ADR 0033).
      */

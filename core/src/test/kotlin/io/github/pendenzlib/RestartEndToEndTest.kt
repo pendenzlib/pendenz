@@ -48,7 +48,7 @@ class RestartEndToEndTest {
 
     /** Finished rows of this type are due for retention at once. */
     private val fleeting = TaskType.json<Invoice>("fleeting-invoice", retention = Retention.delete(Duration.ZERO))
-    private val vetted = TaskType.json<Invoice>("vetted-invoice", approval = Approval.ALWAYS)
+    private val vetted = TaskType.json<Invoice>("vetted-invoice", hold = Hold.always("second pair of eyes"))
 
     private lateinit var suffix: String
     private lateinit var table: TaskTable<Long>
@@ -311,13 +311,13 @@ class RestartEndToEndTest {
     }
 
     @Nested
-    inner class Declined {
+    inner class CancelledWhileHeld {
         @Test
-        fun `restart - declined task - returns true and the task runs without an approval`() =
+        fun `restart - held task that was cancelled - returns true and the task runs without a resume`() =
             runBlocking<Unit> {
                 // Arrange
                 val id = pendenz.enqueue(vetted, Invoice(1), createdBy = "ada")
-                pendenz.decline(id, actor = "bob", reason = "not this month")
+                pendenz.cancel(id, actor = "bob", reason = "not this month")
 
                 // Act
                 val restarted = pendenz.restart(id, actor = "ops@example.com")
@@ -327,7 +327,7 @@ class RestartEndToEndTest {
                 assertThat(restarted).isTrue()
                 val task = pendenz.find(id)!!
                 assertThat(task.status).isEqualTo(TaskStatus.SUCCEEDED)
-                assertThat(task.approvedBy).isNull()
+                assertThat(task.resumedBy).isNull()
             }
     }
 

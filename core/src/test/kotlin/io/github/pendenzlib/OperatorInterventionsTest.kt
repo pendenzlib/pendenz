@@ -25,7 +25,7 @@ class OperatorInterventionsTest {
     @Nested
     inner class Restart {
         @Test
-        fun `restart - PENDING task - returns false, it is neither finished nor quarantined`() =
+        fun `restart - PENDING task - returns false, it is not finished`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
@@ -37,13 +37,13 @@ class OperatorInterventionsTest {
             }
 
         @Test
-        fun `restart - quarantined task planned three weeks ahead - PENDING, due now and run`() =
+        fun `restart - cancelled task planned three weeks ahead - PENDING, due now and run`() =
             runBlocking<Unit> {
                 // Arrange
                 val clock = MutableClock()
                 val pendenz = pendenz(clock)
                 val id = pendenz.enqueue(greet, Greeting("Ada"), runAt = clock.now.plus(Duration.ofDays(21)))
-                pendenz.quarantine(id, "wrong address")
+                pendenz.cancel(id, reason = "wrong address")
 
                 pendenz.restart(id)
 
@@ -144,10 +144,10 @@ class OperatorInterventionsTest {
             }
 
         @Test
-        fun `restart - declined task - PENDING and run without an approval`() =
+        fun `restart - held task that was cancelled - PENDING and run without a resume`() =
             runBlocking<Unit> {
                 // Arrange
-                val vetted = TaskType.json<Greeting>("vetted", approval = Approval.ALWAYS)
+                val vetted = TaskType.json<Greeting>("vetted", hold = Hold.always("second pair of eyes"))
                 val greeted = CopyOnWriteArrayList<String>()
                 val pendenz =
                     Pendenz.create {
@@ -155,7 +155,7 @@ class OperatorInterventionsTest {
                         register(vetted) { _, greeting -> greeted += greeting.name }
                     }
                 val id = pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada")
-                pendenz.decline(id, actor = "bob", reason = "not this month")
+                pendenz.cancel(id, actor = "bob", reason = "not this month")
 
                 val restarted = pendenz.restart(id, actor = "ops@example.com")
 
@@ -164,7 +164,7 @@ class OperatorInterventionsTest {
                 pendenz.runPending()
                 val task = pendenz.find(id)!!
                 assertThat(task.status).isEqualTo(TaskStatus.SUCCEEDED)
-                assertThat(task.approvedBy).isNull()
+                assertThat(task.resumedBy).isNull()
                 assertThat(greeted).containsExactly("Ada")
             }
 
@@ -215,20 +215,20 @@ class OperatorInterventionsTest {
     }
 
     @Nested
-    inner class Quarantine {
+    inner class HoldByAnOperator {
         @Test
-        fun `quarantine - PENDING task with a reason - QUARANTINED with the reason`() =
+        fun `hold - PENDING task with a reason - ON_HOLD with the reason`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
                 val id = pendenz.enqueue(greet, Greeting("Ada"))
 
-                val held = pendenz.quarantine(id, reason = "ticket #123")
+                val held = pendenz.hold(id, reason = "ticket #123")
 
                 // Assert
                 assertThat(held).isTrue()
                 val record = pendenz.find(id)!!
-                assertThat(record.status).isEqualTo(TaskStatus.QUARANTINED)
+                assertThat(record.status).isEqualTo(TaskStatus.ON_HOLD)
                 assertThat(record.lastError).isEqualTo("ticket #123")
             }
     }
@@ -236,7 +236,7 @@ class OperatorInterventionsTest {
     @Nested
     inner class FinishedTasks {
         @Test
-        fun `quarantine - FAILED task - returns false and the task stays FAILED with its error`() =
+        fun `hold - FAILED task - returns false and the task stays FAILED with its error`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> error("printer jam") }
@@ -244,7 +244,7 @@ class OperatorInterventionsTest {
                 pendenz.runPending()
                 val failed = pendenz.find(id)!!
 
-                val held = pendenz.quarantine(id, reason = "ticket #123")
+                val held = pendenz.hold(id, reason = "ticket #123")
 
                 // Assert
                 assertThat(held).isFalse()

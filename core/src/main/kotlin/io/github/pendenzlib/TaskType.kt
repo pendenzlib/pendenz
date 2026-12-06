@@ -13,7 +13,7 @@ import java.time.Instant
  * or an AI agent, can only pick a registered type and supply a payload that
  * the mapping accepts. Nothing else can be enqueued. Enqueue with the
  * instance that was registered: another instance under the same name is
- * refused, because its approval rule and mapping are not the ones checked
+ * refused, because its hold rule and mapping are not the ones checked
  * at registration (ADR 0018).
  *
  * @property name stored in the type column; stable, part of the schema contract.
@@ -26,8 +26,8 @@ import java.time.Instant
  * @property resource what the tasks run against, for concurrency limits; none by default. See ADR 0017.
  * @property claimBatchSize how many tasks of this type a worker takes from one lane per visit; 1 by default.
  *   Larger batches save polls for cheap tasks; lanes still take turns, see ADR 0015.
- * @property approval whether a task must be approved before it runs; never by default. See ADR 0018.
- * @property preview what running a task would do, as text for the person who approves it, computed at
+ * @property hold whether a task is held when it is enqueued, and why; never by default. See ADR 0054.
+ * @property preview what running a task would do, as text for the person who resumes it, computed at
  *   enqueue without side effects; none by default. See ADR 0020.
  * @property executionTimeout how long one run of this type's handler may take; null, the default, leaves it to
  *   [WorkerOptions.executionTimeout]. Either way the timeout ends the attempt as a failure. See ADR 0039.
@@ -50,7 +50,7 @@ public class TaskType<P : Any>
         public val retention: Retention = Retention.Keep,
         public val resource: TaskResource<P> = TaskResource.None,
         public val claimBatchSize: Int = 1,
-        public val approval: Approval<P> = Approval.NEVER,
+        public val hold: Hold<P> = Hold.NEVER,
         public val preview: ((P) -> String)? = null,
         public val executionTimeout: Duration? = null,
         public val onDuplicateKey: OnDuplicateKey = OnDuplicateKey.KEEP,
@@ -67,7 +67,7 @@ public class TaskType<P : Any>
             retention: Retention = Retention.Keep,
             resource: TaskResource<P> = TaskResource.None,
             claimBatchSize: Int = 1,
-            approval: Approval<P> = Approval.NEVER,
+            hold: Hold<P> = Hold.NEVER,
             preview: ((P) -> String)? = null,
             executionTimeout: Duration? = null,
             onDuplicateKey: OnDuplicateKey = OnDuplicateKey.KEEP,
@@ -81,7 +81,7 @@ public class TaskType<P : Any>
             retention,
             resource,
             claimBatchSize,
-            approval,
+            hold,
             preview,
             executionTimeout,
             onDuplicateKey,
@@ -169,7 +169,7 @@ public class TaskType<P : Any>
             private var retention: Retention = Retention.Keep
             private var resource: TaskResource<P> = TaskResource.None
             private var claimBatchSize: Int = 1
-            private var approval: Approval<P> = Approval.NEVER
+            private var hold: Hold<P> = Hold.NEVER
             private var preview: ((P) -> String)? = null
             private var executionTimeout: Duration? = null
             private var onDuplicateKey: OnDuplicateKey = OnDuplicateKey.KEEP
@@ -182,7 +182,7 @@ public class TaskType<P : Any>
                 retention = from.retention
                 resource = from.resource
                 claimBatchSize = from.claimBatchSize
-                approval = from.approval
+                hold = from.hold
                 preview = from.preview
                 executionTimeout = from.executionTimeout
                 onDuplicateKey = from.onDuplicateKey
@@ -215,9 +215,9 @@ public class TaskType<P : Any>
 
             public fun claimBatchSize(value: Int): Builder<P> = apply { claimBatchSize = value }
 
-            public fun approval(value: Approval<P>): Builder<P> = apply { approval = value }
+            public fun hold(value: Hold<P>): Builder<P> = apply { hold = value }
 
-            /** What running a task would do, as text for the person who approves it; null for none. */
+            /** What running a task would do, as text for the person who resumes it; null for none. */
             public fun preview(value: ((P) -> String)?): Builder<P> = apply { preview = value }
 
             /** How long one run of the handler may take; null leaves it to the worker. */
@@ -238,7 +238,7 @@ public class TaskType<P : Any>
                     retention,
                     resource,
                     claimBatchSize,
-                    approval,
+                    hold,
                     preview,
                     executionTimeout,
                     onDuplicateKey,
@@ -271,7 +271,7 @@ public class TaskType<P : Any>
                 retention: Retention = Retention.Keep,
                 resource: TaskResource<P> = TaskResource.None,
                 claimBatchSize: Int = 1,
-                approval: Approval<P> = Approval.NEVER,
+                hold: Hold<P> = Hold.NEVER,
                 noinline preview: ((P) -> String)? = null,
                 executionTimeout: Duration? = null,
                 onDuplicateKey: OnDuplicateKey = OnDuplicateKey.KEEP,
@@ -286,7 +286,7 @@ public class TaskType<P : Any>
                     retention,
                     resource,
                     claimBatchSize,
-                    approval,
+                    hold,
                     preview,
                     executionTimeout,
                     onDuplicateKey,
@@ -311,7 +311,7 @@ public class TaskType<P : Any>
                 retention: Retention = Retention.Keep,
                 resource: TaskResource<P> = TaskResource.None,
                 claimBatchSize: Int = 1,
-                approval: Approval<P> = Approval.NEVER,
+                hold: Hold<P> = Hold.NEVER,
                 preview: ((P) -> String)? = null,
                 executionTimeout: Duration? = null,
                 onDuplicateKey: OnDuplicateKey = OnDuplicateKey.KEEP,
@@ -326,7 +326,7 @@ public class TaskType<P : Any>
                     retention,
                     resource,
                     claimBatchSize,
-                    approval,
+                    hold,
                     preview,
                     executionTimeout,
                     onDuplicateKey,
@@ -442,7 +442,7 @@ public class TaskContext<ID : Any>
          * or its result is refused. A query runs then, not at this call. The
          * cycle and its tasks inherit creator and correlation, the tasks
          * name this task as their parent, and the cycle gets a lane of its
-         * own. The approval rule of [type] applies. See ADR 0047.
+         * own. The hold rule of [type] applies. See ADR 0047.
          *
          * @param priority the priority of the cycle's tasks; this task's when omitted.
          * @param id the cycle's id for a table without generated ids, or to know it beforehand.

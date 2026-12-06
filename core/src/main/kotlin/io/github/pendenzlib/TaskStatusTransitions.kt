@@ -1,10 +1,9 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.TaskStatus.AWAITING_APPROVAL
 import io.github.pendenzlib.TaskStatus.CANCELLED
 import io.github.pendenzlib.TaskStatus.FAILED
+import io.github.pendenzlib.TaskStatus.ON_HOLD
 import io.github.pendenzlib.TaskStatus.PENDING
-import io.github.pendenzlib.TaskStatus.QUARANTINED
 import io.github.pendenzlib.TaskStatus.RETRY_PENDING
 import io.github.pendenzlib.TaskStatus.RUNNING
 import io.github.pendenzlib.TaskStatus.SCHEDULED
@@ -19,22 +18,17 @@ import java.util.Collections
  * not listed here is not a legal transition, for the API and the generated SQL alike.
  */
 public object TaskStatusTransitions {
-    /** Transitions a human may trigger from any state that is waiting for a decision. */
-    private val humanDecisions: Set<TaskStatus> = setOf(PENDING, SUCCEEDED, CANCELLED, QUARANTINED)
-
     private val allowed: Map<TaskStatus, Set<TaskStatus>> =
         mapOf(
-            SCHEDULED to setOf(PENDING, CANCELLED, QUARANTINED),
-            PENDING to setOf(RUNNING, SCHEDULED, CANCELLED, QUARANTINED),
-            // Approved, declined or cancelled; never quarantined, which would forget that approval was due.
-            AWAITING_APPROVAL to setOf(PENDING, SCHEDULED, CANCELLED),
-            // QUARANTINED when the handler hands the task over to a person (ADR 0035).
-            RUNNING to setOf(SUCCEEDED, RETRY_PENDING, FAILED, PENDING, CANCELLED, QUARANTINED),
-            RETRY_PENDING to setOf(PENDING, CANCELLED, QUARANTINED),
+            SCHEDULED to setOf(PENDING, CANCELLED, ON_HOLD),
+            PENDING to setOf(RUNNING, SCHEDULED, CANCELLED, ON_HOLD),
+            // Resumed, to run now or at its run time; marked done; or cancelled (ADR 0054).
+            ON_HOLD to setOf(PENDING, SCHEDULED, SUCCEEDED, CANCELLED),
+            // ON_HOLD when the handler hands the task over to a person (ADR 0035).
+            RUNNING to setOf(SUCCEEDED, RETRY_PENDING, FAILED, PENDING, CANCELLED, ON_HOLD),
+            RETRY_PENDING to setOf(PENDING, CANCELLED, ON_HOLD),
             // Finished: an operator restarts it or marks it done (ADR 0053).
             FAILED to setOf(PENDING, SUCCEEDED),
-            // Resuming a cycle puts a task back on its schedule when its run time lies ahead (ADR 0031).
-            QUARANTINED to humanDecisions - QUARANTINED + SCHEDULED,
             // Finished, and restarted as long as the row exists (ADR 0053).
             SUCCEEDED to setOf(PENDING),
             CANCELLED to setOf(PENDING),
@@ -42,26 +36,26 @@ public object TaskStatusTransitions {
 
     /**
      * The states an operator's restart takes a task from: the finished ones
-     * (ADR 0053) and `QUARANTINED`. Not `AWAITING_APPROVAL`, which only an
-     * approval moves on (ADR 0018). A `CANCELLED` task whose handler has not
-     * returned, so that the row still has its lock, is not restarted.
+     * (ADR 0053). A `CANCELLED` task whose handler has not returned, so that
+     * the row still has its lock, is not restarted. A held task is not
+     * restarted but resumed (ADR 0054).
      */
     @JvmField
-    public val restartable: Set<TaskStatus> = frozen(setOf(SUCCEEDED, FAILED, CANCELLED, QUARANTINED))
+    public val restartable: Set<TaskStatus> = frozen(setOf(SUCCEEDED, FAILED, CANCELLED))
 
-    /** The states an operator may mark done from: `FAILED` and `QUARANTINED`. */
+    /** The states an operator may mark done from: `FAILED` and `ON_HOLD`. */
     @JvmField
-    public val completable: Set<TaskStatus> = frozen(setOf(FAILED, QUARANTINED))
+    public val completable: Set<TaskStatus> = frozen(setOf(FAILED, ON_HOLD))
 
     /**
-     * The states an operator may quarantine from. `RUNNING` is left out:
-     * only the task's own handler sets a running task aside (ADR 0035); an
+     * The states an operator may hold a task from. `RUNNING` is left out:
+     * only the task's own handler hands a running task over (ADR 0035); an
      * operator stops one with a cancel, which keeps its resource slot until
      * the handler has returned (ADR 0031).
      */
     @JvmField
-    public val quarantinable: Set<TaskStatus> =
-        frozen(TaskStatus.entries.filter { it != RUNNING && isAllowed(it, QUARANTINED) })
+    public val holdable: Set<TaskStatus> =
+        frozen(TaskStatus.entries.filter { it != RUNNING && isAllowed(it, ON_HOLD) })
 
     /** The states an operator may cancel from: every one that is not finished (ADR 0053). */
     @JvmField

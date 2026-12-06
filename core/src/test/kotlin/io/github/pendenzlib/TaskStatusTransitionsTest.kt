@@ -68,7 +68,7 @@ class TaskStatusTransitionsTest {
                     TaskStatus.RETRY_PENDING,
                     TaskStatus.FAILED,
                     // the handler handed the task over to a person (ADR 0035)
-                    TaskStatus.QUARANTINED,
+                    TaskStatus.ON_HOLD,
                     // lock expired, worker presumed dead
                     TaskStatus.PENDING,
                     TaskStatus.CANCELLED,
@@ -85,17 +85,17 @@ class TaskStatusTransitionsTest {
         }
 
         @Test
-        fun `cancellable and quarantinable - every status - hold no finished one`() {
+        fun `cancellable and holdable - every status - contain no finished one`() {
             val finished = TaskStatus.entries.filter { it.isFinished }
 
             // Assert
             assertThat(TaskStatusTransitions.cancellable).doesNotContainAnyElementsOf(finished)
-            assertThat(TaskStatusTransitions.quarantinable).doesNotContainAnyElementsOf(finished)
+            assertThat(TaskStatusTransitions.holdable).doesNotContainAnyElementsOf(finished)
         }
 
         @Test
-        fun `quarantinable - RUNNING, which only the handler sets aside - is not an operator's quarantine`() {
-            assertThat(TaskStatusTransitions.quarantinable).containsExactlyInAnyOrder(
+        fun `holdable - every status - the ones that wait to run, not RUNNING and not ON_HOLD`() {
+            assertThat(TaskStatusTransitions.holdable).containsExactlyInAnyOrder(
                 TaskStatus.SCHEDULED,
                 TaskStatus.PENDING,
                 TaskStatus.RETRY_PENDING,
@@ -103,24 +103,11 @@ class TaskStatusTransitionsTest {
         }
 
         @Test
-        fun `release - QUARANTINED task with a run time ahead - may go back to SCHEDULED`() {
-            assertThat(TaskStatusTransitions.isAllowed(TaskStatus.QUARANTINED, TaskStatus.SCHEDULED)).isTrue()
-        }
-
-        @ParameterizedTest
-        @EnumSource(TaskStatus::class, names = ["FAILED", "QUARANTINED"])
-        fun `restart or complete - failed or quarantined task - is allowed`(status: TaskStatus) {
-            assertThat(TaskStatusTransitions.isAllowed(status, TaskStatus.PENDING)).isTrue()
-            assertThat(TaskStatusTransitions.isAllowed(status, TaskStatus.SUCCEEDED)).isTrue()
-        }
-
-        @Test
-        fun `restartable - every status - exactly the three finished ones and QUARANTINED`() {
+        fun `restartable - every status - exactly the three finished ones`() {
             assertThat(TaskStatusTransitions.restartable).containsExactlyInAnyOrder(
                 TaskStatus.SUCCEEDED,
                 TaskStatus.FAILED,
                 TaskStatus.CANCELLED,
-                TaskStatus.QUARANTINED,
             )
         }
 
@@ -134,16 +121,55 @@ class TaskStatusTransitionsTest {
         }
 
         @Test
-        fun `completable - every status - exactly FAILED and QUARANTINED`() {
+        fun `completable - every status - exactly FAILED and ON_HOLD`() {
             assertThat(TaskStatusTransitions.completable)
-                .containsExactlyInAnyOrder(TaskStatus.FAILED, TaskStatus.QUARANTINED)
+                .containsExactlyInAnyOrder(TaskStatus.FAILED, TaskStatus.ON_HOLD)
+        }
+    }
+
+    @Nested
+    inner class OnHold {
+        @Test
+        fun `kind - ON_HOLD - is held, neither active nor finished`() {
+            assertThat(TaskStatus.ON_HOLD.kind).isEqualTo(TaskStatus.Kind.HELD)
+            assertThat(TaskStatus.ON_HOLD.isFinished).isFalse()
         }
 
         @Test
-        fun `restart or complete - AWAITING_APPROVAL - is not an operator's move, only an approval moves it on`() {
-            assertThat(TaskStatusTransitions.restartable).doesNotContain(TaskStatus.AWAITING_APPROVAL)
-            assertThat(TaskStatusTransitions.completable).doesNotContain(TaskStatus.AWAITING_APPROVAL)
-            assertThat(TaskStatusTransitions.isAllowed(TaskStatus.AWAITING_APPROVAL, TaskStatus.QUARANTINED)).isFalse()
+        fun `kind - every status - only ON_HOLD is held`() {
+            val held = TaskStatus.entries.filter { it.kind == TaskStatus.Kind.HELD }
+
+            assertThat(held).containsExactly(TaskStatus.ON_HOLD)
+        }
+
+        @Test
+        fun `transitions - held task - may be resumed, completed or cancelled, nothing else`() {
+            assertThat(TaskStatusTransitions.targetsFrom(TaskStatus.ON_HOLD)).containsExactlyInAnyOrder(
+                TaskStatus.PENDING,
+                TaskStatus.SCHEDULED,
+                TaskStatus.SUCCEEDED,
+                TaskStatus.CANCELLED,
+            )
+        }
+
+        @Test
+        fun `transitions - every status - only one that waits to run or runs may become ON_HOLD`() {
+            val sources = TaskStatus.entries.filter { TaskStatusTransitions.isAllowed(it, TaskStatus.ON_HOLD) }
+
+            assertThat(sources).containsExactlyInAnyOrder(
+                TaskStatus.SCHEDULED,
+                TaskStatus.PENDING,
+                TaskStatus.RETRY_PENDING,
+                TaskStatus.RUNNING,
+            )
+        }
+
+        @Test
+        fun `operator sets - ON_HOLD - can be completed and cancelled, not restarted and not held again`() {
+            assertThat(TaskStatusTransitions.completable).contains(TaskStatus.ON_HOLD)
+            assertThat(TaskStatusTransitions.cancellable).contains(TaskStatus.ON_HOLD)
+            assertThat(TaskStatusTransitions.restartable).doesNotContain(TaskStatus.ON_HOLD)
+            assertThat(TaskStatusTransitions.holdable).doesNotContain(TaskStatus.ON_HOLD)
         }
     }
 }

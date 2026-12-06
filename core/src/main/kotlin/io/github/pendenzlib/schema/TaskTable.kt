@@ -69,13 +69,13 @@ public class TaskTable<ID : Any>
  * @property lane the fairness group within a type, null for single tasks. See ADR 0015.
  * @property priority higher runs first, 0 by default. See ADR 0015.
  * @property resource what the task runs against, for concurrency limits; null for none. See ADR 0017.
- * @property approvedBy who approved the task, null while nobody has. See ADR 0018.
- * @property approvedAt when it was approved.
+ * @property resumedBy who resumed the task from ON_HOLD, null while nobody has. See ADR 0054.
+ * @property resumedAt when it was resumed.
  * @property parentId the task whose handler enqueued this one, null for a root. See ADR 0019.
  * @property correlationId ties a chain of tasks together; given at enqueue, inherited by follow-ups.
  * @property result what the handler produced, as JSON, null when none. See ADR 0020.
  * @property provenance what produced the result, key-value pairs as JSON.
- * @property preview what running the task would do, computed at enqueue for approval screens.
+ * @property preview what running the task would do, computed at enqueue for the screen that resumes held tasks.
  */
 @Suppress("LongParameterList") // one parameter per mapped concept, by design
 public class TaskColumns(
@@ -96,8 +96,8 @@ public class TaskColumns(
     public val lane: String = "lane",
     public val priority: String = "priority",
     public val resource: String = "resource",
-    public val approvedBy: String = "approved_by",
-    public val approvedAt: String = "approved_at",
+    public val resumedBy: String = "resumed_by",
+    public val resumedAt: String = "resumed_at",
     public val parentId: String = "parent_id",
     public val correlationId: String = "correlation_id",
     public val result: String = "result",
@@ -124,8 +124,8 @@ public class TaskColumns(
             lane,
             priority,
             resource,
-            approvedBy,
-            approvedAt,
+            resumedBy,
+            resumedAt,
             parentId,
             correlationId,
             result,

@@ -1,6 +1,8 @@
 package io.github.pendenzlib
 
 import io.github.pendenzlib.store.ClaimedTask
+import io.github.pendenzlib.store.InsertedTask
+import io.github.pendenzlib.store.NewTask
 import io.github.pendenzlib.store.Outcome
 import io.github.pendenzlib.store.TaskStore
 import kotlinx.coroutines.CancellationException
@@ -75,6 +77,25 @@ internal class OutcomeWriter<ID : Any>(
         }
     }
 
+    /**
+     * What the listener hears of the follow-ups. One whose idempotency key was taken stored no row and reports
+     * no enqueue (ADR 0032); one that replaced a waiting task may be held by the rule of its type (ADR 0044,
+     * ADR 0054).
+     */
+    private fun followUpEvents(
+        followUps: List<NewTask<ID>>,
+        inserted: List<InsertedTask<ID>>,
+    ): List<(TaskListener<ID>) -> Unit> =
+        buildList {
+            followUps.zip(inserted).forEach { (followUp, stored) ->
+                if (stored.isNew) add { it.onEnqueued(stored.id, followUp.type) }
+                val reason = followUp.reason
+                if ((stored.isNew || stored.replaced) && reason != null) {
+                    add { it.onHeld(stored.id, followUp.type, reason) }
+                }
+            }
+        }
+
     /** The outcome and everything that belongs to it, in one transaction; null when the row is not ours any more. */
     private suspend fun writeAll(
         task: ClaimedTask<ID>,
@@ -88,20 +109,14 @@ internal class OutcomeWriter<ID : Any>(
         return store.transaction { tx ->
             if (!store.finish(tx, task.id, task.version, outcome, now)) return@transaction null
             val events = ArrayList<(TaskListener<ID>) -> Unit>()
-            // A follow-up whose idempotency key was taken stored no row and reports no enqueue (ADR 0032); one
-            // that replaced a waiting task may wait for approval again (ADR 0044)
-            followUps.zip(store.insertAll(tx, followUps)).forEach { (followUp, inserted) ->
-                if (inserted.isNew) events += { it.onEnqueued(inserted.id, followUp.type) }
-                if ((inserted.isNew || inserted.replaced) && followUp.status == TaskStatus.AWAITING_APPROVAL) {
-                    events += { it.onAwaitingApproval(inserted.id, followUp.type) }
-                }
-            }
+            events += followUpEvents(followUps, store.insertAll(tx, followUps))
             // The handler could only collect a start with cycles enabled, so the starter exists
             cycleStarts.forEach { start ->
                 val started = cycleStarter!!.start(tx, start, now)
                 events += { it.onCycleStarted(started) }
             }
-            if (outcome !is Outcome.Retry && outcome !is Outcome.Deferred) {
+            // A task that waits for its next attempt or is held is still open: its series gets no occurrence
+            if (outcome !is Outcome.Retry && outcome !is Outcome.Deferred && outcome !is Outcome.HandedOver) {
                 val next = occurrences.afterOutcome(tx, task.createdBy, task.type, now)
                 if (next != null) events += { next.report(it) }
             }

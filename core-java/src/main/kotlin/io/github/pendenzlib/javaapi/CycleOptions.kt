@@ -19,7 +19,7 @@ public class CycleOptions<ID : Any> private constructor(
     /** What the cycle is for, shown in its row and progress view. */
     public fun description(description: String): CycleOptions<ID> = copy(description = description)
 
-    /** Who or what starts the cycle; it may not approve it. */
+    /** Who or what starts the cycle; the hold rule of the type is asked with it. */
     public fun createdBy(createdBy: String): CycleOptions<ID> = copy(createdBy = createdBy)
 
     /** The priority of every task of the cycle; 0 by default. */

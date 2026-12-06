@@ -47,7 +47,7 @@ internal class CycleStarter<ID : Any>(
     ): CycleEvent<ID> {
         val type = start.type
         val cycleId = cycles.insertCycle(tx, NewCycle(start.id, type.name, start.description, now, start.createdBy))
-        val (inserted, awaiting) = insertTasks(tx, start, CycleLane.of(cycleId), now)
+        val (inserted, held) = insertTasks(tx, start, CycleLane.of(cycleId), now)
         return CycleEvent(
             cycleId,
             type.name,
@@ -56,11 +56,11 @@ internal class CycleStarter<ID : Any>(
             CycleStatus.ACTIVE,
             start.createdBy,
             inserted,
-            awaiting,
+            held,
         )
     }
 
-    /** Inserts the tasks of a cycle into [lane]; returns how many were inserted and how many of them wait. */
+    /** Inserts the tasks of a cycle into [lane]; returns how many were inserted and how many of them are held. */
     private fun <P : Any> insertTasks(
         tx: StoreTransaction,
         start: CycleStart<ID, P>,
@@ -71,14 +71,14 @@ internal class CycleStarter<ID : Any>(
         val own = (start.resource as? CycleResource.Fixed)?.name
         return when (val tasks = start.tasks) {
             is CycleTasks.Query -> {
-                val approval = type.approval.requires(start.createdBy, null)
+                val reason = type.hold.checkedReason(start.createdBy, null)
                 val fixed =
                     NewTask(
                         id = null,
                         type = type.name,
                         payload = emptyMap(),
                         runAt = now,
-                        status = if (approval) TaskStatus.AWAITING_APPROVAL else TaskStatus.PENDING,
+                        status = if (reason != null) TaskStatus.ON_HOLD else TaskStatus.PENDING,
                         createdAt = now,
                         createdBy = start.createdBy,
                         payloadVersion = type.version,
@@ -87,6 +87,7 @@ internal class CycleStarter<ID : Any>(
                         resource = own ?: (type.resource as? TaskResource.Fixed)?.name,
                         parentId = start.parentId,
                         correlationId = start.correlationId,
+                        reason = reason,
                     )
                 val count =
                     cycles.insertTasksFromQuery(
@@ -97,7 +98,7 @@ internal class CycleStarter<ID : Any>(
                         fixed,
                         tasks.resource,
                     )
-                count to if (approval) count else 0
+                count to if (reason != null) count else 0
             }
 
             is CycleTasks.Payloads -> {
@@ -112,7 +113,7 @@ internal class CycleStarter<ID : Any>(
                     )
                 val stored = tasks.payloads.map { type.newTask(it, spec, now) }
                 stored.forEach { store.insert(tx, it) }
-                stored.size to stored.count { it.status == TaskStatus.AWAITING_APPROVAL }
+                stored.size to stored.count { it.status == TaskStatus.ON_HOLD }
             }
         }
     }

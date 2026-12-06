@@ -12,15 +12,15 @@ import io.github.pendenzlib.PayloadColumn
  * @property insertTasksFromQuery takes the application's query, the payload columns of the task type and an
  *   optional SQL expression for the resource and returns a statement that binds type, status, runAt, createdAt,
  *   createdBy, payloadVersion, lane, priority, then the resource unless the expression was given, then
- *   correlationId and the parent's id or null, and inserts one task per row of the query, whose columns are those
- *   payload columns in the given order.
+ *   correlationId, the parent's id or null and the reason of the hold or null (ADR 0054), and inserts one
+ *   task per row of the query, whose columns are those payload columns in the given order.
  * @property findCycle binds id; returns all mapped cycle columns.
  * @property lockCycle binds id; locks the cycle row until the transaction ends, waiting for a lock another
  *   transaction holds, and returns all mapped cycle columns (ADR 0053).
  * @property updateCycleStatus binds the new status, finishedAt or null, id, the expected statuses as an array;
  *   returns the status the row left under [MOVED_FROM], read from the row it locked (ADR 0032).
- * @property quarantineLane binds now, the reason, lane, then the statuses to set aside as a string array.
- * @property releaseLane binds now (for the SCHEDULED or PENDING decision), the reason the tasks were set aside
+ * @property holdLane binds now, the reason, lane, then the statuses to hold from as a string array.
+ * @property releaseLane binds now (for the SCHEDULED or PENDING decision), the reason the tasks are held
  *   with, lane.
  * @property cancelLane binds now, null, lane, then the statuses to cancel as a string array.
  * @property countLane binds lane; returns the task status column and a count column named `count`.
@@ -40,7 +40,7 @@ public class CycleSql(
     public val findCycle: String,
     public val lockCycle: String,
     public val updateCycleStatus: String,
-    public val quarantineLane: String,
+    public val holdLane: String,
     public val releaseLane: String,
     public val cancelLane: String,
     public val countLane: String,

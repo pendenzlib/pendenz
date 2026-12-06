@@ -126,6 +126,7 @@ internal class JdbcTaskInserts<ID : Any>(
         bind.idOrNull(task.parentId)
         bind.string(task.correlationId)
         bind.string(task.preview)
+        bind.string(task.reason)
         payloadColumns.forEach { bind.payload(it, task.payload[it.name]) }
     }
 
@@ -165,6 +166,7 @@ internal class JdbcTaskInserts<ID : Any>(
             bind.int(task.priority)
             bind.string(task.resource)
             bind.string(task.preview)
+            bind.string(task.reason)
             payloadColumns.forEach { bind.payload(it, task.payload[it.name]) }
             bind.string(task.type)
             bind.string(key)

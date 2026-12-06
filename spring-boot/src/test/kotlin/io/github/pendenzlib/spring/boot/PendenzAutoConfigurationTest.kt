@@ -780,7 +780,7 @@ class PendenzAutoConfigurationTest {
         }
 
         @Test
-        fun `schema check - status too narrow for AWAITING_APPROVAL - startup fails naming the column`() {
+        fun `schema check - status too narrow for RETRY_PENDING - startup fails naming the column`() {
             // Arrange
             db.sql("ALTER TABLE ${table.name} ALTER COLUMN status TYPE varchar(10)")
 
@@ -788,7 +788,7 @@ class PendenzAutoConfigurationTest {
             app.run { context ->
                 // Assert
                 assertThat(context).hasFailed()
-                assertThat(context.failure()).contains(table.name, "status", "AWAITING_APPROVAL")
+                assertThat(context.failure()).contains(table.name, "status", "RETRY_PENDING")
             }
         }
 

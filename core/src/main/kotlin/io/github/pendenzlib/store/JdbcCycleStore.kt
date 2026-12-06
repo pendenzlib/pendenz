@@ -59,6 +59,7 @@ internal class JdbcCycleStore<ID : Any>(
             if (resourceSql == null) bind.string(fixed.resource)
             bind.string(fixed.correlationId)
             bind.idOrNull(fixed.parentId)
+            bind.string(fixed.reason)
         }
 
     override fun findCycle(
@@ -103,14 +104,14 @@ internal class JdbcCycleStore<ID : Any>(
         }) { rs -> if (rs.next()) CycleStatus.valueOf(rs.getString(CycleSql.MOVED_FROM)) else null }
     }
 
-    override fun quarantineLane(
+    override fun holdLane(
         tx: StoreTransaction,
         lane: String,
         reason: String,
         now: Instant,
     ): Int {
         val connection = tx.jdbc
-        return connection.update(sql.quarantineLane) { bind ->
+        return connection.update(sql.holdLane) { bind ->
             bind.instant(now)
             bind.string(reason)
             bind.string(lane)

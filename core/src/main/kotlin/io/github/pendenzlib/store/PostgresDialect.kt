@@ -48,8 +48,8 @@ public object PostgresDialect : SqlDialect {
             search = s::search,
             backlog = s.backlog,
             move = s::move,
-            approve = s.approve,
-            approveLane = s.approveLane,
+            resume = s.resume,
+            resumeLane = s.resumeLane,
             deleteFinished = s.deleteFinished,
             archiveFinished = s::archiveFinished,
             lockSchedule = lockSchedule(table),
@@ -177,7 +177,7 @@ public object PostgresDialect : SqlDialect {
             findCycle = s.findCycle,
             lockCycle = s.lockCycle,
             updateCycleStatus = s.updateCycleStatus,
-            quarantineLane = s.quarantineLane,
+            holdLane = s.holdLane,
             releaseLane = s.releaseLane,
             cancelLane = s.cancelLane,
             countLane = s.countLane,
@@ -224,8 +224,9 @@ public object PostgresDialect : SqlDialect {
             return """
                 INSERT INTO $t (${c.type}, ${c.status}, ${c.runAt}, ${c.attempts}, ${c.version}, ${c.createdAt},
                                 ${c.createdBy}, ${c.payloadVersion}, ${c.lane}, ${c.priority}, ${c.resource},
-                                ${c.correlationId}, ${c.parentId}$payload)
-                SELECT ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ${resourceSql ?: "?"}, ?, CAST(? AS $idSqlType), q.*
+                                ${c.correlationId}, ${c.parentId}, ${c.lastError}$payload)
+                SELECT ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ${resourceSql ?: "?"}, ?, CAST(? AS $idSqlType),
+                       CAST(? AS text), q.*
                 FROM ($query) AS q
                 """.trimIndent()
         }
@@ -251,9 +252,9 @@ public object PostgresDialect : SqlDialect {
             RETURNING moved.${CycleSql.MOVED_FROM}
             """.trimIndent()
 
-        val quarantineLane =
+        val holdLane =
             """
-            UPDATE $t SET ${moves.to(TaskStatus.QUARANTINED)}
+            UPDATE $t SET ${moves.to(TaskStatus.ON_HOLD)}
             FROM $args
             WHERE ${c.lane} = ? AND ${c.status} = ANY (?)
             """.trimIndent()
@@ -262,7 +263,7 @@ public object PostgresDialect : SqlDialect {
             """
             UPDATE $t SET ${moves.release()}, ${c.lastError} = NULL
             FROM $args
-            WHERE ${c.lane} = ? AND ${c.status} = '${TaskStatus.QUARANTINED.name}'
+            WHERE ${c.lane} = ? AND ${c.status} = '${TaskStatus.ON_HOLD.name}'
               AND ${c.lastError} = ${PostgresMoves.ARGS}.${PostgresMoves.REASON}
             """.trimIndent()
 
@@ -349,7 +350,7 @@ public object PostgresDialect : SqlDialect {
         private val insertColumns =
             "${c.type}, ${c.status}, ${c.runAt}, ${c.attempts}, ${c.version}, ${c.createdAt}, " +
                 "${c.idempotencyKey}, ${c.createdBy}, ${c.payloadVersion}, ${c.lane}, ${c.priority}, " +
-                "${c.resource}, ${c.parentId}, ${c.correlationId}, ${c.preview}$payload"
+                "${c.resource}, ${c.parentId}, ${c.correlationId}, ${c.preview}, ${c.lastError}$payload"
         private val claimed =
             "task.${c.id}, task.${c.type}, task.${c.attempts}, task.${c.version}, task.${c.createdBy}, " +
                 "task.${c.payloadVersion}, task.${c.lane}, task.${c.priority}, task.${c.resource}, " +
@@ -359,7 +360,7 @@ public object PostgresDialect : SqlDialect {
         val insert =
             """
             INSERT INTO $t ($insertColumns)
-            VALUES (?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?$payloadValues)
+            VALUES (?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?$payloadValues)
             $onDuplicateKey
             RETURNING ${c.id}, ${c.type}, ${c.idempotencyKey}
             """.trimIndent()
@@ -367,7 +368,7 @@ public object PostgresDialect : SqlDialect {
         val insertWithId =
             """
             INSERT INTO $t (${c.id}, $insertColumns)
-            VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?$payloadValues)
+            VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?$payloadValues)
             $onDuplicateKey
             RETURNING ${c.id}, ${c.type}, ${c.idempotencyKey}
             """.trimIndent()
@@ -382,11 +383,13 @@ public object PostgresDialect : SqlDialect {
                 ", ${SqlIdentifiers.column(it.name)} = " + if (it.type == SqlType.JSONB) "?::jsonb" else "?"
             }
 
-        // Approval belonged to the old payload; the new one is approved again if the type requires it (ADR 0044)
+        // Who resumed belonged to the old payload; the rule of the type holds the new one again, with its reason
+        // in the error column (ADR 0044, ADR 0054). A replacement that is not held leaves the error column.
         val replaceWaiting =
             """
             UPDATE $t SET ${c.status} = ?, ${c.runAt} = ?, ${c.payloadVersion} = ?, ${c.lane} = ?, ${c.priority} = ?,
-                ${c.resource} = ?, ${c.preview} = ?, ${c.approvedBy} = NULL, ${c.approvedAt} = NULL,
+                ${c.resource} = ?, ${c.preview} = ?, ${c.lastError} = COALESCE(?, ${c.lastError}),
+                ${c.resumedBy} = NULL, ${c.resumedAt} = NULL,
                 ${c.version} = ${c.version} + 1$payloadSet
             WHERE ${c.type} = ? AND ${c.idempotencyKey} = ?
               AND ${c.status} IN ('${TaskStatus.PENDING.name}', '${TaskStatus.SCHEDULED.name}')
@@ -540,7 +543,7 @@ public object PostgresDialect : SqlDialect {
             SELECT ${c.id}, ${c.type}, ${c.status}, ${c.runAt}, ${c.attempts},
                    ${c.lastError}, ${c.lockedBy}, ${c.lockedUntil}, ${c.version}, ${c.createdAt}, ${c.idempotencyKey},
                    ${c.createdBy}, ${c.payloadVersion}, ${c.finishedAt}, ${c.lane}, ${c.priority}, ${c.resource},
-                   ${c.approvedBy}, ${c.approvedAt}, ${c.parentId}, ${c.correlationId}, ${c.result}, ${c.provenance},
+                   ${c.resumedBy}, ${c.resumedAt}, ${c.parentId}, ${c.correlationId}, ${c.result}, ${c.provenance},
                    ${c.preview}$payload
             FROM $t
             """.trimIndent()
@@ -581,24 +584,26 @@ public object PostgresDialect : SqlDialect {
             RETURNING moved.${TaskSql.MOVED_FROM}
             """.trimIndent()
 
-        private val approveSet =
+        private val resumeSet =
             """
-            SET ${moves.release()}, ${c.approvedBy} = ?, ${c.approvedAt} = ${PostgresMoves.ARGS}.${PostgresMoves.NOW}
+            SET ${moves.release()}, ${c.lastError} = NULL, ${c.resumedBy} = ?,
+                ${c.resumedAt} = ${PostgresMoves.ARGS}.${PostgresMoves.NOW}
             FROM $args
             """.trimIndent()
 
-        val approve =
+        val resume =
             """
             UPDATE $t
-            $approveSet
-            WHERE ${c.id} = ? AND ${c.status} = '${TaskStatus.AWAITING_APPROVAL.name}'
+            $resumeSet
+            WHERE ${c.id} = ? AND ${c.status} = '${TaskStatus.ON_HOLD.name}'
             """.trimIndent()
 
-        val approveLane =
+        val resumeLane =
             """
             UPDATE $t
-            $approveSet
-            WHERE ${c.lane} = ? AND ${c.type} = ? AND ${c.status} = '${TaskStatus.AWAITING_APPROVAL.name}'
+            $resumeSet
+            WHERE ${c.lane} = ? AND ${c.status} = '${TaskStatus.ON_HOLD.name}'
+              AND ${c.lastError} = ${PostgresMoves.ARGS}.${PostgresMoves.REASON}
             """.trimIndent()
 
         private val expired =

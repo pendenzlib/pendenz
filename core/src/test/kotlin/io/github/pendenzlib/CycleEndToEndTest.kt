@@ -156,7 +156,7 @@ class CycleEndToEndTest {
             }
 
         @Test
-        fun `startCycle - query whose tasks wait for approval - the listener hears one start, 15 tasks, all waiting`() =
+        fun `startCycle - query for a type that holds - the listener hears one start, 15 tasks, all held`() =
             runBlocking<Unit> {
                 // Arrange
                 val held =
@@ -165,7 +165,7 @@ class CycleEndToEndTest {
                         sendInvoice.payload.columns,
                         write = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
                         read = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
-                        approval = Approval.ALWAYS,
+                        hold = Hold.always("second pair of eyes"),
                     )
                 val started = CopyOnWriteArrayList<CycleEvent<Long>>()
                 val pendenz =
@@ -189,9 +189,40 @@ class CycleEndToEndTest {
                 assertThat(started).singleElement().satisfies({ event ->
                     assertThat(event.id).isEqualTo(id)
                     assertThat(event.tasks).isEqualTo(15)
-                    assertThat(event.awaitingApproval).isEqualTo(15)
+                    assertThat(event.held).isEqualTo(15)
                     assertThat(event.actor).isEqualTo("billing-run")
                 })
+            }
+
+        @Test
+        fun `startCycle - query for a type that holds - every row is ON_HOLD with the reason of the rule`() =
+            runBlocking<Unit> {
+                // Arrange
+                val held =
+                    TaskType.columns<SendInvoice>(
+                        "send-invoice",
+                        sendInvoice.payload.columns,
+                        write = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
+                        read = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
+                        hold = Hold.always("second pair of eyes"),
+                    )
+                val pendenz =
+                    Pendenz.create(table) {
+                        dataSource(db.dataSource)
+                        enableCycles(cycleTable)
+                        register(held) { _, _ -> }
+                    }
+
+                val id = pendenz.startCycle(held, CycleTasks.query(unsentInvoices))
+
+                // Assert
+                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 15))
+                assertThat(
+                    db.count(
+                        """SELECT count(*) FROM "${table.name}"
+                           WHERE lane = 'cycle:$id' AND last_error = 'second pair of eyes'""",
+                    ),
+                ).isEqualTo(15)
             }
 
         @Test
@@ -276,7 +307,7 @@ class CycleEndToEndTest {
     @Nested
     inner class PauseResumeCancel {
         @Test
-        fun `pauseCycle - worker running one task at a time - the rest wait as QUARANTINED and none runs`() =
+        fun `pauseCycle - worker running one task at a time - the rest are ON_HOLD and none runs`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> delay(50) }
@@ -296,7 +327,7 @@ class CycleEndToEndTest {
                 await atMost Duration.ofSeconds(10) untilAsserted {
                     val progress = runBlocking { pendenz.cycleProgress(id) }
                     assertThat(progress[TaskStatus.RUNNING] ?: 0).isZero()
-                    assertThat(progress[TaskStatus.QUARANTINED] ?: 0).isGreaterThanOrEqualTo(1)
+                    assertThat(progress[TaskStatus.ON_HOLD] ?: 0).isGreaterThanOrEqualTo(1)
                 }
                 val whilePaused = pendenz.cycleProgress(id)
                 delay(300) // fixed wait on purpose: nothing of a paused cycle may run meanwhile
@@ -330,7 +361,7 @@ class CycleEndToEndTest {
             }
 
         @Test
-        fun `resumeCycle - a task the operator quarantined for another reason - stays QUARANTINED`() =
+        fun `resumeCycle - a task the operator holds for another reason - stays ON_HOLD`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> }
@@ -344,7 +375,7 @@ class CycleEndToEndTest {
 
                 // Assert
                 assertThat(pendenz.cycleProgress(id)).containsExactlyInAnyOrderEntriesOf(
-                    mapOf(TaskStatus.PENDING to 14, TaskStatus.QUARANTINED to 1),
+                    mapOf(TaskStatus.PENDING to 14, TaskStatus.ON_HOLD to 1),
                 )
             }
 

@@ -1,6 +1,6 @@
 package io.github.pendenzlib.mcp
 
-import io.github.pendenzlib.Approval
+import io.github.pendenzlib.Hold
 import io.github.pendenzlib.NoRetry
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskResult
@@ -56,7 +56,7 @@ class McpEndToEndTest {
         TaskType.json<Escalation>(
             "escalate-ticket",
             retryPolicy = NoRetry,
-            approval = Approval.rule { createdBy, _ -> createdBy == AGENT },
+            hold = Hold.rule { createdBy, _ -> AGENT_HOLD.takeIf { createdBy == AGENT } },
             preview = {
                 require(it.reason.isNotBlank()) { "an escalation needs a reason" }
                 "Escalate ticket ${it.ticketId}: ${it.reason}"
@@ -180,7 +180,7 @@ class McpEndToEndTest {
             }
 
         @Test
-        fun `enqueue tool - approval rule holds what the agent creates - AWAITING_APPROVAL with preview and a note`() {
+        fun `enqueue tool - rule holds what the agent creates - ON_HOLD with the reason, preview and a note`() {
             // Arrange
             val client = client(pendenz())
 
@@ -192,9 +192,10 @@ class McpEndToEndTest {
                 )
 
             // Assert
-            assertThat(answer.text("status")).isEqualTo("AWAITING_APPROVAL")
+            assertThat(answer.text("status")).isEqualTo("ON_HOLD")
+            assertThat(answer.text("reason")).isEqualTo(AGENT_HOLD)
             assertThat(answer.text("preview")).isEqualTo("Escalate ticket 4711: printer on fire")
-            assertThat(answer.text("note")).contains("approve")
+            assertThat(answer.text("note")).contains("resumes")
         }
 
         @Test
@@ -560,6 +561,35 @@ class McpEndToEndTest {
             }
 
         @Test
+        fun `get_task - task held by the rule - lastError carries the reason of the hold`() {
+            // Arrange
+            val client = client(pendenz())
+            val held =
+                client.call(
+                    "escalate-ticket",
+                    """{"payload": {"ticketId": 4711, "reason": "printer on fire"}}""",
+                )
+
+            val answer = client.call("get_task", """{"id": "${held.text("id")}"}""")
+
+            // Assert
+            assertThat(answer.text("status")).isEqualTo("ON_HOLD")
+            assertThat(answer.text("lastError")).isEqualTo(AGENT_HOLD)
+        }
+
+        @Test
+        fun `enqueue tool - task that is not held - the answer has no reason and no note`() {
+            // Arrange
+            val client = client(pendenz())
+
+            val answer = client.call("reply-to-ticket", """{"payload": {"ticketId": 4711, "text": "We are on it."}}""")
+
+            // Assert
+            assertThat(answer.text("status")).isEqualTo("PENDING")
+            assertThat(answer.body).doesNotContainKeys("reason", "note")
+        }
+
+        @Test
         fun `get_task - errorText EVERYTHING - the exception text reaches the agent`() =
             runBlocking<Unit> {
                 // Arrange
@@ -694,7 +724,7 @@ class McpEndToEndTest {
             client.call("reply-to-ticket", """{"payload": {"ticketId": 1, "text": "Calm down."}}""")
 
             // Act
-            val answer = client.call("list_tasks", """{"status": "AWAITING_APPROVAL"}""")
+            val answer = client.call("list_tasks", """{"status": "ON_HOLD"}""")
 
             // Assert
             val tasks = answer.body["tasks"] as JsonArray
@@ -828,6 +858,7 @@ class McpEndToEndTest {
 
     companion object {
         const val AGENT = "ticket-agent"
+        const val AGENT_HOLD = "created by an agent"
 
         @JvmField
         @RegisterExtension

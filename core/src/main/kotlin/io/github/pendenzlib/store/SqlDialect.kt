@@ -61,7 +61,8 @@ public interface SqlDialect {
  * id type's Java object.
  *
  * @property insert binds type, status, runAt, createdAt, idempotencyKey, createdBy, payloadVersion, lane,
- *   priority, resource, parentId, correlationId, preview, then one value per payload column in the given order;
+ *   priority, resource, parentId, correlationId, preview, the reason of the hold or null (ADR 0054), then one
+ *   value per payload column in the given order;
  *   returns the id, type and idempotencyKey columns, or no row when the key already exists for the type. The
  *   JDBC store runs it as a batch for [TaskStore.insertAll] and tells the rows apart by type and key (ADR 0046).
  * @property insertWithId binds id, then the same as [insert].
@@ -112,9 +113,11 @@ public interface SqlDialect {
  *   the source statuses as a string array. It writes what ADR 0031 describes for an operator's move and returns
  *   the status the row left under [MOVED_FROM], read from the row it locked (ADR 0032). A CANCELLED row whose
  *   lock holder is set is not moved (ADR 0053).
- * @property approve binds the actor, now, null, id; releases an AWAITING_APPROVAL task to PENDING, or to
- *   SCHEDULED when its run time lies ahead.
- * @property approveLane binds the same as [approve] with the lane and the type in place of the id.
+ * @property resume binds the actor, now, null, id; releases an ON_HOLD task to PENDING, or to SCHEDULED when
+ *   its run time lies ahead, clears the error column and writes the actor and now to the resumedBy and
+ *   resumedAt columns (ADR 0054).
+ * @property resumeLane binds the actor, now, the reason, the lane; does the same as [resume] for every ON_HOLD
+ *   task of the lane whose error column equals the reason.
  * @property deleteFinished binds type, the finished statuses to remove as one array of text (all three, or
  *   one of them, ADR 0045 and ADR 0053), the instant before which a task counts as expired twice, once for
  *   the finish time and once for the creation time of rows without one, the limit.
@@ -122,9 +125,10 @@ public interface SqlDialect {
  *   [deleteFinished] and moves the rows into that table.
  * @property lockSchedule binds the schedule name; takes a lock on that schedule of this table that lasts
  *   until the transaction ends (ADR 0033).
- * @property replaceWaiting binds status, runAt, payloadVersion, lane, priority, resource, preview, one value
- *   per payload column in the given order, then type and idempotencyKey; replaces the row with that key when
- *   it is PENDING or SCHEDULED, clears its approval, raises its version and returns the id column, or no row
+ * @property replaceWaiting binds status, runAt, payloadVersion, lane, priority, resource, preview, the reason
+ *   of the hold or null, one value per payload column in the given order, then type and idempotencyKey;
+ *   replaces the row with that key when it is PENDING or SCHEDULED, writes the reason to the error column
+ *   when there is one, clears who resumed it, raises its version and returns the id column, or no row
  *   (ADR 0044). Null for a dialect without it, which then fails an enqueue that asks for a replacement.
  */
 @Suppress("LongParameterList") // one parameter per statement, by design
@@ -153,8 +157,8 @@ public class TaskSql
         public val search: (query: TaskQuery) -> String,
         public val backlog: String,
         public val move: (to: TaskStatus) -> String,
-        public val approve: String,
-        public val approveLane: String,
+        public val resume: String,
+        public val resumeLane: String,
         public val deleteFinished: String,
         public val archiveFinished: (archiveTable: String) -> String,
         public val lockSchedule: String,

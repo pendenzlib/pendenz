@@ -240,22 +240,18 @@ public class PendenzJava<ID : Any> private constructor(
         actor: String? = null,
     ): Boolean = runBlocking { pendenz.cancelCycle(id, actor) }
 
-    /** Approves a waiting task and records the approver. See [Pendenz.approve]. */
-    public fun approve(
+    /** Resumes a task that is on hold and records who did. See [Pendenz.resume]. */
+    public fun resume(
         id: ID,
         actor: String,
-    ): Boolean = runBlocking { pendenz.approve(id, actor) }
+    ): Boolean = runBlocking { pendenz.resume(id, actor) }
 
-    public fun decline(
+    /** Resumes every task of an active cycle that is held with exactly [reason]. See [Pendenz.resumeHeld]. */
+    public fun resumeHeld(
         id: ID,
-        actor: String,
         reason: String,
-    ): Boolean = runBlocking { pendenz.decline(id, actor, reason) }
-
-    public fun approveCycle(
-        id: ID,
         actor: String,
-    ): Int = runBlocking { pendenz.approveCycle(id, actor) }
+    ): Int = runBlocking { pendenz.resumeHeld(id, reason, actor) }
 
     @JvmOverloads
     public fun restart(
@@ -269,18 +265,21 @@ public class PendenzJava<ID : Any> private constructor(
         actor: String? = null,
     ): Boolean = runBlocking { pendenz.complete(id, actor) }
 
+    /** Holds a task that waits to run, with the reason. See [Pendenz.hold]. */
     @JvmOverloads
-    public fun quarantine(
+    public fun hold(
         id: ID,
         reason: String,
         actor: String? = null,
-    ): Boolean = runBlocking { pendenz.quarantine(id, reason, actor) }
+    ): Boolean = runBlocking { pendenz.hold(id, reason, actor) }
 
+    /** Cancels a task that is not finished; a [reason] is written to its error column. See [Pendenz.cancel]. */
     @JvmOverloads
     public fun cancel(
         id: ID,
         actor: String? = null,
-    ): Boolean = runBlocking { pendenz.cancel(id, actor) }
+        reason: String? = null,
+    ): Boolean = runBlocking { pendenz.cancel(id, actor, reason) }
 
     /** Sets how many tasks of a resource, or of a `LIKE` pattern, may run at once. See [Pendenz.setResourceLimit]. */
     public fun setResourceLimit(

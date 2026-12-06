@@ -93,15 +93,18 @@ class CustomMappingEndToEndTest {
             // Assert
             val t = "\"$schema\".\"Invoice Tasks\""
             val restart = "\"$schema\".\"Invoice Tasks_restart\""
-            val quarantine = "\"$schema\".\"Invoice Tasks_quarantine\""
+            val hold = "\"$schema\".\"Invoice Tasks_hold\""
+            val resume = "\"$schema\".\"Invoice Tasks_resume\""
             val first = db.long("""SELECT min("Nr") FROM $t""")
             val version = db.long("""SELECT "Rev" FROM $t WHERE "Nr" = $first""")
             assertThat(pendenz.cycleProgress(cycle)).containsEntry(TaskStatus.FAILED, 2)
             assertThat(db.count("""SELECT count(*) FROM "$schema"."Runs_progress"""")).isEqualTo(1)
             assertThat(db.count("""SELECT sum(tasks) FROM "$schema"."Invoice Tasks_failures"""")).isEqualTo(2)
             assertThat(db.long("""SELECT $restart($first, $version)::int""")).isEqualTo(1)
-            assertThat(db.long("""SELECT $quarantine($first, ${version + 1}, 'held')::int""")).isEqualTo(1)
-            assertThat(db.count("""SELECT count(*) FROM "$schema"."Invoice Tasks_needs_human"""")).isEqualTo(1)
+            assertThat(db.long("""SELECT $hold($first, ${version + 1}, 'held')::int""")).isEqualTo(1)
+            assertThat(db.count("""SELECT count(*) FROM "$schema"."Invoice Tasks_on_hold"""")).isEqualTo(1)
+            assertThat(db.long("""SELECT $resume($first, ${version + 2}, 'ops')::int""")).isEqualTo(1)
+            assertThat(db.count("""SELECT count(*) FROM $t WHERE "Resumer" = 'ops'""")).isEqualTo(1)
         }
 
     @Test
@@ -158,8 +161,8 @@ class CustomMappingEndToEndTest {
                 lane = "Group",
                 priority = "order",
                 resource = "Target",
-                approvedBy = "Approver",
-                approvedAt = "Approved",
+                resumedBy = "Resumer",
+                resumedAt = "Resumed",
                 parentId = "Parent",
                 correlationId = "Matter",
                 result = "Outcome",

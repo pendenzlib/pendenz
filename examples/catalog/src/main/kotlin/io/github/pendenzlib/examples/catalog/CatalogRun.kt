@@ -48,7 +48,7 @@ data class RunSettings(
 data class CatalogReport(
     val tasks: Int,
     val statuses: Map<TaskStatus, Int>,
-    /** Tasks the pause set aside as QUARANTINED, released again on resume. */
+    /** Tasks the pause put ON_HOLD, given back again on resume. */
     val setAsideByPause: Int,
     /** FAILED tasks, refused results among them, that the operator restarted with SQL. */
     val restartedByOperator: Int,
@@ -120,7 +120,7 @@ private class Run(
         val pauseAt = (tasks * settings.pauseAt).toInt()
         waitUntil(cycle, "pausing at $pauseAt") { done(it) >= pauseAt }
         check(pendenz.pauseCycle(cycle, actor = OPERATOR)) { "cycle $cycle could not be paused" }
-        val setAside = progress(cycle)[TaskStatus.QUARANTINED] ?: 0
+        val setAside = progress(cycle)[TaskStatus.ON_HOLD] ?: 0
         log.info("operator paused the cycle: {} waiting tasks set aside, the running one finishes", setAside)
         delay(settings.pauseFor.toMillis())
         logProgress(cycle, "while paused")
@@ -150,7 +150,7 @@ private class Run(
     private suspend fun progress(cycle: Long): Map<TaskStatus, Int> = pendenz.cycleProgress(cycle)
 
     private fun done(progress: Map<TaskStatus, Int>): Int =
-        progress.filterKeys { it !in ACTIVE && it != TaskStatus.QUARANTINED }.values.sum()
+        progress.filterKeys { it !in ACTIVE && it != TaskStatus.ON_HOLD }.values.sum()
 
     private fun active(progress: Map<TaskStatus, Int>): Int = progress.filterKeys { it in ACTIVE }.values.sum()
 

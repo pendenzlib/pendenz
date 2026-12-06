@@ -1,9 +1,9 @@
 package io.github.pendenzlib.micrometer
 
-import io.github.pendenzlib.Approval
 import io.github.pendenzlib.CycleTasks
 import io.github.pendenzlib.ExponentialBackoff
 import io.github.pendenzlib.HandOverException
+import io.github.pendenzlib.Hold
 import io.github.pendenzlib.NoRetry
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.ResourceUnavailableException
@@ -360,10 +360,10 @@ class PendenzMetricsTest {
             }
 
         @Test
-        fun `cycle start - three tasks held for approval - counts 3 enqueued, 3 requested and one start`() =
+        fun `cycle start - three tasks held by the rule - counts 3 enqueued, 3 held and one start`() =
             runBlocking<Unit> {
                 // Arrange
-                val refund = TaskType.json<Greeting>("refund", approval = Approval.ALWAYS)
+                val refund = TaskType.json<Greeting>("refund", hold = Hold.always("second pair of eyes"))
                 val pendenz = pendenz { register(refund) { _, _ -> } }
                 val payloads = CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
 
@@ -371,24 +371,22 @@ class PendenzMetricsTest {
 
                 // Assert
                 assertThat(count(PendenzMetrics.ENQUEUED, PendenzMetrics.TYPE, "refund")).isEqualTo(3.0)
-                assertThat(count(PendenzMetrics.APPROVALS, PendenzMetrics.DECISION, "requested")).isEqualTo(3.0)
+                assertThat(count(PendenzMetrics.HELD, PendenzMetrics.TYPE, "refund")).isEqualTo(3.0)
                 assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.ACTION, "start")).isEqualTo(1.0)
             }
 
         @Test
-        fun `cycle approval - three tasks approved at once - counts 3 approved and one approve operation`() =
+        fun `resumeHeld - three held tasks of a cycle resumed at once - counts one resume_held operation`() =
             runBlocking<Unit> {
                 // Arrange
-                val refund = TaskType.json<Greeting>("refund", approval = Approval.ALWAYS)
+                val refund = TaskType.json<Greeting>("refund", hold = Hold.always("second pair of eyes"))
                 val pendenz = pendenz { register(refund) { _, _ -> } }
                 val payloads = CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
                 val cycle = pendenz.startCycle(refund, payloads, createdBy = "ada")
 
-                pendenz.approveCycle(cycle, actor = "bob")
+                pendenz.resumeHeld(cycle, "second pair of eyes", actor = "bob")
 
-                // Assert
-                assertThat(count(PendenzMetrics.APPROVALS, PendenzMetrics.DECISION, "approved")).isEqualTo(3.0)
-                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.ACTION, "approve")).isEqualTo(1.0)
+                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.ACTION, "resume_held")).isEqualTo(1.0)
             }
 
         @Test
@@ -410,27 +408,50 @@ class PendenzMetricsTest {
             }
 
         @Test
-        fun `approvals counter - two held, one approved, one declined - counts each decision once per task`() =
+        fun `held counter - two tasks held at the enqueue, one enqueued freely - counts two for the type`() =
             runBlocking<Unit> {
                 // Arrange
-                val refund = TaskType.json<Greeting>("refund", approval = Approval.ALWAYS)
-                val pendenz = pendenz { register(refund) { _, _ -> } }
-                val first = pendenz.enqueue(refund, Greeting("Ada"), createdBy = "ada")
-                val second = pendenz.enqueue(refund, Greeting("Bob"), createdBy = "ada")
+                val refund = TaskType.json<Greeting>("refund", hold = Hold.always("second pair of eyes"))
+                val pendenz =
+                    pendenz {
+                        register(refund) { _, _ -> }
+                        register(greet) { _, _ -> }
+                    }
 
                 // Act
-                pendenz.approve(first, actor = "bob")
-                pendenz.decline(second, actor = "bob", reason = "duplicate")
+                pendenz.enqueue(refund, Greeting("Ada"), createdBy = "ada")
+                pendenz.enqueue(refund, Greeting("Bob"), createdBy = "ada")
+                pendenz.enqueue(greet, Greeting("Cleo"))
 
                 // Assert
-                listOf("requested" to 2.0, "approved" to 1.0, "declined" to 1.0).forEach { (decision, count) ->
-                    val counter =
-                        registry
-                            .find(
-                                PendenzMetrics.APPROVALS,
-                            ).tags(PendenzMetrics.DECISION, decision)
-                            .counter()
-                    assertThat(counter?.count()).describedAs(decision).isEqualTo(count)
+                assertThat(count(PendenzMetrics.HELD, PendenzMetrics.TYPE, "refund")).isEqualTo(2.0)
+                assertThat(registry.find(PendenzMetrics.HELD).tags(PendenzMetrics.TYPE, "greet").counter()).isNull()
+            }
+
+        @Test
+        fun `operator counter - held task resumed, another cancelled, a third held - counts each action once`() =
+            runBlocking<Unit> {
+                // Arrange
+                val refund = TaskType.json<Greeting>("refund", hold = Hold.always("second pair of eyes"))
+                val pendenz =
+                    pendenz {
+                        register(refund) { _, _ -> }
+                        register(greet) { _, _ -> }
+                    }
+                val first = pendenz.enqueue(refund, Greeting("Ada"), createdBy = "ada")
+                val second = pendenz.enqueue(refund, Greeting("Bob"), createdBy = "ada")
+                val third = pendenz.enqueue(greet, Greeting("Cleo"))
+
+                // Act
+                pendenz.resume(first, actor = "bob")
+                pendenz.cancel(second, actor = "bob", reason = "duplicate")
+                pendenz.hold(third, "address unclear", actor = "bob")
+
+                // Assert
+                listOf("resume", "cancel", "hold").forEach { action ->
+                    assertThat(count(PendenzMetrics.OPERATOR, PendenzMetrics.ACTION, action))
+                        .describedAs(action)
+                        .isEqualTo(1.0)
                 }
             }
 
@@ -481,10 +502,10 @@ class PendenzMetricsTest {
         }
 
         @Test
-        fun `backlog gauge - two pending and one held for approval - reports the count per type and status`() =
+        fun `backlog gauge - two pending and one held - reports the count per type and status`() =
             runBlocking<Unit> {
                 // Arrange
-                val refund = TaskType.json<Greeting>("refund", approval = Approval.ALWAYS)
+                val refund = TaskType.json<Greeting>("refund", hold = Hold.always("second pair of eyes"))
                 val pendenz =
                     pendenz {
                         register(greet) { _, _ -> }
@@ -499,7 +520,7 @@ class PendenzMetricsTest {
                 // Assert
                 assertThat(backlog("greet", TaskStatus.PENDING)).isEqualTo(2.0)
                 assertThat(backlog("greet", TaskStatus.RUNNING)).isZero()
-                assertThat(backlog("refund", TaskStatus.AWAITING_APPROVAL)).isEqualTo(1.0)
+                assertThat(backlog("refund", TaskStatus.ON_HOLD)).isEqualTo(1.0)
             }
 
         @Test

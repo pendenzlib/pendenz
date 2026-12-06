@@ -12,6 +12,7 @@ import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.InMemoryTaskStore
 import io.github.pendenzlib.store.JdbcTaskStore
 import io.github.pendenzlib.store.NewTask
+import io.github.pendenzlib.store.OperatorMoves
 import io.github.pendenzlib.store.ResourceBlockStore
 import io.github.pendenzlib.store.ResourceLimitStore
 import io.github.pendenzlib.store.ResourceRateStore
@@ -195,8 +196,9 @@ public class Pendenz<ID : Any> private constructor(
         val stored = store.insertAll(tx, tasks)
         tasks.zip(stored).forEach { (task, inserted) ->
             if (inserted.isNew) events.add { it.onEnqueued(inserted.id, task.type) }
-            if ((inserted.isNew || inserted.replaced) && task.status == TaskStatus.AWAITING_APPROVAL) {
-                events.add { it.onAwaitingApproval(inserted.id, task.type) }
+            val reason = task.reason
+            if ((inserted.isNew || inserted.replaced) && reason != null) {
+                events.add { it.onHeld(inserted.id, task.type, reason) }
             }
         }
         return stored.map { it.id }
@@ -240,9 +242,10 @@ public class Pendenz<ID : Any> private constructor(
         ScheduleMark.requireNotReserved("idempotencyKey", spec.idempotencyKey)
         val stored = insertPermitted(tx, type, payload, spec)
         if (stored.isNew) events.add { it.onEnqueued(stored.id, type.name) }
-        // A replacement inserts no row, but may send the task to approval again (ADR 0044)
-        if ((stored.isNew || stored.replaced) && stored.awaitingApproval) {
-            events.add { it.onAwaitingApproval(stored.id, type.name) }
+        // A replacement inserts no row, but the rule of the type may hold the new payload (ADR 0044, ADR 0054)
+        val reason = stored.heldFor
+        if ((stored.isNew || stored.replaced) && reason != null) {
+            events.add { it.onHeld(stored.id, type.name, reason) }
         }
         return stored.id
     }
@@ -252,7 +255,7 @@ public class Pendenz<ID : Any> private constructor(
         val id: ID,
         val isNew: Boolean,
         val replaced: Boolean,
-        val awaitingApproval: Boolean,
+        val heldFor: String?,
     )
 
     /** Stores one task of a registered type. */
@@ -264,7 +267,7 @@ public class Pendenz<ID : Any> private constructor(
     ): Stored<ID> {
         val task = type.newTask(payload, spec, clock.instant())
         val inserted = store.insert(tx, task)
-        return Stored(inserted.id, inserted.isNew, inserted.replaced, task.status == TaskStatus.AWAITING_APPROVAL)
+        return Stored(inserted.id, inserted.isNew, inserted.replaced, task.reason)
     }
 
     /** The events of one operation, held until its transaction has committed (ADR 0032). */
@@ -300,41 +303,32 @@ public class Pendenz<ID : Any> private constructor(
     private fun correlationOr(given: String?): String? = given ?: callerDefaults.correlationId()
 
     /**
-     * Approves a task that waits for approval: records [actor] and moves it
-     * on to run. Returns false when the task is not AWAITING_APPROVAL.
-     * Nobody is refused: who may approve, the creator included, is decided
-     * by the application before it calls (ADR 0052).
+     * Resumes a held task: records [actor] and the time, clears the reason
+     * of the hold, and lets the task run, now or at its run time when that
+     * lies ahead. Returns false when the task is not ON_HOLD. Nobody is
+     * refused: who may resume, the creator included, is decided by the
+     * application before it calls (ADR 0052, ADR 0054).
      */
-    public suspend fun approve(
+    public suspend fun resume(
         id: ID,
         actor: String,
     ): Boolean =
         reported { tx, events ->
             val task = store.find(tx, id) ?: return@reported false
-            store.approve(tx, id, actor, clock.instant()).also {
-                if (it) events.add { listener -> listener.onApproved(id, task.type, actor) }
-            }
-        }
-
-    /** Declines a task that waits for approval: CANCELLED with [reason]. Returns false when it is not waiting. */
-    public suspend fun decline(
-        id: ID,
-        actor: String,
-        reason: String,
-    ): Boolean =
-        reported { tx, events ->
-            val task = store.find(tx, id) ?: return@reported false
-            val declined =
-                store.move(tx, id, setOf(TaskStatus.AWAITING_APPROVAL), TaskStatus.CANCELLED, reason, clock.instant())
-            if (declined != null) events.add { it.onDeclined(id, task.type, actor, reason) }
-            declined != null
+            val now = clock.instant()
+            if (!store.resume(tx, id, actor, now)) return@reported false
+            val to = OperatorMoves.released(task.runAt, now)
+            val move = OperatorMove(id, task.type, Action.RESUME, TaskStatus.ON_HOLD, to, actor, null)
+            events.add { it.onOperatorMove(move) }
+            true
         }
 
     /**
-     * Restarts a finished or quarantined task: PENDING, to run now even if
-     * its run time lay ahead, attempts kept (ADR 0031). A succeeded task
-     * runs its handler again, a declined one runs without an approval
-     * (ADR 0053).
+     * Restarts a finished task: PENDING, to run now even if its run time
+     * lay ahead, attempts kept (ADR 0031). A succeeded task runs its
+     * handler again; a task that was cancelled while it was held runs
+     * without having been resumed (ADR 0053, ADR 0054). A held task is not
+     * restarted but resumed.
      *
      * Returns false and changes nothing for a task in another status, for a
      * cancelled task whose handler has not returned, and for a task of a
@@ -364,29 +358,37 @@ public class Pendenz<ID : Any> private constructor(
         }
     }
 
-    /** Marks a failed or quarantined task as SUCCEEDED without running it. Returns whether it changed. */
+    /** Marks a failed or held task as SUCCEEDED without running it. Returns whether it changed. */
     public suspend fun complete(
         id: ID,
         actor: String? = null,
     ): Boolean = operate(id, actor, Action.COMPLETE, TaskStatusTransitions.completable, TaskStatus.SUCCEEDED, null)
 
-    /** Sets a task aside as QUARANTINED with [reason] until a human decides. Returns whether it changed. */
-    public suspend fun quarantine(
+    /**
+     * Holds a task that waits to run: ON_HOLD with [reason] until somebody
+     * resumes, completes or cancels it. Returns whether it changed; a task
+     * that is held already keeps its reason (ADR 0054).
+     */
+    public suspend fun hold(
         id: ID,
         reason: String,
         actor: String? = null,
-    ): Boolean =
-        operate(id, actor, Action.QUARANTINE, TaskStatusTransitions.quarantinable, TaskStatus.QUARANTINED, reason)
+    ): Boolean {
+        require(reason.isNotBlank()) { "the reason to hold a task must not be blank" }
+        return operate(id, actor, Action.HOLD, TaskStatusTransitions.holdable, TaskStatus.ON_HOLD, reason)
+    }
 
     /**
-     * Cancels a task in any non-final state. A running one is cancelled at
+     * Cancels a task in any status that is not finished, with [reason] in
+     * the error column when one is given. A running one is cancelled at
      * its next heartbeat and holds its resource slot until its handler has
      * returned (ADR 0031).
      */
     public suspend fun cancel(
         id: ID,
         actor: String? = null,
-    ): Boolean = operate(id, actor, Action.CANCEL, TaskStatusTransitions.cancellable, TaskStatus.CANCELLED, null)
+        reason: String? = null,
+    ): Boolean = operate(id, actor, Action.CANCEL, TaskStatusTransitions.cancellable, TaskStatus.CANCELLED, reason)
 
     @Suppress("LongParameterList")
     private suspend fun operate(
@@ -642,20 +644,23 @@ public class Pendenz<ID : Any> private constructor(
         store.readTransaction { cycles.countLane(it, CycleLane.of(id)) }
 
     /**
-     * Pauses an ACTIVE cycle: its waiting tasks are set aside as QUARANTINED,
-     * running ones finish. Returns false when the cycle is not ACTIVE.
+     * Pauses an ACTIVE cycle: its waiting tasks are ON_HOLD with the reason
+     * [CycleStore.PAUSED_REASON], running ones finish, and tasks that are
+     * held already keep their reason. Returns false when the cycle is not
+     * ACTIVE.
      */
     public suspend fun pauseCycle(
         id: ID,
         actor: String? = null,
     ): Boolean =
         moveCycle(id, actor, Action.PAUSE_CYCLE, CycleStatus.PAUSED) { tx, now ->
-            cycles.quarantineLane(tx, CycleLane.of(id), CycleStore.PAUSED_REASON, now)
+            cycles.holdLane(tx, CycleLane.of(id), CycleStore.PAUSED_REASON, now)
         }
 
     /**
-     * Resumes a PAUSED cycle: the tasks the pause set aside are PENDING again,
-     * or SCHEDULED when their run time lies ahead. Returns false when it is not PAUSED.
+     * Resumes a PAUSED cycle: the tasks the pause held are PENDING again, or
+     * SCHEDULED when their run time lies ahead; tasks held for another
+     * reason stay held. Returns false when it is not PAUSED.
      */
     public suspend fun resumeCycle(
         id: ID,
@@ -675,25 +680,26 @@ public class Pendenz<ID : Any> private constructor(
         }
 
     /**
-     * Approves every task of the cycle's type that waits for approval in an
-     * ACTIVE cycle, in one statement, and returns how many; a paused or final
-     * cycle gets 0. Follow-ups of other types in the cycle's lane are
-     * approved one by one (ADR 0018).
+     * Resumes every task of an ACTIVE cycle that is held with exactly
+     * [reason], of whatever type, in one statement, records [actor] and
+     * returns how many; a cycle in another status gets 0. Tasks held for
+     * another reason stay held (ADR 0054).
      */
-    public suspend fun approveCycle(
+    public suspend fun resumeHeld(
         id: ID,
+        reason: String,
         actor: String,
     ): Int =
         reported { tx, events ->
             val cycle = cycles.findCycle(tx, id) ?: return@reported 0
             if (cycle.status != CycleStatus.ACTIVE) return@reported 0
-            val approved = store.approveLane(tx, CycleLane.of(id), cycle.type, actor, clock.instant())
-            if (approved > 0) {
+            val resumed = store.resumeLane(tx, CycleLane.of(id), reason, actor, clock.instant())
+            if (resumed > 0) {
                 val event =
-                    CycleEvent(id, cycle.type, Action.APPROVE_CYCLE, cycle.status, cycle.status, actor, approved, 0)
-                events.add { it.onCycleApproved(event) }
+                    CycleEvent(id, cycle.type, Action.RESUME_HELD, cycle.status, cycle.status, actor, resumed, 0)
+                events.add { it.onCycleMoved(event) }
             }
-            approved
+            resumed
         }
 
     /**

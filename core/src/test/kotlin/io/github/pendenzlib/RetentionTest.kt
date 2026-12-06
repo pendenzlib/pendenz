@@ -133,20 +133,20 @@ class RetentionTest {
             }
 
         @Test
-        fun `runMaintenance - quarantined task older than the retention period - stays for a human`() =
+        fun `runMaintenance - held task older than the retention period - stays ON_HOLD`() =
             runBlocking<Unit> {
                 // Arrange
                 val type = TaskType.json<Greeting>("greet", retention = Retention.delete(sevenDays))
                 val pendenz = pendenz { register(type) { _, _ -> } }
                 val held = pendenz.enqueue(type, Greeting("Ada"))
-                pendenz.quarantine(held, "ticket #123")
+                pendenz.hold(held, "ticket #123")
                 clock.advance(Duration.ofDays(30))
 
                 val removed = pendenz.runMaintenance()
 
                 // Assert
                 assertThat(removed).isZero()
-                assertThat(pendenz.find(held)!!.status).isEqualTo(TaskStatus.QUARANTINED)
+                assertThat(pendenz.find(held)!!.status).isEqualTo(TaskStatus.ON_HOLD)
             }
 
         @Test

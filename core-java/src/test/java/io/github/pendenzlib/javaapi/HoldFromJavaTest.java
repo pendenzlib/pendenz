@@ -1,0 +1,145 @@
+package io.github.pendenzlib.javaapi;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.pendenzlib.CycleTasks;
+import io.github.pendenzlib.ExponentialBackoff;
+import io.github.pendenzlib.Hold;
+import io.github.pendenzlib.Retention;
+import io.github.pendenzlib.TaskRecord;
+import io.github.pendenzlib.TaskResource;
+import io.github.pendenzlib.TaskStatus;
+import io.github.pendenzlib.TaskType;
+import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/** Hold rules written in Java, and the operations on a held task (ADR 0054). */
+class HoldFromJavaTest {
+
+    static final String UNKNOWN_SENDER = "sender not known";
+
+    /** A type whose rule holds some payloads, built with the full constructor as a Java team would. */
+    static final TaskType<Greeting> VETTED = new TaskType<>(
+            "vetted",
+            GreetingCodec.INSTANCE,
+            new ExponentialBackoff(),
+            1,
+            Map.of(),
+            Retention.keep(),
+            TaskResource.none(),
+            1,
+            Hold.rule((createdBy, payload) ->
+                    payload == null || payload.name().startsWith("M") ? UNKNOWN_SENDER : null));
+
+    static final TaskType<Greeting> GREET = TaskType.builder("greet", GreetingCodec.INSTANCE).build();
+
+    private static PendenzJava<Long> pendenz() {
+        return PendenzJava.builder()
+                .inMemory()
+                .register(VETTED, (ctx, p) -> {})
+                .register(GREET, (ctx, p) -> {})
+                .build();
+    }
+
+    @Test
+    void enqueue_ruleFromALambdaHoldsThePayload_taskIsOnHoldWithTheReason() {
+        try (PendenzJava<Long> pendenz = pendenz()) {
+            Long id = pendenz.enqueue(VETTED, new Greeting("Mallory"), EnqueueOptions.<Long>defaults().createdBy("clerk"));
+
+            // Assert
+            TaskRecord<Long> task = pendenz.find(id).orElseThrow();
+            assertThat(task.getStatus()).isEqualTo(TaskStatus.ON_HOLD);
+            assertThat(task.getLastError()).isEqualTo(UNKNOWN_SENDER);
+        }
+    }
+
+    @Test
+    void enqueue_ruleFromALambdaLetsThePayloadPass_taskIsPending() {
+        try (PendenzJava<Long> pendenz = pendenz()) {
+            Long id = pendenz.enqueue(VETTED, new Greeting("Ada"));
+
+            assertThat(pendenz.find(id).orElseThrow().getStatus()).isEqualTo(TaskStatus.PENDING);
+        }
+    }
+
+    @Test
+    void resume_heldTask_becomesPendingAndNamesWhoResumed() {
+        // Arrange
+        try (PendenzJava<Long> pendenz = pendenz()) {
+            Long id = pendenz.enqueue(VETTED, new Greeting("Mallory"), EnqueueOptions.<Long>defaults().createdBy("clerk"));
+
+            boolean resumed = pendenz.resume(id, "manager");
+
+            // Assert
+            assertThat(resumed).isTrue();
+            TaskRecord<Long> task = pendenz.find(id).orElseThrow();
+            assertThat(task.getStatus()).isEqualTo(TaskStatus.PENDING);
+            assertThat(task.getResumedBy()).isEqualTo("manager");
+            assertThat(task.getResumedAt()).isNotNull();
+            assertThat(task.getLastError()).isNull();
+        }
+    }
+
+    @Test
+    void hold_pendingTaskWithAReason_isOnHoldWithTheReason() {
+        // Arrange
+        try (PendenzJava<Long> pendenz = pendenz()) {
+            Long id = pendenz.enqueue(GREET, new Greeting("Ada"));
+
+            boolean held = pendenz.hold(id, "address unclear", "manager");
+
+            // Assert
+            assertThat(held).isTrue();
+            TaskRecord<Long> task = pendenz.find(id).orElseThrow();
+            assertThat(task.getStatus()).isEqualTo(TaskStatus.ON_HOLD);
+            assertThat(task.getLastError()).isEqualTo("address unclear");
+        }
+    }
+
+    @Test
+    void cancel_heldTaskWithAReason_isCancelledWithThatReason() {
+        // Arrange
+        try (PendenzJava<Long> pendenz = pendenz()) {
+            Long id = pendenz.enqueue(VETTED, new Greeting("Mallory"));
+
+            boolean cancelled = pendenz.cancel(id, "manager", "duplicate greeting");
+
+            // Assert
+            assertThat(cancelled).isTrue();
+            TaskRecord<Long> task = pendenz.find(id).orElseThrow();
+            assertThat(task.getStatus()).isEqualTo(TaskStatus.CANCELLED);
+            assertThat(task.getLastError()).isEqualTo("duplicate greeting");
+        }
+    }
+
+    @Test
+    void resumeHeld_cycleOfHeldTasksAndTheirReason_resumesAllOfThem() {
+        // Arrange
+        try (PendenzJava<Long> pendenz = pendenz()) {
+            Long cycle = pendenz.startCycle(
+                    VETTED, CycleTasks.of(List.of(new Greeting("Mallory"), new Greeting("Mike"))));
+
+            int resumed = pendenz.resumeHeld(cycle, UNKNOWN_SENDER, "manager");
+
+            // Assert
+            assertThat(resumed).isEqualTo(2);
+            assertThat(pendenz.cycleProgress(cycle)).containsEntry(TaskStatus.PENDING, 2);
+        }
+    }
+
+    @Test
+    void resumeHeld_anotherReason_resumesNothing() {
+        // Arrange
+        try (PendenzJava<Long> pendenz = pendenz()) {
+            Long cycle = pendenz.startCycle(VETTED, CycleTasks.of(List.of(new Greeting("Mallory"))));
+
+            int resumed = pendenz.resumeHeld(cycle, "address unclear", "manager");
+
+            // Assert
+            assertThat(resumed).isZero();
+            assertThat(pendenz.cycleProgress(cycle)).containsEntry(TaskStatus.ON_HOLD, 1);
+        }
+    }
+}

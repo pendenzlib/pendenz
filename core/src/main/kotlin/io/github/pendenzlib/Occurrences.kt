@@ -88,7 +88,7 @@ internal class Occurrence<ID : Any>(
 ) {
     fun report(listener: TaskListener<ID>) {
         listener.onEnqueued(id, task.type)
-        if (task.status == TaskStatus.AWAITING_APPROVAL) listener.onAwaitingApproval(id, task.type)
+        task.reason?.let { listener.onHeld(id, task.type, it) }
     }
 }
 
@@ -150,14 +150,14 @@ internal class Occurrences<ID : Any>(
     }
 
     companion object {
-        /** What holds a series: an occurrence that will still run, or waits to be approved. */
+        /** What holds a series: an occurrence that will still run, or is held, whatever held it (ADR 0054). */
         val OPEN =
             setOf(
                 TaskStatus.SCHEDULED,
                 TaskStatus.PENDING,
                 TaskStatus.RUNNING,
                 TaskStatus.RETRY_PENDING,
-                TaskStatus.AWAITING_APPROVAL,
+                TaskStatus.ON_HOLD,
             )
     }
 }

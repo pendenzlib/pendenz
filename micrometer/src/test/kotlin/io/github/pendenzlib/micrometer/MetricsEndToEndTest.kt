@@ -75,7 +75,7 @@ class MetricsEndToEndTest {
         }
 
     @Test
-    fun `backlog gauge - operator quarantines a row with SQL - shows what the table holds, not the events`() =
+    fun `backlog gauge - operator holds a row with SQL - shows what the table holds, not the events`() =
         runBlocking<Unit> {
             // Arrange
             val pendenz = pendenz()
@@ -84,11 +84,11 @@ class MetricsEndToEndTest {
             metrics.watchBacklog(pendenz, scope, Duration.ofMillis(50))
 
             // Act
-            db.sql("UPDATE ${table.name} SET status = 'QUARANTINED' WHERE id = $id")
+            db.sql("UPDATE ${table.name} SET status = 'ON_HOLD', last_error = 'address unclear' WHERE id = $id")
 
             // Assert
             await atMost Duration.ofSeconds(10) untilAsserted {
-                assertThat(backlog(TaskStatus.QUARANTINED)).isEqualTo(1.0)
+                assertThat(backlog(TaskStatus.ON_HOLD)).isEqualTo(1.0)
                 assertThat(backlog(TaskStatus.PENDING)).isEqualTo(1.0)
             }
         }

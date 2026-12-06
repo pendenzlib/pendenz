@@ -8,10 +8,11 @@ package io.github.pendenzlib
 public enum class Action {
     RESTART,
     COMPLETE,
-    QUARANTINE,
+    HOLD,
+    RESUME,
     CANCEL,
     START_CYCLE,
-    APPROVE_CYCLE,
+    RESUME_HELD,
     PAUSE_CYCLE,
     RESUME_CYCLE,
     CANCEL_CYCLE,

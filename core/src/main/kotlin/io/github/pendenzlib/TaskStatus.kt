@@ -18,8 +18,12 @@ public enum class TaskStatus(
     /** Enqueued with a run time in the future. Becomes [PENDING] when due. */
     SCHEDULED(Kind.ACTIVE),
 
-    /** The task type requires a human decision before the task may run. */
-    AWAITING_APPROVAL(Kind.WAITING_FOR_HUMAN),
+    /**
+     * Not finished, and not run until it is resumed: held by the rule of
+     * its type at the enqueue, by an operator, by its handler or by the
+     * pause of its cycle. The error column says why (ADR 0054).
+     */
+    ON_HOLD(Kind.HELD),
 
     /** Claimed by a worker that is sending heartbeats. */
     RUNNING(Kind.ACTIVE),
@@ -37,9 +41,6 @@ public enum class TaskStatus(
      */
     FAILED(Kind.FINISHED),
 
-    /** Deliberately taken out of circulation, with a reason, until a human decides. */
-    QUARANTINED(Kind.WAITING_FOR_HUMAN),
-
     /** Stopped before it ran, or while it ran. */
     CANCELLED(Kind.FINISHED),
     ;
@@ -53,8 +54,8 @@ public enum class TaskStatus(
         /** The library moves the task on by itself: scheduling, claiming, retrying. */
         ACTIVE,
 
-        /** Nothing happens until a person restarts, completes, cancels or releases the task. */
-        WAITING_FOR_HUMAN,
+        /** Nothing happens until somebody resumes, completes or cancels the task (ADR 0054). */
+        HELD,
 
         /** The run has ended; retention applies (ADR 0053). */
         FINISHED,

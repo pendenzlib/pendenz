@@ -182,11 +182,20 @@ class HandlerCycleTest {
             }
 
         @Test
-        fun `context startCycle - type whose approval rule asks for the creator - the tasks wait for approval`() =
+        fun `context startCycle - type whose hold rule asks for the creator - the tasks are ON_HOLD`() =
             runBlocking<Unit> {
                 // Arrange
                 val payOut =
-                    TaskType.json<Invoice>("pay-out", approval = Approval.rule { creator, _ -> creator == "billing" })
+                    TaskType.json<Invoice>(
+                        "pay-out",
+                        hold =
+                            Hold.rule { creator, _ ->
+                                "second pair of eyes".takeIf {
+                                    creator ==
+                                        "billing"
+                                }
+                            },
+                    )
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -200,7 +209,7 @@ class HandlerCycleTest {
 
                 assertThat(store.tasks().filter { it.type == "pay-out" }.map { it.status })
                     .hasSize(3)
-                    .containsOnly(TaskStatus.AWAITING_APPROVAL)
+                    .containsOnly(TaskStatus.ON_HOLD)
             }
     }
 

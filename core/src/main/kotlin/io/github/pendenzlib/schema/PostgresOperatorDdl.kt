@@ -11,15 +11,15 @@ import java.time.Duration
  * Views and functions for operators, generated from a mapping. The views
  * answer the questions the SQL recipes ask; the functions apply the
  * transitions of ADR 0002 with a version check, so a UI or a script can
- * restart, complete, quarantine or cancel a task without knowing the rules.
+ * restart, complete, hold, resume or cancel a task without knowing the rules.
  * All of it is optional: run it beside `createTable` when wanted.
  */
 public object PostgresOperatorDdl {
     /**
      * Three views, named after the table: `_failures` groups `FAILED`
      * tasks by type and error, `_stuck` lists `RUNNING` tasks whose lock
-     * expired more than [stuckAfter] ago, `_needs_human` lists every task that
-     * waits for a decision.
+     * expired more than [stuckAfter] ago, `_on_hold` lists every task that
+     * is `ON_HOLD`, with the reason in its error column (ADR 0054).
      */
     @JvmStatic
     @JvmOverloads
@@ -31,7 +31,6 @@ public object PostgresOperatorDdl {
         val t = SqlIdentifiers.table(table.name)
 
         fun view(suffix: String) = SqlIdentifiers.derived(table.name, suffix)
-        val waiting = TaskStatus.entries.filter { it.kind == TaskStatus.Kind.WAITING_FOR_HUMAN }.sqlList()
         return """
             |CREATE VIEW ${view("_failures")} AS
             |SELECT ${c.type}, ${c.lastError}, count(*) AS tasks,
@@ -47,28 +46,28 @@ public object PostgresOperatorDdl {
             |WHERE ${c.status} = '${TaskStatus.RUNNING.name}'
             |  AND ${c.lockedUntil} < now() - interval '${stuckAfter.seconds} seconds';
             |
-            |CREATE VIEW ${view("_needs_human")} AS
+            |CREATE VIEW ${view("_on_hold")} AS
             |SELECT ${c.id}, ${c.type}, ${c.status}, ${c.lane}, ${c.priority},
             |    ${c.attempts}, ${c.lastError}, ${c.createdBy}, ${c.createdAt}, ${c.finishedAt},
             |    ${c.preview}, ${c.result}, ${c.provenance}
             |FROM $t
-            |WHERE ${c.status} IN ($waiting);
+            |WHERE ${c.status} = '${TaskStatus.ON_HOLD.name}';
             """.trimMargin()
     }
 
     /**
      * Functions named after the table, each taking the id and the version
      * the caller saw and returning whether the row changed: `_restart`,
-     * `_complete`, `_quarantine(id, version, reason)` and `_cancel`. With a
+     * `_complete`, `_hold(id, version, reason)`, `_resume(id, version, actor)`
+     * and `_cancel(id, version, reason)` (ADR 0054). With a
      * [cycleTable], `<cycle table>_cancel(id, version)` cancels a cycle and
      * every task of it that is not finished, and `_restart` treats the
      * cycle of its task as the API does: it locks the cycle row first,
      * changes nothing in a cancelled cycle and makes a finished cycle
      * ACTIVE again (ADR 0053). Without a [cycleTable], `_restart` reads no
-     * cycle. `_approve(id, version, approver)` and
-     * `_decline(id, version, actor, reason)` serve approval (ADR 0018).
-     * A NULL approver, actor or reason
-     * changes nothing and returns false. The allowed source states come from
+     * cycle. A NULL reason of `_hold` and a NULL actor of `_resume` change
+     * nothing and return false; the reason of `_cancel` may be NULL, and
+     * the error column then keeps its text. The allowed source states come from
      * `TaskStatusTransitions`, the single source of truth.
      */
     @JvmStatic
@@ -87,7 +86,7 @@ public object PostgresOperatorDdl {
     ): String {
         val f = Fragments(table)
         val restart = if (cycleTable == null) f.restart() else f.restartInCycle(cycleTable)
-        return restart + "\n\n" + f.operatorFunctions() + "\n\n" + f.approvalFunctions()
+        return restart + "\n\n" + f.operatorFunctions() + "\n\n" + f.holdFunctions()
     }
 
     /** The pieces every generated function is built from, for one mapping. */
@@ -174,45 +173,29 @@ public object PostgresOperatorDdl {
             |    RETURN FOUND;
             |END $$ LANGUAGE plpgsql;
             |
-            |CREATE FUNCTION ${fn(
-                "_quarantine",
-            )}(task_id $id, expected_version bigint, reason text) RETURNS boolean AS $$
+            |CREATE FUNCTION ${fn("_cancel")}(task_id $id, expected_version bigint, reason text) RETURNS boolean AS $$
             |BEGIN
-            |${move(TaskStatus.QUARANTINED, TaskStatusTransitions.quarantinable, "reason", " AND reason IS NOT NULL")}
-            |    RETURN FOUND;
-            |END $$ LANGUAGE plpgsql;
-            |
-            |CREATE FUNCTION ${fn("_cancel")}(task_id $id, expected_version bigint) RETURNS boolean AS $$
-            |BEGIN
-            |${move(TaskStatus.CANCELLED, TaskStatusTransitions.cancellable)}
+            |${move(TaskStatus.CANCELLED, TaskStatusTransitions.cancellable, "reason")}
             |    RETURN FOUND;
             |END $$ LANGUAGE plpgsql;
             """.trimMargin()
 
-        fun approvalFunctions(): String =
+        fun holdFunctions(): String =
             """
-            |CREATE FUNCTION ${fn(
-                "_approve",
-            )}(task_id $id, expected_version bigint, approver text) RETURNS boolean AS $$
+            |CREATE FUNCTION ${fn("_hold")}(task_id $id, expected_version bigint, reason text) RETURNS boolean AS $$
             |BEGIN
-            |    UPDATE $t
-            |    SET ${moves.release()},
-            |        ${c.approvedBy} = approver, ${c.approvedAt} = ${PostgresMoves.ARGS}.${PostgresMoves.NOW}
-            |    FROM ${PostgresMoves.functionArgs()}
-            |    WHERE $guard AND $status = ${literal(TaskStatus.AWAITING_APPROVAL)}
-            |      AND approver IS NOT NULL;
+            |${move(TaskStatus.ON_HOLD, TaskStatusTransitions.holdable, "reason", " AND reason IS NOT NULL")}
             |    RETURN FOUND;
             |END $$ LANGUAGE plpgsql;
             |
-            |CREATE FUNCTION ${fn("_decline")}(task_id $id, expected_version bigint, actor text, reason text)
-            |    RETURNS boolean AS $$
+            |CREATE FUNCTION ${fn("_resume")}(task_id $id, expected_version bigint, actor text) RETURNS boolean AS $$
             |BEGIN
-            |${move(
-                TaskStatus.CANCELLED,
-                setOf(TaskStatus.AWAITING_APPROVAL),
-                "reason",
-                " AND actor IS NOT NULL AND reason IS NOT NULL",
-            )}
+            |    UPDATE $t
+            |    SET ${moves.release()}, ${c.lastError} = NULL,
+            |        ${c.resumedBy} = actor, ${c.resumedAt} = ${PostgresMoves.ARGS}.${PostgresMoves.NOW}
+            |    FROM ${PostgresMoves.functionArgs()}
+            |    WHERE $guard AND $status = ${literal(TaskStatus.ON_HOLD)}
+            |      AND actor IS NOT NULL;
             |    RETURN FOUND;
             |END $$ LANGUAGE plpgsql;
             """.trimMargin()

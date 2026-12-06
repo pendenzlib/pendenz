@@ -39,12 +39,12 @@ class OperatorsFromJavaTest {
     }
 
     @Test
-    void quarantineThenComplete_pendingTask_endsSucceededWithoutRunning() {
+    void holdThenComplete_pendingTask_endsSucceededWithoutRunning() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {
                     throw new AssertionError("must not run");
                 }).build()) {
             Long id = pendenz.enqueue(GREET, new Greeting("Ada"));
-            pendenz.quarantine(id, "ticket #123");
+            pendenz.hold(id, "ticket #123");
 
             // Act
             boolean completed = pendenz.complete(id);

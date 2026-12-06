@@ -150,34 +150,18 @@ public class PendenzMetrics<ID : Any>
             counter(RETENTION, "Finished tasks deleted or archived by retention", type).increment(count.toDouble())
         }
 
-        override fun onAwaitingApproval(
+        override fun onHeld(
             id: ID,
             type: String,
-        ) {
-            approval(type, "requested", 1)
-        }
-
-        override fun onApproved(
-            id: ID,
-            type: String,
-            actor: String,
-        ) {
-            approval(type, "approved", 1)
-        }
-
-        override fun onDeclined(
-            id: ID,
-            type: String,
-            actor: String,
             reason: String,
         ) {
-            approval(type, "declined", 1)
+            held(type, 1)
         }
 
         override fun onOperatorMove(move: OperatorMove<ID>) {
             Counter
                 .builder(OPERATOR)
-                .description("Tasks restarted, completed, quarantined or cancelled by an operator")
+                .description("Tasks restarted, completed, held, resumed or cancelled by an operator")
                 .tags(tags)
                 .tags(TYPE, move.type, ACTION, move.action.name.lowercase())
                 .register(registry)
@@ -187,12 +171,7 @@ public class PendenzMetrics<ID : Any>
         override fun onCycleStarted(cycle: CycleEvent<ID>) {
             cycleOperation(cycle)
             enqueued(cycle.type, cycle.tasks)
-            approval(cycle.type, "requested", cycle.awaitingApproval)
-        }
-
-        override fun onCycleApproved(cycle: CycleEvent<ID>) {
-            cycleOperation(cycle)
-            approval(cycle.type, "approved", cycle.tasks)
+            held(cycle.type, cycle.held)
         }
 
         override fun onCycleMoved(cycle: CycleEvent<ID>) {
@@ -295,25 +274,20 @@ public class PendenzMetrics<ID : Any>
             counter(ENQUEUED, "Tasks stored by enqueue and by cycle starts", type).increment(count.toDouble())
         }
 
-        private fun approval(
+        /** The reason is no tag: a rule may compute it from the payload, and tag values would grow with the data. */
+        private fun held(
             type: String,
-            decision: String,
             count: Int,
         ) {
             if (count == 0) return
-            Counter
-                .builder(APPROVALS)
-                .description("Tasks held for approval, approved and declined")
-                .tags(tags)
-                .tags(TYPE, type, DECISION, decision)
-                .register(registry)
+            counter(HELD, "Tasks put on hold when they were enqueued, replaced or started with a cycle", type)
                 .increment(count.toDouble())
         }
 
         private fun cycleOperation(cycle: CycleEvent<ID>) {
             Counter
                 .builder(CYCLES)
-                .description("Operations on cycles: start, approve, pause, resume, cancel")
+                .description("Operations on cycles: start, pause, resume, resume_held, cancel")
                 .tags(tags)
                 .tags(
                     TYPE,
@@ -358,7 +332,12 @@ public class PendenzMetrics<ID : Any>
             public const val ENQUEUED: String = "pendenz.tasks.enqueued"
             public const val WAIT: String = "pendenz.tasks.wait"
             public const val EXECUTION: String = "pendenz.tasks.execution"
-            public const val APPROVALS: String = "pendenz.tasks.approvals"
+
+            /**
+             * Counts the tasks put on hold by the rule of their type: at an enqueue, a replacement or the start
+             * of a cycle (ADR 0054). Holds, resumes and cancels by an operator are in [OPERATOR].
+             */
+            public const val HELD: String = "pendenz.tasks.held"
             public const val RETENTION: String = "pendenz.tasks.retention"
             public const val OPERATOR: String = "pendenz.tasks.operator"
             public const val CYCLES: String = "pendenz.cycles.operations"
@@ -390,9 +369,6 @@ public class PendenzMetrics<ID : Any>
              * `none` otherwise.
              */
             public const val EXCEPTION: String = "exception"
-
-            /** Tag key of [APPROVALS]: `requested`, `approved` or `declined`. */
-            public const val DECISION: String = "decision"
 
             /**
              * Tag key of [OPERATOR] and [CYCLES]: the operation in lower case, such as `restart` or `cancel`;

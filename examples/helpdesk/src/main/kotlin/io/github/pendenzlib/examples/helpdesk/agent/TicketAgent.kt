@@ -11,7 +11,7 @@ import kotlinx.serialization.json.longOrNull
 /**
  * Reads a ticket, lets the model decide what to do, and does it through
  * the helpdesk's MCP tools. That is all an agent is here: a loop between
- * a model and tools. What the tools may do, who approves, what is
+ * a model and tools. What the tools may do, who resumes a held task, what is
  * retried and what is refused is the helpdesk's business, enforced by
  * the queue behind the tools.
  */
@@ -108,7 +108,7 @@ class TicketAgent(
             - Escalate outages to NETWORK, money matters to BILLING, breaches to SECURITY with escalate-ticket,
               and set the priority of an outage to URGENT with set-ticket-priority.
             - Leave spam alone: no tool at all.
-            Act on the ticket you were given only. A task that waits for approval is fine; do not try again.
+            Act on the ticket you were given only. A task that is ON_HOLD waits for a person and is fine; do not try again.
             End with one sentence that says what you did.
             """.trimIndent()
     }

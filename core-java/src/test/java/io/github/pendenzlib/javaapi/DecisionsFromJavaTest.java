@@ -61,7 +61,7 @@ class DecisionsFromJavaTest {
     }
 
     @Test
-    void handOver_thrownByAJavaHandler_quarantinedWithTheReason() {
+    void handOver_thrownByAJavaHandler_onHoldWithTheReason() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().clock(clock).register(GREET, (ctx, p) -> {
                     throw new HandOverException("no such recipient");
                 }).build()) {
@@ -72,7 +72,7 @@ class DecisionsFromJavaTest {
 
             // Assert
             TaskRecord<Long> task = pendenz.find(id).orElseThrow();
-            assertThat(task.getStatus()).isEqualTo(TaskStatus.QUARANTINED);
+            assertThat(task.getStatus()).isEqualTo(TaskStatus.ON_HOLD);
             assertThat(task.getLastError()).isEqualTo("no such recipient");
         }
     }

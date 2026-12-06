@@ -237,7 +237,7 @@ internal object ExpectedTables {
                     Severity.WARNING,
                 ).takeIf { facts.describesErrorsByDefault },
             )
-        val times = listOf(c.runAt, c.lockedUntil, c.createdAt, c.finishedAt, c.approvedAt)
+        val times = listOf(c.runAt, c.lockedUntil, c.createdAt, c.finishedAt, c.resumedAt)
         val columns = c.all + facts.payloadColumns
         return ExpectedTable("task table", table.name, "createTable", columns, widths, listOf(c.status), times)
     }
