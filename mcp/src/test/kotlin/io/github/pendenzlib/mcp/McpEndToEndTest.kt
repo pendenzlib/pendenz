@@ -692,7 +692,7 @@ class McpEndToEndTest {
         }
 
         @Test
-        fun `get_task - rule that hides the reason of held tasks - none for a held task, a cancelled one shows its`() =
+        fun `get_task - rule that hides the reason of held tasks - no reason for a held task, one for a cancelled`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
@@ -707,6 +707,27 @@ class McpEndToEndTest {
                 // Assert
                 assertThat(answers[0].body).doesNotContainKey("reason")
                 assertThat(answers[1].text("reason")).isEqualTo("ticket closed by the customer")
+            }
+
+        @Test
+        fun `enqueue tool - key of a task cancelled with a reason - the answer has the reason and no note`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val client = client(pendenz)
+                val payload = """{"ticketId": 4711, "text": "We are on it."}"""
+                val call = """{"payload": $payload, "idempotencyKey": "reply-4711"}"""
+                val first = client.call("reply-to-ticket", call)
+                pendenz.cancel(first.text("id")!!.toLong(), reason = "ticket closed by the customer")
+
+                // Act
+                val second = client.call("reply-to-ticket", call)
+
+                // Assert
+                assertThat(second.text("id")).isEqualTo(first.text("id"))
+                assertThat(second.text("status")).isEqualTo("CANCELLED")
+                assertThat(second.text("reason")).isEqualTo("ticket closed by the customer")
+                assertThat(second.body).doesNotContainKey("note")
             }
 
         @Test

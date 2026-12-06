@@ -143,7 +143,9 @@ internal class TaskTools<ID : Any>(
     private val getTask =
         Tool(
             name = "get_task",
-            description = "Status, attempts, error, result, provenance and preview of a task you created.",
+            description =
+                "Status, attempts, result, provenance and preview of a task you created, and the reason " +
+                    "it is held, cancelled, deferred or its result was refused for, when there is one.",
             inputSchema = objectSchema(required = listOf("id"), "id" to text("The id an enqueue tool returned.")),
             readOnly = true,
         ) { args ->
