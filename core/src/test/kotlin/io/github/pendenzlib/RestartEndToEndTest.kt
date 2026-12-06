@@ -279,6 +279,7 @@ class RestartEndToEndTest {
                 val blocking = blockingQueue()
                 val id = cancelledWhileItRuns(blocking)
 
+                // Act
                 val restarted = blocking.restart(id)
 
                 // Assert
@@ -298,6 +299,7 @@ class RestartEndToEndTest {
                     assertThat(runBlocking { blocking.find(id)!!.lockedBy }).isNull()
                 }
 
+                // Act
                 val restarted = blocking.restart(id)
 
                 // Assert
@@ -419,6 +421,7 @@ class RestartEndToEndTest {
                 val id = taskIn(pendenz, TaskStatus.FAILED)
                 db.sql("""UPDATE "${table.name}" SET lane = 'cycle:october' WHERE id = $id""")
 
+                // Act
                 val changed = db.long(restartBySql(table, id))
 
                 // Assert

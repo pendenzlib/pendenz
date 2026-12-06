@@ -70,6 +70,7 @@ class HandlerDecisionEndToEndTest {
                 pendenz.runPending()
                 clock.now = inAnHour
 
+                // Act
                 pendenz.runPending()
 
                 // Assert
@@ -94,6 +95,7 @@ class HandlerDecisionEndToEndTest {
                 pendenz.runPending()
                 clock.now = pendenz.find(id)!!.runAt
 
+                // Act
                 pendenz.runPending()
 
                 // Assert

@@ -213,6 +213,7 @@ class CycleEndToEndTest {
                         register(held) { _, _ -> }
                     }
 
+                // Act
                 val id = pendenz.startCycle(held, CycleTasks.query(unsentInvoices))
 
                 // Assert
@@ -272,8 +273,10 @@ class CycleEndToEndTest {
 
         @Test
         fun `progress view - its columns - one per status, none for a task between two attempts`() {
+            // Arrange
             val statuses = TaskStatus.entries.joinToString { "'${it.name.lowercase()}'" }
 
+            // Act
             val columns =
                 db.count(
                     "SELECT count(*) FROM information_schema.columns " +
@@ -281,6 +284,7 @@ class CycleEndToEndTest {
                         "AND column_name IN ($statuses, 'retry_pending')",
                 )
 
+            // Assert
             assertThat(columns).isEqualTo(7)
         }
     }

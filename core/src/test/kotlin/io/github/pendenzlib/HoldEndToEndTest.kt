@@ -114,6 +114,7 @@ class HoldEndToEndTest {
                 val id = pendenz.enqueue(refund, Refund("acme", 50), runAt = Instant.now().plus(Duration.ofHours(1)))
                 val runAt = pendenz.find(id)!!.runAt
 
+                // Act
                 pendenz.resume(id, actor = "bob")
 
                 // Assert
@@ -165,6 +166,7 @@ class HoldEndToEndTest {
                 // Arrange
                 val pendenz = pendenz()
 
+                // Act
                 val ids =
                     pendenz.enqueueAll(
                         listOf(
@@ -254,6 +256,7 @@ class HoldEndToEndTest {
                 val pendenz = pendenz()
                 val cycle = pendenz.startCycle(refund, CycleTasks.of(List(3) { Refund("customer-$it", 10) }))
 
+                // Act
                 val resumed = pendenz.resumeHeld(cycle, "address unclear", actor = "bob")
 
                 // Assert
@@ -269,6 +272,7 @@ class HoldEndToEndTest {
                 val cycle = pendenz.startCycle(refund, CycleTasks.of(List(3) { Refund("customer-$it", 10) }))
                 pendenz.pauseCycle(cycle)
 
+                // Act
                 pendenz.resumeCycle(cycle)
 
                 // Assert
@@ -286,8 +290,10 @@ class HoldEndToEndTest {
                 // Arrange
                 val pendenz = pendenz()
 
+                // Act
                 val cycle = pendenz.startCycle(refund, CycleTasks.of(List(3) { Refund("customer-$it", 10) }))
 
+                // Assert
                 assertThat(
                     db.long("""SELECT on_hold FROM "${cycleTable.name}_progress" WHERE id = $cycle"""),
                 ).isEqualTo(3)
