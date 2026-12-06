@@ -25,8 +25,8 @@ per operation with the number of tasks
 ## Micrometer
 
 With Micrometer, `pendenz-micrometer` does this for you: timers for the wait
-before a claim and for every run by outcome, counters for enqueues and
-approvals, operator moves, cycle operations and resource blocks, and, if
+before a claim and for every run by outcome, counters for enqueues, for
+tasks held at the enqueue (`pendenz.tasks.held`), operator moves, cycle operations and resource blocks, and, if
 you ask for them, gauges for what waits in the table, read in your scope
 so a scrape never queries the database:
 
@@ -42,6 +42,16 @@ are not part of the backlog
 ([ADR 0053](adr/0053-a-finished-task-can-run-again.md)). Failures are
 counted as they happen, by the execution timer with `outcome=failed`
 and, for a result the validator refused, `outcome=rejected`.
+
+Held tasks are part of the backlog, in the series `status=ON_HOLD`: what
+is held right now. The counter `pendenz.tasks.held`, tagged with the
+task type, counts the tasks the rule of their type put on hold, at an
+enqueue, a replacement or the start of a cycle. Holds, resumes and
+cancels by an operator are in `pendenz.tasks.operator` with
+`action=hold`, `resume` and `cancel`, and `resumeHeld` of a cycle in
+`pendenz.cycles.operations` with `action=resume_held`
+([ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)). The
+reason of a hold is no tag: a rule may compute it from the payload.
 
 The same refresh reads the state of every schedule ([ADR 0033](adr/0033-recurring-tasks.md)) and keeps
 two time gauges per schedule, tagged with `schedule` and `type`:

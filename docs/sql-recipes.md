@@ -38,12 +38,13 @@ WHERE i.sent_at IS NULL;
 UPDATE pendenz_task
 SET status = 'PENDING', locked_by = NULL, locked_until = NULL, finished_at = NULL,
     run_at = LEAST(run_at, now()), version = version + 1
-WHERE id = 42 AND status IN ('SUCCEEDED', 'FAILED', 'CANCELLED', 'QUARANTINED')
+WHERE id = 42 AND status IN ('SUCCEEDED', 'FAILED', 'CANCELLED')
   AND (status <> 'CANCELLED' OR locked_by IS NULL);
 ```
 
-The next poll claims it. Every finished task can be restarted, and a
-quarantined one; a succeeded task runs its handler again. The last line
+The next poll claims it. Every finished task can be restarted; a
+succeeded task runs its handler again. A task that is `ON_HOLD` is not
+restarted but resumed ([Hold a task and resume it](#hold-a-task-and-resume-it)). The last line
 leaves a cancelled task alone whose handler has not returned: the worker
 clears `locked_by` when it has.
 
@@ -53,7 +54,7 @@ function `pendenz_task_restart(id, version)` instead
 first, changes nothing in a cancelled cycle and sets a finished cycle
 to `ACTIVE` again. The plain statement would leave a finished cycle
 with a task that runs. A restart runs the task now: a run time that still
-lay ahead, as for a scheduled task that was quarantined, becomes now, so
+lay ahead, as for a scheduled task that was cancelled, becomes now, so
 `PENDING` always means due. To put a task back for later, postpone it
 instead (see below). `attempts` keeps counting, so the row tells the
 whole story. Reset it to 0 if you want the retry policy to start over.
@@ -72,7 +73,7 @@ WHERE task_type = 'send-invoice' AND status = 'FAILED';
 ```sql
 UPDATE pendenz_task
 SET status = 'SUCCEEDED', locked_by = NULL, locked_until = NULL, finished_at = now(), version = version + 1
-WHERE id = 42 AND status IN ('FAILED', 'QUARANTINED');
+WHERE id = 42 AND status IN ('FAILED', 'ON_HOLD');
 ```
 
 `finished_at` is what retention counts from; a finished row without it
@@ -93,20 +94,48 @@ SET status = 'CANCELLED', finished_at = now(), version = version + 1
 WHERE id = 42 AND status NOT IN ('SUCCEEDED', 'FAILED', 'CANCELLED');
 ```
 
+To record why, add `last_error = 'not this month'` to the `SET` list,
+as `cancel(id, actor, reason)` and `pendenz_task_cancel(id, version,
+reason)` do.
+
 Clearing `locked_by` and `locked_until` as well frees the slot at once, while
 the handler may still be running.
 
-## Put a task aside for investigation
+## Hold a task and resume it
+
+A task that waits to run is held with a reason. It stays `ON_HOLD`,
+with the reason in `last_error`, until somebody resumes, completes or
+cancels it ([ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)).
 
 ```sql
 UPDATE pendenz_task
-SET status = 'QUARANTINED', last_error = 'held back until ticket #123 is fixed', finished_at = NULL,
+SET status = 'ON_HOLD', last_error = 'held back until ticket #123 is fixed', finished_at = NULL,
     version = version + 1
 WHERE id = 42 AND status IN ('PENDING', 'SCHEDULED', 'RETRY_PENDING');
 ```
 
 A failed task is finished and stays where it is; nothing runs it unless
 somebody restarts it.
+
+Resuming gives the task back to the queue with the run time it has:
+`PENDING` when it is due, `SCHEDULED` when the run time lies ahead. The
+reason is cleared, and who resumed it and when is recorded. The same
+statement resumes a task the rule of its type held at the enqueue, one
+an operator held and one its handler handed over.
+
+```sql
+UPDATE pendenz_task
+SET status = CASE WHEN run_at > now() THEN 'SCHEDULED' ELSE 'PENDING' END,
+    last_error = NULL, resumed_by = 'manager', resumed_at = now(), version = version + 1
+WHERE id = 42 AND status = 'ON_HOLD';
+```
+
+Neither the recipe nor the generated `_resume` function compares who
+resumes with the creator; add `AND created_by IS DISTINCT FROM
+'manager'` where the four-eyes rule is wanted. To resume everything
+that is held for one reason, replace the condition on the id by
+`last_error = 'second pair of eyes'`, with the lane or the type as
+needed.
 
 ## Postpone a task
 
@@ -139,7 +168,7 @@ The generated view, named after the cycle table with `_progress`, has
 one row per cycle and a column per task status.
 
 ```sql
-SELECT id, description, status, tasks, succeeded, pending, running, failed, quarantined, cancelled
+SELECT id, description, status, tasks, succeeded, pending, running, failed, on_hold, cancelled
 FROM pendenz_cycle_progress
 WHERE status IN ('ACTIVE', 'PAUSED')
 ORDER BY created_at DESC;
@@ -163,8 +192,8 @@ SELECT DISTINCT lane FROM pendenz_task WHERE parent_id = 42 AND lane LIKE 'cycle
 
 ## Pause a cycle
 
-The cycle row changes status, its waiting tasks step aside as
-`QUARANTINED` with the reason the library uses, and running tasks finish.
+The cycle row changes status, its waiting tasks are put `ON_HOLD`
+with the reason the library uses, and running tasks finish.
 Resuming releases exactly the tasks that carry that reason. A cycle's
 tasks share the lane `cycle:` plus the cycle's id. Each of the cycle
 recipes changes two tables and belongs in one transaction, as the library
@@ -177,7 +206,7 @@ UPDATE pendenz_cycle SET status = 'PAUSED', version = version + 1
 WHERE id = 7 AND status = 'ACTIVE';
 
 UPDATE pendenz_task
-SET status = 'QUARANTINED', last_error = 'cycle paused', version = version + 1
+SET status = 'ON_HOLD', last_error = 'cycle paused', version = version + 1
 WHERE lane = 'cycle:7' AND status IN ('PENDING', 'SCHEDULED', 'RETRY_PENDING');
 
 COMMIT;
@@ -194,7 +223,7 @@ WHERE id = 7 AND status = 'PAUSED';
 UPDATE pendenz_task
 SET status = CASE WHEN run_at > now() THEN 'SCHEDULED' ELSE 'PENDING' END,
     last_error = NULL, version = version + 1
-WHERE lane = 'cycle:7' AND status = 'QUARANTINED' AND last_error = 'cycle paused';
+WHERE lane = 'cycle:7' AND status = 'ON_HOLD' AND last_error = 'cycle paused';
 
 COMMIT;
 ```
@@ -297,24 +326,6 @@ VALUES ('customer:%', now() + interval '2 hours', 'CRM maintenance window')
 ON CONFLICT (name) DO UPDATE SET blocked_until = EXCLUDED.blocked_until, reason = EXCLUDED.reason;
 ```
 
-## Approve or decline a task
-
-A task held by its type's approval rule waits as `AWAITING_APPROVAL`.
-Neither the recipe nor the generated `_approve` function compares the
-approver with the creator; add `AND created_by IS DISTINCT FROM
-'manager'` where the four-eyes rule is wanted.
-
-```sql
-UPDATE pendenz_task
-SET status = CASE WHEN run_at > now() THEN 'SCHEDULED' ELSE 'PENDING' END,
-    approved_by = 'manager', approved_at = now(), version = version + 1
-WHERE id = 42 AND status = 'AWAITING_APPROVAL';
-
-UPDATE pendenz_task
-SET status = 'CANCELLED', last_error = 'not this month', finished_at = now(), version = version + 1
-WHERE id = 42 AND status = 'AWAITING_APPROVAL';
-```
-
 ## The whole chain of a task
 
 A handler's follow-ups carry the chain's correlation id and the id of the
@@ -338,7 +349,7 @@ enqueued.
 ```sql
 SELECT id, status, preview, result, provenance ->> 'model' AS model, last_error
 FROM pendenz_task
-WHERE (status = 'FAILED' AND result IS NOT NULL) OR status = 'AWAITING_APPROVAL'
+WHERE (status = 'FAILED' AND result IS NOT NULL) OR status = 'ON_HOLD'
 ORDER BY created_at;
 ```
 
@@ -398,7 +409,7 @@ schedule's name ([ADR 0033](adr/0033-recurring-tasks.md)). The open one is the n
 SELECT created_by, task_type, status, run_at
 FROM pendenz_task
 WHERE created_by LIKE 'schedule:%'
-  AND status IN ('SCHEDULED', 'PENDING', 'RUNNING', 'RETRY_PENDING', 'AWAITING_APPROVAL')
+  AND status IN ('SCHEDULED', 'PENDING', 'RUNNING', 'RETRY_PENDING', 'ON_HOLD')
 ORDER BY run_at;
 ```
 
@@ -437,14 +448,14 @@ The first line of the message goes into `last_error`.
 `PostgresOperatorDdl.views(table)` creates three views named after the
 table. `pendenz_task_failures` groups failed tasks by type and error;
 `pendenz_task_stuck` lists running tasks whose lock expired more than five
-minutes ago (the period is a parameter); `pendenz_task_needs_human` lists
-every task that waits for a decision, quarantined or awaiting approval.
+minutes ago (the period is a parameter); `pendenz_task_on_hold` lists
+every task that is `ON_HOLD`, with the reason in `last_error`.
 Failed tasks are finished and appear in `pendenz_task_failures` only.
 
 ```sql
 SELECT * FROM pendenz_task_failures ORDER BY tasks DESC;
 SELECT * FROM pendenz_task_stuck;
-SELECT * FROM pendenz_task_needs_human ORDER BY created_at;
+SELECT * FROM pendenz_task_on_hold ORDER BY created_at;
 ```
 
 ## Generated functions
@@ -457,10 +468,10 @@ there first, or the task was not in a state the operation applies to.
 ```sql
 SELECT pendenz_task_restart(42, 3);
 SELECT pendenz_task_complete(42, 3);
-SELECT pendenz_task_quarantine(42, 3, 'held back until ticket #123 is fixed');
-SELECT pendenz_task_cancel(42, 3);
-SELECT pendenz_task_approve(42, 3, 'manager');
-SELECT pendenz_task_decline(42, 3, 'manager', 'not this month');
+SELECT pendenz_task_hold(42, 3, 'held back until ticket #123 is fixed');
+SELECT pendenz_task_resume(42, 3, 'manager');
+SELECT pendenz_task_cancel(42, 3, NULL);
+SELECT pendenz_task_cancel(42, 3, 'not this month');
 SELECT pendenz_cycle_cancel(7, 1);
 ```
 
@@ -470,14 +481,14 @@ operation. Generated with a cycle table, `_restart` also looks at the
 cycle of its task, as `restart` of the API does: it returns false in a
 cancelled cycle and sets a finished cycle to `ACTIVE` again.
 
-## What needs a human?
+## What is on hold, and why?
 
 ```sql
-SELECT status, task_type, count(*)
+SELECT task_type, last_error AS reason, count(*)
 FROM pendenz_task
-WHERE status IN ('QUARANTINED', 'AWAITING_APPROVAL')
-GROUP BY status, task_type
-ORDER BY status, task_type;
+WHERE status = 'ON_HOLD'
+GROUP BY task_type, last_error
+ORDER BY task_type, count(*) DESC;
 ```
 
 Failed tasks wait for nobody. What failed, and why:

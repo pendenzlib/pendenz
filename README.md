@@ -151,7 +151,7 @@ SQL act on the same rows the workers do.
 
 ## What it does
 
-A task is a row, and its `status` column holds one of nine states. The
+A task is a row, and its `status` column holds one of eight states. The
 library enforces the legal transitions, and so do the generated SQL
 functions:
 
@@ -161,15 +161,17 @@ functions:
 | `SCHEDULED` | Pendenz | Run time in the future |
 | `RUNNING` | Pendenz | Claimed, heartbeat running |
 | `RETRY_PENDING` | Pendenz | Failed with attempts left, or deferred by its handler; waits for its run time |
-| `QUARANTINED` | a human | Set aside with a reason, by an operator or by its handler |
-| `AWAITING_APPROVAL` | a human | Task type requires approval |
+| `ON_HOLD` | a person | Held with a reason, by the rule of its type, an operator, its handler or the pause of its cycle; runs when it is resumed |
 | `SUCCEEDED` | nobody | Finished: done |
 | `FAILED` | nobody | Finished: attempts exhausted, or the result refused by validation |
 | `CANCELLED` | nobody | Finished: stopped before it ran, or while it ran |
 
 A finished task has ended: retention may remove it, a cycle is finished
 with it, and as long as the row exists an operator can restart it
-([ADR 0053](docs/adr/0053-a-finished-task-can-run-again.md)).
+([ADR 0053](docs/adr/0053-a-finished-task-can-run-again.md)). A task
+that is `ON_HOLD` has not finished; its `last_error` column says why it
+is held, and it is resumed, completed or cancelled
+([ADR 0054](docs/adr/0054-one-status-for-a-task-that-is-held.md)).
 
 Around that:
 
@@ -194,15 +196,15 @@ Around that:
   its task, blocks a resource until a given time or hands the task to a
   person by throwing. [Concepts](docs/concepts.md#workers-and-claiming)
 - **Operating with SQL.** Generated views for failures, stuck tasks and
-  everything waiting for a person; functions to restart, complete,
-  quarantine and cancel. [SQL recipes](docs/sql-recipes.md)
+  everything on hold; functions to restart, complete, hold, resume
+  and cancel. [SQL recipes](docs/sql-recipes.md)
 - **Whole datasets.** Cycles from a SQL query, started by the
   application or by a task's handler, paused, resumed and cancelled as
   one; fair turns across lanes, priorities, batch claims,
   concurrency and rate limits per resource. [Concepts](docs/concepts.md#cycles)
 - **Control.** Chained follow-ups in the outcome's transaction, validated
-  results with provenance, previews, human approval.
-  [Concepts](docs/concepts.md#approval-and-permissions)
+  results with provenance, previews, tasks held for a person.
+  [Concepts](docs/concepts.md#held-tasks-and-permissions)
 - **Recurring tasks.** Schedules with intervals, daily times or cron, one
   occurrence ahead as an ordinary row, without a leader among instances.
   [Concepts](docs/concepts.md#recurring-tasks)
@@ -233,7 +235,7 @@ Around that:
 |---|---|---|
 | [Billing demo](docs/examples.md#billing-demo) | Flyway, a flaky handler, an SQL restart, retention into an archive | `./gradlew :examples:demo:run` |
 | [Spring shop](docs/examples.md#spring-shop) | Spring Boot starter, `@Transactional` enqueue, a handler bean, a retry | `./gradlew :examples:spring:bootRun` |
-| [Helpdesk](docs/examples.md#helpdesk) | An AI agent acting through MCP tools, approval and refused results | `./gradlew :examples:helpdesk:run` |
+| [Helpdesk](docs/examples.md#helpdesk) | An AI agent acting through MCP tools, held escalations and refused results | `./gradlew :examples:helpdesk:run` |
 | [Catalogue cycle](docs/examples.md#catalogue-cycle) | A cycle against a local model, a resource limit, operator SQL | `./gradlew :examples:catalog:run` |
 
 The helpdesk and the catalogue need a local model, see

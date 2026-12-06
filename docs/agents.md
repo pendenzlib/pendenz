@@ -12,14 +12,17 @@ mcp.serveStdio()                         // an agent host starts this applicatio
 servletContext.addServlet("mcp", mcp.servlet("/mcp")).addMapping("/mcp")   // or Streamable HTTP
 ```
 
-- Every call acts as one actor. An approval rule on the task type can
-  hold what the agent creates, and the agent cannot approve it: the
-  server has no tool that approves.
+- Every call acts as one actor. A hold rule on the task type can hold
+  what the agent creates, and the agent cannot resume it: the server
+  has no tool that resumes. The answer of an enqueue that was held
+  carries the status `ON_HOLD` and the reason the rule returned
+  ([ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)).
 - The agent sees only its own tasks. Its idempotency keys are stored as
   `mcp:<actor>:<key>`, so they never meet the keys of the application.
 - `get_task` shows a task's `lastError` only for a reason someone gave:
-  a validator's for a `FAILED` task whose result it refused, an approver's or operator's for a
-  `CANCELLED` one. A handler's exception text, which may name hosts or
+  a validator's for a `FAILED` task whose result it refused, an
+  operator's for a `CANCELLED` one, and the reason an `ON_HOLD` task is
+  held for. A handler's exception text, which may name hosts or
   data, stays in the log; `errorText(ErrorText.EVERYTHING)` on the
   builder lets it through. What it lets through is the stored
   `last_error`, so an `ErrorDescription` on the queue that removes such

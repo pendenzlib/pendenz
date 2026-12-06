@@ -93,7 +93,7 @@ named without its schema is the one the queue's statements reach.
 | Finding | Severity |
 |---|---|
 | a table the queue uses, a column its mapping names, or a payload column of a registered task type is missing | error |
-| `status` cannot take the longest status name, `AWAITING_APPROVAL` | error |
+| `status` cannot take the longest status name, `RETRY_PENDING` | error |
 | the type column cannot take the longest registered task type | error |
 | `locked_by` cannot take the worker id of this queue | error |
 | `created_by` or `idempotency_key` of the task table cannot take what a registered schedule writes | error |
@@ -152,7 +152,8 @@ purpose, so the heartbeat stays a cheap update.
 ### A table created by an earlier version
 
 The status model changed after 0.5
-([ADR 0053](adr/0053-a-finished-task-can-run-again.md)). A table that an
+([ADR 0053](adr/0053-a-finished-task-can-run-again.md),
+[ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)). A table that an
 earlier version created needs the following before workers of this
 version start; workers of the earlier version are stopped first, since
 one that still runs writes the old names. The statements are shown for
@@ -172,12 +173,37 @@ DROP VIEW billing_task_failures, billing_task_stuck, billing_task_needs_human;
 DROP FUNCTION billing_task_restart, billing_task_complete, billing_task_quarantine,
     billing_task_cancel, billing_task_approve, billing_task_decline;
 DROP FUNCTION billing_cycle_cancel;  -- with a cycle table
+DROP VIEW billing_cycle_progress;    -- with a cycle table: it has a column per status
+
+-- AWAITING_APPROVAL and QUARANTINED are one status, ON_HOLD, with the reason in last_error.
+-- The generated CHECK refuses the new name, so it goes first and comes back with the current list.
+ALTER TABLE billing_task DROP CONSTRAINT billing_task_status_check;
+UPDATE billing_task SET status = 'ON_HOLD', last_error = 'awaiting approval', version = version + 1
+WHERE status = 'AWAITING_APPROVAL';
+UPDATE billing_task SET status = 'ON_HOLD', version = version + 1 WHERE status = 'QUARANTINED';
+ALTER TABLE billing_task ADD CONSTRAINT billing_task_status_check CHECK (status IN (
+    'PENDING', 'SCHEDULED', 'ON_HOLD', 'RUNNING', 'SUCCEEDED', 'RETRY_PENDING', 'FAILED', 'CANCELLED'));
+
+-- The mapping names who resumed a task; either rename the columns or map the concepts to the old names
+ALTER TABLE billing_task RENAME COLUMN approved_by TO resumed_by;
+ALTER TABLE billing_task RENAME COLUMN approved_at TO resumed_at;
 ```
 
-`PostgresDdl.indexes(table)`, `PostgresOperatorDdl.views(table)` and
+Instead of the two renames, `TaskColumns(resumedBy = "approved_by",
+resumedAt = "approved_at")` keeps the columns as they are. The reason
+`awaiting approval` is an example: it is what `resumeHeld` is called
+with for these rows, and a rule of this version writes the reason it
+returns. Rows that were `QUARANTINED` keep the reason they have; those
+of a paused cycle carry `cycle paused` and are given back by
+`resumeCycle` as before. Until the rows are renamed and the `CHECK`
+replaced, an enqueue that is held and the pause of a cycle fail at the
+caller with the error of the database.
+
+`PostgresDdl.indexes(table)`, `PostgresDdl.cycleProgressView(table,
+cycleTable)`, `PostgresOperatorDdl.views(table)` and
 `PostgresOperatorDdl.functions(table, cycleTable)` print the current
-definitions. A `CHECK` constraint on the status column that still lists
-`REJECTED` takes everything this version writes. Before the first
+definitions. A `CHECK` constraint that still lists `REJECTED` beside
+the current names takes everything this version writes. Before the first
 sweep, look at the retention rules: `Retention.delete` and
 `Retention.archive` now remove failed rows as well, see
 [Retention](#retention).
@@ -645,9 +671,8 @@ val pendenz = Pendenz.create(TaskTable(name = "billing_task")) {
 - The defaults are read on the caller's thread before anything else, so
   thread-local state of the request is visible. What they throw reaches
   the caller, and nothing is written.
-- `approve`, `approveCycle` and `decline` always take their actor
-  explicitly, because it is recorded: `approved_by` of an approved task
-  always names someone.
+- `resume` and `resumeHeld` always take their actor explicitly, because
+  it is recorded: `resumed_by` of a resumed task always names someone.
 - Follow-ups and cycles a handler starts keep the creator and
   correlation of the handler's task, and schedule occurrences carry the
   schedule's mark; none of them asks the defaults.
@@ -710,9 +735,9 @@ describes the work better, a task type replaces the waiting task
 instead: `OnDuplicateKey.REPLACE`. While the task with that key is
 `PENDING` or `SCHEDULED`, a repeat replaces its payload, run time, lane
 and priority, and with them the resource and the preview; the status
-follows from the new values, so an approval rule asks again. A task
-that is running, waiting for approval, failed or finished stays as it
-is ([ADR 0044](adr/0044-repeat-enqueue-replaces-a-waiting-task.md)).
+follows from the new values, so the hold rule of the type is asked
+again and its reason written. A task that is running, on hold, failed
+or finished stays as it is ([ADR 0044](adr/0044-repeat-enqueue-replaces-a-waiting-task.md)).
 
 ```kotlin
 // Every change to a product enqueues a reindex; one task per product waits, with the latest fields,
@@ -764,9 +789,9 @@ val sendInvoice = TaskType.json<SendInvoice>(
 statuses, failed rows included: a failure nobody has read within the
 period is gone with it. The default, `Retention.keep()`, removes
 nothing. A row that retention removed cannot be restarted, and its
-idempotency key is free again. Rows in `QUARANTINED` and
-`AWAITING_APPROVAL` wait for a person and are never removed; cancelling
-one hands it to the rule for `CANCELLED`
+idempotency key is free again. Rows that are `ON_HOLD` are not
+finished and are never removed; cancelling one hands it to the rule
+for `CANCELLED`
 ([ADR 0011](adr/0011-retention.md)).
 
 The sweep runs beside the claim loop every `maintenanceInterval` (one
@@ -832,7 +857,7 @@ val nextPage = pendenz.tasks(query.after(page.last()))
 default and at most 1000. Pages continue with `after`, and neither skip
 nor repeat a task while new ones arrive. A `TaskRecord` has every mapped
 column: status, attempts, `lastError`, run and creation times, lock,
-creator, approval, lane, resource, correlation and result. Its `payload`
+creator, who resumed it, lane, resource, correlation and result. Its `payload`
 is the map of stored column values, not the decoded class.
 
 The operator actions move a task the way the status model allows and
@@ -840,17 +865,38 @@ return whether it moved; a task in another status is left alone:
 
 | Call | From | To |
 |---|---|---|
-| `restart(id)` | `SUCCEEDED`, `FAILED`, `CANCELLED`, `QUARANTINED` | `PENDING`, to run now; attempts kept |
-| `complete(id)` | `FAILED`, `QUARANTINED` | `SUCCEEDED`, without running |
-| `quarantine(id, reason)` | `SCHEDULED`, `PENDING`, `RETRY_PENDING` | `QUARANTINED` |
-| `cancel(id)` | every status that is not finished | `CANCELLED`; a running task at its next heartbeat |
-| `approve(id, actor)` | `AWAITING_APPROVAL` | `PENDING` or `SCHEDULED` |
-| `decline(id, actor, reason)` | `AWAITING_APPROVAL` | `CANCELLED` |
+| `restart(id)` | `SUCCEEDED`, `FAILED`, `CANCELLED` | `PENDING`, to run now; attempts kept |
+| `complete(id)` | `FAILED`, `ON_HOLD` | `SUCCEEDED`, without running |
+| `hold(id, reason)` | `SCHEDULED`, `PENDING`, `RETRY_PENDING` | `ON_HOLD`, with the reason in `last_error` |
+| `resume(id, actor)` | `ON_HOLD` | `PENDING`, or `SCHEDULED` when the run time lies ahead; the reason cleared |
+| `cancel(id, reason = null)` | every status that is not finished | `CANCELLED`; a running task at its next heartbeat |
 
-The first four take an optional `actor`, filled from `CallerDefaults`
+All but `resume` take an optional `actor`, filled from `CallerDefaults`
 when left out ([Who calls](#who-calls)). Every move is reported to
 listeners as `onOperatorMove`
 ([ADR 0031](adr/0031-status-transitions-of-operator-actions.md)).
+
+A held task has three ways out
+([ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)):
+
+- `resume` gives it back to the queue with the run time it has, and
+  records the actor and the time in `resumedBy` and `resumedAt`. It
+  takes every held task alike: one the rule of its type held at the
+  enqueue, one an operator held, one its handler handed over, and a
+  single task of a paused cycle. A held task whose run time lies ahead
+  and that should run now is resumed and then given an earlier run
+  time ([recipe](sql-recipes.md#postpone-a-task)).
+- `complete` ends it as `SUCCEEDED` without running it.
+- `cancel` ends it as `CANCELLED`. Its `reason`, when given, is written
+  to `last_error`, for a held task and for every other task it cancels;
+  without one the column keeps its text.
+- `hold` of a task that is held already returns false, and the first
+  reason stays. A running task is not held by an operator; its handler
+  hands it over.
+- `resumeHeld(cycleId, reason, actor)` resumes every task of an
+  `ACTIVE` cycle that is held with exactly this reason and returns how
+  many; in a paused cycle it returns 0. `resumeCycle` gives back only
+  the tasks its pause held.
 
 A restart takes every finished task
 ([ADR 0053](adr/0053-a-finished-task-can-run-again.md)):
@@ -861,9 +907,10 @@ A restart takes every finished task
   without is inserted a second time.
 - A `CANCELLED` task whose handler has not returned is not restarted:
   `restart` returns false until the worker has cleared the lock.
-- A task that was declined, or cancelled while it awaited approval, runs
-  after a restart without an approval. Who may restart is checked where
-  [who may approve](#who-may-do-what) is.
+- A task that was cancelled while it was held runs after a restart
+  without having been resumed, and the rule of its type is not asked
+  again. Who may restart is checked where
+  [who may resume](#who-may-do-what) is.
 - In a cycle that is `FINISHED`, the restart makes the cycle `ACTIVE`
   again in the same transaction, and the maintenance sweep finishes it
   once the task has ended. In a `CANCELLED` cycle `restart` returns
@@ -876,15 +923,15 @@ A restart takes every finished task
 
 The queue records who called and refuses nobody
 ([ADR 0052](adr/0052-permissions-belong-to-the-application.md)). Whether
-a user may approve, restart or cancel a task is checked by the code
+a user may resume, restart or cancel a task is checked by the code
 that calls the queue, which knows the user, the session and the roles:
 
 ```kotlin
-suspend fun approve(taskId: Long, user: User) {
+suspend fun resume(taskId: Long, user: User) {
     val task = pendenz.find(taskId) ?: throw NotFound(taskId)
-    if (!user.may("approve", task.type)) throw Forbidden()
-    if (task.createdBy == user.name) throw Forbidden("the creator may not approve")
-    pendenz.approve(taskId, actor = user.name)
+    if (!user.may("resume", task.type)) throw Forbidden()
+    if (task.createdBy == user.name) throw Forbidden("the creator may not resume")
+    pendenz.resume(taskId, actor = user.name)
 }
 ```
 
@@ -892,18 +939,22 @@ suspend fun approve(taskId: Long, user: User) {
   when a repeat enqueue replaces it, so reading them before the call is
   enough. The call itself still refuses a task that is not in the
   status it expects.
-- `restart` runs a task that was declined, without an approval. An
-  application that holds tasks for approval checks who may restart as
-  it checks who may approve; `task.approvedBy` is null and
-  `task.status` is `CANCELLED` for such a task.
+- `restart` runs a task that was cancelled while it was held, without
+  a resume. An application that holds tasks for a second pair of eyes
+  checks who may restart as it checks who may resume;
+  `task.resumedBy` is null and `task.status` is `CANCELLED` for such a
+  task.
 - The second check is the four-eyes rule. The queue does not apply it:
-  `approve` called with the creator's name releases the task. For a
+  `resume` called with the creator's name releases the task. For a
   cycle, `findCycle(id)` returns the creator to compare with before
-  `approveCycle`.
+  `resumeHeld`.
+- `task.lastError` of a held task is the reason it is held for. A check
+  that depends on why a task is held, for example that only a manager
+  resumes what the rule of the type held, reads it there.
 - The check belongs at every entry point that reaches the queue: a
   controller, a job, a tool of the application's own.
 - The generated SQL functions check nothing of this either. A user
-  interface that calls `_approve` and needs the four-eyes rule wraps
+  interface that calls `_resume` and needs the four-eyes rule wraps
   the call in a function of its own.
 
 Resource limits, rates and blocks have their calls too, beside the SQL:
@@ -967,9 +1018,8 @@ GROUP BY status, task_type
 ORDER BY status, task_type;
 ```
 
-- Tasks waiting for a person, in `QUARANTINED` or `AWAITING_APPROVAL`,
-  and tasks with a run time far ahead do not finish on their own.
-  Decide per group: restart and let them run, complete or cancel them
+- Tasks that are `ON_HOLD` and tasks with a run time far ahead do not
+  finish on their own. Decide per group: resume and let them run, complete or cancel them
   ([`sql-recipes.md`](sql-recipes.md)), or hand them to the
   replacement. `FAILED` tasks are finished; look through them the same
   way if their work is still owed. Their payload is JSON or plain columns,
@@ -995,9 +1045,9 @@ dependency, as far as you created them:
 ```sql
 DROP TRIGGER billing_task_notify ON billing_task;
 DROP FUNCTION billing_task_notify();
-DROP FUNCTION billing_task_restart, billing_task_complete, billing_task_quarantine,
-    billing_task_cancel, billing_task_approve, billing_task_decline;
-DROP VIEW billing_task_failures, billing_task_stuck, billing_task_needs_human;
+DROP FUNCTION billing_task_restart, billing_task_complete, billing_task_hold,
+    billing_task_resume, billing_task_cancel;
+DROP VIEW billing_task_failures, billing_task_stuck, billing_task_on_hold;
 ```
 
 With cycles, the cycle table has a `_cancel` function and a `_progress`

@@ -133,6 +133,24 @@ Before 1.0, a minor version may break the API; every break is named here.
   `EnqueueGate` that is asked before every enqueue tool call; while it
   answers false the tool is a tool error and nothing is written
   (ADR 0052).
+- `Hold`, the rule of a task type that returns the reason to hold a
+  task or null, with `Hold.always(reason)`, `Hold.rule` and
+  `Hold.NEVER`; `TaskType.hold` on the constructor, the factories and
+  the builder (ADR 0054).
+- `Pendenz.hold(id, reason)`, `resume(id, actor)` and
+  `resumeHeld(cycleId, reason, actor)`, and a `reason` for `cancel`;
+  the same on `PendenzJava` (ADR 0054).
+- `TaskListener.onHeld(id, type, reason)`, `Action.HOLD`, `RESUME` and
+  `RESUME_HELD`, `CycleEvent.held`, `TaskRecord.resumedBy` and
+  `resumedAt` (ADR 0054).
+- Generated SQL: the functions `_hold(id, version, reason)` and
+  `_resume(id, version, actor)`, the view `_on_hold`, and the column
+  `on_hold` of the cycle progress view (ADR 0054).
+- `pendenz-micrometer`: the counter `pendenz.tasks.held` counts the
+  tasks the rule of their type put on hold (ADR 0054).
+- `pendenz-mcp`: the answer of an enqueue that was held carries the
+  `reason`, and `ErrorText.REASONS` shows the reason of a held task
+  (ADR 0054).
 
 ### Changed
 
@@ -272,6 +290,53 @@ Before 1.0, a minor version may break the API; every break is named here.
   once it is generated anew.
 - `pendenz-mcp`: an agent's enqueues are refused through
   `enqueueAllowed`, no longer through `Permissions` (ADR 0052).
+- **The status model: a held task has one status, `ON_HOLD`**
+  (ADR 0054). `TaskStatus.AWAITING_APPROVAL` and `QUARANTINED` are
+  removed; the error column of a held task holds the reason.
+  `TaskStatus.Kind.WAITING_FOR_HUMAN` is `HELD`. The entries above that
+  name approval and quarantine describe steps on the way; the names of
+  this release are those of this entry. Code that uses the removed
+  names stops compiling:
+  - `Approval` is replaced by `Hold`, whose rule returns a reason in
+    place of `true`; `TaskType.approval` is `TaskType.hold`.
+  - `approve` is `resume`, `quarantine` is `hold`, `decline` is
+    `cancel` with a reason, `approveCycle` is
+    `resumeHeld(cycleId, reason, actor)`, on `Pendenz` and
+    `PendenzJava`.
+  - `TaskListener.onAwaitingApproval`, `onApproved`, `onDeclined` and
+    `onCycleApproved` are removed; `onHeld` reports a task held at the
+    enqueue, `onOperatorMove` a resume, a hold and a cancel,
+    `onCycleMoved` a `resumeHeld`. `Action.QUARANTINE` and
+    `APPROVE_CYCLE` are removed, `CycleEvent.awaitingApproval` is
+    `held`.
+  - `TaskRecord.approvedBy` and `approvedAt` are `resumedBy` and
+    `resumedAt`, as are the concepts of `TaskColumns`, whose default
+    column names are now `resumed_by` and `resumed_at`.
+  - `TaskStatusTransitions.quarantinable` is `holdable`.
+- Without a compile error (ADR 0054): `restart` returns false for a
+  held task, which is resumed; a task its handler handed over and a
+  task an operator held keep the series of their schedule waiting,
+  where the next occurrence ran before; `resume` clears the reason in
+  the error column; `HandOverException` writes `ON_HOLD`.
+- Generated SQL (ADR 0054): `_quarantine`, `_approve`, `_decline` and
+  the view `_needs_human` are no longer generated, and `_cancel` takes
+  a third argument, the reason, which may be NULL. An existing table
+  needs its `AWAITING_APPROVAL` and `QUARANTINED` rows renamed to
+  `ON_HOLD`, its `CHECK` on the status replaced, and its columns
+  `approved_by` and `approved_at` renamed or mapped; see the guide,
+  "A table created by an earlier version".
+- Stores and dialects (ADR 0054): `NewTask` gains `reason`, required
+  exactly when the status is `ON_HOLD`; `TaskStore.approve` and
+  `approveLane` are replaced by `resume` and
+  `resumeLane(lane, reason, actor)`; `CycleStore.quarantineLane` is
+  `holdLane`; `TaskSql.approve` and `approveLane` are `resume` and
+  `resumeLane`, `CycleSql.quarantineLane` is `holdLane`; the insert
+  statements, `insertTasksFromQuery` and `replaceWaiting` bind the
+  reason of the hold as one more parameter.
+- `pendenz-micrometer`: `pendenz.tasks.approvals` and the tag
+  `decision` are removed; the backlog gauge has one series for
+  `ON_HOLD`, the operator counter the actions `hold` and `resume`, the
+  cycle counter `resume_held` in place of `approve` (ADR 0054).
 
 ### Fixed
 

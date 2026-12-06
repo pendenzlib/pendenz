@@ -391,3 +391,78 @@ All as proposed.
 10. The view is `_on_hold`.
 11. A rule that returns the reason `cycle paused` is refused at the
     enqueue, like a blank one.
+
+## Noted during implementation
+
+Deviation from the text:
+
+- The default column names of the mapping are `resumed_by` and
+  `resumed_at`, where the consequences say that `approved_by` and
+  `approved_at` need no change. A table created by this version
+  thereby names its columns after the concept. An existing table
+  either renames the two columns or maps
+  `TaskColumns(resumedBy = "approved_by", resumedAt = "approved_at")`;
+  the guide shows both, and `PostgresSchemaCheck` reports the missing
+  columns at startup when neither was done. Keeping the old defaults
+  is a change of two default values in `TaskColumns`.
+
+Decided without asking:
+
+- `Hold.always(reason)` checks its reason when the rule is built, not
+  at the first enqueue. A rule from a lambda is checked at every
+  enqueue, since its reason may depend on the payload.
+- `hold(id, reason)` refuses a blank reason with an
+  `IllegalArgumentException`, as the rule of a type is refused. The
+  generated `_hold` refuses NULL and takes any text.
+- `cancel(id, actor, reason)`: without a reason the error column keeps
+  its text, so a held task that is cancelled without one still says why
+  it was held.
+- `NewTask` has the parameter `reason` and requires it exactly when the
+  status is `ON_HOLD`. A store therefore cannot be handed a held task
+  without a reason.
+- The seam of the stores: `TaskStore.resume` and
+  `TaskStore.resumeLane(lane, reason, actor)` write the actor;
+  `CycleStore.releaseLane` stays for `resumeCycle` and writes none,
+  since the tasks a pause held were not resumed by a person one by one.
+- A replacement (ADR 0044) writes the reason when the rule holds the
+  new payload and leaves the error column otherwise, with
+  `COALESCE(?, last_error)`.
+- The operator move reported for `resume` computes its target from the
+  run time read in the same transaction, before the update.
+- `resumeHeld` reports `onCycleMoved` only when it resumed at least one
+  task; the event carries `ACTIVE` as both statuses.
+- `RETRY_PENDING` may become `ON_HOLD` and is in `holdable`, as it was
+  in `quarantinable`, until ADR 0055 removes the status.
+- `pendenz.tasks.held` carries the type and no reason: a rule may
+  compute the reason from the payload, and tag values would grow with
+  the data. It counts follow-ups and replacements that are held as
+  well. The cycle counter names `resumeHeld` as `resume_held`.
+- The MCP answer of a held enqueue has the field `reason` beside the
+  note. `ErrorText.REASONS` shows the error column of every `ON_HOLD`
+  task, which includes the reason a handler gave with
+  `HandOverException`.
+- The guide's statement for an existing table gives the rows that were
+  `AWAITING_APPROVAL` the reason `awaiting approval`, since they had
+  none and `resumeHeld` needs one to name them.
+- The helpdesk example holds what the agent escalates with the reason
+  `escalated by the agent`; its test resumes through
+  `helpdesk_task_resume`.
+- The longest status name `PostgresSchemaCheck` measures the status
+  column with is now `RETRY_PENDING`.
+- The events of follow-ups moved into a function of their own in
+  `OutcomeWriter`, since the added condition took the method past the
+  complexity limit of detekt.
+
+Counter-check: with the reason not stored at the insert and the
+replacement, the reason kept by `resume`, the series of a schedule
+going on beside a held occurrence, and the reasons of a rule unchecked,
+36 tests of the core fail.
+
+Found and not changed:
+
+- `ErrorText.REASONS` shows the error column of every `CANCELLED`
+  task. A task cancelled without a reason after a failed attempt
+  carries the text of that attempt there, as before this ADR.
+- Entries of the unreleased changelog that were written for ADR 0035,
+  0052 and 0053 keep the names `approve` and `quarantine`; the entry of
+  this ADR says which names the release has.
