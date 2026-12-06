@@ -137,3 +137,7 @@ handler already did. A handler whose effect must wait for the verdict
 produces the result and leaves the effect to a follow-up (ADR 0019),
 which the worker writes only with an accepted result. The example's
 `reply-to-ticket` drafts, and `send-reply` sends.
+
+Changed with ADR 0053 (2026-12-06): a result the validator refuses is
+stored as `FAILED` with the result and the reason; the status `REJECTED`
+is removed. `Outcome.Rejected` and `onRejected` stay.

@@ -227,3 +227,7 @@ Noted during implementation:
   lock until the handler has *completed*, which a handler that ignores
   the cancel does only on return. The end-to-end test with a blocking
   handler found this.
+
+Changed with ADR 0053 (2026-12-06): `restart` takes `SUCCEEDED`,
+`FAILED` and `CANCELLED` tasks, a `CANCELLED` one only without a lock;
+`cancel` and `quarantine` no longer take a `FAILED` task.

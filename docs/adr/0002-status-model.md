@@ -64,3 +64,7 @@ and the generated functions.
 - `AWAITING_APPROVAL` and `REJECTED` are part of the model from v0.1, even
   though approval and validation only arrive in v0.3, so the contract does
   not change afterwards.
+
+Changed with ADR 0053 (2026-12-06): `FAILED` is a finished status beside
+`SUCCEEDED` and `CANCELLED`, `REJECTED` is removed, and a finished task
+can be restarted. The group "final" with no way out no longer exists.

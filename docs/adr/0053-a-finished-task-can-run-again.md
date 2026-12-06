@@ -1,6 +1,6 @@
 # A finished task can run again
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-02
 
 ## Context
@@ -527,47 +527,27 @@ of a refused result and no text of a failed handler.
   "Leaving Pendenz"), the SQL recipes, `metrics.md`, `agents.md`, the
   catalog and demo examples, the changelog.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-06)
 
-Each with the proposal this draft follows.
+All as proposed.
 
-1. **What `FAILED` is.** Finished: retention applies, a cycle
-   finishes, a restart stays possible (proposed). Or waiting as today,
-   with a status `ABANDONED` and an option on the type for failures
-   nobody decides.
-2. **Which finished statuses can be restarted.** All three (proposed).
-   Or `FAILED` only. Or `FAILED` and `CANCELLED`, so that a success is
-   never repeated by an operator.
-3. **`REJECTED`.** Removed; a refused result is `FAILED` with its
-   result (proposed). Or kept as a status that waits.
-4. **`cancel` and `quarantine` of a failed task.** Refused (proposed).
-   Or allowed as today, which lets an operator protect a failed row
-   from retention by quarantining it.
-5. **`complete`.** From `FAILED` as today (proposed), which is how a
-   refused result is accepted. Or from `CANCELLED` as well.
-6. **What a restart resets.** Nothing more than today (proposed). Or
-   `attempts`, so that the retry policy starts over.
-7. **A restart in a `FINISHED` cycle.** Reopens the cycle in the same
-   transaction, with a lock on the cycle row (proposed). Or the sweep
-   reopens it. Or the cycle stays `FINISHED`.
-8. **A restart in a `CANCELLED` cycle.** Refused (proposed). Or the
-   task runs and the cycle stays `CANCELLED`.
-9. **Retention.** `delete` and `archive` cover failed rows, and
-   `byStatus` requires a part for them (proposed). Or the part is
-   optional with `keep()`, and `delete` and `archive` leave failed
-   rows alone, so that no existing rule removes more than today.
-10. **How retention reaches failed rows.** One statement that binds
-    the statuses as an array, with the index over three statuses
-    (proposed). Or a second execution of today's statement.
-11. **The backlog.** Counts what is not finished, so failed tasks
-    leave it (proposed). Or `FAILED` stays in the backlog as the one
-    finished status it counts.
-12. **Names.** `Kind.FINISHED` and `isFinished` (proposed). Or
-    `FINAL` and `isFinal` stay, for a group that now has ways out.
-13. **A restart that meets the sweep.** The sweep locks its candidates
-    first, in a statement of its own (proposed). Or the sweep stays
-    one statement, and a finished cycle with a running task is a known
-    limit.
-14. **A restart of a task that was declined.** Allowed; the
-    application decides who may restart (proposed). Or the restart
-    asks the approval rule again, in the API only.
+1. `FAILED` is finished: retention applies, a cycle finishes with it,
+   and a restart stays possible.
+2. All three finished statuses can be restarted.
+3. `REJECTED` is removed; a refused result is `FAILED` with its result.
+4. `cancel` and `quarantine` refuse a failed task.
+5. `complete` takes a `FAILED` task, as today, and no `CANCELLED` one.
+6. A restart resets nothing more than today.
+7. A restart in a `FINISHED` cycle reopens the cycle in the same
+   transaction, with a lock on the cycle row.
+8. A restart in a `CANCELLED` cycle is refused.
+9. `delete` and `archive` cover failed rows, and `byStatus` requires a
+   part for them.
+10. Retention reaches failed rows with one statement that binds the
+    statuses as an array, and the index covers three statuses.
+11. The backlog counts what is not finished.
+12. The names are `Kind.FINISHED` and `isFinished`.
+13. The sweep locks the cycles it may finish in a statement of its
+    own.
+14. A task that was declined can be restarted; the application decides
+    who may restart.

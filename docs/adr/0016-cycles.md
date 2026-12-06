@@ -149,3 +149,7 @@ as well as the lane, left out the follow-ups of other types that ADR
 0019 says belong to the cycle. With the prefix the join is on the lane
 alone, follow-ups count in the progress view and keep the cycle from
 finishing, and `GROUP BY lane` reads as what it is.
+
+Changed with ADR 0053 (2026-12-06): a cycle is `FINISHED` when every
+task of it is finished, failed ones included, and a restart of one of
+its tasks sets it `ACTIVE` again.
