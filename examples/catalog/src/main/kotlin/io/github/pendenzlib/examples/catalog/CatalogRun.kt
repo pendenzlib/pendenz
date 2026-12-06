@@ -50,7 +50,7 @@ data class CatalogReport(
     val statuses: Map<TaskStatus, Int>,
     /** Tasks the pause set aside as QUARANTINED, released again on resume. */
     val setAsideByPause: Int,
-    /** FAILED and REJECTED tasks the operator restarted with SQL. */
+    /** FAILED tasks, refused results among them, that the operator restarted with SQL. */
     val restartedByOperator: Int,
     /** The recalled product's task, taken out of the run with SQL. */
     val quarantinedByOperator: Int,
@@ -200,7 +200,7 @@ private class Operator(
             """
             SELECT t.id, t.status, t.attempts, p.name, t.last_error
             FROM catalog_task t JOIN product p ON p.id = t.product_id
-            WHERE t.status IN ('FAILED', 'REJECTED') ORDER BY t.id
+            WHERE t.status = 'FAILED' ORDER BY t.id
             """.trimIndent()
         dataSource.query(query) { rs ->
             while (rs.next()) {
@@ -216,7 +216,7 @@ private class Operator(
         }
     }
 
-    /** Adds the missing descriptions, then restarts every FAILED or REJECTED task of a product still for sale. */
+    /** Adds the missing descriptions, then restarts every FAILED task of a product still for sale. */
     fun repairAndRestart(): Int {
         update(
             """
@@ -231,7 +231,7 @@ private class Operator(
             """
             SELECT count(*) FILTER (WHERE catalog_task_restart(t.id, t.version))
             FROM catalog_task t JOIN product p ON p.id = t.product_id
-            WHERE t.status IN ('FAILED', 'REJECTED') AND NOT p.recalled
+            WHERE t.status = 'FAILED' AND NOT p.recalled
             """.trimIndent(),
         )
     }

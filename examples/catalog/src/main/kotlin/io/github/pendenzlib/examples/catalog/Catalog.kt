@@ -57,7 +57,7 @@ object Catalog {
             resource = TaskResource.fixed(MODEL_RESOURCE, maxRunning = MODEL_SLOTS),
         )
 
-    /** A category outside [CATEGORIES] is refused: the task lands in REJECTED instead of being retried. */
+    /** A category outside [CATEGORIES] is refused: the task is FAILED with the result kept instead of being retried. */
     val KNOWN_CATEGORY =
         TaskResult.json<ClassifyProduct, Classification> { _, classification ->
             if (classification.category in CATEGORIES) {

@@ -1218,7 +1218,7 @@ abstract class TaskStoreContractTest {
                 val first = store.transaction { store.claim(it, "w1", setOf("greet"), 1, t0) }.single()
                 val rejected = Outcome.Rejected("""{"sentences":0}""", "empty")
                 store.transaction { store.finish(it, id, first.version, rejected, t0) }
-                store.transaction { store.move(it, id, setOf(TaskStatus.REJECTED), TaskStatus.PENDING, null, t0) }
+                store.transaction { store.move(it, id, setOf(TaskStatus.FAILED), TaskStatus.PENDING, null, t0) }
                 val second = store.transaction { store.claim(it, "w1", setOf("greet"), 1, t0) }.single()
 
                 store.transaction { store.finish(it, id, second.version, Outcome.Retry(t1, "mail server down"), t0) }
@@ -1551,7 +1551,7 @@ abstract class TaskStoreContractTest {
             }
 
         @Test
-        fun `finish - rejected - REJECTED with result, reason and finish time`() =
+        fun `finish - rejected - FAILED with result, reason and finish time`() =
             runBlocking<Unit> {
                 // Arrange
                 store.transaction { store.insert(it, pending("greet", "Ada")).id }
@@ -1562,7 +1562,7 @@ abstract class TaskStoreContractTest {
 
                 // Assert
                 val record = store.transaction { store.find(it, claimed.id) }!!
-                assertThat(record.status).isEqualTo(TaskStatus.REJECTED)
+                assertThat(record.status).isEqualTo(TaskStatus.FAILED)
                 assertThat(record.result!!.normalised()).isEqualTo("""{"score":500}""")
                 assertThat(record.lastError).isEqualTo("out of range")
                 assertThat(record.finishedAt).isEqualTo(t1)

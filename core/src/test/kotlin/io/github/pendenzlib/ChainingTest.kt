@@ -126,7 +126,7 @@ class ChainingTest {
                 pendenz.runPending()
 
                 // Assert
-                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.REJECTED)
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.FAILED)
                 assertThat(store.tasks().filter { it.type == "remind" }).isEmpty()
             }
 

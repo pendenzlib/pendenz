@@ -45,7 +45,6 @@ class TaskStatusTransitionsTest {
                     TaskStatus.SUCCEEDED,
                     TaskStatus.RETRY_PENDING,
                     TaskStatus.FAILED,
-                    TaskStatus.REJECTED,
                     // the handler handed the task over to a person (ADR 0035)
                     TaskStatus.QUARANTINED,
                     // lock expired, worker presumed dead
@@ -70,7 +69,6 @@ class TaskStatusTransitionsTest {
                 TaskStatus.PENDING,
                 TaskStatus.RETRY_PENDING,
                 TaskStatus.FAILED,
-                TaskStatus.REJECTED,
             )
         }
 
@@ -80,7 +78,7 @@ class TaskStatusTransitionsTest {
         }
 
         @ParameterizedTest
-        @EnumSource(TaskStatus::class, names = ["FAILED", "REJECTED", "QUARANTINED"])
+        @EnumSource(TaskStatus::class, names = ["FAILED", "QUARANTINED"])
         fun `restart or complete - status waiting for a human - is allowed`(status: TaskStatus) {
             assertThat(status.kind).isEqualTo(TaskStatus.Kind.WAITING_FOR_HUMAN)
             assertThat(TaskStatusTransitions.isAllowed(status, TaskStatus.PENDING)).isTrue()

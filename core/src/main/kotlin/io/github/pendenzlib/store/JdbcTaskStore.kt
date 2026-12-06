@@ -345,12 +345,13 @@ public class JdbcTaskStore<ID : Any>
             val (status, runAt, error) =
                 when (outcome) {
                     is Outcome.Succeeded -> Triple(TaskStatus.SUCCEEDED, null, null)
-                    is Outcome.Rejected -> Triple(TaskStatus.REJECTED, null, outcome.reason)
+                    is Outcome.Rejected -> Triple(TaskStatus.FAILED, null, outcome.reason)
                     is Outcome.Retry -> Triple(TaskStatus.RETRY_PENDING, outcome.runAt, outcome.error)
                     is Outcome.Failed -> Triple(TaskStatus.FAILED, null, outcome.error)
                     is Outcome.HandedOver -> Triple(TaskStatus.QUARANTINED, null, outcome.reason)
                     is Outcome.Deferred -> error("handled above")
                 }
+            // A refused result is a failure that keeps its result (ADR 0053)
             val result =
                 when (outcome) {
                     is Outcome.Succeeded -> outcome.result

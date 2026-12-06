@@ -121,7 +121,7 @@ class RetentionTest {
                 // Assert
                 assertThat(removed).isZero()
                 assertThat(pendenz.find(held)!!.status).isEqualTo(TaskStatus.QUARANTINED)
-                assertThat(pendenz.find(rejected)!!.status).isEqualTo(TaskStatus.REJECTED)
+                assertThat(pendenz.find(rejected)!!.status).isEqualTo(TaskStatus.FAILED)
             }
 
         @Test

@@ -5,7 +5,6 @@ import io.github.pendenzlib.TaskStatus.CANCELLED
 import io.github.pendenzlib.TaskStatus.FAILED
 import io.github.pendenzlib.TaskStatus.PENDING
 import io.github.pendenzlib.TaskStatus.QUARANTINED
-import io.github.pendenzlib.TaskStatus.REJECTED
 import io.github.pendenzlib.TaskStatus.RETRY_PENDING
 import io.github.pendenzlib.TaskStatus.RUNNING
 import io.github.pendenzlib.TaskStatus.SCHEDULED
@@ -30,10 +29,9 @@ public object TaskStatusTransitions {
             // Approved, declined or cancelled; never quarantined, which would forget that approval was due.
             AWAITING_APPROVAL to setOf(PENDING, SCHEDULED, CANCELLED),
             // QUARANTINED when the handler hands the task over to a person (ADR 0035).
-            RUNNING to setOf(SUCCEEDED, RETRY_PENDING, FAILED, REJECTED, PENDING, CANCELLED, QUARANTINED),
+            RUNNING to setOf(SUCCEEDED, RETRY_PENDING, FAILED, PENDING, CANCELLED, QUARANTINED),
             RETRY_PENDING to setOf(PENDING, CANCELLED, QUARANTINED),
             FAILED to humanDecisions,
-            REJECTED to humanDecisions,
             // Resuming a cycle puts a task back on its schedule when its run time lies ahead (ADR 0031).
             QUARANTINED to humanDecisions - QUARANTINED + SCHEDULED,
             SUCCEEDED to emptySet(),
@@ -46,11 +44,11 @@ public object TaskStatusTransitions {
      * Restarting it would bypass the approval (ADR 0018).
      */
     @JvmField
-    public val restartable: Set<TaskStatus> = frozen(setOf(FAILED, REJECTED, QUARANTINED))
+    public val restartable: Set<TaskStatus> = frozen(setOf(FAILED, QUARANTINED))
 
     /** The states an operator may mark done from: those waiting for a human, except `AWAITING_APPROVAL`. */
     @JvmField
-    public val completable: Set<TaskStatus> = frozen(setOf(FAILED, REJECTED, QUARANTINED))
+    public val completable: Set<TaskStatus> = frozen(setOf(FAILED, QUARANTINED))
 
     /**
      * The states an operator may quarantine from. `RUNNING` is left out:

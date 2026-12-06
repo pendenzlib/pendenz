@@ -225,7 +225,7 @@ internal class TaskRunner<ID : Any>(
 
     /**
      * The handler returned: accepted results succeed, refused ones are
-     * REJECTED without a retry. A result that is not JSON cannot be stored
+     * FAILED with the result kept and without a retry. A result that is not JSON cannot be stored
      * and fails the attempt here, instead of failing the write later.
      */
     private fun success(

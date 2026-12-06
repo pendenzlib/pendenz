@@ -30,11 +30,12 @@ public enum class TaskStatus(
     /** Handler threw, attempts remain. Becomes [PENDING] once the backoff elapsed. */
     RETRY_PENDING(Kind.ACTIVE),
 
-    /** Attempts exhausted. Stays until a human restarts, completes or cancels it. */
+    /**
+     * Attempts exhausted, or the result was refused by the task type's
+     * validation; a refused result is kept in the result column (ADR 0053).
+     * Stays until a human restarts, completes or cancels it.
+     */
     FAILED(Kind.WAITING_FOR_HUMAN),
-
-    /** Handler finished, but the result was refused by the task type's validation. */
-    REJECTED(Kind.WAITING_FOR_HUMAN),
 
     /** Deliberately taken out of circulation, with a reason, until a human decides. */
     QUARANTINED(Kind.WAITING_FOR_HUMAN),

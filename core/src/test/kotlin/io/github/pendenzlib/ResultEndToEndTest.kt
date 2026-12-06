@@ -75,7 +75,7 @@ class ResultEndToEndTest {
             }
 
         @Test
-        fun `worker - refused result - REJECTED with the result kept, the reason in last_error and no retry`() =
+        fun `worker - refused result - FAILED with the result kept, the reason in last_error and no retry`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> Score(500) }
@@ -85,7 +85,7 @@ class ResultEndToEndTest {
                 val id = pendenz.enqueue(scoreTicket, Ticket(1, "x"))
 
                 // Assert
-                val record = awaitStatus(pendenz, id, TaskStatus.REJECTED)
+                val record = awaitStatus(pendenz, id, TaskStatus.FAILED)
                 assertThat(score(record.result)).isEqualTo(Score(500))
                 assertThat(record.lastError).isEqualTo("score 500 out of range")
                 assertThat(record.attempts).isEqualTo(1)
@@ -94,14 +94,14 @@ class ResultEndToEndTest {
             }
 
         @Test
-        fun `restart - REJECTED task after the handler was fixed - runs again and SUCCEEDED on the second attempt`() =
+        fun `restart - refused result, handler fixed since - runs again and SUCCEEDED on the second attempt`() =
             runBlocking<Unit> {
                 // Arrange
                 val fixed = AtomicBoolean(false)
                 val pendenz = pendenz { _, _ -> Score(if (fixed.get()) 42 else 500) }
                 startWorker(pendenz)
                 val id = pendenz.enqueue(scoreTicket, Ticket(1, "x"))
-                awaitStatus(pendenz, id, TaskStatus.REJECTED)
+                awaitStatus(pendenz, id, TaskStatus.FAILED)
                 fixed.set(true)
 
                 // Act

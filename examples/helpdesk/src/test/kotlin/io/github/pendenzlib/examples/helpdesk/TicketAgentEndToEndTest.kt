@@ -122,13 +122,13 @@ class TicketAgentEndToEndTest {
         }
 
         @Test
-        fun `agent - reply that promises a refund - REJECTED with the reason, nothing sent, ticket still OPEN`() {
+        fun `agent - reply that promises a refund - FAILED with the reason, nothing sent, ticket still OPEN`() {
             // Act
             run()
 
             // Assert
             val reply = task("reply-to-ticket", ticket = 4)
-            assertThat(reply.status).isEqualTo("REJECTED")
+            assertThat(reply.status).isEqualTo("FAILED")
             assertThat(reply.lastError).isEqualTo("replies may not promise refunds")
             assertThat(desk().find(4)!!.status).isEqualTo("OPEN")
         }

@@ -548,11 +548,11 @@ class McpEndToEndTest {
             }
 
         @Test
-        fun `get_task - REJECTED with the validator's reason - lastError carries the reason`() =
+        fun `get_task - FAILED with a refused result - lastError carries the validator's reason`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = failed(pendenz, "REJECTED", "replies may not promise refunds")
+                val id = failed(pendenz, "FAILED", "replies may not promise refunds", result = """{"sentences":0}""")
 
                 val answer = client(pendenz).call("get_task", """{"id": "$id"}""")
 
@@ -582,9 +582,12 @@ class McpEndToEndTest {
             pendenz: Pendenz<Long>,
             status: String,
             error: String,
+            result: String? = null,
         ): Long {
             val id = pendenz.enqueue(reply, Reply(9, "Hi"), createdBy = AGENT)
-            db.sql("""UPDATE "${table.name}" SET status = '$status', last_error = '$error' WHERE id = $id""")
+            val stored = result?.let { "'$it'::jsonb" } ?: "NULL"
+            val row = "status = '$status', last_error = '$error', result = $stored"
+            db.sql("""UPDATE "${table.name}" SET $row WHERE id = $id""")
             return id
         }
     }

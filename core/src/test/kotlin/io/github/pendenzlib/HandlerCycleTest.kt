@@ -268,7 +268,7 @@ class HandlerCycleTest {
                 pendenz.runPending()
 
                 // Assert
-                assertThat(pendenz.find(starting)!!.status).isEqualTo(TaskStatus.REJECTED)
+                assertThat(pendenz.find(starting)!!.status).isEqualTo(TaskStatus.FAILED)
                 assertThat(invoiceTasks()).isEmpty()
             }
     }

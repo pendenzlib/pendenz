@@ -51,7 +51,7 @@ class ResultTest {
             }
 
         @Test
-        fun `result handler - refused result - REJECTED with result and reason, retry policy not consulted`() =
+        fun `result handler - refused result - FAILED with result and reason, retry policy not consulted`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz(inRange) { _, _ -> Score(500) }
@@ -61,7 +61,7 @@ class ResultTest {
 
                 // Assert
                 val record = pendenz.find(id)!!
-                assertThat(record.status).isEqualTo(TaskStatus.REJECTED)
+                assertThat(record.status).isEqualTo(TaskStatus.FAILED)
                 assertThat(record.result).isEqualTo("""{"value":500}""")
                 assertThat(record.lastError).isEqualTo("score 500 out of range")
                 assertThat(record.attempts).isEqualTo(1)
@@ -86,7 +86,7 @@ class ResultTest {
             }
 
         @Test
-        fun `restart - REJECTED task - runs the handler again`() =
+        fun `restart - task with a refused result - runs the handler again`() =
             runBlocking<Unit> {
                 // Arrange
                 var value = 500

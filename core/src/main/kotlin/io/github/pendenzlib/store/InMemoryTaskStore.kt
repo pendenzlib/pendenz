@@ -355,7 +355,7 @@ public class InMemoryTaskStore<ID : Any>(
             row.provenance = outcome.provenance
             when (outcome) {
                 is Outcome.Succeeded -> row.settle(TaskStatus.SUCCEEDED, null, now, outcome.result)
-                is Outcome.Rejected -> row.settle(TaskStatus.REJECTED, outcome.reason, now, outcome.result)
+                is Outcome.Rejected -> row.settle(TaskStatus.FAILED, outcome.reason, now, outcome.result)
                 is Outcome.Failed -> row.settle(TaskStatus.FAILED, outcome.error, now, null)
                 is Outcome.HandedOver -> row.settle(TaskStatus.QUARANTINED, outcome.reason, null, null)
                 is Outcome.Retry -> row.settle(TaskStatus.RETRY_PENDING, outcome.error, null, null)

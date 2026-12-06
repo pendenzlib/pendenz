@@ -14,14 +14,15 @@ public fun interface ErrorText {
 
     public companion object {
         /**
-         * Only reasons someone gave on purpose: a validator's for a REJECTED
-         * task, an approver's or operator's for a CANCELLED one. A handler's
-         * exception stays in the log and the table. The default.
+         * Only reasons someone gave on purpose: a validator's for a FAILED
+         * task that kept its refused result, an approver's or operator's for
+         * a CANCELLED one. A handler's exception stays in the log and the
+         * table. The default.
          */
         @JvmField
         public val REASONS: ErrorText =
             ErrorText { task ->
-                task.lastError.takeIf { task.status == TaskStatus.REJECTED || task.status == TaskStatus.CANCELLED }
+                task.lastError.takeIf { task.refusedResult() || task.status == TaskStatus.CANCELLED }
             }
 
         /** The column as it is, exception texts included; for agents trusted with them. */
@@ -29,3 +30,6 @@ public fun interface ErrorText {
         public val EVERYTHING: ErrorText = ErrorText { it.lastError }
     }
 }
+
+/** A FAILED task with a result is one whose result the validator refused (ADR 0053). */
+private fun TaskRecord<*>.refusedResult(): Boolean = status == TaskStatus.FAILED && result != null

@@ -60,7 +60,10 @@ public interface TaskListener<ID : Any> {
     ) {
     }
 
-    /** The handler returned, but the validator refused the result; the row is `REJECTED` (ADR 0020). */
+    /**
+     * The handler returned, but the validator refused the result; the row
+     * is `FAILED` and keeps the result (ADR 0020, ADR 0053).
+     */
     public fun onRejected(
         task: TaskContext<ID>,
         reason: String,
