@@ -273,7 +273,10 @@ public class PendenzJava<ID : Any> private constructor(
         actor: String? = null,
     ): Boolean = runBlocking { pendenz.hold(id, reason, actor) }
 
-    /** Cancels a task that is not finished; a [reason] is written to its error column. See [Pendenz.cancel]. */
+    /**
+     * Cancels a task that is not finished; a [reason] is written to its status reason column. See
+     * [Pendenz.cancel].
+     */
     @JvmOverloads
     public fun cancel(
         id: ID,
