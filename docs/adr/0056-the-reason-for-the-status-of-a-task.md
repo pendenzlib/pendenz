@@ -102,7 +102,8 @@ refused result no longer write the error column.
 | `restart` | null | kept |
 | a deferral | the reason the handler gave | kept |
 | promotion of a due task | null | kept |
-| a refused result | the validator's reason | kept |
+| a refused result | the validator's reason | null |
+| a success | null, as it is | null, as today |
 | a failed attempt, with or without a retry | null, as it is | the error |
 
 - A hand-over ends an attempt that has not failed. The error column
@@ -124,14 +125,20 @@ refused result no longer write the error column.
   hold, and is `SCHEDULED` without a reason after its resume.
 - **A refused result** is `FAILED` with the validator's reason in the
   status reason and the result in the result column, as today. The
-  error column keeps the error of an earlier attempt, if there was
-  one. `complete` accepts the result and clears the reason, as it
-  clears every status reason; `restart` clears it too.
+  error column is cleared, as a success clears it: the handler
+  returned, and the attempt left no error. `complete` accepts the
+  result and clears the reason, as it clears every status reason;
+  `restart` clears it too.
 - `finish` writes the error column as today for a failed attempt and
   an expired lock, and leaves the status reason alone: a task it is
   called for is `RUNNING` and has none.
-- `NewTask.reason` stays and is written to the new column. It is still
+- `NewTask.reason` becomes `NewTask.statusReason`, the name of the
+  field in `TaskRecord`, and is written to the new column. It is still
   required exactly when the status is `ON_HOLD`.
+- `finish` and `defer` of `TaskSql` bind the status reason as a
+  parameter of its own: `finish` the reason of a hand-over or of a
+  refused result, or null, beside the error; `defer` the reason, and
+  no error.
 
 ### What reads it
 
@@ -146,7 +153,16 @@ refused result no longer write the error column.
   `_cancel` write it, `_resume` clears it; none of them writes the
   error column.
 - `PostgresSchemaCheck` reports a missing column as it reports every
-  missing column of the mapping (ADR 0051): an error.
+  missing column of the mapping (ADR 0051): an error. With a cycle
+  table it reports a status reason column too narrow for `cycle
+  paused`, 12 characters, as a warning: the pause of a cycle would
+  fail at its caller, and a queue that never pauses one is not kept
+  from starting. It does not look at the archive table of a
+  `Retention.archive`, as today.
+- A row that is `ON_HOLD` without a status reason, written by a
+  statement of an operator or left by a table of an earlier version,
+  is read as it is: `resume` and `complete` take it, `resumeHeld` and
+  `resumeCycle` do not find it, and the MCP module shows no reason.
 - `OperatorMove.reason` and `onHeld(id, type, reason)` are unchanged.
 
 - A deferred task is told from a task that waits for its next attempt
@@ -194,8 +210,12 @@ refused result no longer write the error column.
 - The core has no column for the kind of a hold; ADR 0054 rejected
   one, and this ADR does not add it. The status reason is text.
 - The length of a reason is not limited by the library. A column the
-  application made narrower than a reason refuses the write at the
-  caller, as the error column does today.
+  application made narrower than a reason refuses the write. For an
+  enqueue, a hold and a cancel that is an error at the caller, as with
+  the error column today. For a hand-over, a deferral and a refused
+  result it is a refused write of the outcome (ADR 0048): the worker
+  repeats the write for `refusedWriteRetry` and then records a failed
+  attempt, whose text goes to the error column.
 
 ### Tests
 
@@ -217,7 +237,7 @@ In-memory store, through the public API:
   status reason and no error;
 - a result the validator refuses, on the first run and after a failed
   attempt: `FAILED` with the result, `statusReason` the validator's
-  reason, `last_error` null or the error of the earlier attempt;
+  reason, `last_error` null in both cases;
   `complete` and `restart` of it leave `statusReason` null; a
   restarted run that throws ends `FAILED` with the error and no
   reason;
@@ -244,8 +264,13 @@ leaves are equal for `_hold`, `_resume` and `_cancel` (the test of
 ADR 0031); the view `_on_hold` shows the reason; the view `_failures`
 lists two refused results with the same reason as one row and apart
 from a failed handler; the schema check
-reports a table without the column; a mapping that names the column
-differently works end to end.
+reports a table without the column as an error, and with a cycle table
+a column of `varchar(11)` as a warning and one of `varchar(12)` not at
+all; a mapping that names the column differently works end to end; a
+type with `Retention.archive` and an archive table that has the column
+archives a held task that was cancelled, with its reason; a hand-over
+whose reason the column refuses ends as a failed attempt with the text
+of ADR 0048 in the error column.
 
 MCP: `get_task` of a task cancelled without a reason after a failed
 attempt shows no `lastError` and no `reason` with the default; with a
@@ -301,10 +326,26 @@ Java: `TaskRecord.getStatusReason()` read in a test written in Java.
   needs `ALTER TABLE ... ADD COLUMN status_reason text` before a queue
   of this version starts on it; the schema check fails the start
   otherwise. An application that already has a column of that name for
-  something else maps the concept to another name. The guide's
-  statements for an existing table write the reason of rows that were
-  `AWAITING_APPROVAL` and `QUARANTINED` into the new column and leave
-  `last_error` as it is.
+  something else maps the concept to another name.
+- **An archive table needs the column too, at the same position.**
+  `archiveFinished` copies the rows with `INSERT INTO ... SELECT *`,
+  by position (read from `PostgresDialect`). With the column added to
+  the task table alone, the queue starts, since the schema check does
+  not read the archive table, and every sweep of a type with
+  `Retention.archive` fails: one entry at ERROR with its stack trace
+  per type and sweep, no row lost, and finished rows that stay. The
+  guide's statements add the column to both tables.
+- The guide's statements for an existing table move the reason, they
+  do not copy it: for rows that were `AWAITING_APPROVAL` or
+  `QUARANTINED` and for rows that were `REJECTED`, `status_reason`
+  takes the text and `last_error` becomes NULL. A row that was
+  `QUARANTINED` without a text gets one, since a held task has a
+  reason. A `REJECTED` row that is left with its text in `last_error`
+  is `FAILED` with a result and no reason, and neither `_failures` nor
+  the MCP module shows it as refused.
+- A row that waits with `deferred until ...` in `last_error`, written
+  by an earlier version, keeps that text until its next outcome; it is
+  promoted and runs as every `SCHEDULED` row.
 - A payload column named `status_reason` is refused at construction,
   as every payload column named like a queue column is.
 - An operator who reads the table finds the reason of a hold and of a
@@ -321,7 +362,7 @@ Java: `TaskRecord.getStatusReason()` read in a test written in Java.
   one column more or another one. No statement is added and none reads
   more rows. Derived, not measured: the promotion runs at every poll
   and now writes two columns and the version where it wrote one and
-  the version.
+  the version. It writes a new version of the row either way.
 - A reader of the schema that wants to know why a task is `FAILED`
   reads two columns: `last_error` for what the handler threw,
   `status_reason` for what the validator said. The generated view
@@ -330,6 +371,12 @@ Java: `TaskRecord.getStatusReason()` read in a test written in Java.
 - `complete` of a refused result removes the validator's reason from
   the row, where the error column kept it. The result stays, and
   `onRejected` reported the reason when it was given.
+- A refused result has no text in the error column. The error of an
+  attempt before it is gone, as after a success, and as today, when
+  the validator's reason replaces it.
+- An agent finds the validator's reason of a refused result in the
+  field `reason` of `get_task`, where it was in `lastError`. A prompt
+  or a client that reads `lastError` for it reads `reason`.
 - A reader of the schema that looked for `deferred` at the start of
   `last_error` reads `status_reason` of `SCHEDULED` rows. The text no
   longer carries the time; `run_at` does.
@@ -344,10 +391,12 @@ Java: `TaskRecord.getStatusReason()` read in a test written in Java.
   today. An application that hid the reason of a hold with an
   `ErrorText` of its own sets a `ReasonText` as well.
 - Custom stores and dialects: `TaskStore` reads and writes the new
-  field; the statements of `TaskSql` and `CycleSql` that bind a reason
-  bind it to the new column; `resume`, `resumeLane` and `releaseLane`
-  no longer clear the error column; `defer` writes the new column and
-  leaves the error column; `promote` clears the new column.
+  field, and `NewTask.reason` is `NewTask.statusReason`; the statements
+  of `TaskSql` and `CycleSql` that bind a reason bind it to the new
+  column, and `finish` and `defer` bind it as one parameter more;
+  `resume`, `resumeLane` and `releaseLane` no longer clear the error
+  column; `defer` writes the new column and leaves the error column;
+  `promote` clears the new column.
 - Public API: `TaskColumns.statusReason` and `TaskRecord.statusReason`
   are added, and the constructors of both change; `pendenz-mcp` gains
   `ReasonText` and `Builder.reasonText`, and `ErrorText.REASONS` is
@@ -410,3 +459,12 @@ Each with the proposal this draft follows.
 11. **`ErrorText.REASONS`.** Replaced by `ErrorText.NOTHING` as the
     default (proposed), since the error column holds no reason any
     more. Or the name stays for a rule that now shows nothing.
+12. **The error column of a refused result.** Cleared, as after a
+    success (proposed, the maintainer's decision in the review of
+    2026-12-06): the handler returned. Or kept, with the error of an
+    attempt before it.
+13. **The width of the status reason column in the schema check.** A
+    warning for a column too narrow for `cycle paused`, with a cycle
+    table only (proposed, the maintainer's decision in the review of
+    2026-12-06). Or an error, which keeps a queue from starting that
+    never pauses a cycle; or no check.
