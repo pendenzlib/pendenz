@@ -20,7 +20,7 @@ import io.github.pendenzlib.store.OperatorMoves
  */
 internal class PostgresMoves(
     private val c: QuotedColumns,
-    /** The quoted name of the task table, to qualify a column an expression reads. */
+    /** What qualifies a column an expression reads: the quoted name of the task table, or its alias. */
     private val table: String,
 ) {
     private val status = "$table.${c.status}"

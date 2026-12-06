@@ -102,11 +102,11 @@ public object PostgresOperatorDdl {
         private val t = SqlIdentifiers.table(table.name)
         private val id = table.idType.sqlType
         private val tableName = table.name
-        private val moves = PostgresMoves(c, t)
+        private val moves = PostgresMoves(c, TASK)
         private val arg = PostgresMoves.ARGS
         private val caller = listOf("task_id AS ${PostgresMoves.ID}", "expected_version AS ${PostgresMoves.VERSION}")
-        val guard = "$t.${c.id} = $arg.${PostgresMoves.ID} AND $t.${c.version} = $arg.${PostgresMoves.VERSION}"
-        val status = "$t.${c.status}"
+        val guard = "$TASK.${c.id} = $arg.${PostgresMoves.ID} AND $TASK.${c.version} = $arg.${PostgresMoves.VERSION}"
+        val status = "$TASK.${c.status}"
 
         fun fn(suffix: String) = SqlIdentifiers.derived(tableName, suffix)
 
@@ -131,7 +131,7 @@ public object PostgresOperatorDdl {
             condition: String = "",
         ): String =
             """
-            |    UPDATE $t SET ${moves.to(to)}
+            |    UPDATE $t AS $TASK SET ${moves.to(to)}
             |    FROM ${args(reason)}
             |    WHERE $guard AND $status IN (${from(from)}) AND ${moves.movable()}$condition;
             """.trimMargin()
@@ -158,22 +158,23 @@ public object PostgresOperatorDdl {
             val cycleIdType = cycleTable.idType.sqlType
             return """
                 |CREATE FUNCTION ${fn("_restart")}(task_id $id, expected_version bigint) RETURNS boolean AS $$
-                |<<$RESTART>>
+                |<<$VARS>>
                 |DECLARE
                 |    lane text;
                 |    cycle_id $cycleIdType;
                 |    cycle_status text;
                 |BEGIN
-                |    SELECT $t.${c.lane} INTO lane FROM $t, ${args()} WHERE $t.${c.id} = $arg.${PostgresMoves.ID};
-                |    IF left($RESTART.lane, ${CycleLane.PREFIX.length}) = '${CycleLane.PREFIX}' THEN
+                |    SELECT $TASK.${c.lane} INTO lane FROM $t AS $TASK, ${args()}
+                |    WHERE $TASK.${c.id} = $arg.${PostgresMoves.ID};
+                |    IF left($VARS.lane, ${CycleLane.PREFIX.length}) = '${CycleLane.PREFIX}' THEN
                 |        BEGIN
-                |            cycle_id := CAST(substr($RESTART.lane, ${CycleLane.PREFIX.length + 1}) AS $cycleIdType);
+                |            cycle_id := CAST(substr($VARS.lane, ${CycleLane.PREFIX.length + 1}) AS $cycleIdType);
                 |        EXCEPTION WHEN data_exception THEN
                 |            cycle_id := NULL;
                 |        END;
-                |        SELECT $ct.${cc.status} INTO cycle_status FROM $ct WHERE $ct.${cc.id} = $RESTART.cycle_id
-                |        FOR UPDATE;
-                |        IF $RESTART.cycle_status = '${CycleStatus.CANCELLED.name}' THEN
+                |        SELECT $CYCLE.${cc.status} INTO cycle_status FROM $ct AS $CYCLE
+                |        WHERE $CYCLE.${cc.id} = $VARS.cycle_id FOR UPDATE;
+                |        IF $VARS.cycle_status = '${CycleStatus.CANCELLED.name}' THEN
                 |            RETURN false;
                 |        END IF;
                 |    END IF;
@@ -181,10 +182,10 @@ public object PostgresOperatorDdl {
                 |    IF NOT FOUND THEN
                 |        RETURN false;
                 |    END IF;
-                |    IF $RESTART.cycle_status = '${CycleStatus.FINISHED.name}' THEN
-                |        UPDATE $ct SET ${cc.status} = '${CycleStatus.ACTIVE.name}', ${cc.finishedAt} = NULL,
-                |            ${cc.version} = $ct.${cc.version} + 1
-                |        WHERE $ct.${cc.id} = $RESTART.cycle_id;
+                |    IF $VARS.cycle_status = '${CycleStatus.FINISHED.name}' THEN
+                |        UPDATE $ct AS $CYCLE SET ${cc.status} = '${CycleStatus.ACTIVE.name}', ${cc.finishedAt} = NULL,
+                |            ${cc.version} = $CYCLE.${cc.version} + 1
+                |        WHERE $CYCLE.${cc.id} = $VARS.cycle_id;
                 |    END IF;
                 |    RETURN true;
                 |END $$ LANGUAGE plpgsql;
@@ -216,7 +217,7 @@ public object PostgresOperatorDdl {
             |
             |CREATE FUNCTION ${fn("_resume")}(task_id $id, expected_version bigint, actor text) RETURNS boolean AS $$
             |BEGIN
-            |    UPDATE $t
+            |    UPDATE $t AS $TASK
             |    SET ${moves.release()},
             |        ${c.resumedBy} = $arg.${PostgresMoves.ACTOR}, ${c.resumedAt} = $arg.${PostgresMoves.NOW}
             |    FROM ${args(more = listOf("actor AS ${PostgresMoves.ACTOR}"))}
@@ -243,24 +244,31 @@ public object PostgresOperatorDdl {
         return """
             |CREATE FUNCTION $fn(cycle_id ${cycleTable.idType.sqlType}, expected_version bigint) RETURNS boolean AS $$
             |BEGIN
-            |    UPDATE $ct SET ${cc.status} = '${CycleStatus.CANCELLED.name}', ${cc.finishedAt} = now(),
-            |        ${cc.version} = $ct.${cc.version} + 1
+            |    UPDATE $ct AS $CYCLE SET ${cc.status} = '${CycleStatus.CANCELLED.name}', ${cc.finishedAt} = now(),
+            |        ${cc.version} = $CYCLE.${cc.version} + 1
             |    FROM ${PostgresMoves.functionArgs(more = caller)}
-            |    WHERE $ct.${cc.id} = $arg.${PostgresMoves.ID} AND $ct.${cc.version} = $arg.${PostgresMoves.VERSION}
-            |      AND $ct.${cc.status} IN ($cancellable);
+            |    WHERE $CYCLE.${cc.id} = $arg.${PostgresMoves.ID}
+            |      AND $CYCLE.${cc.version} = $arg.${PostgresMoves.VERSION}
+            |      AND $CYCLE.${cc.status} IN ($cancellable);
             |    IF NOT FOUND THEN
             |        RETURN false;
             |    END IF;
-            |    UPDATE $t SET ${PostgresMoves(c, t).to(TaskStatus.CANCELLED)}
+            |    UPDATE $t AS $TASK SET ${PostgresMoves(c, TASK).to(TaskStatus.CANCELLED)}
             |    FROM ${PostgresMoves.functionArgs(more = caller)}
-            |    WHERE $t.${c.lane} = ${CycleLane.sql("$arg.${PostgresMoves.ID}")} AND $t.${c.status} IN ($tasks);
+            |    WHERE $TASK.${c.lane} = ${CycleLane.sql("$arg.${PostgresMoves.ID}")} AND $TASK.${c.status} IN ($tasks);
             |    RETURN true;
             |END $$ LANGUAGE plpgsql;
             """.trimMargin()
     }
 
-    /** The label of the block of `_restart` beside a cycle table, which qualifies its variables. */
-    private const val RESTART = "restart"
+    /**
+     * The names a generated function gives its tables, and the label of the block of `_restart` beside a
+     * cycle table, which qualifies its variables. Every column is read through one of the two aliases, so
+     * the name of a table of the application is never a qualifier and cannot be taken for the label.
+     */
+    private const val TASK = "move_task"
+    private const val CYCLE = "move_cycle"
+    private const val VARS = "move_var"
 
     private const val DEFAULT_STUCK_MINUTES = 5L
 
