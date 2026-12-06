@@ -2093,7 +2093,7 @@ abstract class TaskStoreContractTest {
     @Nested
     inner class Hold {
         @Test
-        fun `insert - task on hold - stores the reason, without a finish time`() =
+        fun `insert - task on hold - stores the reason, without an error or a finish time`() =
             runBlocking<Unit> {
                 val id =
                     store.transaction {
@@ -2108,6 +2108,7 @@ abstract class TaskStoreContractTest {
                 val record = store.transaction { store.find(it, id) }!!
                 assertThat(record.status).isEqualTo(TaskStatus.ON_HOLD)
                 assertThat(record.statusReason).isEqualTo(HELD_REASON)
+                assertThat(record.lastError).isNull()
                 assertThat(record.finishedAt).isNull()
             }
 
