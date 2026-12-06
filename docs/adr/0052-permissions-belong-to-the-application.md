@@ -1,6 +1,6 @@
 # Permissions belong to the application
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-02
 
 ## Context
@@ -271,31 +271,15 @@ they show stays. They get another trigger:
   the helpdesk example where it describes who may approve, and the
   changelog.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-06)
 
-Each with the proposal this draft follows.
+All as proposed.
 
-1. **How much goes.** The whole permission check (proposed). Or
-   `Permissions` stays, receives the task and carries the creator rule
-   as a default that can be replaced. Or it stays as it is and only
-   the creator rule goes.
-2. **The creator rule in SQL.** `_approve` loses the condition
-   (proposed), so the API and the function agree. Or the function
-   keeps it.
-3. **The values of `Action` that name no event.** `ENQUEUE`, `APPROVE`
-   and `DECLINE` are removed (proposed). Or the enum stays as it is
-   until ADR 0053 changes it.
-4. **`NotPermittedException`.** Removed (proposed). Or kept as an
-   exception an application may throw from its own check, so that
-   code which catches it today keeps compiling.
-5. **The MCP module.** A gate `enqueueAllowed(type)` on the builder
-   (proposed). Or no gate, with `close()` as the only switch. Or a
-   gate that also receives the decoded payload.
-6. **What a refused gate tells the agent.** A fixed sentence that the
-   type is not accepted at the moment (proposed). Or a text the gate
-   returns.
-7. **The actor of `approve`, `decline` and `approveCycle`.** Stays
-   required, because it is recorded (proposed). Or optional and filled
-   from `CallerDefaults`, like the actor of the operator moves, now
-   that no rule compares it with the creator. ADR 0054 builds on the
-   answer for `resume`.
+1. The whole permission check goes: `Permissions`, `PermissionTable`
+   and the creator rule.
+2. The generated `_approve` loses the condition on the creator.
+3. `Action.ENQUEUE`, `APPROVE` and `DECLINE` are removed.
+4. `NotPermittedException` is removed.
+5. The MCP module gets the gate `enqueueAllowed(type)` on its builder.
+6. A refused gate tells the agent a fixed sentence.
+7. The actor of `approve`, `decline` and `approveCycle` stays required.

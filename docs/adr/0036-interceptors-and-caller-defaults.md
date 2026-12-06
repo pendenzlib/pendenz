@@ -264,3 +264,8 @@ dependency, and the guide shows the few lines an application writes.
    the defaults do not apply to them.
 7. The defaults supply the correlation id alongside the actor.
 8. The Spring starter ships no `CallerDefaults` of its own.
+
+Changed with ADR 0052 (2026-12-06): there is no permission check the
+filled actor goes into; it is stored and reported as before. `approve`,
+`approveCycle` and `decline` keep their required actor because it is
+recorded, no longer because it is compared with the creator.

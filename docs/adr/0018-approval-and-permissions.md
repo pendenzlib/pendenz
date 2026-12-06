@@ -198,3 +198,9 @@ Corrected on review (2026-10-25), three ways around the approval:
   by nobody. `_approve` and `_decline` now refuse a NULL actor and
   return false; `_decline` and `_quarantine` refuse a NULL reason.
 
+Superseded in part (2026-12-06): ADR 0052 removes `Permissions`,
+`PermissionTable`, `NotPermittedException` and the rule that the
+creator may not approve, from the API and from the generated
+`_approve`. Who may do what is decided by the application before it
+calls. Approval as a property of the task type stays as described
+here.
