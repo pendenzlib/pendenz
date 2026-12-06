@@ -102,11 +102,14 @@ public object PostgresOperatorDdl {
         private val t = SqlIdentifiers.table(table.name)
         private val id = table.idType.sqlType
         private val tableName = table.name
-        private val moves = PostgresMoves(c)
+        private val moves = PostgresMoves(c, t)
         val guard = "${c.id} = task_id AND ${c.version} = expected_version"
         val status = c.status
 
         fun fn(suffix: String) = SqlIdentifiers.derived(tableName, suffix)
+
+        /** The reason a function was called with, read where no column of the table can be meant (ADR 0056). */
+        private val given = "${PostgresMoves.ARGS}.${PostgresMoves.REASON}"
 
         fun literal(status: TaskStatus) = "'${status.name}'"
 
@@ -196,7 +199,7 @@ public object PostgresOperatorDdl {
             """
             |CREATE FUNCTION ${fn("_hold")}(task_id $id, expected_version bigint, reason text) RETURNS boolean AS $$
             |BEGIN
-            |${move(TaskStatus.ON_HOLD, TaskStatusTransitions.holdable, "reason", " AND reason IS NOT NULL")}
+            |${move(TaskStatus.ON_HOLD, TaskStatusTransitions.holdable, "reason", " AND $given IS NOT NULL")}
             |    RETURN FOUND;
             |END $$ LANGUAGE plpgsql;
             |
@@ -234,7 +237,7 @@ public object PostgresOperatorDdl {
             |    IF NOT FOUND THEN
             |        RETURN false;
             |    END IF;
-            |    UPDATE $t SET ${PostgresMoves(c).to(TaskStatus.CANCELLED)}
+            |    UPDATE $t SET ${PostgresMoves(c, t).to(TaskStatus.CANCELLED)}
             |    FROM ${PostgresMoves.functionArgs()}
             |    WHERE ${c.lane} = ${CycleLane.sql("cycle_id")} AND ${c.status} IN ($tasks);
             |    RETURN true;

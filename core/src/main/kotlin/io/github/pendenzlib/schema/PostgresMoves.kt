@@ -16,6 +16,8 @@ import io.github.pendenzlib.store.OperatorMoves
  */
 internal class PostgresMoves(
     private val c: QuotedColumns,
+    /** The quoted name of the task table, to qualify a column an expression reads. */
+    private val table: String,
 ) {
     private val now = "$ARGS.$NOW"
     private val reason = "$ARGS.$REASON"
@@ -36,7 +38,10 @@ internal class PostgresMoves(
     private fun statusReason(to: TaskStatus): String =
         when (to) {
             TaskStatus.ON_HOLD -> reason
-            TaskStatus.CANCELLED -> "COALESCE($reason, ${c.statusReason})"
+
+            // Qualified: a generated function has a parameter `reason`, and the column may be named so
+            TaskStatus.CANCELLED -> "COALESCE($reason, $table.${c.statusReason})"
+
             else -> "NULL"
         }
 

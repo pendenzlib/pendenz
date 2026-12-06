@@ -196,7 +196,7 @@ public object PostgresDialect : SqlDialect {
         private val c = QuotedColumns(table)
         private val ct = SqlIdentifiers.table(cycleTable.name)
         private val cc = QuotedCycleColumns(cycleTable)
-        private val moves = PostgresMoves(c)
+        private val moves = PostgresMoves(c, t)
         private val args = PostgresMoves.BOUND_ARGS
         private val idSqlType = table.idType.sqlType
         private val cycleColumns =
@@ -320,7 +320,7 @@ public object PostgresDialect : SqlDialect {
     ) {
         private val t = SqlIdentifiers.table(table.name)
         private val c = QuotedColumns(table)
-        private val moves = PostgresMoves(c)
+        private val moves = PostgresMoves(c, t)
         private val args = PostgresMoves.BOUND_ARGS
 
         /**

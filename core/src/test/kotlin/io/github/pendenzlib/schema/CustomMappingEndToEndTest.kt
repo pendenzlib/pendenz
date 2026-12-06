@@ -108,6 +108,37 @@ class CustomMappingEndToEndTest {
         }
 
     @Test
+    fun `hold and cancel functions - status reason mapped to a column named reason - both write that column`() =
+        runBlocking<Unit> {
+            // Arrange: the functions have a parameter of the same name
+            val named = TaskTable(name = "$schema.Named", columns = TaskColumns(statusReason = "reason"))
+            db.sql(PostgresDdl.createTable(named))
+            db.sql(PostgresOperatorDdl.functions(named))
+            val send = TaskType.json<Invoice>("send")
+            val pendenz =
+                Pendenz.create(named) {
+                    dataSource(db.dataSource)
+                    register(send) { _, _ -> }
+                }
+            val held = pendenz.enqueue(send, Invoice("2026-0101"))
+            val cancelled = pendenz.enqueue(send, Invoice("2026-0102"))
+            val t = "\"$schema\".\"Named"
+
+            // Act
+            val changed =
+                listOf(
+                    db.long("""SELECT ${t}_hold"($held, 0, 'address unclear')::int"""),
+                    db.long("""SELECT ${t}_cancel"($cancelled, 0, 'not this month')::int"""),
+                    db.long("""SELECT ${t}_cancel"($held, 1, NULL)::int"""),
+                )
+
+            // Assert
+            assertThat(changed).containsOnly(1L)
+            assertThat(pendenz.find(held)!!.statusReason).isEqualTo("address unclear")
+            assertThat(pendenz.find(cancelled)!!.statusReason).isEqualTo("not this month")
+        }
+
+    @Test
     fun `notify trigger - tables of one name in two schemas - both install and announce on their own channels`() {
         // Arrange
         val other = "${schema}_other"
