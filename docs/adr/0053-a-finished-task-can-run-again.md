@@ -621,3 +621,36 @@ All as proposed.
   the archive table as it writes the others; an archive table needs no
   change for them.
 
+
+## Noted in the review of the implementation (2026-12-06)
+
+Found and fixed:
+
+- The generated `_restart` beside a cycle table cast the text after
+  the lane's prefix to the id type of the cycle table and raised an
+  error for a lane such as `cycle:october`, which only SQL can write.
+  The API restarts such a task as outside a cycle. The function now
+  catches the failed cast and does the same; it has a third variable,
+  `restart_cycle_id`.
+- The first statement of the sweep locked every `ACTIVE` cycle row, on
+  every sweep. The decision words it that way; the measurement behind
+  it had 20 active cycles. It now locks only the cycles that have no
+  unfinished task when it reads them. The second statement decides as
+  before, with the tasks read after the lock, so the order of the
+  locks and what a restart can rely on are unchanged. Maintainer's
+  decision in the review; this deviates from the wording of decision
+  13. `lockFinishableCycles` of `CycleSql` binds the task statuses as
+  a second array. Not measured with many cycles.
+- The KDoc of `Backlog` and `Pendenz.backlog` and the description of
+  the gauge `pendenz.tasks.backlog` still said "not final".
+
+Counter-check: the test of the lane without an id and the test that
+asks for the row of a cycle with an open task during the sweep both
+fail against the code before the fix.
+
+Left as it is:
+
+- The sweep without its lock statement is still not run against the
+  tests: the two that hold the cycle row would wait without end.
+- A new parameter with a default on `cancel` changes its synthetic
+  `$default` signature; the changelog names the change of `cancel`.

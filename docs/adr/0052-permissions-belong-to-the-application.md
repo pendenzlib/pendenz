@@ -312,3 +312,11 @@ All as proposed.
 - The helpdesk example needed no change: its escalations are created
   by the agent and approved by a person through the generated
   function.
+
+## Noted in the review of the implementation (2026-12-06)
+
+- Found: the test of a gate that throws knew one exception, where the
+  decision says every exception. Fixed: it runs with an
+  `IllegalArgumentException` and an `IllegalStateException`.
+- Nothing else found. The gate is asked after the arguments were
+  decoded and before anything is written, as decided.

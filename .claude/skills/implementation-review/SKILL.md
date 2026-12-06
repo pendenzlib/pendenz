@@ -97,8 +97,10 @@ Each criterion is answered, also when the answer is "nothing found".
 - What an exception, a log entry or a listener event quotes from a
   row: the database's messages can carry column values, and the KDoc
   says so where they are passed on.
-- Operations an actor can trigger are checked by `Permissions`; a new
-  operation has an action of its own or names the one it uses.
+- The core checks no permission (ADR 0052): an operation an actor can
+  trigger records the actor, and the documentation says that the
+  application decides who may call it. A new operator move has an
+  `Action` of its own or names the one it uses.
 - What an agent sees through `pendenz-mcp` does not tell it of tasks
   that are not its own.
 

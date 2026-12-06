@@ -195,7 +195,9 @@ Before 1.0, a minor version may break the API; every break is named here.
   `CANCELLED` row that has a lock; `Outcome.Rejected` is written as
   `FAILED`. `CycleStore` gains `lockCycle`, and `finishCycles` locks the
   cycles it may finish before it reads their tasks; `CycleSql` gains
-  `lockCycle` and `lockFinishableCycles`, and `finishCycles` binds the
+  `lockCycle` and `lockFinishableCycles`, which binds the cycle
+  statuses and the task statuses that keep a cycle from finishing and
+  locks the cycles without such a task; `finishCycles` binds the
   locked ids in place of the cycle statuses (ADR 0053).
 
 - A poll promotes due tasks in batches, the longest due first, where it

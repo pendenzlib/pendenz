@@ -466,3 +466,11 @@ Found and not changed:
 - Entries of the unreleased changelog that were written for ADR 0035,
   0052 and 0053 keep the names `approve` and `quarantine`; the entry of
   this ADR says which names the release has.
+
+## Noted in the review of the implementation (2026-12-06)
+
+- Found and fixed: a test of the store contract still named
+  `QUARANTINED` as the status of a hand-over.
+- Left as it is: `ErrorText.REASONS` shows the error column of every
+  `CANCELLED` task, noted above. A task cancelled without a reason
+  after a failed attempt shows the agent the text of that attempt.

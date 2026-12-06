@@ -274,3 +274,16 @@ Found and not changed:
   deferred on its first run and for a task that never ran.
 - No earlier entry of the changelog names `RETRY_PENDING`, so none
   needed a note.
+
+## Noted in the review of the implementation (2026-12-06)
+
+Found and fixed, all in tests:
+
+- The replacement during a backoff was tested through the in-memory
+  store only. The store contract now has it for both stores: the
+  replaced row keeps `attempts` and `last_error`.
+- The test of the backlog in the in-memory mode stood in the group of
+  `runPending`; it has a group of its own.
+- The PostgreSQL test of a retry asserted the waiting row and the
+  finished one. It now asserts the run at the retry's time; the row
+  between the attempts is the subject of the store contract.
