@@ -526,3 +526,53 @@ Found on the way and not changed:
 - `docs/java.md`, `docs/spring.md` and `docs/metrics.md` name
   `last_error` only for the error of a failed attempt and stay as
   they are.
+
+## Noted in the review of the implementation (2026-12-06)
+
+No behaviour was found that differs from the decision. Read for it:
+every place that writes the status in both stores and in the generated
+functions, among them the paths the decision does not name one by one.
+A promotion the database refuses (ADR 0050) writes no status, so the
+reason of a deferral stays until the promotion succeeds. The cancel of
+a cycle goes through the same clause as a cancel without a reason and
+keeps the column. An expired lock and an outcome that could not be
+written end as a failed attempt and clear it. A mapping that names one
+column for the error and the status reason is refused when it is
+built.
+
+Found and fixed:
+
+- The description of the tool `get_task` did not name the reason; an
+  agent had no word that the validator's reason is under `reason`.
+- The rule added during the implementation, that the answer of an
+  enqueue tool shows the reason of a task that is not held, had no
+  test. It has one, for a key that belongs to a task cancelled with a
+  reason; the test fails when the reason is shown for `ON_HOLD` only.
+- The store contract did not state that a task inserted on hold has no
+  error.
+- The KDoc of `PendenzJava.cancel` named the error column, and
+  `docs/java.md` did not name `getStatusReason()`.
+
+Run in the review: the statements of the guide for a table of an
+earlier version, word for word, against PostgreSQL on a task table, an
+archive table, a cycle table, views and functions as version 0.5.0
+generates them, with one row in each status that no longer exists.
+Every statement ran. Afterwards the schema check of a queue with
+cycles had no finding; the rows read as `FAILED` with the validator's
+reason and no error, `ON_HOLD` with `awaiting approval`, with the text
+of the quarantine and with `quarantined`, and `SCHEDULED` with the
+error of the failed attempt; the three held rows were resumed and ran;
+and a type with `Retention.archive` archived all seven rows, the
+refused one with its reason. The archive table keeps the column names
+`approved_by` and `approved_at`: rows are archived by position, and
+the guide's statements rename the columns of the task table only.
+
+Left as it is:
+
+- A task that was held and is cancelled without a reason shows the
+  reason of the hold as `reason` to an agent, on a `CANCELLED` task.
+  That follows from decisions 5 and 10.
+- `TaskRecord.toString()` names the error and not the status reason.
+- Not run against the earlier behaviour: the tests of the schema
+  check, and the tests of `pendenz-mcp` other than the one above.
+

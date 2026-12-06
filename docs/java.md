@@ -102,6 +102,11 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   `actor()`, `correlationId()` or both. `enqueueAsync` reads them on the
   calling thread before it hands the write on. See
   [`guide.md`](guide.md#who-calls).
+- `find(id)` and `tasks(query)` return `TaskRecord`s. `getLastError()`
+  is what the last failed attempt left; `getStatusReason()` is what
+  somebody said about the status: why the task is held, cancelled or
+  deferred, or why a validator refused its result
+  ([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)).
 - `errorDescription(ErrorDescription)` on the builder decides what a
   failed attempt stores in `last_error`; a lambda
   `(context, error) -> ...` returns the text. See
