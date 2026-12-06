@@ -103,13 +103,21 @@ public object PostgresOperatorDdl {
         private val id = table.idType.sqlType
         private val tableName = table.name
         private val moves = PostgresMoves(c, t)
-        val guard = "${c.id} = task_id AND ${c.version} = expected_version"
-        val status = c.status
+        private val arg = PostgresMoves.ARGS
+        private val caller = listOf("task_id AS ${PostgresMoves.ID}", "expected_version AS ${PostgresMoves.VERSION}")
+        val guard = "$t.${c.id} = $arg.${PostgresMoves.ID} AND $t.${c.version} = $arg.${PostgresMoves.VERSION}"
+        val status = "$t.${c.status}"
 
         fun fn(suffix: String) = SqlIdentifiers.derived(tableName, suffix)
 
         /** The reason a function was called with, read where no column of the table can be meant (ADR 0056). */
-        private val given = "${PostgresMoves.ARGS}.${PostgresMoves.REASON}"
+        private val given = "$arg.${PostgresMoves.REASON}"
+
+        /** The arguments of a function as a derived table: the only place that names its parameters. */
+        fun args(
+            reason: String = "NULL",
+            more: List<String> = emptyList(),
+        ) = PostgresMoves.functionArgs(reason, caller + more)
 
         fun literal(status: TaskStatus) = "'${status.name}'"
 
@@ -124,7 +132,7 @@ public object PostgresOperatorDdl {
         ): String =
             """
             |    UPDATE $t SET ${moves.to(to)}
-            |    FROM ${PostgresMoves.functionArgs(reason)}
+            |    FROM ${args(reason)}
             |    WHERE $guard AND $status IN (${from(from)}) AND ${moves.movable()}$condition;
             """.trimMargin()
 
@@ -141,7 +149,8 @@ public object PostgresOperatorDdl {
         /**
          * `_restart` beside a cycle table, as the API does it (ADR 0053): the cycle row is locked before the
          * task moves, a cancelled cycle refuses, a finished one is ACTIVE again. Text after the lane's prefix
-         * that is no id names no cycle, as for the API, and the task is restarted as outside a cycle.
+         * that is no id names no cycle, as for the API, and the task is restarted as outside a cycle. The
+         * variables are read through the label of their block, so that no column can be meant.
          */
         fun restartInCycle(cycleTable: CycleTable<*>): String {
             val cc = QuotedCycleColumns(cycleTable)
@@ -149,20 +158,22 @@ public object PostgresOperatorDdl {
             val cycleIdType = cycleTable.idType.sqlType
             return """
                 |CREATE FUNCTION ${fn("_restart")}(task_id $id, expected_version bigint) RETURNS boolean AS $$
+                |<<$RESTART>>
                 |DECLARE
-                |    restart_lane text;
-                |    restart_cycle_id $cycleIdType;
-                |    restart_cycle text;
+                |    lane text;
+                |    cycle_id $cycleIdType;
+                |    cycle_status text;
                 |BEGIN
-                |    SELECT ${c.lane} INTO restart_lane FROM $t WHERE ${c.id} = task_id;
-                |    IF left(restart_lane, ${CycleLane.PREFIX.length}) = '${CycleLane.PREFIX}' THEN
+                |    SELECT $t.${c.lane} INTO lane FROM $t, ${args()} WHERE $t.${c.id} = $arg.${PostgresMoves.ID};
+                |    IF left($RESTART.lane, ${CycleLane.PREFIX.length}) = '${CycleLane.PREFIX}' THEN
                 |        BEGIN
-                |            restart_cycle_id := CAST(substr(restart_lane, ${CycleLane.PREFIX.length + 1}) AS $cycleIdType);
+                |            cycle_id := CAST(substr($RESTART.lane, ${CycleLane.PREFIX.length + 1}) AS $cycleIdType);
                 |        EXCEPTION WHEN data_exception THEN
-                |            restart_cycle_id := NULL;
+                |            cycle_id := NULL;
                 |        END;
-                |        SELECT ${cc.status} INTO restart_cycle FROM $ct WHERE ${cc.id} = restart_cycle_id FOR UPDATE;
-                |        IF restart_cycle = '${CycleStatus.CANCELLED.name}' THEN
+                |        SELECT $ct.${cc.status} INTO cycle_status FROM $ct WHERE $ct.${cc.id} = $RESTART.cycle_id
+                |        FOR UPDATE;
+                |        IF $RESTART.cycle_status = '${CycleStatus.CANCELLED.name}' THEN
                 |            RETURN false;
                 |        END IF;
                 |    END IF;
@@ -170,10 +181,10 @@ public object PostgresOperatorDdl {
                 |    IF NOT FOUND THEN
                 |        RETURN false;
                 |    END IF;
-                |    IF restart_cycle = '${CycleStatus.FINISHED.name}' THEN
+                |    IF $RESTART.cycle_status = '${CycleStatus.FINISHED.name}' THEN
                 |        UPDATE $ct SET ${cc.status} = '${CycleStatus.ACTIVE.name}', ${cc.finishedAt} = NULL,
-                |            ${cc.version} = ${cc.version} + 1
-                |        WHERE ${cc.id} = restart_cycle_id;
+                |            ${cc.version} = $ct.${cc.version} + 1
+                |        WHERE $ct.${cc.id} = $RESTART.cycle_id;
                 |    END IF;
                 |    RETURN true;
                 |END $$ LANGUAGE plpgsql;
@@ -207,10 +218,10 @@ public object PostgresOperatorDdl {
             |BEGIN
             |    UPDATE $t
             |    SET ${moves.release()},
-            |        ${c.resumedBy} = actor, ${c.resumedAt} = ${PostgresMoves.ARGS}.${PostgresMoves.NOW}
-            |    FROM ${PostgresMoves.functionArgs()}
+            |        ${c.resumedBy} = $arg.${PostgresMoves.ACTOR}, ${c.resumedAt} = $arg.${PostgresMoves.NOW}
+            |    FROM ${args(more = listOf("actor AS ${PostgresMoves.ACTOR}"))}
             |    WHERE $guard AND $status = ${literal(TaskStatus.ON_HOLD)}
-            |      AND actor IS NOT NULL;
+            |      AND $arg.${PostgresMoves.ACTOR} IS NOT NULL;
             |    RETURN FOUND;
             |END $$ LANGUAGE plpgsql;
             """.trimMargin()
@@ -227,23 +238,29 @@ public object PostgresOperatorDdl {
         val fn = SqlIdentifiers.derived(cycleTable.name, "_cancel")
         val cancellable = CycleStatusTransitions.sourcesOf(CycleStatus.CANCELLED).sqlList()
         val tasks = TaskStatusTransitions.cancellable.sortedBy { it.ordinal }.sqlList()
+        val arg = PostgresMoves.ARGS
+        val caller = listOf("cycle_id AS ${PostgresMoves.ID}", "expected_version AS ${PostgresMoves.VERSION}")
         return """
             |CREATE FUNCTION $fn(cycle_id ${cycleTable.idType.sqlType}, expected_version bigint) RETURNS boolean AS $$
             |BEGIN
             |    UPDATE $ct SET ${cc.status} = '${CycleStatus.CANCELLED.name}', ${cc.finishedAt} = now(),
-            |        ${cc.version} = ${cc.version} + 1
-            |    WHERE ${cc.id} = cycle_id AND ${cc.version} = expected_version
-            |      AND ${cc.status} IN ($cancellable);
+            |        ${cc.version} = $ct.${cc.version} + 1
+            |    FROM ${PostgresMoves.functionArgs(more = caller)}
+            |    WHERE $ct.${cc.id} = $arg.${PostgresMoves.ID} AND $ct.${cc.version} = $arg.${PostgresMoves.VERSION}
+            |      AND $ct.${cc.status} IN ($cancellable);
             |    IF NOT FOUND THEN
             |        RETURN false;
             |    END IF;
             |    UPDATE $t SET ${PostgresMoves(c, t).to(TaskStatus.CANCELLED)}
-            |    FROM ${PostgresMoves.functionArgs()}
-            |    WHERE ${c.lane} = ${CycleLane.sql("cycle_id")} AND ${c.status} IN ($tasks);
+            |    FROM ${PostgresMoves.functionArgs(more = caller)}
+            |    WHERE $t.${c.lane} = ${CycleLane.sql("$arg.${PostgresMoves.ID}")} AND $t.${c.status} IN ($tasks);
             |    RETURN true;
             |END $$ LANGUAGE plpgsql;
             """.trimMargin()
     }
+
+    /** The label of the block of `_restart` beside a cycle table, which qualifies its variables. */
+    private const val RESTART = "restart"
 
     private const val DEFAULT_STUCK_MINUTES = 5L
 

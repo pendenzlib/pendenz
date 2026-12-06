@@ -1,5 +1,6 @@
 package io.github.pendenzlib.schema
 
+import io.github.pendenzlib.CycleStatus
 import io.github.pendenzlib.CycleTasks
 import io.github.pendenzlib.ExponentialBackoff
 import io.github.pendenzlib.NoRetry
@@ -105,6 +106,55 @@ class CustomMappingEndToEndTest {
             assertThat(db.string("""SELECT "Why" FROM "$schema"."Invoice Tasks_on_hold"""")).isEqualTo("held")
             assertThat(db.long("""SELECT $resume($first, ${version + 2}, 'ops')::int""")).isEqualTo(1)
             assertThat(db.count("""SELECT count(*) FROM $t WHERE "Resumer" = 'ops'""")).isEqualTo(1)
+        }
+
+    @Test
+    fun `operator functions - columns named like their parameters and variables - every function changes its row`() =
+        runBlocking<Unit> {
+            // Arrange: two failed tasks of a finished cycle, in tables whose columns carry the functions' names
+            val columns =
+                TaskColumns(id = "task_id", version = "expected_version", resumedBy = "actor", lane = "restart_lane")
+            val named = TaskTable(name = "$schema.Named", columns = columns)
+            val runs =
+                CycleTable(
+                    name = "$schema.NamedRuns",
+                    columns = CycleColumns(id = "cycle_id", version = "expected_version", status = "restart_cycle"),
+                )
+            db.sql(PostgresDdl.createTable(named))
+            db.sql(PostgresDdl.createCycleTable(runs))
+            db.sql(PostgresOperatorDdl.functions(named, runs))
+            val send = TaskType.json<Invoice>("send", retryPolicy = NoRetry)
+            val pendenz =
+                Pendenz.create(named) {
+                    dataSource(db.dataSource)
+                    enableCycles(runs)
+                    register(send) { _, _ -> error("rejected by the mail server") }
+                }
+            val cycle = pendenz.startCycle(send, CycleTasks.of(listOf(Invoice("a"), Invoice("b"))), createdBy = "ops")
+            pendenz.runPending()
+            val t = "\"$schema\".\"Named"
+            val first = db.long("""SELECT min(task_id) FROM $t"""")
+            val second = db.long("""SELECT max(task_id) FROM $t"""")
+
+            fun version(id: Long) = db.long("""SELECT expected_version FROM $t" WHERE task_id = $id""")
+
+            // Act
+            val changed =
+                listOf(
+                    db.long("""SELECT ${t}_restart"($first, ${version(first)})::int"""),
+                    db.long("""SELECT ${t}_hold"($first, ${version(first)}, 'address unclear')::int"""),
+                    db.long("""SELECT ${t}_resume"($first, ${version(first)}, 'ops')::int"""),
+                    db.long("""SELECT ${t}_cancel"($first, ${version(first)}, NULL)::int"""),
+                    db.long("""SELECT ${t}_complete"($second, ${version(second)})::int"""),
+                    db.long("""SELECT ${t}Runs_cancel"($cycle, ${pendenz.findCycle(cycle)!!.version})::int"""),
+                )
+
+            // Assert
+            assertThat(changed).containsOnly(1L)
+            assertThat(pendenz.find(first)!!.status).isEqualTo(TaskStatus.CANCELLED)
+            assertThat(pendenz.find(first)!!.resumedBy).isEqualTo("ops")
+            assertThat(pendenz.find(second)!!.status).isEqualTo(TaskStatus.SUCCEEDED)
+            assertThat(pendenz.findCycle(cycle)!!.status).isEqualTo(CycleStatus.CANCELLED)
         }
 
     @Test
