@@ -211,6 +211,10 @@ ALTER TABLE billing_task ADD CONSTRAINT billing_task_status_check CHECK (status 
 -- The mapping names who resumed a task; either rename the columns or map the concepts to the old names
 ALTER TABLE billing_task RENAME COLUMN approved_by TO resumed_by;
 ALTER TABLE billing_task RENAME COLUMN approved_at TO resumed_at;
+-- with Retention.archive: the archive table takes the rows by position, so these two change only
+-- what its columns are called. With the mapping to the old names they are left out.
+ALTER TABLE billing_task_archive RENAME COLUMN approved_by TO resumed_by;
+ALTER TABLE billing_task_archive RENAME COLUMN approved_at TO resumed_at;
 ```
 
 Instead of the two renames, `TaskColumns(resumedBy = "approved_by",

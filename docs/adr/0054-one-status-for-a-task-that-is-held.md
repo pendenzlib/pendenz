@@ -404,7 +404,10 @@ Deviation from the text:
   `TaskColumns(resumedBy = "approved_by", resumedAt = "approved_at")`;
   the guide shows both, and `PostgresSchemaCheck` reports the missing
   columns at startup when neither was done. Keeping the old defaults
-  is a change of two default values in `TaskColumns`.
+  is a change of two default values in `TaskColumns`. The maintainer
+  confirmed the default names on 2026-12-06. The guide's statements
+  rename the two columns of an archive table as well: it takes the
+  rows by position and works without, under the earlier names.
 
 Decided without asking:
 
