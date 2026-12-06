@@ -269,6 +269,20 @@ class CycleEndToEndTest {
                 assertThat(db.long("""SELECT tasks FROM "$view" WHERE id = $id""")).isEqualTo(15)
                 assertThat(db.long("""SELECT pending FROM "$view" WHERE id = $id""")).isZero()
             }
+
+        @Test
+        fun `progress view - its columns - one per status, none for a task between two attempts`() {
+            val statuses = TaskStatus.entries.joinToString { "'${it.name.lowercase()}'" }
+
+            val columns =
+                db.count(
+                    "SELECT count(*) FROM information_schema.columns " +
+                        "WHERE table_name = '${cycleTable.name}_progress' " +
+                        "AND column_name IN ($statuses, 'retry_pending')",
+                )
+
+            assertThat(columns).isEqualTo(7)
+        }
     }
 
     @Nested

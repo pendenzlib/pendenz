@@ -49,6 +49,25 @@ class DuplicateKeyTest {
                 assertThat(task.payload["payload"].toString()).contains("price").doesNotContain("title")
                 assertThat(task.status).isEqualTo(TaskStatus.PENDING)
             }
+
+        @Test
+        fun `enqueue - key taken by a task in its backoff, type keeps - payload, run time and attempts stay`() =
+            runBlocking<Unit> {
+                // Arrange
+                val kept = TaskType.json<Reindex>("reindex-product", retryPolicy = oneRetryAfterAMinute)
+                val pendenz = pendenz { register(kept) { _, _ -> error("index unreachable") } }
+                val id = pendenz.enqueue(kept, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
+                pendenz.runPending()
+                val retryAt = pendenz.find(id)!!.runAt
+
+                pendenz.enqueue(kept, Reindex("P-42", listOf("title")), runAt = later(), idempotencyKey = "P-42")
+
+                // Assert
+                val task = pendenz.find(id)!!
+                assertThat(task.payload["payload"].toString()).contains("price").doesNotContain("title")
+                assertThat(task.runAt).isEqualTo(retryAt)
+                assertThat(task.attempts).isEqualTo(1)
+            }
     }
 
     @Nested
@@ -91,6 +110,45 @@ class DuplicateKeyTest {
                 // Assert
                 assertThat(pendenz.tasks()).hasSize(1)
                 assertThat(pendenz.find(id)!!.runAt).isEqualTo(later())
+            }
+
+        @Test
+        fun `enqueue - key taken by a task in its backoff - payload and run time replaced, attempts and error kept`() =
+            runBlocking<Unit> {
+                // Arrange
+                val retried = reindex.toBuilder().retryPolicy(oneRetryAfterAMinute).build()
+                val pendenz = pendenz { register(retried) { _, _ -> error("index unreachable") } }
+                val id = pendenz.enqueue(retried, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
+                pendenz.runPending()
+
+                pendenz.enqueue(retried, Reindex("P-42", listOf("title")), later(), idempotencyKey = "P-42")
+
+                // Assert
+                val task = pendenz.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(task.payload["payload"].toString()).contains("title").doesNotContain("price")
+                assertThat(task.runAt).isEqualTo(later())
+                assertThat(task.attempts).isEqualTo(1)
+                assertThat(task.lastError).contains("index unreachable")
+            }
+
+        @Test
+        fun `enqueue - task replaced in its backoff fails again - FAILED, counted from the earlier attempt`() =
+            runBlocking<Unit> {
+                // Arrange
+                val retried = reindex.toBuilder().retryPolicy(oneRetryAfterAMinute).build()
+                val pendenz = pendenz { register(retried) { _, _ -> error("index unreachable") } }
+                val id = pendenz.enqueue(retried, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
+                pendenz.runPending()
+                pendenz.enqueue(retried, Reindex("P-42", listOf("title")), later(), idempotencyKey = "P-42")
+                clock.advance(Duration.ofSeconds(30))
+
+                pendenz.runPending()
+
+                // Assert
+                val task = pendenz.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.FAILED)
+                assertThat(task.attempts).isEqualTo(2)
             }
 
         @Test
@@ -219,6 +277,9 @@ class DuplicateKeyTest {
                 assertThat(pendenz.find(waiting)!!.payload["payload"].toString()).contains("stock")
             }
     }
+
+    private val oneRetryAfterAMinute =
+        ExponentialBackoff(maxAttempts = 2, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
 
     private fun later() = clock.now.plusSeconds(30)
 

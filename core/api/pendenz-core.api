@@ -809,7 +809,6 @@ public final class io/github/pendenzlib/TaskStatus : java/lang/Enum {
 	public static final field FAILED Lio/github/pendenzlib/TaskStatus;
 	public static final field ON_HOLD Lio/github/pendenzlib/TaskStatus;
 	public static final field PENDING Lio/github/pendenzlib/TaskStatus;
-	public static final field RETRY_PENDING Lio/github/pendenzlib/TaskStatus;
 	public static final field RUNNING Lio/github/pendenzlib/TaskStatus;
 	public static final field SCHEDULED Lio/github/pendenzlib/TaskStatus;
 	public static final field SUCCEEDED Lio/github/pendenzlib/TaskStatus;

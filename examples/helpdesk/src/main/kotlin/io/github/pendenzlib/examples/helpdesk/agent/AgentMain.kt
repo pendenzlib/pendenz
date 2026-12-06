@@ -85,7 +85,7 @@ private fun settled(
 
 private fun kotlinx.serialization.json.JsonObject.text(key: String): String? = get(key)?.jsonPrimitive?.content
 
-private val BUSY = setOf("PENDING", "SCHEDULED", "RUNNING", "RETRY_PENDING")
+private val BUSY = setOf("PENDING", "SCHEDULED", "RUNNING")
 private const val SETTLE_SECONDS = 30L
 private const val POLL_MILLIS = 200L
 private const val MAX_TASKS = 100

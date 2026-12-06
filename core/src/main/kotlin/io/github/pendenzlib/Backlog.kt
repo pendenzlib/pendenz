@@ -10,7 +10,7 @@ import java.time.Instant
  * @property type the task type.
  * @property counts how many tasks are in each status that is not final; every such status is present, 0 when none.
  * @property oldestDue the run time of the task that has waited longest for a worker: a `PENDING` task, or a
- *   `SCHEDULED` or `RETRY_PENDING` one whose run time has passed but that no poll has promoted yet. Null when
+ *   `SCHEDULED` one whose run time has passed but that no poll has promoted yet. Null when
  *   nothing is due.
  */
 public class Backlog(
@@ -28,7 +28,7 @@ public class Backlog(
         val STATUSES: List<TaskStatus> = TaskStatus.entries.filterNot { it.isFinished }
 
         /** The statuses of a task that waits for a worker once its run time has passed. */
-        val WAITING: Set<TaskStatus> = setOf(TaskStatus.PENDING, TaskStatus.SCHEDULED, TaskStatus.RETRY_PENDING)
+        val WAITING: Set<TaskStatus> = setOf(TaskStatus.PENDING, TaskStatus.SCHEDULED)
 
         /** Builds one backlog per type from counts per type and status, sorted by type. */
         fun of(rows: List<Row>): List<Backlog> =

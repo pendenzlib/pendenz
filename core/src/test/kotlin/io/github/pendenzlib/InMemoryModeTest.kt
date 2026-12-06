@@ -49,7 +49,7 @@ class InMemoryModeTest {
             }
 
         @Test
-        fun `runPending - handler throws - records RETRY_PENDING with the error instead of throwing`() =
+        fun `runPending - handler throws - records SCHEDULED with the error instead of throwing`() =
             runBlocking<Unit> {
                 // Arrange
                 val greet = TaskType.json<Greeting>("greet")
@@ -60,9 +60,59 @@ class InMemoryModeTest {
 
                 // Assert
                 val record = pendenz.find(id)!!
-                assertThat(record.status).isEqualTo(TaskStatus.RETRY_PENDING)
+                assertThat(record.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(record.lastError).contains("mail server down")
                 assertThat(record.attempts).isEqualTo(1)
+            }
+
+        @Test
+        fun `runPending - handler throws with attempts left - SCHEDULED at the policy's run time, one retry event`() =
+            runBlocking<Unit> {
+                // Arrange
+                val retries = CopyOnWriteArrayList<Instant>()
+                val fiveMinutes =
+                    ExponentialBackoff(maxAttempts = 3, initialDelay = Duration.ofMinutes(5), jitter = 0.0)
+                val greet = TaskType.json<Greeting>("greet", retryPolicy = fiveMinutes)
+                val pendenz =
+                    pendenz {
+                        register(greet) { _, _ -> error("mail server down") }
+                        listener(
+                            object : TaskListener<Long> {
+                                override fun onRetryScheduled(
+                                    task: TaskContext<Long>,
+                                    error: Throwable,
+                                    nextRunAt: Instant,
+                                ) {
+                                    retries += nextRunAt
+                                }
+                            },
+                        )
+                    }
+                val id = pendenz.enqueue(greet, Greeting("Cleo"))
+
+                pendenz.runPending()
+
+                // Assert
+                val inFiveMinutes = clock.now.plus(Duration.ofMinutes(5))
+                val record = pendenz.find(id)!!
+                assertThat(record.status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(record.runAt).isEqualTo(inFiveMinutes)
+                assertThat(record.attempts).isEqualTo(1)
+                assertThat(retries).containsExactly(inFiveMinutes)
+            }
+
+        @Test
+        fun `backlog - task waiting for its next attempt - counted under SCHEDULED`() =
+            runBlocking<Unit> {
+                // Arrange
+                val greet = TaskType.json<Greeting>("greet")
+                val pendenz = pendenz { register(greet) { _, _ -> error("mail server down") } }
+                pendenz.enqueue(greet, Greeting("Cleo"))
+                pendenz.runPending()
+
+                val backlog = pendenz.backlog().single()
+
+                assertThat(backlog.count(TaskStatus.SCHEDULED)).isEqualTo(1)
             }
     }
 

@@ -81,7 +81,7 @@ class ResultTest {
 
                 // Assert
                 val record = pendenz.find(id)!!
-                assertThat(record.status).isEqualTo(TaskStatus.RETRY_PENDING)
+                assertThat(record.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(record.lastError).contains("validator down")
             }
 
@@ -159,7 +159,7 @@ class ResultTest {
 
                 // Assert
                 val record = pendenz.find(id)!!
-                assertThat(record.status).isEqualTo(TaskStatus.RETRY_PENDING)
+                assertThat(record.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(record.provenance).containsEntry("model", "claude-sonnet-5-5")
             }
     }

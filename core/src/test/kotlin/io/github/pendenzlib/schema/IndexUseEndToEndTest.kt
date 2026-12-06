@@ -71,7 +71,7 @@ class IndexUseEndToEndTest {
     @Test
     fun `dueIds - every poll, no id to leave out - walks the due index in order, no sort`() {
         // Act
-        val plan = plan(sql.dueIds, "SCHEDULED", "RETRY_PENDING", now, emptyArray<Long>(), 100)
+        val plan = plan(sql.dueIds, "SCHEDULED", now, emptyArray<Long>(), 100)
 
         // Assert
         assertThat(plan.indexes()).contains(index("_due_idx"))
@@ -81,7 +81,7 @@ class IndexUseEndToEndTest {
     @Test
     fun `dueIds - three ids to leave out - walks the due index in order, no sort`() {
         // Act
-        val plan = plan(sql.dueIds, "SCHEDULED", "RETRY_PENDING", now, arrayOf(1L, 2L, 3L), 100)
+        val plan = plan(sql.dueIds, "SCHEDULED", now, arrayOf(1L, 2L, 3L), 100)
 
         // Assert
         assertThat(plan.indexes()).contains(index("_due_idx"))
@@ -91,7 +91,7 @@ class IndexUseEndToEndTest {
     @Test
     fun `promote - the ids of a batch - finds the rows by the primary key`() {
         // Act
-        val plan = plan(sql.promote, PENDING, arrayOf(1L, 2L, 3L), "SCHEDULED", "RETRY_PENDING", now)
+        val plan = plan(sql.promote, PENDING, arrayOf(1L, 2L, 3L), "SCHEDULED", now)
 
         // Assert
         assertThat(plan.indexes()).contains(index("_pkey"))

@@ -899,15 +899,41 @@ abstract class TaskStoreContractTest {
     @Nested
     inner class Promotion {
         @Test
-        fun `dueIds - scheduled task and retry whose run time passed - both, the longest due first`() =
+        fun `dueIds - two scheduled tasks whose run time passed - both, the longest due first`() =
             runBlocking<Unit> {
                 // Arrange
-                val retry = insert(pending("greet", "Ada", t0.plusSeconds(30), TaskStatus.RETRY_PENDING))
-                val scheduled = insert(pending("greet", "Bob", t0.plusSeconds(10), TaskStatus.SCHEDULED))
+                val later = insert(pending("greet", "Ada", t0.plusSeconds(30), TaskStatus.SCHEDULED))
+                val earlier = insert(pending("greet", "Bob", t0.plusSeconds(10), TaskStatus.SCHEDULED))
 
                 val ids = store.transaction { store.dueIds(it, t0.plusSeconds(31), 10, emptyList()) }
 
-                assertThat(ids).containsExactly(scheduled, retry)
+                assertThat(ids).containsExactly(earlier, later)
+            }
+
+        @Test
+        fun `dueIds - retry and deferral before their run time - returns none of them`() =
+            runBlocking<Unit> {
+                // Arrange
+                retriedAndDeferred(runAt = t0.plusSeconds(30))
+
+                val ids = store.transaction { store.dueIds(it, t0.plusSeconds(29), 10, emptyList()) }
+
+                assertThat(ids).isEmpty()
+            }
+
+        @Test
+        fun `promote - retry and deferral whose run time has come - both PENDING`() =
+            runBlocking<Unit> {
+                // Arrange
+                val (retried, deferred) = retriedAndDeferred(runAt = t0.plusSeconds(30))
+                val due = t0.plusSeconds(30)
+
+                val changed = store.transaction { store.promote(it, store.dueIds(it, due, 10, emptyList()), due) }
+
+                // Assert
+                assertThat(changed).isEqualTo(2)
+                assertThat(statusOf(retried)).isEqualTo(TaskStatus.PENDING)
+                assertThat(statusOf(deferred)).isEqualTo(TaskStatus.PENDING)
             }
 
         @Test
@@ -952,18 +978,18 @@ abstract class TaskStoreContractTest {
             }
 
         @Test
-        fun `promote - ids of a due scheduled task and a due retry - both PENDING, returns 2`() =
+        fun `promote - ids of two due scheduled tasks - both PENDING, returns 2`() =
             runBlocking<Unit> {
                 // Arrange
-                val scheduled = insert(pending("greet", "Ada", status = TaskStatus.SCHEDULED))
-                val retry = insert(pending("greet", "Bob", status = TaskStatus.RETRY_PENDING))
+                val first = insert(pending("greet", "Ada", status = TaskStatus.SCHEDULED))
+                val second = insert(pending("greet", "Bob", status = TaskStatus.SCHEDULED))
 
-                val changed = store.transaction { store.promote(it, listOf(scheduled, retry), t0.plusSeconds(1)) }
+                val changed = store.transaction { store.promote(it, listOf(first, second), t0.plusSeconds(1)) }
 
                 // Assert
                 assertThat(changed).isEqualTo(2)
-                assertThat(statusOf(scheduled)).isEqualTo(TaskStatus.PENDING)
-                assertThat(statusOf(retry)).isEqualTo(TaskStatus.PENDING)
+                assertThat(statusOf(first)).isEqualTo(TaskStatus.PENDING)
+                assertThat(statusOf(second)).isEqualTo(TaskStatus.PENDING)
             }
 
         @Test
@@ -1225,7 +1251,7 @@ abstract class TaskStoreContractTest {
 
                 // Assert
                 val record = store.transaction { store.find(it, id) }!!
-                assertThat(record.status).isEqualTo(TaskStatus.RETRY_PENDING)
+                assertThat(record.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(record.result).isNull()
                 assertThat(record.finishedAt).isNull()
             }
@@ -1260,7 +1286,7 @@ abstract class TaskStoreContractTest {
             }
 
         @Test
-        fun `finish - retry - RETRY_PENDING with the next run time and the error`() =
+        fun `finish - retry - SCHEDULED with the next run time and the error`() =
             runBlocking<Unit> {
                 // Arrange
                 store.transaction { store.insert(it, pending("greet", "Ada")).id }
@@ -1272,14 +1298,14 @@ abstract class TaskStoreContractTest {
                 // Assert
                 assertThat(applied).isTrue()
                 val record = store.transaction { store.find(it, claimed.id) }!!
-                assertThat(record.status).isEqualTo(TaskStatus.RETRY_PENDING)
+                assertThat(record.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(record.runAt).isEqualTo(t0.plusSeconds(30))
                 assertThat(record.lastError).isEqualTo("downstream is down")
                 assertThat(record.finishedAt).isNull()
             }
 
         @Test
-        fun `finish - deferred - RETRY_PENDING at the run time with the reason, the claim's attempt taken back`() =
+        fun `finish - deferred - SCHEDULED at the run time with the reason, the claim's attempt taken back`() =
             runBlocking<Unit> {
                 // Arrange
                 store.transaction { store.insert(it, pending("greet", "Ada")).id }
@@ -1291,7 +1317,7 @@ abstract class TaskStoreContractTest {
                 // Assert
                 assertThat(applied).isTrue()
                 val record = store.transaction { store.find(it, claimed.id) }!!
-                assertThat(record.status).isEqualTo(TaskStatus.RETRY_PENDING)
+                assertThat(record.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(record.runAt).isEqualTo(t0.plusSeconds(3600))
                 assertThat(record.lastError).isEqualTo("deferred: quota used up")
                 assertThat(record.attempts).isZero()
@@ -1827,12 +1853,23 @@ abstract class TaskStoreContractTest {
             }
 
         @Test
-        fun `backlog - pending task and an overdue retry not yet promoted - oldestDue is the retry's run time`() =
+        fun `backlog - retry and deferral waiting for their run time - both counted under SCHEDULED`() =
+            runBlocking<Unit> {
+                // Arrange
+                retriedAndDeferred(runAt = t0.plusSeconds(30))
+
+                val backlog = store.transaction { store.backlog(it, t1) }.single()
+
+                assertThat(backlog.count(TaskStatus.SCHEDULED)).isEqualTo(2)
+            }
+
+        @Test
+        fun `backlog - pending task and an overdue scheduled one not yet promoted - oldestDue is its run time`() =
             runBlocking<Unit> {
                 // Arrange
                 store.transaction { tx ->
                     store.insert(tx, pending("greet", "Ada", runAt = t0.plusSeconds(30))).id
-                    store.insert(tx, pending("greet", "Bob", runAt = t0, status = TaskStatus.RETRY_PENDING)).id
+                    store.insert(tx, pending("greet", "Bob", runAt = t0, status = TaskStatus.SCHEDULED)).id
                 }
 
                 val backlog = store.transaction { store.backlog(it, t1) }.single()
@@ -2509,6 +2546,17 @@ abstract class TaskStoreContractTest {
     private suspend fun insert(task: NewTask<Long>): Long = store.transaction { store.insert(it, task).id }
 
     private suspend fun statusOf(id: Long): TaskStatus = store.transaction { store.find(it, id) }!!.status
+
+    /** Two tasks claimed at [t0]: one whose attempt failed and one that was deferred, both to run at [runAt]. */
+    private suspend fun retriedAndDeferred(runAt: Instant): List<Long> =
+        store.transaction { tx ->
+            store.insert(tx, pending("greet", "Ada"))
+            store.insert(tx, pending("greet", "Bob"))
+            val (first, second) = store.claim(tx, "w1", setOf("greet"), 2, t0)
+            store.finish(tx, first.id, first.version, Outcome.Retry(runAt, "downstream is down"), t0)
+            store.finish(tx, second.id, second.version, Outcome.Deferred(runAt, "deferred: quota used up"), t0)
+            listOf(first.id, second.id)
+        }
 
     protected fun pending(
         type: String,

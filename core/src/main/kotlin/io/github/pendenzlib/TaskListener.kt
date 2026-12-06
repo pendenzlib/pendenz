@@ -139,7 +139,7 @@ public interface TaskListener<ID : Any> {
 
     /**
      * The handler reported that [task] cannot run yet: it waits in
-     * `RETRY_PENDING` until [runAt], and the attempt does not count (ADR 0035).
+     * `SCHEDULED` until [runAt], and the attempt does not count (ADR 0035).
      */
     public fun onDeferred(
         task: TaskContext<ID>,

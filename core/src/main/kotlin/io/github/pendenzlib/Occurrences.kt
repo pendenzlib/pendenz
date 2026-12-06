@@ -156,7 +156,6 @@ internal class Occurrences<ID : Any>(
                 TaskStatus.SCHEDULED,
                 TaskStatus.PENDING,
                 TaskStatus.RUNNING,
-                TaskStatus.RETRY_PENDING,
                 TaskStatus.ON_HOLD,
             )
     }

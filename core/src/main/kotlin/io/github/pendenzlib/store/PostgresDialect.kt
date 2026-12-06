@@ -400,7 +400,7 @@ public object PostgresDialect : SqlDialect {
         val dueIds =
             """
             SELECT ${c.id} FROM $t
-            WHERE ${c.status} IN (?, ?) AND ${c.runAt} <= ? AND ${c.id} <> ALL (?)
+            WHERE ${c.status} = ? AND ${c.runAt} <= ? AND ${c.id} <> ALL (?)
             ORDER BY ${c.runAt}
             LIMIT ?
             FOR UPDATE SKIP LOCKED
@@ -412,7 +412,7 @@ public object PostgresDialect : SqlDialect {
             UPDATE $t SET ${c.status} = ?, ${c.version} = ${c.version} + 1
             WHERE ${c.id} IN (
                 SELECT ${c.id} FROM $t
-                WHERE ${c.id} = ANY (?) AND ${c.status} IN (?, ?) AND ${c.runAt} <= ?
+                WHERE ${c.id} = ANY (?) AND ${c.status} = ? AND ${c.runAt} <= ?
                 FOR UPDATE SKIP LOCKED
             )
             """.trimIndent()

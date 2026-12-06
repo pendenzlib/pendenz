@@ -36,7 +36,7 @@ class HandlerDecisionTest {
     @Nested
     inner class Deferral {
         @Test
-        fun `retry later - time in an hour - RETRY_PENDING at that time, the attempt taken back, reason kept`() =
+        fun `retry later - time in an hour - SCHEDULED at that time, the attempt taken back, reason kept`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> throw RetryLaterException(inAnHour, "export not ready before 10:00") }
@@ -46,7 +46,7 @@ class HandlerDecisionTest {
 
                 // Assert
                 val task = pendenz.find(id)!!
-                assertThat(task.status).isEqualTo(TaskStatus.RETRY_PENDING)
+                assertThat(task.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(task.runAt).isEqualTo(inAnHour)
                 assertThat(task.attempts).isZero()
                 assertThat(task.lastError).isEqualTo("deferred until $inAnHour: export not ready before 10:00")
@@ -107,7 +107,7 @@ class HandlerDecisionTest {
 
                 // Assert
                 val task = pendenz.find(id)!!
-                assertThat(task.status).isEqualTo(TaskStatus.RETRY_PENDING)
+                assertThat(task.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(task.attempts).isZero()
                 assertThat(policyAsked).isEmpty()
             }
@@ -154,7 +154,7 @@ class HandlerDecisionTest {
 
                 pendenz.runPending()
 
-                assertThat(store.tasks().map { it.status }).containsExactly(TaskStatus.RETRY_PENDING)
+                assertThat(store.tasks().map { it.status }).containsExactly(TaskStatus.SCHEDULED)
             }
     }
 
@@ -347,7 +347,7 @@ class HandlerDecisionTest {
                 pendenz.runPending()
 
                 // Assert
-                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.RETRY_PENDING)
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(pendenz.resourceBlocks()).isEmpty()
             }
 

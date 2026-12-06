@@ -67,11 +67,11 @@ public interface SqlDialect {
  *   JDBC store runs it as a batch for [TaskStore.insertAll] and tells the rows apart by type and key (ADR 0046).
  * @property insertWithId binds id, then the same as [insert].
  * @property findIdByKey binds type and idempotencyKey; returns the id column.
- * @property dueIds binds the SCHEDULED and RETRY_PENDING statuses, now, the ids to leave out as an array of
+ * @property dueIds binds the SCHEDULED status, now, the ids to leave out as an array of
  *   the id type, the limit; returns the id column, the earliest run time first, locked with
  *   `FOR UPDATE SKIP LOCKED` (ADR 0050).
- * @property promote binds the PENDING status, the ids as an array of the id type, the SCHEDULED and
- *   RETRY_PENDING statuses, now; moves the rows with these ids that are still due, and skips rows another
+ * @property promote binds the PENDING status, the ids as an array of the id type, the SCHEDULED
+ *   status, now; moves the rows with these ids that are still due, and skips rows another
  *   transaction holds (ADR 0050).
  * @property expiredLocks binds the RUNNING status, now, the task types as a string array, the ids to leave out
  *   as an array of the id type, the limit; returns the same columns as [claim] plus lockedBy and lockedUntil,
@@ -97,7 +97,7 @@ public interface SqlDialect {
  * @property unlockExpiredCancelled binds the CANCELLED status, now.
  * @property finish binds the new status, the new runAt or null, the error or null, finishedAt or null, the
  *   result JSON or null, the provenance JSON or null, id, expected version, the RUNNING status.
- * @property defer binds the RETRY_PENDING status, the new runAt, the reason, the provenance JSON or null, id,
+ * @property defer binds the SCHEDULED status, the new runAt, the reason, the provenance JSON or null, id,
  *   expected version, the RUNNING status; like [finish] for a retry, and takes back the attempt the claim
  *   counted (ADR 0035).
  * @property release binds the PENDING status, id, expected version, the RUNNING status.

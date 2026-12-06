@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -40,7 +41,7 @@ class HandlerDecisionEndToEndTest {
     @Nested
     inner class Outcomes {
         @Test
-        fun `retry later - on PostgreSQL - RETRY_PENDING at that time, the attempt taken back`() =
+        fun `retry later - on PostgreSQL - SCHEDULED at that time, the attempt taken back`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> throw RetryLaterException(inAnHour, "export not ready") }
@@ -50,11 +51,58 @@ class HandlerDecisionEndToEndTest {
 
                 // Assert
                 val task = pendenz.find(id)!!
-                assertThat(task.status).isEqualTo(TaskStatus.RETRY_PENDING)
+                assertThat(task.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(task.runAt).isEqualTo(inAnHour)
                 assertThat(task.attempts).isZero()
                 assertThat(task.lockedBy).isNull()
                 assertThat(task.lastError).isEqualTo("deferred until $inAnHour: export not ready")
+            }
+
+        @Test
+        fun `retry later - run time reached - promoted and run to SUCCEEDED with one attempt`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz =
+                    pendenz { _, _ ->
+                        if (clock.now.isBefore(inAnHour)) throw RetryLaterException(inAnHour, "export not ready")
+                    }
+                val id = pendenz.enqueue(sync, Sync("acme"))
+                pendenz.runPending()
+                clock.now = inAnHour
+
+                pendenz.runPending()
+
+                // Assert
+                val task = pendenz.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.SUCCEEDED)
+                assertThat(task.attempts).isEqualTo(1)
+            }
+
+        @Test
+        fun `failed attempt - before and at the retry's run time - SCHEDULED, then run to SUCCEEDED`() =
+            runBlocking<Unit> {
+                // Arrange
+                val aMinute = ExponentialBackoff(maxAttempts = 2, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
+                val flaky = sync.toBuilder().retryPolicy(aMinute).build()
+                val pendenz =
+                    Pendenz.create(table) {
+                        dataSource(db.dataSource)
+                        clock(clock)
+                        register(flaky) { context, _ -> if (context.attempt == 1) error("partner API down") }
+                    }
+                val id = pendenz.enqueue(flaky, Sync("acme"))
+                pendenz.runPending()
+                val waiting = pendenz.find(id)!!
+                clock.now = waiting.runAt
+
+                pendenz.runPending()
+
+                // Assert
+                assertThat(waiting.status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(waiting.runAt).isEqualTo(waiting.createdAt.plus(Duration.ofMinutes(1)))
+                val task = pendenz.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.SUCCEEDED)
+                assertThat(task.attempts).isEqualTo(2)
             }
 
         @Test
@@ -198,7 +246,7 @@ class HandlerDecisionEndToEndTest {
                 pendenz.runPending()
 
                 // Assert
-                assertThat(pendenz.find(first)!!.status).isEqualTo(TaskStatus.RETRY_PENDING)
+                assertThat(pendenz.find(first)!!.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(ran).containsExactly("acme", "globex")
             }
 

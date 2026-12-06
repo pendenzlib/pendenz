@@ -336,7 +336,7 @@ class WorkerResilienceTest {
 
                 // Assert
                 val record = pendenz.find(id)!!
-                assertThat(record.status).isEqualTo(TaskStatus.RETRY_PENDING)
+                assertThat(record.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(record.attempts).isEqualTo(1)
                 assertThat(record.lastError).contains("StackOverflowError")
             }

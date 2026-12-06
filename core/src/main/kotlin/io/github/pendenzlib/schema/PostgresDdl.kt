@@ -260,7 +260,7 @@ public object PostgresDdl {
 
         fun inStates(vararg states: TaskStatus) = inStates(states.asList())
         val claimColumns = listOf(c.status, c.type, c.lane, c.priority, c.runAt, c.id).joinToString()
-        val due = inStates(TaskStatus.SCHEDULED, TaskStatus.RETRY_PENDING)
+        val due = inStates(TaskStatus.SCHEDULED)
         val running = inStates(TaskStatus.RUNNING)
         // Cancelled while running, the handler not yet returned (ADR 0031). `locked_by`, not `locked_until`, in
         // the predicate: the heartbeat writes only `locked_until` and stays a HOT update.

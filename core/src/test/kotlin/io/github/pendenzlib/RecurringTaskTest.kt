@@ -125,7 +125,7 @@ class RecurringTaskTest {
             }
 
         @Test
-        fun `occurrence - handler fails with retries left - RETRY_PENDING, and no next occurrence yet`() =
+        fun `occurrence - handler fails with retries left - SCHEDULED, and no next occurrence yet`() =
             runBlocking<Unit> {
                 // Arrange
                 val retried = TaskType.json<Digest>("send-digest", retryPolicy = ExponentialBackoff(jitter = 0.0))
@@ -135,7 +135,7 @@ class RecurringTaskTest {
 
                 pendenz.runPending()
 
-                assertThat(store.tasks().map { it.status }).containsExactly(TaskStatus.RETRY_PENDING)
+                assertThat(store.tasks().map { it.status }).containsExactly(TaskStatus.SCHEDULED)
             }
 
         @Test

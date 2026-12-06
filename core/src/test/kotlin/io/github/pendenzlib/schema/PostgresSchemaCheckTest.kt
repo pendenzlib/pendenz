@@ -69,7 +69,7 @@ class PostgresSchemaCheckTest {
     inner class Widths {
         @ParameterizedTest
         @CsvSource(
-            "task, status, 13, ERROR",
+            "task, status, 9, ERROR",
             "task, task_type, 13, ERROR",
             "task, locked_by, 9, ERROR",
             "task, created_by, 22, ERROR",
@@ -109,7 +109,7 @@ class PostgresSchemaCheckTest {
 
         @ParameterizedTest
         @CsvSource(
-            "task, status, 13",
+            "task, status, 9",
             "task, task_type, 13",
             "task, locked_by, 9",
             "task, created_by, 22",

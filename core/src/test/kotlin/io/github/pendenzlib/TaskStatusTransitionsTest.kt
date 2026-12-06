@@ -65,7 +65,8 @@ class TaskStatusTransitionsTest {
             assertThat(TaskStatusTransitions.targetsFrom(TaskStatus.RUNNING))
                 .containsExactlyInAnyOrder(
                     TaskStatus.SUCCEEDED,
-                    TaskStatus.RETRY_PENDING,
+                    // waits for its next attempt, after a failure or a deferral (ADR 0055)
+                    TaskStatus.SCHEDULED,
                     TaskStatus.FAILED,
                     // the handler handed the task over to a person (ADR 0035)
                     TaskStatus.ON_HOLD,
@@ -98,7 +99,6 @@ class TaskStatusTransitionsTest {
             assertThat(TaskStatusTransitions.holdable).containsExactlyInAnyOrder(
                 TaskStatus.SCHEDULED,
                 TaskStatus.PENDING,
-                TaskStatus.RETRY_PENDING,
             )
         }
 
@@ -159,7 +159,6 @@ class TaskStatusTransitionsTest {
             assertThat(sources).containsExactlyInAnyOrder(
                 TaskStatus.SCHEDULED,
                 TaskStatus.PENDING,
-                TaskStatus.RETRY_PENDING,
                 TaskStatus.RUNNING,
             )
         }

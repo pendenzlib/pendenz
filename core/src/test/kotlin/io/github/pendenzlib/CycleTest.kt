@@ -408,7 +408,7 @@ class CycleTest {
                     }
                 val id = pendenz.startCycle(flaky, CycleTasks.of(listOf(Invoice(1))))
                 pendenz.runPending()
-                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.RETRY_PENDING to 1))
+                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.SCHEDULED to 1))
 
                 // Act
                 pendenz.pauseCycle(id)

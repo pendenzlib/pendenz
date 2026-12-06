@@ -93,9 +93,8 @@ public interface TaskStore<ID : Any> {
     }
 
     /**
-     * The ids of up to [limit] due [TaskStatus.SCHEDULED] and
-     * [TaskStatus.RETRY_PENDING] tasks, the longest due first, without the
-     * ids in [except]. The rows stay locked for this transaction and are
+     * The ids of up to [limit] due [TaskStatus.SCHEDULED] tasks, the longest
+     * due first, without the ids in [except]. The rows stay locked for this transaction and are
      * skipped by every other one, but are not changed: [promote] moves
      * them (ADR 0050).
      */
@@ -108,8 +107,7 @@ public interface TaskStore<ID : Any> {
 
     /**
      * Moves the tasks with these [ids] to [TaskStatus.PENDING], as far as
-     * they are still [TaskStatus.SCHEDULED] or [TaskStatus.RETRY_PENDING]
-     * and due at [now]. A row another transaction holds is skipped, not
+     * they are still [TaskStatus.SCHEDULED] and due at [now]. A row another transaction holds is skipped, not
      * waited for. Returns how many rows changed. The worker calls it after
      * [dueIds] in the poll, and alone when it looks for the rows a failed
      * promotion is due to (ADR 0050).

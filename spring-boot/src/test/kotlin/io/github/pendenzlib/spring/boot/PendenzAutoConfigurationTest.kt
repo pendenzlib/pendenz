@@ -780,22 +780,22 @@ class PendenzAutoConfigurationTest {
         }
 
         @Test
-        fun `schema check - status too narrow for RETRY_PENDING - startup fails naming the column`() {
+        fun `schema check - status too narrow for SCHEDULED - startup fails naming the column`() {
             // Arrange
-            db.sql("ALTER TABLE ${table.name} ALTER COLUMN status TYPE varchar(10)")
+            db.sql("ALTER TABLE ${table.name} ALTER COLUMN status TYPE varchar(8)")
 
             // Act
             app.run { context ->
                 // Assert
                 assertThat(context).hasFailed()
-                assertThat(context.failure()).contains(table.name, "status", "RETRY_PENDING")
+                assertThat(context.failure()).contains(table.name, "status", "SCHEDULED")
             }
         }
 
         @Test
         fun `schema check - switched off, status too narrow - starts`() {
             // Arrange
-            db.sql("ALTER TABLE ${table.name} ALTER COLUMN status TYPE varchar(10)")
+            db.sql("ALTER TABLE ${table.name} ALTER COLUMN status TYPE varchar(8)")
             val app = app.withPropertyValues("pendenz.schema-check=false", "pendenz.worker.enabled=false")
 
             // Act

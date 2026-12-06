@@ -131,9 +131,7 @@ internal class InMemoryCycleRow<ID : Any>(
     fun toRecord() = CycleRecord(id, type, status, description, createdAt, createdBy, finishedAt, version)
 }
 
-private val DUE_WHEN_PROMOTED = setOf(TaskStatus.SCHEDULED, TaskStatus.RETRY_PENDING)
-
-private fun InMemoryRow<*>.isDueForPromotion(now: Instant) = status in DUE_WHEN_PROMOTED && !runAt.isAfter(now)
+private fun InMemoryRow<*>.isDueForPromotion(now: Instant) = status == TaskStatus.SCHEDULED && !runAt.isAfter(now)
 
 /** The ids of up to [limit] rows a promotion at [now] takes, the longest due first, without [except] (ADR 0050). */
 internal fun <ID : Any> Collection<InMemoryRow<ID>>.dueIds(

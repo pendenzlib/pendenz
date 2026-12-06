@@ -36,7 +36,7 @@ public class OutcomeNotRecordedException(
                     is Outcome.Rejected -> TaskStatus.FAILED.name
                     is Outcome.HandedOver -> TaskStatus.ON_HOLD.name
                     is Outcome.Deferred -> "deferral"
-                    is Outcome.Retry -> TaskStatus.RETRY_PENDING.name
+                    is Outcome.Retry -> TaskStatus.SCHEDULED.name
                     is Outcome.Failed -> TaskStatus.FAILED.name
                 }
             val reported = RefusedWrite.reported(failure)

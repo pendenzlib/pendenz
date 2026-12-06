@@ -117,7 +117,6 @@ public class JdbcTaskStore<ID : Any>
             val connection = tx.jdbc
             return connection.query(sql.dueIds, { bind ->
                 bind.string(TaskStatus.SCHEDULED.name)
-                bind.string(TaskStatus.RETRY_PENDING.name)
                 bind.instant(now)
                 bind.idArray(connection, idType.sqlType, except)
                 bind.int(limit)
@@ -135,7 +134,6 @@ public class JdbcTaskStore<ID : Any>
                 bind.string(TaskStatus.PENDING.name)
                 bind.idArray(connection, idType.sqlType, ids)
                 bind.string(TaskStatus.SCHEDULED.name)
-                bind.string(TaskStatus.RETRY_PENDING.name)
                 bind.instant(now)
             }
         }
@@ -347,7 +345,7 @@ public class JdbcTaskStore<ID : Any>
                 when (outcome) {
                     is Outcome.Succeeded -> Triple(TaskStatus.SUCCEEDED, null, null)
                     is Outcome.Rejected -> Triple(TaskStatus.FAILED, null, outcome.reason)
-                    is Outcome.Retry -> Triple(TaskStatus.RETRY_PENDING, outcome.runAt, outcome.error)
+                    is Outcome.Retry -> Triple(TaskStatus.SCHEDULED, outcome.runAt, outcome.error)
                     is Outcome.Failed -> Triple(TaskStatus.FAILED, null, outcome.error)
                     is Outcome.HandedOver -> Triple(TaskStatus.ON_HOLD, null, outcome.reason)
                     is Outcome.Deferred -> error("handled above")
@@ -365,7 +363,7 @@ public class JdbcTaskStore<ID : Any>
                     bind.instant(runAt)
                     bind.string(error)
                     // A retry and a hand-over leave the task open, so it has no finish time
-                    bind.instant(now.takeIf { status != TaskStatus.RETRY_PENDING && status != TaskStatus.ON_HOLD })
+                    bind.instant(now.takeIf { status.isFinished })
                     bind.string(result)
                     bind.string(ProvenanceJson.encode(outcome.provenance))
                     bind.id(id)
@@ -382,7 +380,7 @@ public class JdbcTaskStore<ID : Any>
             outcome: Outcome.Deferred,
         ): Boolean =
             tx.jdbc.update(sql.defer) { bind ->
-                bind.string(TaskStatus.RETRY_PENDING.name)
+                bind.string(TaskStatus.SCHEDULED.name)
                 bind.instant(outcome.runAt)
                 bind.string(outcome.reason)
                 bind.string(ProvenanceJson.encode(outcome.provenance))

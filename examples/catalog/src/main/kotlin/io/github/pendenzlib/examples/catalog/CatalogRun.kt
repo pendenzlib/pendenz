@@ -184,7 +184,7 @@ private class Run(
 
     companion object {
         const val OPERATOR = "operator"
-        val ACTIVE = setOf(TaskStatus.PENDING, TaskStatus.SCHEDULED, TaskStatus.RETRY_PENDING, TaskStatus.RUNNING)
+        val ACTIVE = setOf(TaskStatus.PENDING, TaskStatus.SCHEDULED, TaskStatus.RUNNING)
     }
 }
 

@@ -31,9 +31,6 @@ public enum class TaskStatus(
     /** Handler finished and the result was accepted. */
     SUCCEEDED(Kind.FINISHED),
 
-    /** Handler threw, attempts remain. Becomes [PENDING] once the backoff elapsed. */
-    RETRY_PENDING(Kind.ACTIVE),
-
     /**
      * Attempts exhausted, or the result was refused by the task type's
      * validation; a refused result is kept in the result column. The run

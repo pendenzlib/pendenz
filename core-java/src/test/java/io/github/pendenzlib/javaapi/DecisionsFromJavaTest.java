@@ -37,7 +37,7 @@ class DecisionsFromJavaTest {
 
             // Assert
             TaskRecord<Long> task = pendenz.find(id).orElseThrow();
-            assertThat(task.getStatus()).isEqualTo(TaskStatus.RETRY_PENDING);
+            assertThat(task.getStatus()).isEqualTo(TaskStatus.SCHEDULED);
             assertThat(task.getRunAt()).isEqualTo(inAnHour);
             assertThat(task.getAttempts()).isZero();
         }

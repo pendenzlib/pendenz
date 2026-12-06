@@ -29,7 +29,7 @@ class ExpiredLockTest {
     private val noJitter = ExponentialBackoff(maxAttempts = 3, jitter = 0.0)
 
     @Test
-    fun `expired lock - attempts left - task waits RETRY_PENDING for the backoff, naming the dead worker`() =
+    fun `expired lock - attempts left - task waits SCHEDULED for the backoff, naming the dead worker`() =
         runBlocking<Unit> {
             // Arrange
             val greet = TaskType.json<Greeting>("greet", retryPolicy = noJitter)
@@ -43,7 +43,7 @@ class ExpiredLockTest {
             // Assert
             val record = pendenz.find(id)!!
             assertThat(ran).isZero()
-            assertThat(record.status).isEqualTo(TaskStatus.RETRY_PENDING)
+            assertThat(record.status).isEqualTo(TaskStatus.SCHEDULED)
             assertThat(record.runAt).isEqualTo(clock.now.plusSeconds(1))
             assertThat(record.lastError).contains("LockExpiredException", "dead-worker")
             assertThat(record.lockedBy).isNull()

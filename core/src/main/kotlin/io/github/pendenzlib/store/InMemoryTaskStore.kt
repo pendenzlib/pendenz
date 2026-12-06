@@ -359,8 +359,8 @@ public class InMemoryTaskStore<ID : Any>(
                 is Outcome.Rejected -> row.settle(TaskStatus.FAILED, outcome.reason, now, outcome.result)
                 is Outcome.Failed -> row.settle(TaskStatus.FAILED, outcome.error, now, null)
                 is Outcome.HandedOver -> row.settle(TaskStatus.ON_HOLD, outcome.reason, null, null)
-                is Outcome.Retry -> row.settle(TaskStatus.RETRY_PENDING, outcome.error, null, null)
-                is Outcome.Deferred -> row.settle(TaskStatus.RETRY_PENDING, outcome.reason, null, null)
+                is Outcome.Retry -> row.settle(TaskStatus.SCHEDULED, outcome.error, null, null)
+                is Outcome.Deferred -> row.settle(TaskStatus.SCHEDULED, outcome.reason, null, null)
             }
             when (outcome) {
                 is Outcome.Retry -> row.runAt = outcome.runAt

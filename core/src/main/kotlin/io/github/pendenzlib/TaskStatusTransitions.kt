@@ -4,7 +4,6 @@ import io.github.pendenzlib.TaskStatus.CANCELLED
 import io.github.pendenzlib.TaskStatus.FAILED
 import io.github.pendenzlib.TaskStatus.ON_HOLD
 import io.github.pendenzlib.TaskStatus.PENDING
-import io.github.pendenzlib.TaskStatus.RETRY_PENDING
 import io.github.pendenzlib.TaskStatus.RUNNING
 import io.github.pendenzlib.TaskStatus.SCHEDULED
 import io.github.pendenzlib.TaskStatus.SUCCEEDED
@@ -25,8 +24,8 @@ public object TaskStatusTransitions {
             // Resumed, to run now or at its run time; marked done; or cancelled (ADR 0054).
             ON_HOLD to setOf(PENDING, SCHEDULED, SUCCEEDED, CANCELLED),
             // ON_HOLD when the handler hands the task over to a person (ADR 0035).
-            RUNNING to setOf(SUCCEEDED, RETRY_PENDING, FAILED, PENDING, CANCELLED, ON_HOLD),
-            RETRY_PENDING to setOf(PENDING, CANCELLED, ON_HOLD),
+            // SCHEDULED when the task waits for its next attempt, after a failure or a deferral (ADR 0055).
+            RUNNING to setOf(SUCCEEDED, SCHEDULED, FAILED, PENDING, CANCELLED, ON_HOLD),
             // Finished: an operator restarts it or marks it done (ADR 0053).
             FAILED to setOf(PENDING, SUCCEEDED),
             // Finished, and restarted as long as the row exists (ADR 0053).
