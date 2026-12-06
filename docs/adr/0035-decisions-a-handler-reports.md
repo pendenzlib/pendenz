@@ -250,3 +250,7 @@ occurrence with it.
 
 Changed with ADR 0055 (2026-12-06): a deferral writes `SCHEDULED` with
 the given run time, where it wrote `RETRY_PENDING`.
+
+Changed with ADR 0056 (2026-12-06): the reason of a deferral and of a
+hand-over is written to the status reason, a deferral's without the
+prefix and the time; the error column keeps what an attempt left.

@@ -654,3 +654,7 @@ Left as it is:
   tests: the two that hold the cycle row would wait without end.
 - A new parameter with a default on `cancel` changes its synthetic
   `$default` signature; the changelog names the change of `cancel`.
+
+Changed with ADR 0056 (2026-12-06): a `FAILED` task whose result was
+refused carries the validator's reason in the status reason, not in
+the error column; `FAILED` with a status reason is a refused result.

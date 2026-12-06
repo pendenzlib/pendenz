@@ -287,3 +287,8 @@ Found and fixed, all in tests:
 - The PostgreSQL test of a retry asserted the waiting row and the
   finished one. It now asserts the run at the retry's time; the row
   between the attempts is the subject of the store contract.
+
+Changed with ADR 0056 (2026-12-06): a deferred task reads why it waits
+from the status reason, which the promotion clears; a task that waits
+after a failed attempt reads it from the error column, as decided
+here. `SCHEDULED` with a status reason was deferred.

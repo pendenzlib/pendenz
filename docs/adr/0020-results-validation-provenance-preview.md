@@ -141,3 +141,7 @@ which the worker writes only with an accepted result. The example's
 Changed with ADR 0053 (2026-12-06): a result the validator refuses is
 stored as `FAILED` with the result and the reason; the status `REJECTED`
 is removed. `Outcome.Rejected` and `onRejected` stay.
+
+Changed with ADR 0056 (2026-12-06): the validator's reason for a
+refused result is written to the status reason, and the error column
+of such a task is cleared.

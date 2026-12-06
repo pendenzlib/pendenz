@@ -61,4 +61,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0053](0053-a-finished-task-can-run-again.md) | A finished task can run again | accepted |
 | [0054](0054-one-status-for-a-task-that-is-held.md) | One status for a task that is held | accepted |
 | [0055](0055-the-status-of-a-task-between-two-attempts.md) | The status of a task between two attempts | accepted |
-| [0056](0056-the-reason-for-the-status-of-a-task.md) | The reason for the status of a task | proposed |
+| [0056](0056-the-reason-for-the-status-of-a-task.md) | The reason for the status of a task | accepted |

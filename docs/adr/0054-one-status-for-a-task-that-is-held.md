@@ -502,3 +502,9 @@ Found by the general review of the diff that followed, and fixed:
 
 Counter-check: the six tests added or changed for these fixes fail
 against the code before them.
+
+Changed with ADR 0056 (2026-12-06): the reason of a hold and of a
+cancel is in a column of its own, the status reason, and no longer in
+the error column. A hold, a resume and a cancel leave the error column
+as it is, so the limit named above, that a task held or paused during
+its backoff loses the text of its last failure, no longer holds.

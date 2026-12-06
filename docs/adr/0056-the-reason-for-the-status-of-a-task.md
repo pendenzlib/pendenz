@@ -1,6 +1,6 @@
 # The reason for the status of a task
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-06
 
 ## Context
@@ -414,57 +414,27 @@ Java: `TaskRecord.getStatusReason()` read in a test written in Java.
   guide (hold and resume, the table for an existing table, "What
   `last_error` says"), the recipes, `agents.md`, the changelog.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-06)
 
-Each with the proposal this draft follows.
+All as proposed.
 
-1. **Whether the reason gets a column of its own.** A column
-   (proposed), or one of the rejected alternatives: close the finding
-   in the MCP module alone, or clear the error column on a cancel
-   without a reason.
-2. **The name.** The concept `statusReason` with the default column
-   `status_reason` (proposed), or `reason`, which is shorter and more
-   likely to meet a column of the application, or `hold_reason`, which
-   does not fit the reason of a cancel or of a deferral.
-3. **Whether the reason of a cancel goes there too.** Yes (proposed):
-   the row then says why it is cancelled apart from what its last
-   attempt left. Or only the reason of a hold, with the cancel writing
-   the error column as today; the finding about cancelled tasks then
-   needs a fix of its own.
-4. **What `complete` and `restart` do with it.** They clear it
-   (proposed): the column says why the task is in its present status.
-   Or they keep it as history, and the column is then not null in
-   statuses where nobody reads it.
-5. **A cancel without a reason.** Keeps what the column holds
-   (proposed, as ADR 0054 decided for a held task), also the reason of
-   a deferral; or keeps the reason of a hold only; or always clears.
-6. **The validator's reason for a refused result.** Moves to the
-   status reason (proposed, the maintainer's decision of 2026-12-06),
-   and `complete` clears it like every status reason. Or it stays in
-   the error column, the one reason left there.
-7. **The reason of a deferral.** Moves to the status reason
-   (proposed, the maintainer's direction of 2026-12-06: no column for
-   two things), cleared by the promotion. Or it stays in the error
-   column.
-8. **The form of a deferral's reason.** The handler's text alone
-   (proposed); the time is in `run_at`. Or the text of today with its
-   prefix and the time.
-9. **What the MCP module shows.** The status reason through a rule of
-   its own, `ReasonText` (proposed, the maintainer's direction of
-   2026-12-06), or always.
-10. **The default of that rule.** Everything in the column (proposed),
-    which shows an agent the reason of a deferral, new for it. Or the
-    reasons of held and cancelled tasks and of refused results only,
-    which is what an agent sees today.
-11. **`ErrorText.REASONS`.** Replaced by `ErrorText.NOTHING` as the
-    default (proposed), since the error column holds no reason any
-    more. Or the name stays for a rule that now shows nothing.
-12. **The error column of a refused result.** Cleared, as after a
-    success (proposed, the maintainer's decision in the review of
-    2026-12-06): the handler returned. Or kept, with the error of an
-    attempt before it.
-13. **The width of the status reason column in the schema check.** A
-    warning for a column too narrow for `cycle paused`, with a cycle
-    table only (proposed, the maintainer's decision in the review of
-    2026-12-06). Or an error, which keeps a queue from starting that
-    never pauses a cycle; or no check.
+1. The reason somebody gave for the status of a task gets a column of
+   its own.
+2. The concept is `statusReason`, the default column `status_reason`.
+3. The reason of a cancel goes there too.
+4. `complete` and `restart` clear it.
+5. A cancel without a reason keeps what the column holds.
+6. The validator's reason for a refused result moves to the status
+   reason.
+7. The reason of a deferral moves to the status reason, and the
+   promotion clears it.
+8. A deferral's reason is the handler's text alone; the time is in the
+   run time of the row.
+9. The MCP module shows the status reason through a rule of its own,
+   `ReasonText`.
+10. The default of that rule shows everything in the column.
+11. `ErrorText.REASONS` is replaced by `ErrorText.NOTHING`, the
+    default.
+12. A refused result clears the error column, as a success does.
+13. The schema check warns about a status reason column too narrow for
+    `cycle paused`, with a cycle table only.
