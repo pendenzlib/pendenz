@@ -33,8 +33,8 @@ internal class CycleStart<ID : Any, P : Any>(
 
 /**
  * Inserts a cycle row and the cycle's tasks in the caller's transaction
- * (ADR 0016). The caller has checked the type, the creator and the
- * permission, and reports the returned event after the commit (ADR 0032).
+ * (ADR 0016). The caller has checked the type and the creator, and
+ * reports the returned event after the commit (ADR 0032).
  */
 internal class CycleStarter<ID : Any>(
     private val store: TaskStore<ID>,

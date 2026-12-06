@@ -442,8 +442,7 @@ public class TaskContext<ID : Any>
          * or its result is refused. A query runs then, not at this call. The
          * cycle and its tasks inherit creator and correlation, the tasks
          * name this task as their parent, and the cycle gets a lane of its
-         * own. Permissions are not asked; the approval rule of [type]
-         * applies. See ADR 0047.
+         * own. The approval rule of [type] applies. See ADR 0047.
          *
          * @param priority the priority of the cycle's tasks; this task's when omitted.
          * @param id the cycle's id for a table without generated ids, or to know it beforehand.

@@ -231,7 +231,7 @@ class PostgresOperatorDdlEndToEndTest {
             }
 
         @Test
-        fun `approve - by the creator - returns false and the task keeps waiting`() =
+        fun `approve - by the creator - the task is PENDING with the creator as approver`() =
             runBlocking<Unit> {
                 // Arrange
                 val id = pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada")
@@ -240,8 +240,10 @@ class PostgresOperatorDdlEndToEndTest {
                 val approved = call("${table.name}_approve", "$id, 0, 'ada'")
 
                 // Assert
-                assertThat(approved).isZero()
-                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.AWAITING_APPROVAL)
+                assertThat(approved).isEqualTo(1)
+                val record = pendenz.find(id)!!
+                assertThat(record.status).isEqualTo(TaskStatus.PENDING)
+                assertThat(record.approvedBy).isEqualTo("ada")
             }
 
         @Test

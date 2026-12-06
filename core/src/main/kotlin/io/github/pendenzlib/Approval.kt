@@ -4,7 +4,8 @@ package io.github.pendenzlib
  * Whether a task of a type must be approved by a person before it runs
  * (ADR 0018). Decided when the task is enqueued; a task that needs
  * approval is stored as [TaskStatus.AWAITING_APPROVAL] and never claimed
- * until someone other than its creator approves it.
+ * until someone approves it. Who may approve is decided by the application
+ * before it calls (ADR 0052).
  */
 public fun interface Approval<in P : Any> {
     /**
@@ -30,11 +31,3 @@ public fun interface Approval<in P : Any> {
         public fun <P : Any> rule(rule: Approval<P>): Approval<P> = rule
     }
 }
-
-/** An actor tried something the permissions or the approval rules do not allow. */
-public class NotPermittedException(
-    public val actor: String?,
-    public val action: Action,
-    public val taskType: String,
-    reason: String = "not permitted",
-) : RuntimeException("${actor ?: "an anonymous caller"} may not $action tasks of type '$taskType': $reason")

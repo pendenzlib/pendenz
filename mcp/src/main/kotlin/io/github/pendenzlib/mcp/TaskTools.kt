@@ -1,6 +1,5 @@
 package io.github.pendenzlib.mcp
 
-import io.github.pendenzlib.NotPermittedException
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
@@ -240,8 +239,6 @@ internal class TaskTools<ID : Any>(
         try {
             Reply.ok(block())
         } catch (e: ToolError) {
-            Reply.error(e.message.orEmpty())
-        } catch (e: NotPermittedException) {
             Reply.error(e.message.orEmpty())
         } catch (e: RuntimeException) {
             log.error("MCP tool call failed", e)

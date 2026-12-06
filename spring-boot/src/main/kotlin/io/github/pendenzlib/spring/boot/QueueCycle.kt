@@ -8,8 +8,8 @@ import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
 
 /**
- * A bean the queue is built from, a `TaskRegistration`, `Permissions`,
- * `TaskListener` or `PendenzCustomizer`, could not be created because one
+ * A bean the queue is built from, a `TaskRegistration`, `TaskListener`
+ * or `PendenzCustomizer`, could not be created because one
  * of its dependencies needs the queue (ADR 0025). Spring's own exception
  * stays the cause.
  */

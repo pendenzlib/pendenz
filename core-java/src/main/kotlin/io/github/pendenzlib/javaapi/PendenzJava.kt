@@ -8,7 +8,6 @@ import io.github.pendenzlib.CycleTasks
 import io.github.pendenzlib.EnqueueRequest
 import io.github.pendenzlib.ErrorDescription
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.Permissions
 import io.github.pendenzlib.ResourceBlock
 import io.github.pendenzlib.ResourceLimit
 import io.github.pendenzlib.ResourceRate
@@ -241,7 +240,7 @@ public class PendenzJava<ID : Any> private constructor(
         actor: String? = null,
     ): Boolean = runBlocking { pendenz.cancelCycle(id, actor) }
 
-    /** Approves a waiting task; the approver may not be the creator. See [Pendenz.approve]. */
+    /** Approves a waiting task and records the approver. See [Pendenz.approve]. */
     public fun approve(
         id: ID,
         actor: String,
@@ -433,9 +432,6 @@ public class PendenzJava<ID : Any> private constructor(
         /** Describe the exception of a failed attempt for `last_error`; see [ErrorDescription] and ADR 0043. */
         public fun errorDescription(description: ErrorDescription): Builder<ID> =
             apply { inner.errorDescription(description) }
-
-        /** Who may do what; everyone may, by default. */
-        public fun permissions(permissions: Permissions): Builder<ID> = apply { inner.permissions(permissions) }
 
         /** Where blocking handlers run, also those registered before; the IO pool of the coroutines by default. */
         public fun handlerExecutor(executor: Executor): Builder<ID> =

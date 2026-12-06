@@ -62,8 +62,8 @@ public object PostgresOperatorDdl {
      * `_complete`, `_quarantine(id, version, reason)` and `_cancel`. With a
      * [cycleTable], `<cycle table>_cancel(id, version)` cancels a cycle and
      * every non-final task of it. `_approve(id, version, approver)` and
-     * `_decline(id, version, actor, reason)` serve approval (ADR 0018);
-     * `_approve` refuses the creator. A NULL approver, actor or reason
+     * `_decline(id, version, actor, reason)` serve approval (ADR 0018).
+     * A NULL approver, actor or reason
      * changes nothing and returns false. The allowed source states come from
      * `TaskStatusTransitions`, the single source of truth.
      */
@@ -153,7 +153,7 @@ public object PostgresOperatorDdl {
             |        ${c.approvedBy} = approver, ${c.approvedAt} = ${PostgresMoves.ARGS}.${PostgresMoves.NOW}
             |    FROM ${PostgresMoves.functionArgs()}
             |    WHERE $guard AND $status = ${literal(TaskStatus.AWAITING_APPROVAL)}
-            |      AND approver IS NOT NULL AND ${c.createdBy} IS DISTINCT FROM approver;
+            |      AND approver IS NOT NULL;
             |    RETURN FOUND;
             |END $$ LANGUAGE plpgsql;
             |

@@ -118,19 +118,19 @@ class ApprovalTest {
             }
 
         @Test
-        fun `approve - by the creator - throws NotPermittedException and the task keeps waiting`() =
+        fun `approve - by the creator - the task is PENDING and names the creator as approver`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
                 val id = pendenz.enqueue(refund, Refund("acme", 50), createdBy = "ada")
 
-                val attempt = ThrowingCallable { runBlocking { pendenz.approve(id, actor = "ada") } }
+                val approved = pendenz.approve(id, actor = "ada")
 
                 // Assert
-                assertThatThrownBy(
-                    attempt,
-                ).isInstanceOf(NotPermittedException::class.java).hasMessageContaining("creator")
-                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.AWAITING_APPROVAL)
+                assertThat(approved).isTrue()
+                val record = pendenz.find(id)!!
+                assertThat(record.status).isEqualTo(TaskStatus.PENDING)
+                assertThat(record.approvedBy).isEqualTo("ada")
             }
 
         @Test
@@ -272,15 +272,17 @@ class ApprovalTest {
             }
 
         @Test
-        fun `approveCycle - by the cycle's creator - throws NotPermittedException`() =
+        fun `approveCycle - by the cycle's creator - the awaiting task is released`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
                 val cycle = pendenz.startCycle(refund, CycleTasks.of(listOf(Refund("c", 10))), createdBy = "ada")
 
-                val attempt = ThrowingCallable { runBlocking { pendenz.approveCycle(cycle, actor = "ada") } }
+                val approved = pendenz.approveCycle(cycle, actor = "ada")
 
-                assertThatThrownBy(attempt).isInstanceOf(NotPermittedException::class.java)
+                // Assert
+                assertThat(approved).isEqualTo(1)
+                assertThat(pendenz.cycleProgress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.PENDING to 1))
             }
 
         @Test

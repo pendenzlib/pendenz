@@ -28,8 +28,8 @@ import java.util.concurrent.CopyOnWriteArrayList
  * An MCP server over the task types the application exposes (ADR 0021).
  * Each exposed type is a tool that enqueues; `preview_<type>`,
  * `get_task` and `list_tasks` let the agent look before and after. Every
- * call acts as [actor]: it is the tasks' creator and the identity the
- * permissions check, and the agent sees only the tasks it created.
+ * call acts as [actor]: it is the tasks' creator, and the agent sees only
+ * the tasks it created.
  *
  * The module opens no port and starts no process. [serveStdio] serves the
  * standard streams of an application an agent host starts; [servlet]

@@ -74,18 +74,6 @@ class CallerDefaultsTest {
             }
 
         @Test
-        fun `enqueue - creator omitted, the default may enqueue - the permission check sees the default`() =
-            runBlocking<Unit> {
-                // Arrange
-                val permissions = Permissions.table { actor("ada@example.com").may(Action.ENQUEUE, "place-order") }
-                val pendenz = pendenz(request, permissions)
-
-                val id = pendenz.enqueue(place, Order("A-1001"))
-
-                assertThat(pendenz.find(id)).isNotNull()
-            }
-
-        @Test
         fun `enqueue - the defaults throw - the exception reaches the caller, no row is stored`() =
             runBlocking<Unit> {
                 // Arrange
@@ -195,13 +183,11 @@ class CallerDefaultsTest {
 
     private fun pendenz(
         defaults: CallerDefaults,
-        permissions: Permissions = Permissions.ALLOW_ALL,
         handler: TaskHandler<Long, Order> = TaskHandler { _, _ -> },
     ): Pendenz<Long> =
         Pendenz.create {
             store(store)
             callerDefaults(defaults)
-            permissions(permissions)
             listener(MoveRecorder())
             register(place, handler)
             register(confirm) { _, _ -> }

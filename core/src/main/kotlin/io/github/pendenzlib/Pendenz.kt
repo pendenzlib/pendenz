@@ -49,7 +49,6 @@ public class Pendenz<ID : Any> private constructor(
     private val clock: Clock,
     private val workerId: String,
     private val listener: TaskListener<ID>,
-    private val permissions: Permissions,
     /**
      * Where calls that leave out actor or correlation id find them (ADR 0036);
      * [CallerDefaults.NONE] unless the builder set one. Public for facades
@@ -155,7 +154,6 @@ public class Pendenz<ID : Any> private constructor(
      *
      * @param createdBy who or what enqueues the whole list; [CallerDefaults.actor] when omitted.
      * @return the tasks' ids, in the order of [requests].
-     * @throws NotPermittedException when [createdBy] may not enqueue one of the types.
      */
     public suspend fun enqueueAll(
         requests: List<EnqueueRequest<*>>,
@@ -192,7 +190,6 @@ public class Pendenz<ID : Any> private constructor(
         defaultCorrelation: String?,
     ): List<ID> {
         ScheduleMark.requireNotReserved("createdBy", createdBy)
-        requests.map { it.type.name }.distinct().forEach { permit(createdBy, Action.ENQUEUE, it) }
         val now = clock.instant()
         val tasks = requests.map { it.newTask(createdBy, defaultCorrelation, now) }
         val stored = store.insertAll(tx, tasks)
@@ -241,7 +238,6 @@ public class Pendenz<ID : Any> private constructor(
         require(!CycleLane.isCycleLane(spec.lane)) { "lane '${spec.lane}' belongs to a cycle; start a cycle instead" }
         ScheduleMark.requireNotReserved("createdBy", spec.createdBy)
         ScheduleMark.requireNotReserved("idempotencyKey", spec.idempotencyKey)
-        permit(spec.createdBy, Action.ENQUEUE, type.name)
         val stored = insertPermitted(tx, type, payload, spec)
         if (stored.isNew) events.add { it.onEnqueued(stored.id, type.name) }
         // A replacement inserts no row, but may send the task to approval again (ADR 0044)
@@ -259,7 +255,7 @@ public class Pendenz<ID : Any> private constructor(
         val awaitingApproval: Boolean,
     )
 
-    /** Stores one task; the caller has checked the permission, ENQUEUE for a single task, START_CYCLE for a cycle. */
+    /** Stores one task of a registered type. */
     private fun <P : Any> insertPermitted(
         tx: StoreTransaction,
         type: TaskType<P>,
@@ -303,19 +299,11 @@ public class Pendenz<ID : Any> private constructor(
 
     private fun correlationOr(given: String?): String? = given ?: callerDefaults.correlationId()
 
-    private fun permit(
-        actor: String?,
-        action: Action,
-        type: String,
-    ) {
-        if (!permissions.allows(actor, action, type)) throw NotPermittedException(actor, action, type)
-    }
-
     /**
      * Approves a task that waits for approval: records [actor] and moves it
      * on to run. Returns false when the task is not AWAITING_APPROVAL.
-     *
-     * @throws NotPermittedException when [actor] created the task, or may not approve its type. See ADR 0018.
+     * Nobody is refused: who may approve, the creator included, is decided
+     * by the application before it calls (ADR 0052).
      */
     public suspend fun approve(
         id: ID,
@@ -323,10 +311,6 @@ public class Pendenz<ID : Any> private constructor(
     ): Boolean =
         reported { tx, events ->
             val task = store.find(tx, id) ?: return@reported false
-            permit(actor, Action.APPROVE, task.type)
-            if (task.createdBy == actor) {
-                throw NotPermittedException(actor, Action.APPROVE, task.type, "the creator may not approve")
-            }
             store.approve(tx, id, actor, clock.instant()).also {
                 if (it) events.add { listener -> listener.onApproved(id, task.type, actor) }
             }
@@ -340,7 +324,6 @@ public class Pendenz<ID : Any> private constructor(
     ): Boolean =
         reported { tx, events ->
             val task = store.find(tx, id) ?: return@reported false
-            permit(actor, Action.DECLINE, task.type)
             val declined =
                 store.move(tx, id, setOf(TaskStatus.AWAITING_APPROVAL), TaskStatus.CANCELLED, reason, clock.instant())
             if (declined != null) events.add { it.onDeclined(id, task.type, actor, reason) }
@@ -392,7 +375,6 @@ public class Pendenz<ID : Any> private constructor(
         val who = actorOr(actor)
         return reported { tx, events ->
             val task = store.find(tx, id) ?: return@reported false
-            permit(who, action, task.type)
             val left = store.move(tx, id, from, to, reason, clock.instant()) ?: return@reported false
             val move = OperatorMove(id, task.type, action, left, to, who, reason)
             events.add { it.onOperatorMove(move) }
@@ -521,7 +503,6 @@ public class Pendenz<ID : Any> private constructor(
         events: Events<ID>,
         start: CycleStart<ID, *>,
     ): ID {
-        permit(start.createdBy, Action.START_CYCLE, start.type.name)
         val started = CycleStarter(store, cycles).start(tx, start, clock.instant())
         events.add { it.onCycleStarted(started) }
         return started.id
@@ -672,19 +653,15 @@ public class Pendenz<ID : Any> private constructor(
      * Approves every task of the cycle's type that waits for approval in an
      * ACTIVE cycle, in one statement, and returns how many; a paused or final
      * cycle gets 0. Follow-ups of other types in the cycle's lane are
-     * approved one by one (ADR 0018). The approver may not be the cycle's
-     * creator.
+     * approved one by one (ADR 0018).
      */
     public suspend fun approveCycle(
         id: ID,
         actor: String,
     ): Int =
         reported { tx, events ->
-            val cycle = permitCycle(tx, id, actor, Action.APPROVE_CYCLE) ?: return@reported 0
+            val cycle = cycles.findCycle(tx, id) ?: return@reported 0
             if (cycle.status != CycleStatus.ACTIVE) return@reported 0
-            if (cycle.createdBy == actor) {
-                throw NotPermittedException(actor, Action.APPROVE_CYCLE, cycle.type, "the creator may not approve")
-            }
             val approved = store.approveLane(tx, CycleLane.of(id), cycle.type, actor, clock.instant())
             if (approved > 0) {
                 val event =
@@ -707,7 +684,7 @@ public class Pendenz<ID : Any> private constructor(
     ): Boolean {
         val who = actorOr(actor)
         return reported { tx, events ->
-            val cycle = permitCycle(tx, id, who, action) ?: return@reported false
+            val cycle = cycles.findCycle(tx, id) ?: return@reported false
             val now = clock.instant()
             val left =
                 cycles.updateCycleStatus(tx, id, CycleStatusTransitions.sourcesOf(to), to, now)
@@ -716,18 +693,6 @@ public class Pendenz<ID : Any> private constructor(
             events.add { it.onCycleMoved(event) }
             true
         }
-    }
-
-    /** The cycle, after checking [actor] may do [action] to its type; null when there is no such cycle. */
-    private fun permitCycle(
-        tx: StoreTransaction,
-        id: ID,
-        actor: String?,
-        action: Action,
-    ): CycleRecord<ID>? {
-        val cycle = cycles.findCycle(tx, id) ?: return null
-        permit(actor, action, cycle.type)
-        return cycle
     }
 
     /** Runs a worker until the calling coroutine is cancelled. */
@@ -788,7 +753,6 @@ public class Pendenz<ID : Any> private constructor(
         private val schedules = LinkedHashMap<String, ScheduledTask<*>>()
         private val listeners = ArrayList<TaskListener<ID>>()
         private val interceptors = ArrayList<TaskInterceptor<ID>>()
-        private var permissions: Permissions = Permissions.ALLOW_ALL
         private var callerDefaults: CallerDefaults? = null
         private var errorDescription: ErrorDescription? = null
 
@@ -873,9 +837,6 @@ public class Pendenz<ID : Any> private constructor(
                 require(errorDescription == null) { "an error description is set twice; a queue takes one" }
                 errorDescription = description
             }
-
-        /** Who may do what, checked in the API before anything is written; everyone may, by default. See ADR 0018. */
-        public fun permissions(permissions: Permissions): Builder<ID> = apply { this.permissions = permissions }
 
         /** Register a task type with the handler that runs it. */
         public fun <P : Any> register(
@@ -966,7 +927,6 @@ public class Pendenz<ID : Any> private constructor(
                 clock = clock,
                 workerId = workerId,
                 listener = Listeners(listeners.toList()),
-                permissions = permissions,
                 callerDefaults = callerDefaults ?: CallerDefaults.NONE,
                 tables =
                     if (this.store == null) {

@@ -1,11 +1,8 @@
 public final class io/github/pendenzlib/Action : java/lang/Enum {
-	public static final field APPROVE Lio/github/pendenzlib/Action;
 	public static final field APPROVE_CYCLE Lio/github/pendenzlib/Action;
 	public static final field CANCEL Lio/github/pendenzlib/Action;
 	public static final field CANCEL_CYCLE Lio/github/pendenzlib/Action;
 	public static final field COMPLETE Lio/github/pendenzlib/Action;
-	public static final field DECLINE Lio/github/pendenzlib/Action;
-	public static final field ENQUEUE Lio/github/pendenzlib/Action;
 	public static final field PAUSE_CYCLE Lio/github/pendenzlib/Action;
 	public static final field QUARANTINE Lio/github/pendenzlib/Action;
 	public static final field RESTART Lio/github/pendenzlib/Action;
@@ -281,14 +278,6 @@ public final class io/github/pendenzlib/NoRetry : io/github/pendenzlib/RetryPoli
 	public fun nextAttemptAt (Lio/github/pendenzlib/FailedAttempt;)Ljava/time/Instant;
 }
 
-public final class io/github/pendenzlib/NotPermittedException : java/lang/RuntimeException {
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/Action;Ljava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Lio/github/pendenzlib/Action;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getAction ()Lio/github/pendenzlib/Action;
-	public final fun getActor ()Ljava/lang/String;
-	public final fun getTaskType ()Ljava/lang/String;
-}
-
 public final class io/github/pendenzlib/OnDuplicateKey : java/lang/Enum {
 	public static final field KEEP Lio/github/pendenzlib/OnDuplicateKey;
 	public static final field REPLACE Lio/github/pendenzlib/OnDuplicateKey;
@@ -374,7 +363,7 @@ public final class io/github/pendenzlib/PayloadValues {
 
 public final class io/github/pendenzlib/Pendenz {
 	public static final field Companion Lio/github/pendenzlib/Pendenz$Companion;
-	public synthetic fun <init> (Lio/github/pendenzlib/store/TaskStore;Lio/github/pendenzlib/TaskRegistry;Ljava/time/Clock;Ljava/lang/String;Lio/github/pendenzlib/TaskListener;Lio/github/pendenzlib/Permissions;Lio/github/pendenzlib/CallerDefaults;Lio/github/pendenzlib/schema/QueueTables;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/github/pendenzlib/store/TaskStore;Lio/github/pendenzlib/TaskRegistry;Ljava/time/Clock;Ljava/lang/String;Lio/github/pendenzlib/TaskListener;Lio/github/pendenzlib/CallerDefaults;Lio/github/pendenzlib/schema/QueueTables;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun approve (Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun approveCycle (Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun backlog (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -459,7 +448,6 @@ public final class io/github/pendenzlib/Pendenz$Builder {
 	public final fun inMemory ()Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun interceptor (Lio/github/pendenzlib/TaskInterceptor;)Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun listener (Lio/github/pendenzlib/TaskListener;)Lio/github/pendenzlib/Pendenz$Builder;
-	public final fun permissions (Lio/github/pendenzlib/Permissions;)Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun register (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskHandler;)Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun register (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskResult;Lio/github/pendenzlib/ResultHandler;)Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun schedule (Ljava/lang/String;Lio/github/pendenzlib/TaskType;Ljava/lang/Object;Lio/github/pendenzlib/Schedule;)Lio/github/pendenzlib/Pendenz$Builder;
@@ -471,36 +459,6 @@ public final class io/github/pendenzlib/Pendenz$Companion {
 	public final fun builder (Lio/github/pendenzlib/schema/TaskTable;)Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun create (Lio/github/pendenzlib/schema/TaskTable;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/Pendenz;
 	public final fun create (Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/Pendenz;
-}
-
-public final class io/github/pendenzlib/PermissionTable : io/github/pendenzlib/Permissions {
-	public static final field ANY_TYPE Ljava/lang/String;
-	public synthetic fun <init> (Ljava/util/Set;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun allows (Ljava/lang/String;Lio/github/pendenzlib/Action;Ljava/lang/String;)Z
-}
-
-public final class io/github/pendenzlib/PermissionTable$Builder {
-	public final fun actor (Ljava/lang/String;)Lio/github/pendenzlib/PermissionTable$Builder$ActorGrants;
-	public final fun build ()Lio/github/pendenzlib/Permissions;
-}
-
-public final class io/github/pendenzlib/PermissionTable$Builder$ActorGrants {
-	public final fun may (Lio/github/pendenzlib/Action;)Lio/github/pendenzlib/PermissionTable$Builder$ActorGrants;
-	public final fun may (Lio/github/pendenzlib/Action;Ljava/lang/String;)Lio/github/pendenzlib/PermissionTable$Builder$ActorGrants;
-	public static synthetic fun may$default (Lio/github/pendenzlib/PermissionTable$Builder$ActorGrants;Lio/github/pendenzlib/Action;Ljava/lang/String;ILjava/lang/Object;)Lio/github/pendenzlib/PermissionTable$Builder$ActorGrants;
-}
-
-public abstract interface class io/github/pendenzlib/Permissions {
-	public static final field ALLOW_ALL Lio/github/pendenzlib/Permissions;
-	public static final field Companion Lio/github/pendenzlib/Permissions$Companion;
-	public abstract fun allows (Ljava/lang/String;Lio/github/pendenzlib/Action;Ljava/lang/String;)Z
-	public static fun table (Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/Permissions;
-	public static fun tableBuilder ()Lio/github/pendenzlib/PermissionTable$Builder;
-}
-
-public final class io/github/pendenzlib/Permissions$Companion {
-	public final fun table (Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/Permissions;
-	public final fun tableBuilder ()Lio/github/pendenzlib/PermissionTable$Builder;
 }
 
 public final class io/github/pendenzlib/ResourceBlock {

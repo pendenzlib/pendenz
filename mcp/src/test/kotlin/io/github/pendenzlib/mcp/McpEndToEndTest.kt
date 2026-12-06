@@ -1,10 +1,8 @@
 package io.github.pendenzlib.mcp
 
-import io.github.pendenzlib.Action
 import io.github.pendenzlib.Approval
 import io.github.pendenzlib.NoRetry
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.Permissions
 import io.github.pendenzlib.TaskResult
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
@@ -366,23 +364,6 @@ class McpEndToEndTest {
                 // Assert
                 assertThat(answer.isError).isTrue()
                 assertThat(answer.text("error")).contains("an escalation needs a reason")
-                assertThat(pendenz.tasks()).isEmpty()
-            }
-
-        @Test
-        fun `enqueue tool - agent lacks the ENQUEUE permission - an error, nothing written`() =
-            runBlocking<Unit> {
-                // Arrange
-                val onlyReplies = Permissions.table { actor(AGENT).may(Action.ENQUEUE, "escalate-ticket") }
-                val pendenz = pendenz(onlyReplies)
-                val client = client(pendenz)
-
-                // Act
-                val answer = client.call("reply-to-ticket", """{"payload": {"ticketId": 1, "text": "Hi"}}""")
-
-                // Assert
-                assertThat(answer.isError).isTrue()
-                assertThat(answer.text("error")).contains(AGENT).contains("ENQUEUE")
                 assertThat(pendenz.tasks()).isEmpty()
             }
 
@@ -810,10 +791,9 @@ class McpEndToEndTest {
 
     private fun JsonObject.text(key: String): String? = get(key)?.jsonPrimitive?.content
 
-    private fun pendenz(permissions: Permissions = Permissions.ALLOW_ALL): Pendenz<Long> =
+    private fun pendenz(): Pendenz<Long> =
         Pendenz.create(table) {
             dataSource(db.dataSource)
-            permissions(permissions)
             register(escalate) { _, _ -> }
             register(reply, counted) { ctx, r ->
                 ctx.provenance("rules", "2026-10")
