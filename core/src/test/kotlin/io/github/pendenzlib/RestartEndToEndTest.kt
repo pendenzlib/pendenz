@@ -413,6 +413,20 @@ class RestartEndToEndTest {
             }
 
         @Test
+        fun `restart function - failed task whose lane has no id after the cycle prefix - PENDING, as by the API`() =
+            runBlocking<Unit> {
+                // Arrange: a lane only SQL can write; the API reads it as no cycle's lane
+                val id = taskIn(pendenz, TaskStatus.FAILED)
+                db.sql("""UPDATE "${table.name}" SET lane = 'cycle:october' WHERE id = $id""")
+
+                val changed = db.long(restartBySql(table, id))
+
+                // Assert
+                assertThat(changed).isEqualTo(1)
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.PENDING)
+            }
+
+        @Test
         fun `restart function - cancelled task that still has its lock - returns false and the row is unchanged`() =
             runBlocking<Unit> {
                 // Arrange: claimed by a worker that vanished, then cancelled

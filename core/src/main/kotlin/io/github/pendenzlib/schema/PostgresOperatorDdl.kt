@@ -132,21 +132,28 @@ public object PostgresOperatorDdl {
 
         /**
          * `_restart` beside a cycle table, as the API does it (ADR 0053): the cycle row is locked before the
-         * task moves, a cancelled cycle refuses, a finished one is ACTIVE again.
+         * task moves, a cancelled cycle refuses, a finished one is ACTIVE again. Text after the lane's prefix
+         * that is no id names no cycle, as for the API, and the task is restarted as outside a cycle.
          */
         fun restartInCycle(cycleTable: CycleTable<*>): String {
             val cc = QuotedCycleColumns(cycleTable)
             val ct = SqlIdentifiers.table(cycleTable.name)
-            val cycleId = "CAST(substr(restart_lane, ${CycleLane.PREFIX.length + 1}) AS ${cycleTable.idType.sqlType})"
+            val cycleIdType = cycleTable.idType.sqlType
             return """
                 |CREATE FUNCTION ${fn("_restart")}(task_id $id, expected_version bigint) RETURNS boolean AS $$
                 |DECLARE
                 |    restart_lane text;
+                |    restart_cycle_id $cycleIdType;
                 |    restart_cycle text;
                 |BEGIN
                 |    SELECT ${c.lane} INTO restart_lane FROM $t WHERE ${c.id} = task_id;
                 |    IF left(restart_lane, ${CycleLane.PREFIX.length}) = '${CycleLane.PREFIX}' THEN
-                |        SELECT ${cc.status} INTO restart_cycle FROM $ct WHERE ${cc.id} = $cycleId FOR UPDATE;
+                |        BEGIN
+                |            restart_cycle_id := CAST(substr(restart_lane, ${CycleLane.PREFIX.length + 1}) AS $cycleIdType);
+                |        EXCEPTION WHEN data_exception THEN
+                |            restart_cycle_id := NULL;
+                |        END;
+                |        SELECT ${cc.status} INTO restart_cycle FROM $ct WHERE ${cc.id} = restart_cycle_id FOR UPDATE;
                 |        IF restart_cycle = '${CycleStatus.CANCELLED.name}' THEN
                 |            RETURN false;
                 |        END IF;
@@ -158,7 +165,7 @@ public object PostgresOperatorDdl {
                 |    IF restart_cycle = '${CycleStatus.FINISHED.name}' THEN
                 |        UPDATE $ct SET ${cc.status} = '${CycleStatus.ACTIVE.name}', ${cc.finishedAt} = NULL,
                 |            ${cc.version} = ${cc.version} + 1
-                |        WHERE ${cc.id} = $cycleId;
+                |        WHERE ${cc.id} = restart_cycle_id;
                 |    END IF;
                 |    RETURN true;
                 |END $$ LANGUAGE plpgsql;
