@@ -235,3 +235,8 @@ Changed with ADR 0053 (2026-12-06): `restart` takes `SUCCEEDED`,
 Changed with ADR 0054 (2026-12-06): `quarantine` is `hold`, from
 `PENDING` and `SCHEDULED`; the release of a held task is `resume`;
 `restart` no longer takes a held task; `cancel` takes a reason.
+
+Changed with ADR 0055 (2026-12-06): `RETRY_PENDING` is removed. The
+sets that named it name `SCHEDULED`, which they held already; a task
+the pause of a cycle held during its backoff comes back as `SCHEDULED`,
+which is the status it had.

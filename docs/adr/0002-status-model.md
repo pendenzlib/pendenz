@@ -72,3 +72,9 @@ can be restarted. The group "final" with no way out no longer exists.
 Changed with ADR 0054 (2026-12-06): `AWAITING_APPROVAL` and `QUARANTINED`
 are one status, `ON_HOLD`, and the group "waiting for a human" is
 "held".
+
+Changed with ADR 0055 (2026-12-06): `RETRY_PENDING` is removed; a task
+that waits for its next attempt is `SCHEDULED`. The status model has
+seven statuses: `SCHEDULED`, `PENDING` and `RUNNING`, `ON_HOLD`, and
+`SUCCEEDED`, `FAILED` and `CANCELLED`. ADR 0053, 0054 and 0055 together
+describe it and take the place of the table above.

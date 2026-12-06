@@ -136,3 +136,8 @@ Underneath:
 Changed with ADR 0054 (2026-12-06): a replacement whose new payload the
 rule of the type holds puts the task `ON_HOLD` and writes the reason
 into the error column, over the error of an earlier attempt.
+
+Changed with ADR 0055 (2026-12-06): a task that waits for its next
+attempt is `SCHEDULED` and is therefore replaced by a repeat enqueue of
+a type with `OnDuplicateKey.REPLACE`. The replacement keeps `attempts`
+and `last_error`.

@@ -1,6 +1,6 @@
 # The status of a task between two attempts
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-02
 
 ## Context
@@ -222,18 +222,13 @@ status.
   the recipes that list waiting statuses, `metrics.md`, the catalog
   and helpdesk examples, the changelog.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-06)
 
-Each with the proposal this draft follows.
+All as proposed.
 
-1. **The status.** Removed; a task between two attempts is `SCHEDULED`
-   (proposed). Or kept.
-2. **A repeat enqueue during a backoff.** Replaces the task and keeps
-   `attempts` and `last_error` (proposed). Or is ignored while
-   `attempts` is above zero. Or replaces the task and clears both. Or
-   replaces the task and keeps the later of the two run times, so a
-   repeat cannot end a backoff; a deferral on the first run has
-   `attempts` 0 and would need a rule of its own.
-3. **A count of tasks in a backoff.** None; the listener and the
-   execution counter report retries (proposed). Or the backlog gains a
-   count of `SCHEDULED` tasks whose `attempts` is above zero.
+1. `RETRY_PENDING` is removed; a task between two attempts is
+   `SCHEDULED`.
+2. A repeat enqueue during a backoff replaces the task and keeps
+   `attempts` and `last_error`.
+3. The backlog has no count of tasks in a backoff; the listener and the
+   execution counter report retries.

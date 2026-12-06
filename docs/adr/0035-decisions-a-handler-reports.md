@@ -247,3 +247,6 @@ failed one (ADR 0033).
 Changed with ADR 0054 (2026-12-06): a hand-over writes `ON_HOLD` with
 its reason. For an occurrence of a schedule the worker inserts no next
 occurrence with it.
+
+Changed with ADR 0055 (2026-12-06): a deferral writes `SCHEDULED` with
+the given run time, where it wrote `RETRY_PENDING`.
