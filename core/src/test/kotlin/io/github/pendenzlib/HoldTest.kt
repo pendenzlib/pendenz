@@ -74,7 +74,7 @@ class HoldTest {
             }
 
         @Test
-        fun `enqueue - rule returns a blank reason - refused, nothing stored`() =
+        fun `enqueue - rule returns a blank reason - IllegalStateException, nothing stored`() =
             runBlocking<Unit> {
                 // Arrange
                 val blank = TaskType.json<Refund>("blank-reason", hold = Hold.rule { _, _ -> "  " })
@@ -83,12 +83,12 @@ class HoldTest {
                 val attempt = ThrowingCallable { runBlocking { pendenz.enqueue(blank, Refund("acme", 50)) } }
 
                 // Assert
-                assertThatThrownBy(attempt).isInstanceOf(IllegalArgumentException::class.java)
+                assertThatThrownBy(attempt).isInstanceOf(IllegalStateException::class.java)
                 assertThat(store.tasks()).isEmpty()
             }
 
         @Test
-        fun `enqueue - rule returns the reason of a paused cycle - refused, nothing stored`() =
+        fun `enqueue - rule returns the reason of a paused cycle - IllegalStateException, nothing stored`() =
             runBlocking<Unit> {
                 // Arrange
                 val paused =
@@ -108,7 +108,7 @@ class HoldTest {
 
                 // Assert
                 assertThatThrownBy(attempt)
-                    .isInstanceOf(IllegalArgumentException::class.java)
+                    .isInstanceOf(IllegalStateException::class.java)
                     .hasMessageContaining(CycleStore.PAUSED_REASON)
                 assertThat(store.tasks()).isEmpty()
             }
@@ -354,21 +354,7 @@ class HoldTest {
     }
 
     @Nested
-    inner class OtherWaysOut {
-        @Test
-        fun `restart - held task - returns false, the task stays ON_HOLD`() =
-            runBlocking<Unit> {
-                // Arrange
-                val pendenz = pendenz()
-                val id = pendenz.enqueue(refund, Refund("acme", 50), createdBy = "ada")
-
-                val restarted = pendenz.restart(id, actor = "ada")
-
-                // Assert
-                assertThat(restarted).isFalse()
-                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.ON_HOLD)
-            }
-
+    inner class Complete {
         @Test
         fun `complete - held task - SUCCEEDED with a finish time, not run`() =
             runBlocking<Unit> {
@@ -385,7 +371,10 @@ class HoldTest {
                 assertThat(record.finishedAt).isEqualTo(clock.now)
                 assertThat(refunded).isEmpty()
             }
+    }
 
+    @Nested
+    inner class Cancel {
         @Test
         fun `cancel - held task with a reason - CANCELLED with that reason and a finish time`() =
             runBlocking<Unit> {
@@ -420,6 +409,22 @@ class HoldTest {
             }
 
         @Test
+        fun `cancel - held task with a blank reason - IllegalArgumentException, the reason of the hold stays`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val id = pendenz.enqueue(refund, Refund("acme", 50))
+
+                val attempt = ThrowingCallable { runBlocking { pendenz.cancel(id, actor = "bob", reason = " ") } }
+
+                // Assert
+                assertThatThrownBy(attempt).isInstanceOf(IllegalArgumentException::class.java)
+                val record = pendenz.find(id)!!
+                assertThat(record.status).isEqualTo(TaskStatus.ON_HOLD)
+                assertThat(record.lastError).isEqualTo(SECOND_PAIR_OF_EYES)
+            }
+
+        @Test
         fun `cancel - pending task with a reason - CANCELLED with that reason`() =
             runBlocking<Unit> {
                 // Arrange
@@ -432,6 +437,23 @@ class HoldTest {
                 val record = pendenz.find(id)!!
                 assertThat(record.status).isEqualTo(TaskStatus.CANCELLED)
                 assertThat(record.lastError).isEqualTo("customer withdrew")
+            }
+    }
+
+    @Nested
+    inner class Restart {
+        @Test
+        fun `restart - held task - returns false, the task stays ON_HOLD`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val id = pendenz.enqueue(refund, Refund("acme", 50), createdBy = "ada")
+
+                val restarted = pendenz.restart(id, actor = "ada")
+
+                // Assert
+                assertThat(restarted).isFalse()
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.ON_HOLD)
             }
 
         @Test

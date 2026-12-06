@@ -230,7 +230,8 @@ pendenz.resume(id, actor = "manager")
 ```
 
 - `Hold.always("second pair of eyes")` holds every task of a type. A
-  blank reason and the reason `cycle paused` fail the enqueue.
+  blank reason and the reason `cycle paused` fail the enqueue with an
+  `IllegalStateException`.
 - An operator holds a task that waits to run with `hold(id, reason)`,
   and a handler hands its task over with `HandOverException`. All of
   them are `ON_HOLD`; the reason tells them apart.

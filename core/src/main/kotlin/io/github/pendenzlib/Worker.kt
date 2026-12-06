@@ -501,11 +501,16 @@ internal class Chain<ID : Any>(
                 if (!cycles.runsQueries) {
                     throw UnsupportedOperationException("this store cannot run a query; use CycleTasks.of(payloads)")
                 }
+                type.hold.checkedReason(parent.createdBy, null)
             }
 
-            // A payload the mapping refuses fails here, not when the outcome is written
+            // A payload the mapping refuses and a reason of the hold rule that cannot be used fail here,
+            // not when the outcome is written; the rule is asked again when the tasks are inserted
             is CycleTasks.Payloads -> {
-                tasks.payloads.forEach { type.encode(it) }
+                tasks.payloads.forEach {
+                    type.encode(it)
+                    type.hold.checkedReason(parent.createdBy, it)
+                }
             }
         }
         return start

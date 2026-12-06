@@ -380,15 +380,19 @@ public class Pendenz<ID : Any> private constructor(
 
     /**
      * Cancels a task in any status that is not finished, with [reason] in
-     * the error column when one is given. A running one is cancelled at
-     * its next heartbeat and holds its resource slot until its handler has
-     * returned (ADR 0031).
+     * the error column when one is given; without one the column keeps its
+     * text, and a blank one is refused as [hold] refuses it. A running one
+     * is cancelled at its next heartbeat and holds its resource slot until
+     * its handler has returned (ADR 0031).
      */
     public suspend fun cancel(
         id: ID,
         actor: String? = null,
         reason: String? = null,
-    ): Boolean = operate(id, actor, Action.CANCEL, TaskStatusTransitions.cancellable, TaskStatus.CANCELLED, reason)
+    ): Boolean {
+        require(reason == null || reason.isNotBlank()) { "the reason to cancel a task must not be blank" }
+        return operate(id, actor, Action.CANCEL, TaskStatusTransitions.cancellable, TaskStatus.CANCELLED, reason)
+    }
 
     @Suppress("LongParameterList")
     private suspend fun operate(

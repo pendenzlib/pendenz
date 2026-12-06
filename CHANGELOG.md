@@ -320,6 +320,9 @@ Before 1.0, a minor version may break the API; every break is named here.
   task an operator held keep the series of their schedule waiting,
   where the next occurrence ran before; `resume` clears the reason in
   the error column; `HandOverException` writes `ON_HOLD`.
+- A hold rule that returns a blank reason or `cycle paused` fails the
+  enqueue with an `IllegalStateException`; `cancel` refuses a blank
+  reason with an `IllegalArgumentException`, as `hold` does (ADR 0054).
 - Generated SQL (ADR 0054): `_quarantine`, `_approve`, `_decline` and
   the view `_needs_human` are no longer generated, and `_cancel` takes
   a third argument, the reason, which may be NULL. An existing table

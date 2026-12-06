@@ -31,6 +31,7 @@ class HandlerCycleTest {
     private val contexts = CopyOnWriteArrayList<TaskContext<Long>>()
     private val startRun = TaskType.json<InvoiceRun>("start-invoice-run", retryPolicy = NoRetry)
     private val sendInvoice = TaskType.json<Invoice>("send-invoice")
+    private val heldWithoutReason = TaskType.json<Invoice>("vet-invoice", hold = Hold.rule { _, _ -> " " })
     private val october = CycleTasks.of(listOf(Invoice(41), Invoice(42), Invoice(43)))
 
     @Nested
@@ -301,6 +302,23 @@ class HandlerCycleTest {
             }
 
         @Test
+        fun `context startCycle - hold rule of the type returns a blank reason - the attempt fails naming the rule`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz { ctx, _ -> ctx.startCycle(heldWithoutReason, october) }
+                val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
+
+                pendenz.runPending()
+
+                // Assert
+                val failed = pendenz.find(starting)!!
+                assertThat(failed.status).isEqualTo(TaskStatus.FAILED)
+                assertThat(failed.lastError)
+                    .contains("the hold rule returned a reason that cannot be used")
+                    .doesNotContain("could not be recorded")
+            }
+
+        @Test
         fun `context startCycle - type that is not registered - the attempt fails naming the type`() =
             runBlocking<Unit> {
                 // Arrange
@@ -384,5 +402,6 @@ class HandlerCycleTest {
             )
             register(startRun, handler)
             register(sendInvoice) { _, _ -> }
+            register(heldWithoutReason) { _, _ -> }
         }
 }

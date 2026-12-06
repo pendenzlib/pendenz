@@ -14,7 +14,8 @@ public fun interface Hold<in P : Any> {
      * The reason to hold this task when it is enqueued, or null to let it
      * run. [payload] is null for tasks a cycle creates from a query, which
      * the rule cannot see. A blank reason and the reason a paused cycle
-     * writes, [CycleStore.PAUSED_REASON], fail the enqueue.
+     * writes, [CycleStore.PAUSED_REASON], fail the enqueue with an
+     * [IllegalStateException]: the fault is the rule's, not the caller's.
      */
     public fun reason(
         createdBy: String?,
@@ -48,8 +49,20 @@ public fun interface Hold<in P : Any> {
     }
 }
 
-/** The reason this rule holds a task of [createdBy] with [payload], checked; null when it lets the task run. */
+/**
+ * The reason this rule holds a task of [createdBy] with [payload], checked; null when it lets the task run.
+ * A reason that cannot be used is a fault of the rule and not of what was enqueued, so it is an
+ * [IllegalStateException]: a caller that reports an [IllegalArgumentException] as refused input, as the MCP
+ * module does, does not blame the input for it.
+ */
 internal fun <P : Any> Hold<P>.checkedReason(
     createdBy: String?,
     payload: P?,
-): String? = reason(createdBy, payload)?.also { Hold.requireUsable(it) }
+): String? =
+    reason(createdBy, payload)?.also {
+        try {
+            Hold.requireUsable(it)
+        } catch (e: IllegalArgumentException) {
+            throw IllegalStateException("the hold rule returned a reason that cannot be used: ${e.message}", e)
+        }
+    }
