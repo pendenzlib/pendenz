@@ -245,3 +245,7 @@ and an approver's or operator's for `CANCELLED`; `ErrorText` on the
 builder chooses otherwise, `ErrorText.EVERYTHING` shows the column as
 it is.
 
+Changed with ADR 0052 (2026-12-06): the core has no permission check
+any more, so the actor of a server is no longer checked against
+`Permissions`. `PendenzMcp.Builder.enqueueAllowed` is the module's own
+gate for the enqueue tools; a refused type is a tool error.

@@ -22,13 +22,14 @@ internal class QuotedColumns(
     val lane = SqlIdentifiers.column(cols.lane)
     val priority = SqlIdentifiers.column(cols.priority)
     val resource = SqlIdentifiers.column(cols.resource)
-    val approvedBy = SqlIdentifiers.column(cols.approvedBy)
-    val approvedAt = SqlIdentifiers.column(cols.approvedAt)
+    val resumedBy = SqlIdentifiers.column(cols.resumedBy)
+    val resumedAt = SqlIdentifiers.column(cols.resumedAt)
     val parentId = SqlIdentifiers.column(cols.parentId)
     val correlationId = SqlIdentifiers.column(cols.correlationId)
     val result = SqlIdentifiers.column(cols.result)
     val provenance = SqlIdentifiers.column(cols.provenance)
     val preview = SqlIdentifiers.column(cols.preview)
+    val statusReason = SqlIdentifiers.column(cols.statusReason)
 }
 
 /** The mapped cycle column names, quoted for use in SQL text. */

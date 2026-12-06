@@ -102,6 +102,7 @@ metrics.watchBacklog(pendenz, applicationScope, every = Duration.ofSeconds(30))
 | `pendenz.tasks.wait` | timer | `type` | `onClaimed`: `claimedAt - dueAt` |
 | `pendenz.tasks.execution` | timer | `type`, `outcome`, `exception` | every end of a run: `succeeded`, `retry`, `rejected`, `failed`, `released`, `dropped`, and the handler's decisions `deferred` and `handed_over` (amended 2026-11-07, ADR 0035); duration since `claimedAt` |
 | `pendenz.tasks.approvals` | counter | `type`, `decision` | `requested`, `approved`, `declined`; cycles by their task counts (ADR 0032) |
+| `pendenz.tasks.held` | counter | `type` | `onHeld` and the held count of `onCycleStarted`: tasks the rule of their type put on hold; replaces `pendenz.tasks.approvals` (amended 2026-12-06, ADR 0054) |
 | `pendenz.tasks.operator` | counter | `type`, `action` | `onOperatorMove`: `restart`, `complete`, `quarantine`, `cancel` (ADR 0032) |
 | `pendenz.cycles.operations` | counter | `type`, `action` | cycle events: `start`, `approve`, `pause`, `resume`, `cancel` (ADR 0032) |
 | `pendenz.tasks.retention` | counter | `type` | `onRetentionApplied`, by the number of rows |
@@ -118,6 +119,12 @@ metrics.watchBacklog(pendenz, applicationScope, every = Duration.ofSeconds(30))
   exception `LockExpiredException` and a duration of about zero, because
   nobody saw the run end. It replaced the counter
   `pendenz.tasks.stale.released` (amended 2026-10-25).
+- With ADR 0054 (amended 2026-12-06) `pendenz.tasks.approvals` and its
+  tag `decision` are gone. The actions of `pendenz.tasks.operator` are
+  `restart`, `complete`, `hold`, `resume` and `cancel`; those of
+  `pendenz.cycles.operations` are `start`, `pause`, `resume`,
+  `resume_held` and `cancel`. The backlog gauge has one series for
+  `ON_HOLD` in place of two.
 - Outcomes are counted by the execution timer; there are no separate
   success or failure counters to keep in step with it.
 - No `lane`, `resource`, `createdBy`, `actor` or task id as a tag. All

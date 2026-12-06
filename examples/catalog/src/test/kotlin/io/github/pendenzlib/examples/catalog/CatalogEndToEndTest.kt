@@ -31,12 +31,12 @@ class CatalogEndToEndTest {
     @Nested
     inner class Outcome {
         @Test
-        fun `catalog run - faults and three broken products - all for sale SUCCEEDED, the recalled one QUARANTINED`() {
+        fun `catalog run - faults and three broken products - all for sale SUCCEEDED, the recalled one FAILED`() {
             // Act
             val report = run()
 
             // Assert
-            assertThat(report.statuses).containsOnly(entry(TaskStatus.SUCCEEDED, 42), entry(TaskStatus.QUARANTINED, 1))
+            assertThat(report.statuses).containsOnly(entry(TaskStatus.SUCCEEDED, 42), entry(TaskStatus.FAILED, 1))
         }
 
         @Test
@@ -87,9 +87,8 @@ class CatalogEndToEndTest {
 
             // Assert
             assertThat(report.restartedByOperator).isEqualTo(5)
-            assertThat(report.quarantinedByOperator).isEqualTo(1)
-            val reason = db.count("SELECT count(*) FROM ${table()} WHERE last_error LIKE 'recalled%'")
-            assertThat(reason).isEqualTo(1)
+            val recalled = db.count("SELECT count(*) FROM ${table()} WHERE last_error LIKE '%is recalled%'")
+            assertThat(recalled).isEqualTo(1)
         }
 
         @Test

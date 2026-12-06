@@ -6,9 +6,7 @@ import io.github.pendenzlib.ClaimStrategy
 import io.github.pendenzlib.Claims
 import io.github.pendenzlib.ErrorDescription
 import io.github.pendenzlib.FairClaim
-import io.github.pendenzlib.NotPermittedException
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.Permissions
 import io.github.pendenzlib.ResultHandler
 import io.github.pendenzlib.Schedule
 import io.github.pendenzlib.TaskContext
@@ -166,36 +164,6 @@ class PendenzAutoConfigurationTest {
                 // Assert
                 val id = context.queue<Long>().enqueue(REMINDER, "2026-0103")
                 assertThat(tasksIn(id, TaskStatus.PENDING)).isOne()
-            }
-        }
-
-        @Test
-        fun `permissions bean - actor not allowed - enqueue throws NotPermittedException`() {
-            app.withUserConfiguration(InternsRefused::class.java, MailHandler::class.java).run { context ->
-                // Act
-                val enqueue =
-                    ThrowingCallable {
-                        context
-                            .queue<Long>()
-                            .enqueue(
-                                SEND_INVOICE,
-                                Invoice("2026-0104"),
-                                EnqueueOptions.defaults<Long>().createdBy("intern"),
-                            )
-                    }
-
-                // Assert
-                assertThatThrownBy(enqueue).isInstanceOf(NotPermittedException::class.java)
-            }
-        }
-
-        @Test
-        fun `permissions beans - two of them - startup fails naming both`() {
-            // Act
-            app.withUserConfiguration(InternsRefused::class.java, GuestsRefused::class.java).run { context ->
-                // Assert
-                assertThat(context).hasFailed()
-                assertThat(context.failure()).contains("noInterns", "noGuests")
             }
         }
     }
@@ -376,15 +344,15 @@ class PendenzAutoConfigurationTest {
         }
 
         @Test
-        fun `permissions bean - depends on a bean that injects the queue - startup fails explaining the circle`() {
+        fun `caller defaults bean - depends on a bean that injects the queue - startup fails explaining the circle`() {
             // Act
-            app.withUserConfiguration(PermissionsByLedger::class.java).run { context ->
+            app.withUserConfiguration(DefaultsByLedger::class.java).run { context ->
                 // Assert
                 val cycle =
                     generateSequence(
                         context.startupFailure,
                     ) { it.cause }.filterIsInstance<QueueCycleException>()
-                assertThat(cycle.firstOrNull()?.message).contains("Permissions bean 'ledgerPermissions'", "@Lazy")
+                assertThat(cycle.firstOrNull()?.message).contains("CallerDefaults bean 'ledgerDefaults'", "@Lazy")
             }
         }
 
@@ -812,22 +780,22 @@ class PendenzAutoConfigurationTest {
         }
 
         @Test
-        fun `schema check - status too narrow for AWAITING_APPROVAL - startup fails naming the column`() {
+        fun `schema check - status too narrow for SCHEDULED - startup fails naming the column`() {
             // Arrange
-            db.sql("ALTER TABLE ${table.name} ALTER COLUMN status TYPE varchar(10)")
+            db.sql("ALTER TABLE ${table.name} ALTER COLUMN status TYPE varchar(8)")
 
             // Act
             app.run { context ->
                 // Assert
                 assertThat(context).hasFailed()
-                assertThat(context.failure()).contains(table.name, "status", "AWAITING_APPROVAL")
+                assertThat(context.failure()).contains(table.name, "status", "SCHEDULED")
             }
         }
 
         @Test
         fun `schema check - switched off, status too narrow - starts`() {
             // Arrange
-            db.sql("ALTER TABLE ${table.name} ALTER COLUMN status TYPE varchar(10)")
+            db.sql("ALTER TABLE ${table.name} ALTER COLUMN status TYPE varchar(8)")
             val app = app.withPropertyValues("pendenz.schema-check=false", "pendenz.worker.enabled=false")
 
             // Act
@@ -1220,18 +1188,6 @@ class PendenzAutoConfigurationTest {
             }
     }
 
-    @Configuration(proxyBeanMethods = false)
-    class InternsRefused {
-        @Bean
-        fun noInterns(): Permissions = Permissions { actor, _, _ -> actor != "intern" }
-    }
-
-    @Configuration(proxyBeanMethods = false)
-    class GuestsRefused {
-        @Bean
-        fun noGuests(): Permissions = Permissions { actor, _, _ -> actor != "guest" }
-    }
-
     /** One manager over the application's data source, one over a data source of a reporting database. */
     @Configuration(proxyBeanMethods = false)
     class TwoTransactionManagers {
@@ -1245,12 +1201,15 @@ class PendenzAutoConfigurationTest {
     }
 
     @Configuration(proxyBeanMethods = false)
-    class PermissionsByLedger {
+    class DefaultsByLedger {
         @Bean
         fun ledger(pendenz: PendenzJava<Long>): Ledger = Ledger(pendenz)
 
         @Bean
-        fun ledgerPermissions(ledger: Ledger): Permissions = Permissions { _, _, _ -> ledger.booked.isEmpty() }
+        fun ledgerDefaults(ledger: Ledger): CallerDefaults =
+            object : CallerDefaults {
+                override fun actor(): String = "ledger-${ledger.booked.size}"
+            }
     }
 
     @Configuration(proxyBeanMethods = false)

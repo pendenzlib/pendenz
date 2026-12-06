@@ -82,7 +82,7 @@ class ErrorDescriptionTest {
 
                 // Assert
                 val record = pendenz.find(id)!!
-                assertThat(record.status).isEqualTo(TaskStatus.RETRY_PENDING)
+                assertThat(record.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(record.lastError).doesNotContain("DE89370400440532013000").contains("<iban>")
             }
 

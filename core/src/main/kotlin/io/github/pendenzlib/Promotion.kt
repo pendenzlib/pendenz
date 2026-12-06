@@ -9,7 +9,7 @@ import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Moves due `SCHEDULED` and `RETRY_PENDING` tasks to `PENDING` at the
+ * Moves due `SCHEDULED` tasks to `PENDING` at the
  * start of a poll, a batch at a time: the ids are read, the longest due
  * first, and then written (ADR 0050). The promotion covers the whole
  * table, not the task types of the worker.

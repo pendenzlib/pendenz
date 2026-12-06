@@ -83,7 +83,7 @@ class CyclesFromJavaTest {
 
             // Assert
             assertThat(paused).isTrue();
-            assertThat(pendenz.cycleProgress(id)).containsEntry(TaskStatus.QUARANTINED, 1);
+            assertThat(pendenz.cycleProgress(id)).containsEntry(TaskStatus.ON_HOLD, 1);
         }
     }
 

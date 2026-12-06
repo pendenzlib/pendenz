@@ -51,7 +51,7 @@ internal class BacklogGauges(
             AtomicLong().also { state ->
                 Gauge
                     .builder(BACKLOG, state) { it.get().toDouble() }
-                    .description("Tasks in a status that is not final")
+                    .description("Tasks in a status that is not finished")
                     .baseUnit("tasks")
                     .tags(tags)
                     .tags(TYPE, type, STATUS, status.name)

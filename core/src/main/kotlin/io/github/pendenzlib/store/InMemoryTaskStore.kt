@@ -5,6 +5,7 @@ import io.github.pendenzlib.CycleLane
 import io.github.pendenzlib.CycleRecord
 import io.github.pendenzlib.CycleStatus
 import io.github.pendenzlib.CycleStatusTransitions
+import io.github.pendenzlib.FINISHED_STATUSES
 import io.github.pendenzlib.PayloadColumn
 import io.github.pendenzlib.ResourceLimit
 import io.github.pendenzlib.TaskQuery
@@ -25,7 +26,7 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * @param idType decides how ids are generated when the caller gives none.
  */
-@Suppress("TooManyFunctions") // one function per TaskStore operation, the interface dictates the count
+@Suppress("TooManyFunctions", "LargeClass") // one function per store operation; the interfaces dictate count and size
 public class InMemoryTaskStore<ID : Any>(
     private val idType: IdType<ID>,
 ) : TaskStore<ID>,
@@ -117,7 +118,7 @@ public class InMemoryTaskStore<ID : Any>(
                     task.parentId,
                     task.correlationId,
                     task.preview,
-                )
+                ).also { it.statusReason = task.statusReason }
             InsertedTask(id, isNew = true)
         }
 
@@ -355,11 +356,11 @@ public class InMemoryTaskStore<ID : Any>(
             row.provenance = outcome.provenance
             when (outcome) {
                 is Outcome.Succeeded -> row.settle(TaskStatus.SUCCEEDED, null, now, outcome.result)
-                is Outcome.Rejected -> row.settle(TaskStatus.REJECTED, outcome.reason, now, outcome.result)
+                is Outcome.Rejected -> row.settle(TaskStatus.FAILED, null, now, outcome.result, outcome.reason)
                 is Outcome.Failed -> row.settle(TaskStatus.FAILED, outcome.error, now, null)
-                is Outcome.HandedOver -> row.settle(TaskStatus.QUARANTINED, outcome.reason, null, null)
-                is Outcome.Retry -> row.settle(TaskStatus.RETRY_PENDING, outcome.error, null, null)
-                is Outcome.Deferred -> row.settle(TaskStatus.RETRY_PENDING, outcome.reason, null, null)
+                is Outcome.HandedOver -> row.settle(TaskStatus.ON_HOLD, null, null, null, outcome.reason, true)
+                is Outcome.Retry -> row.settle(TaskStatus.SCHEDULED, outcome.error, null, null)
+                is Outcome.Deferred -> row.settle(TaskStatus.SCHEDULED, null, null, null, outcome.reason, true)
             }
             when (outcome) {
                 is Outcome.Retry -> row.runAt = outcome.runAt
@@ -422,7 +423,7 @@ public class InMemoryTaskStore<ID : Any>(
         locked(tx) {
             val rows =
                 rows.values
-                    .filter { !it.status.isFinal }
+                    .filter { !it.status.isFinished }
                     .groupBy { it.type to it.status }
                     .map { (key, group) ->
                         val due = group.map { it.runAt }.filter { !it.isAfter(now) }
@@ -441,44 +442,45 @@ public class InMemoryTaskStore<ID : Any>(
     ): TaskStatus? =
         locked(tx) {
             val row = rows[id]?.takeIf { it.status in from } ?: return null
+            if (!OperatorMoves.movable(row.status, row.lockedBy)) return null
             val left = row.status
             row.moveTo(to, reason, now)
             left
         }
 
-    override fun approve(
+    override fun resume(
         tx: StoreTransaction,
         id: ID,
         actor: String,
         now: Instant,
     ): Boolean =
         locked(tx) {
-            val row = rows[id]?.takeIf { it.status == TaskStatus.AWAITING_APPROVAL } ?: return false
-            row.approve(actor, now)
+            val row = rows[id]?.takeIf { it.status == TaskStatus.ON_HOLD } ?: return false
+            row.resume(actor, now)
             true
         }
 
-    override fun approveLane(
+    override fun resumeLane(
         tx: StoreTransaction,
         lane: String,
-        type: String,
+        reason: String,
         actor: String,
         now: Instant,
     ): Int =
         locked(tx) {
             rows.values
-                .filter { it.lane == lane && it.type == type && it.status == TaskStatus.AWAITING_APPROVAL }
-                .onEach { it.approve(actor, now) }
+                .filter { it.lane == lane && it.status == TaskStatus.ON_HOLD && it.statusReason == reason }
+                .onEach { it.resume(actor, now) }
                 .size
         }
 
-    private fun InMemoryRow<ID>.approve(
+    private fun InMemoryRow<ID>.resume(
         actor: String,
         now: Instant,
     ) {
         release(now)
-        approvedBy = actor
-        approvedAt = now
+        resumedBy = actor
+        resumedAt = now
     }
 
     /** An operator's move, as [OperatorMoves] describes it. */
@@ -488,8 +490,8 @@ public class InMemoryTaskStore<ID : Any>(
         now: Instant,
     ) {
         status = to
-        finishedAt = now.takeIf { to.isFinal }
-        if (reason != null) lastError = reason
+        finishedAt = now.takeIf { to.isFinished }
+        statusReason = OperatorMoves.statusReason(to, reason, statusReason)
         runAt = OperatorMoves.runAt(to, runAt, now)
         if (OperatorMoves.keepsLock(to)) version++ else unlock()
     }
@@ -497,6 +499,7 @@ public class InMemoryTaskStore<ID : Any>(
     /** Back to PENDING when due, to SCHEDULED when the run time lies ahead, as [OperatorMoves] describes it. */
     private fun InMemoryRow<ID>.release(now: Instant) {
         status = OperatorMoves.released(runAt, now)
+        statusReason = null
         finishedAt = null
         unlock()
     }
@@ -506,7 +509,7 @@ public class InMemoryTaskStore<ID : Any>(
         type: String,
         finishedBefore: Instant,
         limit: Int,
-    ): Int = deleteFinished(tx, type, FINAL, finishedBefore, limit)
+    ): Int = deleteFinished(tx, type, FINISHED_STATUSES, finishedBefore, limit)
 
     override fun deleteFinished(
         tx: StoreTransaction,
@@ -522,7 +525,7 @@ public class InMemoryTaskStore<ID : Any>(
         finishedBefore: Instant,
         limit: Int,
         archiveTable: String,
-    ): Int = archiveFinished(tx, type, FINAL, finishedBefore, limit, archiveTable)
+    ): Int = archiveFinished(tx, type, FINISHED_STATUSES, finishedBefore, limit, archiveTable)
 
     override fun archiveFinished(
         tx: StoreTransaction,
@@ -547,7 +550,7 @@ public class InMemoryTaskStore<ID : Any>(
         limit: Int,
     ): List<InMemoryRow<ID>> =
         rows.values
-            .filter { it.type == type && it.status.isFinal && it.status in statuses }
+            .filter { it.type == type && it.status.isFinished && it.status in statuses }
             .filter { (it.finishedAt ?: it.createdAt).isBefore(finishedBefore) }
             .take(limit.coerceAtLeast(0))
 
@@ -606,6 +609,12 @@ public class InMemoryTaskStore<ID : Any>(
         id: ID,
     ): CycleRecord<ID>? = locked(tx) { cycleRows[id]?.toRecord() }
 
+    /** One process and one lock object: the row is read, and the lock of the store is the lock. */
+    override fun lockCycle(
+        tx: StoreTransaction,
+        lane: String,
+    ): CycleRecord<ID>? = locked(tx) { cycleRows.values.firstOrNull { CycleLane.of(it.id) == lane }?.toRecord() }
+
     override fun updateCycleStatus(
         tx: StoreTransaction,
         id: ID,
@@ -617,12 +626,12 @@ public class InMemoryTaskStore<ID : Any>(
             val row = cycleRows[id]?.takeIf { it.status in from } ?: return null
             val left = row.status
             row.status = to
-            if (to.isFinal) row.finishedAt = now
+            row.finishedAt = now.takeIf { to.isFinal }
             row.version++
             left
         }
 
-    override fun quarantineLane(
+    override fun holdLane(
         tx: StoreTransaction,
         lane: String,
         reason: String,
@@ -631,7 +640,7 @@ public class InMemoryTaskStore<ID : Any>(
         locked(tx) {
             rows.values
                 .filter { it.lane == lane && it.status in OperatorMoves.pausable }
-                .onEach { it.moveTo(TaskStatus.QUARANTINED, reason, now) }
+                .onEach { it.moveTo(TaskStatus.ON_HOLD, reason, now) }
                 .size
         }
 
@@ -643,11 +652,9 @@ public class InMemoryTaskStore<ID : Any>(
     ): Int =
         locked(tx) {
             rows.values
-                .filter { it.lane == lane && it.status == TaskStatus.QUARANTINED && it.lastError == reason }
-                .onEach {
-                    it.release(now)
-                    it.lastError = null
-                }.size
+                .filter { it.lane == lane && it.status == TaskStatus.ON_HOLD && it.statusReason == reason }
+                .onEach { it.release(now) }
+                .size
         }
 
     override fun cancelLane(
@@ -713,7 +720,6 @@ public class InMemoryTaskStore<ID : Any>(
     ): InMemoryRow<ID>? = rows[id]?.takeIf { it.status == TaskStatus.RUNNING && it.version == version }
 
     private companion object {
-        val FINAL = setOf(TaskStatus.SUCCEEDED, TaskStatus.CANCELLED)
         val FINISHABLE = CycleStatusTransitions.sourcesOf(CycleStatus.FINISHED)
     }
 }

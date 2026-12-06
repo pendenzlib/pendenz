@@ -6,27 +6,47 @@ import java.time.Instant
 import java.util.Collections
 
 /**
- * What a move by an operator, a cycle operation or an approval writes
+ * What a move by an operator, a cycle operation or a resume writes
  * beside the status, described once (ADR 0031). The in-memory store follows
  * these rules directly; [io.github.pendenzlib.schema.PostgresMoves]
  * spells them out in SQL for the JDBC statements and the generated functions.
  *
- * - `finished_at` is now for a final target and cleared otherwise.
+ * - `finished_at` is now for a finished target and cleared otherwise.
  * - The lock is cleared, except by a cancel: a running handler holds its resource slot until it returns.
- * - The error column takes the reason when there is one, and is kept otherwise.
+ * - The error column is left as it is: it holds what an attempt left (ADR 0056).
+ * - The status reason takes the reason of a hold, takes the reason of a cancel or keeps what it has when the
+ *   cancel gives none, and is cleared by every other move and by a release.
+ * - A cancelled row that still has its lock is not moved: its handler has not returned (ADR 0053).
  * - A move to PENDING runs the task now: a run time ahead becomes now, so PENDING always means due.
  * - A released task is PENDING when due and SCHEDULED when its run time lies ahead.
  */
 internal object OperatorMoves {
-    /** The states a pause sets aside: those the library moves on by itself and a quarantine may stop. */
-    val pausable: Set<TaskStatus> =
-        frozen(TaskStatusTransitions.quarantinable.filter { it.kind == TaskStatus.Kind.ACTIVE })
+    /** The states a pause holds a task from: those an operator may hold from. A held task is left alone. */
+    val pausable: Set<TaskStatus> = TaskStatusTransitions.holdable
 
     /** The states a cycle's cancel takes its tasks from. */
     val cancellable: Set<TaskStatus> = TaskStatusTransitions.cancellable
 
-    /** The states that keep a cycle from finishing: every one that is not final. */
-    val unfinished: Set<TaskStatus> = frozen(TaskStatus.entries.filter { !it.isFinal })
+    /** The states that keep a cycle from finishing: every one that is not finished. */
+    val unfinished: Set<TaskStatus> = frozen(TaskStatus.entries.filter { !it.isFinished })
+
+    /** Whether a row in [status] with the lock holder [lockedBy] may be moved: not a cancelled one with a lock. */
+    fun movable(
+        status: TaskStatus,
+        lockedBy: String?,
+    ): Boolean = status != TaskStatus.CANCELLED || lockedBy == null
+
+    /** The status reason after a move to [to] with the reason [given], for a row that holds [current]. */
+    fun statusReason(
+        to: TaskStatus,
+        given: String?,
+        current: String?,
+    ): String? =
+        when (to) {
+            TaskStatus.ON_HOLD -> given
+            TaskStatus.CANCELLED -> given ?: current
+            else -> null
+        }
 
     /** Whether a move to [to] leaves the lock in place: only a cancel, so a running task keeps its slot. */
     fun keepsLock(to: TaskStatus): Boolean = to == TaskStatus.CANCELLED

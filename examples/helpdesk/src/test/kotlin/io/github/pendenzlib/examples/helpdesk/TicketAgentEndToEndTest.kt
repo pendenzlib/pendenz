@@ -63,20 +63,21 @@ class TicketAgentEndToEndTest {
     @Nested
     inner class Escalation {
         @Test
-        fun `agent - outage ticket - escalation AWAITING_APPROVAL, created by the agent, with its preview`() {
+        fun `agent - outage ticket - escalation ON_HOLD with the reason, created by the agent, with its preview`() {
             // Act
             run()
 
             // Assert
             val escalation = task("escalate-ticket", ticket = 1)
-            assertThat(escalation.status).isEqualTo("AWAITING_APPROVAL")
+            assertThat(escalation.status).isEqualTo("ON_HOLD")
+            assertThat(escalation.statusReason).isEqualTo(Helpdesk.AGENT_ESCALATION)
             assertThat(escalation.createdBy).isEqualTo(Helpdesk.AGENT)
             assertThat(escalation.preview).isEqualTo("Escalate ticket #1 to NETWORK: all sites answer 502 since 06:10")
             assertThat(desk().find(1)!!.status).isEqualTo("OPEN")
         }
 
         @Test
-        fun `agent - outage ticket - the helpdesk's worker sets it URGENT without anyone's approval`() {
+        fun `agent - outage ticket - the helpdesk's worker sets it URGENT without anyone resuming it`() {
             // Act
             run()
 
@@ -85,7 +86,7 @@ class TicketAgentEndToEndTest {
         }
 
         @Test
-        fun `approve - a person approves the agent's escalation with SQL - the worker escalates the ticket`() {
+        fun `resume - a person resumes the agent's escalation with SQL - the worker escalates the ticket`() {
             // Arrange
             run()
             Helpdesk
@@ -95,10 +96,10 @@ class TicketAgentEndToEndTest {
             val id = task("escalate-ticket", ticket = 1).id
 
             // Act
-            val approved = approveAs("ada", id)
+            val resumed = resumeAs("ada", id)
 
             // Assert
-            assertThat(approved).isTrue()
+            assertThat(resumed).isTrue()
             await atMost Duration.ofSeconds(10) untilAsserted {
                 val ticket = desk().find(1)!!
                 assertThat(ticket.status).isEqualTo("ESCALATED")
@@ -122,14 +123,14 @@ class TicketAgentEndToEndTest {
         }
 
         @Test
-        fun `agent - reply that promises a refund - REJECTED with the reason, nothing sent, ticket still OPEN`() {
+        fun `agent - reply that promises a refund - FAILED with the reason, nothing sent, ticket still OPEN`() {
             // Act
             run()
 
             // Assert
             val reply = task("reply-to-ticket", ticket = 4)
-            assertThat(reply.status).isEqualTo("REJECTED")
-            assertThat(reply.lastError).isEqualTo("replies may not promise refunds")
+            assertThat(reply.status).isEqualTo("FAILED")
+            assertThat(reply.statusReason).isEqualTo("replies may not promise refunds")
             assertThat(desk().find(4)!!.status).isEqualTo("OPEN")
         }
 
@@ -194,7 +195,7 @@ class TicketAgentEndToEndTest {
     @Nested
     inner class Conversation {
         @Test
-        fun `agent - after a tool call - the model reads the tool's answer, AWAITING_APPROVAL included`() {
+        fun `agent - after a tool call - the model reads the tool's answer, ON_HOLD included`() {
             // Arrange
             val model = ReplayedModel("/replay/morning-tickets.json").also { closeables += it }
 
@@ -209,7 +210,7 @@ class TicketAgentEndToEndTest {
                     ).map { it.jsonObject }
                     .filter { it["role"]?.jsonPrimitive?.content == "tool" }
             assertThat(answers.map { it["tool_call_id"]!!.jsonPrimitive.content }).containsExactly("call_1", "call_2")
-            assertThat(answers.first()["content"]!!.jsonPrimitive.content).contains("AWAITING_APPROVAL")
+            assertThat(answers.first()["content"]!!.jsonPrimitive.content).contains("ON_HOLD")
         }
 
         @Test
@@ -274,7 +275,7 @@ class TicketAgentEndToEndTest {
         val status: String,
         val createdBy: String?,
         val preview: String?,
-        val lastError: String?,
+        val statusReason: String?,
     )
 
     private fun task(
@@ -283,7 +284,7 @@ class TicketAgentEndToEndTest {
     ): TaskRow =
         dataSource.connection.use { c ->
             val sql =
-                "SELECT id, status, created_by, preview, last_error FROM helpdesk_task " +
+                "SELECT id, status, created_by, preview, status_reason FROM helpdesk_task " +
                     "WHERE task_type = ? AND correlation_id = ?"
             c.prepareStatement(sql).use {
                 it.setString(1, type)
@@ -295,14 +296,14 @@ class TicketAgentEndToEndTest {
             }
         }
 
-    /** What an approval screen does: the generated function, with the version the person saw. */
-    private fun approveAs(
-        approver: String,
+    /** What a screen for held tasks does: the generated function, with the version the person saw. */
+    private fun resumeAs(
+        actor: String,
         id: Long,
     ): Boolean =
         dataSource.connection.use { c ->
-            c.prepareStatement("SELECT helpdesk_task_approve(id, version, ?) FROM helpdesk_task WHERE id = ?").use {
-                it.setString(1, approver)
+            c.prepareStatement("SELECT helpdesk_task_resume(id, version, ?) FROM helpdesk_task WHERE id = ?").use {
+                it.setString(1, actor)
                 it.setLong(2, id)
                 it.executeQuery().use { rs -> rs.next() && rs.getBoolean(1) }
             }

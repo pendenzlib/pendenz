@@ -36,7 +36,7 @@ import javax.sql.DataSource
  *
  * On PostgreSQL a failed statement aborts the whole transaction, so a
  * database error during an enqueue still ends the caller's transaction.
- * Permissions and payloads are checked before the first statement.
+ * The task type and the payload are checked before the first statement.
  *
  * @throws IllegalStateException when [transactionManager] is no
  *   `DataSourceTransactionManager`, `JdbcTransactionManager` or

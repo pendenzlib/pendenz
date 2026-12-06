@@ -126,7 +126,7 @@ class TaskInterceptorTest {
 
                 // Assert
                 val task = pendenz.find(id)!!
-                assertThat(task.status).isEqualTo(TaskStatus.RETRY_PENDING)
+                assertThat(task.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(task.runAt).isEqualTo(inAnHour)
                 assertThat(task.attempts).isZero()
             }

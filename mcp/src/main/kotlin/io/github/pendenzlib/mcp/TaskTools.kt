@@ -1,6 +1,5 @@
 package io.github.pendenzlib.mcp
 
-import io.github.pendenzlib.NotPermittedException
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
@@ -49,7 +48,8 @@ internal class TaskTools<ID : Any>(
     private val ids: IdType<ID>,
     private val actor: String,
     private val exposed: List<ExposedType<*>>,
-    private val errorText: ErrorText,
+    private val shown: ShownTexts,
+    private val gate: EnqueueGate,
 ) {
     fun all(): List<Tool> =
         exposed.map { enqueueTool(it) } +
@@ -77,6 +77,10 @@ internal class TaskTools<ID : Any>(
         ) { args ->
             guarded {
                 val payload = decode(exposed, args)
+                // Outside `refusable`: whatever the gate throws is a failure of the server, not of the input
+                if (!gate.allows(exposed.type.name)) {
+                    throw ToolError("task type '${exposed.type.name}' is not accepted at the moment")
+                }
                 val id =
                     refusable {
                         runBlocking {
@@ -98,7 +102,10 @@ internal class TaskTools<ID : Any>(
                     put("id", task.id.toString())
                     put("status", task.status.name)
                     task.preview?.let { put("preview", it) }
-                    if (task.status == TaskStatus.AWAITING_APPROVAL) put("note", AWAITING_APPROVAL_NOTE)
+                    // Through the rule get_task shows the reason by: a repeat with a taken key answers with the
+                    // existing task, which an operator or its handler may have held or deferred (ADR 0056)
+                    shown.reason.of(task)?.let { put("reason", it) }
+                    if (task.status == TaskStatus.ON_HOLD) put("note", ON_HOLD_NOTE)
                 }
             }
         }
@@ -136,7 +143,9 @@ internal class TaskTools<ID : Any>(
     private val getTask =
         Tool(
             name = "get_task",
-            description = "Status, attempts, error, result, provenance and preview of a task you created.",
+            description =
+                "Status, attempts, result, provenance and preview of a task you created, and the reason " +
+                    "it is held, cancelled, deferred or its result was refused for, when there is one.",
             inputSchema = objectSchema(required = listOf("id"), "id" to text("The id an enqueue tool returned.")),
             readOnly = true,
         ) { args ->
@@ -144,7 +153,7 @@ internal class TaskTools<ID : Any>(
                 val text = args.string("id") ?: throw ToolError("id is missing")
                 val id = runCatching { ids.parse(text) }.getOrElse { throw ToolError("no task $text") }
                 val task = runBlocking { pendenz.find(id) }?.takeIf { it.createdBy == actor }
-                task?.details(errorText) ?: throw ToolError("no task $text")
+                task?.details(shown) ?: throw ToolError("no task $text")
             }
         }
 
@@ -209,7 +218,7 @@ internal class TaskTools<ID : Any>(
 
     /**
      * Runs the type's own code over the agent's input, its preview or its
-     * approval rule. An IllegalArgumentException from there refuses the
+     * hold rule. An IllegalArgumentException from there refuses the
      * input: the agent learns why, and the log gets a warning, not an error.
      */
     private fun <T> refusable(block: () -> T): T =
@@ -236,8 +245,6 @@ internal class TaskTools<ID : Any>(
             Reply.ok(block())
         } catch (e: ToolError) {
             Reply.error(e.message.orEmpty())
-        } catch (e: NotPermittedException) {
-            Reply.error(e.message.orEmpty())
         } catch (e: RuntimeException) {
             log.error("MCP tool call failed", e)
             Reply.error("the call failed on the server; the error is in its log")
@@ -252,6 +259,6 @@ internal class TaskTools<ID : Any>(
         /** The length of the queue's text columns in the generated DDL, `varchar(200)`. */
         const val COLUMN_LENGTH = 200
         const val ENQUEUE_NOTE = " Enqueues a task and returns its id and status; it runs later, see get_task."
-        const val AWAITING_APPROVAL_NOTE = "A person has to approve this task before it runs."
+        const val ON_HOLD_NOTE = "The task is on hold: it does not run until somebody resumes it."
     }
 }

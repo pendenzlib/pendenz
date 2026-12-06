@@ -16,7 +16,10 @@ public enum class CycleStatus {
     /** Its tasks were cancelled; nothing of it runs again. */
     CANCELLED,
 
-    /** Every task of it reached a final state. Derived by maintenance, not declared. */
+    /**
+     * Every task of it is finished. Derived by maintenance, not declared. Restarting one of its tasks
+     * makes it ACTIVE again (ADR 0053).
+     */
     FINISHED,
     ;
 
@@ -35,7 +38,8 @@ public object CycleStatusTransitions {
             CycleStatus.ACTIVE to setOf(CycleStatus.PAUSED, CycleStatus.CANCELLED, CycleStatus.FINISHED),
             CycleStatus.PAUSED to setOf(CycleStatus.ACTIVE, CycleStatus.CANCELLED),
             CycleStatus.CANCELLED to emptySet(),
-            CycleStatus.FINISHED to emptySet(),
+            // Reopened by the restart of one of its tasks (ADR 0053).
+            CycleStatus.FINISHED to setOf(CycleStatus.ACTIVE),
         ).mapValues { (_, targets) -> Collections.unmodifiableSet(targets) }
 
     @JvmStatic

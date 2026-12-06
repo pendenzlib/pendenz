@@ -49,6 +49,25 @@ class DuplicateKeyTest {
                 assertThat(task.payload["payload"].toString()).contains("price").doesNotContain("title")
                 assertThat(task.status).isEqualTo(TaskStatus.PENDING)
             }
+
+        @Test
+        fun `enqueue - key taken by a task in its backoff, type keeps - payload, run time and attempts stay`() =
+            runBlocking<Unit> {
+                // Arrange
+                val kept = TaskType.json<Reindex>("reindex-product", retryPolicy = oneRetryAfterAMinute)
+                val pendenz = pendenz { register(kept) { _, _ -> error("index unreachable") } }
+                val id = pendenz.enqueue(kept, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
+                pendenz.runPending()
+                val retryAt = pendenz.find(id)!!.runAt
+
+                pendenz.enqueue(kept, Reindex("P-42", listOf("title")), runAt = later(), idempotencyKey = "P-42")
+
+                // Assert
+                val task = pendenz.find(id)!!
+                assertThat(task.payload["payload"].toString()).contains("price").doesNotContain("title")
+                assertThat(task.runAt).isEqualTo(retryAt)
+                assertThat(task.attempts).isEqualTo(1)
+            }
     }
 
     @Nested
@@ -94,6 +113,45 @@ class DuplicateKeyTest {
             }
 
         @Test
+        fun `enqueue - key taken by a task in its backoff - payload and run time replaced, attempts and error kept`() =
+            runBlocking<Unit> {
+                // Arrange
+                val retried = reindex.toBuilder().retryPolicy(oneRetryAfterAMinute).build()
+                val pendenz = pendenz { register(retried) { _, _ -> error("index unreachable") } }
+                val id = pendenz.enqueue(retried, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
+                pendenz.runPending()
+
+                pendenz.enqueue(retried, Reindex("P-42", listOf("title")), later(), idempotencyKey = "P-42")
+
+                // Assert
+                val task = pendenz.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(task.payload["payload"].toString()).contains("title").doesNotContain("price")
+                assertThat(task.runAt).isEqualTo(later())
+                assertThat(task.attempts).isEqualTo(1)
+                assertThat(task.lastError).contains("index unreachable")
+            }
+
+        @Test
+        fun `enqueue - task replaced in its backoff fails again - FAILED, counted from the earlier attempt`() =
+            runBlocking<Unit> {
+                // Arrange
+                val retried = reindex.toBuilder().retryPolicy(oneRetryAfterAMinute).build()
+                val pendenz = pendenz { register(retried) { _, _ -> error("index unreachable") } }
+                val id = pendenz.enqueue(retried, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
+                pendenz.runPending()
+                pendenz.enqueue(retried, Reindex("P-42", listOf("title")), later(), idempotencyKey = "P-42")
+                clock.advance(Duration.ofSeconds(30))
+
+                pendenz.runPending()
+
+                // Assert
+                val task = pendenz.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.FAILED)
+                assertThat(task.attempts).isEqualTo(2)
+            }
+
+        @Test
         fun `enqueue - key taken by a running task - the running task stays as it was`() =
             runBlocking<Unit> {
                 // Arrange
@@ -122,27 +180,98 @@ class DuplicateKeyTest {
             }
 
         @Test
-        fun `enqueue - approved task replaced - waits for approval again, with the event`() =
+        fun `enqueue - resumed task replaced - ON_HOLD again with the reason, with the event`() =
             runBlocking<Unit> {
                 // Arrange
-                val approved =
+                val held =
                     TaskType.json<Reindex>(
                         "reindex-product",
-                        approval = Approval.ALWAYS,
+                        hold = Hold.always("second pair of eyes"),
                         onDuplicateKey = OnDuplicateKey.REPLACE,
                     )
-                val pendenz = pendenz { register(approved) { _, _ -> } }
-                val id = pendenz.enqueue(approved, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
-                pendenz.approve(id, "ops@example.com")
+                val pendenz = pendenz { register(held) { _, _ -> } }
+                val id = pendenz.enqueue(held, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
+                pendenz.resume(id, "ops@example.com")
                 events.clear()
 
-                pendenz.enqueue(approved, Reindex("P-42", listOf("title")), idempotencyKey = "P-42")
+                pendenz.enqueue(held, Reindex("P-42", listOf("title")), idempotencyKey = "P-42")
 
                 // Assert
                 val task = pendenz.find(id)!!
-                assertThat(task.status).isEqualTo(TaskStatus.AWAITING_APPROVAL)
-                assertThat(task.approvedBy).isNull()
-                assertThat(events).containsExactly("awaiting approval reindex-product")
+                assertThat(task.status).isEqualTo(TaskStatus.ON_HOLD)
+                assertThat(task.statusReason).isEqualTo("second pair of eyes")
+                assertThat(task.resumedBy).isNull()
+                assertThat(events).containsExactly("held reindex-product: second pair of eyes")
+            }
+
+        @Test
+        fun `enqueue - restarted task with an error replaced by a held one - the reason beside the error`() =
+            runBlocking<Unit> {
+                // Arrange: the task failed, was restarted and waits with the error of its failure
+                val guarded =
+                    TaskType.json<Reindex>(
+                        "reindex-product",
+                        hold = Hold.rule { _, payload -> "price change".takeIf { "price" in payload!!.fields } },
+                        onDuplicateKey = OnDuplicateKey.REPLACE,
+                        retryPolicy = NoRetry,
+                    )
+                val pendenz = pendenz { register(guarded) { _, _ -> error("index unreachable") } }
+                val id = pendenz.enqueue(guarded, Reindex("P-42", listOf("title")), idempotencyKey = "P-42")
+                pendenz.runPending()
+                pendenz.restart(id)
+
+                pendenz.enqueue(guarded, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
+
+                // Assert
+                val task = pendenz.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.ON_HOLD)
+                assertThat(task.statusReason).isEqualTo("price change")
+                assertThat(task.lastError).contains("index unreachable")
+            }
+
+        @Test
+        fun `enqueue - resumed task replaced by one the rule does not hold - waits without a reason`() =
+            runBlocking<Unit> {
+                // Arrange
+                val guarded =
+                    TaskType.json<Reindex>(
+                        "reindex-product",
+                        hold = Hold.rule { _, payload -> "price change".takeIf { "price" in payload!!.fields } },
+                        onDuplicateKey = OnDuplicateKey.REPLACE,
+                    )
+                val pendenz = pendenz { register(guarded) { _, _ -> } }
+                val id = pendenz.enqueue(guarded, Reindex("P-42", listOf("price")), later(), idempotencyKey = "P-42")
+                pendenz.resume(id, "ops@example.com")
+
+                pendenz.enqueue(guarded, Reindex("P-42", listOf("title")), later(), idempotencyKey = "P-42")
+
+                // Assert
+                val task = pendenz.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(task.statusReason).isNull()
+            }
+
+        @Test
+        fun `enqueue - key taken by a held task - the held task stays as it was`() =
+            runBlocking<Unit> {
+                // Arrange
+                val held =
+                    TaskType.json<Reindex>(
+                        "reindex-product",
+                        hold = Hold.always("second pair of eyes"),
+                        onDuplicateKey = OnDuplicateKey.REPLACE,
+                    )
+                val pendenz = pendenz { register(held) { _, _ -> } }
+                val id = pendenz.enqueue(held, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
+                events.clear()
+
+                pendenz.enqueue(held, Reindex("P-42", listOf("title")), idempotencyKey = "P-42")
+
+                // Assert
+                val task = pendenz.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.ON_HOLD)
+                assertThat(task.payload["payload"].toString()).contains("price").doesNotContain("title")
+                assertThat(events).isEmpty()
             }
 
         @Test
@@ -172,6 +301,9 @@ class DuplicateKeyTest {
             }
     }
 
+    private val oneRetryAfterAMinute =
+        ExponentialBackoff(maxAttempts = 2, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
+
     private fun later() = clock.now.plusSeconds(30)
 
     private fun pendenz(configure: Pendenz.Builder<Long>.() -> Unit): Pendenz<Long> =
@@ -187,11 +319,12 @@ class DuplicateKeyTest {
                         events += "enqueued $type"
                     }
 
-                    override fun onAwaitingApproval(
+                    override fun onHeld(
                         id: Long,
                         type: String,
+                        reason: String,
                     ) {
-                        events += "awaiting approval $type"
+                        events += "held $type: $reason"
                     }
                 },
             )

@@ -53,10 +53,11 @@ answers instead.
 ./gradlew :examples:helpdesk:run
 ```
 
-Escalations stay `AWAITING_APPROVAL` when the run ends. To approve one,
+Escalations stay `ON_HOLD` when the run ends, with the reason
+`escalated by the agent`. To resume one,
 run against a database of your own, named by `PENDENZ_JDBC_URL`; the
 embedded one disappears with the run. Then
-`SELECT helpdesk_task_approve(id, version, 'your name')` releases it, and
+`SELECT helpdesk_task_resume(id, version, 'your name')` releases it, and
 it runs the next time the helpdesk runs a worker, that is on the next run
 of the agent.
 
@@ -65,7 +66,7 @@ of the agent.
 A cycle that has a language model categorise a whole product catalogue,
 one request at a time behind a resource limit. Injected faults cause
 retries and refused answers; an operator pauses and resumes the cycle,
-repairs broken products and restarts or quarantines their tasks with SQL.
+repairs broken products and restarts their tasks with SQL.
 
 It talks to a model the same way, without tools: `CATALOG_MODEL_URL`,
 `CATALOG_MODEL`, `CATALOG_API_KEY` and `CATALOG_MODEL_TIMEOUT`.

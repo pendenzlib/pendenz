@@ -1,6 +1,6 @@
 # Status model
 
-- Status: accepted
+- Status: superseded by ADR 0053, ADR 0054 and ADR 0055
 - Date: 2026-10-18
 
 ## Context
@@ -64,3 +64,17 @@ and the generated functions.
 - `AWAITING_APPROVAL` and `REJECTED` are part of the model from v0.1, even
   though approval and validation only arrive in v0.3, so the contract does
   not change afterwards.
+
+Changed with ADR 0053 (2026-12-06): `FAILED` is a finished status beside
+`SUCCEEDED` and `CANCELLED`, `REJECTED` is removed, and a finished task
+can be restarted. The group "final" with no way out no longer exists.
+
+Changed with ADR 0054 (2026-12-06): `AWAITING_APPROVAL` and `QUARANTINED`
+are one status, `ON_HOLD`, and the group "waiting for a human" is
+"held".
+
+Changed with ADR 0055 (2026-12-06): `RETRY_PENDING` is removed; a task
+that waits for its next attempt is `SCHEDULED`. The status model has
+seven statuses: `SCHEDULED`, `PENDING` and `RUNNING`, `ON_HOLD`, and
+`SUCCEEDED`, `FAILED` and `CANCELLED`. ADR 0053, 0054 and 0055 together
+describe it and take the place of the table above.

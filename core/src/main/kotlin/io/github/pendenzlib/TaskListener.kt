@@ -10,7 +10,7 @@ import java.time.Instant
  *
  * An event means that a row changed, and it arrives once that change has
  * committed (ADR 0032). Events of a task's run come from the worker, after
- * the outcome is written. Enqueues, approvals, operator moves and cycle
+ * the outcome is written. Enqueues, holds, operator moves and cycle
  * operations come from the caller once its transaction has committed;
  * inside a transaction the queue joined through its connection provider,
  * such as Spring's, after that transaction commits, and not at all when it
@@ -60,7 +60,10 @@ public interface TaskListener<ID : Any> {
     ) {
     }
 
-    /** The handler returned, but the validator refused the result; the row is `REJECTED` (ADR 0020). */
+    /**
+     * The handler returned, but the validator refused the result; the row
+     * is `FAILED` and keeps the result (ADR 0020, ADR 0053).
+     */
     public fun onRejected(
         task: TaskContext<ID>,
         reason: String,
@@ -109,47 +112,34 @@ public interface TaskListener<ID : Any> {
     }
 
     /**
-     * `enqueue` stored the task as AWAITING_APPROVAL; it waits for a person (ADR 0018). Not for a repeat under
-     * an idempotency key, and not for tasks of a cycle, which [onCycleStarted] counts.
+     * The rule of the type held the task with [reason] when it was enqueued, or when a repeat enqueue replaced
+     * it; it is ON_HOLD until somebody resumes it (ADR 0054). Not for a repeat that changed nothing, and not for
+     * tasks of a cycle, which [onCycleStarted] counts. A hold by an operator arrives as [onOperatorMove], one by
+     * the handler as [onHandedOver].
      */
-    public fun onAwaitingApproval(
+    public fun onHeld(
         id: ID,
         type: String,
-    ) {
-    }
-
-    /** [actor] approved the task; it will run. */
-    public fun onApproved(
-        id: ID,
-        type: String,
-        actor: String,
-    ) {
-    }
-
-    /** [actor] declined the task with [reason]; it is CANCELLED. */
-    public fun onDeclined(
-        id: ID,
-        type: String,
-        actor: String,
         reason: String,
     ) {
     }
 
-    /** An operator restarted, completed, quarantined or cancelled a task; see [OperatorMove]. */
+    /** An operator restarted, completed, held, resumed or cancelled a task; see [OperatorMove]. */
     public fun onOperatorMove(move: OperatorMove<ID>) {}
 
-    /** A cycle was started with [CycleEvent.tasks] tasks, [CycleEvent.awaitingApproval] of them waiting. */
+    /** A cycle was started with [CycleEvent.tasks] tasks, [CycleEvent.held] of them held by the rule of their type. */
     public fun onCycleStarted(cycle: CycleEvent<ID>) {}
 
-    /** [CycleEvent.actor] approved [CycleEvent.tasks] tasks of a cycle at once; not fired when there were none. */
-    public fun onCycleApproved(cycle: CycleEvent<ID>) {}
-
-    /** A cycle was paused, resumed or cancelled, together with [CycleEvent.tasks] of its tasks. */
+    /**
+     * A cycle was paused, resumed or cancelled, together with [CycleEvent.tasks] of its tasks; or
+     * [CycleEvent.tasks] held tasks of it were resumed at once ([Action.RESUME_HELD]), which is not reported when
+     * there were none.
+     */
     public fun onCycleMoved(cycle: CycleEvent<ID>) {}
 
     /**
      * The handler reported that [task] cannot run yet: it waits in
-     * `RETRY_PENDING` until [runAt], and the attempt does not count (ADR 0035).
+     * `SCHEDULED` until [runAt], and the attempt does not count (ADR 0035).
      */
     public fun onDeferred(
         task: TaskContext<ID>,
@@ -158,7 +148,7 @@ public interface TaskListener<ID : Any> {
     ) {
     }
 
-    /** The handler handed [task] over to a person: it is `QUARANTINED` with [reason] (ADR 0035). */
+    /** The handler handed [task] over to a person: it is `ON_HOLD` with [reason] (ADR 0035, ADR 0054). */
     public fun onHandedOver(
         task: TaskContext<ID>,
         reason: String,
@@ -228,29 +218,15 @@ internal class Listeners<ID : Any>(
         count: Int,
     ) = each { it.onRetentionApplied(type, count) }
 
-    override fun onAwaitingApproval(
+    override fun onHeld(
         id: ID,
         type: String,
-    ) = each { it.onAwaitingApproval(id, type) }
-
-    override fun onApproved(
-        id: ID,
-        type: String,
-        actor: String,
-    ) = each { it.onApproved(id, type, actor) }
-
-    override fun onDeclined(
-        id: ID,
-        type: String,
-        actor: String,
         reason: String,
-    ) = each { it.onDeclined(id, type, actor, reason) }
+    ) = each { it.onHeld(id, type, reason) }
 
     override fun onOperatorMove(move: OperatorMove<ID>) = each { it.onOperatorMove(move) }
 
     override fun onCycleStarted(cycle: CycleEvent<ID>) = each { it.onCycleStarted(cycle) }
-
-    override fun onCycleApproved(cycle: CycleEvent<ID>) = each { it.onCycleApproved(cycle) }
 
     override fun onCycleMoved(cycle: CycleEvent<ID>) = each { it.onCycleMoved(cycle) }
 

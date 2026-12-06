@@ -28,8 +28,8 @@ import java.util.concurrent.CopyOnWriteArrayList
  * An MCP server over the task types the application exposes (ADR 0021).
  * Each exposed type is a tool that enqueues; `preview_<type>`,
  * `get_task` and `list_tasks` let the agent look before and after. Every
- * call acts as [actor]: it is the tasks' creator and the identity the
- * permissions check, and the agent sees only the tasks it created.
+ * call acts as [actor]: it is the tasks' creator, and the agent sees only
+ * the tasks it created.
  *
  * The module opens no port and starts no process. [serveStdio] serves the
  * standard streams of an application an agent host starts; [servlet]
@@ -42,10 +42,11 @@ public class PendenzMcp<ID : Any> internal constructor(
     actor: String,
     exposed: List<ExposedType<*>>,
     private val serverName: String,
-    errorText: ErrorText,
+    shown: ShownTexts,
+    gate: EnqueueGate,
 ) : AutoCloseable {
     private val mapper: McpJsonMapper = McpJsonDefaults.getMapper()
-    private val tools: List<Tool> = TaskTools(pendenz, ids, actor, exposed, errorText).all()
+    private val tools: List<Tool> = TaskTools(pendenz, ids, actor, exposed, shown, gate).all()
     private val servers = CopyOnWriteArrayList<McpSyncServer>()
 
     /** The names of the tools an agent sees. */
@@ -152,7 +153,9 @@ public class PendenzMcp<ID : Any> internal constructor(
     ) {
         private val exposed = mutableListOf<ExposedType<*>>()
         private var serverName = "pendenz"
-        private var errorText = ErrorText.REASONS
+        private var errorText = ErrorText.NOTHING
+        private var reasonText = ReasonText.EVERYTHING
+        private var gate = EnqueueGate.OPEN
 
         /**
          * Exposes [type] as a tool. [inputSchema] is the JSON Schema of the
@@ -179,10 +182,29 @@ public class PendenzMcp<ID : Any> internal constructor(
         /** The name the server reports to clients; `pendenz` by default. */
         public fun serverName(name: String): Builder<ID> = apply { serverName = name }
 
-        /** What `get_task` shows of a task's error; [ErrorText.REASONS] by default. */
+        /**
+         * What `get_task` shows of a task's error as `lastError`; [ErrorText.NOTHING] by default. The reason a
+         * task is held, cancelled or deferred for is not an error, see [reasonText].
+         */
         public fun errorText(errorText: ErrorText): Builder<ID> = apply { this.errorText = errorText }
 
-        public fun build(): PendenzMcp<ID> = PendenzMcp(pendenz, ids, actor, exposed.toList(), serverName, errorText)
+        /**
+         * What `get_task` and the answer of an enqueue tool show of a task's status reason as `reason`;
+         * [ReasonText.EVERYTHING] by default. See ADR 0056.
+         */
+        public fun reasonText(reasonText: ReasonText): Builder<ID> = apply { this.reasonText = reasonText }
+
+        /**
+         * Asked with the type's name before every call of an enqueue tool,
+         * once the arguments are decoded and before anything is written;
+         * false is a tool error that says the type is not accepted at the
+         * moment. `preview_<type>`, `get_task` and `list_tasks` do not ask
+         * it. Every call is taken by default. See ADR 0052.
+         */
+        public fun enqueueAllowed(gate: EnqueueGate): Builder<ID> = apply { this.gate = gate }
+
+        public fun build(): PendenzMcp<ID> =
+            PendenzMcp(pendenz, ids, actor, exposed.toList(), serverName, ShownTexts(errorText, reasonText), gate)
 
         private fun schemaObject(
             type: TaskType<*>,

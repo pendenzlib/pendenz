@@ -4,7 +4,6 @@ import io.github.pendenzlib.CallerDefaults
 import io.github.pendenzlib.ConnectionProvider
 import io.github.pendenzlib.ErrorDescription
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.Permissions
 import io.github.pendenzlib.TaskInterceptor
 import io.github.pendenzlib.TaskListener
 import io.github.pendenzlib.javaapi.BlockingTaskInterceptor
@@ -30,7 +29,6 @@ internal class QueueBeans<ID : Any>(
         val builder = Pendenz.builder(tableOfThisType(table)).connectionProvider(connections)
         lateinit var scheduleBeans: ScheduleBeans
         explainingCycles {
-            permissions()?.let(builder::permissions)
             callerDefaults()?.let(builder::callerDefaults)
             errorDescription()?.let(builder::errorDescription)
             ofThisIdType(TaskListener::class.java).forEach { builder.listener(it as TaskListener<ID>) }
@@ -74,8 +72,6 @@ internal class QueueBeans<ID : Any>(
         }
     }
 
-    private fun permissions(): Permissions? = single(Permissions::class.java)
-
     private fun callerDefaults(): CallerDefaults? = single(CallerDefaults::class.java)
 
     private fun errorDescription(): ErrorDescription? = single(ErrorDescription::class.java)
@@ -93,7 +89,6 @@ internal class QueueBeans<ID : Any>(
     private companion object {
         val QUEUE_BEAN_KINDS =
             listOf(
-                Permissions::class.java,
                 CallerDefaults::class.java,
                 ErrorDescription::class.java,
                 TaskListener::class.java,

@@ -126,7 +126,7 @@ class ChainingTest {
                 pendenz.runPending()
 
                 // Assert
-                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.REJECTED)
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.FAILED)
                 assertThat(store.tasks().filter { it.type == "remind" }).isEmpty()
             }
 
@@ -174,10 +174,10 @@ class ChainingTest {
             }
 
         @Test
-        fun `context enqueue - type requiring approval - the follow-up is AWAITING_APPROVAL`() =
+        fun `context enqueue - type that holds - the follow-up is ON_HOLD with the reason`() =
             runBlocking<Unit> {
                 // Arrange
-                val vetted = TaskType.json<Reminder>("vetted-remind", approval = Approval.ALWAYS)
+                val vetted = TaskType.json<Reminder>("vetted-remind", hold = Hold.always("second pair of eyes"))
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -189,9 +189,10 @@ class ChainingTest {
 
                 pendenz.runPending()
 
-                assertThat(
-                    store.tasks().single { it.type == "vetted-remind" }.status,
-                ).isEqualTo(TaskStatus.AWAITING_APPROVAL)
+                // Assert
+                val followUp = store.tasks().single { it.type == "vetted-remind" }
+                assertThat(followUp.status).isEqualTo(TaskStatus.ON_HOLD)
+                assertThat(followUp.statusReason).isEqualTo("second pair of eyes")
             }
 
         @Test

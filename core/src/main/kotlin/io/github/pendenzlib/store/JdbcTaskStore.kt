@@ -2,6 +2,7 @@ package io.github.pendenzlib.store
 
 import io.github.pendenzlib.Backlog
 import io.github.pendenzlib.ConnectionProvider
+import io.github.pendenzlib.FINISHED_STATUSES
 import io.github.pendenzlib.PayloadColumn
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskRecord
@@ -116,7 +117,6 @@ public class JdbcTaskStore<ID : Any>
             val connection = tx.jdbc
             return connection.query(sql.dueIds, { bind ->
                 bind.string(TaskStatus.SCHEDULED.name)
-                bind.string(TaskStatus.RETRY_PENDING.name)
                 bind.instant(now)
                 bind.idArray(connection, idType.sqlType, except)
                 bind.int(limit)
@@ -134,7 +134,6 @@ public class JdbcTaskStore<ID : Any>
                 bind.string(TaskStatus.PENDING.name)
                 bind.idArray(connection, idType.sqlType, ids)
                 bind.string(TaskStatus.SCHEDULED.name)
-                bind.string(TaskStatus.RETRY_PENDING.name)
                 bind.instant(now)
             }
         }
@@ -342,15 +341,24 @@ public class JdbcTaskStore<ID : Any>
             now: Instant,
         ): Boolean {
             if (outcome is Outcome.Deferred) return defer(tx, id, expectedVersion, outcome)
+            // The error is what a failed attempt left; what somebody said about the outcome is the status
+            // reason (ADR 0056)
             val (status, runAt, error) =
                 when (outcome) {
                     is Outcome.Succeeded -> Triple(TaskStatus.SUCCEEDED, null, null)
-                    is Outcome.Rejected -> Triple(TaskStatus.REJECTED, null, outcome.reason)
-                    is Outcome.Retry -> Triple(TaskStatus.RETRY_PENDING, outcome.runAt, outcome.error)
+                    is Outcome.Rejected -> Triple(TaskStatus.FAILED, null, null)
+                    is Outcome.Retry -> Triple(TaskStatus.SCHEDULED, outcome.runAt, outcome.error)
                     is Outcome.Failed -> Triple(TaskStatus.FAILED, null, outcome.error)
-                    is Outcome.HandedOver -> Triple(TaskStatus.QUARANTINED, null, outcome.reason)
+                    is Outcome.HandedOver -> Triple(TaskStatus.ON_HOLD, null, null)
                     is Outcome.Deferred -> error("handled above")
                 }
+            val reason =
+                when (outcome) {
+                    is Outcome.Rejected -> outcome.reason
+                    is Outcome.HandedOver -> outcome.reason
+                    else -> null
+                }
+            // A refused result is a failure that keeps its result (ADR 0053)
             val result =
                 when (outcome) {
                     is Outcome.Succeeded -> outcome.result
@@ -361,9 +369,12 @@ public class JdbcTaskStore<ID : Any>
                 tx.jdbc.update(sql.finish) { bind ->
                     bind.string(status.name)
                     bind.instant(runAt)
+                    // A hand-over did not fail: the error of an earlier attempt stays
+                    bind.boolean(outcome is Outcome.HandedOver)
                     bind.string(error)
+                    bind.string(reason)
                     // A retry and a hand-over leave the task open, so it has no finish time
-                    bind.instant(now.takeIf { status != TaskStatus.RETRY_PENDING && status != TaskStatus.QUARANTINED })
+                    bind.instant(now.takeIf { status.isFinished })
                     bind.string(result)
                     bind.string(ProvenanceJson.encode(outcome.provenance))
                     bind.id(id)
@@ -380,7 +391,7 @@ public class JdbcTaskStore<ID : Any>
             outcome: Outcome.Deferred,
         ): Boolean =
             tx.jdbc.update(sql.defer) { bind ->
-                bind.string(TaskStatus.RETRY_PENDING.name)
+                bind.string(TaskStatus.SCHEDULED.name)
                 bind.instant(outcome.runAt)
                 bind.string(outcome.reason)
                 bind.string(ProvenanceJson.encode(outcome.provenance))
@@ -472,6 +483,7 @@ public class JdbcTaskStore<ID : Any>
                 runAt = instant(names.runAt)!!,
                 attempts = getInt(names.attempts),
                 lastError = getString(names.lastError),
+                statusReason = getString(names.statusReason),
                 lockedBy = getString(names.lockedBy),
                 lockedUntil = instant(names.lockedUntil),
                 version = getLong(names.version),
@@ -483,8 +495,8 @@ public class JdbcTaskStore<ID : Any>
                 lane = getString(names.lane),
                 priority = getInt(names.priority),
                 resource = getString(names.resource),
-                approvedBy = getString(names.approvedBy),
-                approvedAt = instant(names.approvedAt),
+                resumedBy = getString(names.resumedBy),
+                resumedAt = instant(names.resumedAt),
                 parentId = idOrNull(names.parentId),
                 correlationId = getString(names.correlationId),
                 result = getString(names.result),
@@ -509,45 +521,39 @@ public class JdbcTaskStore<ID : Any>
             }) { rs -> if (rs.next()) TaskStatus.valueOf(rs.getString(TaskSql.MOVED_FROM)) else null }
         }
 
-        override fun approve(
+        override fun resume(
             tx: StoreTransaction,
             id: ID,
             actor: String,
             now: Instant,
         ): Boolean =
-            tx.jdbc.update(sql.approve) { bind ->
-                bind.approval(actor, now)
+            tx.jdbc.update(sql.resume) { bind ->
+                bind.string(actor)
+                bind.instant(now)
+                bind.string(null)
                 bind.id(id)
             } == 1
 
-        override fun approveLane(
+        override fun resumeLane(
             tx: StoreTransaction,
             lane: String,
-            type: String,
+            reason: String,
             actor: String,
             now: Instant,
         ): Int =
-            tx.jdbc.update(sql.approveLane) { bind ->
-                bind.approval(actor, now)
+            tx.jdbc.update(sql.resumeLane) { bind ->
+                bind.string(actor)
+                bind.instant(now)
+                bind.string(reason)
                 bind.string(lane)
-                bind.string(type)
             }
-
-        private fun Binder.approval(
-            actor: String,
-            now: Instant,
-        ) {
-            string(actor)
-            instant(now)
-            string(null)
-        }
 
         override fun deleteFinished(
             tx: StoreTransaction,
             type: String,
             finishedBefore: Instant,
             limit: Int,
-        ): Int = deleteFinished(tx, type, FINAL, finishedBefore, limit)
+        ): Int = deleteFinished(tx, type, FINISHED_STATUSES, finishedBefore, limit)
 
         override fun deleteFinished(
             tx: StoreTransaction,
@@ -555,7 +561,10 @@ public class JdbcTaskStore<ID : Any>
             statuses: Set<TaskStatus>,
             finishedBefore: Instant,
             limit: Int,
-        ): Int = tx.jdbc.update(sql.deleteFinished) { bind -> bind.expired(type, statuses, finishedBefore, limit) }
+        ): Int =
+            tx.jdbc.update(sql.deleteFinished) { bind ->
+                bind.expired(tx.jdbc, type, statuses, finishedBefore, limit)
+            }
 
         override fun archiveFinished(
             tx: StoreTransaction,
@@ -563,7 +572,7 @@ public class JdbcTaskStore<ID : Any>
             finishedBefore: Instant,
             limit: Int,
             archiveTable: String,
-        ): Int = archiveFinished(tx, type, FINAL, finishedBefore, limit, archiveTable)
+        ): Int = archiveFinished(tx, type, FINISHED_STATUSES, finishedBefore, limit, archiveTable)
 
         override fun archiveFinished(
             tx: StoreTransaction,
@@ -575,19 +584,19 @@ public class JdbcTaskStore<ID : Any>
         ): Int =
             tx.jdbc.update(
                 sql.archiveFinished(archiveTable),
-            ) { bind -> bind.expired(type, statuses, finishedBefore, limit) }
+            ) { bind -> bind.expired(tx.jdbc, type, statuses, finishedBefore, limit) }
 
-        /** The statement takes two final statuses; one of them alone is bound twice (ADR 0045). */
+        /** The statement takes the finished statuses to remove as one array (ADR 0053). */
         private fun Binder.expired(
+            connection: Connection,
             type: String,
             statuses: Set<TaskStatus>,
             finishedBefore: Instant,
             limit: Int,
         ) {
-            require(statuses.isNotEmpty() && statuses.all { it in FINAL }) { "retention removes final rows only" }
+            require(statuses.isNotEmpty() && statuses.all { it.isFinished }) { "retention removes finished rows only" }
             string(type)
-            string(statuses.first().name)
-            string(statuses.last().name)
+            stringArray(connection, statuses.map { it.name })
             instant(finishedBefore)
             instant(finishedBefore)
             int(limit)
@@ -597,6 +606,3 @@ public class JdbcTaskStore<ID : Any>
 
         private fun ResultSet.idOrNull(column: String): ID? = getObject(column, idType.javaType)
     }
-
-/** The statuses retention removes (ADR 0011). */
-private val FINAL = setOf(TaskStatus.SUCCEEDED, TaskStatus.CANCELLED)

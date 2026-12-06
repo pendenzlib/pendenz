@@ -79,11 +79,16 @@ Before 1.0, a minor version may break the API; every break is named here.
   task while it is `PENDING` or `SCHEDULED`, with payload, run time,
   lane, priority, resource and preview; `KEEP` stays the default
   (ADR 0044).
-- `Retention.byStatus(succeeded, cancelled)` gives `SUCCEEDED` and
-  `CANCELLED` rows a rule each; `TaskStore` gains overloads of
-  `deleteFinished` and `archiveFinished` with the statuses to remove,
-  whose default serves both statuses together, so custom stores keep
-  compiling (ADR 0045).
+- `Retention.byStatus(succeeded, failed, cancelled)` gives `SUCCEEDED`,
+  `FAILED` and `CANCELLED` rows a rule each; `TaskStore` gains overloads
+  of `deleteFinished` and `archiveFinished` with the statuses to remove,
+  whose default serves all three statuses together, so custom stores
+  keep compiling (ADR 0045, ADR 0053).
+- `restart` takes every finished task, `SUCCEEDED`, `FAILED` or
+  `CANCELLED`, as well as a quarantined one. A restart in a `FINISHED`
+  cycle makes the cycle `ACTIVE` again in the same transaction; in a
+  `CANCELLED` cycle it returns false. The generated `_restart` does the
+  same when it is generated with a cycle table (ADR 0053).
 - `Pendenz.enqueueAll` and `PendenzJava.enqueueAll` enqueue a list of
   `EnqueueRequest`s in one transaction, of their own or the caller's,
   with the result of single enqueues in order; the JDBC store writes
@@ -124,8 +129,88 @@ Before 1.0, a minor version may break the API; every break is named here.
 - `WorkerOptions.promotionBatchSize` and
   `pendenz.worker.promotion-batch-size` set how many due tasks one poll
   moves to `PENDING`, 10 000 by default (ADR 0050).
+- `pendenz-mcp`: `PendenzMcp.Builder.enqueueAllowed` takes an
+  `EnqueueGate` that is asked before every enqueue tool call; while it
+  answers false the tool is a tool error and nothing is written
+  (ADR 0052).
+- `Hold`, the rule of a task type that returns the reason to hold a
+  task or null, with `Hold.always(reason)`, `Hold.rule` and
+  `Hold.NEVER`; `TaskType.hold` on the constructor, the factories and
+  the builder (ADR 0054).
+- `Pendenz.hold(id, reason)`, `resume(id, actor)` and
+  `resumeHeld(cycleId, reason, actor)`, and a `reason` for `cancel`;
+  the same on `PendenzJava` (ADR 0054).
+- `TaskListener.onHeld(id, type, reason)`, `Action.HOLD`, `RESUME` and
+  `RESUME_HELD`, `CycleEvent.held`, `TaskRecord.resumedBy` and
+  `resumedAt` (ADR 0054).
+- Generated SQL: the functions `_hold(id, version, reason)` and
+  `_resume(id, version, actor)`, the view `_on_hold`, and the column
+  `on_hold` of the cycle progress view (ADR 0054).
+- `pendenz-micrometer`: the counter `pendenz.tasks.held` counts the
+  tasks the rule of their type put on hold (ADR 0054).
+- `pendenz-mcp`: the answer of an enqueue that was held carries the
+  `reason`, and `ErrorText.REASONS` shows the reason of a held task
+  (ADR 0054).
+- The concept `statusReason` of the task table, by default the column
+  `status_reason`: what somebody said about the status of a task, why
+  it is held, cancelled or deferred, or why its result was refused.
+  `TaskColumns.statusReason`, `TaskRecord.statusReason` and, from
+  Java, `getStatusReason()` (ADR 0056).
+- `pendenz-mcp`: `ReasonText` with `EVERYTHING`, the default, and
+  `NOTHING`, set with `PendenzMcp.Builder.reasonText`. `get_task` and
+  the answer of an enqueue tool show the status reason as `reason`
+  through it (ADR 0056).
+- The schema check reports a task table without the status reason
+  column as an error and, with a cycle table, a column that cannot
+  take `cycle paused` as a warning (ADR 0056).
 
 ### Changed
+
+- **The status model: a failed task is finished** (ADR 0053). `FAILED`
+  joins `SUCCEEDED` and `CANCELLED`: retention removes it, a cycle is
+  `FINISHED` with it, the backlog and the view `_needs_human` no longer
+  list it, and `cancel` and `quarantine` return false for it. `restart`
+  and `complete` take it as before.
+- **`Retention.delete` and `Retention.archive` remove failed rows.** An
+  application that reads its failed rows later than the period names a
+  rule for them with `Retention.byStatus`, `Retention.keep()` for the
+  earlier behaviour (ADR 0053).
+- **`TaskStatus.REJECTED` is removed.** A result the validator refuses
+  makes the task `FAILED`, with the result in the result column and the
+  reason in `last_error`; `onRejected` and the outcome `rejected` of
+  `pendenz-micrometer` stay (ADR 0053).
+- **An existing table** needs, before workers of this version start and
+  after workers of the earlier version have stopped: its `REJECTED`
+  rows renamed to `FAILED`, the retention index created anew over the
+  three finished statuses, and the generated views and functions
+  dropped and generated again. The guide has the statements under
+  "A table created by an earlier version" (ADR 0053).
+- A task that was declined, or cancelled while it awaited approval, can
+  be restarted and then runs without an approval. An application that
+  offers `restart` to its users checks who may call it (ADR 0053).
+- A `CANCELLED` task whose handler has not returned is not moved by an
+  operator: `restart` returns false while the row has its lock
+  (ADR 0053).
+- `cancelCycle` leaves failed tasks of the cycle `FAILED`, where it
+  cancelled them before (ADR 0053).
+- `pendenz-micrometer`: the gauge `pendenz.tasks.backlog` has no series
+  with the status `FAILED` (ADR 0053).
+- Breaking for callers: `TaskStatus.Kind.FINAL` is `FINISHED` and
+  `TaskStatus.isFinal` is `isFinished`; `Retention.byStatus` and
+  `Retention.ByStatus` take three parts, so a call with two stops
+  compiling; `TaskStatusTransitions` and `CycleStatusTransitions`
+  allow the transitions named above; a `when` over `TaskStatus` or
+  `TaskStatus.Kind` stops compiling (ADR 0053).
+- Breaking for custom stores and dialects: `deleteFinished` and
+  `archiveFinished` bind the statuses to remove as one array, and the
+  methods without statuses remove failed rows as well; `move` leaves a
+  `CANCELLED` row that has a lock; `Outcome.Rejected` is written as
+  `FAILED`. `CycleStore` gains `lockCycle`, and `finishCycles` locks the
+  cycles it may finish before it reads their tasks; `CycleSql` gains
+  `lockCycle` and `lockFinishableCycles`, which binds the cycle
+  statuses and the task statuses that keep a cycle from finishing and
+  locks the cycles without such a task; `finishCycles` binds the
+  locked ids in place of the cycle statuses (ADR 0053).
 
 - A poll promotes due tasks in batches, the longest due first, where it
   promoted everything due in one statement. With more due tasks than
@@ -203,9 +288,157 @@ Before 1.0, a minor version may break the API; every break is named here.
   `schedule:<name>` as its creator no longer takes the schedule's lock
   or inserts the next occurrence when it ends; the occurrence itself, a
   starting worker and the maintenance sweep do, as before (ADR 0047).
+- **The queue no longer checks who may do what** (ADR 0052).
+  `Permissions`, `PermissionTable`, `NotPermittedException`,
+  `permissions(...)` on both builders and the pickup of a `Permissions`
+  bean in the Spring Boot starter are removed, with the values
+  `ENQUEUE`, `APPROVE` and `DECLINE` of `Action`. Code that uses them
+  stops compiling; the check moves in front of the call, see "Who may
+  do what" in the guide.
+- **The creator of a task or a cycle may approve it** (ADR 0052).
+  `approve` and `approveCycle` called with the creator's name release
+  the tasks, where they threw `NotPermittedException`; this change
+  shows in no compile error. An application that relies on the
+  four-eyes rule compares `createdBy` with the approver before it
+  calls. The generated `_approve` function loses the same condition
+  once it is generated anew.
+- `pendenz-mcp`: an agent's enqueues are refused through
+  `enqueueAllowed`, no longer through `Permissions` (ADR 0052).
+- **The status model: a held task has one status, `ON_HOLD`**
+  (ADR 0054). `TaskStatus.AWAITING_APPROVAL` and `QUARANTINED` are
+  removed; the error column of a held task holds the reason.
+  `TaskStatus.Kind.WAITING_FOR_HUMAN` is `HELD`. The entries above that
+  name approval and quarantine describe steps on the way; the names of
+  this release are those of this entry. Code that uses the removed
+  names stops compiling:
+  - `Approval` is replaced by `Hold`, whose rule returns a reason in
+    place of `true`; `TaskType.approval` is `TaskType.hold`.
+  - `approve` is `resume`, `quarantine` is `hold`, `decline` is
+    `cancel` with a reason, `approveCycle` is
+    `resumeHeld(cycleId, reason, actor)`, on `Pendenz` and
+    `PendenzJava`.
+  - `TaskListener.onAwaitingApproval`, `onApproved`, `onDeclined` and
+    `onCycleApproved` are removed; `onHeld` reports a task held at the
+    enqueue, `onOperatorMove` a resume, a hold and a cancel,
+    `onCycleMoved` a `resumeHeld`. `Action.QUARANTINE` and
+    `APPROVE_CYCLE` are removed, `CycleEvent.awaitingApproval` is
+    `held`.
+  - `TaskRecord.approvedBy` and `approvedAt` are `resumedBy` and
+    `resumedAt`, as are the concepts of `TaskColumns`, whose default
+    column names are now `resumed_by` and `resumed_at`.
+  - `TaskStatusTransitions.quarantinable` is `holdable`.
+- Without a compile error (ADR 0054): `restart` returns false for a
+  held task, which is resumed; a task its handler handed over and a
+  task an operator held keep the series of their schedule waiting,
+  where the next occurrence ran before; `resume` clears the reason in
+  the error column; `HandOverException` writes `ON_HOLD`.
+- A hold rule that returns a blank reason or `cycle paused` fails the
+  enqueue with an `IllegalStateException`; `cancel` refuses a blank
+  reason with an `IllegalArgumentException`, as `hold` does (ADR 0054).
+- Generated SQL (ADR 0054): `_quarantine`, `_approve`, `_decline` and
+  the view `_needs_human` are no longer generated, and `_cancel` takes
+  a third argument, the reason, which may be NULL. An existing table
+  needs its `AWAITING_APPROVAL` and `QUARANTINED` rows renamed to
+  `ON_HOLD`, its `CHECK` on the status replaced, and its columns
+  `approved_by` and `approved_at` renamed or mapped; see the guide,
+  "A table created by an earlier version".
+- Stores and dialects (ADR 0054): `NewTask` gains `reason`, required
+  exactly when the status is `ON_HOLD`; `TaskStore.approve` and
+  `approveLane` are replaced by `resume` and
+  `resumeLane(lane, reason, actor)`; `CycleStore.quarantineLane` is
+  `holdLane`; `TaskSql.approve` and `approveLane` are `resume` and
+  `resumeLane`, `CycleSql.quarantineLane` is `holdLane`; the insert
+  statements, `insertTasksFromQuery` and `replaceWaiting` bind the
+  reason of the hold as one more parameter.
+- `pendenz-micrometer`: `pendenz.tasks.approvals` and the tag
+  `decision` are removed; the backlog gauge has one series for
+  `ON_HOLD`, the operator counter the actions `hold` and `resume`, the
+  cycle counter `resume_held` in place of `approve` (ADR 0054).
+- **The status model: a task between two attempts is `SCHEDULED`**
+  (ADR 0055). `TaskStatus.RETRY_PENDING` is removed; code that names it
+  and a Kotlin `when` over `TaskStatus` stop compiling. A failed
+  attempt with attempts left and a deferral leave the task `SCHEDULED`
+  with its run time; `attempts` says that it ran before, `last_error`
+  why it waits. With ADR 0053 and ADR 0054 the model has seven
+  statuses.
+- Without a compile error (ADR 0055): a type with
+  `OnDuplicateKey.REPLACE` has its task replaced during a backoff,
+  where the repeat was ignored; the new run time takes the place of
+  the retry time, `attempts` and `last_error` stay. The backlog and the
+  gauge `pendenz.tasks.backlog` count such a task under `SCHEDULED`,
+  and the series with the status `RETRY_PENDING` is gone. `list_tasks`
+  of `pendenz-mcp` refuses the removed value in its status filter.
+- Generated SQL (ADR 0055): `_due_idx` has the predicate
+  `status IN ('SCHEDULED')`, the generated `CHECK` lists seven
+  statuses, and the cycle progress view has no column `retry_pending`.
+  An existing table needs its `RETRY_PENDING` rows renamed to
+  `SCHEDULED` before workers of this version start; see the guide,
+  "A table created by an earlier version".
+- Stores and dialects (ADR 0055): a `TaskStore` writes
+  `Outcome.Retry` and `Outcome.Deferred` as `SCHEDULED`; `dueIds` and
+  `promote` of `TaskSql` bind one status where they bound two.
+- The schema check asks for a status column of 9 characters, the
+  length of `SCHEDULED` (ADR 0055).
+- **The reason for a status has a column of its own, and `last_error`
+  holds only what an attempt left** (ADR 0056). The entries above that
+  place a reason in `last_error` or in the error column describe steps
+  on the way; this entry says where it is in this release.
+  - The reason of a hold, by the rule of a type, by an operator, by a
+    handler or by the pause of a cycle, the reason of a cancel, the
+    reason of a deferral and the validator's reason of a refused result
+    are written to `status_reason`. No operator action writes
+    `last_error`: a task that is held keeps the error of the attempt
+    before, and `resume` no longer clears it.
+  - A refused result is `FAILED` with the reason in `status_reason`
+    and no error.
+  - A deferral stores the handler's reason alone; the text
+    `deferred until <time>:` is no longer written, and `run_at` holds
+    the time.
+  - `resume`, `resumeHeld`, `resumeCycle`, `complete`, `restart`, the
+    promotion of a due task and every outcome of a run that is not a
+    deferral, a hand-over or a refused result clear `status_reason`.
+    `cancel` without a reason leaves it as it is.
+  - Code that reads `TaskRecord.lastError` for one of these reasons
+    reads `statusReason`; it compiles unchanged and finds null or the
+    error of an earlier attempt.
+- **An existing table** needs the column before a queue of this
+  version starts on it, `ALTER TABLE ... ADD COLUMN status_reason
+  text`, and so does the archive table of a type with
+  `Retention.archive`, which takes the rows by position. The guide has
+  the statements, also for moving the reasons of earlier rows, under
+  "A table created by an earlier version" (ADR 0056).
+- Generated SQL (ADR 0056): the table has `status_reason text`;
+  `_hold` and `_cancel` write it, `_resume`, `_restart` and `_complete`
+  clear it, and none of them writes `last_error`; the view `_on_hold`
+  shows it, and `_failures` groups by type, error and status reason.
+  The views are created without `OR REPLACE`: an existing one is
+  dropped first.
+- Stores and dialects (ADR 0056): the constructors of `TaskColumns` and
+  `TaskRecord` take `statusReason` as their last parameter;
+  `NewTask.reason` is `NewTask.statusReason`. The insert statements,
+  `insertTasksFromQuery`, `replaceWaiting` and `move` write the reason
+  to the status reason column; `resume`, `resumeLane` and
+  `releaseLane` clear it and leave the error column, and the two lane
+  statements compare it; `promote` clears it; `defer` writes it and
+  leaves the error column; `finish` binds two parameters more, whether
+  the error column keeps its text and the status reason.
+- `pendenz-mcp` (ADR 0056): `ErrorText.REASONS` is replaced by
+  `ErrorText.NOTHING`, the default, and code that names it stops
+  compiling. `get_task` shows the validator's reason of a refused
+  result, the reason of a hold and of a cancel as `reason`, where they
+  were in `lastError`, and no longer the error column of a cancelled
+  task. The reason of a deferral is shown as well. An application that
+  hid the reason of a hold with an `ErrorText` of its own sets a
+  `ReasonText`.
 
 ### Fixed
 
+- The generated operator functions work on a table that has a column
+  named like one of their parameters, `task_id`, `expected_version`,
+  `actor`, `reason` or `cycle_id`, or like a variable of `_restart`
+  beside a cycle table, which were `restart_lane`, `restart_cycle_id`
+  and `restart_cycle`. Their first call failed with `column reference
+  ... is ambiguous`. The signatures are unchanged.
 - A due task whose promotion to `PENDING` the table refuses, by a
   trigger or a unique index over the status for example, no longer
   fails every poll of every worker on the table. After a poll that

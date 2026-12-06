@@ -36,6 +36,12 @@ object Billing {
                     initialDelay = Duration.ofMillis(RETRY_DELAY_MILLIS),
                     jitter = 0.0,
                 ),
-            retention = Retention.archive(after = Duration.ofSeconds(ARCHIVE_AFTER_SECONDS), table = ARCHIVE),
+            // Sent and cancelled invoices go to the archive; a failed one stays until an operator has seen it
+            retention =
+                Retention.byStatus(
+                    succeeded = Retention.archive(after = Duration.ofSeconds(ARCHIVE_AFTER_SECONDS), table = ARCHIVE),
+                    failed = Retention.keep(),
+                    cancelled = Retention.archive(after = Duration.ofSeconds(ARCHIVE_AFTER_SECONDS), table = ARCHIVE),
+                ),
         )
 }

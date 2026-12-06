@@ -7,7 +7,7 @@ consecutively, never deleted. A superseded decision gets the status
 | No. | Title | Status |
 |---|---|---|
 | [0001](0001-record-architecture-decisions.md) | Record architecture decisions | accepted |
-| [0002](0002-status-model.md) | Status model | accepted |
+| [0002](0002-status-model.md) | Status model | superseded by ADR 0053, ADR 0054 and ADR 0055 |
 | [0003](0003-tech-stack-and-jvm-baseline.md) | Tech stack and JVM baseline | accepted |
 | [0004](0004-test-database.md) | Test database: Testcontainers with embedded PostgreSQL as fallback | accepted |
 | [0005](0005-graceful-shutdown.md) | Graceful shutdown of a worker | accepted |
@@ -57,3 +57,8 @@ consecutively, never deleted. A superseded decision gets the status
 | [0049](0049-an-expired-lock-that-cannot-be-recorded.md) | An expired lock that cannot be recorded | accepted |
 | [0050](0050-a-promotion-that-fails.md) | A promotion that fails | accepted |
 | [0051](0051-column-widths-checked-at-startup.md) | Column widths checked at startup | accepted |
+| [0052](0052-permissions-belong-to-the-application.md) | Permissions belong to the application | accepted |
+| [0053](0053-a-finished-task-can-run-again.md) | A finished task can run again | accepted |
+| [0054](0054-one-status-for-a-task-that-is-held.md) | One status for a task that is held | accepted |
+| [0055](0055-the-status-of-a-task-between-two-attempts.md) | The status of a task between two attempts | accepted |
+| [0056](0056-the-reason-for-the-status-of-a-task.md) | The reason for the status of a task | accepted |

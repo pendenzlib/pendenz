@@ -103,3 +103,7 @@ Underneath:
 5. The dialect is unchanged; one status is bound twice. `TaskStore`
    gains overloads with the statuses, whose default serves both
    together and refuses one alone.
+
+Changed with ADR 0053 (2026-12-06): the retention of cycles follows
+three periods of `byStatus`, and a restart can reopen a finished cycle
+as long as its row exists.

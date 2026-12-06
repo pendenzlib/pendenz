@@ -34,7 +34,8 @@ private const val INITECH_INVOICE = 1003L
  * A billing service in miniature: Flyway creates the table, HikariCP pools
  * the connections, a worker sends invoices. One customer's mail server is
  * down, so you see retries and a failure; an operator restarts the failed
- * task with SQL; retention moves finished rows into the archive table.
+ * task with SQL; retention moves sent invoices into the archive table and
+ * keeps the failed one.
  *
  * Runs against `PENDENZ_JDBC_URL` (with `PENDENZ_DB_USER` and
  * `PENDENZ_DB_PASSWORD`) when set, otherwise against an embedded PostgreSQL.
@@ -80,7 +81,7 @@ fun runDemo(dataSource: DataSource) =
             count(it, "SELECT count(*) FROM billing_task WHERE status = 'FAILED'") == 1L &&
                 count(it, "SELECT count(*) FROM billing_task WHERE status = 'SUCCEEDED'") == INVOICES - 1
         }
-        printTable(dataSource, "after the first round: ACME failed three times and waits for a human")
+        printTable(dataSource, "after the first round: ACME failed three times; retention keeps the failed row")
 
         log.info("the mail server is fixed; an operator restarts the failed task with the generated SQL function")
         mailServer.brokenFor = null

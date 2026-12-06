@@ -33,13 +33,7 @@ class EnqueueAllTest {
     private val refund =
         TaskType.json<Refund>(
             "refund",
-            approval =
-                Approval.rule {
-                    _,
-                    refund,
-                    ->
-                    refund!!.amount > 1000
-                },
+            hold = Hold.rule { _, refund -> "more than 1000".takeIf { refund!!.amount > 1000 } },
         )
     private val unregistered = TaskType.json<Order>("archive-order")
 
@@ -130,28 +124,6 @@ class EnqueueAllTest {
     @Nested
     inner class Checks {
         @Test
-        fun `enqueueAll - creator may not enqueue one of the types - throws NotPermittedException, stores nothing`() =
-            runBlocking<Unit> {
-                // Arrange
-                val permissions = Permissions.table { actor("import-job").may(Action.ENQUEUE, "import-order") }
-                val pendenz = pendenz(permissions = permissions)
-                val requests =
-                    listOf(
-                        EnqueueRequest(importOrder, Order("A-1001")),
-                        EnqueueRequest(refund, Refund("A-1001", 40)),
-                    )
-
-                val attempt =
-                    ThrowingCallable { runBlocking { pendenz.enqueueAll(requests, createdBy = "import-job") } }
-
-                // Assert
-                assertThatThrownBy(
-                    attempt,
-                ).isInstanceOf(NotPermittedException::class.java).hasMessageContaining("refund")
-                assertThat(store.tasks()).isEmpty()
-            }
-
-        @Test
         fun `enqueueAll - last request of an unregistered type - throws IllegalArgumentException, stores nothing`() =
             runBlocking<Unit> {
                 // Arrange
@@ -195,7 +167,7 @@ class EnqueueAllTest {
     @Nested
     inner class Listener {
         @Test
-        fun `enqueueAll - one key taken, one refund over the limit - hears of new rows and the approval only`() =
+        fun `enqueueAll - one key taken, one refund over the limit - hears of the new row and its hold only`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
@@ -212,18 +184,14 @@ class EnqueueAllTest {
 
                 // Assert
                 assertThat(ids[0]).isEqualTo(existing)
-                assertThat(events).containsExactly("enqueued ${ids[1]} refund", "awaiting approval ${ids[1]} refund")
+                assertThat(events).containsExactly("enqueued ${ids[1]} refund", "held ${ids[1]} refund: more than 1000")
             }
     }
 
-    private fun pendenz(
-        permissions: Permissions = Permissions.ALLOW_ALL,
-        defaults: CallerDefaults = CallerDefaults.NONE,
-    ): Pendenz<Long> =
+    private fun pendenz(defaults: CallerDefaults = CallerDefaults.NONE): Pendenz<Long> =
         Pendenz.create {
             store(store)
             clock(clock)
-            permissions(permissions)
             callerDefaults(defaults)
             listener(
                 object : TaskListener<Long> {
@@ -234,11 +202,12 @@ class EnqueueAllTest {
                         events += "enqueued $id $type"
                     }
 
-                    override fun onAwaitingApproval(
+                    override fun onHeld(
                         id: Long,
                         type: String,
+                        reason: String,
                     ) {
-                        events += "awaiting approval $id $type"
+                        events += "held $id $type: $reason"
                     }
                 },
             )

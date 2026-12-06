@@ -243,3 +243,14 @@ failed one (ADR 0033).
    `RUNNING → QUARANTINED` and `quarantinable` unchanged.
 8. Expired blocks are deleted by the maintenance sweep; the listener
    event is the history.
+
+Changed with ADR 0054 (2026-12-06): a hand-over writes `ON_HOLD` with
+its reason. For an occurrence of a schedule the worker inserts no next
+occurrence with it.
+
+Changed with ADR 0055 (2026-12-06): a deferral writes `SCHEDULED` with
+the given run time, where it wrote `RETRY_PENDING`.
+
+Changed with ADR 0056 (2026-12-06): the reason of a deferral and of a
+hand-over is written to the status reason, a deferral's without the
+prefix and the time; the error column keeps what an attempt left.

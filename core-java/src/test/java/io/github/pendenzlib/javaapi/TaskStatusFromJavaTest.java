@@ -19,19 +19,19 @@ class TaskStatusFromJavaTest {
     }
 
     @Test
-    void transitions_succeededTask_hasNoTargets() {
-        assertThat(TaskStatusTransitions.targetsFrom(TaskStatus.SUCCEEDED)).isEmpty();
+    void transitions_succeededTask_mayOnlyBeRestarted() {
+        assertThat(TaskStatusTransitions.targetsFrom(TaskStatus.SUCCEEDED)).containsExactly(TaskStatus.PENDING);
     }
 
     @Test
-    void status_failedTask_isWaitingForAHumanAndNotFinal() {
-        assertThat(TaskStatus.FAILED.getKind()).isEqualTo(TaskStatus.Kind.WAITING_FOR_HUMAN);
-        assertThat(TaskStatus.FAILED.isFinal()).isFalse();
+    void status_failedTask_isFinished() {
+        assertThat(TaskStatus.FAILED.getKind()).isEqualTo(TaskStatus.Kind.FINISHED);
+        assertThat(TaskStatus.FAILED.isFinished()).isTrue();
     }
 
     @Test
     void restartable_changedFromJava_throwsUnsupportedOperationException() {
-        Throwable thrown = catchThrowable(() -> TaskStatusTransitions.restartable.add(TaskStatus.SUCCEEDED));
+        Throwable thrown = catchThrowable(() -> TaskStatusTransitions.restartable.add(TaskStatus.RUNNING));
 
         assertThat(thrown).isInstanceOf(UnsupportedOperationException.class);
     }

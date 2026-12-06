@@ -13,21 +13,30 @@ class CycleStatusTransitionsTest {
     }
 
     @ParameterizedTest
-    @EnumSource(CycleStatus::class)
-    fun `transitions - final status - has no targets, any other at least cancel`(status: CycleStatus) {
-        val targets = CycleStatusTransitions.targetsFrom(status)
-
-        if (status.isFinal) {
-            assertThat(targets).isEmpty()
-        } else {
-            assertThat(targets).contains(CycleStatus.CANCELLED)
-        }
+    @EnumSource(CycleStatus::class, names = ["ACTIVE", "PAUSED"])
+    fun `transitions - ACTIVE or PAUSED cycle - may be cancelled`(status: CycleStatus) {
+        assertThat(CycleStatusTransitions.targetsFrom(status)).contains(CycleStatus.CANCELLED)
     }
 
     @Test
-    fun `pause and resume - ACTIVE and PAUSED - lead into each other and only from each other`() {
+    fun `transitions - CANCELLED cycle - has no targets`() {
+        assertThat(CycleStatusTransitions.targetsFrom(CycleStatus.CANCELLED)).isEmpty()
+    }
+
+    @Test
+    fun `transitions - FINISHED cycle - may become ACTIVE again, nothing else`() {
+        assertThat(CycleStatusTransitions.targetsFrom(CycleStatus.FINISHED)).containsExactly(CycleStatus.ACTIVE)
+    }
+
+    @Test
+    fun `pause - any status - only an ACTIVE cycle may become PAUSED`() {
         assertThat(CycleStatusTransitions.sourcesOf(CycleStatus.PAUSED)).containsExactly(CycleStatus.ACTIVE)
-        assertThat(CycleStatusTransitions.sourcesOf(CycleStatus.ACTIVE)).containsExactly(CycleStatus.PAUSED)
+    }
+
+    @Test
+    fun `activate - any status - a PAUSED cycle by its resume, a FINISHED one by a restart`() {
+        assertThat(CycleStatusTransitions.sourcesOf(CycleStatus.ACTIVE))
+            .containsExactlyInAnyOrder(CycleStatus.PAUSED, CycleStatus.FINISHED)
     }
 
     @Test

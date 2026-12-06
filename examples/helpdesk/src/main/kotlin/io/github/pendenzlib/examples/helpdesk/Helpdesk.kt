@@ -1,6 +1,6 @@
 package io.github.pendenzlib.examples.helpdesk
 
-import io.github.pendenzlib.Approval
+import io.github.pendenzlib.Hold
 import io.github.pendenzlib.NoRetry
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskResult
@@ -22,6 +22,9 @@ import javax.sql.DataSource
 object Helpdesk {
     /** The identity the agent acts as; every task it creates carries it in `created_by`. */
     const val AGENT = "ticket-agent"
+
+    /** The reason an escalation of the agent is held with; a person reads it in `helpdesk_task_on_hold`. */
+    const val AGENT_ESCALATION = "escalated by the agent"
 
     val TABLE = TaskTable(name = "helpdesk_task")
 
@@ -65,12 +68,12 @@ object Helpdesk {
             preview = { "Reply to ticket #${it.ticketId}: ${it.text.take(PREVIEW_LENGTH)}" },
         )
 
-    /** Whatever an agent escalates waits for a person: a second level's time is not the agent's to spend. */
+    /** Whatever an agent escalates is held for a person: a second level's time is not the agent's to spend. */
     val ESCALATE =
         TaskType.json<Escalation>(
             "escalate-ticket",
             retryPolicy = NoRetry,
-            approval = Approval.rule { createdBy, _ -> createdBy == AGENT },
+            hold = Hold.rule { createdBy, _ -> AGENT_ESCALATION.takeIf { createdBy == AGENT } },
             preview = { "Escalate ticket #${it.ticketId} to ${it.team}: ${it.reason}" },
         )
 
@@ -88,7 +91,7 @@ object Helpdesk {
      * A reply that mentions a refund is refused: refunds are a person's
      * decision. A keyword is a crude check and an example of validation,
      * not a guarantee; a real helpdesk would route money matters to a
-     * person with an approval rule.
+     * person with a hold rule.
      */
     private val NO_PROMISES =
         TaskResult.json<Reply, Draft> { reply, _ ->
@@ -131,7 +134,7 @@ object Helpdesk {
             tool(
                 ESCALATE,
                 "Hands a ticket to a second-level team: NETWORK for outages, BILLING for money, " +
-                    "SECURITY for breaches. A person approves every escalation before it happens.",
+                    "SECURITY for breaches. A person releases every escalation before it happens.",
                 JsonSchema.of<Escalation>(),
             )
             tool(PRIORITISE, "Sets the priority of a ticket.", JsonSchema.of<Prioritisation>())

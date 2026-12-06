@@ -11,6 +11,7 @@ import java.time.Instant
  * operations on the tasks of one lane. Implemented by the stores beside
  * [TaskStore]; the JDBC store needs a cycle table mapping to be enabled.
  */
+@Suppress("TooManyFunctions") // one function per thing the queue does to a cycle; splitting would hide that
 public interface CycleStore<ID : Any> {
     /**
      * Whether [insertTasksFromQuery] works. A handler that starts a cycle
@@ -51,6 +52,18 @@ public interface CycleStore<ID : Any> {
     ): CycleRecord<ID>?
 
     /**
+     * Locks the row of the cycle whose tasks share [lane] until the
+     * transaction ends, and returns it as it is then; null when [lane] is
+     * not the lane of a cycle that exists. A restart takes this lock before
+     * it moves a task, as the cancel of a cycle locks the cycle before its
+     * tasks, so the two cannot pass each other (ADR 0053).
+     */
+    public fun lockCycle(
+        tx: StoreTransaction,
+        lane: String,
+    ): CycleRecord<ID>?
+
+    /**
      * Moves a cycle to [to] if it is still in one of [from]; returns the
      * status the row left, read from the row it changed, or null when no
      * row changed (ADR 0032).
@@ -63,15 +76,18 @@ public interface CycleStore<ID : Any> {
         now: Instant,
     ): CycleStatus?
 
-    /** Sets aside the waiting tasks of [lane] as QUARANTINED with [reason] at [now]; returns how many. */
-    public fun quarantineLane(
+    /**
+     * Holds the waiting tasks of [lane]: ON_HOLD with [reason] at [now]; returns how many. A task that is held
+     * already keeps its reason (ADR 0054).
+     */
+    public fun holdLane(
         tx: StoreTransaction,
         lane: String,
         reason: String,
         now: Instant,
     ): Int
 
-    /** Gives back the tasks of [lane] that were quarantined with [reason]; returns how many. */
+    /** Gives back the tasks of [lane] that are held with exactly [reason]; returns how many. */
     public fun releaseLane(
         tx: StoreTransaction,
         lane: String,
@@ -79,7 +95,7 @@ public interface CycleStore<ID : Any> {
         now: Instant,
     ): Int
 
-    /** Cancels every non-final task of [lane]; returns how many. */
+    /** Cancels every task of [lane] that is not finished; returns how many. */
     public fun cancelLane(
         tx: StoreTransaction,
         lane: String,
@@ -93,8 +109,12 @@ public interface CycleStore<ID : Any> {
     ): Map<TaskStatus, Int>
 
     /**
-     * Marks cycles FINISHED whose tasks are all final, from the states
-     * [io.github.pendenzlib.CycleStatusTransitions] allows it; returns how many.
+     * Marks cycles FINISHED whose tasks are all finished, from the states
+     * [io.github.pendenzlib.CycleStatusTransitions] allows it; returns how
+     * many. The store locks the rows of the cycles that look finished
+     * and then reads their tasks again, and leaves a cycle whose row
+     * another transaction holds to the next call: a restart that holds
+     * the row is about to reopen the cycle (ADR 0053).
      */
     public fun finishCycles(
         tx: StoreTransaction,
@@ -102,7 +122,7 @@ public interface CycleStore<ID : Any> {
     ): Int
 
     /**
-     * Deletes up to [limit] final cycles of [type] that finished before
+     * Deletes up to [limit] finished or cancelled cycles of [type] that finished before
      * [finishedBefore] and have no task left in their lane. Returns how
      * many rows went. Retention of the cycle row follows the type's rule
      * (ADR 0016).
@@ -115,7 +135,7 @@ public interface CycleStore<ID : Any> {
     ): Int
 
     public companion object {
-        /** The reason written into quarantined tasks of a paused cycle; resuming releases exactly those. */
+        /** The reason written into the tasks a paused cycle holds; resuming the cycle releases exactly those. */
         public const val PAUSED_REASON: String = "cycle paused"
     }
 }

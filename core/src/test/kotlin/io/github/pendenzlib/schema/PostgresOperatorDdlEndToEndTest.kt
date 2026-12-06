@@ -1,12 +1,14 @@
 package io.github.pendenzlib.schema
 
-import io.github.pendenzlib.Approval
 import io.github.pendenzlib.CycleStatus
 import io.github.pendenzlib.CycleTasks
+import io.github.pendenzlib.Hold
 import io.github.pendenzlib.NoRetry
 import io.github.pendenzlib.Pendenz
+import io.github.pendenzlib.TaskResult
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.Verdict
 import io.github.pendenzlib.testing.PostgresDatabase
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
@@ -28,9 +30,14 @@ class PostgresOperatorDdlEndToEndTest {
     )
 
     private val greet = TaskType.json<Greeting>("greet", retryPolicy = NoRetry)
-    private val vetted = TaskType.json<Greeting>("vetted", approval = Approval.ALWAYS)
+    private val vetted = TaskType.json<Greeting>("vetted", hold = Hold.always(SECOND_PAIR_OF_EYES))
+    private val scored = TaskType.json<Greeting>("scored", retryPolicy = NoRetry)
+    private val shortNames =
+        TaskResult.json<Greeting, Greeting> { _, greeting ->
+            if (greeting.name.length <= SHORT) Verdict.accept() else Verdict.reject(NAME_TOO_LONG)
+        }
     private val previewed =
-        TaskType.json<Greeting>("previewed", approval = Approval.ALWAYS, preview = {
+        TaskType.json<Greeting>("previewed", hold = Hold.always(SECOND_PAIR_OF_EYES), preview = {
             "Greet ${it.name}"
         })
     private lateinit var table: TaskTable<Long>
@@ -42,7 +49,7 @@ class PostgresOperatorDdlEndToEndTest {
         val suffix = db.uniqueSuffix()
         table = TaskTable(name = "task_$suffix")
         cycleTable = CycleTable(name = "cycle_$suffix")
-        db.sql(PostgresDdl.createTable(table, greet, vetted, previewed))
+        db.sql(PostgresDdl.createTable(table, greet, vetted, previewed, scored))
         db.sql(PostgresDdl.createCycleTable(cycleTable))
         db.sql(PostgresOperatorDdl.views(table, stuckAfter = Duration.ofMinutes(2)))
         db.sql(PostgresOperatorDdl.functions(table, cycleTable))
@@ -53,6 +60,10 @@ class PostgresOperatorDdlEndToEndTest {
                 register(greet) { _, greeting -> check(greeting.name != "Mallory") { "refused: ${greeting.name}" } }
                 register(vetted) { _, _ -> }
                 register(previewed) { _, _ -> }
+                register(scored, shortNames) { _, greeting ->
+                    check(greeting.name != "Mallory") { "refused: ${greeting.name}" }
+                    greeting
+                }
             }
     }
 
@@ -81,6 +92,22 @@ class PostgresOperatorDdlEndToEndTest {
             }
 
         @Test
+        fun `failures view - two results refused for one reason, one failed handler - a row for the two, one apart`() =
+            runBlocking<Unit> {
+                // Arrange
+                listOf("Alexander", "Bartholomew", "Mallory").forEach { pendenz.enqueue(scored, Greeting(it)) }
+
+                // Act
+                pendenz.runPending()
+
+                // Assert
+                val failures = "\"${table.name}_failures\""
+                assertThat(db.count("SELECT count(*) FROM $failures")).isEqualTo(2)
+                assertThat(db.long("SELECT tasks FROM $failures WHERE status_reason = '$NAME_TOO_LONG'")).isEqualTo(2)
+                assertThat(db.long("SELECT tasks FROM $failures WHERE status_reason IS NULL")).isEqualTo(1)
+            }
+
+        @Test
         fun `stuck view - lock expired ten minutes ago - is listed, a live lock is not`() =
             runBlocking<Unit> {
                 // Arrange
@@ -99,34 +126,38 @@ class PostgresOperatorDdlEndToEndTest {
             }
 
         @Test
-        fun `needs_human view - task awaiting approval with a preview - shows the preview`() =
+        fun `on_hold view - task held by the rule, with a preview - shows the preview and the reason`() =
             runBlocking<Unit> {
                 // Arrange
                 val id = pendenz.enqueue(previewed, Greeting("Ada"), createdBy = "ada")
 
                 // Act
-                val preview = db.string("""SELECT preview FROM "${table.name}_needs_human" WHERE id = $id""")
+                val preview = db.string("""SELECT preview FROM "${table.name}_on_hold" WHERE id = $id""")
 
                 // Assert
                 assertThat(preview).isEqualTo("Greet Ada")
+                assertThat(
+                    db.string("""SELECT status_reason FROM "${table.name}_on_hold" WHERE id = $id"""),
+                ).isEqualTo(SECOND_PAIR_OF_EYES)
             }
 
         @Test
-        fun `needs_human view - a failed and a quarantined task beside a scheduled one - lists the two`() =
+        fun `on_hold view - a held task beside a failed and a scheduled one - lists only the held one`() =
             runBlocking<Unit> {
                 // Arrange
                 val later = Instant.now().plusSeconds(3600)
                 pendenz.enqueue(greet, Greeting("Mallory"))
                 val held = pendenz.enqueue(greet, Greeting("Ada"), runAt = later)
-                db.sql("UPDATE $t SET status = 'QUARANTINED', last_error = 'held' WHERE id = $held")
+                pendenz.hold(held, "address unclear")
                 pendenz.enqueue(greet, Greeting("Bob"), runAt = later)
                 pendenz.runPending()
 
                 // Act
-                val waiting = db.count("""SELECT count(*) FROM "${table.name}_needs_human"""")
+                val listed = db.long("""SELECT id FROM "${table.name}_on_hold"""")
 
                 // Assert
-                assertThat(waiting).isEqualTo(2)
+                assertThat(listed).isEqualTo(held)
+                assertThat(db.count("""SELECT count(*) FROM "${table.name}_on_hold"""")).isEqualTo(1)
             }
     }
 
@@ -168,7 +199,7 @@ class PostgresOperatorDdlEndToEndTest {
             }
 
         @Test
-        fun `restart - PENDING task - returns false, a human cannot restart what is not waiting for one`() =
+        fun `restart - PENDING task - returns false, only a finished task is restarted`() =
             runBlocking<Unit> {
                 // Arrange
                 val id = pendenz.enqueue(greet, Greeting("Ada"))
@@ -199,110 +230,148 @@ class PostgresOperatorDdlEndToEndTest {
             }
 
         @Test
-        fun `quarantine - PENDING task with a reason - QUARANTINED carrying the reason`() =
+        fun `hold - PENDING task with a reason - ON_HOLD carrying the reason`() =
             runBlocking<Unit> {
                 // Arrange
                 val id = pendenz.enqueue(greet, Greeting("Ada"))
 
                 // Act
-                val held = call("${table.name}_quarantine", "$id, 0, 'ticket #123'")
+                val held = call("${table.name}_hold", "$id, 0, 'ticket #123'")
 
                 // Assert
                 assertThat(held).isEqualTo(1)
                 val record = pendenz.find(id)!!
-                assertThat(record.status).isEqualTo(TaskStatus.QUARANTINED)
-                assertThat(record.lastError).isEqualTo("ticket #123")
+                assertThat(record.status).isEqualTo(TaskStatus.ON_HOLD)
+                assertThat(record.statusReason).isEqualTo("ticket #123")
+                assertThat(record.finishedAt).isNull()
             }
 
         @Test
-        fun `cancel - PENDING task - CANCELLED with a finish time`() =
+        fun `hold - task held already - returns false and the first reason stays`() =
+            runBlocking<Unit> {
+                // Arrange
+                val id = pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada")
+
+                // Act
+                val held = call("${table.name}_hold", "$id, 0, 'later'")
+
+                // Assert
+                assertThat(held).isZero()
+                assertThat(pendenz.find(id)!!.statusReason).isEqualTo(SECOND_PAIR_OF_EYES)
+            }
+
+        @Test
+        fun `cancel - PENDING task without a reason - CANCELLED with a finish time and no reason`() =
             runBlocking<Unit> {
                 // Arrange
                 val id = pendenz.enqueue(greet, Greeting("Ada"))
 
                 // Act
-                val cancelled = call("${table.name}_cancel", "$id, 0")
+                val cancelled = call("${table.name}_cancel", "$id, 0, NULL")
 
                 // Assert
                 assertThat(cancelled).isEqualTo(1)
                 val record = pendenz.find(id)!!
                 assertThat(record.status).isEqualTo(TaskStatus.CANCELLED)
                 assertThat(record.finishedAt).isNotNull()
+                assertThat(record.statusReason).isNull()
             }
 
         @Test
-        fun `approve - by the creator - returns false and the task keeps waiting`() =
+        fun `cancel - held task with a reason - CANCELLED with that reason`() =
             runBlocking<Unit> {
                 // Arrange
                 val id = pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada")
 
                 // Act
-                val approved = call("${table.name}_approve", "$id, 0, 'ada'")
+                val cancelled = call("${table.name}_cancel", "$id, 0, 'not this month'")
 
                 // Assert
-                assertThat(approved).isZero()
-                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.AWAITING_APPROVAL)
+                assertThat(cancelled).isEqualTo(1)
+                val record = pendenz.find(id)!!
+                assertThat(record.status).isEqualTo(TaskStatus.CANCELLED)
+                assertThat(record.statusReason).isEqualTo("not this month")
             }
 
         @Test
-        fun `approve - by someone else - the task is PENDING with the approver`() =
+        fun `resume - held task - PENDING, the reason cleared, actor and time in the row`() =
             runBlocking<Unit> {
                 // Arrange
                 val id = pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada")
 
                 // Act
-                val approved = call("${table.name}_approve", "$id, 0, 'bob'")
+                val resumed = call("${table.name}_resume", "$id, 0, 'bob'")
 
                 // Assert
-                assertThat(approved).isEqualTo(1)
+                assertThat(resumed).isEqualTo(1)
                 val record = pendenz.find(id)!!
                 assertThat(record.status).isEqualTo(TaskStatus.PENDING)
-                assertThat(record.approvedBy).isEqualTo("bob")
-                assertThat(record.approvedAt).isNotNull()
+                assertThat(record.statusReason).isNull()
+                assertThat(record.resumedBy).isEqualTo("bob")
+                assertThat(record.resumedAt).isNotNull()
             }
 
         @Test
-        fun `approve - NULL approver - returns false and the task keeps waiting, nobody approved it`() =
+        fun `resume - held task with a run time ahead - SCHEDULED`() =
+            runBlocking<Unit> {
+                // Arrange
+                val later = Instant.now().plusSeconds(3600)
+                val id = pendenz.enqueue(vetted, Greeting("Ada"), runAt = later)
+
+                // Act
+                val resumed = call("${table.name}_resume", "$id, 0, 'bob'")
+
+                // Assert
+                assertThat(resumed).isEqualTo(1)
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.SCHEDULED)
+            }
+
+        @Test
+        fun `resume - NULL actor - returns false and the task stays ON_HOLD, nobody resumed it`() =
             runBlocking<Unit> {
                 // Arrange
                 val id = pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada")
 
                 // Act
-                val approved = call("${table.name}_approve", "$id, 0, NULL")
+                val resumed = call("${table.name}_resume", "$id, 0, NULL")
 
                 // Assert
-                assertThat(approved).isZero()
+                assertThat(resumed).isZero()
                 val record = pendenz.find(id)!!
-                assertThat(record.status).isEqualTo(TaskStatus.AWAITING_APPROVAL)
-                assertThat(record.approvedBy).isNull()
+                assertThat(record.status).isEqualTo(TaskStatus.ON_HOLD)
+                assertThat(record.resumedBy).isNull()
             }
 
         @Test
-        fun `decline and quarantine - NULL actor or reason - return false and change nothing`() =
+        fun `resume - PENDING task - returns false and records nobody`() =
             runBlocking<Unit> {
                 // Arrange
-                val waiting = pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada")
-                val pending = pendenz.enqueue(greet, Greeting("Bob"))
-                val calls =
-                    listOf(
-                        "_decline" to "$waiting, 0, NULL, 'not this month'",
-                        "_decline" to "$waiting, 0, 'bob', NULL",
-                        "_quarantine" to "$pending, 0, NULL",
-                    )
+                val id = pendenz.enqueue(greet, Greeting("Ada"))
 
                 // Act
-                val changed = calls.map { (function, arguments) -> call(table.name + function, arguments) }
+                val resumed = call("${table.name}_resume", "$id, 0, 'bob'")
 
                 // Assert
-                calls.zip(changed).forEach { (call, rows) ->
-                    assertThat(rows).describedAs("%s(%s)", call.first, call.second).isZero()
-                }
-                assertThat(pendenz.find(waiting)!!.status).isEqualTo(TaskStatus.AWAITING_APPROVAL)
-                assertThat(pendenz.find(pending)!!.status).isEqualTo(TaskStatus.PENDING)
+                assertThat(resumed).isZero()
+                assertThat(pendenz.find(id)!!.resumedBy).isNull()
             }
 
         @Test
-        fun `restart - waiting task - returns false, the approval cannot be bypassed in SQL`() =
+        fun `hold - NULL reason - returns false and the task stays PENDING`() =
+            runBlocking<Unit> {
+                // Arrange
+                val id = pendenz.enqueue(greet, Greeting("Bob"))
+
+                // Act
+                val held = call("${table.name}_hold", "$id, 0, NULL")
+
+                // Assert
+                assertThat(held).isZero()
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.PENDING)
+            }
+
+        @Test
+        fun `restart - held task - returns false, a held task is resumed`() =
             runBlocking<Unit> {
                 // Arrange
                 val id = pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada")
@@ -312,37 +381,23 @@ class PostgresOperatorDdlEndToEndTest {
 
                 // Assert
                 assertThat(restarted).isZero()
-                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.AWAITING_APPROVAL)
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.ON_HOLD)
             }
 
         @Test
-        fun `quarantine - waiting task - returns false, the approval cannot be bypassed in SQL`() =
+        fun `complete - held task - SUCCEEDED with a finish time`() =
             runBlocking<Unit> {
                 // Arrange
                 val id = pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada")
 
                 // Act
-                val held = call("${table.name}_quarantine", "$id, 0, 'later'")
+                val completed = call("${table.name}_complete", "$id, 0")
 
                 // Assert
-                assertThat(held).isZero()
-                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.AWAITING_APPROVAL)
-            }
-
-        @Test
-        fun `decline - waiting task - CANCELLED with the reason`() =
-            runBlocking<Unit> {
-                // Arrange
-                val id = pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada")
-
-                // Act
-                val declined = call("${table.name}_decline", "$id, 0, 'bob', 'not this month'")
-
-                // Assert
-                assertThat(declined).isEqualTo(1)
+                assertThat(completed).isEqualTo(1)
                 val record = pendenz.find(id)!!
-                assertThat(record.status).isEqualTo(TaskStatus.CANCELLED)
-                assertThat(record.lastError).isEqualTo("not this month")
+                assertThat(record.status).isEqualTo(TaskStatus.SUCCEEDED)
+                assertThat(record.finishedAt).isNotNull()
             }
 
         @Test
@@ -381,30 +436,64 @@ class PostgresOperatorDdlEndToEndTest {
     inner class SameRowAsTheApi {
         private suspend fun arrange(move: Move): Long =
             when (move) {
-                Move.RESTART, Move.COMPLETE, Move.QUARANTINE -> {
+                Move.RESTART, Move.COMPLETE -> {
                     pendenz.enqueue(greet, Greeting("Mallory")).also { pendenz.runPending() }
                 }
 
-                Move.CANCEL -> {
+                Move.HOLD, Move.CANCEL, Move.CANCEL_WITH_REASON -> {
                     pendenz.enqueue(greet, Greeting("Ada"))
                 }
 
-                Move.APPROVE, Move.DECLINE -> {
+                Move.RESUME, Move.CANCEL_HELD, Move.CANCEL_HELD_WITH_REASON, Move.COMPLETE_HELD -> {
                     pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada")
                 }
+
+                Move.RESUME_AHEAD -> {
+                    pendenz.enqueue(vetted, Greeting("Ada"), runAt = Instant.now().plusSeconds(3600))
+                }
+
+                Move.HOLD_WITH_AN_ERROR, Move.CANCEL_WITH_AN_ERROR -> {
+                    pendenz.enqueue(greet, Greeting("Ada")).also { withAnError(it) }
+                }
+
+                Move.RESUME_WITH_AN_ERROR -> {
+                    pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada").also { withAnError(it) }
+                }
             }
+
+        /** The row as an earlier attempt left it: no generated function may write this column (ADR 0056). */
+        private fun withAnError(id: Long) {
+            db.sql("UPDATE $t SET last_error = 'refused: an earlier attempt' WHERE id = $id")
+        }
 
         private suspend fun throughApi(
             move: Move,
             id: Long,
         ): Boolean =
             when (move) {
-                Move.RESTART -> pendenz.restart(id)
-                Move.COMPLETE -> pendenz.complete(id)
-                Move.QUARANTINE -> pendenz.quarantine(id, "held for ticket #123")
-                Move.CANCEL -> pendenz.cancel(id)
-                Move.APPROVE -> pendenz.approve(id, "bob")
-                Move.DECLINE -> pendenz.decline(id, "bob", "not this month")
+                Move.RESTART -> {
+                    pendenz.restart(id)
+                }
+
+                Move.COMPLETE, Move.COMPLETE_HELD -> {
+                    pendenz.complete(id)
+                }
+
+                Move.HOLD, Move.HOLD_WITH_AN_ERROR -> {
+                    pendenz.hold(id, "held for ticket #123")
+                }
+
+                Move.CANCEL, Move.CANCEL_HELD -> {
+                    pendenz.cancel(id)
+                }
+
+                Move.CANCEL_WITH_REASON, Move.CANCEL_HELD_WITH_REASON, Move.CANCEL_WITH_AN_ERROR -> {
+                    pendenz.cancel(id, reason = "not this month")
+                }
+
+                Move.RESUME, Move.RESUME_AHEAD, Move.RESUME_WITH_AN_ERROR -> {
+                    pendenz.resume(id, "bob")
+                }
             }
 
         private fun throughSql(
@@ -413,12 +502,29 @@ class PostgresOperatorDdlEndToEndTest {
             version: Long,
         ): Long =
             when (move) {
-                Move.RESTART -> call("${table.name}_restart", "$id, $version")
-                Move.COMPLETE -> call("${table.name}_complete", "$id, $version")
-                Move.QUARANTINE -> call("${table.name}_quarantine", "$id, $version, 'held for ticket #123'")
-                Move.CANCEL -> call("${table.name}_cancel", "$id, $version")
-                Move.APPROVE -> call("${table.name}_approve", "$id, $version, 'bob'")
-                Move.DECLINE -> call("${table.name}_decline", "$id, $version, 'bob', 'not this month'")
+                Move.RESTART -> {
+                    call("${table.name}_restart", "$id, $version")
+                }
+
+                Move.COMPLETE, Move.COMPLETE_HELD -> {
+                    call("${table.name}_complete", "$id, $version")
+                }
+
+                Move.HOLD, Move.HOLD_WITH_AN_ERROR -> {
+                    call("${table.name}_hold", "$id, $version, 'held for ticket #123'")
+                }
+
+                Move.CANCEL, Move.CANCEL_HELD -> {
+                    call("${table.name}_cancel", "$id, $version, NULL")
+                }
+
+                Move.CANCEL_WITH_REASON, Move.CANCEL_HELD_WITH_REASON, Move.CANCEL_WITH_AN_ERROR -> {
+                    call("${table.name}_cancel", "$id, $version, 'not this month'")
+                }
+
+                Move.RESUME, Move.RESUME_AHEAD, Move.RESUME_WITH_AN_ERROR -> {
+                    call("${table.name}_resume", "$id, $version, 'bob'")
+                }
             }
 
         /** What a move writes, with times reduced to whether they are set or ahead. */
@@ -428,13 +534,14 @@ class PostgresOperatorDdlEndToEndTest {
             return listOf(
                 task.status,
                 task.lastError,
+                task.statusReason,
                 task.lockedBy,
                 task.lockedUntil,
                 task.finishedAt != null,
                 task.runAt.isAfter(now),
                 task.attempts,
-                task.approvedBy,
-                task.approvedAt != null,
+                task.resumedBy,
+                task.resumedAt != null,
             )
         }
 
@@ -457,9 +564,27 @@ class PostgresOperatorDdlEndToEndTest {
             }
     }
 
-    enum class Move { RESTART, COMPLETE, QUARANTINE, CANCEL, APPROVE, DECLINE }
+    enum class Move {
+        RESTART,
+        COMPLETE,
+        COMPLETE_HELD,
+        HOLD,
+        CANCEL,
+        CANCEL_WITH_REASON,
+        CANCEL_HELD,
+        CANCEL_HELD_WITH_REASON,
+        RESUME,
+        RESUME_AHEAD,
+        HOLD_WITH_AN_ERROR,
+        CANCEL_WITH_AN_ERROR,
+        RESUME_WITH_AN_ERROR,
+    }
 
     companion object {
+        const val SECOND_PAIR_OF_EYES = "second pair of eyes"
+        const val NAME_TOO_LONG = "name too long"
+        const val SHORT = 5
+
         @JvmField
         @RegisterExtension
         val db = PostgresDatabase()

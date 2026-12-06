@@ -294,3 +294,8 @@ Noted during implementation:
   so a payload the mapping refuses fails at start, not at the first fire
   time.
 - `Builder.schedule` exists on `PendenzJava.Builder` as well.
+
+Changed with ADR 0054 (2026-12-06): an occurrence that is `ON_HOLD` is
+open, whatever held it. An occurrence an operator holds or its handler
+hands over therefore stops its series until it is resumed, completed
+or cancelled, where the next occurrence ran before.

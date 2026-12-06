@@ -132,7 +132,7 @@ class PendenzJavaTest {
                     // Assert
                     await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
                         TaskRecord<Long> record = pendenz.find(id).orElseThrow();
-                        assertThat(record.getStatus()).isEqualTo(TaskStatus.RETRY_PENDING);
+                        assertThat(record.getStatus()).isEqualTo(TaskStatus.SCHEDULED);
                         assertThat(record.getLastError()).contains("mail server down");
                     });
                     assertThat(worker.isRunning()).isTrue();

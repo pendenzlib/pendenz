@@ -31,12 +31,13 @@ internal class InMemoryRow<ID : Any>(
     var provenance: Map<String, String> = emptyMap()
     var attempts: Int = 0
     var lastError: String? = null
+    var statusReason: String? = null
     var lockedBy: String? = null
     var lockedUntil: Instant? = null
     var version: Long = 0
     var finishedAt: Instant? = null
-    var approvedBy: String? = null
-    var approvedAt: Instant? = null
+    var resumedBy: String? = null
+    var resumedAt: Instant? = null
 
     /** Takes [task]'s values when this row waits, as the PostgreSQL dialect does (ADR 0044). */
     fun replaceIfWaiting(task: NewTask<ID>): Boolean {
@@ -49,8 +50,9 @@ internal class InMemoryRow<ID : Any>(
         priority = task.priority
         resource = task.resource
         preview = task.preview
-        approvedBy = null
-        approvedAt = null
+        statusReason = task.statusReason
+        resumedBy = null
+        resumedAt = null
         version++
         return true
     }
@@ -58,6 +60,7 @@ internal class InMemoryRow<ID : Any>(
     /** Becomes PENDING, as the promotion of a due task writes it. */
     fun promote() {
         status = TaskStatus.PENDING
+        statusReason = null
         version++
     }
 
@@ -67,15 +70,21 @@ internal class InMemoryRow<ID : Any>(
         version++
     }
 
-    /** Writes an outcome's status, error, finish time and result, and gives up the lock. */
+    /**
+     * Writes an outcome's status, error, status reason, finish time and result, and gives up the lock.
+     * A hand-over and a deferral did not fail and keep the error of an earlier attempt (ADR 0056).
+     */
     fun settle(
         status: TaskStatus,
         error: String?,
         finishedAt: Instant?,
         result: String?,
+        reason: String? = null,
+        keepsError: Boolean = false,
     ) {
         this.status = status
-        lastError = error
+        if (!keepsError) lastError = error
+        statusReason = reason
         this.finishedAt = finishedAt
         this.result = result
         unlock()
@@ -101,13 +110,14 @@ internal class InMemoryRow<ID : Any>(
             lane,
             priority,
             resource,
-            approvedBy,
-            approvedAt,
+            resumedBy,
+            resumedAt,
             parentId,
             correlationId,
             result,
             provenance,
             preview,
+            statusReason,
         )
 
     private companion object {
@@ -130,9 +140,7 @@ internal class InMemoryCycleRow<ID : Any>(
     fun toRecord() = CycleRecord(id, type, status, description, createdAt, createdBy, finishedAt, version)
 }
 
-private val DUE_WHEN_PROMOTED = setOf(TaskStatus.SCHEDULED, TaskStatus.RETRY_PENDING)
-
-private fun InMemoryRow<*>.isDueForPromotion(now: Instant) = status in DUE_WHEN_PROMOTED && !runAt.isAfter(now)
+private fun InMemoryRow<*>.isDueForPromotion(now: Instant) = status == TaskStatus.SCHEDULED && !runAt.isAfter(now)
 
 /** The ids of up to [limit] rows a promotion at [now] takes, the longest due first, without [except] (ADR 0050). */
 internal fun <ID : Any> Collection<InMemoryRow<ID>>.dueIds(

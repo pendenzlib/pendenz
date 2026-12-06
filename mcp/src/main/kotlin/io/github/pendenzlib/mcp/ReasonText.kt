@@ -1,0 +1,31 @@
+package io.github.pendenzlib.mcp
+
+import io.github.pendenzlib.TaskRecord
+
+/**
+ * What `get_task` and the answer of an enqueue tool tell the agent of a
+ * task's status reason, as `reason` (ADR 0056): why the task is held,
+ * cancelled or deferred, or why a validator refused its result. A rule
+ * that shows some reasons and keeps others, such as the reason of a
+ * hand-over, decides over the status of the task.
+ */
+public fun interface ReasonText {
+    /** The reason the agent sees for [task], or null to show none. */
+    public fun of(task: TaskRecord<*>): String?
+
+    public companion object {
+        /** The column as it is. The default. */
+        @JvmField
+        public val EVERYTHING: ReasonText = ReasonText { it.statusReason }
+
+        /** No reason. */
+        @JvmField
+        public val NOTHING: ReasonText = ReasonText { null }
+    }
+}
+
+/** The two rules for the texts of a task an agent may read. */
+internal class ShownTexts(
+    val error: ErrorText = ErrorText.NOTHING,
+    val reason: ReasonText = ReasonText.EVERYTHING,
+)

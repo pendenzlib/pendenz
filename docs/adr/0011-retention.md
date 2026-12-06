@@ -68,3 +68,7 @@ of through `COALESCE`, so the index of ADR 0028 can serve it.
 Noted on review (2026-10-25): the sweep runs beside the claim loop, not
 inside it, first one interval after the start, and a zero interval turns
 it off on a worker; see ADR 0029.
+
+Changed with ADR 0053 (2026-12-06): retention covers `FAILED` rows as
+well; `Retention.byStatus` has a part for them. Cancelling failed rows
+to make them removable is no longer needed.

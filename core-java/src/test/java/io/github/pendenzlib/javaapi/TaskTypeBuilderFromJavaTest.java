@@ -2,7 +2,7 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.pendenzlib.Approval;
+import io.github.pendenzlib.Hold;
 import io.github.pendenzlib.NoRetry;
 import io.github.pendenzlib.TaskRecord;
 import io.github.pendenzlib.TaskResource;
@@ -17,9 +17,9 @@ import org.junit.jupiter.api.Test;
 class TaskTypeBuilderFromJavaTest {
 
     @Test
-    void builder_approvalAndPreviewOnly_taskWaitsForApprovalWithItsPreview() {
+    void builder_holdAndPreviewOnly_taskIsOnHoldWithItsPreview() {
         TaskType<Greeting> vetted = TaskType.builder("vetted", GreetingCodec.INSTANCE)
-                .approval(Approval.ALWAYS)
+                .hold(Hold.always("second pair of eyes"))
                 .preview(greeting -> "greets " + greeting.name())
                 .build();
         try (PendenzJava<Long> pendenz =
@@ -29,7 +29,7 @@ class TaskTypeBuilderFromJavaTest {
 
             // Assert
             TaskRecord<Long> task = pendenz.find(id).orElseThrow();
-            assertThat(task.getStatus()).isEqualTo(TaskStatus.AWAITING_APPROVAL);
+            assertThat(task.getStatus()).isEqualTo(TaskStatus.ON_HOLD);
             assertThat(task.getPreview()).isEqualTo("greets Ada");
         }
     }

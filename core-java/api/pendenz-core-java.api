@@ -62,8 +62,6 @@ public abstract interface class io/github/pendenzlib/javaapi/JavaTaskHandler {
 public final class io/github/pendenzlib/javaapi/PendenzJava : java/lang/AutoCloseable {
 	public static final field Companion Lio/github/pendenzlib/javaapi/PendenzJava$Companion;
 	public synthetic fun <init> (Lio/github/pendenzlib/Pendenz;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun approve (Ljava/lang/Object;Ljava/lang/String;)Z
-	public final fun approveCycle (Ljava/lang/Object;Ljava/lang/String;)I
 	public final fun asKotlin ()Lio/github/pendenzlib/Pendenz;
 	public final fun backlog ()Ljava/util/List;
 	public final fun blockResource (Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;)V
@@ -71,7 +69,8 @@ public final class io/github/pendenzlib/javaapi/PendenzJava : java/lang/AutoClos
 	public static final fun builder (Lio/github/pendenzlib/schema/TaskTable;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun cancel (Ljava/lang/Object;)Z
 	public final fun cancel (Ljava/lang/Object;Ljava/lang/String;)Z
-	public static synthetic fun cancel$default (Lio/github/pendenzlib/javaapi/PendenzJava;Ljava/lang/Object;Ljava/lang/String;ILjava/lang/Object;)Z
+	public final fun cancel (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)Z
+	public static synthetic fun cancel$default (Lio/github/pendenzlib/javaapi/PendenzJava;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Z
 	public final fun cancelCycle (Ljava/lang/Object;)Z
 	public final fun cancelCycle (Ljava/lang/Object;Ljava/lang/String;)Z
 	public static synthetic fun cancelCycle$default (Lio/github/pendenzlib/javaapi/PendenzJava;Ljava/lang/Object;Ljava/lang/String;ILjava/lang/Object;)Z
@@ -80,7 +79,6 @@ public final class io/github/pendenzlib/javaapi/PendenzJava : java/lang/AutoClos
 	public final fun complete (Ljava/lang/Object;Ljava/lang/String;)Z
 	public static synthetic fun complete$default (Lio/github/pendenzlib/javaapi/PendenzJava;Ljava/lang/Object;Ljava/lang/String;ILjava/lang/Object;)Z
 	public final fun cycleProgress (Ljava/lang/Object;)Ljava/util/Map;
-	public final fun decline (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)Z
 	public final fun enqueue (Lio/github/pendenzlib/TaskType;Ljava/lang/Object;)Ljava/lang/Object;
 	public final fun enqueue (Lio/github/pendenzlib/TaskType;Ljava/lang/Object;Lio/github/pendenzlib/javaapi/EnqueueOptions;)Ljava/lang/Object;
 	public final fun enqueue (Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Ljava/lang/Object;)Ljava/lang/Object;
@@ -99,12 +97,12 @@ public final class io/github/pendenzlib/javaapi/PendenzJava : java/lang/AutoClos
 	public final fun find (Ljava/lang/Object;)Ljava/util/Optional;
 	public final fun findAsync (Ljava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
 	public final fun findCycle (Ljava/lang/Object;)Ljava/util/Optional;
+	public final fun hold (Ljava/lang/Object;Ljava/lang/String;)Z
+	public final fun hold (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)Z
+	public static synthetic fun hold$default (Lio/github/pendenzlib/javaapi/PendenzJava;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Z
 	public final fun pauseCycle (Ljava/lang/Object;)Z
 	public final fun pauseCycle (Ljava/lang/Object;Ljava/lang/String;)Z
 	public static synthetic fun pauseCycle$default (Lio/github/pendenzlib/javaapi/PendenzJava;Ljava/lang/Object;Ljava/lang/String;ILjava/lang/Object;)Z
-	public final fun quarantine (Ljava/lang/Object;Ljava/lang/String;)Z
-	public final fun quarantine (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)Z
-	public static synthetic fun quarantine$default (Lio/github/pendenzlib/javaapi/PendenzJava;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Z
 	public final fun removeResourceLimit (Ljava/lang/String;)Z
 	public final fun removeResourceRate (Ljava/lang/String;)Z
 	public final fun resourceBlocks ()Ljava/util/List;
@@ -113,9 +111,11 @@ public final class io/github/pendenzlib/javaapi/PendenzJava : java/lang/AutoClos
 	public final fun restart (Ljava/lang/Object;)Z
 	public final fun restart (Ljava/lang/Object;Ljava/lang/String;)Z
 	public static synthetic fun restart$default (Lio/github/pendenzlib/javaapi/PendenzJava;Ljava/lang/Object;Ljava/lang/String;ILjava/lang/Object;)Z
+	public final fun resume (Ljava/lang/Object;Ljava/lang/String;)Z
 	public final fun resumeCycle (Ljava/lang/Object;)Z
 	public final fun resumeCycle (Ljava/lang/Object;Ljava/lang/String;)Z
 	public static synthetic fun resumeCycle$default (Lio/github/pendenzlib/javaapi/PendenzJava;Ljava/lang/Object;Ljava/lang/String;ILjava/lang/Object;)Z
+	public final fun resumeHeld (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)I
 	public final fun runMaintenance ()I
 	public final fun runMaintenance (Lio/github/pendenzlib/WorkerOptions;)I
 	public static synthetic fun runMaintenance$default (Lio/github/pendenzlib/javaapi/PendenzJava;Lio/github/pendenzlib/WorkerOptions;ILjava/lang/Object;)I
@@ -162,7 +162,6 @@ public final class io/github/pendenzlib/javaapi/PendenzJava$Builder {
 	public final fun interceptor (Lio/github/pendenzlib/TaskInterceptor;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun interceptor (Lio/github/pendenzlib/javaapi/BlockingTaskInterceptor;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun listener (Lio/github/pendenzlib/TaskListener;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
-	public final fun permissions (Lio/github/pendenzlib/Permissions;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun register (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskResult;Lio/github/pendenzlib/javaapi/JavaResultHandler;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun register (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/javaapi/JavaTaskHandler;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun schedule (Ljava/lang/String;Lio/github/pendenzlib/TaskType;Ljava/lang/Object;Lio/github/pendenzlib/Schedule;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;

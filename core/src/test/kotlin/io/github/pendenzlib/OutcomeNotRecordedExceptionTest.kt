@@ -104,7 +104,7 @@ class OutcomeNotRecordedExceptionTest {
         }
 
         @Test
-        fun `message - deferral and hand-over - named as deferral and QUARANTINED`() {
+        fun `message - deferral and hand-over - named as deferral and ON_HOLD`() {
             val failure = IllegalStateException("pool exhausted")
             val until = Instant.parse("2026-11-17T12:00:00Z")
 
@@ -113,7 +113,7 @@ class OutcomeNotRecordedExceptionTest {
 
             // Assert
             assertThat(deferral.message).startsWith("outcome deferral could not be recorded: ")
-            assertThat(handOver.message).startsWith("outcome QUARANTINED could not be recorded: ")
+            assertThat(handOver.message).startsWith("outcome ON_HOLD could not be recorded: ")
         }
     }
 }

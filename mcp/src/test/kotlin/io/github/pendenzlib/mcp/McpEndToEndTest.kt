@@ -1,10 +1,8 @@
 package io.github.pendenzlib.mcp
 
-import io.github.pendenzlib.Action
-import io.github.pendenzlib.Approval
+import io.github.pendenzlib.Hold
 import io.github.pendenzlib.NoRetry
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.Permissions
 import io.github.pendenzlib.TaskResult
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
@@ -33,6 +31,9 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.time.Duration
 
 /** An agent's view of the queue through MCP over HTTP, against PostgreSQL and a worker (ADR 0021). */
@@ -58,7 +59,7 @@ class McpEndToEndTest {
         TaskType.json<Escalation>(
             "escalate-ticket",
             retryPolicy = NoRetry,
-            approval = Approval.rule { createdBy, _ -> createdBy == AGENT },
+            hold = Hold.rule { createdBy, _ -> AGENT_HOLD.takeIf { createdBy == AGENT } },
             preview = {
                 require(it.reason.isNotBlank()) { "an escalation needs a reason" }
                 "Escalate ticket ${it.ticketId}: ${it.reason}"
@@ -182,7 +183,7 @@ class McpEndToEndTest {
             }
 
         @Test
-        fun `enqueue tool - approval rule holds what the agent creates - AWAITING_APPROVAL with preview and a note`() {
+        fun `enqueue tool - rule holds what the agent creates - ON_HOLD with the reason, preview and a note`() {
             // Arrange
             val client = client(pendenz())
 
@@ -194,9 +195,10 @@ class McpEndToEndTest {
                 )
 
             // Assert
-            assertThat(answer.text("status")).isEqualTo("AWAITING_APPROVAL")
+            assertThat(answer.text("status")).isEqualTo("ON_HOLD")
+            assertThat(answer.text("reason")).isEqualTo(AGENT_HOLD)
             assertThat(answer.text("preview")).isEqualTo("Escalate ticket 4711: printer on fire")
-            assertThat(answer.text("note")).contains("approve")
+            assertThat(answer.text("note")).contains("resumes")
         }
 
         @Test
@@ -370,20 +372,94 @@ class McpEndToEndTest {
             }
 
         @Test
-        fun `enqueue tool - agent lacks the ENQUEUE permission - an error, nothing written`() =
+        fun `enqueue tool - hold rule returns a blank reason - the general error, not a refused input`() =
             runBlocking<Unit> {
                 // Arrange
-                val onlyReplies = Permissions.table { actor(AGENT).may(Action.ENQUEUE, "escalate-ticket") }
-                val pendenz = pendenz(onlyReplies)
-                val client = client(pendenz)
+                val vetted = TaskType.json<Reply>("vetted-reply", hold = Hold.rule { _, _ -> " " })
+                val pendenz =
+                    Pendenz.create(table) {
+                        dataSource(db.dataSource)
+                        register(vetted) { _, _ -> }
+                    }
+                val mcp =
+                    PendenzMcp
+                        .create(pendenz, IdType.BIGINT, AGENT) {
+                            tool(vetted, "Sends a vetted reply.", JsonSchema.of<Reply>())
+                        }.also { closeables += it }
+
+                // Act
+                val answer = client(mcp).call("vetted-reply", """{"payload": {"ticketId": 1, "text": "Hi"}}""")
+
+                // Assert
+                assertThat(answer.isError).isTrue()
+                assertThat(answer.text("error")).isEqualTo("the call failed on the server; the error is in its log")
+                assertThat(pendenz.tasks()).isEmpty()
+            }
+
+        @Test
+        fun `enqueue tool - gate answers false for its type - an error naming the type, nothing written`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val client = client(pendenz) { type -> type != "reply-to-ticket" }
 
                 // Act
                 val answer = client.call("reply-to-ticket", """{"payload": {"ticketId": 1, "text": "Hi"}}""")
 
                 // Assert
                 assertThat(answer.isError).isTrue()
-                assertThat(answer.text("error")).contains(AGENT).contains("ENQUEUE")
+                assertThat(answer.text("error")).isEqualTo("task type 'reply-to-ticket' is not accepted at the moment")
                 assertThat(pendenz.tasks()).isEmpty()
+            }
+
+        @Test
+        fun `enqueue tool - gate answers false for another type - the task is enqueued`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val client = client(pendenz) { type -> type != "reply-to-ticket" }
+
+                // Act
+                val answer = client.call("escalate-ticket", """{"payload": {"ticketId": 42, "reason": "outage"}}""")
+
+                // Assert
+                assertThat(answer.isError).isFalse()
+                assertThat(pendenz.tasks()).singleElement().extracting { it.type }.isEqualTo("escalate-ticket")
+            }
+
+        @ParameterizedTest
+        @ValueSource(classes = [IllegalArgumentException::class, IllegalStateException::class])
+        fun `enqueue tool - gate throws - the general error, nothing written`(thrown: Class<out RuntimeException>) =
+            runBlocking<Unit> {
+                // Arrange
+                val failure = thrown.getConstructor(String::class.java).newInstance("the switch table is missing")
+                val pendenz = pendenz()
+                val client = client(pendenz) { throw failure }
+
+                // Act
+                val answer = client.call("reply-to-ticket", """{"payload": {"ticketId": 1, "text": "Hi"}}""")
+
+                // Assert
+                assertThat(answer.isError).isTrue()
+                assertThat(answer.text("error")).isEqualTo("the call failed on the server; the error is in its log")
+                assertThat(pendenz.tasks()).isEmpty()
+            }
+
+        @Test
+        fun `read tools - gate answers false for every type - get_task and list_tasks still answer`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val id = pendenz.enqueue(reply, Reply(1, "Hi"), createdBy = AGENT)
+                val client = client(pendenz) { false }
+
+                // Act
+                val found = client.call("get_task", """{"id": "$id"}""")
+                val listed = client.call("list_tasks", "{}")
+
+                // Assert
+                assertThat(found.isError).isFalse()
+                assertThat(listed.isError).isFalse()
             }
     }
 
@@ -489,29 +565,18 @@ class McpEndToEndTest {
     @Nested
     inner class ErrorTexts {
         @Test
-        fun `get_task - FAILED with an exception text - no lastError, the status tells what happened`() =
+        fun `get_task - FAILED with an exception text - neither lastError nor reason, only the status`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = failed(pendenz, "FAILED", "java.sql.SQLException: no route to db-internal-7")
+                val id = row(pendenz, "FAILED", error = "java.sql.SQLException: no route to db-internal-7")
 
+                // Act
                 val answer = client(pendenz).call("get_task", """{"id": "$id"}""")
 
                 // Assert
                 assertThat(answer.text("status")).isEqualTo("FAILED")
-                assertThat(answer.body).doesNotContainKey("lastError")
-            }
-
-        @Test
-        fun `get_task - REJECTED with the validator's reason - lastError carries the reason`() =
-            runBlocking<Unit> {
-                // Arrange
-                val pendenz = pendenz()
-                val id = failed(pendenz, "REJECTED", "replies may not promise refunds")
-
-                val answer = client(pendenz).call("get_task", """{"id": "$id"}""")
-
-                assertThat(answer.text("lastError")).isEqualTo("replies may not promise refunds")
+                assertThat(answer.body).doesNotContainKeys("lastError", "reason")
             }
 
         @Test
@@ -519,30 +584,202 @@ class McpEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = failed(pendenz, "FAILED", "java.sql.SQLException: no route to db-internal-7")
-                val mcp =
-                    PendenzMcp
-                        .create(pendenz, IdType.BIGINT, AGENT) {
-                            tool(reply, "Sends a reply.", JsonSchema.of<Reply>())
-                            errorText(ErrorText.EVERYTHING)
-                        }.also { closeables += it }
+                val id = row(pendenz, "FAILED", error = "java.sql.SQLException: no route to db-internal-7")
+                val mcp = mcp(pendenz) { errorText(ErrorText.EVERYTHING) }
 
+                // Act
                 val answer = client(mcp).call("get_task", """{"id": "$id"}""")
 
+                // Assert
                 assertThat(answer.text("lastError")).contains("db-internal-7")
             }
 
-        /** A task of the agent's, moved to [status] with [error] by SQL, as a worker or a validator would. */
-        private suspend fun failed(
-            pendenz: Pendenz<Long>,
+        @Test
+        fun `get_task - cancelled without a reason after a failed attempt - neither lastError nor reason`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val id = row(pendenz, "CANCELLED", error = "java.sql.SQLException: no route to db-internal-7")
+
+                // Act
+                val answer = client(pendenz).call("get_task", """{"id": "$id"}""")
+
+                // Assert
+                assertThat(answer.text("status")).isEqualTo("CANCELLED")
+                assertThat(answer.body).doesNotContainKeys("lastError", "reason")
+            }
+    }
+
+    @Nested
+    inner class ReasonTexts {
+        @Test
+        fun `get_task - FAILED with a refused result - reason carries the validator's reason, no lastError`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val refused = "replies may not promise refunds"
+                val id = row(pendenz, "FAILED", reason = refused, result = """{"sentences":0}""")
+
+                // Act
+                val answer = client(pendenz).call("get_task", """{"id": "$id"}""")
+
+                // Assert
+                assertThat(answer.text("reason")).isEqualTo(refused)
+                assertThat(answer.body).doesNotContainKey("lastError")
+            }
+
+        @Test
+        fun `get_task - task held by the rule - reason carries the reason of the hold`() {
+            // Arrange
+            val client = client(pendenz())
+            val held =
+                client.call(
+                    "escalate-ticket",
+                    """{"payload": {"ticketId": 4711, "reason": "printer on fire"}}""",
+                )
+
+            // Act
+            val answer = client.call("get_task", """{"id": "${held.text("id")}"}""")
+
+            // Assert
+            assertThat(answer.text("status")).isEqualTo("ON_HOLD")
+            assertThat(answer.text("reason")).isEqualTo(AGENT_HOLD)
+        }
+
+        @ParameterizedTest
+        @CsvSource("CANCELLED, ticket closed by the customer", "SCHEDULED, mail quota used up")
+        fun `get_task - task cancelled with a reason, task deferred - reason carries it, the error stays out`(
             status: String,
-            error: String,
-        ): Long {
-            val id = pendenz.enqueue(reply, Reply(9, "Hi"), createdBy = AGENT)
-            db.sql("""UPDATE "${table.name}" SET status = '$status', last_error = '$error' WHERE id = $id""")
-            return id
+            reason: String,
+        ) = runBlocking<Unit> {
+            // Arrange
+            val pendenz = pendenz()
+            val id = row(pendenz, status, error = "java.sql.SQLException: no route to db-internal-7", reason = reason)
+
+            // Act
+            val answer = client(pendenz).call("get_task", """{"id": "$id"}""")
+
+            // Assert
+            assertThat(answer.text("reason")).describedAs(status).isEqualTo(reason)
+            assertThat(answer.body).describedAs(status).doesNotContainKey("lastError")
+        }
+
+        @Test
+        fun `get_task - reasonText NOTHING, task held by the rule - no reason`() {
+            // Arrange
+            val client = client(mcp(pendenz()) { reasonText(ReasonText.NOTHING) })
+            val held =
+                client.call(
+                    "escalate-ticket",
+                    """{"payload": {"ticketId": 4711, "reason": "printer on fire"}}""",
+                )
+
+            // Act
+            val answer = client.call("get_task", """{"id": "${held.text("id")}"}""")
+
+            // Assert
+            assertThat(answer.text("status")).isEqualTo("ON_HOLD")
+            assertThat(answer.body).doesNotContainKey("reason")
+        }
+
+        @Test
+        fun `enqueue tool - reasonText NOTHING, task held by the rule - ON_HOLD with the note and no reason`() {
+            // Arrange
+            val client = client(mcp(pendenz()) { reasonText(ReasonText.NOTHING) })
+
+            // Act
+            val answer =
+                client.call(
+                    "escalate-ticket",
+                    """{"payload": {"ticketId": 4711, "reason": "printer on fire"}}""",
+                )
+
+            // Assert
+            assertThat(answer.text("status")).isEqualTo("ON_HOLD")
+            assertThat(answer.text("note")).contains("resumes")
+            assertThat(answer.body).doesNotContainKey("reason")
+        }
+
+        @Test
+        fun `get_task - rule that hides the reason of held tasks - no reason for a held task, one for a cancelled`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val notWhileHeld = ReasonText { task -> task.statusReason.takeIf { task.status != TaskStatus.ON_HOLD } }
+                val client = client(mcp(pendenz) { reasonText(notWhileHeld) })
+                val held = row(pendenz, "ON_HOLD", reason = "IBAN looks wrong")
+                val cancelled = row(pendenz, "CANCELLED", reason = "ticket closed by the customer")
+
+                // Act
+                val answers = listOf(held, cancelled).map { client.call("get_task", """{"id": "$it"}""") }
+
+                // Assert
+                assertThat(answers[0].body).doesNotContainKey("reason")
+                assertThat(answers[1].text("reason")).isEqualTo("ticket closed by the customer")
+            }
+
+        @Test
+        fun `enqueue tool - key of a task cancelled with a reason - the answer has the reason and no note`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val client = client(pendenz)
+                val payload = """{"ticketId": 4711, "text": "We are on it."}"""
+                val call = """{"payload": $payload, "idempotencyKey": "reply-4711"}"""
+                val first = client.call("reply-to-ticket", call)
+                pendenz.cancel(first.text("id")!!.toLong(), reason = "ticket closed by the customer")
+
+                // Act
+                val second = client.call("reply-to-ticket", call)
+
+                // Assert
+                assertThat(second.text("id")).isEqualTo(first.text("id"))
+                assertThat(second.text("status")).isEqualTo("CANCELLED")
+                assertThat(second.text("reason")).isEqualTo("ticket closed by the customer")
+                assertThat(second.body).doesNotContainKey("note")
+            }
+
+        @Test
+        fun `enqueue tool - task that is not held - the answer has no reason and no note`() {
+            // Arrange
+            val client = client(pendenz())
+
+            // Act
+            val answer = client.call("reply-to-ticket", """{"payload": {"ticketId": 4711, "text": "We are on it."}}""")
+
+            // Assert
+            assertThat(answer.text("status")).isEqualTo("PENDING")
+            assertThat(answer.body).doesNotContainKeys("reason", "note")
         }
     }
+
+    /** A task of the agent's with [status], [error] and [reason] written by SQL, as a worker or an operator would. */
+    private suspend fun row(
+        pendenz: Pendenz<Long>,
+        status: String,
+        error: String? = null,
+        reason: String? = null,
+        result: String? = null,
+    ): Long {
+        val id = pendenz.enqueue(reply, Reply(9, "Hi"), createdBy = AGENT)
+        val text = { value: String? -> value?.let { "'$it'" } ?: "NULL" }
+        val stored = result?.let { "'$it'::jsonb" } ?: "NULL"
+        val row = "status = '$status', last_error = ${text(error)}, status_reason = ${text(reason)}, result = $stored"
+        db.sql("""UPDATE "${table.name}" SET $row WHERE id = $id""")
+        return id
+    }
+
+    /** A server over [pendenz] with both tools of the tests and what [configure] adds. */
+    private fun mcp(
+        pendenz: Pendenz<Long>,
+        configure: PendenzMcp.Builder<Long>.() -> Unit,
+    ): PendenzMcp<Long> =
+        PendenzMcp
+            .create(pendenz, IdType.BIGINT, AGENT) {
+                tool(escalate, "Escalates a ticket to second level.", JsonSchema.of<Escalation>())
+                tool(reply, "Sends a reply to the customer of a ticket.", JsonSchema.of<Reply>())
+                configure()
+            }.also { closeables += it }
 
     @Nested
     inner class ListTasks {
@@ -646,7 +883,7 @@ class McpEndToEndTest {
             client.call("reply-to-ticket", """{"payload": {"ticketId": 1, "text": "Calm down."}}""")
 
             // Act
-            val answer = client.call("list_tasks", """{"status": "AWAITING_APPROVAL"}""")
+            val answer = client.call("list_tasks", """{"status": "ON_HOLD"}""")
 
             // Assert
             val tasks = answer.body["tasks"] as JsonArray
@@ -746,10 +983,9 @@ class McpEndToEndTest {
 
     private fun JsonObject.text(key: String): String? = get(key)?.jsonPrimitive?.content
 
-    private fun pendenz(permissions: Permissions = Permissions.ALLOW_ALL): Pendenz<Long> =
+    private fun pendenz(): Pendenz<Long> =
         Pendenz.create(table) {
             dataSource(db.dataSource)
-            permissions(permissions)
             register(escalate) { _, _ -> }
             register(reply, counted) { ctx, r ->
                 ctx.provenance("rules", "2026-10")
@@ -759,12 +995,16 @@ class McpEndToEndTest {
             register(notify) { _, _ -> }
         }
 
-    private fun client(pendenz: Pendenz<Long>): McpHttpClient =
+    private fun client(
+        pendenz: Pendenz<Long>,
+        gate: EnqueueGate = EnqueueGate.OPEN,
+    ): McpHttpClient =
         client(
             PendenzMcp
                 .create(pendenz, IdType.BIGINT, AGENT) {
                     tool(escalate, "Escalates a ticket to second level.", JsonSchema.of<Escalation>())
                     tool(reply, "Sends a reply to the customer of a ticket.", JsonSchema.of<Reply>())
+                    enqueueAllowed(gate)
                 }.also { closeables += it },
         )
 
@@ -777,6 +1017,7 @@ class McpEndToEndTest {
 
     companion object {
         const val AGENT = "ticket-agent"
+        const val AGENT_HOLD = "created by an agent"
 
         @JvmField
         @RegisterExtension

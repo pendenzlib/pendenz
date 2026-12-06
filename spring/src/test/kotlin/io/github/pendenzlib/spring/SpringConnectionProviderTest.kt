@@ -1,10 +1,9 @@
 package io.github.pendenzlib.spring
 
-import io.github.pendenzlib.NotPermittedException
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.Permissions
 import io.github.pendenzlib.TaskListener
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.spring.testing.Billing.Invoice
@@ -52,13 +51,11 @@ class SpringConnectionProviderTest {
 
     private fun pendenz(
         provider: SpringConnectionProvider = SpringConnectionProvider(dataSource, transactionManager),
-        permissions: Permissions = Permissions.ALLOW_ALL,
         listener: TaskListener<Long> = object : TaskListener<Long> {},
     ): Pendenz<Long> =
         Pendenz
             .builder(table)
             .connectionProvider(provider)
-            .permissions(permissions)
             .listener(listener)
             .register(SEND_INVOICE) { _, _ -> }
             .build()
@@ -169,21 +166,22 @@ class SpringConnectionProviderTest {
         }
 
         @Test
-        fun `enqueue - refused permission caught by the caller - the invoice still commits, without a task`() {
+        fun `enqueue - unregistered type refused, caught by the caller - the invoice commits, without a task`() {
             // Arrange
-            val pendenz = pendenz(permissions = { actor, _, _ -> actor != "intern" })
+            val pendenz = pendenz()
+            val archiveInvoice = TaskType.json<Invoice>("archive-invoice")
 
             // Act
             val refused =
                 inTransaction {
                     invoices.store(dataSource, "2026-0003")
                     runCatching {
-                        runBlocking { pendenz.enqueue(SEND_INVOICE, Invoice("2026-0003"), createdBy = "intern") }
+                        runBlocking { pendenz.enqueue(archiveInvoice, Invoice("2026-0003")) }
                     }.exceptionOrNull()
                 }
 
             // Assert
-            assertThat(refused).isInstanceOf(NotPermittedException::class.java)
+            assertThat(refused).isInstanceOf(IllegalArgumentException::class.java)
             assertThat(invoices.count()).isOne()
             assertThat(tasks()).isZero()
         }

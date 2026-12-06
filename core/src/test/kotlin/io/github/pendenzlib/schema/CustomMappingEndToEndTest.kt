@@ -1,5 +1,6 @@
 package io.github.pendenzlib.schema
 
+import io.github.pendenzlib.CycleStatus
 import io.github.pendenzlib.CycleTasks
 import io.github.pendenzlib.ExponentialBackoff
 import io.github.pendenzlib.NoRetry
@@ -11,6 +12,7 @@ import io.github.pendenzlib.testing.PostgresDatabase
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.entry
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
@@ -92,13 +94,135 @@ class CustomMappingEndToEndTest {
 
             // Assert
             val t = "\"$schema\".\"Invoice Tasks\""
-            val quarantine = "\"$schema\".\"Invoice Tasks_quarantine\""
+            val restart = "\"$schema\".\"Invoice Tasks_restart\""
+            val hold = "\"$schema\".\"Invoice Tasks_hold\""
+            val resume = "\"$schema\".\"Invoice Tasks_resume\""
             val first = db.long("""SELECT min("Nr") FROM $t""")
             val version = db.long("""SELECT "Rev" FROM $t WHERE "Nr" = $first""")
             assertThat(pendenz.cycleProgress(cycle)).containsEntry(TaskStatus.FAILED, 2)
             assertThat(db.count("""SELECT count(*) FROM "$schema"."Runs_progress"""")).isEqualTo(1)
-            assertThat(db.count("""SELECT count(*) FROM "$schema"."Invoice Tasks_needs_human"""")).isEqualTo(2)
-            assertThat(db.long("""SELECT $quarantine($first, $version, 'held')::int""")).isEqualTo(1)
+            assertThat(db.count("""SELECT sum(tasks) FROM "$schema"."Invoice Tasks_failures"""")).isEqualTo(2)
+            assertThat(db.long("""SELECT $restart($first, $version)::int""")).isEqualTo(1)
+            assertThat(db.long("""SELECT $hold($first, ${version + 1}, 'held')::int""")).isEqualTo(1)
+            assertThat(db.string("""SELECT "Why" FROM "$schema"."Invoice Tasks_on_hold"""")).isEqualTo("held")
+            assertThat(db.long("""SELECT $resume($first, ${version + 2}, 'ops')::int""")).isEqualTo(1)
+            assertThat(db.count("""SELECT count(*) FROM $t WHERE "Resumer" = 'ops'""")).isEqualTo(1)
+        }
+
+    @Test
+    fun `task functions - columns named like their parameters and variables - every function changes its row`() =
+        runBlocking<Unit> {
+            // Arrange: two failed tasks of a finished cycle
+            val send = TaskType.json<Invoice>("send", retryPolicy = NoRetry)
+            val pendenz = collidingQueue { register(send) { _, _ -> error("rejected by the mail server") } }
+            pendenz.startCycle(send, CycleTasks.of(listOf(Invoice("2026-0101"), Invoice("2026-0102"))))
+            pendenz.runPending()
+            val t = "\"$schema\".\"Named"
+            val first = db.long("""SELECT min(task_id) FROM $t"""")
+            val second = db.long("""SELECT max(task_id) FROM $t"""")
+
+            fun version(id: Long) = db.long("""SELECT expected_version FROM $t" WHERE task_id = $id""")
+
+            // Act: each call moves the row for the next
+            val changed =
+                mapOf(
+                    "restart" to db.long("""SELECT ${t}_restart"($first, ${version(first)})::int"""),
+                    "hold" to db.long("""SELECT ${t}_hold"($first, ${version(first)}, 'address unclear')::int"""),
+                    "resume" to db.long("""SELECT ${t}_resume"($first, ${version(first)}, 'ops')::int"""),
+                    "cancel" to db.long("""SELECT ${t}_cancel"($first, ${version(first)}, NULL)::int"""),
+                    "complete" to db.long("""SELECT ${t}_complete"($second, ${version(second)})::int"""),
+                )
+
+            // Assert
+            assertThat(changed)
+                .isEqualTo(mapOf("restart" to 1L, "hold" to 1L, "resume" to 1L, "cancel" to 1L, "complete" to 1L))
+            assertThat(pendenz.find(first)!!.status).isEqualTo(TaskStatus.CANCELLED)
+            assertThat(pendenz.find(first)!!.resumedBy).isEqualTo("ops")
+            assertThat(pendenz.find(second)!!.status).isEqualTo(TaskStatus.SUCCEEDED)
+        }
+
+    @Test
+    fun `cycle cancel function - columns named like its parameters - cancels the cycle and its open tasks`() =
+        runBlocking<Unit> {
+            // Arrange
+            val send = TaskType.json<Invoice>("send")
+            val pendenz = collidingQueue { register(send) { _, _ -> } }
+            val cycle = pendenz.startCycle(send, CycleTasks.of(listOf(Invoice("2026-0101"), Invoice("2026-0102"))))
+            val version = pendenz.findCycle(cycle)!!.version
+
+            // Act
+            val changed = db.long("""SELECT "$schema"."NamedRuns_cancel"($cycle, $version)::int""")
+
+            // Assert
+            assertThat(changed).isEqualTo(1)
+            assertThat(pendenz.findCycle(cycle)!!.status).isEqualTo(CycleStatus.CANCELLED)
+            assertThat(pendenz.cycleProgress(cycle)).containsExactly(entry(TaskStatus.CANCELLED, 2))
+        }
+
+    @Test
+    fun `restart function - tables named like the function's label and alias - restarts the task`() =
+        runBlocking<Unit> {
+            // Arrange: the names only collide without a schema, so these two tables are in the default one
+            // and are dropped first; no other test uses their names
+            db.sql("DROP TABLE IF EXISTS move_var, move_task")
+            db.sql(
+                "DROP FUNCTION IF EXISTS move_var_restart, move_var_complete, move_var_cancel, move_var_hold, " +
+                    "move_var_resume, move_task_cancel",
+            )
+            val tasks = TaskTable(name = "move_var")
+            val runs = CycleTable(name = "move_task")
+            db.sql(PostgresDdl.createTable(tasks))
+            db.sql(PostgresDdl.createCycleTable(runs))
+            db.sql(PostgresOperatorDdl.functions(tasks, runs))
+            val send = TaskType.json<Invoice>("send", retryPolicy = NoRetry)
+            val pendenz =
+                Pendenz.create(tasks) {
+                    dataSource(db.dataSource)
+                    enableCycles(runs)
+                    register(send) { _, _ -> error("rejected by the mail server") }
+                }
+            val cycle = pendenz.startCycle(send, CycleTasks.of(listOf(Invoice("2026-0101"))))
+            pendenz.runPending()
+            val failed = db.long("SELECT id FROM move_var")
+
+            // Act
+            val changed = db.long("SELECT move_var_restart($failed, ${pendenz.find(failed)!!.version})::int")
+
+            // Assert
+            assertThat(changed).isEqualTo(1)
+            assertThat(pendenz.find(failed)!!.status).isEqualTo(TaskStatus.PENDING)
+            assertThat(pendenz.findCycle(cycle)!!.status).isEqualTo(CycleStatus.ACTIVE)
+        }
+
+    @Test
+    fun `hold and cancel functions - status reason mapped to a column named reason - both write that column`() =
+        runBlocking<Unit> {
+            // Arrange: the functions have a parameter of the same name
+            val named = TaskTable(name = "$schema.Named", columns = TaskColumns(statusReason = "reason"))
+            db.sql(PostgresDdl.createTable(named))
+            db.sql(PostgresOperatorDdl.functions(named))
+            val send = TaskType.json<Invoice>("send")
+            val pendenz =
+                Pendenz.create(named) {
+                    dataSource(db.dataSource)
+                    register(send) { _, _ -> }
+                }
+            val held = pendenz.enqueue(send, Invoice("2026-0101"))
+            val cancelled = pendenz.enqueue(send, Invoice("2026-0102"))
+            val t = "\"$schema\".\"Named"
+
+            // Act
+            val changed =
+                listOf(
+                    db.long("""SELECT ${t}_hold"($held, 0, 'address unclear')::int"""),
+                    db.long("""SELECT ${t}_cancel"($cancelled, 0, 'not this month')::int"""),
+                    db.long("""SELECT ${t}_cancel"($held, 1, NULL)::int"""),
+                )
+
+            // Assert
+            assertThat(changed).containsOnly(1L)
+            assertThat(pendenz.find(held)!!.statusReason).isEqualTo("address unclear")
+            assertThat(pendenz.find(cancelled)!!.statusReason).isEqualTo("not this month")
         }
 
     @Test
@@ -126,6 +250,42 @@ class CustomMappingEndToEndTest {
         db.sql(PostgresDdl.createResourceLimitTable(limits))
     }
 
+    /**
+     * A queue with cycles on tables whose columns carry the names of the parameters of the generated
+     * functions (`task_id`, `expected_version`, `actor`, `cycle_id`) and of the variables of `_restart`
+     * (`lane`, `cycle_id`, `cycle_status`), with the functions created.
+     */
+    private fun collidingQueue(configure: Pendenz.Builder<Long>.() -> Unit): Pendenz<Long> {
+        val columns =
+            TaskColumns(
+                id = "task_id",
+                version = "expected_version",
+                resumedBy = "actor",
+                status = "cycle_status",
+                correlationId = "cycle_id",
+            )
+        val named = TaskTable(name = "$schema.Named", columns = columns)
+        val runs =
+            CycleTable(
+                name = "$schema.NamedRuns",
+                columns =
+                    CycleColumns(
+                        id = "cycle_id",
+                        version = "expected_version",
+                        status = "cycle_status",
+                        description = "lane",
+                    ),
+            )
+        db.sql(PostgresDdl.createTable(named))
+        db.sql(PostgresDdl.createCycleTable(runs))
+        db.sql(PostgresOperatorDdl.functions(named, runs))
+        return Pendenz.create(named) {
+            dataSource(db.dataSource)
+            enableCycles(runs)
+            configure()
+        }
+    }
+
     private fun queue(configure: Pendenz.Builder<Long>.() -> Unit): Pendenz<Long> =
         Pendenz.create(table) {
             dataSource(db.dataSource)
@@ -144,6 +304,7 @@ class CustomMappingEndToEndTest {
                 runAt = "Due",
                 attempts = "Tries",
                 lastError = "Error",
+                statusReason = "Why",
                 lockedBy = "Holder",
                 lockedUntil = "HeldUntil",
                 version = "Rev",
@@ -155,8 +316,8 @@ class CustomMappingEndToEndTest {
                 lane = "Group",
                 priority = "order",
                 resource = "Target",
-                approvedBy = "Approver",
-                approvedAt = "Approved",
+                resumedBy = "Resumer",
+                resumedAt = "Resumed",
                 parentId = "Parent",
                 correlationId = "Matter",
                 result = "Outcome",

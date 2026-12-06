@@ -31,6 +31,8 @@ internal class Binder(
 
     fun long(value: Long) = stmt.setLong(++index, value)
 
+    fun boolean(value: Boolean) = stmt.setBoolean(++index, value)
+
     /** Task ids of any supported [io.github.pendenzlib.schema.IdType]; the driver maps the Java type. */
     fun id(value: Any) = stmt.setObject(++index, value)
 

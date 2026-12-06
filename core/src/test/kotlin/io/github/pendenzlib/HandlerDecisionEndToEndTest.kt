@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -40,7 +41,7 @@ class HandlerDecisionEndToEndTest {
     @Nested
     inner class Outcomes {
         @Test
-        fun `retry later - on PostgreSQL - RETRY_PENDING at that time, the attempt taken back`() =
+        fun `retry later - on PostgreSQL - SCHEDULED at that time, the attempt taken back`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> throw RetryLaterException(inAnHour, "export not ready") }
@@ -50,15 +51,61 @@ class HandlerDecisionEndToEndTest {
 
                 // Assert
                 val task = pendenz.find(id)!!
-                assertThat(task.status).isEqualTo(TaskStatus.RETRY_PENDING)
+                assertThat(task.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(task.runAt).isEqualTo(inAnHour)
                 assertThat(task.attempts).isZero()
                 assertThat(task.lockedBy).isNull()
-                assertThat(task.lastError).isEqualTo("deferred until $inAnHour: export not ready")
+                assertThat(task.statusReason).isEqualTo("export not ready")
             }
 
         @Test
-        fun `hand over - on PostgreSQL - QUARANTINED with the reason and no finish time`() =
+        fun `retry later - run time reached - promoted and run to SUCCEEDED with one attempt`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz =
+                    pendenz { _, _ ->
+                        if (clock.now.isBefore(inAnHour)) throw RetryLaterException(inAnHour, "export not ready")
+                    }
+                val id = pendenz.enqueue(sync, Sync("acme"))
+                pendenz.runPending()
+                clock.now = inAnHour
+
+                // Act
+                pendenz.runPending()
+
+                // Assert
+                val task = pendenz.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.SUCCEEDED)
+                assertThat(task.attempts).isEqualTo(1)
+            }
+
+        @Test
+        fun `failed attempt - retry's run time reached - promoted and run to SUCCEEDED on the second attempt`() =
+            runBlocking<Unit> {
+                // Arrange
+                val aMinute = ExponentialBackoff(maxAttempts = 2, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
+                val flaky = sync.toBuilder().retryPolicy(aMinute).build()
+                val pendenz =
+                    Pendenz.create(table) {
+                        dataSource(db.dataSource)
+                        clock(clock)
+                        register(flaky) { context, _ -> if (context.attempt == 1) error("partner API down") }
+                    }
+                val id = pendenz.enqueue(flaky, Sync("acme"))
+                pendenz.runPending()
+                clock.now = pendenz.find(id)!!.runAt
+
+                // Act
+                pendenz.runPending()
+
+                // Assert
+                val task = pendenz.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.SUCCEEDED)
+                assertThat(task.attempts).isEqualTo(2)
+            }
+
+        @Test
+        fun `hand over - on PostgreSQL - ON_HOLD with the reason and no finish time`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> throw HandOverException("lines do not add up") }
@@ -68,8 +115,8 @@ class HandlerDecisionEndToEndTest {
 
                 // Assert
                 val task = pendenz.find(id)!!
-                assertThat(task.status).isEqualTo(TaskStatus.QUARANTINED)
-                assertThat(task.lastError).isEqualTo("lines do not add up")
+                assertThat(task.status).isEqualTo(TaskStatus.ON_HOLD)
+                assertThat(task.statusReason).isEqualTo("lines do not add up")
                 assertThat(task.finishedAt).isNull()
             }
     }
@@ -198,7 +245,7 @@ class HandlerDecisionEndToEndTest {
                 pendenz.runPending()
 
                 // Assert
-                assertThat(pendenz.find(first)!!.status).isEqualTo(TaskStatus.RETRY_PENDING)
+                assertThat(pendenz.find(first)!!.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(ran).containsExactly("acme", "globex")
             }
 

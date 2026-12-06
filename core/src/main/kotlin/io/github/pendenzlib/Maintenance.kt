@@ -120,7 +120,7 @@ internal class Maintenance<ID : Any>(
         if (deleted > 0) log.debug("{} old resource start(s) deleted", deleted)
     }
 
-    /** Marks cycles FINISHED whose tasks are all final (ADR 0016); nothing to do without cycles. */
+    /** Marks cycles FINISHED whose tasks are all finished (ADR 0016, ADR 0053); nothing to do without cycles. */
     private suspend fun finishCycles() {
         val cycles = store.cycles ?: return
         val finished = store.transaction { tx -> cycles.finishCycles(tx, clock.instant()) }
@@ -134,7 +134,7 @@ internal class Maintenance<ID : Any>(
      * counted, the listener hears of tasks.
      */
     private suspend fun apply(type: TaskType<*>): Int {
-        val rules = store.retentionRules(type.name, type.retention, FINAL_STATUSES)
+        val rules = store.retentionRules(type.name, type.retention, FINISHED_STATUSES)
         if (rules.isEmpty()) return 0
         val removed = rules.sumOf { rule -> sweep(type.name, rule.after, "task(s)", rule.remove) }
         if (removed > 0) listener.onRetentionApplied(type.name, removed)
@@ -166,13 +166,13 @@ internal class Maintenance<ID : Any>(
     }
 }
 
-/** One rule that removes rows of some final statuses once [after] has passed since they finished. */
+/** One rule that removes rows of some finished statuses once [after] has passed since they finished. */
 private class Rule(
     val after: Duration,
     val remove: (tx: StoreTransaction, finishedBefore: Instant, limit: Int) -> Int,
 )
 
-/** The rules of [retention] over the final [statuses] of [type]; none for rows that are kept (ADR 0045). */
+/** The rules of [retention] over the finished [statuses] of [type]; none for rows that are kept (ADR 0045). */
 private fun TaskStore<*>.retentionRules(
     type: String,
     retention: Retention,
@@ -197,9 +197,7 @@ private fun TaskStore<*>.retentionRules(
 
         is Retention.ByStatus -> {
             retentionRules(type, retention.succeeded, setOf(TaskStatus.SUCCEEDED)) +
+                retentionRules(type, retention.failed, setOf(TaskStatus.FAILED)) +
                 retentionRules(type, retention.cancelled, setOf(TaskStatus.CANCELLED))
         }
     }
-
-/** The statuses retention removes (ADR 0011). */
-private val FINAL_STATUSES = setOf(TaskStatus.SUCCEEDED, TaskStatus.CANCELLED)

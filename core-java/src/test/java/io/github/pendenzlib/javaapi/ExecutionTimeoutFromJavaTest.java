@@ -2,7 +2,7 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.pendenzlib.Approval;
+import io.github.pendenzlib.Hold;
 import io.github.pendenzlib.NoRetry;
 import io.github.pendenzlib.Retention;
 import io.github.pendenzlib.TaskRecord;
@@ -26,7 +26,7 @@ class ExecutionTimeoutFromJavaTest {
             Retention.keep(),
             TaskResource.none(),
             1,
-            Approval.NEVER,
+            Hold.NEVER,
             null,
             Duration.ofMillis(100));
 

@@ -9,9 +9,9 @@ package io.github.pendenzlib
  * [actor] fills `createdBy` of `enqueue` and `startCycle` and `actor` of
  * the operator moves and cycle moves; [correlationId] fills
  * `correlationId` of `enqueue` and `startCycle`. A value passed in the
- * call is never replaced. `approve`, `approveCycle` and `decline` require
- * their actor and do not ask. The filled actor is the one the permission
- * check sees and the one stored.
+ * call is never replaced. `resume` and `resumeHeld` require their actor and
+ * do not ask. The filled actor is the one stored and
+ * reported.
  *
  * Both are read on the caller's thread when the call starts, before the
  * queue opens a transaction or switches thread, so thread-local state is

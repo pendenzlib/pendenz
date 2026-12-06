@@ -48,12 +48,10 @@ data class RunSettings(
 data class CatalogReport(
     val tasks: Int,
     val statuses: Map<TaskStatus, Int>,
-    /** Tasks the pause set aside as QUARANTINED, released again on resume. */
+    /** Tasks the pause put ON_HOLD, given back again on resume. */
     val setAsideByPause: Int,
-    /** FAILED and REJECTED tasks the operator restarted with SQL. */
+    /** FAILED tasks, refused results among them, that the operator restarted with SQL. */
     val restartedByOperator: Int,
-    /** The recalled product's task, taken out of the run with SQL. */
-    val quarantinedByOperator: Int,
     /** Runs that ended in a retry, from the execution timer. */
     val retries: Long,
     /** Classified products whose category matches what a person would say. */
@@ -66,8 +64,9 @@ data class CatalogReport(
  * model, one request at a time. Midway an operator pauses and resumes it.
  * Injected faults cause retries and refused answers, three products fail
  * for reasons the handler cannot fix; once the model is done, the
- * operator repairs the data and restarts or quarantines with SQL, and the
- * cycle finishes what is left.
+ * operator repairs the data and restarts with SQL, and the cycle finishes
+ * what is left. The recalled product's task stays FAILED: it is finished
+ * and nobody runs it again.
  */
 fun runCatalog(
     database: DatabaseAccess,
@@ -121,7 +120,7 @@ private class Run(
         val pauseAt = (tasks * settings.pauseAt).toInt()
         waitUntil(cycle, "pausing at $pauseAt") { done(it) >= pauseAt }
         check(pendenz.pauseCycle(cycle, actor = OPERATOR)) { "cycle $cycle could not be paused" }
-        val setAside = progress(cycle)[TaskStatus.QUARANTINED] ?: 0
+        val setAside = progress(cycle)[TaskStatus.ON_HOLD] ?: 0
         log.info("operator paused the cycle: {} waiting tasks set aside, the running one finishes", setAside)
         delay(settings.pauseFor.toMillis())
         logProgress(cycle, "while paused")
@@ -129,10 +128,9 @@ private class Run(
         log.info("operator resumed the cycle")
 
         waitUntil(cycle, "waiting for the rest") { active(it) == 0 }
-        logProgress(cycle, "the model is through; these wait for a person")
-        operator.showNeedsHuman()
+        logProgress(cycle, "the model is through; these failed")
+        operator.showFailed()
         val restarted = operator.repairAndRestart()
-        val quarantined = operator.quarantineRecalled()
 
         waitUntil(cycle, "after the operator's restart") { active(it) == 0 }
         logProgress(cycle, "final")
@@ -143,7 +141,6 @@ private class Run(
             statuses = progress(cycle),
             setAsideByPause = setAside,
             restartedByOperator = restarted,
-            quarantinedByOperator = quarantined,
             retries = registry.retries(),
             correct = correct,
             classified = classified,
@@ -153,7 +150,7 @@ private class Run(
     private suspend fun progress(cycle: Long): Map<TaskStatus, Int> = pendenz.cycleProgress(cycle)
 
     private fun done(progress: Map<TaskStatus, Int>): Int =
-        progress.filterKeys { it !in ACTIVE && it != TaskStatus.QUARANTINED }.values.sum()
+        progress.filterKeys { it !in ACTIVE && it != TaskStatus.ON_HOLD }.values.sum()
 
     private fun active(progress: Map<TaskStatus, Int>): Int = progress.filterKeys { it in ACTIVE }.values.sum()
 
@@ -187,7 +184,7 @@ private class Run(
 
     companion object {
         const val OPERATOR = "operator"
-        val ACTIVE = setOf(TaskStatus.PENDING, TaskStatus.SCHEDULED, TaskStatus.RETRY_PENDING, TaskStatus.RUNNING)
+        val ACTIVE = setOf(TaskStatus.PENDING, TaskStatus.SCHEDULED, TaskStatus.RUNNING)
     }
 }
 
@@ -195,12 +192,12 @@ private class Run(
 private class Operator(
     private val dataSource: DataSource,
 ) {
-    fun showNeedsHuman() {
+    fun showFailed() {
         val query =
             """
-            SELECT t.id, t.status, t.attempts, p.name, t.last_error
+            SELECT t.id, t.status, t.attempts, p.name, COALESCE(t.status_reason, t.last_error) AS cause
             FROM catalog_task t JOIN product p ON p.id = t.product_id
-            WHERE t.status IN ('FAILED', 'REJECTED') ORDER BY t.id
+            WHERE t.status = 'FAILED' ORDER BY t.id
             """.trimIndent()
         dataSource.query(query) { rs ->
             while (rs.next()) {
@@ -210,13 +207,13 @@ private class Operator(
                     rs.getString("status"),
                     rs.getInt("attempts"),
                     rs.getString("name"),
-                    rs.getString("last_error"),
+                    rs.getString("cause"),
                 )
             }
         }
     }
 
-    /** Adds the missing descriptions, then restarts every FAILED or REJECTED task of a product still for sale. */
+    /** Adds the missing descriptions, then restarts every FAILED task of a product still for sale. */
     fun repairAndRestart(): Int {
         update(
             """
@@ -231,20 +228,10 @@ private class Operator(
             """
             SELECT count(*) FILTER (WHERE catalog_task_restart(t.id, t.version))
             FROM catalog_task t JOIN product p ON p.id = t.product_id
-            WHERE t.status IN ('FAILED', 'REJECTED') AND NOT p.recalled
+            WHERE t.status = 'FAILED' AND NOT p.recalled
             """.trimIndent(),
         )
     }
-
-    /** Takes the recalled product's task out of the run, with the reason in its row. */
-    fun quarantineRecalled(): Int =
-        count(
-            """
-            SELECT count(*) FILTER (WHERE catalog_task_quarantine(t.id, t.version, 'recalled, not part of the catalogue'))
-            FROM catalog_task t JOIN product p ON p.id = t.product_id
-            WHERE t.status = 'FAILED' AND p.recalled
-            """.trimIndent(),
-        )
 
     /** How many succeeded classifications match the expected category, and how many there are. */
     fun accuracy(): Pair<Int, Int> =

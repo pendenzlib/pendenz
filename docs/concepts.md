@@ -7,22 +7,41 @@ behind each are in [`adr/`](adr); how to use them is in [`guide.md`](guide.md).
 
 A task is a row. The queue's own columns, status, run time, attempts, lock,
 version, are the same for every row; the payload columns belong to the
-task type. Its `status` column holds one of ten states; the library
+task type. Its `status` column holds one of seven states; the library
 enforces the legal transitions, and so do the generated SQL functions
 ([Operating with SQL](#operating-with-sql)).
 
 | Status | Who acts next | Meaning |
 |---|---|---|
 | `PENDING` | Pendenz | Due, waiting to be claimed |
-| `SCHEDULED` | Pendenz | Run time in the future |
+| `SCHEDULED` | Pendenz | Run time in the future: planned for later, waiting for its next attempt after a failure, or deferred by its handler |
 | `RUNNING` | Pendenz | Claimed, heartbeat running |
-| `RETRY_PENDING` | Pendenz | Failed with attempts left, or deferred by its handler; waits for its run time |
-| `SUCCEEDED` | nobody | Done |
-| `CANCELLED` | nobody | Will never run |
-| `FAILED` | a human | Attempts exhausted |
-| `REJECTED` | a human | Result refused by validation |
-| `QUARANTINED` | a human | Set aside with a reason, by an operator or by its handler |
-| `AWAITING_APPROVAL` | a human | Task type requires approval |
+| `ON_HOLD` | a person | Held with a reason, by the rule of its type, an operator, its handler or the pause of its cycle; runs when it is resumed |
+| `SUCCEEDED` | nobody | Finished: done |
+| `FAILED` | nobody | Finished: attempts exhausted, or the result refused by validation |
+| `CANCELLED` | nobody | Finished: stopped before it ran, or while it ran |
+
+A finished task has ended: retention may remove it, a cycle is finished
+with it, and as long as the row exists an operator can restart it
+([ADR 0053](adr/0053-a-finished-task-can-run-again.md)).
+
+A task that is `ON_HOLD` has not finished and does not run. Its
+`status_reason` column holds the reason: the one the rule of its type
+returned, an operator's, the one its handler handed it over with, or
+`cycle paused`. It leaves the status by being resumed, to `PENDING` or
+to `SCHEDULED` when its run time lies ahead, by being completed or by
+being cancelled; a restart does not take it
+([ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)).
+
+Two columns hold text about a task, and neither is written for the
+other. `last_error` holds what the last failed attempt left. The next
+failed attempt replaces it, a success or a refused result clears it,
+and a hand-over or a deferral keeps it: on a task that is `ON_HOLD` or
+`SCHEDULED` it can be the error of an attempt before the latest run. `status_reason` holds what somebody
+said about the status: why the task is held, why it was cancelled when
+a reason was given, why its handler deferred it, and why a validator
+refused its result. It is null in every other case
+([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)).
 
 ## Workers and claiming
 
@@ -111,8 +130,8 @@ Pendenz.create(table) {
   schedule therefore carries `schedule:<name>` as its creator.
 - The cycle gets a lane of its own, also when the starting task is
   itself part of a cycle.
-- Permissions are not asked, as for follow-ups; the approval rule of
-  the cycle's type applies with the inherited creator.
+- The hold rule of the cycle's type is asked with the inherited
+  creator.
 - `startCycle` returns nothing, because the id is generated at the
   insert. A handler that needs the id passes `id`.
 - A mistake the call can see fails the attempt with its own message:
@@ -146,7 +165,7 @@ register(sendInvoice) { ctx, invoice ->
 
 A schedule enqueues a fixed payload of a registered type at every fire
 time. The queue keeps exactly one occurrence ahead as an ordinary row: it
-is `SCHEDULED` until its fire time, then claimed, retried, approved and
+is `SCHEDULED` until its fire time, then claimed, retried, held and
 retained like any task. When it ends, the worker writes the next one in
 the same transaction; a check at worker start, in every maintenance sweep
 and in `runPending` starts a series and repairs one an operator broke.
@@ -166,8 +185,12 @@ Pendenz.create(table) {
 
 `Schedule.every`, `Schedule.daily` and `Schedule.cron` with the five
 standard fields are built in; anything else implements the one-method
-interface. Occurrences never overlap. A failed occurrence waits for a
-person while the next one runs on time; after a downtime the overdue
+interface. Occurrences never overlap. A failed occurrence stays
+`FAILED` while the next one runs on time. An occurrence that is
+`ON_HOLD` keeps its series waiting, whoever holds it, the rule of its
+type, an operator or its handler: the next occurrence is inserted once
+it was resumed and has run, or was completed or cancelled
+([ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)). After a downtime the overdue
 occurrence runs once and the fire times in between are skipped;
 cancelling an occurrence skips that run. Every instance may check: the
 fire time is in the occurrence's idempotency key, and a lock per schedule
@@ -186,10 +209,10 @@ time, the occurrence's handler
 
 A handler may produce a result. It is registered with how to store and
 how to validate it; the worker validates before it writes, and a refused
-result lands in `REJECTED` for a person, with the result and the reason
-in the row. Handlers attach provenance, the code or model version that
+result makes the task `FAILED`, with the result and the validator's
+reason, in `status_reason`, in the row and without a retry. Handlers attach provenance, the code or model version that
 produced the result, and a task type may compute a preview of what a
-task would do, stored at enqueue for the person who approves it:
+task would do, stored at enqueue for the person who resumes it:
 
 ```kotlin
 val scoreTicket = TaskType.json<Ticket>("score-ticket", preview = { "Score ticket ${it.id}" })
@@ -199,43 +222,44 @@ register(scoreTicket, TaskResult.json<Ticket, Score> { _, s -> if (s.value in 0.
 }
 ```
 
-## Approval and permissions
+## Held tasks and permissions
 
-Some tasks need a second pair of eyes. An approval rule on the task type
-holds them as `AWAITING_APPROVAL` until someone who is not their creator
-approves or declines. A cycle's tasks are approved in one call; follow-ups
-of other types they enqueue wait for their own approval. Who may enqueue,
-approve, restart or cancel what is a `Permissions` implementation over the
-application's own permission system, checked before anything is written:
+Some tasks need a second pair of eyes. A hold rule on the task type
+returns a reason for the tasks it holds and null for the others. A held
+task is stored as `ON_HOLD` with that reason and does not run until
+someone resumes it; `complete` and `cancel`, with a reason of its own,
+are the other two ways out:
 
 ```kotlin
-val refund = TaskType.json<Refund>("refund", approval = Approval.rule { createdBy, p -> p == null || p.amount > 1000 })
+val refund = TaskType.json<Refund>("refund", hold = Hold.rule { createdBy, p -> "more than 1000".takeIf { p == null || p.amount > 1000 } })
 
 Pendenz.create {
-    permissions { actor, action, type -> myAuth.may(actor, action.name.lowercase(), type) }
     register(refund) { _, r -> payments.refund(r) }
 }
-pendenz.approve(id, actor = "manager")
+pendenz.resume(id, actor = "manager")
 ```
 
-`Action` names every guarded operation: `ENQUEUE`, `APPROVE`, `DECLINE`,
-`RESTART`, `COMPLETE`, `QUARANTINE`, `CANCEL`, and for cycles
-`START_CYCLE`, `APPROVE_CYCLE`, `PAUSE_CYCLE`, `RESUME_CYCLE` and
-`CANCEL_CYCLE`. Without a permission system of its own, an application
-lists grants in a `PermissionTable`; anyone not listed, and every
-anonymous caller, may do nothing:
+- `Hold.always("second pair of eyes")` holds every task of a type. A
+  blank reason and the reason `cycle paused` fail the enqueue with an
+  `IllegalStateException`.
+- An operator holds a task that waits to run with `hold(id, reason)`,
+  and a handler hands its task over with `HandOverException`. All of
+  them are `ON_HOLD`; the reason tells them apart.
+- `resumeHeld(cycleId, reason, actor)` resumes every task of an active
+  cycle that is held with exactly this reason, in one statement.
+  Follow-ups held with another reason stay held.
+- The payload of a rule is null for the tasks of a cycle started from a
+  query, since the rows are never loaded.
 
-```kotlin
-permissions(Permissions.table {
-    actor("clerk").may(Action.ENQUEUE, "refund")
-    actor("manager").may(Action.APPROVE, "refund").may(Action.DECLINE, "refund")
-    actor("ops").may(Action.RESTART).may(Action.CANCEL)    // on every type
-})
-```
-
-The default, `Permissions.ALLOW_ALL`, allows everything. The check
-covers the API, the Java facade and the MCP server; SQL is governed by
-the database's grants ([ADR 0018](adr/0018-approval-and-permissions.md)).
+Who may enqueue, resume, restart or cancel what is decided by the
+application, in the code that calls the queue and knows the user. The
+queue records the actor of every such call and refuses nobody: it has
+no permission check, and it does not compare who resumes with the
+creator. [The guide](guide.md#who-may-do-what) shows the check in front
+of a call. SQL is governed by the database's grants
+([ADR 0018](adr/0018-approval-and-permissions.md),
+[ADR 0052](adr/0052-permissions-belong-to-the-application.md),
+[ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)).
 
 ## Resource limits
 
@@ -316,9 +340,9 @@ without asking the retry policy
 
 | Thrown | Outcome |
 |---|---|
-| `RetryLaterException(at, reason)` | `RETRY_PENDING` until `at`; the attempt does not count |
+| `RetryLaterException(at, reason)` | `SCHEDULED` until `at`, with the reason in `status_reason` until the task is due; the attempt does not count |
 | `ResourceUnavailableException(until, reason, resource)` | as above, and no task of the resource is claimed before `until` |
-| `HandOverException(reason)` | `QUARANTINED` with the reason, for a person |
+| `HandOverException(reason)` | `ON_HOLD` with the reason in `status_reason`, until a person resumes, completes or cancels it |
 
 ```kotlin
 register(syncCustomer) { _, sync ->
@@ -374,7 +398,6 @@ Every part the queue uses has a default and an interface (principle 1):
 | `WakeUp` | `WakeUp.POLLING` | `WorkerOptions.wakeUp`; `PostgresNotify` in `pendenz-postgres-notify` |
 | `ConnectionProvider` | with `dataSource(...)`, one connection and transaction per operation | `connectionProvider(...)`; Spring's in `pendenz-spring` |
 | `Clock` | `Clock.systemUTC()` | `clock(...)` |
-| `Permissions` | `Permissions.ALLOW_ALL` | `permissions(...)` |
 | `ErrorDescription` | `Throwable.toString()` | `errorDescription(...)` |
 | `TaskInterceptor` | none | `interceptor(...)`, several in order |
 | `CallerDefaults` | none: actor and correlation id stay empty when a call leaves them out | `callerDefaults(...)` |
@@ -425,8 +448,8 @@ outside the core. Before 1.0 they may still break, as [ADR 0035](adr/0035-decisi
 
 `PostgresOperatorDdl.views` generates three views for operators: failed
 tasks grouped by error, running tasks whose heartbeat stopped, and
-everything that waits for a human. `PostgresOperatorDdl.functions`
-generates `_restart`, `_complete`, `_quarantine` and `_cancel` functions
+everything that is on hold. `PostgresOperatorDdl.functions`
+generates `_restart`, `_complete`, `_hold`, `_resume` and `_cancel` functions
 that take the id and the version the caller saw, apply the legal
 transition and return whether the row changed, so a UI or a script never
 has to know the rules. [`sql-recipes.md`](sql-recipes.md) shows them, and
@@ -437,8 +460,8 @@ the plain SQL behind them, at work.
 An AI agent uses the queue through MCP. The application names the task
 types an agent may use; each becomes a tool that enqueues, beside
 `preview_<type>`, `get_task` and `list_tasks`. Every call acts as one
-actor, so the approval rule can hold what the agent creates and the
-agent can never approve it, and the agent sees only its own tasks:
+actor, so the hold rule can hold what the agent creates and the
+agent can never resume it, and the agent sees only its own tasks:
 
 ```kotlin
 val mcp = PendenzMcp.create(pendenz, IdType.BIGINT, actor = "ticket-agent") {

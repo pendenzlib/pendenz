@@ -1,6 +1,7 @@
 package io.github.pendenzlib.store
 
 import io.github.pendenzlib.Backlog
+import io.github.pendenzlib.FINISHED_STATUSES
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskRecord
 import io.github.pendenzlib.TaskStatus
@@ -92,9 +93,8 @@ public interface TaskStore<ID : Any> {
     }
 
     /**
-     * The ids of up to [limit] due [TaskStatus.SCHEDULED] and
-     * [TaskStatus.RETRY_PENDING] tasks, the longest due first, without the
-     * ids in [except]. The rows stay locked for this transaction and are
+     * The ids of up to [limit] due [TaskStatus.SCHEDULED] tasks, the longest
+     * due first, without the ids in [except]. The rows stay locked for this transaction and are
      * skipped by every other one, but are not changed: [promote] moves
      * them (ADR 0050).
      */
@@ -107,8 +107,7 @@ public interface TaskStore<ID : Any> {
 
     /**
      * Moves the tasks with these [ids] to [TaskStatus.PENDING], as far as
-     * they are still [TaskStatus.SCHEDULED] or [TaskStatus.RETRY_PENDING]
-     * and due at [now]. A row another transaction holds is skipped, not
+     * they are still [TaskStatus.SCHEDULED] and due at [now]. A row another transaction holds is skipped, not
      * waited for. Returns how many rows changed. The worker calls it after
      * [dueIds] in the poll, and alone when it looks for the rows a failed
      * promotion is due to (ADR 0050).
@@ -224,13 +223,16 @@ public interface TaskStore<ID : Any> {
      * transaction when the outcome applied (ADR 0019).
      *
      * Every outcome releases the lock and stores its provenance. `Succeeded`
-     * and `Rejected` store their result, clear or set the error and set the
+     * and `Rejected` store their result, clear the error and set the
      * finish time; `Retry` sets the new run time and the error and clears
      * result and finish time; `Failed` sets the error and the finish time and
-     * clears the result. `Deferred` is a `Retry` that also takes back the
-     * attempt the claim counted; `HandedOver` moves the task to
-     * `QUARANTINED` with its reason as the error and clears result and
-     * finish time (ADR 0035).
+     * clears the result. `Deferred` sets the new run time, keeps the error,
+     * clears result and finish time and takes back the attempt the claim
+     * counted; `HandedOver` moves the task to `ON_HOLD`, keeps the error
+     * and clears result and finish time (ADR 0035, ADR 0054).
+     *
+     * `Rejected`, `Deferred` and `HandedOver` write their reason to the
+     * status reason column; every other outcome clears it (ADR 0056).
      */
     public fun finish(
         tx: StoreTransaction,
@@ -262,7 +264,10 @@ public interface TaskStore<ID : Any> {
         query: TaskQuery,
     ): List<TaskRecord<ID>>
 
-    /** One [Backlog] per task type that has rows in a status that is not final, sorted by type; due means by [now]. */
+    /**
+     * One [Backlog] per task type that has rows in a status that is not finished, sorted by type; due means
+     * by [now].
+     */
     public fun backlog(
         tx: StoreTransaction,
         now: Instant,
@@ -271,9 +276,13 @@ public interface TaskStore<ID : Any> {
     /**
      * An operator's move: from one of [from] to [to], clearing the lock
      * unless [to] is CANCELLED (a running handler holds its slot until it
-     * returns, ADR 0031), setting the finish time for a final [to] and clearing it otherwise,
-     * and writing [reason] into the error column when given. A move to
+     * returns, ADR 0031), setting the finish time for a finished [to] and clearing it otherwise,
+     * and writing the status reason column: [reason] for a move to ON_HOLD,
+     * [reason] when given for one to CANCELLED, null for every other. The
+     * error column is left as it is (ADR 0056). A move to
      * PENDING runs the task now: a run time after [now] becomes [now].
+     * A CANCELLED row that still has its lock is not moved: its handler
+     * has not returned (ADR 0053).
      * Returns the status the row left, read from the row it changed, or
      * null when no row changed. See ADR 0018, ADR 0031 and ADR 0032.
      */
@@ -288,11 +297,12 @@ public interface TaskStore<ID : Any> {
     ): TaskStatus?
 
     /**
-     * Approves an AWAITING_APPROVAL task: records [actor] and [now], and
-     * moves it to PENDING, or to SCHEDULED when its run time is still
-     * ahead. Returns whether the row changed.
+     * Resumes an ON_HOLD task: records [actor] and [now] as who resumed it
+     * and when, clears the status reason column, and moves the task
+     * to PENDING, or to SCHEDULED when its run time is still ahead.
+     * Returns whether the row changed. See ADR 0054.
      */
-    public fun approve(
+    public fun resume(
         tx: StoreTransaction,
         id: ID,
         actor: String,
@@ -300,13 +310,13 @@ public interface TaskStore<ID : Any> {
     ): Boolean
 
     /**
-     * Approves every AWAITING_APPROVAL task of [type] in [lane]; returns how
-     * many. Follow-ups of other types in the lane are approved one by one.
+     * Resumes every ON_HOLD task in [lane] that is held with exactly
+     * [reason], of whatever type, as [resume] does one; returns how many.
      */
-    public fun approveLane(
+    public fun resumeLane(
         tx: StoreTransaction,
         lane: String,
-        type: String,
+        reason: String,
         actor: String,
         now: Instant,
     ): Int
@@ -333,8 +343,8 @@ public interface TaskStore<ID : Any> {
     ): Int
 
     /**
-     * Like [deleteFinished], for the final [statuses] only, SUCCEEDED, CANCELLED or both (ADR 0045). The
-     * default handles both through [deleteFinished] and refuses a single status.
+     * Like [deleteFinished], for the finished [statuses] only: SUCCEEDED, FAILED, CANCELLED or several of
+     * them (ADR 0045, ADR 0053). The default handles all three through [deleteFinished] and refuses fewer.
      */
     public fun deleteFinished(
         tx: StoreTransaction,
@@ -343,13 +353,13 @@ public interface TaskStore<ID : Any> {
         finishedBefore: Instant,
         limit: Int,
     ): Int {
-        requireBothFinal(statuses)
+        requireAllFinished(statuses)
         return deleteFinished(tx, type, finishedBefore, limit)
     }
 
     /**
-     * Like [archiveFinished], for the final [statuses] only (ADR 0045). The default handles both through
-     * [archiveFinished] and refuses a single status.
+     * Like [archiveFinished], for the finished [statuses] only (ADR 0045, ADR 0053). The default handles all
+     * three through [archiveFinished] and refuses fewer.
      */
     public fun archiveFinished(
         tx: StoreTransaction,
@@ -359,14 +369,14 @@ public interface TaskStore<ID : Any> {
         limit: Int,
         archiveTable: String,
     ): Int {
-        requireBothFinal(statuses)
+        requireAllFinished(statuses)
         return archiveFinished(tx, type, finishedBefore, limit, archiveTable)
     }
 
-    private fun requireBothFinal(statuses: Set<TaskStatus>) {
-        if (statuses != FINAL_STATUSES) {
+    private fun requireAllFinished(statuses: Set<TaskStatus>) {
+        if (statuses != FINISHED_STATUSES) {
             throw UnsupportedOperationException(
-                "${this::class.simpleName} removes SUCCEEDED and CANCELLED rows only together; " +
+                "${this::class.simpleName} removes SUCCEEDED, FAILED and CANCELLED rows only together; " +
                     "Retention.byStatus needs a store that overrides the overloads with statuses",
             )
         }
@@ -412,6 +422,8 @@ public class InsertedTask<ID : Any>
  * @property preview what running the task would do, computed by the type at enqueue, or null. See ADR 0020.
  * @property replaceWaiting when [idempotencyKey] is taken: replace the existing row if it is PENDING or
  *   SCHEDULED, instead of leaving it. See ADR 0044.
+ * @property statusReason why the task is held, written to the status reason column; set exactly when
+ *   [status] is ON_HOLD. See ADR 0054 and ADR 0056.
  */
 @Suppress("LongParameterList") // one parameter per concept the caller may set, by design
 public class NewTask<ID : Any>(
@@ -431,7 +443,14 @@ public class NewTask<ID : Any>(
     public val correlationId: String? = null,
     public val preview: String? = null,
     public val replaceWaiting: Boolean = false,
-)
+    public val statusReason: String? = null,
+) {
+    init {
+        require((status == TaskStatus.ON_HOLD) == (statusReason != null)) {
+            "a task is inserted ON_HOLD with a reason, and with a reason only ON_HOLD"
+        }
+    }
+}
 
 /**
  * Who claims, when, and which resources are off limits.
@@ -543,7 +562,10 @@ public sealed interface Outcome {
             override val provenance: Map<String, String> = emptyMap(),
         ) : Outcome
 
-    /** The handler returned, but the validator refused the result. */
+    /**
+     * The handler returned, but the validator refused the result: FAILED with [reason] in the status reason
+     * column and no error (ADR 0056).
+     */
     public class Rejected
         @JvmOverloads
         constructor(
@@ -563,7 +585,8 @@ public sealed interface Outcome {
 
     /**
      * The handler reported that the task cannot run before [runAt] (ADR 0035): like [Retry], but the attempt
-     * the claim counted is taken back. [reason] goes into the error column as given.
+     * the claim counted is taken back. [reason] goes into the status reason column as given; the error column
+     * keeps what an earlier attempt left (ADR 0056).
      */
     public class Deferred
         @JvmOverloads
@@ -573,7 +596,7 @@ public sealed interface Outcome {
             override val provenance: Map<String, String> = emptyMap(),
         ) : Outcome
 
-    /** The handler handed the task over to a person: QUARANTINED with [reason] (ADR 0035). */
+    /** The handler handed the task over to a person: ON_HOLD with [reason] (ADR 0035, ADR 0054). */
     public class HandedOver
         @JvmOverloads
         constructor(
@@ -589,6 +612,3 @@ public sealed interface Outcome {
             override val provenance: Map<String, String> = emptyMap(),
         ) : Outcome
 }
-
-/** The statuses retention removes (ADR 0011); rows that wait for a person are never among them. */
-private val FINAL_STATUSES = setOf(TaskStatus.SUCCEEDED, TaskStatus.CANCELLED)

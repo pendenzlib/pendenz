@@ -61,17 +61,18 @@ public interface SqlDialect {
  * id type's Java object.
  *
  * @property insert binds type, status, runAt, createdAt, idempotencyKey, createdBy, payloadVersion, lane,
- *   priority, resource, parentId, correlationId, preview, then one value per payload column in the given order;
+ *   priority, resource, parentId, correlationId, preview, the reason of the hold or null for the status
+ *   reason column (ADR 0054, ADR 0056), then one value per payload column in the given order;
  *   returns the id, type and idempotencyKey columns, or no row when the key already exists for the type. The
  *   JDBC store runs it as a batch for [TaskStore.insertAll] and tells the rows apart by type and key (ADR 0046).
  * @property insertWithId binds id, then the same as [insert].
  * @property findIdByKey binds type and idempotencyKey; returns the id column.
- * @property dueIds binds the SCHEDULED and RETRY_PENDING statuses, now, the ids to leave out as an array of
+ * @property dueIds binds the SCHEDULED status, now, the ids to leave out as an array of
  *   the id type, the limit; returns the id column, the earliest run time first, locked with
  *   `FOR UPDATE SKIP LOCKED` (ADR 0050).
- * @property promote binds the PENDING status, the ids as an array of the id type, the SCHEDULED and
- *   RETRY_PENDING statuses, now; moves the rows with these ids that are still due, and skips rows another
- *   transaction holds (ADR 0050).
+ * @property promote binds the PENDING status, the ids as an array of the id type, the SCHEDULED
+ *   status, now; moves the rows with these ids that are still due, clears their status reason column, which
+ *   holds the reason of a deferral (ADR 0056), and skips rows another transaction holds (ADR 0050).
  * @property expiredLocks binds the RUNNING status, now, the task types as a string array, the ids to leave out
  *   as an array of the id type, the limit; returns the same columns as [claim] plus lockedBy and lockedUntil,
  *   the longest expired first, locked with `FOR UPDATE SKIP LOCKED` (ADR 0050).
@@ -94,11 +95,12 @@ public interface SqlDialect {
  * @property holdCancelled binds the new lock deadline, id, the worker id, the CANCELLED status.
  * @property unlockCancelled binds id, the worker id, the CANCELLED status.
  * @property unlockExpiredCancelled binds the CANCELLED status, now.
- * @property finish binds the new status, the new runAt or null, the error or null, finishedAt or null, the
- *   result JSON or null, the provenance JSON or null, id, expected version, the RUNNING status.
- * @property defer binds the RETRY_PENDING status, the new runAt, the reason, the provenance JSON or null, id,
- *   expected version, the RUNNING status; like [finish] for a retry, and takes back the attempt the claim
- *   counted (ADR 0035).
+ * @property finish binds the new status, the new runAt or null, whether the error column keeps its text (true
+ *   for a hand-over), the error or null, the status reason or null, finishedAt or null, the result JSON or
+ *   null, the provenance JSON or null, id, expected version, the RUNNING status (ADR 0056).
+ * @property defer binds the SCHEDULED status, the new runAt, the reason for the status reason column, the
+ *   provenance JSON or null, id, expected version, the RUNNING status; leaves the error column and takes back
+ *   the attempt the claim counted (ADR 0035, ADR 0056).
  * @property release binds the PENDING status, id, expected version, the RUNNING status.
  * @property find binds id; returns all mapped columns.
  * @property search takes the query and returns a statement that binds, for each filter the query sets, in this
@@ -110,21 +112,26 @@ public interface SqlDialect {
  *   per type and status.
  * @property move takes the target status and returns a statement that binds now, the reason or null, id, then
  *   the source statuses as a string array. It writes what ADR 0031 describes for an operator's move and returns
- *   the status the row left under [MOVED_FROM], read from the row it locked (ADR 0032).
- * @property approve binds the actor, now, null, id; releases an AWAITING_APPROVAL task to PENDING, or to
- *   SCHEDULED when its run time lies ahead.
- * @property approveLane binds the same as [approve] with the lane and the type in place of the id.
- * @property deleteFinished binds type, the two final statuses to remove (SUCCEEDED and CANCELLED, or one of
- *   them twice, ADR 0045), the instant before which a task counts as expired twice, once for the finish time
- *   and once for the creation time of rows without one, the limit.
+ *   the status the row left under [MOVED_FROM], read from the row it locked (ADR 0032). A CANCELLED row whose
+ *   lock holder is set is not moved (ADR 0053).
+ * @property resume binds the actor, now, null, id; releases an ON_HOLD task to PENDING, or to SCHEDULED when
+ *   its run time lies ahead, clears the status reason column and writes the actor and now to the resumedBy and
+ *   resumedAt columns (ADR 0054).
+ * @property resumeLane binds the actor, now, the reason, the lane; does the same as [resume] for every ON_HOLD
+ *   task of the lane whose status reason column equals the reason.
+ * @property deleteFinished binds type, the finished statuses to remove as one array of text (all three, or
+ *   one of them, ADR 0045 and ADR 0053), the instant before which a task counts as expired twice, once for
+ *   the finish time and once for the creation time of rows without one, the limit.
  * @property archiveFinished takes the archive table name and returns a statement that binds like
  *   [deleteFinished] and moves the rows into that table.
  * @property lockSchedule binds the schedule name; takes a lock on that schedule of this table that lasts
  *   until the transaction ends (ADR 0033).
- * @property replaceWaiting binds status, runAt, payloadVersion, lane, priority, resource, preview, one value
- *   per payload column in the given order, then type and idempotencyKey; replaces the row with that key when
- *   it is PENDING or SCHEDULED, clears its approval, raises its version and returns the id column, or no row
- *   (ADR 0044). Null for a dialect without it, which then fails an enqueue that asks for a replacement.
+ * @property replaceWaiting binds status, runAt, payloadVersion, lane, priority, resource, preview, the reason
+ *   of the hold or null, one value per payload column in the given order, then type and idempotencyKey;
+ *   replaces the row with that key when it is PENDING or SCHEDULED, writes the reason or null to the
+ *   status reason column, leaves the error column, clears who resumed it, raises its version and returns the
+ *   id column, or no row (ADR 0044, ADR 0056). Null for a dialect without it, which then fails an enqueue
+ *   that asks for a replacement.
  */
 @Suppress("LongParameterList") // one parameter per statement, by design
 public class TaskSql
@@ -152,8 +159,8 @@ public class TaskSql
         public val search: (query: TaskQuery) -> String,
         public val backlog: String,
         public val move: (to: TaskStatus) -> String,
-        public val approve: String,
-        public val approveLane: String,
+        public val resume: String,
+        public val resumeLane: String,
         public val deleteFinished: String,
         public val archiveFinished: (archiveTable: String) -> String,
         public val lockSchedule: String,

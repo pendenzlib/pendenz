@@ -5,13 +5,13 @@ package io.github.pendenzlib
  * it once the operation has committed: one event per operation, with the
  * number of tasks it touched, not one per task (ADR 0032).
  *
- * @property action [Action.START_CYCLE], [Action.APPROVE_CYCLE], [Action.PAUSE_CYCLE], [Action.RESUME_CYCLE]
+ * @property action [Action.START_CYCLE], [Action.RESUME_HELD], [Action.PAUSE_CYCLE], [Action.RESUME_CYCLE]
  *   or [Action.CANCEL_CYCLE].
  * @property from the status the cycle left, read from the row the operation changed; null for a start.
- * @property to the status the cycle is in afterwards; an approval leaves it ACTIVE.
+ * @property to the status the cycle is in afterwards; resuming held tasks leaves it ACTIVE.
  * @property actor who ran the operation, the creator for a start, or null.
- * @property tasks how many tasks the operation inserted, approved, set aside, gave back or cancelled.
- * @property awaitingApproval how many of the inserted tasks wait for approval; 0 for every other operation.
+ * @property tasks how many tasks the operation inserted, resumed, held, gave back or cancelled.
+ * @property held how many of the inserted tasks the rule of their type holds; 0 for every other operation.
  */
 @Suppress("LongParameterList") // one parameter per aspect of the operation, by design
 public class CycleEvent<ID : Any> internal constructor(
@@ -22,7 +22,7 @@ public class CycleEvent<ID : Any> internal constructor(
     public val to: CycleStatus,
     public val actor: String?,
     public val tasks: Int,
-    public val awaitingApproval: Int,
+    public val held: Int,
 ) {
     override fun toString(): String =
         "CycleEvent(id=$id, type=$type, action=$action, $from -> $to, actor=$actor, tasks=$tasks)"

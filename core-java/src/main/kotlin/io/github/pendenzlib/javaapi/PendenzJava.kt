@@ -8,7 +8,6 @@ import io.github.pendenzlib.CycleTasks
 import io.github.pendenzlib.EnqueueRequest
 import io.github.pendenzlib.ErrorDescription
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.Permissions
 import io.github.pendenzlib.ResourceBlock
 import io.github.pendenzlib.ResourceLimit
 import io.github.pendenzlib.ResourceRate
@@ -241,22 +240,18 @@ public class PendenzJava<ID : Any> private constructor(
         actor: String? = null,
     ): Boolean = runBlocking { pendenz.cancelCycle(id, actor) }
 
-    /** Approves a waiting task; the approver may not be the creator. See [Pendenz.approve]. */
-    public fun approve(
+    /** Resumes a task that is on hold and records who did. See [Pendenz.resume]. */
+    public fun resume(
         id: ID,
         actor: String,
-    ): Boolean = runBlocking { pendenz.approve(id, actor) }
+    ): Boolean = runBlocking { pendenz.resume(id, actor) }
 
-    public fun decline(
+    /** Resumes every task of an active cycle that is held with exactly [reason]. See [Pendenz.resumeHeld]. */
+    public fun resumeHeld(
         id: ID,
-        actor: String,
         reason: String,
-    ): Boolean = runBlocking { pendenz.decline(id, actor, reason) }
-
-    public fun approveCycle(
-        id: ID,
         actor: String,
-    ): Int = runBlocking { pendenz.approveCycle(id, actor) }
+    ): Int = runBlocking { pendenz.resumeHeld(id, reason, actor) }
 
     @JvmOverloads
     public fun restart(
@@ -270,18 +265,24 @@ public class PendenzJava<ID : Any> private constructor(
         actor: String? = null,
     ): Boolean = runBlocking { pendenz.complete(id, actor) }
 
+    /** Holds a task that waits to run, with the reason. See [Pendenz.hold]. */
     @JvmOverloads
-    public fun quarantine(
+    public fun hold(
         id: ID,
         reason: String,
         actor: String? = null,
-    ): Boolean = runBlocking { pendenz.quarantine(id, reason, actor) }
+    ): Boolean = runBlocking { pendenz.hold(id, reason, actor) }
 
+    /**
+     * Cancels a task that is not finished; a [reason] is written to its status reason column. See
+     * [Pendenz.cancel].
+     */
     @JvmOverloads
     public fun cancel(
         id: ID,
         actor: String? = null,
-    ): Boolean = runBlocking { pendenz.cancel(id, actor) }
+        reason: String? = null,
+    ): Boolean = runBlocking { pendenz.cancel(id, actor, reason) }
 
     /** Sets how many tasks of a resource, or of a `LIKE` pattern, may run at once. See [Pendenz.setResourceLimit]. */
     public fun setResourceLimit(
@@ -433,9 +434,6 @@ public class PendenzJava<ID : Any> private constructor(
         /** Describe the exception of a failed attempt for `last_error`; see [ErrorDescription] and ADR 0043. */
         public fun errorDescription(description: ErrorDescription): Builder<ID> =
             apply { inner.errorDescription(description) }
-
-        /** Who may do what; everyone may, by default. */
-        public fun permissions(permissions: Permissions): Builder<ID> = apply { inner.permissions(permissions) }
 
         /** Where blocking handlers run, also those registered before; the IO pool of the coroutines by default. */
         public fun handlerExecutor(executor: Executor): Builder<ID> =

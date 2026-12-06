@@ -10,15 +10,16 @@ import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
-/** A retention rule per final status, set from Java (ADR 0045). */
+/** A retention rule per finished status, set from Java (ADR 0045, ADR 0053). */
 class RetentionByStatusFromJavaTest {
 
     final MutableClock clock = new MutableClock(Instant.parse("2026-11-08T09:00:00Z"));
 
     @Test
-    void retention_byStatusDeletingSuccessesKeepingCancellations_removesOnlyTheSuccess() {
+    void retention_byStatusWithItsThreeParts_removesOnlyTheSuccess() {
         TaskType<Greeting> greet = TaskType.builder("greet", GreetingCodec.INSTANCE)
-                .retention(Retention.byStatus(Retention.delete(Duration.ofDays(1)), Retention.keep()))
+                .retention(Retention.byStatus(
+                        Retention.delete(Duration.ofDays(1)), Retention.delete(Duration.ofDays(30)), Retention.keep()))
                 .build();
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()

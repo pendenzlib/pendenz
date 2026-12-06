@@ -1,5 +1,6 @@
 package io.github.pendenzlib.store
 
+import io.github.pendenzlib.CycleLane
 import io.github.pendenzlib.CycleRecord
 import io.github.pendenzlib.CycleStatus
 import io.github.pendenzlib.CycleStatusTransitions
@@ -58,26 +59,32 @@ internal class JdbcCycleStore<ID : Any>(
             if (resourceSql == null) bind.string(fixed.resource)
             bind.string(fixed.correlationId)
             bind.idOrNull(fixed.parentId)
+            bind.string(fixed.statusReason)
         }
 
     override fun findCycle(
         tx: StoreTransaction,
         id: ID,
     ): CycleRecord<ID>? =
-        tx.jdbc.query(sql.findCycle, { bind -> bind.id(id) }) { rs ->
-            if (!rs.next()) {
+        tx.jdbc.query(sql.findCycle, { bind -> bind.id(id) }) { rs -> if (rs.next()) rs.cycle() else null }
+
+    override fun lockCycle(
+        tx: StoreTransaction,
+        lane: String,
+    ): CycleRecord<ID>? {
+        val id = cycleIdOf(lane) ?: return null
+        return tx.jdbc.query(sql.lockCycle, { bind -> bind.id(id) }) { rs -> if (rs.next()) rs.cycle() else null }
+    }
+
+    /** The id in a cycle's lane; null for another lane, and for text after the prefix that is no id. */
+    private fun cycleIdOf(lane: String): ID? =
+        if (!CycleLane.isCycleLane(lane)) {
+            null
+        } else {
+            try {
+                idType.parse(lane.removePrefix(CycleLane.PREFIX))
+            } catch (_: IllegalArgumentException) {
                 null
-            } else {
-                CycleRecord(
-                    id = rs.id(),
-                    type = rs.getString(cycle.type),
-                    status = CycleStatus.valueOf(rs.getString(cycle.status)),
-                    description = rs.getString(cycle.description),
-                    createdAt = rs.instant(cycle.createdAt)!!,
-                    createdBy = rs.getString(cycle.createdBy),
-                    finishedAt = rs.instant(cycle.finishedAt),
-                    version = rs.getLong(cycle.version),
-                )
             }
         }
 
@@ -97,14 +104,14 @@ internal class JdbcCycleStore<ID : Any>(
         }) { rs -> if (rs.next()) CycleStatus.valueOf(rs.getString(CycleSql.MOVED_FROM)) else null }
     }
 
-    override fun quarantineLane(
+    override fun holdLane(
         tx: StoreTransaction,
         lane: String,
         reason: String,
         now: Instant,
     ): Int {
         val connection = tx.jdbc
-        return connection.update(sql.quarantineLane) { bind ->
+        return connection.update(sql.holdLane) { bind ->
             bind.instant(now)
             bind.string(reason)
             bind.string(lane)
@@ -153,11 +160,19 @@ internal class JdbcCycleStore<ID : Any>(
         now: Instant,
     ): Int {
         val connection = tx.jdbc
+        val finishable = CycleStatusTransitions.sourcesOf(CycleStatus.FINISHED).map { it.name }
+        val unfinished = OperatorMoves.unfinished.map { it.name }
+        val locked =
+            connection.query(sql.lockFinishableCycles, { bind ->
+                bind.stringArray(connection, finishable)
+                bind.stringArray(connection, unfinished)
+            }) { rs -> buildList<Any> { while (rs.next()) add(rs.id()) } }
+        if (locked.isEmpty()) return 0
         return connection.update(sql.finishCycles) { bind ->
             bind.string(CycleStatus.FINISHED.name)
             bind.instant(now)
-            bind.stringArray(connection, CycleStatusTransitions.sourcesOf(CycleStatus.FINISHED).map { it.name })
-            bind.stringArray(connection, OperatorMoves.unfinished.map { it.name })
+            bind.idArray(connection, idType.sqlType, locked)
+            bind.stringArray(connection, unfinished)
         }
     }
 
@@ -174,6 +189,18 @@ internal class JdbcCycleStore<ID : Any>(
             bind.instant(finishedBefore)
             bind.int(limit)
         }
+
+    private fun ResultSet.cycle(): CycleRecord<ID> =
+        CycleRecord(
+            id = id(),
+            type = getString(cycle.type),
+            status = CycleStatus.valueOf(getString(cycle.status)),
+            description = getString(cycle.description),
+            createdAt = instant(cycle.createdAt)!!,
+            createdBy = getString(cycle.createdBy),
+            finishedAt = instant(cycle.finishedAt),
+            version = getLong(cycle.version),
+        )
 
     private fun ResultSet.id(): ID = getObject(cycle.id, idType.javaType)
 }

@@ -59,8 +59,8 @@ class ResultsFromJavaTest {
             pendenz.runPending();
 
             // Assert
-            assertThat(pendenz.find(id).orElseThrow().getStatus()).isEqualTo(TaskStatus.REJECTED);
-            assertThat(pendenz.find(id).orElseThrow().getLastError()).isEqualTo("not polite: Hey Bob");
+            assertThat(pendenz.find(id).orElseThrow().getStatus()).isEqualTo(TaskStatus.FAILED);
+            assertThat(pendenz.find(id).orElseThrow().getStatusReason()).isEqualTo("not polite: Hey Bob");
         }
     }
 
@@ -76,7 +76,7 @@ class ResultsFromJavaTest {
 
             // Assert
             TaskRecord<Long> task = pendenz.find(id).orElseThrow();
-            assertThat(task.getStatus()).isEqualTo(TaskStatus.RETRY_PENDING);
+            assertThat(task.getStatus()).isEqualTo(TaskStatus.SCHEDULED);
             assertThat(task.getLastError()).contains("'greet'", "returned null");
         }
     }
