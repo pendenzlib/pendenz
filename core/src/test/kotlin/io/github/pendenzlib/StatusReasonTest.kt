@@ -248,7 +248,7 @@ class StatusReasonTest {
     }
 
     @Nested
-    inner class RefusedResult {
+    inner class Results {
         @Test
         fun `result handler - refused on the first run - FAILED with the validator's reason and no error`() =
             runBlocking<Unit> {

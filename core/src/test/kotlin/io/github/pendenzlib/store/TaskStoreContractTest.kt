@@ -2306,10 +2306,14 @@ abstract class TaskStoreContractTest {
         @Test
         fun `finish - deferred after a failed attempt - the reason beside the error of that attempt`() =
             runBlocking<Unit> {
-                val id = deferredAfterAFailure(t1)
+                // Arrange
+                val again = runningAgain()
+                val deferred = Outcome.Deferred(t1, QUOTA)
+
+                store.transaction { store.finish(it, again.id, again.version, deferred, t0) }
 
                 // Assert
-                val record = find(id)
+                val record = find(again.id)
                 assertThat(record.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(record.statusReason).isEqualTo(QUOTA)
                 assertThat(record.lastError).isEqualTo(DOWN)

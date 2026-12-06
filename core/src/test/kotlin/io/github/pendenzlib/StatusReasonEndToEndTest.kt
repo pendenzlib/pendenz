@@ -32,7 +32,7 @@ class StatusReasonEndToEndTest {
     }
 
     @Nested
-    inner class BesideTheError {
+    inner class Resume {
         @Test
         fun `resume - held task that waited for its next attempt - the row keeps the error and loses the reason`() =
             runBlocking<Unit> {
@@ -54,6 +54,29 @@ class StatusReasonEndToEndTest {
                 assertThat(columns(id).second).isEqualTo(held.second)
             }
 
+        @Test
+        fun `resume - row set ON_HOLD by SQL without a reason - read without one and resumed`() =
+            runBlocking<Unit> {
+                // Arrange
+                val post = TaskType.json<Invoice>("post-invoice")
+                val pendenz = pendenz { register(post) { _, _ -> } }
+                val id = pendenz.enqueue(post, Invoice("R-1"))
+                db.sql("""UPDATE "${table.name}" SET status = 'ON_HOLD', version = version + 1 WHERE id = $id""")
+                val held = pendenz.find(id)!!
+
+                // Act
+                val resumed = pendenz.resume(id, actor = "bob")
+
+                // Assert
+                assertThat(held.status).isEqualTo(TaskStatus.ON_HOLD)
+                assertThat(held.statusReason).isNull()
+                assertThat(resumed).isTrue()
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.PENDING)
+            }
+    }
+
+    @Nested
+    inner class Deferral {
         @Test
         fun `retry later - after a failed attempt - the row holds the handler's reason and the error of the attempt`() =
             runBlocking<Unit> {
@@ -82,7 +105,7 @@ class StatusReasonEndToEndTest {
     }
 
     @Nested
-    inner class Archive {
+    inner class Maintenance {
         @Test
         fun `runMaintenance - held task cancelled with a reason, archive table with the column - archived with it`() =
             runBlocking<Unit> {
@@ -112,7 +135,7 @@ class StatusReasonEndToEndTest {
     }
 
     @Nested
-    inner class RefusedReason {
+    inner class HandOver {
         @Test
         fun `hand over - reason longer than the column takes - a failed attempt with the refusal as its error`() =
             runBlocking<Unit> {
@@ -152,29 +175,6 @@ class StatusReasonEndToEndTest {
                 val task = pendenz.find(id)!!
                 assertThat(task.status).isEqualTo(TaskStatus.ON_HOLD)
                 assertThat(task.statusReason).isEqualTo("total does not match")
-            }
-    }
-
-    @Nested
-    inner class HeldWithoutAReason {
-        @Test
-        fun `resume - row set ON_HOLD by SQL without a reason - read without one and resumed`() =
-            runBlocking<Unit> {
-                // Arrange
-                val post = TaskType.json<Invoice>("post-invoice")
-                val pendenz = pendenz { register(post) { _, _ -> } }
-                val id = pendenz.enqueue(post, Invoice("R-1"))
-                db.sql("""UPDATE "${table.name}" SET status = 'ON_HOLD', version = version + 1 WHERE id = $id""")
-                val held = pendenz.find(id)!!
-
-                // Act
-                val resumed = pendenz.resume(id, actor = "bob")
-
-                // Assert
-                assertThat(held.status).isEqualTo(TaskStatus.ON_HOLD)
-                assertThat(held.statusReason).isNull()
-                assertThat(resumed).isTrue()
-                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.PENDING)
             }
     }
 

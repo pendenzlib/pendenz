@@ -104,6 +104,7 @@ class PendenzMcpFromJavaTest {
 
     @Test
     void getTask_reasonTextFromALambdaAndErrorTextEverything_showsTheReasonTheRuleLetsThrough() {
+        // Arrange
         TaskType<Greeting> vetted = GREET.toBuilder().hold(Hold.always("second pair of eyes")).build();
         try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(vetted, (ctx, p) -> {}).build();
                 PendenzMcp<Long> mcp = PendenzMcp.builder(pendenz.asKotlin(), IdType.BIGINT, "ticket-agent")

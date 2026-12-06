@@ -571,6 +571,7 @@ class McpEndToEndTest {
                 val pendenz = pendenz()
                 val id = row(pendenz, "FAILED", error = "java.sql.SQLException: no route to db-internal-7")
 
+                // Act
                 val answer = client(pendenz).call("get_task", """{"id": "$id"}""")
 
                 // Assert
@@ -586,8 +587,10 @@ class McpEndToEndTest {
                 val id = row(pendenz, "FAILED", error = "java.sql.SQLException: no route to db-internal-7")
                 val mcp = mcp(pendenz) { errorText(ErrorText.EVERYTHING) }
 
+                // Act
                 val answer = client(mcp).call("get_task", """{"id": "$id"}""")
 
+                // Assert
                 assertThat(answer.text("lastError")).contains("db-internal-7")
             }
 
@@ -598,6 +601,7 @@ class McpEndToEndTest {
                 val pendenz = pendenz()
                 val id = row(pendenz, "CANCELLED", error = "java.sql.SQLException: no route to db-internal-7")
 
+                // Act
                 val answer = client(pendenz).call("get_task", """{"id": "$id"}""")
 
                 // Assert
@@ -616,6 +620,7 @@ class McpEndToEndTest {
                 val refused = "replies may not promise refunds"
                 val id = row(pendenz, "FAILED", reason = refused, result = """{"sentences":0}""")
 
+                // Act
                 val answer = client(pendenz).call("get_task", """{"id": "$id"}""")
 
                 // Assert
@@ -633,6 +638,7 @@ class McpEndToEndTest {
                     """{"payload": {"ticketId": 4711, "reason": "printer on fire"}}""",
                 )
 
+            // Act
             val answer = client.call("get_task", """{"id": "${held.text("id")}"}""")
 
             // Assert
@@ -650,6 +656,7 @@ class McpEndToEndTest {
             val pendenz = pendenz()
             val id = row(pendenz, status, error = "java.sql.SQLException: no route to db-internal-7", reason = reason)
 
+            // Act
             val answer = client(pendenz).call("get_task", """{"id": "$id"}""")
 
             // Assert
@@ -667,6 +674,7 @@ class McpEndToEndTest {
                     """{"payload": {"ticketId": 4711, "reason": "printer on fire"}}""",
                 )
 
+            // Act
             val answer = client.call("get_task", """{"id": "${held.text("id")}"}""")
 
             // Assert
@@ -679,6 +687,7 @@ class McpEndToEndTest {
             // Arrange
             val client = client(mcp(pendenz()) { reasonText(ReasonText.NOTHING) })
 
+            // Act
             val answer =
                 client.call(
                     "escalate-ticket",
@@ -735,6 +744,7 @@ class McpEndToEndTest {
             // Arrange
             val client = client(pendenz())
 
+            // Act
             val answer = client.call("reply-to-ticket", """{"payload": {"ticketId": 4711, "text": "We are on it."}}""")
 
             // Assert

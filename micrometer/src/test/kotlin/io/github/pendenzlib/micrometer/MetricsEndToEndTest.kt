@@ -84,7 +84,7 @@ class MetricsEndToEndTest {
             metrics.watchBacklog(pendenz, scope, Duration.ofMillis(50))
 
             // Act
-            db.sql("UPDATE ${table.name} SET status = 'ON_HOLD', last_error = 'address unclear' WHERE id = $id")
+            db.sql("UPDATE ${table.name} SET status = 'ON_HOLD', status_reason = 'address unclear' WHERE id = $id")
 
             // Assert
             await atMost Duration.ofSeconds(10) untilAsserted {
