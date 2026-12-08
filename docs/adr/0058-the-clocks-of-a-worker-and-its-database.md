@@ -68,9 +68,10 @@ statements above.
 ## Decision
 
 A worker compares the clock of its queue with the time of the
-database, at its start and with every maintenance sweep, and logs a
-warning when the difference is larger than a tolerance. Time still
-comes from the `Clock`; nothing a worker writes or compares changes.
+database, at its start and then at the pace of its maintenance sweep,
+and logs a warning when the difference is larger than a tolerance.
+Time still comes from the `Clock`; nothing a worker writes or
+compares changes.
 
 ### The comparison
 
@@ -81,6 +82,10 @@ comes from the `Clock`; nothing a worker writes or compares changes.
   `D` is after `t1`, and equal otherwise. A slow answer of the
   database widens the span between `t0` and `t1` and so never shows
   as a difference.
+- The two readings of the clock are cut to microseconds, which is
+  what a `timestamptz` holds. A clock that reads nanoseconds would
+  otherwise be up to a microsecond ahead of a database with the same
+  time.
 - **`TaskStore.databaseTime(tx): Instant?`** is the seam, with a
   default that returns null. The JDBC store runs the statement of its
   dialect, `SELECT clock_timestamp()` on PostgreSQL, which is the time
@@ -106,10 +111,19 @@ comes from the `Clock`; nothing a worker writes or compares changes.
 
 ### When, and what is logged
 
-- **At the start of `runWorker`**, before the first poll, and **with
-  every maintenance sweep**, as a part of its own beside the others.
-  A worker with a `maintenanceInterval` of zero compares at its start
-  only. `runMaintenance` compares; `runPending` does not.
+- **The comparison is the worker's**, which lives long enough to
+  know what it logged last: at the start of `runWorker`, before the
+  first poll, and then each time its maintenance sweep is due. A
+  worker with a `maintenanceInterval` of zero compares at its start
+  only.
+- **`runMaintenance` and `runPending` do not compare.** Each call
+  builds its own sweep or worker and keeps nothing between calls, so
+  an application that calls `runMaintenance` every minute would be
+  warned every minute. It calls `clockDifference()` where it wants
+  the value.
+- A database that does not answer delays the start of the worker by
+  the timeout of its connection, once; the first poll would wait for
+  the same timeout.
 - A difference beyond the tolerance is logged at `WARN` with the
   worker's id, the difference, its direction and the tolerance, and
   says that tasks may run twice when workers disagree by more than
@@ -144,6 +158,12 @@ comes from the `Clock`; nothing a worker writes or compares changes.
 - A queue built with a fixed or shifted clock on PostgreSQL, as the
   tests of an application may do, logs the warning once per worker.
   A large `clockTolerance` on those workers keeps it out of the log.
+  In this repository six test files start a worker on PostgreSQL
+  with a `MutableClock` (read on 2026-12-07).
+- With a short lock timeout the default tolerance is short: 50 ms
+  for a lock timeout of 500 ms. Hosts that agree to within some tens
+  of milliseconds are then warned although no task can run twice.
+  Such a worker sets `clockTolerance`.
 - No listener event and no metric.
 
 ### Tests
@@ -158,7 +178,9 @@ comes from the `Clock`; nothing a worker writes or compares changes.
   `IllegalArgumentException`.
 - The worker, with the wrapping store: a worker whose clock is beyond
   the tolerance starts, claims and finishes a task; a store whose
-  `databaseTime` throws does the same.
+  `databaseTime` throws does the same; a worker asks for the
+  database's time at its start, and `runMaintenance` and
+  `runPending` do not ask for it.
 - End-to-end on PostgreSQL: `clockDifference()` of a queue on the
   system clock is below one second; of a queue on a clock shifted by
   one hour it is one hour, to within a second, in both directions.
@@ -200,9 +222,9 @@ comes from the `Clock`; nothing a worker writes or compares changes.
   database's differ, before or instead of finding tasks that ran
   twice. Nothing else changes for an application that does not call
   `clockDifference()`.
-- One statement more at the start of a worker and one per
-  maintenance sweep, by default one a minute per worker, in a
-  transaction of its own.
+- One statement more at the start of a worker and one each time its
+  maintenance sweep is due, by default one a minute per worker, in a
+  transaction of its own. `runMaintenance` and `runPending` run none.
 - Public API added: `Pendenz.clockDifference()`,
   `WorkerOptions.clockTolerance` with its builder method,
   `TaskStore.databaseTime` and the statement on `SqlDialect`, both
@@ -228,9 +250,10 @@ Each with the proposal this draft follows.
    double run between two workers with the same options.
 3. An option for it: `WorkerOptions.clockTolerance` (proposed); or
    no option and the default alone.
-4. When to compare: at the start and with every maintenance sweep
-   (proposed); or at the start only, which misses a clock that drifts
-   or jumps later.
+4. When to compare: in the worker, at its start and at the pace of
+   its maintenance sweep (proposed); or at the start only, which
+   misses a clock that drifts or jumps later; or in `runMaintenance`
+   as well, which keeps no state and would log at every call.
 5. What is logged while a difference lasts: one line when it begins
    and one when it ends (proposed); or one line per comparison.
 6. `Pendenz.clockDifference()` as public API (proposed); or the
