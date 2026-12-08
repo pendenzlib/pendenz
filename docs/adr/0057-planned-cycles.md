@@ -56,9 +56,11 @@ cycles of 20 tasks each in the tables; one connection; medians with
 the lowest and highest run in brackets, in milliseconds, each with
 its commit.
 
-**The read of the planned cycles that are due**, which every sweep
-would run, runs 6 to 25. The cycle table got the two columns of this
-decision. "Waiting" are 100 `PLANNED` cycles, half with a start time
+**The read of the planned cycles that are due**, which every pass
+for cycles would run, runs 6 to 25. The cycle table got the columns
+`starts_at` and `starts_after`; `starts_after_end` was added to the
+draft after the measurement and the read was not measured with it.
+"Waiting" are 100 `PLANNED` cycles, half with a start time
 a day ahead, half after a cycle that is `ACTIVE`.
 
 | Cycle rows | Index on planned cycles | None planned | 100 waiting |
@@ -91,17 +93,18 @@ the sweep resumes one waiting task per cycle with a third statement;
 143.21 ms when it inserts one task per cycle, each cycle in a
 transaction of its own.
 
-Not measured: a sweep that starts many planned cycles at once, which
+Not measured: a pass that starts many planned cycles at once, which
 is the second table once per cycle; the start under concurrent
-sweeps; a worker that is stopped while it starts a cycle.
+passes; a worker that is stopped while it starts a cycle; the pass
+in a coroutine of its own.
 
 ## Decision
 
 A cycle can be inserted as `PLANNED`: a row without tasks that says
-when the run is to start, at a time, after another cycle, or both.
-The maintenance sweep starts it when that holds: it inserts the tasks
-from a source that is registered in code for the cycle's type, and
-sets the cycle `ACTIVE`.
+when the run is to start, at a time, after another cycle, or both. A
+pass of the worker for cycles, with an interval of its own, starts it
+when that holds: it inserts the tasks from a source that is
+registered in code for the cycle's type, and sets the cycle `ACTIVE`.
 
 ```kotlin
 Pendenz.create(table) {
@@ -118,46 +121,64 @@ val reminders = pendenz.planCycle(sendReminder, startsAfter = invoices, descript
 ```
 
 ```sql
-SELECT id, task_type, status, starts_at, starts_after FROM billing_cycle WHERE status = 'PLANNED';
---  43 | send-invoice  | PLANNED | 2027-01-01 00:00:00+00 |
---  44 | send-reminder | PLANNED |                        | 43
+SELECT id, task_type, status, starts_at, starts_after, starts_after_end
+FROM billing_cycle WHERE status = 'PLANNED';
+--  43 | send-invoice  | PLANNED | 2027-01-01 00:00:00+00 |    |
+--  44 | send-reminder | PLANNED |                        | 43 | FINISHED
 ```
 
-### A fifth cycle status and two columns
+### A fifth cycle status and three columns
 
 - **`CycleStatus.PLANNED`**: the cycle has no tasks yet.
   `CycleStatusTransitions` gains `PLANNED -> ACTIVE` and `PLANNED ->
   CANCELLED`. A planned cycle is not final, cannot be paused and is
-  never finished by the sweep.
-- **`starts_at`**, nullable `timestamptz`, and **`starts_after`**,
-  nullable, of the id type of the table: `CycleColumns.startsAt` and
-  `CycleColumns.startsAfter`, mapped like the other columns and
-  required by the mapping.
-- A planned cycle is **due** when its `starts_at` is null or not
-  after the time of the queue's clock, and its `starts_after` is null
-  or names a cycle that is `FINISHED`. Both conditions hold together;
-  a cycle with neither is due at once.
+  never finished.
+- **`starts_at`**, nullable `timestamptz`; **`starts_after`**,
+  nullable, of the id type of the table; **`starts_after_end`**,
+  nullable `varchar(32)`. `CycleColumns.startsAt`, `startsAfter` and
+  `startsAfterEnd`, mapped like the other columns and required by
+  the mapping.
 - `PostgresDdl.createCycleTable` generates the columns, the status
   check with five values, and a partial index on the id `WHERE status
   = 'PLANNED'`, the first index on the cycle table beside its primary
   key.
-- The progress view gets the two columns at its end. A planned cycle
-  is a row in it with zero tasks.
+- The progress view gets the three columns at its end. A planned
+  cycle is a row in it with zero tasks.
+
+### When a planned cycle is due
+
+- Its `starts_at` is null or not after the time of the queue's
+  clock, **and** its `starts_after` is null or names a cycle that has
+  ended in the way `starts_after_end` asks for.
+- **`starts_after_end` is `FINISHED` or `ANY`**, the public enum
+  `PredecessorEnd`; null reads as `FINISHED`.
+  - `FINISHED`: the predecessor is `FINISHED`. Failed tasks do not
+    matter; a cycle with failed tasks is `FINISHED` (ADR 0053). This
+    is a chain: the reminders after the invoices.
+  - `ANY`: the predecessor is `FINISHED` or `CANCELLED`. This keeps
+    two runs from overlapping without making one depend on the
+    other.
+- A cycle with neither a start time nor a predecessor is due at
+  once.
+- **Behind a cancelled predecessor**, a cycle that asks for
+  `FINISHED` stays `PLANNED` and is not started: nothing runs that
+  was planned behind a run somebody stopped, and nothing is cancelled
+  that somebody may still want. A recipe lists these cycles; an
+  operator cancels them or points them at another cycle.
 
 ### Planning
 
-- **`Pendenz.planCycle(type, startsAt, startsAfter, description,
-  createdBy, id)`**, as a suspending function and with a connection
-  of the caller, like `startCycle`. It inserts the row and returns
-  its id.
-- **`TaskContext.planCycle`** with the same parameters without
-  `createdBy`, which is inherited. It is written with a `SUCCEEDED`
-  outcome, in its transaction, as `ctx.startCycle` is (ADR 0047). A
-  recurring task can so keep the next run planned.
+- **`Pendenz.planCycle(type, startsAt, startsAfter, startsAfterEnd,
+  description, createdBy, id)`**, as a suspending function and with a
+  connection of the caller, like `startCycle`. It inserts the row and
+  returns its id. `startsAfterEnd` is `PredecessorEnd.FINISHED`
+  unless given, and is refused without a `startsAfter`.
 - Refused at the call: a type that is not registered, a type without
-  a cycle source on this queue, and a `startsAfter` that names no
-  cycle or a `CANCELLED` one. The predecessor may be `PLANNED`,
-  `ACTIVE`, `PAUSED` or `FINISHED`.
+  a cycle source on this queue, a `startsAfter` that names no cycle,
+  and one that names a `CANCELLED` cycle while `FINISHED` is asked
+  for. The predecessor may be `PLANNED`, `ACTIVE`, `PAUSED` or
+  `FINISHED`: a cycle is planned behind one that is running as behind
+  one that is itself planned.
 - One cycle may be named by several planned cycles. A planned cycle
   names one.
 - A row inserted with SQL is a planned cycle like any other
@@ -177,72 +198,88 @@ SELECT id, task_type, status, starts_at, starts_after FROM billing_cycle WHERE s
   accepted for the common case.
 - One source per type. The builder refuses a second one, a source
   without `enableCycles` and one for a type that is not registered.
-- The function runs when the cycle starts, inside the sweep. It reads
+- The function runs when the cycle starts, inside the pass. It reads
   the record, `description` and `createdBy` included, and can choose
   by them.
 - The query is not stored in the row: a string in a column that the
-  sweep runs as SQL would let whoever may write the cycle table run
+  queue runs as SQL would let whoever may write the cycle table run
   any statement with the queue's privileges (principle 7).
 - `startCycle` needs no source and is unchanged: its tasks come with
   the call.
 
-### The sweep starts what is due
+### A pass for cycles, with its own interval
 
-- A new part of the sweep, after the one that finishes cycles, so a
-  cycle that waits for another starts in the sweep that ended it.
-- It reads the planned cycles that are due **and whose type has a
-  source on this queue**, and starts **each in a transaction of its
-  own**: it locks the row with `FOR UPDATE SKIP LOCKED` and reads its
-  status and its conditions again; asks the source; inserts the tasks
-  into the lane `cycle:<id>` as `startCycle` does, with the row's
-  `created_by`, the hold rule of the type and no parent; and sets the
-  status `ACTIVE`.
+- **`WorkerOptions.cycleInterval: Duration?`**, null by default,
+  which means `maintenanceInterval`. A worker runs the pass in a
+  coroutine of its own beside the claim loop and the maintenance
+  sweep, the first time one interval after its start. Zero means no
+  pass on this worker; a value given must not be negative.
+- The pass does two things in this order: it **finishes** the cycles
+  whose tasks are all finished, with the two statements of ADR 0053,
+  and it **starts** the planned cycles that are due. A cycle that
+  waits for another so starts in the pass that ended it.
+- **Finishing moves out of the maintenance sweep.** The sweep keeps
+  the schedules, the locks of cancelled tasks, the blocks, the starts
+  of rates and retention.
+- An application sets how fast its cycles end and start without
+  running retention more often. With the default nothing changes for
+  it: cycles are finished once a minute, as today.
+- `runMaintenance` runs the pass after its sweep, so one call still
+  does everything a worker does beside claiming; `runPending` does
+  not.
+
+### Starting what is due
+
+- The pass reads the planned cycles that are due **and whose type
+  has a source on this queue**, and starts **each in a transaction of
+  its own**: it locks the row with `FOR UPDATE SKIP LOCKED` and reads
+  its status and its conditions again; asks the source; inserts the
+  tasks into the lane `cycle:<id>` as `startCycle` does, with the
+  row's `created_by`, the hold rule of the type and no parent; and
+  sets the status `ACTIVE`.
 - **The predecessor is read, not locked.** A lock would hold a
   restart in the predecessor and its cancel for as long as the
   source's query runs.
 - A cycle whose row another transaction holds is left to the next
-  sweep. Of two queues that sweep at once, one starts the cycle and
-  the other finds it `ACTIVE`.
+  pass. Of two queues that run the pass at once, one starts the cycle
+  and the other finds it `ACTIVE`.
 - A predecessor that a restart set `ACTIVE` again (ADR 0053) before
-  the sweep reads it is not `FINISHED` any more, and the cycle waits.
+  the pass reads it is not `FINISHED` any more, and the cycle waits.
   One reopened after that, while the start runs or later, changes
   nothing: the cycle starts as after a predecessor that was reopened
   a moment after the start.
 - A source that gives no task leaves an `ACTIVE` cycle without
-  tasks, which the next sweep finishes; a cycle planned after it then
+  tasks, which the next pass finishes; a cycle planned after it then
   starts.
 - The listener hears `onCycleStarted` after the commit, with
   `PLANNED` as the status the cycle left.
-- `runMaintenance` starts due cycles as a worker's sweep does;
-  `runPending` does not.
 
 ### When a start fails
 
 - A source that throws, a query the database refuses or that runs
   into a statement timeout, and an insert a constraint refuses roll
   the transaction of that cycle back. The cycle stays `PLANNED`; the
-  other due cycles of the sweep are started.
-- **One `ERROR` line per sweep**, with the number of cycles that
+  other due cycles of the pass are started.
+- **One `ERROR` line per pass**, with the number of cycles that
   could not be started, the id and type of the first and its
-  failure. The next sweep tries again; a cycle that fails every time
-  is retried once per `maintenanceInterval` until its source is
-  corrected or the cycle is cancelled.
+  failure. The next pass tries again; a cycle that fails every time
+  is retried once per `cycleInterval` until its source is corrected
+  or the cycle is cancelled.
 - A database that does not answer fails the read of the due cycles;
-  the sweep logs that as it logs any of its parts and goes on.
+  the pass logs that and the next one tries again.
 - A long query holds the row of its planned cycle and nothing else.
-  The sweep of that worker does nothing else meanwhile: the check of
-  its schedules, the finishing of other cycles and retention wait
-  for it. Its claim loop runs beside it, and the sweeps of other
-  workers go on.
+  The pass of that worker finishes and starts no other cycle
+  meanwhile. Its claim loop and its maintenance sweep run beside it,
+  and the passes of other workers go on.
 - **Nothing of Pendenz bounds the query.** The execution timeout
-  (ADR 0039) covers handlers, not the sweep; a `statement_timeout` of
+  (ADR 0039) covers handlers, not the pass; a `statement_timeout` of
   the application does, and its expiry is a failed start. ADR 0047
   leaves the query of `ctx.startCycle` under the same limit.
 - **A worker that is stopped during a start** leaves the transaction
-  to be rolled back. The cycle stays `PLANNED`, and the next sweep of
+  to be rolled back. The cycle stays `PLANNED`, and the next pass of
   any worker with the source starts it.
 - **The in-memory store cannot run a query** (ADR 0016). A source
-  that returns one fails there at every sweep, with the line above,
+  that returns one fails there at every pass, with the line above,
   and the cycle stays `PLANNED`. Tests on that store give the source
   a list of payloads.
 
@@ -253,19 +290,9 @@ SELECT id, task_type, status, starts_at, starts_after FROM billing_cycle WHERE s
   the cycle table. They take their source states from
   `CycleStatusTransitions` and so accept `PLANNED`; there are no
   tasks to cancel.
-- **Move or start now**: an `UPDATE` of `starts_at` and
-  `starts_after` with the version check, as a documented recipe.
-  There is no function of the API for it (open decision 9).
-
-### A predecessor that is cancelled
-
-- A planned cycle whose predecessor is `CANCELLED` **stays
-  `PLANNED`** and is not started. Nothing runs that was planned
-  behind a run somebody stopped, and nothing is cancelled that
-  somebody may still want.
-- A recipe lists these cycles: `PLANNED` with a `starts_after` that
-  names a `CANCELLED` cycle or none. The operator cancels them or
-  points them at another cycle.
+- **Move or start now**: an `UPDATE` of the three columns with the
+  version check, as a documented recipe. There is no function of the
+  API for it (open decision 1).
 
 ### Retention
 
@@ -279,27 +306,41 @@ SELECT id, task_type, status, starts_at, starts_after FROM billing_cycle WHERE s
 
 ### What stays as it is
 
-- **A sequence, not a workflow.** One predecessor per cycle; no
-  condition on how the predecessor ended; no wait for several cycles;
-  no branch. A predecessor with failed tasks is `FINISHED` (ADR 0053)
-  and its successor starts. Pendenz has no workflow engine
-  (CLAUDE.md), and this decision adds none.
+- **A sequence, not a workflow.** One predecessor per cycle; two
+  fixed ways a predecessor can have ended, read from its status; no
+  condition on its tasks; no wait for several cycles; no branch.
+  Pendenz has no workflow engine (CLAUDE.md), and this decision adds
+  none.
+- **No "only when every task succeeded".** A third value of
+  `starts_after_end` could ask for it later without a change of the
+  schema. It is left out because retention removes failed tasks
+  after their period (ADR 0045): a cycle that waits because of them
+  would start by itself once they are gone, and keeping that from
+  happening needs a rule of its own.
+- **One named cycle, not a type.** "Never while any cycle of that
+  type runs" is not expressed by a predecessor.
 - **The plan does not say which rows the run will cover.** The source
   reads the data when the cycle starts.
-- **Up to one `maintenanceInterval` late.** The sweep starts cycles,
-  not the poll. A table whose workers all run with a
-  `maintenanceInterval` of zero starts none unless somebody calls
-  `runMaintenance`.
+- **Up to one `cycleInterval` late**, one minute by default. A table
+  on which no worker runs the pass starts no planned cycle and
+  finishes none, unless somebody calls `runMaintenance`.
 - The start time is compared with the queue's clock, as every other
   time is (ADR 0027).
 - A planned cycle whose type has a source on no running queue stays
   `PLANNED`. An instance with older code skips it and loses nothing.
 - The row has no column for when the cycle started. `created_at` is
-  when it was planned; the tasks carry the time of the start.
+  when it was planned; the tasks carry the time of the start (open
+  decision 3).
 - The tasks of a planned cycle have no correlation id and no parent.
-- Nothing repeats by itself. An application that wants a run every
-  night plans the next one, from a recurring task or from the handler
-  of the last.
+- **Nothing repeats by itself.** A run that is to come again after
+  every end, or every night, is planned again by the application. A
+  rule for that which the queue applies itself, changeable while the
+  application runs, is a decision of its own that builds on this
+  one.
+- **A handler cannot plan a cycle on its context.**
+  `Pendenz.planCycle` is the one way; `TaskContext.planCycle`,
+  written with the outcome as `ctx.startCycle` is, can be added when
+  an application needs it.
 - Two planned cycles that an `UPDATE` points at each other wait for
   good; `planCycle` cannot create that, because a predecessor has to
   exist.
@@ -307,51 +348,50 @@ SELECT id, task_type, status, starts_at, starts_after FROM billing_cycle WHERE s
   one whose type has a source on no queue or whose predecessor was
   cancelled: this queue cannot know whether another one has the
   source. The recipes list both.
-- **Nothing bounds how many cycles one sweep starts.** Cycles that
+- **Nothing bounds how many cycles one pass starts.** Cycles that
   are due together are started one after the other.
-- **A task that plans a cycle and runs twice plans two.** An operator
-  who restarts a finished task (ADR 0053) whose handler called
-  `ctx.planCycle` gets a second planned cycle. A handler that must
-  not, passes the `id`: the second insert then fails at the primary
-  key, and the attempt with it.
 - A task that runs after a cycle, a report or a notification, is not
   part of this decision.
-- `startCycle`, the pause, the resume, the finishing sweep and the
-  restart in a cycle are unchanged.
+- `startCycle`, the pause, the resume and the restart in a cycle are
+  unchanged, and so is how a cycle is finished; only the coroutine
+  that does it and its interval are new.
 
 ### Tests
 
 - Through the public API with the in-memory store and
   `runMaintenance`, the source a list of payloads: a cycle planned
-  without conditions is `PLANNED` without tasks and, after a sweep,
+  without conditions is `PLANNED` without tasks and, after a pass,
   `ACTIVE` with the tasks of its source, the row's creator and the
   lane of its id; with a start time ahead on a `MutableClock` it
   stays `PLANNED`, and starts after the clock has passed the time;
-  planned after an `ACTIVE` cycle it stays, and starts in the sweep
+  planned after an `ACTIVE` cycle it stays, and starts in the pass
   that finishes that cycle; with both conditions it starts only when
-  both hold, tried from each side; a second sweep starts nothing
+  both hold, tried from each side; a second pass starts nothing
   again; the source gets the record of the planned cycle; a source
-  without tasks leaves a cycle that the next sweep finishes; held by
+  without tasks leaves a cycle that the next pass finishes; held by
   the rule of its type, the tasks are `ON_HOLD`.
 - Chains, in-memory: three cycles of three types planned behind each
   other run in that order; two cycles planned after the same cycle
   both start; a cycle planned after a `FINISHED` one starts with the
-  next sweep.
+  next pass; one planned after a cycle with a failed task starts.
+- The end of the predecessor, in-memory: behind a cancelled cycle, a
+  cycle that asks for `FINISHED` stays `PLANNED` over further passes
+  and one that asks for `ANY` starts; behind a finished cycle both
+  start; a row whose `starts_after_end` is null behaves as
+  `FINISHED`.
 - Cancelling, in-memory: a planned cycle that is cancelled is
-  `CANCELLED` and never starts; a cycle planned after a cancelled one
-  stays `PLANNED` over further sweeps; `pauseCycle` on a planned
-  cycle returns false.
+  `CANCELLED` and never starts; `pauseCycle` on a planned cycle
+  returns false.
 - Refused plans: an unregistered type, a type without a source, a
-  predecessor that does not exist, a predecessor that is
-  `CANCELLED`; each leaves no row. The builder refuses a second
-  source for a type, a source without cycles and one for an
-  unregistered type.
+  predecessor that does not exist, a `CANCELLED` predecessor with
+  `FINISHED` asked for, a `startsAfterEnd` without a `startsAfter`;
+  each leaves no row. A plan behind a `CANCELLED` cycle with `ANY` is
+  taken. The builder refuses a second source for a type, a source
+  without cycles and one for an unregistered type.
 - Failures, in-memory: a source that throws leaves its cycle
-  `PLANNED` and a second due cycle of the same sweep `ACTIVE`; after
-  the source is corrected the next sweep starts the first; a source
+  `PLANNED` and a second due cycle of the same pass `ACTIVE`; after
+  the source is corrected the next pass starts the first; a source
   that returns a query leaves its cycle `PLANNED`.
-- From a handler: `ctx.planCycle` leaves the planned cycle after
-  `SUCCEEDED` and none after a failure, with the creator of the task.
 - Retention: a `FINISHED` cycle past its period that a planned cycle
   names stays; it goes once that cycle has started and the period has
   passed.
@@ -359,23 +399,32 @@ SELECT id, task_type, status, starts_at, starts_after FROM billing_cycle WHERE s
   one `onCycleStarted` with the number of tasks for the start.
 - `CycleStatusTransitions`: the parameterised tests over all values
   include `PLANNED`.
-- End-to-end on PostgreSQL: a source that is a query; a cycle planned
-  with a plain `INSERT` starts; two queues that sweep at once start a
-  due cycle once; a queue without the source leaves it `PLANNED`; a
-  query that fails leaves its cycle `PLANNED` and the next due one
-  `ACTIVE`; a predecessor reopened by a restart before the sweep
-  keeps its successor waiting; a restart in the predecessor and the
-  cancel of the predecessor do not wait for a start that is running;
-  a worker stopped while its source's query runs leaves the cycle
-  `PLANNED`, and a second worker starts it; the generated cancel
-  function cancels
-  a planned cycle; the progress view shows a planned cycle with its
-  two columns and zero tasks; the generated DDL has the index, and
-  the read of the due cycles uses it.
-- The schema check: a cycle table without the two columns is
+- `WorkerOptions`: a negative `cycleInterval` throws
+  `IllegalArgumentException`.
+- The pass, end-to-end on PostgreSQL: a worker with a `cycleInterval`
+  of 100 ms and a `maintenanceInterval` of zero finishes a cycle and
+  starts the one planned behind it; a worker with a `cycleInterval`
+  of zero and a maintenance sweep does neither; a worker without a
+  `cycleInterval` does both at the pace of its maintenance.
+- Starting, end-to-end on PostgreSQL: a source that is a query; a
+  cycle planned with a plain `INSERT` starts; two queues that run the
+  pass at once start a due cycle once; a queue without the source
+  leaves it `PLANNED`; a query that fails leaves its cycle `PLANNED`
+  and the next due one `ACTIVE`; a predecessor reopened by a restart
+  before the pass keeps its successor waiting; a restart in the
+  predecessor and the cancel of the predecessor do not wait for a
+  start that is running; a worker stopped while its source's query
+  runs leaves the cycle `PLANNED`, and a second worker starts it; a
+  retention sweep runs while a start is running.
+- Generated SQL, end-to-end: the cancel function cancels a planned
+  cycle; the progress view shows a planned cycle with its three
+  columns and zero tasks; the generated DDL has the index, and the
+  read of the due cycles uses it.
+- The schema check: a cycle table without the three columns is
   reported.
 - In Java: a queue built through `PendenzJava` with a source as a
-  lambda plans a cycle, and a blocking handler plans one.
+  lambda plans a cycle with each `PredecessorEnd`, and sets a
+  `cycleInterval`.
 
 ## Rejected alternatives
 
@@ -384,23 +433,23 @@ SELECT id, task_type, status, starts_at, starts_after FROM billing_cycle WHERE s
   and "after that cycle" has no form at all.
 - **A task that waits for the end of a cycle**, named at
   `startCycle` and stored `ON_HOLD` with the reason `after
-  cycle:<id>`, resumed by the sweep; an earlier form of this draft.
+  cycle:<id>`, resumed at the end; an earlier form of this draft.
   Cheap, as measured, and it serves any work after a cycle. But the
   row that waits is a task: which cycle it will start is in its
   payload or its handler, the rest of a chain is not in the database
   at all, and `ON_HOLD` would stop meaning that a person acts next.
 - **A task after the cycle, declared in code per cycle type** and
-  inserted by the sweep at the end; the first form of this draft.
-  Nothing is in the database before the end, and the sweep needs a
-  transaction per cycle, measured at 143 ms for 100 cycles.
+  inserted at the end; the first form of this draft. Nothing is in
+  the database before the end, and it needs a transaction per cycle
+  that ends, measured at 143 ms for 100 cycles.
 - **The query in the row.** Planning would need no source in code,
   and an operator could plan any run with SQL. It is the reason
   above: SQL that the queue runs for whoever can write the table.
-- **A task that starts the planned cycle**, enqueued by the sweep
-  when the cycle is due, so that the query runs under a handler with
-  a timeout, retries and a row that shows a failure. It would be a
-  task of a type the application did not register, in the
-  application's table (principles 2 and 7).
+- **A task that starts the planned cycle**, enqueued when the cycle
+  is due, so that the query runs under a handler with a timeout,
+  retries and a row that shows a failure. It would be a task of a
+  type the application did not register, in the application's table
+  (principles 2 and 7).
 - **A table of plans beside the cycle table.** The planned run and
   the run would be two rows in two tables with two ids, and "what is
   planned, what runs, what ran" three queries.
@@ -409,12 +458,26 @@ SELECT id, task_type, status, starts_at, starts_after FROM billing_cycle WHERE s
   of a cycle row by retention would then look for rows that name it,
   and the application owns its constraints (principle 2); it may add
   the key.
-- **Start by the poll instead of the sweep**, for starts within the
-  poll interval. One more read in every poll of every worker, every
-  500 ms, for runs that are planned by the hour.
-- **Cancel the successors with the predecessor**, or start them
-  anyway. Both guess what the operator who cancelled wanted; this is
-  open decision 5.
+- **Start in the maintenance sweep.** No new option and no new
+  coroutine. An application that wants its cycles to start within
+  seconds would shorten `maintenanceInterval` and run the schedule
+  check and retention at that pace as well, and a start with a long
+  query would hold the rest of the sweep.
+- **Start in the poll.** Within the poll interval, 500 ms by
+  default, but one more read in every poll of every worker.
+- **A shorter default for the pass**, ten seconds. Cycles would end
+  and start sooner without a setting, and every application with
+  cycles would run two reads every ten seconds per worker where it
+  runs one a minute today.
+- **One fixed rule for a cancelled predecessor**: the successor
+  always waits, is always cancelled with it, or always starts. Each
+  fits one use and not the other: a chain must not go on behind a
+  run that was stopped, and two runs that only must not overlap do
+  not depend on each other.
+- **Plan from a handler**, `TaskContext.planCycle`. Would keep a plan
+  out of a second transaction when a task makes it. The application
+  this draft was written for plans from its user interface and from
+  a rule the queue is to apply itself; nothing asks for it yet.
 
 ## Consequences
 
@@ -423,16 +486,16 @@ SELECT id, task_type, status, starts_at, starts_after FROM billing_cycle WHERE s
   without knowing a payload; operators call a planned run off with
   the cancel they know.
 - **Every application with cycles has to change its schema before
-  it takes this version**, also one that plans nothing: two columns,
-  the status check with `PLANNED`, the index, and the regenerated
-  cancel function and progress view, which were generated with four
-  status values. The guide gets the statements. On a cycle table
-  without the two columns:
+  it takes this version**, also one that plans nothing: three
+  columns, the status check with `PLANNED`, the index, and the
+  regenerated cancel function and progress view, which were
+  generated with four status values. The guide gets the statements.
+  On a cycle table without the columns:
   - every read of a cycle row fails, and with it `findCycle` and the
     pause, the resume and the cancel of a cycle, which read the row
     first;
-  - the read of the due cycles fails in every sweep and is logged at
-    `ERROR`, once per `maintenanceInterval` and worker;
+  - the read of the due cycles fails in every pass and is logged at
+    `ERROR`, once per `cycleInterval` and worker;
   - an application on the Spring Boot starter does not start: the
     schema check (ADR 0037) reports the missing columns as errors,
     and errors fail the startup.
@@ -443,81 +506,83 @@ SELECT id, task_type, status, starts_at, starts_after FROM billing_cycle WHERE s
 - **A cycle status more.** Code of an application that switches over
   `CycleStatus` gets a fifth case; SQL that lists cycles that are not
   final sees planned ones.
-- Every sweep runs one read more: 0.34 to 0.66 ms with the index,
-  measured, on 2 000 and on 100 000 cycle rows. A table that was
-  created before this decision and did not get the index reads the
-  whole cycle table, 0.50 ms on 2 000 rows and 63.88 ms on 100 000.
-- The start of a planned cycle costs what the same `startCycle` does:
-  1.91 ms for 20 tasks, 618 ms for 100 000, in the sweep of one
+- **Cycles are finished by the pass, not by the maintenance sweep.**
+  With the default interval that is the pace of today. A worker with
+  a `maintenanceInterval` of zero finishes no cycle today and none
+  afterwards, unless it is given a `cycleInterval`; a worker with a
+  `cycleInterval` of zero leaves cycles to the other workers.
+- Every pass runs the read of today for the cycles to finish,
+  0.84 ms in ADR 0053 on 2 000 cycles, and one read more for the due
+  ones: 0.34 to 0.66 ms with the index, measured, on 2 000 and on
+  100 000 cycle rows. A table that was created before this decision
+  and did not get the index reads the whole cycle table, 0.50 ms on
+  2 000 rows and 63.88 ms on 100 000.
+- The start of a planned cycle costs what the same `startCycle`
+  does: 1.91 ms for 20 tasks, 618 ms for 100 000, in the pass of one
   worker.
-- A planned cycle starts up to one `maintenanceInterval` after it is
-  due.
+- A planned cycle starts up to one `cycleInterval` after it is due.
 - A cycle that a planned cycle names is kept by retention until that
   cycle has started or was cancelled.
-- A start that fails is in the log, once per sweep, and in a row that
+- A start that fails is in the log, once per pass, and in a row that
   stays `PLANNED` past its start time; a recipe lists planned cycles
   that are overdue.
 - Public API added: `CycleStatus.PLANNED`, the two transitions,
-  `CycleColumns.startsAt` and `startsAfter`, `Pendenz.planCycle`,
-  `TaskContext.planCycle`, `Builder.cycleSource`, `CycleSource`,
-  `CyclePlan`, `Action.PLAN_CYCLE`, `CycleRecord.startsAt` and
-  `startsAfter`, and the same through `PendenzJava`.
+  `CycleColumns.startsAt`, `startsAfter` and `startsAfterEnd`,
+  `PredecessorEnd`, `Pendenz.planCycle`, `Builder.cycleSource`,
+  `CycleSource`, `CyclePlan`, `Action.PLAN_CYCLE`, the three values
+  on `CycleRecord`, `WorkerOptions.cycleInterval` with its builder
+  method, and the same through `PendenzJava`.
 - Public API broken: the constructors of `CycleColumns` and
   `CycleRecord` gain parameters; `CycleStore` gains the read of the
   due cycles, the lock of one and its start, and `NewCycle` the
-  status and the two values; `SqlDialect.cycleStatements` gains their
-  statements. A store or a dialect of an application follows.
+  status and the three values; `SqlDialect.cycleStatements` gains
+  their statements. A store or a dialect of an application follows.
 - The Micrometer module counts the new action among the operations
-  on cycles.
+  on cycles. The Spring Boot starter gets a property for the
+  interval of the pass beside the one for maintenance.
 - Documents: the cycles section of `docs/concepts.md`, the migration
   and the worker options in `docs/guide.md`, `docs/java.md`,
-  `docs/metrics.md`, recipes for the planned cycles, the overdue ones,
-  those behind a cancelled cycle and the move of a plan in
-  `docs/sql-recipes.md`, notes in ADR 0016 and ADR 0047, the
-  changelog with every break.
+  `docs/spring.md`, `docs/metrics.md`, recipes for the planned
+  cycles, the overdue ones, those behind a cancelled cycle and the
+  move of a plan in `docs/sql-recipes.md`, notes in ADR 0016,
+  ADR 0029 and ADR 0053 for the pass, the changelog with every
+  break.
+
+## Decided before the acceptance
+
+Put to the maintainer on 2026-12-08, each with the alternatives the
+text names among the rejected ones:
+
+1. What is planned is a cycle, a row with the status `PLANNED`, not a
+   task that waits for the end of a cycle.
+2. A start time and a predecessor, each optional, both to hold.
+3. The tasks come from a source per type in code, a function of the
+   planned cycle's record.
+4. A pass for cycles with an interval of its own,
+   `WorkerOptions.cycleInterval`, that finishes cycles and starts
+   due ones; its default is the interval of maintenance. Proposed by
+   the maintainer in place of the sweep and the poll.
+5. Which end of the predecessor counts is set per planned cycle,
+   `FINISHED` by default or `ANY`. Proposed by the maintainer in
+   place of one fixed rule; "every task succeeded" is left for
+   later.
+6. The columns are required by the mapping.
+7. A planned cycle without a start time and a predecessor is due at
+   once.
+8. No `TaskContext.planCycle` in this decision.
 
 ## Open decisions
 
 Each with the proposal this draft follows.
 
-1. What is planned: a cycle, as a row with the status `PLANNED`
-   (proposed); or a task that waits for the end of a cycle and starts
-   the next; or nothing in the library.
-2. The conditions of a start: a time and a predecessor, each
-   optional, both to hold (proposed); or a predecessor only, with
-   times left to starter tasks; or a time only.
-3. Where the tasks come from: a source per type in code, a function
-   of the planned cycle's record (proposed); or fixed `CycleTasks`
-   per type; or a query stored in the row.
-4. Who starts a due cycle: the sweep, each cycle in a transaction of
-   its own (proposed); or the poll, for starts within the poll
-   interval.
-5. A predecessor that is cancelled: the successor stays `PLANNED`
-   for an operator (proposed); or is cancelled with it; or starts as
-   after a `FINISHED` one.
-6. The two columns: required by the mapping, with a migration for
-   every application with cycles (proposed); or optional, and
-   planning is off for a table without them.
-7. A predecessor that ended with failed tasks: the successor starts
-   (proposed); or only when every task of it succeeded, which is a
-   first condition on a result.
-8. Planning from a handler: `TaskContext.planCycle` is part of this
-   decision (proposed); or `Pendenz.planCycle` only.
-9. Changing a plan: with SQL, by a recipe (proposed); or a function
-   `replanCycle(id, startsAt, startsAfter)` in the API.
-10. Listener events: `onCycleMoved` with `PLAN_CYCLE` for the plan
-    and `onCycleStarted` for the start (proposed); or no event for
-    the plan.
-11. A planned cycle without a start time and without a predecessor:
-    due at once, started by the next sweep (proposed); or it waits
-    until somebody gives it a condition or starts it, as a draft of
-    a run that an operator releases.
-12. When a planned cycle started: not on its row, `created_at` is
-    the time of the plan and the tasks carry the time of the start
-    (proposed); or a third column `started_at`, which a list of
-    planned and past runs would show.
-
-Twelve open decisions are more than the ten at which a draft is to be
-split. `TaskContext.planCycle` (decision 8) could be decided apart;
-it stays here because the application this draft was written for
-plans its recurring runs with it.
+1. Changing a plan: with SQL, by a recipe (proposed); or a function
+   `replanCycle(id, startsAt, startsAfter, startsAfterEnd)` in the
+   API; or that function and a generated SQL function, so that both
+   ways run the same checks.
+2. Listener events: `onCycleMoved` with `PLAN_CYCLE` for the plan
+   and `onCycleStarted` for the start (proposed); or no event for
+   the plan.
+3. When a planned cycle started: not on its row, `created_at` is
+   the time of the plan and the tasks carry the time of the start
+   (proposed); or a fourth column `started_at`, which a list of
+   planned and past runs would show.
