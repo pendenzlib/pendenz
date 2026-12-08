@@ -127,7 +127,7 @@ FROM billing_cycle WHERE status = 'PLANNED';
 --  44 | send-reminder | PLANNED |                        | 43 | FINISHED
 ```
 
-### A fifth cycle status and three columns
+### A fifth cycle status and four columns
 
 - **`CycleStatus.PLANNED`**: the cycle has no tasks yet.
   `CycleStatusTransitions` gains `PLANNED -> ACTIVE` and `PLANNED ->
@@ -138,11 +138,18 @@ FROM billing_cycle WHERE status = 'PLANNED';
   nullable `varchar(32)`. `CycleColumns.startsAt`, `startsAfter` and
   `startsAfterEnd`, mapped like the other columns and required by
   the mapping.
+- **`started_at`**, nullable `timestamptz`, `CycleColumns.startedAt`,
+  required as well: the time of the queue's clock at which the cycle
+  got its tasks. `startCycle` writes it with the row; the pass writes
+  it when it starts a planned cycle. It is null while a cycle is
+  `PLANNED` and stays null on a planned cycle that is cancelled. A
+  pause, a resume and a restart in a finished cycle (ADR 0053) do
+  not change it.
 - `PostgresDdl.createCycleTable` generates the columns, the status
   check with five values, and a partial index on the id `WHERE status
   = 'PLANNED'`, the first index on the cycle table beside its primary
   key.
-- The progress view gets the three columns at its end. A planned
+- The progress view gets the four columns at its end. A planned
   cycle is a row in it with zero tasks.
 
 ### When a planned cycle is due
@@ -187,6 +194,33 @@ FROM billing_cycle WHERE status = 'PLANNED';
 - The listener hears `onCycleMoved` with the new `Action.PLAN_CYCLE`,
   no status before and `PLANNED` after, once the insert has
   committed (ADR 0032).
+
+### Changing a plan
+
+- **`Pendenz.replanCycle(id, startsAt, startsAfter, startsAfterEnd)`**
+  returns a `Boolean`, as a suspending function and with a
+  connection of the caller. It writes the three conditions of a
+  cycle that is `PLANNED` in one statement, guarded by the status,
+  and returns false for a cycle that is not `PLANNED` any more or
+  does not exist.
+- **The call gives the whole plan.** A condition that is left out is
+  removed; a call without any makes the cycle due at once, which is
+  how a planned cycle is started now.
+- It refuses what `planCycle` refuses for a predecessor, and a
+  predecessor that is the cycle itself or that waits for it: it
+  follows `starts_after` from the new predecessor through the
+  planned cycles and throws when it arrives at the cycle.
+- A call that meets the pass on the same cycle waits for the row and
+  then finds the cycle `ACTIVE`, and returns false.
+- Two calls at the same moment that each point one cycle at the
+  other can still build a circle: each check reads the state before
+  the other's write. The recipe for planned cycles that wait lists
+  them.
+- The listener hears `onCycleMoved` with the new
+  `Action.REPLAN_CYCLE`, `PLANNED` before and after.
+- An `UPDATE` of the three columns `WHERE status = 'PLANNED'` stays
+  possible and is a documented recipe (principle 3). It runs none of
+  the checks and the listener does not hear it.
 
 ### The source of a cycle's tasks is code
 
@@ -251,6 +285,7 @@ FROM billing_cycle WHERE status = 'PLANNED';
 - A source that gives no task leaves an `ACTIVE` cycle without
   tasks, which the next pass finishes; a cycle planned after it then
   starts.
+- It writes `started_at` with the status.
 - The listener hears `onCycleStarted` after the commit, with
   `PLANNED` as the status the cycle left.
 
@@ -290,9 +325,8 @@ FROM billing_cycle WHERE status = 'PLANNED';
   the cycle table. They take their source states from
   `CycleStatusTransitions` and so accept `PLANNED`; there are no
   tasks to cancel.
-- **Move or start now**: an `UPDATE` of the three columns with the
-  version check, as a documented recipe. There is no function of the
-  API for it (open decision 1).
+- **Move, point at another cycle or start now**: `replanCycle`, or
+  the `UPDATE` of the recipe.
 
 ### Retention
 
@@ -328,9 +362,7 @@ FROM billing_cycle WHERE status = 'PLANNED';
   time is (ADR 0027).
 - A planned cycle whose type has a source on no running queue stays
   `PLANNED`. An instance with older code skips it and loses nothing.
-- The row has no column for when the cycle started. `created_at` is
-  when it was planned; the tasks carry the time of the start (open
-  decision 3).
+- `created_at` of a planned cycle is when it was planned.
 - The tasks of a planned cycle have no correlation id and no parent.
 - **Nothing repeats by itself.** A run that is to come again after
   every end, or every night, is planned again by the application. A
@@ -342,8 +374,8 @@ FROM billing_cycle WHERE status = 'PLANNED';
   written with the outcome as `ctx.startCycle` is, can be added when
   an application needs it.
 - Two planned cycles that an `UPDATE` points at each other wait for
-  good; `planCycle` cannot create that, because a predecessor has to
-  exist.
+  good. `planCycle` cannot create that, because a predecessor has to
+  exist, and `replanCycle` refuses it.
 - **Nothing is logged for a planned cycle that waits**, also not for
   one whose type has a source on no queue or whose predecessor was
   cancelled: this queue cannot know whether another one has the
@@ -392,11 +424,25 @@ FROM billing_cycle WHERE status = 'PLANNED';
   `PLANNED` and a second due cycle of the same pass `ACTIVE`; after
   the source is corrected the next pass starts the first; a source
   that returns a query leaves its cycle `PLANNED`.
+- Changing a plan, in-memory: `replanCycle` with a later start time
+  keeps a due cycle `PLANNED`; without conditions it makes a waiting
+  cycle start in the next pass; a call with a start time alone
+  removes the predecessor; on an `ACTIVE`, a `CANCELLED` and an
+  unknown cycle it returns false and changes nothing; it throws for
+  a predecessor that does not exist, for the cycle itself and for a
+  predecessor that waits for the cycle over a second one.
+- The start time, in-memory: `startCycle` leaves a `startedAt` equal
+  to the clock; a planned cycle has none, and after its start the
+  time of the pass, on a `MutableClock` moved between plan and
+  start; a planned cycle that is cancelled has none; a restart in a
+  finished cycle keeps it.
 - Retention: a `FINISHED` cycle past its period that a planned cycle
   names stays; it goes once that cycle has started and the period has
   passed.
 - The listener: one `onCycleMoved` with `PLAN_CYCLE` for the plan,
-  one `onCycleStarted` with the number of tasks for the start.
+  one with `REPLAN_CYCLE` for a change and none for a call that
+  returned false, one `onCycleStarted` with the number of tasks for
+  the start.
 - `CycleStatusTransitions`: the parameterised tests over all values
   include `PLANNED`.
 - `WorkerOptions`: a negative `cycleInterval` throws
@@ -411,20 +457,21 @@ FROM billing_cycle WHERE status = 'PLANNED';
   pass at once start a due cycle once; a queue without the source
   leaves it `PLANNED`; a query that fails leaves its cycle `PLANNED`
   and the next due one `ACTIVE`; a predecessor reopened by a restart
-  before the pass keeps its successor waiting; a restart in the
+  before the pass keeps its successor waiting; a `replanCycle` sent
+  while the cycle's start is running returns false; a restart in the
   predecessor and the cancel of the predecessor do not wait for a
   start that is running; a worker stopped while its source's query
   runs leaves the cycle `PLANNED`, and a second worker starts it; a
   retention sweep runs while a start is running.
 - Generated SQL, end-to-end: the cancel function cancels a planned
-  cycle; the progress view shows a planned cycle with its three
+  cycle; the progress view shows a planned cycle with its four
   columns and zero tasks; the generated DDL has the index, and the
   read of the due cycles uses it.
-- The schema check: a cycle table without the three columns is
+- The schema check: a cycle table without the four columns is
   reported.
 - In Java: a queue built through `PendenzJava` with a source as a
-  lambda plans a cycle with each `PredecessorEnd`, and sets a
-  `cycleInterval`.
+  lambda plans a cycle with each `PredecessorEnd`, changes its
+  plan, reads `startedAt` and sets a `cycleInterval`.
 
 ## Rejected alternatives
 
@@ -474,6 +521,17 @@ FROM billing_cycle WHERE status = 'PLANNED';
   fits one use and not the other: a chain must not go on behind a
   run that was stopped, and two runs that only must not overlap do
   not depend on each other.
+- **Change a plan with SQL only**, by a recipe. No function more.
+  A user interface in which people build chains would write its own
+  `UPDATE` for moving a run, and with it the checks: a predecessor
+  that exists, and no circle.
+- **A generated SQL function for the change**, beside the one of the
+  API, as there is for the cancel. It would give an operator the
+  checks in SQL; nothing asks for it yet, and the recipe covers the
+  case.
+- **No column for the start.** The time is on the tasks, as their
+  `created_at`. A list of runs would join the task table for it, and
+  a cycle that started without tasks has none.
 - **Plan from a handler**, `TaskContext.planCycle`. Would keep a plan
   out of a second transaction when a task makes it. The application
   this draft was written for plans from its user interface and from
@@ -486,10 +544,12 @@ FROM billing_cycle WHERE status = 'PLANNED';
   without knowing a payload; operators call a planned run off with
   the cancel they know.
 - **Every application with cycles has to change its schema before
-  it takes this version**, also one that plans nothing: three
+  it takes this version**, also one that plans nothing: four
   columns, the status check with `PLANNED`, the index, and the
   regenerated cancel function and progress view, which were
-  generated with four status values. The guide gets the statements.
+  generated with four status values. The guide gets the statements,
+  one of them fills `started_at` of the existing rows from
+  `created_at`; a row it is not run for shows no start time.
   On a cycle table without the columns:
   - every read of a cycle row fails, and with it `findCycle` and the
     pause, the resume and the cancel of a cycle, which read the row
@@ -521,24 +581,26 @@ FROM billing_cycle WHERE status = 'PLANNED';
   does: 1.91 ms for 20 tasks, 618 ms for 100 000, in the pass of one
   worker.
 - A planned cycle starts up to one `cycleInterval` after it is due.
+  `started_at` beside `starts_at` shows by how much.
 - A cycle that a planned cycle names is kept by retention until that
   cycle has started or was cancelled.
 - A start that fails is in the log, once per pass, and in a row that
   stays `PLANNED` past its start time; a recipe lists planned cycles
   that are overdue.
 - Public API added: `CycleStatus.PLANNED`, the two transitions,
-  `CycleColumns.startsAt`, `startsAfter` and `startsAfterEnd`,
-  `PredecessorEnd`, `Pendenz.planCycle`, `Builder.cycleSource`,
-  `CycleSource`, `CyclePlan`, `Action.PLAN_CYCLE`, the three values
-  on `CycleRecord`, `WorkerOptions.cycleInterval` with its builder
+  `CycleColumns.startsAt`, `startsAfter`, `startsAfterEnd` and
+  `startedAt`, `PredecessorEnd`, `Pendenz.planCycle`,
+  `Pendenz.replanCycle`, `Builder.cycleSource`, `CycleSource`,
+  `CyclePlan`, `Action.PLAN_CYCLE` and `Action.REPLAN_CYCLE`, the
+  four values on `CycleRecord`, `WorkerOptions.cycleInterval` with its builder
   method, and the same through `PendenzJava`.
 - Public API broken: the constructors of `CycleColumns` and
   `CycleRecord` gain parameters; `CycleStore` gains the read of the
-  due cycles, the lock of one and its start, and `NewCycle` the
-  status and the three values; `SqlDialect.cycleStatements` gains
+  due cycles, the lock of one, its start and the change of a plan, and
+  `NewCycle` the status and the four values; `SqlDialect.cycleStatements` gains
   their statements. A store or a dialect of an application follows.
-- The Micrometer module counts the new action among the operations
-  on cycles. The Spring Boot starter gets a property for the
+- The Micrometer module counts the two new actions among the
+  operations on cycles. The Spring Boot starter gets a property for the
   interval of the pass beside the one for maintenance.
 - Documents: the cycles section of `docs/concepts.md`, the migration
   and the worker options in `docs/guide.md`, `docs/java.md`,
@@ -570,19 +632,17 @@ text names among the rejected ones:
 7. A planned cycle without a start time and a predecessor is due at
    once.
 8. No `TaskContext.planCycle` in this decision.
+9. A plan is changed with `Pendenz.replanCycle`, which runs the
+   checks of `planCycle` and refuses a circle; the `UPDATE` stays a
+   recipe. No generated SQL function.
+10. The row gets `started_at`.
+11. The listener hears the plan and its change as `onCycleMoved`
+    with `PLAN_CYCLE` and `REPLAN_CYCLE`, and the start as
+    `onCycleStarted`.
 
 ## Open decisions
 
-Each with the proposal this draft follows.
-
-1. Changing a plan: with SQL, by a recipe (proposed); or a function
-   `replanCycle(id, startsAt, startsAfter, startsAfterEnd)` in the
-   API; or that function and a generated SQL function, so that both
-   ways run the same checks.
-2. Listener events: `onCycleMoved` with `PLAN_CYCLE` for the plan
-   and `onCycleStarted` for the start (proposed); or no event for
-   the plan.
-3. When a planned cycle started: not on its row, `created_at` is
-   the time of the plan and the tasks carry the time of the start
-   (proposed); or a fourth column `started_at`, which a list of
-   planned and past runs would show.
+None. Left to the implementation, because only it can show them: how
+a worker that is stopped during a start behaves, a pass with many due
+cycles, and the read of the due cycles with the columns that were
+added after the measurement.
