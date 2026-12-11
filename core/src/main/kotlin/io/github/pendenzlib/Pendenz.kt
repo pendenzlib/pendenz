@@ -575,6 +575,7 @@ public class Pendenz<ID : Any> private constructor(
         createdBy: String? = null,
         id: ID? = null,
     ): ID {
+        CycleBeingStarted.requireNot(store, startsAfter, "planCycle behind it")
         val plan = planner.plan(type, startsAt, startsAfter, startsAfterEnd, description, actorOr(createdBy), id)
         return reported { tx, events -> planner.insert(tx, plan).also { events.moved(it) }.id }
     }
@@ -594,6 +595,7 @@ public class Pendenz<ID : Any> private constructor(
         createdBy: String? = null,
         id: ID? = null,
     ): ID {
+        CycleBeingStarted.requireNot(store, startsAfter, "planCycle behind it")
         val plan = planner.plan(type, startsAt, startsAfter, startsAfterEnd, description, actorOr(createdBy), id)
         return reportedIn(connection) { tx, events -> planner.insert(tx, plan).also { events.moved(it) }.id }
     }
@@ -617,6 +619,8 @@ public class Pendenz<ID : Any> private constructor(
         startsAfter: ID? = null,
         startsAfterEnd: PredecessorEnd? = null,
     ): Boolean {
+        CycleBeingStarted.requireNot(store, id, "replanCycle")
+        CycleBeingStarted.requireNot(store, startsAfter, "replanCycle of a cycle behind it")
         val change = planner.change(id, startsAt, startsAfter, startsAfterEnd, callerDefaults.actor())
         return reported { tx, events -> planner.replan(tx, change)?.also { events.moved(it) } != null }
     }
@@ -633,6 +637,8 @@ public class Pendenz<ID : Any> private constructor(
         startsAfter: ID? = null,
         startsAfterEnd: PredecessorEnd? = null,
     ): Boolean {
+        CycleBeingStarted.requireNot(store, id, "replanCycle")
+        CycleBeingStarted.requireNot(store, startsAfter, "replanCycle of a cycle behind it")
         val change = planner.change(id, startsAt, startsAfter, startsAfterEnd, callerDefaults.actor())
         return reportedIn(connection) { tx, events -> planner.replan(tx, change)?.also { events.moved(it) } != null }
     }
@@ -779,10 +785,12 @@ public class Pendenz<ID : Any> private constructor(
     public suspend fun cancelCycle(
         id: ID,
         actor: String? = null,
-    ): Boolean =
-        moveCycle(id, actor, Action.CANCEL_CYCLE, CycleStatus.CANCELLED) { tx, now ->
+    ): Boolean {
+        CycleBeingStarted.requireNot(store, id, "cancelCycle")
+        return moveCycle(id, actor, Action.CANCEL_CYCLE, CycleStatus.CANCELLED) { tx, now ->
             cycles.cancelLane(tx, CycleLane.of(id), now)
         }
+    }
 
     /**
      * Resumes every task of an ACTIVE cycle that is held with exactly

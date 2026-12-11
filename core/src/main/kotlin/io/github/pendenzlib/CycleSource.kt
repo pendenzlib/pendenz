@@ -10,10 +10,15 @@ package io.github.pendenzlib
  * its description or its creator for example. When it throws, the start
  * is rolled back, the cycle stays `PLANNED` and the next pass asks again.
  *
- * The start holds the row of the cycle while the function runs. A function
- * that calls `replanCycle` or `cancelCycle` for the cycle it is asked about
- * and waits for the answer does not return on a database: the call waits
- * for the row, and the start waits for the function.
+ * The start holds the row of the cycle while the function runs. A call
+ * that needs that row would wait for the start, which waits for the
+ * function. `replanCycle` and `cancelCycle` for the cycle the function is
+ * asked about, and `planCycle` or `replanCycle` of another cycle behind it,
+ * therefore throw `IllegalStateException` when the function makes them on
+ * its thread, and the start fails. A cycle behind this one is planned
+ * before the start or after it, from `TaskListener.onCycleStarted` for
+ * example. A function that hands such a call to another thread and waits
+ * for it is not recognised and does not return on a database.
  *
  * On the in-memory store the start holds the lock of the store while the
  * function runs. A function that waits there for another thread that uses

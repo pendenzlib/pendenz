@@ -142,7 +142,7 @@ internal class CyclePass<ID : Any>(
                     cycles.startOfPlannedCycle(tx, due.id) {
                         val now = clock.instant()
                         val cycle = cycles.lockDueCycle(tx, due.id, now) ?: return@startOfPlannedCycle null
-                        val start = source.startOf(cycle)
+                        val start = CycleBeingStarted.during(store, cycle.id) { source.startOf(cycle) }
                         CycleStarter(store, cycles).startPlanned(tx, cycle, start, now) { job.ensureActive() }
                     }
                 } ?: return@withContext

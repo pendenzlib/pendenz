@@ -829,6 +829,92 @@ class PlannedCycleTest {
     }
 
     @Nested
+    inner class CallsFromTheSource {
+        /**
+         * Plans a cycle of invoices and runs a pass whose source makes [call] with the queue and the id of
+         * the cycle it is asked about. Returns what [call] threw, null when it returned.
+         */
+        private fun thrownInTheSource(call: suspend (Pendenz<Long>, Long) -> Unit): Throwable? {
+            val queue = AtomicReference<Pendenz<Long>>()
+            val thrown = AtomicReference<Throwable?>()
+            val pendenz =
+                pendenzWith { cycle ->
+                    thrown.set(catchThrowable { runBlocking { call(queue.get(), cycle.id) } })
+                    CyclePlan(CycleTasks.of(invoices))
+                }
+            queue.set(pendenz)
+            runBlocking {
+                pendenz.planCycle(sendInvoice)
+                pendenz.runMaintenance()
+            }
+            return thrown.get()
+        }
+
+        @Test
+        fun `replanCycle - from the source of the cycle that is being started - throws IllegalStateException`() {
+            val thrown = thrownInTheSource { queue, id -> queue.replanCycle(id, startsAt = clock.now.plus(oneHour)) }
+
+            assertThat(thrown).isInstanceOf(IllegalStateException::class.java).hasMessageContaining("replanCycle")
+        }
+
+        @Test
+        fun `cancelCycle - from the source of the cycle that is being started - throws IllegalStateException`() {
+            val thrown = thrownInTheSource { queue, id -> queue.cancelCycle(id) }
+
+            assertThat(thrown).isInstanceOf(IllegalStateException::class.java).hasMessageContaining("cancelCycle")
+        }
+
+        @Test
+        fun `planCycle - from a source, behind the cycle that is being started - throws IllegalStateException`() {
+            val thrown = thrownInTheSource { queue, id -> queue.planCycle(sendReminder, startsAfter = id) }
+
+            assertThat(thrown).isInstanceOf(IllegalStateException::class.java).hasMessageContaining("planCycle")
+        }
+
+        @Test
+        fun `replanCycle - from a source, another cycle behind the one being started - throws IllegalStateException`() {
+            val thrown =
+                thrownInTheSource { queue, id ->
+                    val other = queue.planCycle(sendReminder, startsAt = clock.now.plus(oneHour))
+                    queue.replanCycle(other, startsAfter = id)
+                }
+
+            assertThat(thrown).isInstanceOf(IllegalStateException::class.java).hasMessageContaining("behind it")
+        }
+
+        @Test
+        fun `replanCycle - from a source, for a cycle that is not being started - changes that cycle`() =
+            runBlocking<Unit> {
+                // Arrange
+                val other = AtomicReference<CycleRecord<Long>>()
+
+                val thrown =
+                    thrownInTheSource { queue, _ ->
+                        val id = queue.planCycle(sendReminder, startsAt = clock.now.plus(oneHour))
+                        queue.replanCycle(id, startsAt = clock.now.plus(Duration.ofDays(1)))
+                        other.set(queue.findCycle(id))
+                    }
+
+                // Assert
+                assertThat(thrown).isNull()
+                assertThat(other.get().startsAt).isEqualTo(clock.now.plus(Duration.ofDays(1)))
+            }
+
+        @Test
+        fun `replanCycle - after a pass whose source was asked on this thread - the started cycle is not refused`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val id = pendenz.planCycle(sendInvoice)
+                pendenz.runMaintenance()
+
+                val replanned = pendenz.replanCycle(id, startsAt = clock.now.plus(oneHour))
+
+                assertThat(replanned).isFalse()
+            }
+    }
+
+    @Nested
     inner class Replan {
         /**
          * Plans a cycle, lets a pass ask its source, which answers with [answer], and sends a `replanCycle`
