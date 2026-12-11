@@ -812,16 +812,18 @@ Fixed:
   before the cycle becomes `ACTIVE`, as before. The same window in the
   calls of `Pendenz` that report after their transaction was not
   changed.
+- **On the in-memory store a start that failed after tasks were
+  inserted left them behind**, because nothing rolls back there; they
+  ran, and the next pass inserted all of them again. And **two passes
+  at once could start the same planned cycle** there, with its tasks
+  inserted twice: the lock of that store lasts for one call. The new
+  `CycleStore.startOfPlannedCycle` runs the whole start as one step.
+  Its default runs the block, for a store whose transaction rolls
+  back; the in-memory store holds its lock over the block, the source
+  included, and removes the tasks of a start that failed.
 
 Left:
 
 - **Two `replanCycle` calls at the same moment can build a circle.**
   This is the decision above; the shared lock on the predecessor does
   not change it.
-- **On the in-memory store two passes at once can start the same
-  planned cycle**, and its tasks are inserted twice: the store has no
-  lock that lasts from the read of the row to the change of its
-  status.
-- **On the in-memory store a start that fails after tasks were
-  inserted leaves them behind**, because nothing rolls back; the next
-  pass inserts all of them again.
