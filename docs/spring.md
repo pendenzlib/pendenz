@@ -97,6 +97,10 @@ seconds and must stay below `spring.lifecycle.timeout-per-shutdown-phase`.
 poll moves to `PENDING`, 10 000 by default; it is lowered where the
 database's statement timeout is shorter than such a batch takes
 ([guide](guide.md#when-the-promotion-of-a-due-task-is-refused)).
+`pendenz.worker.cycle-interval` is how often the worker finishes cycles
+and starts planned ones; unset, it is the maintenance interval, and
+zero leaves cycles to other workers
+([concepts](concepts.md#planned-cycles)).
 `pendenz.worker.enabled=false` runs a node that only enqueues. A
 `ClaimStrategy` bean replaces the default `FairClaim`, as a `WakeUp` bean
 replaces polling.

@@ -648,3 +648,83 @@ implementation, because only it can show them: how a worker that is
 stopped during a start behaves, a pass with many due cycles, and the
 read of the due cycles with the columns that were added after the
 measurement.
+
+## Noted during implementation
+
+Deviations from the text:
+
+- **A worker that is stopped during a start** still waits for the
+  statement that is running: blocking JDBC is not interrupted. The pass
+  checks its job between the insert of the tasks and the update of the
+  status, and a cancelled pass rolls back there. The cycle stays
+  `PLANNED`, as decided; the stop takes as long as the source's query.
+- **`replanCycle` reads the cycle before it checks the predecessor.**
+  For a cycle that is not `PLANNED` any more it returns false, also
+  when the predecessor given would be refused.
+- **`replanCycle` has no actor parameter**, as the signature of the
+  decision says. The event of the listener carries the actor of
+  `CallerDefaults`, if one is registered.
+- **The read of the due cycles returns ids and types, not records**,
+  and `lockDueCycle` reads each row in the transaction of its start.
+  A row that cannot be read, such as one with an unknown value in
+  `starts_after_end`, fails its own start and not the whole pass.
+- **A queue without a cycle source reads no due cycles**, and a
+  queue without `enableCycles` runs no pass. The finishing runs on
+  every queue with cycles, as before.
+- **`SqlDialect.cycleStatements` keeps its signature.** The four new
+  statements are properties of `CycleSql`, whose constructor gained
+  them.
+
+Decided without asking:
+
+- `PLANNED` is the first value of `CycleStatus`, in the order of a
+  cycle's life.
+- No `CHECK` on `starts_after_end`. `CycleRecord.startsAfterEnd` is
+  the stored value and may be null; `planCycle` and `replanCycle`
+  store `FINISHED` when a predecessor is given without an end, and
+  null without a predecessor.
+- The status values in the statements of the pass, of `replanCycle`
+  and of the retention guard are literals, not bind parameters, so
+  the planner can use the partial index. The index is named
+  `<table>_planned_idx`, shortened like the other derived names.
+- `DueCycle` in the store package; `NewCycle.started(...)` for the
+  row of `startCycle`; `CyclePlan.of(tasks)` beside its constructor
+  with defaults.
+- `Builder.cycleSource` has two overloads: one takes a `CycleSource`,
+  the other, hidden from Java with `@JvmSynthetic`, a Kotlin function
+  that returns `CycleTasks`. A Java lambda so resolves to the first.
+- `CyclePlanner` (the checks of `planCycle` and `replanCycle`) and
+  `CyclePass` are internal classes of their own; `Pendenz` had reached
+  the size limit of detekt.
+- The pass isolates its two parts: a failed finishing is logged and
+  the starts still run. A failed start is logged with the other
+  failures of its pass in one `ERROR` line.
+- The return value of `runMaintenance` is unchanged: the rows
+  retention removed. Cycles the pass finished or started are not
+  counted in it.
+- `WorkerOptions.Builder.cycleInterval(null)` sets the default again.
+- From Java, `PlanOptions` carries the optional parts of `planCycle`,
+  like `CycleOptions` for `startCycle`; `replanCycle` takes its three
+  conditions by position, with `null` for one that is removed.
+- `pendenz.worker.cycle-interval` in the Spring Boot starter has no
+  default value in the metadata: unset means the maintenance interval.
+- The migration statement that fills `started_at` does not raise
+  `version`; it changes no status.
+
+Found and not changed:
+
+- **A pass with many due cycles** starts them one after another, each
+  in its transaction; no bound per pass was added and no measurement
+  with many due cycles was taken. The read of the due cycles was
+  checked with 20 planned among 5 000 cycle rows: it uses the index.
+- `pendenz-mcp` exposes no cycle operation and was not changed; an
+  agent cannot plan a cycle.
+- The examples plan no cycle. The catalogue example creates its cycle
+  table with the generated DDL in its first migration and so gets the
+  new columns on a fresh database only.
+- The counter-check: with the start switched off in the pass 41 of the
+  237 tests of the change fail; with the due condition switched off
+  16; with the stop check, the retention guard and the move of the
+  finishing reverted 5; with the guards of `replanCycle`, the default
+  end, the circle check, `PLANNED -> CANCELLED` and `started_at` of
+  `startCycle` switched off 18.

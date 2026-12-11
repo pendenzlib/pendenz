@@ -59,6 +59,12 @@ cancels by an operator are in `pendenz.tasks.operator` with
 ([ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)). The
 reason of a hold is no tag: a rule may compute it from the payload.
 
+`pendenz.cycles.operations` also counts `planCycle` and `replanCycle`,
+with `action=plan` and `replan`, and a planned cycle that the pass for
+cycles starts with `action=start`, as it counts `startCycle`
+([ADR 0057](adr/0057-planned-cycles.md)). A start that fails is not
+counted; it is in the log of the worker.
+
 The same refresh reads the state of every schedule ([ADR 0033](adr/0033-recurring-tasks.md)) and keeps
 two time gauges per schedule, tagged with `schedule` and `type`:
 

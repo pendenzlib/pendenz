@@ -240,6 +240,41 @@ without losing a row. Until the rows are renamed and the `CHECK`
 replaced, an enqueue that is held and the pause of a cycle fail at the
 caller with the error of the database.
 
+A cycle table needs more, also in an application that plans no cycle
+([ADR 0057](adr/0057-planned-cycles.md)): four columns, the status
+`PLANNED` in its check, and an index on the planned cycles. The
+statements are shown for a table `billing_cycle` with `bigint` ids; with
+`uuid` ids `starts_after` is a `uuid`.
+
+```sql
+ALTER TABLE billing_cycle
+    ADD COLUMN starts_at timestamptz,
+    ADD COLUMN starts_after bigint,
+    ADD COLUMN starts_after_end varchar(32),
+    ADD COLUMN started_at timestamptz;
+
+-- A cycle that exists got its tasks when its row was inserted
+UPDATE billing_cycle SET started_at = created_at;
+
+ALTER TABLE billing_cycle DROP CONSTRAINT billing_cycle_status_check;
+ALTER TABLE billing_cycle ADD CONSTRAINT billing_cycle_status_check CHECK (status IN (
+    'PLANNED', 'ACTIVE', 'PAUSED', 'FINISHED', 'CANCELLED'));
+
+-- The pass for cycles reads the planned cycles through it
+CREATE INDEX billing_cycle_planned_idx ON billing_cycle (id) WHERE status = 'PLANNED';
+
+-- The cancel function takes a planned cycle, the progress view shows the four columns:
+-- drop both, as above, then run the generated DDL again
+```
+
+Without the four columns every read of a cycle row fails, and with it
+`findCycle` and the pause, the resume and the cancel of a cycle; the
+pass for cycles logs the failed read at `ERROR` once per interval, and
+the schema check reports each missing column as an error. A row the
+`UPDATE` is not run for shows no start time. A status check that still
+has four values refuses the insert of a planned cycle and nothing else;
+without the index the pass reads the whole cycle table.
+
 `PostgresDdl.indexes(table)`, `PostgresDdl.cycleProgressView(table,
 cycleTable)`, `PostgresOperatorDdl.views(table)` and
 `PostgresOperatorDdl.functions(table, cycleTable)` print the current
@@ -665,7 +700,8 @@ pendenz.startWorker(applicationScope, WorkerOptions(parallelism = 8, executionTi
 | `lockTimeout` | 60 s | how long others wait for a missing heartbeat before they take the task over; at least twice `heartbeatInterval` |
 | `executionTimeout` | 10 min | how long one handler run may take, for task types without a timeout of their own |
 | `shutdownTimeout` | 30 s | how long a stopping worker lets running handlers finish before it cancels them and releases their tasks |
-| `maintenanceInterval` | 1 min | how often the sweep runs: schedules, finished cycles, retention; zero turns it off on this worker |
+| `maintenanceInterval` | 1 min | how often the sweep runs: schedules, retention; zero turns it off on this worker |
+| `cycleInterval` | `maintenanceInterval` | how often the pass for cycles runs: it finishes the cycles whose tasks are all finished and starts the planned cycles that are due; zero turns it off on this worker ([ADR 0057](adr/0057-planned-cycles.md)) |
 | `retentionBatchSize` | 1000 | rows one retention statement removes at most |
 | `promotionBatchSize` | 10 000 | due tasks one poll moves to `PENDING` at most, the longest due first; a full batch is followed by the next poll at once ([ADR 0050](adr/0050-a-promotion-that-fails.md)) |
 | `wakeUp` | `WakeUp.POLLING` | how the worker waits; `PostgresNotify` wakes it on commit ([ADR 0014](adr/0014-wait-instead-of-poll.md)) |
@@ -874,6 +910,13 @@ leave retention to one worker or call `pendenz.runMaintenance()` on a
 schedule of their own. The same sweep checks the schedules of recurring
 tasks ([ADR 0033](adr/0033-recurring-tasks.md)); with schedules, keep it on in at least one worker, or a
 series an operator broke is repaired only when a worker starts.
+
+Cycles are not finished by the sweep but by the pass for cycles, which
+has an interval of its own, `cycleInterval`, and runs at the pace of
+the sweep unless that is set
+([ADR 0057](adr/0057-planned-cycles.md)). A worker with a
+`maintenanceInterval` of zero and no `cycleInterval` finishes and starts
+no cycle. `runMaintenance()` runs the sweep and then the pass.
 
 ## Payload versions
 
