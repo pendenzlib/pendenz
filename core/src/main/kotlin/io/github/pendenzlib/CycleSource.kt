@@ -9,6 +9,12 @@ package io.github.pendenzlib
  * The function gets the row of the planned cycle and may choose by it, by
  * its description or its creator for example. When it throws, the start
  * is rolled back, the cycle stays `PLANNED` and the next pass asks again.
+ *
+ * The start holds the row of the cycle while the function runs. A function
+ * that calls `replanCycle` or `cancelCycle` for the cycle it is asked about
+ * and waits for the answer does not return on a database: the call waits
+ * for the row, and the start waits for the function. The in-memory store
+ * waits the same way in `replanCycle`.
  */
 public fun interface CycleSource<ID : Any, P : Any> {
     public fun plan(cycle: CycleRecord<ID>): CyclePlan<P>

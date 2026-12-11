@@ -15,6 +15,7 @@ import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.schema.IdType
 import java.sql.Connection
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -39,7 +40,7 @@ public class InMemoryTaskStore<ID : Any>(
     private val limits = LinkedHashMap<String, Int>()
 
     /** The lanes of the planned cycles whose start is running; see [startOfPlannedCycle]. */
-    private val startingLanes = HashSet<String?>()
+    private val startingLanes = HashMap<String?, CountDownLatch>()
     private val blocks = InMemoryResourceBlockStore { tx -> require(tx === NoTransaction) { foreign(tx) } }
     private val rates = InMemoryResourceRateStore { tx -> require(tx === NoTransaction) { foreign(tx) } }
     private val sequence = AtomicLong()
@@ -247,7 +248,7 @@ public class InMemoryTaskStore<ID : Any>(
         matches: (InMemoryRow<ID>) -> Boolean,
     ): List<InMemoryRow<ID>> =
         rows.values.filter {
-            it.status == TaskStatus.PENDING && !it.runAt.isAfter(terms.now) && it.lane !in startingLanes &&
+            it.status == TaskStatus.PENDING && !it.runAt.isAfter(terms.now) && !startingLanes.containsKey(it.lane) &&
                 it.resource !in terms.resources.full && !it.blockedBy(terms.resources) && matches(it)
         }
 
@@ -597,7 +598,8 @@ public class InMemoryTaskStore<ID : Any>(
     /**
      * Nothing rolls back here and a lock lasts for one call. The cycle is marked as starting for as long
      * as [start] runs: a second start of it returns at once, as one that meets a locked row does on a
-     * database, and no worker claims a task of its lane, as none sees a row that is not committed. The
+     * database, [replanCycle] waits for the start to end, as it waits for the row there, and no worker
+     * claims a task of its lane, as none sees a row that is not committed. The
      * tasks a failed start inserted are removed. The lock of the store is not held over [start], which
      * calls the cycle source: code of the application that may use this store from another thread.
      */
@@ -609,7 +611,8 @@ public class InMemoryTaskStore<ID : Any>(
         val lane = CycleLane.of(id)
         val before =
             locked(tx) {
-                if (!startingLanes.add(lane)) return null
+                if (startingLanes.containsKey(lane)) return null
+                startingLanes[lane] = CountDownLatch(1)
                 rows.values.filter { it.lane == lane }.mapTo(HashSet()) { it.id }
             }
         var started = false
@@ -618,7 +621,7 @@ public class InMemoryTaskStore<ID : Any>(
         } finally {
             locked(tx) {
                 if (!started) rows.values.removeIf { it.lane == lane && it.id !in before }
-                startingLanes.remove(lane)
+                startingLanes.remove(lane)?.countDown()
             }
         }
     }
@@ -649,19 +652,27 @@ public class InMemoryTaskStore<ID : Any>(
         startsAt: Instant?,
         startsAfter: ID?,
         startsAfterEnd: PredecessorEnd?,
-    ): Boolean =
-        locked(tx) {
-            // A start that is running has read the plan and will not read it again: on a database this call
-            // waits for the row and then finds the cycle ACTIVE; here it answers the same without waiting
-            if (CycleLane.of(id) in startingLanes) return false
-            val row = cycleRows[id]?.takeIf { it.status == CycleStatus.PLANNED } ?: return false
-            requirePredecessor(startsAfter)
-            row.startsAt = startsAt
-            row.startsAfter = startsAfter
-            row.startsAfterEnd = startsAfterEnd
-            row.version++
-            true
+    ): Boolean {
+        val lane = CycleLane.of(id)
+        while (true) {
+            // A start that is running has read the plan and will not read it again. As on a database, where
+            // this call waits for the row the start holds, it waits for the start to end, outside the lock,
+            // and then meets the cycle ACTIVE, or still PLANNED when the start has failed
+            val starting =
+                locked(tx) {
+                    startingLanes[lane] ?: run {
+                        val row = cycleRows[id]?.takeIf { it.status == CycleStatus.PLANNED } ?: return false
+                        requirePredecessor(startsAfter)
+                        row.startsAt = startsAt
+                        row.startsAfter = startsAfter
+                        row.startsAfterEnd = startsAfterEnd
+                        row.version++
+                        return true
+                    }
+                }
+            starting.await()
         }
+    }
 
     /**
      * [lockPredecessor] keeps nothing here, so the write itself, under the lock, refuses a predecessor

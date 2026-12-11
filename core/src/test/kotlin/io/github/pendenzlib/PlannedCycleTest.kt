@@ -889,29 +889,55 @@ class PlannedCycleTest {
 
     @Nested
     inner class Replan {
-        @Test
-        fun `replanCycle - sent while the source of the cycle's start answers - returns false, the plan stays`() =
-            runBlocking<Unit> {
-                // Arrange
-                val queue = AtomicReference<Pendenz<Long>>()
-                val replanned = AtomicReference<Boolean>()
-                val tomorrow = clock.now.plus(Duration.ofDays(1))
-                val pendenz =
-                    pendenzWith { cycle ->
-                        replanned.set(runBlocking { queue.get().replanCycle(cycle.id, startsAt = tomorrow) })
-                        CyclePlan(CycleTasks.of(invoices))
-                    }
-                queue.set(pendenz)
-                val id = pendenz.planCycle(sendInvoice)
-
-                pendenz.runMaintenance()
-
-                // Assert
-                assertThat(replanned.get()).isFalse()
-                val cycle = pendenz.findCycle(id)!!
-                assertThat(cycle.status).isEqualTo(CycleStatus.ACTIVE)
-                assertThat(cycle.startsAt).isNull()
+        /**
+         * Plans a cycle, lets a pass ask its source, which answers with [answer], and sends a `replanCycle`
+         * to tomorrow from another thread while the source has not answered yet. Returns what the replan
+         * returned and the cycle as it is after both have ended.
+         */
+        private fun replannedDuringTheStart(answer: () -> CyclePlan<Invoice>): Pair<Boolean, CycleRecord<Long>> {
+            val sourceAsked = CountDownLatch(1)
+            val mayAnswer = CountDownLatch(1)
+            val replanned = AtomicReference<Boolean>()
+            val pendenz =
+                pendenzWith {
+                    sourceAsked.countDown()
+                    mayAnswer.await(10, TimeUnit.SECONDS)
+                    answer()
+                }
+            val id = runBlocking { pendenz.planCycle(sendInvoice) }
+            val pass = thread { runBlocking { pendenz.runMaintenance() } }
+            sourceAsked.await(10, TimeUnit.SECONDS)
+            val tomorrow = clock.now.plus(Duration.ofDays(1))
+            val replan = thread { replanned.set(runBlocking { pendenz.replanCycle(id, startsAt = tomorrow) }) }
+            // The replan waits for the start, or, where it does not wait, has returned
+            await atMost Duration.ofSeconds(10) untilAsserted {
+                assertThat(replan.state).isIn(Thread.State.WAITING, Thread.State.TERMINATED)
             }
+            mayAnswer.countDown()
+            pass.join()
+            replan.join()
+            return replanned.get() to runBlocking { pendenz.findCycle(id)!! }
+        }
+
+        @Test
+        fun `replanCycle - sent while the cycle's start runs, the start succeeds - returns false, the plan stays`() {
+            val (replanned, cycle) = replannedDuringTheStart { CyclePlan(CycleTasks.of(invoices)) }
+
+            // Assert
+            assertThat(replanned).isFalse()
+            assertThat(cycle.status).isEqualTo(CycleStatus.ACTIVE)
+            assertThat(cycle.startsAt).isNull()
+        }
+
+        @Test
+        fun `replanCycle - sent while the cycle's start runs, the start fails - returns true, the plan is written`() {
+            val (replanned, cycle) = replannedDuringTheStart { error("no connection to the ledger") }
+
+            // Assert
+            assertThat(replanned).isTrue()
+            assertThat(cycle.status).isEqualTo(CycleStatus.PLANNED)
+            assertThat(cycle.startsAt).isEqualTo(clock.now.plus(Duration.ofDays(1)))
+        }
 
         @Test
         fun `replanCycle - later start time for a due cycle - the pass leaves it PLANNED`() =
