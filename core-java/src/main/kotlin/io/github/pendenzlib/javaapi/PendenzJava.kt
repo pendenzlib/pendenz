@@ -4,10 +4,12 @@ import io.github.pendenzlib.Backlog
 import io.github.pendenzlib.CallerDefaults
 import io.github.pendenzlib.ConnectionProvider
 import io.github.pendenzlib.CycleRecord
+import io.github.pendenzlib.CycleSource
 import io.github.pendenzlib.CycleTasks
 import io.github.pendenzlib.EnqueueRequest
 import io.github.pendenzlib.ErrorDescription
 import io.github.pendenzlib.Pendenz
+import io.github.pendenzlib.PredecessorEnd
 import io.github.pendenzlib.ResourceBlock
 import io.github.pendenzlib.ResourceLimit
 import io.github.pendenzlib.ResourceRate
@@ -216,6 +218,51 @@ public class PendenzJava<ID : Any> private constructor(
         with(options) {
             pendenz.startCycle(connection, type, tasks, description, createdBy, priority, id, resource, correlationId)
         }
+
+    /**
+     * Plans a cycle and blocks until its row is stored; the pass for cycles of a worker starts it. See
+     * [Pendenz.planCycle].
+     */
+    @JvmOverloads
+    public fun planCycle(
+        type: TaskType<*>,
+        options: PlanOptions<ID> = PlanOptions.defaults(),
+    ): ID =
+        runBlocking {
+            with(options) { pendenz.planCycle(type, startsAt, startsAfter, startsAfterEnd, description, createdBy, id) }
+        }
+
+    /** Plans a cycle inside the caller's transaction; the caller commits. */
+    @JvmOverloads
+    public fun planCycle(
+        connection: Connection,
+        type: TaskType<*>,
+        options: PlanOptions<ID> = PlanOptions.defaults(),
+    ): ID =
+        with(options) {
+            pendenz.planCycle(connection, type, startsAt, startsAfter, startsAfterEnd, description, createdBy, id)
+        }
+
+    /**
+     * Changes the plan of a cycle that is PLANNED. The call gives the whole plan: a condition passed as
+     * `null` is removed, and with all three `null` the next pass starts the cycle. Returns false for a
+     * cycle that is not PLANNED any more. See [Pendenz.replanCycle].
+     */
+    public fun replanCycle(
+        id: ID,
+        startsAt: Instant?,
+        startsAfter: ID?,
+        startsAfterEnd: PredecessorEnd?,
+    ): Boolean = runBlocking { pendenz.replanCycle(id, startsAt, startsAfter, startsAfterEnd) }
+
+    /** Changes the plan of a cycle inside the caller's transaction; the caller commits. */
+    public fun replanCycle(
+        connection: Connection,
+        id: ID,
+        startsAt: Instant?,
+        startsAfter: ID?,
+        startsAfterEnd: PredecessorEnd?,
+    ): Boolean = pendenz.replanCycle(connection, id, startsAt, startsAfter, startsAfterEnd)
 
     public fun findCycle(id: ID): Optional<CycleRecord<ID>> = Optional.ofNullable(runBlocking { pendenz.findCycle(id) })
 
@@ -469,6 +516,16 @@ public class PendenzJava<ID : Any> private constructor(
             payload: P,
             schedule: Schedule,
         ): Builder<ID> = apply { inner.schedule(name, type, payload, schedule) }
+
+        /**
+         * Takes the tasks of every planned cycle of [type] from [source], asked when the cycle starts:
+         * `cycleSource(SEND_INVOICE, cycle -> CyclePlan.of(CycleTasks.query(UNSENT)))`. See
+         * `Pendenz.Builder.cycleSource`.
+         */
+        public fun <P : Any> cycleSource(
+            type: TaskType<P>,
+            source: CycleSource<ID, P>,
+        ): Builder<ID> = apply { inner.cycleSource(type, source) }
 
         public fun build(): PendenzJava<ID> {
             val interceptors = interceptors.toList()

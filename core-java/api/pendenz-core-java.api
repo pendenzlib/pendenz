@@ -103,8 +103,16 @@ public final class io/github/pendenzlib/javaapi/PendenzJava : java/lang/AutoClos
 	public final fun pauseCycle (Ljava/lang/Object;)Z
 	public final fun pauseCycle (Ljava/lang/Object;Ljava/lang/String;)Z
 	public static synthetic fun pauseCycle$default (Lio/github/pendenzlib/javaapi/PendenzJava;Ljava/lang/Object;Ljava/lang/String;ILjava/lang/Object;)Z
+	public final fun planCycle (Lio/github/pendenzlib/TaskType;)Ljava/lang/Object;
+	public final fun planCycle (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/javaapi/PlanOptions;)Ljava/lang/Object;
+	public final fun planCycle (Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;)Ljava/lang/Object;
+	public final fun planCycle (Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/javaapi/PlanOptions;)Ljava/lang/Object;
+	public static synthetic fun planCycle$default (Lio/github/pendenzlib/javaapi/PendenzJava;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/javaapi/PlanOptions;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun planCycle$default (Lio/github/pendenzlib/javaapi/PendenzJava;Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/javaapi/PlanOptions;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun removeResourceLimit (Ljava/lang/String;)Z
 	public final fun removeResourceRate (Ljava/lang/String;)Z
+	public final fun replanCycle (Ljava/lang/Object;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/PredecessorEnd;)Z
+	public final fun replanCycle (Ljava/sql/Connection;Ljava/lang/Object;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/PredecessorEnd;)Z
 	public final fun resourceBlocks ()Ljava/util/List;
 	public final fun resourceLimits ()Ljava/util/List;
 	public final fun resourceRates ()Ljava/util/List;
@@ -147,6 +155,7 @@ public final class io/github/pendenzlib/javaapi/PendenzJava$Builder {
 	public final fun clock (Ljava/time/Clock;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun connectionProvider (Lio/github/pendenzlib/ConnectionProvider;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun connectionProvider (Lio/github/pendenzlib/javaapi/BlockingConnectionProvider;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
+	public final fun cycleSource (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/CycleSource;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun dataSource (Ljavax/sql/DataSource;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun enableCycles ()Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun enableCycles (Lio/github/pendenzlib/schema/CycleTable;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
@@ -173,6 +182,21 @@ public final class io/github/pendenzlib/javaapi/PendenzJava$Companion {
 	public final fun builder ()Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun builder (Lio/github/pendenzlib/schema/TaskTable;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun wrap (Lio/github/pendenzlib/Pendenz;)Lio/github/pendenzlib/javaapi/PendenzJava;
+}
+
+public final class io/github/pendenzlib/javaapi/PlanOptions {
+	public static final field Companion Lio/github/pendenzlib/javaapi/PlanOptions$Companion;
+	public final fun createdBy (Ljava/lang/String;)Lio/github/pendenzlib/javaapi/PlanOptions;
+	public static final fun defaults ()Lio/github/pendenzlib/javaapi/PlanOptions;
+	public final fun description (Ljava/lang/String;)Lio/github/pendenzlib/javaapi/PlanOptions;
+	public final fun id (Ljava/lang/Object;)Lio/github/pendenzlib/javaapi/PlanOptions;
+	public final fun startsAfter (Ljava/lang/Object;)Lio/github/pendenzlib/javaapi/PlanOptions;
+	public final fun startsAfter (Ljava/lang/Object;Lio/github/pendenzlib/PredecessorEnd;)Lio/github/pendenzlib/javaapi/PlanOptions;
+	public final fun startsAt (Ljava/time/Instant;)Lio/github/pendenzlib/javaapi/PlanOptions;
+}
+
+public final class io/github/pendenzlib/javaapi/PlanOptions$Companion {
+	public final fun defaults ()Lio/github/pendenzlib/javaapi/PlanOptions;
 }
 
 public abstract interface class io/github/pendenzlib/javaapi/Proceed {
