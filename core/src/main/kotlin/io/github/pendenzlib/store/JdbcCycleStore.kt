@@ -73,6 +73,12 @@ internal class JdbcCycleStore<ID : Any>(
     ): CycleRecord<ID>? =
         tx.jdbc.query(sql.findCycle, { bind -> bind.id(id) }) { rs -> if (rs.next()) rs.cycle() else null }
 
+    override fun lockPredecessor(
+        tx: StoreTransaction,
+        id: ID,
+    ): CycleRecord<ID>? =
+        tx.jdbc.query(sql.lockPredecessor, { bind -> bind.id(id) }) { rs -> if (rs.next()) rs.cycle() else null }
+
     override fun lockCycle(
         tx: StoreTransaction,
         lane: String,
@@ -254,9 +260,17 @@ internal class JdbcCycleStore<ID : Any>(
             version = getLong(cycle.version),
             startsAt = instant(cycle.startsAt),
             startsAfter = getObject(cycle.startsAfter, idType.javaType),
-            startsAfterEnd = getString(cycle.startsAfterEnd)?.let { PredecessorEnd.valueOf(it) },
+            startsAfterEnd = getString(cycle.startsAfterEnd)?.let { predecessorEnd(it) },
             startedAt = instant(cycle.startedAt),
         )
+
+    /**
+     * The column has no CHECK and a row may be written with SQL. A value that is no [PredecessorEnd] reads
+     * as FINISHED, which is how the statement that finds the due cycles treats it; the row stays readable,
+     * so the cycle can be replanned or cancelled (ADR 0057).
+     */
+    private fun predecessorEnd(stored: String): PredecessorEnd =
+        PredecessorEnd.entries.firstOrNull { it.name == stored } ?: PredecessorEnd.FINISHED
 
     private fun ResultSet.id(): ID = getObject(cycle.id, idType.javaType)
 }

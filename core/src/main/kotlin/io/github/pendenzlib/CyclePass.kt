@@ -4,11 +4,13 @@ import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.DueCycle
 import io.github.pendenzlib.store.TaskStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
+import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import java.time.Clock
 
@@ -119,6 +121,12 @@ internal class CyclePass<ID : Any>(
      * holds, or that is not due any more, is left alone. A worker that is
      * stopped while the tasks are inserted rolls the start back, so the
      * cycle stays PLANNED for the next pass of any worker.
+     *
+     * The stop is asked for before the start and once more before the cycle
+     * becomes ACTIVE, on the job of the pass. Everything else runs
+     * non-cancellable: a transaction that commits and then returns into a
+     * cancelled coroutine would lose its result, and the listener would
+     * never hear of a cycle that has started.
      */
     private suspend fun start(
         cycles: CycleStore<ID>,
@@ -126,13 +134,17 @@ internal class CyclePass<ID : Any>(
     ) {
         val source = registry.cycleSources.getValue(due.type)
         val job = currentCoroutineContext().job
-        val started =
-            store.transaction { tx ->
-                val now = clock.instant()
-                val cycle = cycles.lockDueCycle(tx, due.id, now) ?: return@transaction null
-                CycleStarter(store, cycles).startPlanned(tx, cycle, source.startOf(cycle), now) { job.ensureActive() }
-            } ?: return
-        store.afterCommit { listener.onCycleStarted(started) }
-        log.info("planned cycle {} of type {} started with {} task(s)", started.id, started.type, started.tasks)
+        job.ensureActive()
+        withContext(NonCancellable) {
+            val started =
+                store.transaction { tx ->
+                    val now = clock.instant()
+                    val cycle = cycles.lockDueCycle(tx, due.id, now) ?: return@transaction null
+                    val start = source.startOf(cycle)
+                    CycleStarter(store, cycles).startPlanned(tx, cycle, start, now) { job.ensureActive() }
+                } ?: return@withContext
+            store.afterCommit { listener.onCycleStarted(started) }
+            log.info("planned cycle {} of type {} started with {} task(s)", started.id, started.type, started.tasks)
+        }
     }
 }

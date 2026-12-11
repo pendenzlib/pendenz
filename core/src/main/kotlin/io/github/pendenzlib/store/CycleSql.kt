@@ -18,6 +18,8 @@ import io.github.pendenzlib.PayloadColumn
  * @property findCycle binds id; returns all mapped cycle columns.
  * @property lockCycle binds id; locks the cycle row until the transaction ends, waiting for a lock another
  *   transaction holds, and returns all mapped cycle columns (ADR 0053).
+ * @property lockPredecessor binds the id; returns all mapped cycle columns and keeps the row from being
+ *   deleted until the transaction ends, without keeping a change of its other columns waiting (ADR 0057).
  * @property updateCycleStatus binds the new status, finishedAt or null, id, the expected statuses as an array;
  *   returns the status the row left under [MOVED_FROM], read from the row it locked (ADR 0032).
  * @property dueCycles binds the task types as a string array, then now; returns the id and the type column of
@@ -41,7 +43,7 @@ import io.github.pendenzlib.PayloadColumn
  *   array of the cycle id's SQL type, then the task statuses that keep a cycle from finishing as an array.
  * @property deleteFinishedCycles binds type, the FINISHED and CANCELLED cycle statuses, the instant before which a
  *   cycle counts as expired, the limit; deletes only cycles with no task left in their lane that no PLANNED
- *   cycle names as its predecessor (ADR 0057).
+ *   cycle names as its predecessor, and skips a cycle whose row another transaction holds (ADR 0057).
  */
 @Suppress("LongParameterList") // one parameter per statement, by design
 public class CycleSql(
@@ -50,6 +52,7 @@ public class CycleSql(
     public val insertTasksFromQuery: (query: String, columns: List<PayloadColumn>, resourceSql: String?) -> String,
     public val findCycle: String,
     public val lockCycle: String,
+    public val lockPredecessor: String,
     public val updateCycleStatus: String,
     public val dueCycles: String,
     public val lockDueCycle: String,

@@ -1377,7 +1377,7 @@ public final class io/github/pendenzlib/store/ClaimedTask {
 public final class io/github/pendenzlib/store/CycleSql {
 	public static final field Companion Lio/github/pendenzlib/store/CycleSql$Companion;
 	public static final field MOVED_FROM Ljava/lang/String;
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function3;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function3;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public final fun getCancelLane ()Ljava/lang/String;
 	public final fun getCountLane ()Ljava/lang/String;
 	public final fun getDeleteFinishedCycles ()Ljava/lang/String;
@@ -1391,6 +1391,7 @@ public final class io/github/pendenzlib/store/CycleSql {
 	public final fun getLockCycle ()Ljava/lang/String;
 	public final fun getLockDueCycle ()Ljava/lang/String;
 	public final fun getLockFinishableCycles ()Ljava/lang/String;
+	public final fun getLockPredecessor ()Ljava/lang/String;
 	public final fun getReleaseLane ()Ljava/lang/String;
 	public final fun getReplanCycle ()Ljava/lang/String;
 	public final fun getStartPlannedCycle ()Ljava/lang/String;
@@ -1415,6 +1416,7 @@ public abstract interface class io/github/pendenzlib/store/CycleStore {
 	public abstract fun insertTasksFromQuery (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Lio/github/pendenzlib/store/NewTask;Ljava/lang/String;)I
 	public abstract fun lockCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;)Lio/github/pendenzlib/CycleRecord;
 	public abstract fun lockDueCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/time/Instant;)Lio/github/pendenzlib/CycleRecord;
+	public abstract fun lockPredecessor (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;)Lio/github/pendenzlib/CycleRecord;
 	public abstract fun releaseLane (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;)I
 	public abstract fun replanCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/PredecessorEnd;)Z
 	public abstract fun startPlannedCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/time/Instant;)Z
@@ -1476,6 +1478,7 @@ public final class io/github/pendenzlib/store/InMemoryTaskStore : io/github/pend
 	public fun lockClaims (Lio/github/pendenzlib/store/StoreTransaction;)V
 	public fun lockCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;)Lio/github/pendenzlib/CycleRecord;
 	public fun lockDueCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/time/Instant;)Lio/github/pendenzlib/CycleRecord;
+	public fun lockPredecessor (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;)Lio/github/pendenzlib/CycleRecord;
 	public fun move (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/util/Collection;Lio/github/pendenzlib/TaskStatus;Ljava/lang/String;Ljava/time/Instant;)Lio/github/pendenzlib/TaskStatus;
 	public fun promote (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Ljava/time/Instant;)I
 	public fun release (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;J)Z

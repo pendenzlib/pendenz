@@ -178,6 +178,7 @@ public object PostgresDialect : SqlDialect {
             insertTasksFromQuery = s::insertTasksFromQuery,
             findCycle = s.findCycle,
             lockCycle = s.lockCycle,
+            lockPredecessor = s.lockPredecessor,
             updateCycleStatus = s.updateCycleStatus,
             dueCycles = s.dueCycles,
             lockDueCycle = s.lockDueCycle,
@@ -295,6 +296,13 @@ public object PostgresDialect : SqlDialect {
             SELECT $allCycleColumns FROM $ct WHERE ${cc.id} = ? FOR UPDATE
             """.trimIndent()
 
+        // KEY SHARE is the lock a foreign key takes on the row it points at: it holds off a DELETE and a
+        // FOR UPDATE, not an UPDATE of the status
+        val lockPredecessor =
+            """
+            SELECT $allCycleColumns FROM $ct WHERE ${cc.id} = ? FOR KEY SHARE
+            """.trimIndent()
+
         val updateCycleStatus =
             """
             UPDATE $ct SET ${cc.status} = ?, ${cc.finishedAt} = ?, ${cc.version} = ${cc.version} + 1
@@ -366,6 +374,7 @@ public object PostgresDialect : SqlDialect {
                     WHERE waiting.${cc.status} = $planned AND waiting.${cc.startsAfter} = cycle.${cc.id}
                   )
                 LIMIT ?
+                FOR UPDATE OF cycle SKIP LOCKED
             )
             """.trimIndent()
     }

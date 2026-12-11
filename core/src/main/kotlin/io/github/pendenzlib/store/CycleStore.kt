@@ -56,6 +56,18 @@ public interface CycleStore<ID : Any> {
     ): CycleRecord<ID>?
 
     /**
+     * Reads the cycle [id] and keeps its row from being deleted until the transaction ends; null when there
+     * is no such cycle, after waiting for a transaction that deletes it. The lock is a shared one: it does
+     * not wait for a change of the row's status and does not keep one waiting. A plan takes it on the cycle
+     * it names as predecessor, so that retention, which skips a row that is locked, cannot remove that cycle
+     * before the plan is committed (ADR 0057).
+     */
+    public fun lockPredecessor(
+        tx: StoreTransaction,
+        id: ID,
+    ): CycleRecord<ID>?
+
+    /**
      * Locks the row of the cycle whose tasks share [lane] until the
      * transaction ends, and returns it as it is then; null when [lane] is
      * not the lane of a cycle that exists. A restart takes this lock before

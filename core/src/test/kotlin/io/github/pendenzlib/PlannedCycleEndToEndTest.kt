@@ -25,13 +25,18 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Proxy
 import java.sql.Connection
 import java.time.Clock
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import javax.sql.DataSource
 
 /**
  * Planned cycles against PostgreSQL (ADR 0057): the pass of a worker, the start from a query, the locks of a
@@ -163,6 +168,35 @@ class PlannedCycleEndToEndTest {
      */
     private fun holdingTheInvoices(): Connection = holding("""LOCK TABLE "$invoices" IN ACCESS EXCLUSIVE MODE""")
 
+    /**
+     * The data source of the test, whose connections wait in `commit` for [mayCommit] when the thread has set
+     * [nextCommitWaits], once per setting; [atCommit] tells that a commit waits. So a test can stop a worker
+     * between the last statement of a transaction and its commit.
+     */
+    private fun waitingAtCommit(
+        nextCommitWaits: ThreadLocal<Boolean>,
+        atCommit: CountDownLatch,
+        mayCommit: CountDownLatch,
+    ): DataSource {
+        fun connection(real: Connection) =
+            Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Connection::class.java)) { _, method, args ->
+                if (method.name == "commit" && nextCommitWaits.get() == true) {
+                    nextCommitWaits.remove()
+                    atCommit.countDown()
+                    mayCommit.await(10, TimeUnit.SECONDS)
+                }
+                try {
+                    method.invoke(real, *(args ?: emptyArray()))
+                } catch (e: InvocationTargetException) {
+                    throw e.targetException
+                }
+            } as Connection
+        return Proxy.newProxyInstance(javaClass.classLoader, arrayOf(DataSource::class.java)) { _, method, args ->
+            val result = method.invoke(db.dataSource, *(args ?: emptyArray()))
+            if (method.name == "getConnection") connection(result as Connection) else result
+        } as DataSource
+    }
+
     /** Waits until [statements] statements on this test's tables wait for a lock another transaction holds. */
     private fun awaitWaitingForALock(statements: Long = 1) {
         await atMost Duration.ofSeconds(10) untilAsserted {
@@ -262,6 +296,45 @@ class PlannedCycleEndToEndTest {
                     assertThat(runBlocking { pendenz.findCycle(id)!!.startedAt }).isNotNull()
                 }
                 assertThat(tasksOf(id)).isEqualTo(5)
+            }
+
+        @Test
+        fun `worker - stopped while the commit of a start runs - the listener still hears onCycleStarted`() =
+            runBlocking<Unit> {
+                // Arrange
+                val starts = CopyOnWriteArrayList<Long>()
+                val hears =
+                    object : TaskListener<Long> {
+                        override fun onCycleStarted(cycle: CycleEvent<Long>) {
+                            starts += cycle.id
+                        }
+                    }
+                val nextCommitWaits = ThreadLocal<Boolean>()
+                val atCommit = CountDownLatch(1)
+                val mayCommit = CountDownLatch(1)
+                val source =
+                    CycleSource<Long, Invoice> {
+                        nextCommitWaits.set(true)
+                        CyclePlan(CycleTasks.query(openInvoices))
+                    }
+                val pendenz =
+                    queue(invoiceSource = source) {
+                        dataSource(waitingAtCommit(nextCommitWaits, atCommit, mayCommit))
+                        listener(hears)
+                    }
+                val id = pendenz.planCycle(sendInvoice)
+                val worker =
+                    startWorker(pendenz, cycleInterval = Duration.ofMillis(50), maintenanceInterval = Duration.ZERO)
+                await atMost Duration.ofSeconds(10) untilAsserted { assertThat(atCommit.count).isZero() }
+
+                // Act
+                worker.cancel()
+                mayCommit.countDown()
+                worker.join()
+
+                // Assert
+                assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.ACTIVE)
+                assertThat(starts).containsExactly(id)
             }
 
         @Test
@@ -572,6 +645,35 @@ class PlannedCycleEndToEndTest {
             }
 
         @Test
+        fun `pass - starts_after_end 'any' in lower case, predecessor FINISHED - the cycle starts`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queue()
+                val id = pendenz.planCycle(sendReminder, startsAfter = pendenz.finishedCycle())
+                db.sql("""UPDATE "${cycleTable.name}" SET starts_after_end = 'any' WHERE id = $id""")
+
+                // Act
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.ACTIVE)
+            }
+
+        @Test
+        fun `findCycle - starts_after_end 'any' in lower case - the record reads FINISHED`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queue()
+                val first = pendenz.startCycle(sendInvoice, CycleTasks.query(openInvoices))
+                val id = pendenz.planCycle(sendReminder, startsAfter = first)
+                db.sql("""UPDATE "${cycleTable.name}" SET starts_after_end = 'any' WHERE id = $id""")
+
+                val found = pendenz.findCycle(id)
+
+                assertThat(found!!.startsAfterEnd).isEqualTo(PredecessorEnd.FINISHED)
+            }
+
+        @Test
         fun `pass - starts_after_end set to NULL with SQL, predecessor FINISHED - the cycle starts`() =
             runBlocking<Unit> {
                 // Arrange
@@ -731,6 +833,28 @@ class PlannedCycleEndToEndTest {
     @Nested
     inner class Plan {
         @Test
+        fun `planCycle - the predecessor's row is being deleted - waits for the delete and refuses the cycle`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queue()
+                val finished = pendenz.finishedCycle()
+                val deleting = holding("""DELETE FROM "${cycleTable.name}" WHERE id = $finished""")
+                val planning =
+                    scope.async(Dispatchers.IO) {
+                        runCatching { pendenz.planCycle(sendReminder, startsAfter = finished) }
+                    }
+                awaitWaitingForALock()
+
+                // Act
+                deleting.commit()
+
+                // Assert
+                assertThat(planning.await().exceptionOrNull())
+                    .isInstanceOf(IllegalArgumentException::class.java)
+                    .hasMessageContaining("there is no cycle $finished")
+            }
+
+        @Test
         fun `planCycle - inside the caller's transaction, rolled back - no cycle row exists`() =
             runBlocking<Unit> {
                 // Arrange
@@ -850,6 +974,27 @@ class PlannedCycleEndToEndTest {
                 pendenz.runMaintenance()
                 pendenz.planCycle(sendReminder, startsAt = clock.now.plus(Duration.ofDays(30)), startsAfter = finished)
                 clock.advance(Duration.ofDays(8))
+
+                // Act
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(tasksOf(finished)).isZero()
+                assertThat(pendenz.statusOf(finished)).isEqualTo(CycleStatus.FINISHED)
+            }
+
+        @Test
+        fun `retention - a plan behind an expired cycle is not committed yet - the cycle's row stays`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val finished = pendenz.startCycle(fleeting, CycleTasks.query(openInvoices))
+                pendenz.runPending()
+                pendenz.runMaintenance()
+                clock.advance(Duration.ofDays(8))
+                val planning = db.dataSource.connection.also { held += it }
+                planning.autoCommit = false
+                pendenz.planCycle(planning, sendReminder, startsAfter = finished)
 
                 // Act
                 pendenz.runMaintenance()

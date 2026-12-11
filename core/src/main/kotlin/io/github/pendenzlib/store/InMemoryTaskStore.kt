@@ -678,6 +678,12 @@ public class InMemoryTaskStore<ID : Any>(
         id: ID,
     ): CycleRecord<ID>? = locked(tx) { cycleRows[id]?.toRecord() }
 
+    /** One process and no transaction: the row is read, nothing is kept. */
+    override fun lockPredecessor(
+        tx: StoreTransaction,
+        id: ID,
+    ): CycleRecord<ID>? = findCycle(tx, id)
+
     /** One process and one lock object: the row is read, and the lock of the store is the lock. */
     override fun lockCycle(
         tx: StoreTransaction,

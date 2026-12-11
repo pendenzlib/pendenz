@@ -73,6 +73,36 @@ class WorkerOptionsTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["maintenanceInterval", "cycleInterval"])
+    fun `worker options - interval of half a millisecond - throws IllegalArgumentException naming it`(option: String) {
+        val halfAMillisecond = Duration.ofNanos(500_000)
+
+        val attempt = {
+            when (option) {
+                "maintenanceInterval" -> WorkerOptions(maintenanceInterval = halfAMillisecond)
+                else -> WorkerOptions(cycleInterval = halfAMillisecond)
+            }
+        }
+
+        assertThatThrownBy { attempt() }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining(option)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["maintenanceInterval", "cycleInterval"])
+    fun `worker options - interval of one millisecond - the options carry it`(option: String) {
+        val oneMillisecond = Duration.ofMillis(1)
+
+        val options =
+            when (option) {
+                "maintenanceInterval" -> WorkerOptions(maintenanceInterval = oneMillisecond)
+                else -> WorkerOptions(cycleInterval = oneMillisecond)
+            }
+
+        assertThat(if (option == "cycleInterval") options.cycleInterval else options.maintenanceInterval)
+            .isEqualTo(oneMillisecond)
+    }
+
     @Nested
     inner class CycleInterval {
         @Test

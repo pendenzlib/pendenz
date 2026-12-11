@@ -71,6 +71,13 @@ public class WorkerOptions(
         require(!shutdownTimeout.isNegative) { "shutdownTimeout must not be negative" }
         require(!maintenanceInterval.isNegative) { "maintenanceInterval must not be negative" }
         require(cycleInterval == null || !cycleInterval.isNegative) { "cycleInterval must not be negative" }
+        // Zero turns a sweep or a pass off; below a millisecond it would run without a pause
+        require(maintenanceInterval.isZero || maintenanceInterval.toMillis() >= 1) {
+            "maintenanceInterval must be zero or at least 1 ms, was $maintenanceInterval"
+        }
+        require(cycleInterval == null || cycleInterval.isZero || cycleInterval.toMillis() >= 1) {
+            "cycleInterval must be zero or at least 1 ms, was $cycleInterval"
+        }
         require(retentionBatchSize >= 1) { "retentionBatchSize must be at least 1" }
         require(promotionBatchSize >= 1) { "promotionBatchSize must be at least 1, was $promotionBatchSize" }
         require(!this.refusedWriteRetry.isNegative) {

@@ -104,7 +104,11 @@ internal class CyclePlanner<ID : Any>(
         return if (startsAfter == null) null else startsAfterEnd ?: PredecessorEnd.FINISHED
     }
 
-    /** Refuses a predecessor that does not exist, and a cancelled one that is asked to be FINISHED. */
+    /**
+     * Refuses a predecessor that does not exist, and a cancelled one that is asked to be FINISHED. The row
+     * is locked against a delete until the plan is committed: retention spares a cycle that a planned cycle
+     * names only once it can see that cycle.
+     */
     private fun requirePredecessor(
         tx: StoreTransaction,
         startsAfter: ID?,
@@ -112,7 +116,9 @@ internal class CyclePlanner<ID : Any>(
     ): CycleRecord<ID>? {
         if (startsAfter == null) return null
         val predecessor =
-            requireNotNull(cycles().findCycle(tx, startsAfter)) { "there is no cycle $startsAfter to start after" }
+            requireNotNull(cycles().lockPredecessor(tx, startsAfter)) {
+                "there is no cycle $startsAfter to start after"
+            }
         require(predecessor.status != CycleStatus.CANCELLED || startsAfterEnd == PredecessorEnd.ANY) {
             "cycle $startsAfter is CANCELLED and will not be FINISHED; ask for PredecessorEnd.ANY to start after it"
         }
