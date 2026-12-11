@@ -115,6 +115,22 @@ public interface CycleStore<ID : Any> {
     ): CycleRecord<ID>?
 
     /**
+     * Runs [start], the whole start of the planned cycle [id], as one step: [lockDueCycle], the inserts of
+     * the cycle's tasks and [startPlannedCycle]. Either all of it has happened when this returns, or, when
+     * [start] throws, nothing, and no other start of the cycle runs in between.
+     *
+     * A store on a database needs nothing for that: the transaction of the caller is the step and the
+     * lock of the row keeps others out, which is what the default does. A store without transactions,
+     * as the in-memory store, holds its lock over [start] and removes the tasks of a start that failed
+     * (ADR 0057).
+     */
+    public fun <T> startOfPlannedCycle(
+        tx: StoreTransaction,
+        id: ID,
+        start: () -> T,
+    ): T = start()
+
+    /**
      * Makes the PLANNED cycle [id] ACTIVE with [now] as the time it started; returns whether a row changed.
      * The caller holds the row through [lockDueCycle] and has inserted the tasks (ADR 0057).
      */

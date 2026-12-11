@@ -120,7 +120,8 @@ internal class CyclePass<ID : Any>(
      * and makes the cycle ACTIVE. A cycle whose row another transaction
      * holds, or that is not due any more, is left alone. A worker that is
      * stopped while the tasks are inserted rolls the start back, so the
-     * cycle stays PLANNED for the next pass of any worker.
+     * cycle stays PLANNED for the next pass of any worker. A store without
+     * transactions undoes a failed start in `startOfPlannedCycle`.
      *
      * The stop is asked for before the start and once more before the cycle
      * becomes ACTIVE, on the job of the pass. Everything else runs
@@ -138,10 +139,12 @@ internal class CyclePass<ID : Any>(
         withContext(NonCancellable) {
             val started =
                 store.transaction { tx ->
-                    val now = clock.instant()
-                    val cycle = cycles.lockDueCycle(tx, due.id, now) ?: return@transaction null
-                    val start = source.startOf(cycle)
-                    CycleStarter(store, cycles).startPlanned(tx, cycle, start, now) { job.ensureActive() }
+                    cycles.startOfPlannedCycle(tx, due.id) {
+                        val now = clock.instant()
+                        val cycle = cycles.lockDueCycle(tx, due.id, now) ?: return@startOfPlannedCycle null
+                        val start = source.startOf(cycle)
+                        CycleStarter(store, cycles).startPlanned(tx, cycle, start, now) { job.ensureActive() }
+                    }
                 } ?: return@withContext
             store.afterCommit { listener.onCycleStarted(started) }
             log.info("planned cycle {} of type {} started with {} task(s)", started.id, started.type, started.tasks)

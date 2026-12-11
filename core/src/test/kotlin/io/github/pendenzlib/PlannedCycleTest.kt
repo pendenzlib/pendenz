@@ -6,17 +6,27 @@ import io.github.pendenzlib.store.InMemoryTaskStore
 import io.github.pendenzlib.store.NewCycle
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.testing.MutableClock
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.catchThrowable
+import org.awaitility.kotlin.atMost
+import org.awaitility.kotlin.await
+import org.awaitility.kotlin.untilAsserted
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 
 /**
  * Planned cycles (ADR 0057) through the in-memory mode: a cycle is planned, the pass of `runMaintenance`
@@ -745,6 +755,61 @@ class PlannedCycleTest {
                 // Assert
                 assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.ACTIVE)
                 assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.PENDING to 3))
+            }
+
+        @Test
+        fun `pass - stopped after the tasks of a start were stored - no task stays, the cycle is PLANNED`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pass = AtomicReference<Job>()
+                val pendenz =
+                    pendenzWith {
+                        // The stop arrives while the source answers; the pass asks for it after the inserts
+                        pass.get().cancel()
+                        CyclePlan(CycleTasks.of(invoices))
+                    }
+                val id = pendenz.planCycle(sendInvoice)
+                pass.set(launch(start = CoroutineStart.LAZY) { pendenz.runMaintenance() })
+
+                pass.get().join()
+
+                // Assert
+                assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.PLANNED)
+                assertThat(store.tasks()).isEmpty()
+            }
+
+        @Test
+        fun `pass - a second pass while the source of the first answers - waits, and the tasks exist once`() =
+            runBlocking<Unit> {
+                // Arrange
+                val calls = AtomicInteger()
+                val firstAnswers = CountDownLatch(1)
+                val mayAnswer = CountDownLatch(1)
+                val pendenz =
+                    pendenzWith {
+                        if (calls.incrementAndGet() == 1) {
+                            firstAnswers.countDown()
+                            mayAnswer.await(10, TimeUnit.SECONDS)
+                        }
+                        CyclePlan(CycleTasks.of(invoices))
+                    }
+                val id = pendenz.planCycle(sendInvoice)
+                val first = thread { runBlocking { pendenz.runMaintenance() } }
+                firstAnswers.await(10, TimeUnit.SECONDS)
+                val second = thread { runBlocking { pendenz.runMaintenance() } }
+                // The second pass waits for the store, or, without the lock over a start, has run to its end
+                await atMost Duration.ofSeconds(10) untilAsserted {
+                    assertThat(second.state).isIn(Thread.State.BLOCKED, Thread.State.TERMINATED)
+                }
+
+                // Act
+                mayAnswer.countDown()
+                first.join()
+                second.join()
+
+                // Assert
+                assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.ACTIVE)
+                assertThat(store.tasks()).hasSize(3)
             }
 
         @Test

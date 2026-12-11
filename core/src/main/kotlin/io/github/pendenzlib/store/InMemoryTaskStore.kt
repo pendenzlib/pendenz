@@ -590,7 +590,28 @@ public class InMemoryTaskStore<ID : Any>(
                 .map { DueCycle(it.id, it.type) }
         }
 
-    /** One process and one lock object: the row is read, and the lock of the store is the lock. */
+    /**
+     * Nothing rolls back here and a lock lasts for one call, so the start is one call: the lock of the
+     * store is held over [start], which keeps a second start of the cycle out until this one has made it
+     * ACTIVE or has failed, and the tasks a failed start inserted into the cycle's lane are removed.
+     */
+    override fun <T> startOfPlannedCycle(
+        tx: StoreTransaction,
+        id: ID,
+        start: () -> T,
+    ): T =
+        locked(tx) {
+            val lane = CycleLane.of(id)
+            val before = rows.values.filter { it.lane == lane }.mapTo(HashSet()) { it.id }
+            var started = false
+            try {
+                start().also { started = true }
+            } finally {
+                if (!started) rows.values.removeIf { it.lane == lane && it.id !in before }
+            }
+        }
+
+    /** One process and one lock object: the row is read; [startOfPlannedCycle] holds the lock over a start. */
     override fun lockDueCycle(
         tx: StoreTransaction,
         id: ID,
