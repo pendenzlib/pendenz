@@ -872,3 +872,18 @@ Left, as a consequence that is accepted:
   holds the caller's connection while it waits. Refusing with `NOWAIT`
   was considered and not taken: an error for a plan that is valid a
   moment later costs the caller more than the wait.
+
+## Noted in the third general review (2026-12-11)
+
+A review of the corrections of the section above reported one finding,
+which was fixed:
+
+- **On the in-memory store a `replanCycle` during the start of its
+  cycle was accepted and then passed over.** Without the lock of the
+  store over the start, the call wrote the new plan, returned true and
+  was reported, and the start made the cycle `ACTIVE` all the same.
+  The store now returns false for a cycle that is marked as starting,
+  as the call does on PostgreSQL after waiting for the row. One
+  difference stays: when that start then fails, the caller has got
+  false for a cycle that is still `PLANNED`, where PostgreSQL would
+  have written the plan after the wait.
