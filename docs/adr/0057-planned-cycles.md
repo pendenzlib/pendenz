@@ -754,10 +754,9 @@ Found and fixed:
 Found and left:
 
 - **A stop between the commit of a start and its return** can lose the
-  `onCycleStarted` event and the line in the log: the cycle is
-  `ACTIVE` with its tasks, the listener was not told. Read from the
-  code, not reproduced. The same window exists for every call that
-  reports after its transaction and is not particular to the pass.
+  `onCycleStarted` event and the line in the log. Read from the code
+  at this point; the general review found it too, and it is fixed
+  below.
 - **No test written in Java** for the `Connection` overloads of
   `planCycle` and `replanCycle`; the overloads without one are tested
   from Java.
@@ -775,3 +774,54 @@ Found and left:
 - The commits of the change were not each built alone; the full build
   ran at the commit of the core and at the end, the builds of the
   modules for the others.
+
+## Noted in the general review of the diff (2026-12-11)
+
+A review of the diff by readers who knew neither the decision nor the
+code followed the review above. It reported seven findings.
+
+Fixed:
+
+- **Retention could remove a predecessor while a plan behind it was
+  not committed.** `planCycle` and `replanCycle` read the predecessor
+  without a lock, and the retention statement spares only a cycle that
+  a committed planned cycle names. A sweep between the read and the
+  commit removed the row, and the planned cycle was never due. A plan
+  now locks the cycle it names with `FOR KEY SHARE`, the lock a foreign
+  key would take, through the new `CycleStore.lockPredecessor`, and
+  the retention statement selects its rows `FOR UPDATE SKIP LOCKED`.
+  A plan that meets a delete of its predecessor waits and is refused.
+  The lock holds off a delete and a `FOR UPDATE` of the predecessor,
+  so `cancelCycle` and `pauseCycle` of it, and the restart of one of
+  its tasks, wait for a plan in a transaction of the caller until that
+  transaction ends; the finishing of the pass skips a locked row and
+  takes it in its next run.
+- **A `cycleInterval` or `maintenanceInterval` between zero and one
+  millisecond** made the pass or the sweep run without a pause. Both
+  are now zero or at least 1 ms. For `maintenanceInterval` this
+  refuses options that were accepted before.
+- **A value in `starts_after_end` that is no `PredecessorEnd`** made
+  the row unreadable: its start failed in every pass, as noted under
+  "Noted during implementation", and `findCycle` threw as well, so
+  the cycle could be neither replanned nor cancelled through the API.
+  Such a value now reads as `FINISHED`, as the statement for the due
+  cycles treats it. The decision against a `CHECK` stands.
+- **A worker stopped while the commit of a start ran lost
+  `onCycleStarted`.** The start now runs non-cancellable from its
+  transaction to the event; the stop is asked for before the start and
+  before the cycle becomes `ACTIVE`, as before. The same window in the
+  calls of `Pendenz` that report after their transaction was not
+  changed.
+
+Left:
+
+- **Two `replanCycle` calls at the same moment can build a circle.**
+  This is the decision above; the shared lock on the predecessor does
+  not change it.
+- **On the in-memory store two passes at once can start the same
+  planned cycle**, and its tasks are inserted twice: the store has no
+  lock that lasts from the read of the row to the change of its
+  status.
+- **On the in-memory store a start that fails after tasks were
+  inserted leaves them behind**, because nothing rolls back; the next
+  pass inserts all of them again.

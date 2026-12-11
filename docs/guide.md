@@ -700,8 +700,8 @@ pendenz.startWorker(applicationScope, WorkerOptions(parallelism = 8, executionTi
 | `lockTimeout` | 60 s | how long others wait for a missing heartbeat before they take the task over; at least twice `heartbeatInterval` |
 | `executionTimeout` | 10 min | how long one handler run may take, for task types without a timeout of their own |
 | `shutdownTimeout` | 30 s | how long a stopping worker lets running handlers finish before it cancels them and releases their tasks |
-| `maintenanceInterval` | 1 min | how often the sweep runs: schedules, retention; zero turns it off on this worker |
-| `cycleInterval` | `maintenanceInterval` | how often the pass for cycles runs: it finishes the cycles whose tasks are all finished and starts the planned cycles that are due; zero turns it off on this worker ([ADR 0057](adr/0057-planned-cycles.md)) |
+| `maintenanceInterval` | 1 min | how often the sweep runs: schedules, retention; zero turns it off on this worker, any other value is at least 1 ms |
+| `cycleInterval` | `maintenanceInterval` | how often the pass for cycles runs: it finishes the cycles whose tasks are all finished and starts the planned cycles that are due; zero turns it off on this worker, any other value is at least 1 ms ([ADR 0057](adr/0057-planned-cycles.md)) |
 | `retentionBatchSize` | 1000 | rows one retention statement removes at most |
 | `promotionBatchSize` | 10 000 | due tasks one poll moves to `PENDING` at most, the longest due first; a full batch is followed by the next poll at once ([ADR 0050](adr/0050-a-promotion-that-fails.md)) |
 | `wakeUp` | `WakeUp.POLLING` | how the worker waits; `PostgresNotify` wakes it on commit ([ADR 0014](adr/0014-wait-instead-of-poll.md)) |

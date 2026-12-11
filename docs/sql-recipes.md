@@ -217,7 +217,8 @@ SELECT DISTINCT lane FROM pendenz_task WHERE parent_id = 42 AND lane LIKE 'cycle
 
 A planned cycle is a row without tasks
 ([ADR 0057](adr/0057-planned-cycles.md)). `starts_after_end` says which
-end of the predecessor counts; null reads as `FINISHED`.
+end of the predecessor counts; null, and a value that is neither
+`FINISHED` nor `ANY`, reads as `FINISHED`.
 
 ```sql
 SELECT c.id, c.task_type, c.description, c.starts_at, c.starts_after, c.starts_after_end,
@@ -229,8 +230,10 @@ ORDER BY c.starts_at NULLS FIRST, c.id;
 ```
 
 A row with `starts_after` set and `predecessor` null waits for a cycle
-whose row is gone. Retention keeps a cycle that a planned cycle names
-and no foreign key does, so only a `DELETE` with SQL leaves such a row.
+whose row is gone. Retention keeps a cycle that a planned cycle names,
+and `planCycle` and `replanCycle` lock the cycle they name against a
+delete until they are committed; no foreign key does, so only a
+`DELETE` with SQL leaves such a row.
 It is never due and is in neither of the two lists below; it is
 [moved or cancelled](#move-a-planned-cycle) like any planned cycle:
 

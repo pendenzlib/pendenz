@@ -210,14 +210,18 @@ Before 1.0, a minor version may break the API; every break is named here.
   that are not final sees planned ones (ADR 0057).
 - **Retention keeps a finished cycle that a planned cycle names**
   until that cycle has started or was cancelled (ADR 0057).
+- **`maintenanceInterval` is zero or at least 1 ms** (ADR 0057), like
+  the new `cycleInterval`. A positive value below a millisecond, which
+  made the sweep run without a pause, is refused when the options are
+  built.
 - **Constructors and the store seam** (ADR 0057): the constructors of
   `CycleRecord`, `CycleColumns`, `CycleSql` and `WorkerOptions` gain
   parameters, appended after the existing ones. `NewCycle` gains
   `status`, `startsAt`, `startsAfter`, `startsAfterEnd` and
   `startedAt`; `NewCycle.started(...)` builds what `startCycle`
   inserts. `CycleStore` gains `dueCycles`, `lockDueCycle`,
-  `startPlannedCycle` and `replanCycle`, with the new class `DueCycle`,
-  and `CycleSql` their four statements; `insertCycle` binds the status
+  `startPlannedCycle`, `replanCycle` and `lockPredecessor`, with the
+  new class `DueCycle`, and `CycleSql` their five statements; `insertCycle` binds the status
   and the four values. A store or a dialect of an application follows.
 
 - **The status model: a failed task is finished** (ADR 0053). `FAILED`
