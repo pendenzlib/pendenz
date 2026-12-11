@@ -18,7 +18,8 @@ package io.github.pendenzlib
  * its thread, and the start fails. A cycle behind this one is planned
  * before the start or after it, from `TaskListener.onCycleStarted` for
  * example. A function that hands such a call to another thread and waits
- * for it is not recognised and does not return on a database.
+ * for it is not recognised and does not return on a database. A pass the
+ * function runs itself, with `runMaintenance`, leaves this cycle alone.
  *
  * On the in-memory store the start holds the lock of the store while the
  * function runs. A function that waits there for another thread that uses

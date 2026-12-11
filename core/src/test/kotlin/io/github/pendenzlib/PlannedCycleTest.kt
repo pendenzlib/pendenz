@@ -901,6 +901,29 @@ class PlannedCycleTest {
             }
 
         @Test
+        fun `runMaintenance - from the source of the cycle that is being started - leaves that cycle alone`() =
+            runBlocking<Unit> {
+                // Arrange
+                val queue = AtomicReference<Pendenz<Long>>()
+                val asked = AtomicInteger()
+                val pendenz =
+                    pendenzWith {
+                        // Bounded, so that a pass that asks again ends: without the bound it would not
+                        if (asked.incrementAndGet() <= 3) runBlocking { queue.get().runMaintenance() }
+                        CyclePlan(CycleTasks.of(invoices))
+                    }
+                queue.set(pendenz)
+                val id = pendenz.planCycle(sendInvoice)
+
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(asked.get()).isEqualTo(1)
+                assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.ACTIVE)
+                assertThat(store.tasks()).hasSize(3)
+            }
+
+        @Test
         fun `replanCycle - after a pass whose source was asked on this thread - the started cycle is not refused`() =
             runBlocking<Unit> {
                 // Arrange

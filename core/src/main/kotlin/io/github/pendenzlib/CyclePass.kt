@@ -134,6 +134,9 @@ internal class CyclePass<ID : Any>(
         due: DueCycle<ID>,
     ) {
         val source = registry.cycleSources.getValue(due.type)
+        // A pass that the source of this cycle runs on its own thread: the cycle is in the hands of the
+        // start around it, as a row that is locked is on a database
+        if (CycleBeingStarted.isAsked(store, due.id)) return
         val job = currentCoroutineContext().job
         job.ensureActive()
         withContext(NonCancellable) {
