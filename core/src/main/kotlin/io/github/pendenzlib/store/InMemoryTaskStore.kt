@@ -651,6 +651,9 @@ public class InMemoryTaskStore<ID : Any>(
         startsAfterEnd: PredecessorEnd?,
     ): Boolean =
         locked(tx) {
+            // A start that is running has read the plan and will not read it again: on a database this call
+            // waits for the row and then finds the cycle ACTIVE; here it answers the same without waiting
+            if (CycleLane.of(id) in startingLanes) return false
             val row = cycleRows[id]?.takeIf { it.status == CycleStatus.PLANNED } ?: return false
             requirePredecessor(startsAfter)
             row.startsAt = startsAt

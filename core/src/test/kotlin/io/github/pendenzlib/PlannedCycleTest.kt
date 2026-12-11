@@ -890,6 +890,30 @@ class PlannedCycleTest {
     @Nested
     inner class Replan {
         @Test
+        fun `replanCycle - sent while the source of the cycle's start answers - returns false, the plan stays`() =
+            runBlocking<Unit> {
+                // Arrange
+                val queue = AtomicReference<Pendenz<Long>>()
+                val replanned = AtomicReference<Boolean>()
+                val tomorrow = clock.now.plus(Duration.ofDays(1))
+                val pendenz =
+                    pendenzWith { cycle ->
+                        replanned.set(runBlocking { queue.get().replanCycle(cycle.id, startsAt = tomorrow) })
+                        CyclePlan(CycleTasks.of(invoices))
+                    }
+                queue.set(pendenz)
+                val id = pendenz.planCycle(sendInvoice)
+
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(replanned.get()).isFalse()
+                val cycle = pendenz.findCycle(id)!!
+                assertThat(cycle.status).isEqualTo(CycleStatus.ACTIVE)
+                assertThat(cycle.startsAt).isNull()
+            }
+
+        @Test
         fun `replanCycle - later start time for a due cycle - the pass leaves it PLANNED`() =
             runBlocking<Unit> {
                 // Arrange
