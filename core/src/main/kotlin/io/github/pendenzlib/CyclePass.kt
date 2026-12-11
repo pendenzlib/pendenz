@@ -7,6 +7,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import org.slf4j.LoggerFactory
 import java.time.Clock
@@ -56,11 +57,20 @@ internal class CyclePass<ID : Any>(
     ) {
         try {
             part()
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            rethrowWhenStopped(e)
             log.error("the pass for cycles failed at {}, the next pass tries again", what, e)
         }
+    }
+
+    /**
+     * A [CancellationException] ends the pass only when the pass itself was
+     * cancelled. One that a source or the store throws while the pass is
+     * still active, a timeout or a cancelled lookup of the application, is a
+     * failure like any other: it must not end the pass of a worker for good.
+     */
+    private suspend fun rethrowWhenStopped(e: Exception) {
+        if (e is CancellationException && !currentCoroutineContext().isActive) throw e
     }
 
     /** Marks cycles FINISHED whose tasks are all finished (ADR 0016, ADR 0053). */
@@ -84,9 +94,8 @@ internal class CyclePass<ID : Any>(
         due.forEach { cycle ->
             try {
                 start(cycles, cycle)
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                rethrowWhenStopped(e)
                 failed++
                 if (first == null) first = cycle to e
             }

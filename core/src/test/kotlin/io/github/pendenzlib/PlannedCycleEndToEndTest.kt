@@ -29,7 +29,9 @@ import java.sql.Connection
 import java.time.Clock
 import java.time.Duration
 import java.util.UUID
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Planned cycles against PostgreSQL (ADR 0057): the pass of a worker, the start from a query, the locks of a
@@ -240,6 +242,29 @@ class PlannedCycleEndToEndTest {
             }
 
         @Test
+        fun `worker - source throws a CancellationException once - a later pass starts the cycle`() =
+            runBlocking<Unit> {
+                // Arrange
+                val calls = AtomicInteger()
+                val cancelledOnce =
+                    CycleSource<Long, Invoice> {
+                        if (calls.incrementAndGet() == 1) throw CancellationException("customer lookup timed out")
+                        CyclePlan(CycleTasks.query(openInvoices))
+                    }
+                val pendenz = queue(invoiceSource = cancelledOnce)
+                val id = pendenz.planCycle(sendInvoice)
+
+                // Act
+                startWorker(pendenz, cycleInterval = Duration.ofMillis(50), maintenanceInterval = Duration.ZERO)
+
+                // Assert
+                await atMost Duration.ofSeconds(10) untilAsserted {
+                    assertThat(runBlocking { pendenz.findCycle(id)!!.startedAt }).isNotNull()
+                }
+                assertThat(tasksOf(id)).isEqualTo(5)
+            }
+
+        @Test
         fun `worker - stopped while its source's query runs - the cycle stays PLANNED without tasks`() =
             runBlocking<Unit> {
                 // Arrange
@@ -394,6 +419,23 @@ class PlannedCycleEndToEndTest {
                 assertThat(pendenz.statusOf(next)).isEqualTo(CycleStatus.ACTIVE)
                 assertThat(tasksOf(failing)).isZero()
                 assertThat(tasksOf(next)).isEqualTo(5)
+            }
+
+        @Test
+        fun `pass - source throws a CancellationException - its cycle stays PLANNED and the next due cycle starts`() =
+            runBlocking<Unit> {
+                // Arrange
+                val cancelled = CycleSource<Long, Invoice> { throw CancellationException("customer lookup timed out") }
+                val pendenz = queue(invoiceSource = cancelled)
+                val failing = pendenz.planCycle(sendInvoice)
+                val next = pendenz.planCycle(sendReminder)
+
+                // Act
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(pendenz.statusOf(failing)).isEqualTo(CycleStatus.PLANNED)
+                assertThat(pendenz.statusOf(next)).isEqualTo(CycleStatus.ACTIVE)
             }
 
         @Test
