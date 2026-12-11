@@ -390,6 +390,44 @@ class PendenzMetricsTest {
             }
 
         @Test
+        fun `planCycle and replanCycle - one plan, changed once - counts one plan and one replan operation`() =
+            runBlocking<Unit> {
+                // Arrange
+                val greet = TaskType.json<Greeting>("greet")
+                val pendenz =
+                    pendenz {
+                        register(greet) { _, _ -> }
+                        cycleSource(greet) { CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))) }
+                    }
+                val cycle = pendenz.planCycle(greet)
+
+                pendenz.replanCycle(cycle, startsAt = clock.instant().plusSeconds(3600))
+
+                // Assert
+                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.ACTION, "plan")).isEqualTo(1.0)
+                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.ACTION, "replan")).isEqualTo(1.0)
+            }
+
+        @Test
+        fun `pass for cycles - planned cycle with a source of two tasks - counts one start and 2 enqueued`() =
+            runBlocking<Unit> {
+                // Arrange
+                val greet = TaskType.json<Greeting>("greet")
+                val pendenz =
+                    pendenz {
+                        register(greet) { _, _ -> }
+                        cycleSource(greet) { CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))) }
+                    }
+                pendenz.planCycle(greet)
+
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.ACTION, "start")).isEqualTo(1.0)
+                assertThat(count(PendenzMetrics.ENQUEUED, PendenzMetrics.TYPE, "greet")).isEqualTo(2.0)
+            }
+
+        @Test
         fun `operator counter - one task cancelled, one complete without effect - counts the cancel only`() =
             runBlocking<Unit> {
                 // Arrange

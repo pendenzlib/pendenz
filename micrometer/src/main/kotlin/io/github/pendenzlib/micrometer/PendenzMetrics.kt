@@ -287,7 +287,7 @@ public class PendenzMetrics<ID : Any>
         private fun cycleOperation(cycle: CycleEvent<ID>) {
             Counter
                 .builder(CYCLES)
-                .description("Operations on cycles: start, pause, resume, resume_held, cancel")
+                .description("Operations on cycles: start, pause, resume, resume_held, cancel, plan, replan")
                 .tags(tags)
                 .tags(
                     TYPE,
@@ -372,7 +372,7 @@ public class PendenzMetrics<ID : Any>
 
             /**
              * Tag key of [OPERATOR] and [CYCLES]: the operation in lower case, such as `restart` or `cancel`;
-             * for cycles without the suffix, such as `start` or `pause`.
+             * for cycles without the suffix, such as `start`, `pause` or `plan`.
              */
             public const val ACTION: String = "action"
 
