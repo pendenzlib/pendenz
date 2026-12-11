@@ -41,9 +41,13 @@ import io.github.pendenzlib.PayloadColumn
  *   their ids in the id column (ADR 0053).
  * @property finishCycles binds the FINISHED status, finishedAt, the ids [lockFinishableCycles] returned as an
  *   array of the cycle id's SQL type, then the task statuses that keep a cycle from finishing as an array.
- * @property deleteFinishedCycles binds type, the FINISHED and CANCELLED cycle statuses, the instant before which a
- *   cycle counts as expired, the limit; deletes only cycles with no task left in their lane that no PLANNED
- *   cycle names as its predecessor, and skips a cycle whose row another transaction holds (ADR 0057).
+ * @property lockExpiredCycles binds type, the FINISHED and CANCELLED cycle statuses, the instant before which a
+ *   cycle counts as expired, the limit; locks the rows of such cycles that have no task left in their lane and
+ *   that no PLANNED cycle names as its predecessor until the transaction ends, skipping rows another
+ *   transaction holds, and returns their ids in the id column (ADR 0057).
+ * @property deleteFinishedCycles binds the ids [lockExpiredCycles] returned as an array of the cycle id's SQL
+ *   type; deletes those that still have no task in their lane and that no PLANNED cycle names, read after the
+ *   locks were taken (ADR 0057).
  */
 @Suppress("LongParameterList") // one parameter per statement, by design
 public class CycleSql(
@@ -64,6 +68,7 @@ public class CycleSql(
     public val countLane: String,
     public val lockFinishableCycles: String,
     public val finishCycles: String,
+    public val lockExpiredCycles: String,
     public val deleteFinishedCycles: String,
 ) {
     public companion object {

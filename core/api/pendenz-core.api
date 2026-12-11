@@ -1377,7 +1377,7 @@ public final class io/github/pendenzlib/store/ClaimedTask {
 public final class io/github/pendenzlib/store/CycleSql {
 	public static final field Companion Lio/github/pendenzlib/store/CycleSql$Companion;
 	public static final field MOVED_FROM Ljava/lang/String;
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function3;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function3;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public final fun getCancelLane ()Ljava/lang/String;
 	public final fun getCountLane ()Ljava/lang/String;
 	public final fun getDeleteFinishedCycles ()Ljava/lang/String;
@@ -1390,6 +1390,7 @@ public final class io/github/pendenzlib/store/CycleSql {
 	public final fun getInsertTasksFromQuery ()Lkotlin/jvm/functions/Function3;
 	public final fun getLockCycle ()Ljava/lang/String;
 	public final fun getLockDueCycle ()Ljava/lang/String;
+	public final fun getLockExpiredCycles ()Ljava/lang/String;
 	public final fun getLockFinishableCycles ()Ljava/lang/String;
 	public final fun getLockPredecessor ()Ljava/lang/String;
 	public final fun getReleaseLane ()Ljava/lang/String;

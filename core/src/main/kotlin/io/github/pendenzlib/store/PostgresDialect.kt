@@ -190,6 +190,7 @@ public object PostgresDialect : SqlDialect {
             countLane = s.countLane,
             lockFinishableCycles = s.lockFinishableCycles,
             finishCycles = s.finishCycles,
+            lockExpiredCycles = s.lockExpiredCycles,
             deleteFinishedCycles = s.deleteFinishedCycles,
         )
     }
@@ -363,19 +364,29 @@ public object PostgresDialect : SqlDialect {
             )
             """.trimIndent()
 
+        private val unused =
+            """
+            NOT EXISTS (SELECT 1 FROM $t AS task WHERE task.${c.lane} = ${CycleLane.sql("cycle.${cc.id}")})
+              AND NOT EXISTS (
+                SELECT 1 FROM $ct AS waiting
+                WHERE waiting.${cc.status} = $planned AND waiting.${cc.startsAfter} = cycle.${cc.id}
+              )
+            """.trimIndent()
+
+        val lockExpiredCycles =
+            """
+            SELECT cycle.${cc.id} FROM $ct AS cycle
+            WHERE cycle.${cc.type} = ? AND cycle.${cc.status} IN (?, ?) AND cycle.${cc.finishedAt} < ?
+              AND $unused
+            LIMIT ?
+            FOR UPDATE OF cycle SKIP LOCKED
+            """.trimIndent()
+
+        // A statement of its own, after the locks: it sees a planned cycle that was committed while the
+        // statement above ran, and a plan that comes later waits for these locks and finds its cycle gone
         val deleteFinishedCycles =
             """
-            DELETE FROM $ct WHERE ${cc.id} IN (
-                SELECT cycle.${cc.id} FROM $ct AS cycle
-                WHERE cycle.${cc.type} = ? AND cycle.${cc.status} IN (?, ?) AND cycle.${cc.finishedAt} < ?
-                  AND NOT EXISTS (SELECT 1 FROM $t AS task WHERE task.${c.lane} = ${CycleLane.sql("cycle.${cc.id}")})
-                  AND NOT EXISTS (
-                    SELECT 1 FROM $ct AS waiting
-                    WHERE waiting.${cc.status} = $planned AND waiting.${cc.startsAfter} = cycle.${cc.id}
-                  )
-                LIMIT ?
-                FOR UPDATE OF cycle SKIP LOCKED
-            )
+            DELETE FROM $ct AS cycle WHERE cycle.${cc.id} = ANY (?) AND $unused
             """.trimIndent()
     }
 

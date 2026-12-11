@@ -37,6 +37,9 @@ public class InMemoryTaskStore<ID : Any>(
     private val rows = LinkedHashMap<ID, InMemoryRow<ID>>()
     private val cycleRows = LinkedHashMap<ID, InMemoryCycleRow<ID>>()
     private val limits = LinkedHashMap<String, Int>()
+
+    /** The lanes of the planned cycles whose start is running; see [startOfPlannedCycle]. */
+    private val startingLanes = HashSet<String?>()
     private val blocks = InMemoryResourceBlockStore { tx -> require(tx === NoTransaction) { foreign(tx) } }
     private val rates = InMemoryResourceRateStore { tx -> require(tx === NoTransaction) { foreign(tx) } }
     private val sequence = AtomicLong()
@@ -244,7 +247,7 @@ public class InMemoryTaskStore<ID : Any>(
         matches: (InMemoryRow<ID>) -> Boolean,
     ): List<InMemoryRow<ID>> =
         rows.values.filter {
-            it.status == TaskStatus.PENDING && !it.runAt.isAfter(terms.now) &&
+            it.status == TaskStatus.PENDING && !it.runAt.isAfter(terms.now) && it.lane !in startingLanes &&
                 it.resource !in terms.resources.full && !it.blockedBy(terms.resources) && matches(it)
         }
 
@@ -560,6 +563,7 @@ public class InMemoryTaskStore<ID : Any>(
         cycle: NewCycle<ID>,
     ): ID =
         locked(tx) {
+            requirePredecessor(cycle.startsAfter)
             val id = cycle.id ?: idType.generate() ?: idType.fromSequence(cycleSequence.incrementAndGet())
             require(id !in cycleRows) { "a cycle with id $id already exists" }
             cycleRows[id] =
@@ -591,27 +595,35 @@ public class InMemoryTaskStore<ID : Any>(
         }
 
     /**
-     * Nothing rolls back here and a lock lasts for one call, so the start is one call: the lock of the
-     * store is held over [start], which keeps a second start of the cycle out until this one has made it
-     * ACTIVE or has failed, and the tasks a failed start inserted into the cycle's lane are removed.
+     * Nothing rolls back here and a lock lasts for one call. The cycle is marked as starting for as long
+     * as [start] runs: a second start of it returns at once, as one that meets a locked row does on a
+     * database, and no worker claims a task of its lane, as none sees a row that is not committed. The
+     * tasks a failed start inserted are removed. The lock of the store is not held over [start], which
+     * calls the cycle source: code of the application that may use this store from another thread.
      */
-    override fun <T> startOfPlannedCycle(
+    override fun <T : Any> startOfPlannedCycle(
         tx: StoreTransaction,
         id: ID,
-        start: () -> T,
-    ): T =
-        locked(tx) {
-            val lane = CycleLane.of(id)
-            val before = rows.values.filter { it.lane == lane }.mapTo(HashSet()) { it.id }
-            var started = false
-            try {
-                start().also { started = true }
-            } finally {
+        start: () -> T?,
+    ): T? {
+        val lane = CycleLane.of(id)
+        val before =
+            locked(tx) {
+                if (!startingLanes.add(lane)) return null
+                rows.values.filter { it.lane == lane }.mapTo(HashSet()) { it.id }
+            }
+        var started = false
+        try {
+            return start().also { started = true }
+        } finally {
+            locked(tx) {
                 if (!started) rows.values.removeIf { it.lane == lane && it.id !in before }
+                startingLanes.remove(lane)
             }
         }
+    }
 
-    /** One process and one lock object: the row is read; [startOfPlannedCycle] holds the lock over a start. */
+    /** One process and one lock object: the row is read; [startOfPlannedCycle] keeps a second start out. */
     override fun lockDueCycle(
         tx: StoreTransaction,
         id: ID,
@@ -640,12 +652,21 @@ public class InMemoryTaskStore<ID : Any>(
     ): Boolean =
         locked(tx) {
             val row = cycleRows[id]?.takeIf { it.status == CycleStatus.PLANNED } ?: return false
+            requirePredecessor(startsAfter)
             row.startsAt = startsAt
             row.startsAfter = startsAfter
             row.startsAfterEnd = startsAfterEnd
             row.version++
             true
         }
+
+    /**
+     * [lockPredecessor] keeps nothing here, so the write itself, under the lock, refuses a predecessor
+     * that retention has removed since the plan read it.
+     */
+    private fun requirePredecessor(startsAfter: ID?) {
+        require(startsAfter == null || startsAfter in cycleRows) { "there is no cycle $startsAfter to start after" }
+    }
 
     /** Whether this planned cycle may start at [now], as the PostgreSQL dialect decides it (ADR 0057). */
     private fun InMemoryCycleRow<ID>.isDue(now: Instant): Boolean {
@@ -699,7 +720,7 @@ public class InMemoryTaskStore<ID : Any>(
         id: ID,
     ): CycleRecord<ID>? = locked(tx) { cycleRows[id]?.toRecord() }
 
-    /** One process and no transaction: the row is read, nothing is kept. */
+    /** One process and no transaction: the row is read, nothing is kept; the write checks again. */
     override fun lockPredecessor(
         tx: StoreTransaction,
         id: ID,

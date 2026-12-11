@@ -4,9 +4,11 @@ import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.InMemoryTaskStore
 import io.github.pendenzlib.store.NewCycle
+import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.testing.MutableClock
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -779,7 +781,7 @@ class PlannedCycleTest {
             }
 
         @Test
-        fun `pass - a second pass while the source of the first answers - waits, and the tasks exist once`() =
+        fun `pass - a second pass while the source of the first answers - leaves the cycle, its tasks exist once`() =
             runBlocking<Unit> {
                 // Arrange
                 val calls = AtomicInteger()
@@ -796,20 +798,78 @@ class PlannedCycleTest {
                 val id = pendenz.planCycle(sendInvoice)
                 val first = thread { runBlocking { pendenz.runMaintenance() } }
                 firstAnswers.await(10, TimeUnit.SECONDS)
-                val second = thread { runBlocking { pendenz.runMaintenance() } }
-                // The second pass waits for the store, or, without the lock over a start, has run to its end
-                await atMost Duration.ofSeconds(10) untilAsserted {
-                    assertThat(second.state).isIn(Thread.State.BLOCKED, Thread.State.TERMINATED)
-                }
 
                 // Act
+                pendenz.runMaintenance()
                 mayAnswer.countDown()
                 first.join()
-                second.join()
 
                 // Assert
                 assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.ACTIVE)
                 assertThat(store.tasks()).hasSize(3)
+            }
+
+        @Test
+        fun `pass - source that reads the queue on another thread - the cycle starts`() =
+            runBlocking<Unit> {
+                // Arrange
+                val queue = AtomicReference<Pendenz<Long>>()
+                val pendenz =
+                    pendenzWith { cycle ->
+                        val described = runBlocking(Dispatchers.IO) { queue.get().findCycle(cycle.id)!!.description }
+                        CyclePlan(CycleTasks.of(invoices.take(described!!.length)))
+                    }
+                queue.set(pendenz)
+                val id = pendenz.planCycle(sendInvoice, description = "Q1")
+
+                // Act
+                thread(isDaemon = true) { runBlocking { pendenz.runMaintenance() } }
+
+                // Assert
+                await atMost Duration.ofSeconds(10) untilAsserted {
+                    assertThat(runBlocking { pendenz.statusOf(id) }).isEqualTo(CycleStatus.ACTIVE)
+                }
+                assertThat(store.tasks()).hasSize(2)
+            }
+
+        @Test
+        fun `runPending - a start has stored its tasks and not made the cycle ACTIVE yet - runs none of them`() =
+            runBlocking<Unit> {
+                // Arrange
+                val stored = CountDownLatch(1)
+                val mayGoOn = CountDownLatch(1)
+                val waitsAfterInsert =
+                    object : TaskStore<Long> by store {
+                        override val cycles: CycleStore<Long> =
+                            object : CycleStore<Long> by store.cycles {
+                                override fun startPlannedCycle(
+                                    tx: StoreTransaction,
+                                    id: Long,
+                                    now: Instant,
+                                ): Boolean {
+                                    stored.countDown()
+                                    mayGoOn.await(10, TimeUnit.SECONDS)
+                                    return store.cycles.startPlannedCycle(tx, id, now)
+                                }
+                            }
+                    }
+                val pendenz =
+                    Pendenz.create {
+                        store(waitsAfterInsert)
+                        clock(clock)
+                        register(sendInvoice) { _, invoice -> ran += "invoice ${invoice.number}" }
+                        cycleSource(sendInvoice) { CycleTasks.of(invoices) }
+                    }
+                pendenz.planCycle(sendInvoice)
+                val pass = thread { runBlocking { pendenz.runMaintenance() } }
+                stored.await(10, TimeUnit.SECONDS)
+
+                val handled = pendenz.runPending()
+
+                // Assert
+                assertThat(handled).isZero()
+                mayGoOn.countDown()
+                pass.join()
             }
 
         @Test
@@ -1070,6 +1130,63 @@ class PlannedCycleTest {
                 val cycle = pendenz.findCycle(id)!!
                 assertThat(cycle.status).isEqualTo(CycleStatus.ACTIVE)
                 assertThat(cycle.startedAt).isEqualTo(startedAt)
+            }
+    }
+
+    @Nested
+    inner class PredecessorThatRetentionRemoves {
+        /** The store of the test; retention removes the finished invoice cycles right after a plan read one. */
+        private val sweepsAfterTheRead =
+            object : TaskStore<Long> by store {
+                override val cycles: CycleStore<Long> =
+                    object : CycleStore<Long> by store.cycles {
+                        override fun lockPredecessor(
+                            tx: StoreTransaction,
+                            id: Long,
+                        ): CycleRecord<Long>? =
+                            store.cycles.lockPredecessor(tx, id).also {
+                                store.cycles.deleteFinishedCycles(tx, "send-invoice", clock.now.plusSeconds(1), 10)
+                            }
+                    }
+            }
+
+        private fun pendenz(): Pendenz<Long> =
+            Pendenz.create {
+                store(sweepsAfterTheRead)
+                clock(clock)
+                register(sendInvoice) { _, _ -> }
+                register(sendReminder) { _, _ -> }
+                cycleSource(sendReminder) { CycleTasks.of(invoices) }
+            }
+
+        @Test
+        fun `planCycle - retention removes the predecessor after the plan read it - refuses the cycle`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val finished = pendenz.startCycle(sendInvoice, CycleTasks.of(emptyList()))
+                pendenz.runMaintenance()
+
+                val planning =
+                    catchThrowable { runBlocking { pendenz.planCycle(sendReminder, startsAfter = finished) } }
+
+                assertThat(planning).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("no cycle")
+            }
+
+        @Test
+        fun `replanCycle - retention removes the predecessor after the plan read it - refuses, the plan stays`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val finished = pendenz.startCycle(sendInvoice, CycleTasks.of(emptyList()))
+                pendenz.runMaintenance()
+                val planned = pendenz.planCycle(sendReminder, startsAt = clock.now.plus(oneHour))
+
+                val planning = catchThrowable { runBlocking { pendenz.replanCycle(planned, startsAfter = finished) } }
+
+                // Assert
+                assertThat(planning).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("no cycle")
+                assertThat(pendenz.findCycle(planned)!!.startsAt).isEqualTo(clock.now.plus(oneHour))
             }
     }
 

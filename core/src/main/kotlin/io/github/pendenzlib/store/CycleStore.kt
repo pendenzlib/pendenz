@@ -60,7 +60,8 @@ public interface CycleStore<ID : Any> {
      * is no such cycle, after waiting for a transaction that deletes it. The lock is a shared one: it does
      * not wait for a change of the row's status and does not keep one waiting. A plan takes it on the cycle
      * it names as predecessor, so that retention, which skips a row that is locked, cannot remove that cycle
-     * before the plan is committed (ADR 0057).
+     * before the plan is committed (ADR 0057). A store without transactions cannot keep the row; it
+     * refuses in [insertCycle] and [replanCycle] a predecessor that is gone by then.
      */
     public fun lockPredecessor(
         tx: StoreTransaction,
@@ -115,20 +116,23 @@ public interface CycleStore<ID : Any> {
     ): CycleRecord<ID>?
 
     /**
-     * Runs [start], the whole start of the planned cycle [id], as one step: [lockDueCycle], the inserts of
-     * the cycle's tasks and [startPlannedCycle]. Either all of it has happened when this returns, or, when
-     * [start] throws, nothing, and no other start of the cycle runs in between.
+     * Runs [start], the whole start of the planned cycle [id], as one step: [lockDueCycle], the call of the
+     * cycle's source, the inserts of its tasks and [startPlannedCycle]. Either all of it has happened when
+     * this returns, or, when [start] throws, nothing, and no other start of the cycle runs in between.
+     * Returns what [start] returns, null for a cycle it left alone, and null without calling [start] when
+     * another start of the cycle is running.
      *
      * A store on a database needs nothing for that: the transaction of the caller is the step and the
      * lock of the row keeps others out, which is what the default does. A store without transactions,
-     * as the in-memory store, holds its lock over [start] and removes the tasks of a start that failed
-     * (ADR 0057).
+     * as the in-memory store, marks the cycle as starting, keeps the tasks of its lane from being claimed
+     * until the start has ended and removes those of a start that failed. [start] calls code of the
+     * application, so such a store does not hold a lock of its own over it (ADR 0057).
      */
-    public fun <T> startOfPlannedCycle(
+    public fun <T : Any> startOfPlannedCycle(
         tx: StoreTransaction,
         id: ID,
-        start: () -> T,
-    ): T = start()
+        start: () -> T?,
+    ): T? = start()
 
     /**
      * Makes the PLANNED cycle [id] ACTIVE with [now] as the time it started; returns whether a row changed.

@@ -239,14 +239,21 @@ internal class JdbcCycleStore<ID : Any>(
         type: String,
         finishedBefore: Instant,
         limit: Int,
-    ): Int =
-        tx.jdbc.update(sql.deleteFinishedCycles) { bind ->
-            bind.string(type)
-            bind.string(CycleStatus.FINISHED.name)
-            bind.string(CycleStatus.CANCELLED.name)
-            bind.instant(finishedBefore)
-            bind.int(limit)
+    ): Int {
+        val connection = tx.jdbc
+        val locked =
+            connection.query(sql.lockExpiredCycles, { bind ->
+                bind.string(type)
+                bind.string(CycleStatus.FINISHED.name)
+                bind.string(CycleStatus.CANCELLED.name)
+                bind.instant(finishedBefore)
+                bind.int(limit)
+            }) { rs -> buildList<Any> { while (rs.next()) add(rs.id()) } }
+        if (locked.isEmpty()) return 0
+        return connection.update(sql.deleteFinishedCycles) { bind ->
+            bind.idArray(connection, idType.sqlType, locked)
         }
+    }
 
     private fun ResultSet.cycle(): CycleRecord<ID> =
         CycleRecord(
