@@ -907,3 +907,43 @@ Both were fixed, and the difference that section left is gone:
   must not replan or cancel the cycle it is asked about and wait for
   the answer.
 
+## The in-memory start taken back to one lock (2026-12-11)
+
+A fifth general review reported two more findings on the in-memory
+store: a replan that had waited for a failed start wrote with checks
+from before the wait, and a source that replanned its own cycle waited
+for itself. They were not fixed. The three sections above show a
+pattern: since the lock of the in-memory store over a start was
+replaced by a mark on the cycle, each review found the next
+consequence of a row lock that the mark did not give.
+
+On PostgreSQL one mechanism carries all of it: a transaction holds the
+row of the cycle over the whole start. The in-memory store has no
+transaction and no row lock, and rebuilding the consequences one by one
+does not end. The mark, the claim that skipped a starting lane and the
+wait of `replanCycle` are removed. The store holds its lock over the
+whole start again, as after the first general review:
+
+- every other call on the store waits at its first access and reads
+  the state after the start, so a second pass finds the cycle
+  `ACTIVE`, and a `replanCycle` checks and writes against that state;
+- the tasks of a failed start are removed;
+- `CycleStore.startOfPlannedCycle` returns what its block returns.
+
+The limit that comes with it is stated in the KDoc of
+`InMemoryTaskStore` and of `CycleSource`: on the in-memory store a
+cycle source must not wait for another thread that uses the same
+queue; that thread waits for the lock the start holds. A source that
+replans or cancels the cycle it is asked about and waits for the
+answer does not return on PostgreSQL; on the in-memory store, called
+on the thread of the start, the call goes through and the start goes
+on. A guard that refuses such a call on both stores was proposed and
+is not decided.
+
+Kept from the sections above: everything on PostgreSQL, and the check
+of the in-memory `insertCycle` and `replanCycle` for a predecessor
+that does not exist. The in-memory store does not hold a predecessor
+between the checks of a plan and its write, as PostgreSQL does with a
+lock; a `cancelCycle` of the predecessor between the two is not seen
+by the plan.
+
