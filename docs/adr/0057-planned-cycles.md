@@ -969,3 +969,27 @@ did not have:
   hands the call to another thread and waits, or that calls a second
   queue on the same table, is not recognised.
 
+## Noted in the review of the lock and the guard (2026-12-11)
+
+A general review of the two sections above reported three findings.
+
+- **A source that runs a pass on its own thread recursed on the
+  in-memory store** until the stack overflowed: the lock there is
+  reentrant, and the cycle is `PLANNED` until its start ends. Fixed in
+  the pass, not in the store: a pass skips a cycle whose source its
+  thread is asking, as it skips a locked row on PostgreSQL.
+- **A source that waits for another thread that uses the same
+  in-memory store does not return.** This is the limit stated above.
+  A lock with a time limit that reports it was proposed and not
+  taken: it would again rebuild a part of a database lock in that
+  store. Whoever breaks the limit gets a wait without an end, not an
+  error.
+- **The guard can refuse a call the source did not make**: a source
+  that blocks its thread with a nested `runBlocking` inside an outer
+  one lets other coroutines of the outer one run on it. Not
+  reproduced; reachable on the in-memory store, where the start runs
+  on the caller's thread. The refused call needs the row of the
+  running start in that case too, so the refusal stays. The message
+  no longer names the source as the caller, and the KDoc of the guard
+  names the case.
+
