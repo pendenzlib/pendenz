@@ -750,9 +750,9 @@ the same interceptors
 
 ## Who calls
 
-`enqueue`, `startCycle` and the operator actions take the caller's
-identity as `createdBy` or `actor`, and `enqueue` and `startCycle` a
-`correlationId`. In a web application both are usually known from the
+`enqueue`, `startCycle`, `planCycle` and the operator actions take the
+caller's identity as `createdBy` or `actor`, and `enqueue` and
+`startCycle` a `correlationId`. In a web application both are usually known from the
 request. `CallerDefaults` supplies them where a call leaves them out:
 
 ```kotlin
@@ -775,6 +775,11 @@ val pendenz = Pendenz.create(TaskTable(name = "billing_task")) {
   the caller, and nothing is written.
 - `resume` and `resumeHeld` always take their actor explicitly, because
   it is recorded: `resumed_by` of a resumed task always names someone.
+- `replanCycle` takes no actor and writes none: the row of a planned
+  cycle keeps the `created_by` of `planCycle`, and the event a listener
+  gets for the change carries the actor of the defaults, null without
+  them. The tasks of a planned cycle get the cycle's `created_by` when
+  it starts ([ADR 0057](adr/0057-planned-cycles.md)).
 - Follow-ups and cycles a handler starts keep the creator and
   correlation of the handler's task, and schedule occurrences carry the
   schedule's mark; none of them asks the defaults.
@@ -1067,6 +1072,12 @@ suspend fun resume(taskId: Long, user: User) {
   `resume` called with the creator's name releases the task. For a
   cycle, `findCycle(id)` returns the creator to compare with before
   `resumeHeld`.
+- `planCycle` and `replanCycle` are checked the same way. A planned
+  cycle becomes tasks without a further call: who may plan a cycle of
+  a type decides that the source of the type runs, and who may replan
+  one decides when and behind which cycle. `replanCycle` records
+  nobody in the row, so an application that needs to know who moved a
+  cycle writes that down itself or takes it from the listener's event.
 - `task.statusReason` of a held task is the reason it is held for. A check
   that depends on why a task is held, for example that only a manager
   resumes what the rule of the type held, reads it there.

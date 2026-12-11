@@ -228,6 +228,19 @@ WHERE c.status = 'PLANNED'
 ORDER BY c.starts_at NULLS FIRST, c.id;
 ```
 
+A row with `starts_after` set and `predecessor` null waits for a cycle
+whose row is gone. Retention keeps a cycle that a planned cycle names
+and no foreign key does, so only a `DELETE` with SQL leaves such a row.
+It is never due and is in neither of the two lists below; it is
+[moved or cancelled](#move-a-planned-cycle) like any planned cycle:
+
+```sql
+SELECT c.id, c.task_type, c.description, c.starts_after
+FROM pendenz_cycle c
+WHERE c.status = 'PLANNED' AND c.starts_after IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM pendenz_cycle p WHERE p.id = c.starts_after);
+```
+
 Two planned cycles that wait for each other, which two `replanCycle`
 calls at the same moment can leave, show here as rows whose predecessor
 is `PLANNED` and names them in turn.

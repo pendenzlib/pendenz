@@ -52,6 +52,20 @@ pendenz.worker.parallelism=8
       PendenzCustomizer { it.enableResourceBlocks(ResourceBlockTable("billing_resource_block")) }
   ```
 
+  The source of a planned cycle is registered the same way; no bean
+  type is picked up for it, and `planCycle` refuses a type without a
+  source ([concepts](concepts.md#planned-cycles)):
+
+  ```kotlin
+  @Bean
+  fun invoiceCycles(): PendenzCustomizer<Long> =
+      PendenzCustomizer { builder ->
+          builder.cycleSource(sendInvoice) {
+              CycleTasks.query("SELECT id AS invoice_id FROM invoice WHERE sent_at IS NULL")
+          }
+      }
+  ```
+
   `TaskListener` beans are picked up. Listener events of an enqueue or an
   operator action inside a Spring transaction arrive after its commit,
   and not at all on rollback ([ADR 0032](adr/0032-listener-events-after-the-commit.md)).

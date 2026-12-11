@@ -728,3 +728,50 @@ Found and not changed:
   finishing reverted 5; with the guards of `replanCycle`, the default
   end, the circle check, `PLANNED -> CANCELLED` and `started_at` of
   `startCycle` switched off 18.
+
+## Noted in the review of the implementation (2026-12-11)
+
+Found and fixed:
+
+- **A `CancellationException` thrown by a cycle source ended the pass
+  of a worker for good.** The pass rethrew every
+  `CancellationException`, also one of a timeout or a cancelled lookup
+  in the source while the pass itself was active. The loop of the
+  worker ended without a line in the log: that worker finished and
+  started no cycle any more, and the other due cycles of the pass were
+  not started. The pass now rethrows one only when it was cancelled
+  itself; any other is a failed start like the decision describes. Two
+  tests cover it, one on a worker and one through `runMaintenance`;
+  both fail without the fix.
+- **`docs/spring.md` did not say how a cycle source is registered** in
+  a Spring Boot application: through a `PendenzCustomizer`.
+- **The guide's sections on who calls and who may do what** did not
+  name `planCycle` and `replanCycle`.
+- **A planned cycle whose predecessor's row was deleted with SQL** is
+  never due and was in no recipe; the recipes now name it and select
+  it.
+
+Found and left:
+
+- **A stop between the commit of a start and its return** can lose the
+  `onCycleStarted` event and the line in the log: the cycle is
+  `ACTIVE` with its tasks, the listener was not told. Read from the
+  code, not reproduced. The same window exists for every call that
+  reports after its transaction and is not particular to the pass.
+- **No test written in Java** for the `Connection` overloads of
+  `planCycle` and `replanCycle`; the overloads without one are tested
+  from Java.
+- **No starter test registers a cycle source** through a customizer;
+  the customizer itself is tested with other builder calls.
+- **No plan test for the retention statement** with its new
+  `NOT EXISTS`. Measured once on 100 000 cycle rows with 400 planned:
+  a hash anti join, 9.7 ms with the index on the planned rows and
+  12.6 ms without it.
+- **The circle check of `replanCycle`** reads one cycle per link of a
+  chain of planned cycles, without a bound.
+- **A source that keeps failing** logs one `ERROR` with a stack trace
+  per pass and worker, as decided; with a cycle interval of a second
+  that is one a second.
+- The commits of the change were not each built alone; the full build
+  ran at the commit of the core and at the end, the builds of the
+  modules for the others.
