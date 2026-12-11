@@ -5,6 +5,7 @@ import io.github.pendenzlib.CycleTasks
 import io.github.pendenzlib.ExponentialBackoff
 import io.github.pendenzlib.NoRetry
 import io.github.pendenzlib.Pendenz
+import io.github.pendenzlib.PredecessorEnd
 import io.github.pendenzlib.TaskResource
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
@@ -43,7 +44,21 @@ class CustomMappingEndToEndTest {
         cycles =
             CycleTable(
                 name = "$schema.Runs",
-                columns = CycleColumns("Nr", "Kind", "State", "Note", "Created", "Creator", "Done", "Rev"),
+                columns =
+                    CycleColumns(
+                        "Nr",
+                        "Kind",
+                        "State",
+                        "Note",
+                        "Created",
+                        "Creator",
+                        "Done",
+                        "Rev",
+                        "From",
+                        "Behind",
+                        "BehindEnd",
+                        "Begun",
+                    ),
             )
         limits = ResourceLimitTable(name = "$schema.Limits", columns = ResourceLimitColumns("Target", "Most"))
         db.sql("""CREATE SCHEMA "$schema"""")
@@ -107,6 +122,38 @@ class CustomMappingEndToEndTest {
             assertThat(db.string("""SELECT "Why" FROM "$schema"."Invoice Tasks_on_hold"""")).isEqualTo("held")
             assertThat(db.long("""SELECT $resume($first, ${version + 2}, 'ops')::int""")).isEqualTo(1)
             assertThat(db.count("""SELECT count(*) FROM $t WHERE "Resumer" = 'ops'""")).isEqualTo(1)
+        }
+
+    @Test
+    fun `planned cycle - renamed mapping - planned, changed, started and shown through the renamed columns`() =
+        runBlocking<Unit> {
+            // Arrange
+            val send = TaskType.json<Invoice>("send")
+            createTables(send)
+            db.sql(PostgresDdl.cycleProgressView(table, cycles))
+            val pendenz =
+                queue {
+                    register(send) { _, _ -> }
+                    cycleSource(send) { CycleTasks.of(listOf(Invoice("2026-0101"), Invoice("2026-0102"))) }
+                }
+            val first = pendenz.startCycle(send, CycleTasks.of(listOf(Invoice("2026-0001"))))
+            val second = pendenz.planCycle(send, startsAfter = first)
+            pendenz.replanCycle(second, startsAfter = first, startsAfterEnd = PredecessorEnd.ANY)
+            pendenz.cancelCycle(first)
+
+            // Act
+            pendenz.runMaintenance()
+
+            // Assert
+            val runs = "\"$schema\".\"Runs\""
+            val view = "\"$schema\".\"Runs_progress\""
+            assertThat(pendenz.findCycle(second)!!.status).isEqualTo(CycleStatus.ACTIVE)
+            assertThat(db.long("""SELECT "Behind" FROM $runs WHERE "Nr" = $second""")).isEqualTo(first)
+            assertThat(db.string("""SELECT "BehindEnd" FROM $runs WHERE "Nr" = $second""")).isEqualTo("ANY")
+            assertThat(db.count("""SELECT count(*) FROM $runs WHERE "Begun" IS NOT NULL AND "From" IS NULL"""))
+                .isEqualTo(2)
+            assertThat(db.long("""SELECT tasks FROM $view WHERE "Nr" = $second AND "Begun" IS NOT NULL"""))
+                .isEqualTo(2)
         }
 
     @Test

@@ -7,6 +7,12 @@ import java.util.Collections
  * Stored verbatim in the cycle table's status column.
  */
 public enum class CycleStatus {
+    /**
+     * It has no tasks yet. The pass for cycles starts it when its start time has come and the cycle it was
+     * planned after has ended (ADR 0057). It cannot be paused and is never finished.
+     */
+    PLANNED,
+
     /** Its tasks are claimed and run. */
     ACTIVE,
 
@@ -17,7 +23,7 @@ public enum class CycleStatus {
     CANCELLED,
 
     /**
-     * Every task of it is finished. Derived by maintenance, not declared. Restarting one of its tasks
+     * Every task of it is finished. Derived by the pass for cycles, not declared. Restarting one of its tasks
      * makes it ACTIVE again (ADR 0053).
      */
     FINISHED,
@@ -29,12 +35,15 @@ public enum class CycleStatus {
 
 /**
  * The allowed transitions between [CycleStatus] values, the single source of
- * truth: pausing, resuming, cancelling and the finishing sweep take their
- * source states from it, in the API and in the generated SQL (ADR 0031).
+ * truth: pausing, resuming, cancelling, the start of a planned cycle and
+ * the finishing pass take their source states from it, in the API and in
+ * the generated SQL (ADR 0031, ADR 0057).
  */
 public object CycleStatusTransitions {
     private val allowed: Map<CycleStatus, Set<CycleStatus>> =
         mapOf(
+            // Started by the pass for cycles, or called off (ADR 0057).
+            CycleStatus.PLANNED to setOf(CycleStatus.ACTIVE, CycleStatus.CANCELLED),
             CycleStatus.ACTIVE to setOf(CycleStatus.PAUSED, CycleStatus.CANCELLED, CycleStatus.FINISHED),
             CycleStatus.PAUSED to setOf(CycleStatus.ACTIVE, CycleStatus.CANCELLED),
             CycleStatus.CANCELLED to emptySet(),
@@ -55,4 +64,17 @@ public object CycleStatusTransitions {
         from: CycleStatus,
         to: CycleStatus,
     ): Boolean = to in targetsFrom(from)
+}
+
+/**
+ * How the cycle a planned cycle waits for has to have ended before the
+ * planned one starts (ADR 0057). Stored verbatim in the cycle table's
+ * `starts_after_end` column; a row without a value reads as [FINISHED].
+ */
+public enum class PredecessorEnd {
+    /** The predecessor is FINISHED, with or without failed tasks. Behind a cancelled one the cycle waits. */
+    FINISHED,
+
+    /** The predecessor is FINISHED or CANCELLED: the two runs only must not overlap. */
+    ANY,
 }

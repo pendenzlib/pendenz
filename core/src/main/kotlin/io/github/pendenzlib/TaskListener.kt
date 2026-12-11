@@ -127,13 +127,17 @@ public interface TaskListener<ID : Any> {
     /** An operator restarted, completed, held, resumed or cancelled a task; see [OperatorMove]. */
     public fun onOperatorMove(move: OperatorMove<ID>) {}
 
-    /** A cycle was started with [CycleEvent.tasks] tasks, [CycleEvent.held] of them held by the rule of their type. */
+    /**
+     * A cycle was started with [CycleEvent.tasks] tasks, [CycleEvent.held] of them held by the rule of their type:
+     * by `startCycle`, or by the pass for cycles, which reports PLANNED as the status the cycle left (ADR 0057).
+     */
     public fun onCycleStarted(cycle: CycleEvent<ID>) {}
 
     /**
      * A cycle was paused, resumed or cancelled, together with [CycleEvent.tasks] of its tasks; or
      * [CycleEvent.tasks] held tasks of it were resumed at once ([Action.RESUME_HELD]), which is not reported when
-     * there were none.
+     * there were none; or a cycle was planned ([Action.PLAN_CYCLE]) or its plan changed
+     * ([Action.REPLAN_CYCLE]), both without tasks (ADR 0057).
      */
     public fun onCycleMoved(cycle: CycleEvent<ID>) {}
 

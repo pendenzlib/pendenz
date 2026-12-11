@@ -56,6 +56,7 @@ internal class Worker<ID : Any>(
     private val handlerEnded = Channel<Unit>(Channel.CONFLATED)
     private val runner = TaskRunner(workerId, store, registry, clock, options, listener)
     private val maintenance = Maintenance(store, registry, clock, options, listener)
+    private val cyclePass = CyclePass(store, registry, clock, options, listener)
     private val promotion = Promotion(workerId, store, options.promotionBatchSize, options.lockTimeout)
     private val promotionPass = PromotionPass(store, promotion, clock)
     private val lockExpiry = LockExpiry(workerId, store, registry, listener)
@@ -78,6 +79,8 @@ internal class Worker<ID : Any>(
             coroutineScope {
                 // Beside the loop, so a long sweep never delays a claim (ADR 0029); stops with the worker
                 launch { maintenance.runRegularly(workerId) }
+                // In a coroutine of its own: a start with a long query holds neither a claim nor the sweep (ADR 0057)
+                launch { cyclePass.runRegularly() }
                 claimLoop(handlers)
             }
         } finally {
@@ -315,6 +318,8 @@ internal class TaskRegistry<ID : Any>(
     private val interceptors: List<TaskInterceptor<ID>> = emptyList(),
     /** What turns the exception of a failed attempt into `last_error` (ADR 0043). */
     private val errorDescription: ErrorDescription = ErrorDescription.DEFAULT,
+    /** The sources of planned cycles by the name of their task type (ADR 0057). */
+    val cycleSources: Map<String, RegisteredCycleSource<ID, *>> = emptyMap(),
 ) {
     private val log = LoggerFactory.getLogger(TaskRegistry::class.java)
     val typeNames: Set<String> = entries.keys

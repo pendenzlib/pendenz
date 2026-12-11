@@ -5,6 +5,7 @@ import io.github.pendenzlib.CycleRecord
 import io.github.pendenzlib.CycleStatus
 import io.github.pendenzlib.CycleStatusTransitions
 import io.github.pendenzlib.PayloadColumn
+import io.github.pendenzlib.PredecessorEnd
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.schema.CycleColumns
 import io.github.pendenzlib.schema.IdType
@@ -29,10 +30,14 @@ internal class JdbcCycleStore<ID : Any>(
         return tx.jdbc.query(statement, { bind ->
             if (id != null) bind.id(id)
             bind.string(cycle.type)
-            bind.string(CycleStatus.ACTIVE.name)
+            bind.string(cycle.status.name)
             bind.string(cycle.description)
             bind.instant(cycle.createdAt)
             bind.string(cycle.createdBy)
+            bind.instant(cycle.startsAt)
+            bind.idOrNull(cycle.startsAfter)
+            bind.string(cycle.startsAfterEnd?.name)
+            bind.instant(cycle.startedAt)
         }) { rs ->
             check(rs.next()) { "INSERT ... RETURNING produced no row" }
             rs.id()
@@ -103,6 +108,53 @@ internal class JdbcCycleStore<ID : Any>(
             bind.stringArray(connection, from.map { it.name })
         }) { rs -> if (rs.next()) CycleStatus.valueOf(rs.getString(CycleSql.MOVED_FROM)) else null }
     }
+
+    override fun dueCycles(
+        tx: StoreTransaction,
+        types: Collection<String>,
+        now: Instant,
+    ): List<DueCycle<ID>> {
+        if (types.isEmpty()) return emptyList()
+        val connection = tx.jdbc
+        return connection.query(sql.dueCycles, { bind ->
+            bind.stringArray(connection, types)
+            bind.instant(now)
+        }) { rs -> buildList { while (rs.next()) add(DueCycle(rs.id(), rs.getString(cycle.type))) } }
+    }
+
+    override fun lockDueCycle(
+        tx: StoreTransaction,
+        id: ID,
+        now: Instant,
+    ): CycleRecord<ID>? =
+        tx.jdbc.query(sql.lockDueCycle, { bind ->
+            bind.id(id)
+            bind.instant(now)
+        }) { rs -> if (rs.next()) rs.cycle() else null }
+
+    override fun startPlannedCycle(
+        tx: StoreTransaction,
+        id: ID,
+        now: Instant,
+    ): Boolean =
+        tx.jdbc.update(sql.startPlannedCycle) { bind ->
+            bind.instant(now)
+            bind.id(id)
+        } == 1
+
+    override fun replanCycle(
+        tx: StoreTransaction,
+        id: ID,
+        startsAt: Instant?,
+        startsAfter: ID?,
+        startsAfterEnd: PredecessorEnd?,
+    ): Boolean =
+        tx.jdbc.update(sql.replanCycle) { bind ->
+            bind.instant(startsAt)
+            bind.idOrNull(startsAfter)
+            bind.string(startsAfterEnd?.name)
+            bind.id(id)
+        } == 1
 
     override fun holdLane(
         tx: StoreTransaction,
@@ -200,6 +252,10 @@ internal class JdbcCycleStore<ID : Any>(
             createdBy = getString(cycle.createdBy),
             finishedAt = instant(cycle.finishedAt),
             version = getLong(cycle.version),
+            startsAt = instant(cycle.startsAt),
+            startsAfter = getObject(cycle.startsAfter, idType.javaType),
+            startsAfterEnd = getString(cycle.startsAfterEnd)?.let { PredecessorEnd.valueOf(it) },
+            startedAt = instant(cycle.startedAt),
         )
 
     private fun ResultSet.id(): ID = getObject(cycle.id, idType.javaType)

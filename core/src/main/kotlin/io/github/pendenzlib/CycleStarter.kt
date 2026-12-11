@@ -25,15 +25,14 @@ internal class CycleStart<ID : Any, P : Any>(
     val parentId: ID? = null,
 ) {
     init {
-        require(tasks !is CycleTasks.Query || tasks.resource == null || resource == CycleResource.Default) {
-            "the query gives each task its resource; a resource for the whole cycle cannot apply as well"
-        }
+        CycleTasks.requireOneResource(tasks, resource)
     }
 }
 
 /**
  * Inserts a cycle row and the cycle's tasks in the caller's transaction
- * (ADR 0016). The caller has checked the type and the creator, and
+ * (ADR 0016), or the tasks of a planned cycle whose row the caller holds
+ * (ADR 0057). The caller has checked the type and the creator, and
  * reports the returned event after the commit (ADR 0032).
  */
 internal class CycleStarter<ID : Any>(
@@ -46,7 +45,8 @@ internal class CycleStarter<ID : Any>(
         now: Instant,
     ): CycleEvent<ID> {
         val type = start.type
-        val cycleId = cycles.insertCycle(tx, NewCycle(start.id, type.name, start.description, now, start.createdBy))
+        val row = NewCycle.started(start.id, type.name, start.description, now, start.createdBy)
+        val cycleId = cycles.insertCycle(tx, row)
         val (inserted, held) = insertTasks(tx, start, CycleLane.of(cycleId), now)
         return CycleEvent(
             cycleId,
@@ -55,6 +55,33 @@ internal class CycleStarter<ID : Any>(
             null,
             CycleStatus.ACTIVE,
             start.createdBy,
+            inserted,
+            held,
+        )
+    }
+
+    /**
+     * Starts the planned cycle [cycle], whose row [tx] holds and found due: inserts the tasks of [start],
+     * then makes the cycle ACTIVE with [now] as its start. [beforeActive] runs between the two and may throw
+     * to roll the start back.
+     */
+    fun <P : Any> startPlanned(
+        tx: StoreTransaction,
+        cycle: CycleRecord<ID>,
+        start: CycleStart<ID, P>,
+        now: Instant,
+        beforeActive: () -> Unit,
+    ): CycleEvent<ID> {
+        val (inserted, held) = insertTasks(tx, start, CycleLane.of(cycle.id), now)
+        beforeActive()
+        check(cycles.startPlannedCycle(tx, cycle.id, now)) { "cycle ${cycle.id} is locked as PLANNED and is not" }
+        return CycleEvent(
+            cycle.id,
+            cycle.type,
+            Action.START_CYCLE,
+            CycleStatus.PLANNED,
+            CycleStatus.ACTIVE,
+            cycle.createdBy,
             inserted,
             held,
         )

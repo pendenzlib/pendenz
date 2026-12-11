@@ -40,10 +40,14 @@ public class CycleTable<ID : Any>
  * @property type the task type of the cycle's tasks.
  * @property status one of the [io.github.pendenzlib.CycleStatus] names.
  * @property description what the run is, for operators.
- * @property createdAt when the cycle was started.
+ * @property createdAt when the cycle was started, or planned.
  * @property createdBy who or what started it.
  * @property finishedAt when it was finished or cancelled.
  * @property version optimistic lock, incremented on every write.
+ * @property startsAt the time before which a planned cycle does not start (ADR 0057).
+ * @property startsAfter the id of the cycle a planned cycle waits for.
+ * @property startsAfterEnd one of the [io.github.pendenzlib.PredecessorEnd] names: how that cycle has to have ended.
+ * @property startedAt when the cycle got its tasks.
  */
 @Suppress("LongParameterList") // one parameter per mapped concept, by design
 public class CycleColumns(
@@ -55,8 +59,26 @@ public class CycleColumns(
     public val createdBy: String = "created_by",
     public val finishedAt: String = "finished_at",
     public val version: String = "version",
+    public val startsAt: String = "starts_at",
+    public val startsAfter: String = "starts_after",
+    public val startsAfterEnd: String = "starts_after_end",
+    public val startedAt: String = "started_at",
 ) {
-    public val all: List<String> = listOf(id, type, status, description, createdAt, createdBy, finishedAt, version)
+    public val all: List<String> =
+        listOf(
+            id,
+            type,
+            status,
+            description,
+            createdAt,
+            createdBy,
+            finishedAt,
+            version,
+            startsAt,
+            startsAfter,
+            startsAfterEnd,
+            startedAt,
+        )
 
     init {
         all.forEach { require(it.isNotBlank()) { "column names must not be blank" } }

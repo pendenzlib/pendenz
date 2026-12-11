@@ -7,6 +7,7 @@ import io.github.pendenzlib.CycleStatus
 import io.github.pendenzlib.CycleStatusTransitions
 import io.github.pendenzlib.FINISHED_STATUSES
 import io.github.pendenzlib.PayloadColumn
+import io.github.pendenzlib.PredecessorEnd
 import io.github.pendenzlib.ResourceLimit
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskRecord
@@ -561,9 +562,77 @@ public class InMemoryTaskStore<ID : Any>(
         locked(tx) {
             val id = cycle.id ?: idType.generate() ?: idType.fromSequence(cycleSequence.incrementAndGet())
             require(id !in cycleRows) { "a cycle with id $id already exists" }
-            cycleRows[id] = InMemoryCycleRow(id, cycle.type, cycle.description, cycle.createdAt, cycle.createdBy)
+            cycleRows[id] =
+                InMemoryCycleRow(
+                    id,
+                    cycle.type,
+                    cycle.description,
+                    cycle.createdAt,
+                    cycle.createdBy,
+                    cycle.status,
+                    cycle.startsAt,
+                    cycle.startsAfter,
+                    cycle.startsAfterEnd,
+                    cycle.startedAt,
+                )
             id
         }
+
+    override fun dueCycles(
+        tx: StoreTransaction,
+        types: Collection<String>,
+        now: Instant,
+    ): List<DueCycle<ID>> =
+        locked(tx) {
+            cycleRows.values
+                .filter { it.type in types && it.isDue(now) }
+                .sortedBy { it.id.comparable() }
+                .map { DueCycle(it.id, it.type) }
+        }
+
+    /** One process and one lock object: the row is read, and the lock of the store is the lock. */
+    override fun lockDueCycle(
+        tx: StoreTransaction,
+        id: ID,
+        now: Instant,
+    ): CycleRecord<ID>? = locked(tx) { cycleRows[id]?.takeIf { it.isDue(now) }?.toRecord() }
+
+    override fun startPlannedCycle(
+        tx: StoreTransaction,
+        id: ID,
+        now: Instant,
+    ): Boolean =
+        locked(tx) {
+            val row = cycleRows[id]?.takeIf { it.status == CycleStatus.PLANNED } ?: return false
+            row.status = CycleStatus.ACTIVE
+            row.startedAt = now
+            row.version++
+            true
+        }
+
+    override fun replanCycle(
+        tx: StoreTransaction,
+        id: ID,
+        startsAt: Instant?,
+        startsAfter: ID?,
+        startsAfterEnd: PredecessorEnd?,
+    ): Boolean =
+        locked(tx) {
+            val row = cycleRows[id]?.takeIf { it.status == CycleStatus.PLANNED } ?: return false
+            row.startsAt = startsAt
+            row.startsAfter = startsAfter
+            row.startsAfterEnd = startsAfterEnd
+            row.version++
+            true
+        }
+
+    /** Whether this planned cycle may start at [now], as the PostgreSQL dialect decides it (ADR 0057). */
+    private fun InMemoryCycleRow<ID>.isDue(now: Instant): Boolean {
+        if (status != CycleStatus.PLANNED || startsAt?.isAfter(now) == true) return false
+        val after = startsAfter ?: return true
+        val ended = cycleRows[after]?.status
+        return ended == CycleStatus.FINISHED || (ended == CycleStatus.CANCELLED && startsAfterEnd == PredecessorEnd.ANY)
+    }
 
     override val runsQueries: Boolean
         get() = false
@@ -708,7 +777,8 @@ public class InMemoryTaskStore<ID : Any>(
             cycleRows.values
                 .filter { cycle ->
                     cycle.type == type && cycle.status.isFinal && cycle.finishedAt?.isBefore(finishedBefore) == true &&
-                        rows.values.none { it.lane == CycleLane.of(cycle.id) }
+                        rows.values.none { it.lane == CycleLane.of(cycle.id) } &&
+                        cycleRows.values.none { it.status == CycleStatus.PLANNED && it.startsAfter == cycle.id }
                 }.take(limit.coerceAtLeast(0))
                 .onEach { cycleRows.remove(it.id) }
                 .size

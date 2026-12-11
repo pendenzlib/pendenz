@@ -130,12 +130,16 @@ public object PostgresDdl {
             """.trimMargin()
     }
 
-    /** `CREATE TABLE` for a cycle table (ADR 0016). */
+    /**
+     * `CREATE TABLE` for a cycle table (ADR 0016), with a partial index on the planned cycles, which the pass
+     * for cycles reads (ADR 0057).
+     */
     @JvmStatic
     public fun createCycleTable(table: CycleTable<*>): String {
         val c = QuotedCycleColumns(table)
         val t = SqlIdentifiers.table(table.name)
         val statusCheck = CycleStatus.entries.sqlList()
+        val index = SqlIdentifiers.column(SqlIdentifiers.fit("", table.name.substringAfterLast('.'), "_planned_idx"))
         return """
             |CREATE TABLE $t (
             |    ${c.id} ${table.idType.columnDefinition} PRIMARY KEY,
@@ -145,15 +149,22 @@ public object PostgresDdl {
             |    ${c.createdAt} timestamptz NOT NULL DEFAULT now(),
             |    ${c.createdBy} varchar(200),
             |    ${c.finishedAt} timestamptz,
-            |    ${c.version} bigint NOT NULL DEFAULT 0
+            |    ${c.version} bigint NOT NULL DEFAULT 0,
+            |    ${c.startsAt} timestamptz,
+            |    ${c.startsAfter} ${table.idType.sqlType},
+            |    ${c.startsAfterEnd} varchar(32),
+            |    ${c.startedAt} timestamptz
             |);
+            |
+            |CREATE INDEX $index ON $t (${c.id}) WHERE ${c.status} = '${CycleStatus.PLANNED.name}';
             """.trimMargin()
     }
 
     /**
      * A view with one row per cycle and a count per task status, plus the
-     * oldest pending and the newest finished task. Named after the cycle
-     * table with `_progress` appended.
+     * oldest pending and the newest finished task, and at its end the plan
+     * and the start of the cycle (ADR 0057). A planned cycle is a row with
+     * zero tasks. Named after the cycle table with `_progress` appended.
      */
     @JvmStatic
     public fun cycleProgressView(
@@ -178,7 +189,8 @@ public object PostgresDdl {
             |    count(task.${c.id}) AS tasks,
             |    $counts,
             |    min(task.${c.runAt}) FILTER (WHERE task.${c.status} = 'PENDING') AS oldest_pending,
-            |    max(task.${c.finishedAt}) AS newest_finished
+            |    max(task.${c.finishedAt}) AS newest_finished,
+            |    cycle.${cc.startsAt}, cycle.${cc.startsAfter}, cycle.${cc.startsAfterEnd}, cycle.${cc.startedAt}
             |FROM $ct AS cycle
             |LEFT JOIN $t AS task ON task.${c.lane} = ${CycleLane.sql("cycle.${cc.id}")}
             |GROUP BY cycle.${cc.id};

@@ -74,6 +74,41 @@ class WorkerOptionsTest {
     }
 
     @Nested
+    inner class CycleInterval {
+        @Test
+        fun `cycleInterval - a millisecond below zero - throws IllegalArgumentException naming it`() {
+            val building = { WorkerOptions(cycleInterval = Duration.ofMillis(-1)) }
+
+            assertThatThrownBy { building() }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageContaining("cycleInterval")
+        }
+
+        @Test
+        fun `cycleInterval - zero, which turns the pass off - the options carry zero`() {
+            val options = WorkerOptions(cycleInterval = Duration.ZERO)
+
+            assertThat(options.cycleInterval).isEqualTo(Duration.ZERO)
+        }
+
+        @Test
+        fun `cycleInterval - not set - null, the pass follows the maintenance interval`() {
+            val options = WorkerOptions()
+
+            assertThat(options.cycleInterval).isNull()
+        }
+
+        @Test
+        fun `toBuilder - options with a cycle interval of 5 s - the built options keep it`() {
+            val options = WorkerOptions.builder().cycleInterval(Duration.ofSeconds(5)).build()
+
+            val copied = options.toBuilder().parallelism(2).build()
+
+            assertThat(copied.cycleInterval).isEqualTo(Duration.ofSeconds(5))
+        }
+    }
+
+    @Nested
     inner class RefusedWriteRetry {
         @Test
         fun `refusedWriteRetry - above half the lock timeout - throws IllegalArgumentException naming it`() {
