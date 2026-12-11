@@ -158,3 +158,10 @@ Changed with ADR 0054 (2026-12-06): the pause of a cycle sets its
 waiting tasks `ON_HOLD` with the reason `cycle paused`, and leaves a
 task alone that is held already. `approveCycle` is replaced by
 `resumeHeld(cycleId, reason, actor)`.
+
+Changed with ADR 0057 (2026-12-11): a cycle can be inserted as
+`PLANNED`, a row without tasks that a pass of the worker starts at a
+time, after another cycle, or both. The cycle table gets the columns
+`starts_at`, `starts_after`, `starts_after_end` and `started_at`, and
+cycles are finished by that pass, with `WorkerOptions.cycleInterval`,
+not by the maintenance sweep.

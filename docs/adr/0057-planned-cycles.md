@@ -1,7 +1,7 @@
 # Planned cycles
 
-- Status: proposed
-- Date: 2026-12-08
+- Status: accepted
+- Date: 2026-12-08, accepted 2026-12-11
 
 ## Context
 
@@ -640,9 +640,11 @@ text names among the rejected ones:
     with `PLAN_CYCLE` and `REPLAN_CYCLE`, and the start as
     `onCycleStarted`.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-11)
 
-None. Left to the implementation, because only it can show them: how
-a worker that is stopped during a start behaves, a pass with many due
-cycles, and the read of the due cycles with the columns that were
-added after the measurement.
+None were open: the maintainer decided the eleven points above before
+the acceptance and accepted the text as it stands. Left to the
+implementation, because only it can show them: how a worker that is
+stopped during a start behaves, a pass with many due cycles, and the
+read of the due cycles with the columns that were added after the
+measurement.
