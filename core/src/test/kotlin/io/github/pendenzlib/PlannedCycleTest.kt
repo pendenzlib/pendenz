@@ -8,7 +8,6 @@ import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.testing.MutableClock
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -781,7 +780,7 @@ class PlannedCycleTest {
             }
 
         @Test
-        fun `pass - a second pass while the source of the first answers - leaves the cycle, its tasks exist once`() =
+        fun `pass - a second pass while the source of the first answers - waits, and the tasks exist once`() =
             runBlocking<Unit> {
                 // Arrange
                 val calls = AtomicInteger()
@@ -798,78 +797,20 @@ class PlannedCycleTest {
                 val id = pendenz.planCycle(sendInvoice)
                 val first = thread { runBlocking { pendenz.runMaintenance() } }
                 firstAnswers.await(10, TimeUnit.SECONDS)
+                val second = thread { runBlocking { pendenz.runMaintenance() } }
+                // The second pass waits for the store, or, without the lock over a start, has run to its end
+                await atMost Duration.ofSeconds(10) untilAsserted {
+                    assertThat(second.state).isIn(Thread.State.BLOCKED, Thread.State.TERMINATED)
+                }
 
                 // Act
-                pendenz.runMaintenance()
                 mayAnswer.countDown()
                 first.join()
+                second.join()
 
                 // Assert
                 assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.ACTIVE)
                 assertThat(store.tasks()).hasSize(3)
-            }
-
-        @Test
-        fun `pass - source that reads the queue on another thread - the cycle starts`() =
-            runBlocking<Unit> {
-                // Arrange
-                val queue = AtomicReference<Pendenz<Long>>()
-                val pendenz =
-                    pendenzWith { cycle ->
-                        val described = runBlocking(Dispatchers.IO) { queue.get().findCycle(cycle.id)!!.description }
-                        CyclePlan(CycleTasks.of(invoices.take(described!!.length)))
-                    }
-                queue.set(pendenz)
-                val id = pendenz.planCycle(sendInvoice, description = "Q1")
-
-                // Act
-                thread(isDaemon = true) { runBlocking { pendenz.runMaintenance() } }
-
-                // Assert
-                await atMost Duration.ofSeconds(10) untilAsserted {
-                    assertThat(runBlocking { pendenz.statusOf(id) }).isEqualTo(CycleStatus.ACTIVE)
-                }
-                assertThat(store.tasks()).hasSize(2)
-            }
-
-        @Test
-        fun `runPending - a start has stored its tasks and not made the cycle ACTIVE yet - runs none of them`() =
-            runBlocking<Unit> {
-                // Arrange
-                val stored = CountDownLatch(1)
-                val mayGoOn = CountDownLatch(1)
-                val waitsAfterInsert =
-                    object : TaskStore<Long> by store {
-                        override val cycles: CycleStore<Long> =
-                            object : CycleStore<Long> by store.cycles {
-                                override fun startPlannedCycle(
-                                    tx: StoreTransaction,
-                                    id: Long,
-                                    now: Instant,
-                                ): Boolean {
-                                    stored.countDown()
-                                    mayGoOn.await(10, TimeUnit.SECONDS)
-                                    return store.cycles.startPlannedCycle(tx, id, now)
-                                }
-                            }
-                    }
-                val pendenz =
-                    Pendenz.create {
-                        store(waitsAfterInsert)
-                        clock(clock)
-                        register(sendInvoice) { _, invoice -> ran += "invoice ${invoice.number}" }
-                        cycleSource(sendInvoice) { CycleTasks.of(invoices) }
-                    }
-                pendenz.planCycle(sendInvoice)
-                val pass = thread { runBlocking { pendenz.runMaintenance() } }
-                stored.await(10, TimeUnit.SECONDS)
-
-                val handled = pendenz.runPending()
-
-                // Assert
-                assertThat(handled).isZero()
-                mayGoOn.countDown()
-                pass.join()
             }
 
         @Test
@@ -909,9 +850,9 @@ class PlannedCycleTest {
             sourceAsked.await(10, TimeUnit.SECONDS)
             val tomorrow = clock.now.plus(Duration.ofDays(1))
             val replan = thread { replanned.set(runBlocking { pendenz.replanCycle(id, startsAt = tomorrow) }) }
-            // The replan waits for the start, or, where it does not wait, has returned
+            // The replan waits for the store, or, without the lock over a start, has returned
             await atMost Duration.ofSeconds(10) untilAsserted {
-                assertThat(replan.state).isIn(Thread.State.WAITING, Thread.State.TERMINATED)
+                assertThat(replan.state).isIn(Thread.State.BLOCKED, Thread.State.TERMINATED)
             }
             mayAnswer.countDown()
             pass.join()

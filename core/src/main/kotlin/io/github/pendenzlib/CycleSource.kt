@@ -13,8 +13,11 @@ package io.github.pendenzlib
  * The start holds the row of the cycle while the function runs. A function
  * that calls `replanCycle` or `cancelCycle` for the cycle it is asked about
  * and waits for the answer does not return on a database: the call waits
- * for the row, and the start waits for the function. The in-memory store
- * waits the same way in `replanCycle`.
+ * for the row, and the start waits for the function.
+ *
+ * On the in-memory store the start holds the lock of the store while the
+ * function runs. A function that waits there for another thread that uses
+ * the same queue does not return: that thread waits for the lock.
  */
 public fun interface CycleSource<ID : Any, P : Any> {
     public fun plan(cycle: CycleRecord<ID>): CyclePlan<P>
