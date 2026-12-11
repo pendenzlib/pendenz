@@ -55,6 +55,7 @@ public final class io/github/pendenzlib/spring/boot/PendenzProperties$ScheduleSe
 
 public final class io/github/pendenzlib/spring/boot/PendenzProperties$Worker {
 	public fun <init> ()V
+	public final fun getCycleInterval ()Ljava/time/Duration;
 	public final fun getEnabled ()Z
 	public final fun getExecutionTimeout ()Ljava/time/Duration;
 	public final fun getHeartbeatInterval ()Ljava/time/Duration;
@@ -67,6 +68,7 @@ public final class io/github/pendenzlib/spring/boot/PendenzProperties$Worker {
 	public final fun getRefusedWriteRetry ()Ljava/time/Duration;
 	public final fun getRetentionBatchSize ()I
 	public final fun getShutdownTimeout ()Ljava/time/Duration;
+	public final fun setCycleInterval (Ljava/time/Duration;)V
 	public final fun setEnabled (Z)V
 	public final fun setExecutionTimeout (Ljava/time/Duration;)V
 	public final fun setHeartbeatInterval (Ljava/time/Duration;)V
