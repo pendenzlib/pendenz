@@ -887,3 +887,23 @@ which was fixed:
   difference stays: when that start then fails, the caller has got
   false for a cycle that is still `PLANNED`, where PostgreSQL would
   have written the plan after the wait.
+
+## Noted in the fourth general review (2026-12-11)
+
+A review of the correction of the section above reported two findings.
+Both were fixed, and the difference that section left is gone:
+
+- **The in-memory `replanCycle` could return false for a cycle that
+  stayed `PLANNED`**: when the start failed, as noted, and also when
+  the start found the cycle not due, because the cycle is marked
+  before that is checked. The caller read false as started and its
+  plan was dropped. The call now waits for the start to end and then
+  decides by the status, as it does on PostgreSQL after waiting for
+  the row.
+- **The test replanned from inside the cycle source**, a call that on
+  PostgreSQL does not return: it waits for the row the start holds,
+  and the start waits for the source. The test now replans from a
+  second thread, and the KDoc of `CycleSource` says that a source
+  must not replan or cancel the cycle it is asked about and wait for
+  the answer.
+
