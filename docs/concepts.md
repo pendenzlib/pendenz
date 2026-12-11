@@ -143,8 +143,10 @@ the lane of the cycle with the row's `created_by` and the hold rule of
 the type, and sets the cycle `ACTIVE` with `started_at`. Of two queues
 that run the pass at once, one starts the cycle.
 
-A source that throws, or a query the database refuses, leaves its
-cycle `PLANNED`; the other due cycles start, the pass logs one line at
+A source must not replan or cancel the cycle it is asked about, nor
+plan another cycle behind it: the start holds that cycle's row, and
+such a call throws `IllegalStateException`. A source that throws, or a
+query the database refuses, leaves its cycle `PLANNED`; the other due cycles start, the pass logs one line at
 `ERROR` with the number of failed starts and the first of them, and the
 next pass tries again. Nothing of Pendenz bounds the query of a source;
 a `statement_timeout` of the application does. A worker that is stopped

@@ -947,3 +947,25 @@ between the checks of a plan and its write, as PostgreSQL does with a
 lock; a `cancelCycle` of the predecessor between the two is not seen
 by the plan.
 
+## A guard for calls from a cycle source (2026-12-11)
+
+Decided by the maintainer after the section above. A rule the decision
+did not have:
+
+- **A cycle source must not make a call that needs the row of the
+  cycle it is asked about.** The start holds that row while the source
+  runs, so `replanCycle` and `cancelCycle` for the cycle, and
+  `planCycle` or `replanCycle` of another cycle with it as
+  predecessor, wait for the start, which waits for the source. On
+  PostgreSQL that never returns; on the in-memory store the call went
+  through.
+- The pass marks, for its thread, the cycle whose source it asks, and
+  these four calls throw `IllegalStateException` on that thread, on
+  every store alike. The start fails like one whose source throws: the
+  cycle stays `PLANNED` and the pass logs it.
+- A cycle behind the one that starts is planned before the start, or
+  after it, from `TaskListener.onCycleStarted` for example.
+- The guard knows the thread and the store object. A source that
+  hands the call to another thread and waits, or that calls a second
+  queue on the same table, is not recognised.
+
