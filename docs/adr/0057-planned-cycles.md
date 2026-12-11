@@ -827,3 +827,48 @@ Left:
 - **Two `replanCycle` calls at the same moment can build a circle.**
   This is the decision above; the shared lock on the predecessor does
   not change it.
+
+## Noted in the review of the corrections (2026-12-11)
+
+A second general review read the corrections above. It reported four
+findings.
+
+Fixed:
+
+- **Retention could still remove a predecessor.** The lock of the plan
+  and `SKIP LOCKED` cover a plan that still holds the row when the
+  retention statement reaches it. A plan that was committed after the
+  statement had begun and before it reached the row was neither
+  skipped nor seen: the row was free again, and the `NOT EXISTS` read
+  the state from before the plan. Retention of cycles is now two
+  statements, as the finishing of cycles is: `lockExpiredCycles`
+  locks the candidates, and `deleteFinishedCycles` deletes those of
+  them that still have no task and no planned cycle naming them, read
+  after the locks. No test reproduces the window; the tests of
+  retention run through both statements.
+- **The in-memory store held its lock over the cycle source.** A
+  source that used the store from another thread waited for the pass
+  that waited for it, and the start cannot be cancelled. The store
+  now marks the cycle as starting and holds its lock only for single
+  calls: a second start of the cycle returns at once, no task of the
+  lane is claimed until the start has ended, and the tasks of a failed
+  start are removed. `CycleStore.startOfPlannedCycle` returns null
+  for a cycle that was left alone.
+- **The in-memory store still let retention remove a predecessor**
+  between the read of a plan and its write. Its `insertCycle` and
+  `replanCycle` now refuse, under the lock of the store, a predecessor
+  that does not exist.
+
+Left, as a consequence that is accepted:
+
+- **`planCycle` and `replanCycle` wait for a predecessor whose row is
+  held `FOR UPDATE`.** The shared lock a plan takes on its predecessor
+  waits where the read before did not. The case that lasts is a
+  predecessor that is itself a planned cycle and is being started:
+  the start holds its row while the query of its source runs. A plan
+  behind that cycle returns when the start has ended, and then finds
+  it `ACTIVE`. `cancelCycle`, `pauseCycle` and a restart hold the row
+  for one short transaction. In a transaction of the caller the plan
+  holds the caller's connection while it waits. Refusing with `NOWAIT`
+  was considered and not taken: an error for a plan that is valid a
+  moment later costs the caller more than the wait.

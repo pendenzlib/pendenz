@@ -221,7 +221,8 @@ Before 1.0, a minor version may break the API; every break is named here.
   `startedAt`; `NewCycle.started(...)` builds what `startCycle`
   inserts. `CycleStore` gains `dueCycles`, `lockDueCycle`,
   `startPlannedCycle`, `replanCycle` and `lockPredecessor`, with the
-  new class `DueCycle`, and `CycleSql` their five statements;
+  new class `DueCycle`, and `CycleSql` their five statements and `lockExpiredCycles`, whose
+  ids `deleteFinishedCycles` now binds;
   `startOfPlannedCycle` is new too and has a default for a store with
   transactions; `insertCycle` binds the status
   and the four values. A store or a dialect of an application follows.
