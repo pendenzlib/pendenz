@@ -137,6 +137,31 @@ class IndexUseEndToEndTest {
     }
 
     @Test
+    fun `dueCycles - pass for cycles, 20 of 5000 cycles planned - the index of planned cycles`() {
+        // Arrange
+        val cycles = CycleTable(IdType.BIGINT, name = "${table.name}_cycle")
+        db.sql(PostgresDdl.createCycleTable(cycles))
+        db.sql(
+            """
+            INSERT INTO "${cycles.name}" (task_type, status, starts_at, starts_after, starts_after_end, finished_at)
+            SELECT 'greet', CASE WHEN i % 250 = 0 THEN 'PLANNED' ELSE 'FINISHED' END,
+                   CASE WHEN i % 500 = 0 THEN now() - interval '1 hour' END,
+                   CASE WHEN i % 250 = 0 AND i % 500 <> 0 THEN i - 1 END,
+                   CASE WHEN i % 250 = 0 AND i % 500 <> 0 THEN 'FINISHED' END,
+                   CASE WHEN i % 250 <> 0 THEN now() END
+            FROM generate_series(1, 5000) AS i
+            """.trimIndent(),
+        )
+        db.sql("""ANALYZE "${cycles.name}"""")
+
+        // Act
+        val plan = plan(cycleSql.dueCycles, arrayOf("greet"), now)
+
+        // Assert
+        assertThat(plan.indexes()).contains("${cycles.name}_planned_idx")
+    }
+
+    @Test
     fun `deleteFinished - retention pass - the retention index`() {
         // Arrange
         val cutOff = now.minusSeconds(3600)

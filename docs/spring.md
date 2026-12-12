@@ -52,6 +52,20 @@ pendenz.worker.parallelism=8
       PendenzCustomizer { it.enableResourceBlocks(ResourceBlockTable("billing_resource_block")) }
   ```
 
+  The source of a planned cycle is registered the same way; no bean
+  type is picked up for it, and `planCycle` refuses a type without a
+  source ([concepts](concepts.md#planned-cycles)):
+
+  ```kotlin
+  @Bean
+  fun invoiceCycles(): PendenzCustomizer<Long> =
+      PendenzCustomizer { builder ->
+          builder.cycleSource(sendInvoice) {
+              CycleTasks.query("SELECT id AS invoice_id FROM invoice WHERE sent_at IS NULL")
+          }
+      }
+  ```
+
   `TaskListener` beans are picked up. Listener events of an enqueue or an
   operator action inside a Spring transaction arrive after its commit,
   and not at all on rollback ([ADR 0032](adr/0032-listener-events-after-the-commit.md)).
@@ -97,6 +111,10 @@ seconds and must stay below `spring.lifecycle.timeout-per-shutdown-phase`.
 poll moves to `PENDING`, 10 000 by default; it is lowered where the
 database's statement timeout is shorter than such a batch takes
 ([guide](guide.md#when-the-promotion-of-a-due-task-is-refused)).
+`pendenz.worker.cycle-interval` is how often the worker finishes cycles
+and starts planned ones; unset, it is the maintenance interval, and
+zero leaves cycles to other workers
+([concepts](concepts.md#planned-cycles)).
 `pendenz.worker.enabled=false` runs a node that only enqueues. A
 `ClaimStrategy` bean replaces the default `FairClaim`, as a `WakeUp` bean
 replaces polling.

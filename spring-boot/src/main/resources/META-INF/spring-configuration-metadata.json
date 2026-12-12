@@ -101,8 +101,14 @@
       "name": "pendenz.worker.maintenance-interval",
       "type": "java.time.Duration",
       "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
-      "description": "How often the worker runs its maintenance sweep: the schedule check, finished cycles and retention. Zero means no maintenance on this worker.",
+      "description": "How often the worker runs its maintenance sweep: the schedule check and retention. Zero means no maintenance on this worker.",
       "defaultValue": "1m"
+    },
+    {
+      "name": "pendenz.worker.cycle-interval",
+      "type": "java.time.Duration",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "description": "How often the worker runs its pass for cycles: it finishes the cycles whose tasks are all finished and starts the planned cycles that are due. Unset, the default, is the maintenance interval. Zero means no pass on this worker."
     },
     {
       "name": "pendenz.worker.retention-batch-size",

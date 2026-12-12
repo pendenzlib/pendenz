@@ -66,7 +66,13 @@ abstract class TaskStoreContractTest {
         // Arrange
         val cycles = store.cycles!!
         val pendenz = Pendenz.create { store(store).clock(Clock.fixed(t0, ZoneOffset.UTC)) }
-        val cycle = store.transaction { cycles.insertCycle(it, NewCycle(null, "invoice", "October", t0, "ops")) }
+        val cycle =
+            store.transaction {
+                cycles.insertCycle(
+                    it,
+                    NewCycle.started(null, "invoice", "October", t0, "ops"),
+                )
+            }
         val lane = CycleLane.of(cycle)
         val id = store.transaction { store.insert(it, pending("invoice", "Ada", runAt = t1, status).inLane(lane)).id }
         store.transaction { tx ->
@@ -2573,7 +2579,7 @@ abstract class TaskStoreContractTest {
                 val cycleStore = store.cycles!!
                 val cycle =
                     store.transaction {
-                        cycleStore.insertCycle(it, NewCycle(null, "invoice-run", "October", t0, "ops"))
+                        cycleStore.insertCycle(it, NewCycle.started(null, "invoice-run", "October", t0, "ops"))
                     }
                 val lane = CycleLane.of(cycle)
                 val id =
@@ -2603,7 +2609,12 @@ abstract class TaskStoreContractTest {
         private val cycleStore get() = store.cycles!!
 
         private suspend fun startCycle(): Long =
-            store.transaction { cycleStore.insertCycle(it, NewCycle(null, "invoice-run", "October", t0, "ops")) }
+            store.transaction {
+                cycleStore.insertCycle(
+                    it,
+                    NewCycle.started(null, "invoice-run", "October", t0, "ops"),
+                )
+            }
 
         @Test
         fun `insertCycle - new cycle - findCycle reads it back as ACTIVE`() =

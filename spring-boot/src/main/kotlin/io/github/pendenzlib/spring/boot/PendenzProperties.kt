@@ -53,6 +53,9 @@ public class PendenzProperties {
         public var maintenanceInterval: Duration = WorkerOptions.DEFAULT_MAINTENANCE_INTERVAL
         public var retentionBatchSize: Int = WorkerOptions.DEFAULT_RETENTION_BATCH_SIZE
 
+        /** Unset, the default, is the maintenance interval; zero means no pass for cycles. See ADR 0057. */
+        public var cycleInterval: Duration? = null
+
         /** Unset, the default, is 300 ms or half the lock timeout where that is shorter. See ADR 0048. */
         public var refusedWriteRetry: Duration? = null
 
@@ -79,6 +82,7 @@ public class PendenzProperties {
                 claimStrategy = claimStrategy,
                 refusedWriteRetry = refusedWriteRetry,
                 promotionBatchSize = promotionBatchSize,
+                cycleInterval = cycleInterval,
             )
 
         private companion object {

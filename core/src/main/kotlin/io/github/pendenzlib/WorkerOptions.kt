@@ -16,7 +16,7 @@ import java.time.Duration
  * @property shutdownTimeout how long a stopping worker lets running handlers finish before cancelling them
  *   and releasing their tasks; zero cancels at once. See ADR 0005.
  * @property maintenanceInterval how often the worker runs its maintenance sweep beside the claim loop: the
- *   schedule check, finished cycles and the retention rules of its task types. The first sweep comes one
+ *   schedule check and the retention rules of its task types. The first sweep comes one
  *   interval after the start; zero means no maintenance on this worker, which then still checks the
  *   schedules at its start. See ADR 0011, ADR 0029 and ADR 0033.
  * @property retentionBatchSize how many rows one retention statement removes at most.
@@ -28,6 +28,10 @@ import java.time.Duration
  *   [lockTimeout] where that is shorter. See ADR 0048.
  * @property promotionBatchSize how many due tasks one poll moves to `PENDING` at most, the longest due first.
  *   A poll that moved that many is followed by the next one without waiting. See ADR 0050.
+ * @property cycleInterval how often the worker runs its pass for cycles beside the claim loop and the
+ *   maintenance sweep: it finishes the cycles whose tasks are all finished and starts the planned cycles that
+ *   are due. Null, the default, means [maintenanceInterval]; zero means no pass on this worker. The first pass
+ *   comes one interval after the start. See ADR 0057.
  */
 @Suppress("LongParameterList") // one parameter per knob, by design
 public class WorkerOptions(
@@ -43,12 +47,16 @@ public class WorkerOptions(
     public val claimStrategy: ClaimStrategy = FairClaim(),
     refusedWriteRetry: Duration? = null,
     public val promotionBatchSize: Int = DEFAULT_PROMOTION_BATCH_SIZE,
+    public val cycleInterval: Duration? = null,
 ) {
     /** What the caller gave, null for the default: a builder keeps a given value and lets the default follow. */
     private val givenRefusedWriteRetry: Duration? = refusedWriteRetry
 
     public val refusedWriteRetry: Duration =
         refusedWriteRetry ?: minOf(DEFAULT_REFUSED_WRITE_RETRY, lockTimeout.dividedBy(2))
+
+    /** How often the pass for cycles runs: [cycleInterval], or [maintenanceInterval] when that is not given. */
+    internal val cyclePassInterval: Duration = cycleInterval ?: maintenanceInterval
 
     init {
         require(parallelism >= 1) { "parallelism must be at least 1" }
@@ -62,6 +70,14 @@ public class WorkerOptions(
         }
         require(!shutdownTimeout.isNegative) { "shutdownTimeout must not be negative" }
         require(!maintenanceInterval.isNegative) { "maintenanceInterval must not be negative" }
+        require(cycleInterval == null || !cycleInterval.isNegative) { "cycleInterval must not be negative" }
+        // Zero turns a sweep or a pass off; below a millisecond it would run without a pause
+        require(maintenanceInterval.isZero || maintenanceInterval.toMillis() >= 1) {
+            "maintenanceInterval must be zero or at least 1 ms, was $maintenanceInterval"
+        }
+        require(cycleInterval == null || cycleInterval.isZero || cycleInterval.toMillis() >= 1) {
+            "cycleInterval must be zero or at least 1 ms, was $cycleInterval"
+        }
         require(retentionBatchSize >= 1) { "retentionBatchSize must be at least 1" }
         require(promotionBatchSize >= 1) { "promotionBatchSize must be at least 1, was $promotionBatchSize" }
         require(!this.refusedWriteRetry.isNegative) {
@@ -96,6 +112,7 @@ public class WorkerOptions(
         private var wakeUp = from.wakeUp
         private var claimStrategy = from.claimStrategy
         private var promotionBatchSize = from.promotionBatchSize
+        private var cycleInterval = from.cycleInterval
 
         // Null unless given: the default follows the lock timeout this builder ends up with
         private var refusedWriteRetry: Duration? = from.givenRefusedWriteRetry
@@ -128,6 +145,9 @@ public class WorkerOptions(
         /** How many due tasks one poll moves to `PENDING` at most (ADR 0050). */
         public fun promotionBatchSize(value: Int): Builder = apply { promotionBatchSize = value }
 
+        /** How often the pass for cycles runs; null follows the maintenance interval, zero turns it off (ADR 0057). */
+        public fun cycleInterval(value: Duration?): Builder = apply { cycleInterval = value }
+
         public fun build(): WorkerOptions =
             WorkerOptions(
                 parallelism = parallelism,
@@ -142,6 +162,7 @@ public class WorkerOptions(
                 claimStrategy = claimStrategy,
                 refusedWriteRetry = refusedWriteRetry,
                 promotionBatchSize = promotionBatchSize,
+                cycleInterval = cycleInterval,
             )
     }
 

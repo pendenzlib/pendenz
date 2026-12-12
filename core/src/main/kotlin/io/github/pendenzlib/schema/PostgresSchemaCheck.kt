@@ -3,6 +3,7 @@ package io.github.pendenzlib.schema
 import io.github.pendenzlib.CycleLane
 import io.github.pendenzlib.CycleStatus
 import io.github.pendenzlib.Pendenz
+import io.github.pendenzlib.PredecessorEnd
 import io.github.pendenzlib.SchemaFacts
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.schema.SchemaFinding.Severity
@@ -254,14 +255,16 @@ internal object ExpectedTables {
     ): ExpectedTable {
         val c = table.columns
         val status = CycleStatus.entries.maxBy { it.name.length }.name
+        val end = PredecessorEnd.entries.maxBy { it.name.length }.name
         val widths =
             listOfNotNull(
                 Width(c.status, status.length, "the cycle status $status"),
+                Width(c.startsAfterEnd, end.length, "the end $end asked of a predecessor"),
                 typeWidth(c.type, facts),
                 // Only a cycle that the handler of a scheduled task starts takes the schedule's creator
                 creatorWidth(c.createdBy, facts, Severity.WARNING),
             )
-        val times = listOf(c.createdAt, c.finishedAt)
+        val times = listOf(c.createdAt, c.finishedAt, c.startsAt, c.startedAt)
         return ExpectedTable("cycle table", table.name, "createCycleTable", c.all, widths, listOf(c.status), times)
     }
 

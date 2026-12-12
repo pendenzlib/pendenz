@@ -240,6 +240,41 @@ without losing a row. Until the rows are renamed and the `CHECK`
 replaced, an enqueue that is held and the pause of a cycle fail at the
 caller with the error of the database.
 
+A cycle table needs more, also in an application that plans no cycle
+([ADR 0057](adr/0057-planned-cycles.md)): four columns, the status
+`PLANNED` in its check, and an index on the planned cycles. The
+statements are shown for a table `billing_cycle` with `bigint` ids; with
+`uuid` ids `starts_after` is a `uuid`.
+
+```sql
+ALTER TABLE billing_cycle
+    ADD COLUMN starts_at timestamptz,
+    ADD COLUMN starts_after bigint,
+    ADD COLUMN starts_after_end varchar(32),
+    ADD COLUMN started_at timestamptz;
+
+-- A cycle that exists got its tasks when its row was inserted
+UPDATE billing_cycle SET started_at = created_at;
+
+ALTER TABLE billing_cycle DROP CONSTRAINT billing_cycle_status_check;
+ALTER TABLE billing_cycle ADD CONSTRAINT billing_cycle_status_check CHECK (status IN (
+    'PLANNED', 'ACTIVE', 'PAUSED', 'FINISHED', 'CANCELLED'));
+
+-- The pass for cycles reads the planned cycles through it
+CREATE INDEX billing_cycle_planned_idx ON billing_cycle (id) WHERE status = 'PLANNED';
+
+-- The cancel function takes a planned cycle, the progress view shows the four columns:
+-- drop both, as above, then run the generated DDL again
+```
+
+Without the four columns every read of a cycle row fails, and with it
+`findCycle` and the pause, the resume and the cancel of a cycle; the
+pass for cycles logs the failed read at `ERROR` once per interval, and
+the schema check reports each missing column as an error. A row the
+`UPDATE` is not run for shows no start time. A status check that still
+has four values refuses the insert of a planned cycle and nothing else;
+without the index the pass reads the whole cycle table.
+
 `PostgresDdl.indexes(table)`, `PostgresDdl.cycleProgressView(table,
 cycleTable)`, `PostgresOperatorDdl.views(table)` and
 `PostgresOperatorDdl.functions(table, cycleTable)` print the current
@@ -665,7 +700,8 @@ pendenz.startWorker(applicationScope, WorkerOptions(parallelism = 8, executionTi
 | `lockTimeout` | 60 s | how long others wait for a missing heartbeat before they take the task over; at least twice `heartbeatInterval` |
 | `executionTimeout` | 10 min | how long one handler run may take, for task types without a timeout of their own |
 | `shutdownTimeout` | 30 s | how long a stopping worker lets running handlers finish before it cancels them and releases their tasks |
-| `maintenanceInterval` | 1 min | how often the sweep runs: schedules, finished cycles, retention; zero turns it off on this worker |
+| `maintenanceInterval` | 1 min | how often the sweep runs: schedules, retention; zero turns it off on this worker, any other value is at least 1 ms |
+| `cycleInterval` | `maintenanceInterval` | how often the pass for cycles runs: it finishes the cycles whose tasks are all finished and starts the planned cycles that are due; zero turns it off on this worker, any other value is at least 1 ms ([ADR 0057](adr/0057-planned-cycles.md)) |
 | `retentionBatchSize` | 1000 | rows one retention statement removes at most |
 | `promotionBatchSize` | 10 000 | due tasks one poll moves to `PENDING` at most, the longest due first; a full batch is followed by the next poll at once ([ADR 0050](adr/0050-a-promotion-that-fails.md)) |
 | `wakeUp` | `WakeUp.POLLING` | how the worker waits; `PostgresNotify` wakes it on commit ([ADR 0014](adr/0014-wait-instead-of-poll.md)) |
@@ -714,9 +750,9 @@ the same interceptors
 
 ## Who calls
 
-`enqueue`, `startCycle` and the operator actions take the caller's
-identity as `createdBy` or `actor`, and `enqueue` and `startCycle` a
-`correlationId`. In a web application both are usually known from the
+`enqueue`, `startCycle`, `planCycle` and the operator actions take the
+caller's identity as `createdBy` or `actor`, and `enqueue` and
+`startCycle` a `correlationId`. In a web application both are usually known from the
 request. `CallerDefaults` supplies them where a call leaves them out:
 
 ```kotlin
@@ -739,6 +775,11 @@ val pendenz = Pendenz.create(TaskTable(name = "billing_task")) {
   the caller, and nothing is written.
 - `resume` and `resumeHeld` always take their actor explicitly, because
   it is recorded: `resumed_by` of a resumed task always names someone.
+- `replanCycle` takes no actor and writes none: the row of a planned
+  cycle keeps the `created_by` of `planCycle`, and the event a listener
+  gets for the change carries the actor of the defaults, null without
+  them. The tasks of a planned cycle get the cycle's `created_by` when
+  it starts ([ADR 0057](adr/0057-planned-cycles.md)).
 - Follow-ups and cycles a handler starts keep the creator and
   correlation of the handler's task, and schedule occurrences carry the
   schedule's mark; none of them asks the defaults.
@@ -874,6 +915,13 @@ leave retention to one worker or call `pendenz.runMaintenance()` on a
 schedule of their own. The same sweep checks the schedules of recurring
 tasks ([ADR 0033](adr/0033-recurring-tasks.md)); with schedules, keep it on in at least one worker, or a
 series an operator broke is repaired only when a worker starts.
+
+Cycles are not finished by the sweep but by the pass for cycles, which
+has an interval of its own, `cycleInterval`, and runs at the pace of
+the sweep unless that is set
+([ADR 0057](adr/0057-planned-cycles.md)). A worker with a
+`maintenanceInterval` of zero and no `cycleInterval` finishes and starts
+no cycle. `runMaintenance()` runs the sweep and then the pass.
 
 ## Payload versions
 
@@ -1024,6 +1072,12 @@ suspend fun resume(taskId: Long, user: User) {
   `resume` called with the creator's name releases the task. For a
   cycle, `findCycle(id)` returns the creator to compare with before
   `resumeHeld`.
+- `planCycle` and `replanCycle` are checked the same way. A planned
+  cycle becomes tasks without a further call: who may plan a cycle of
+  a type decides that the source of the type runs, and who may replan
+  one decides when and behind which cycle. `replanCycle` records
+  nobody in the row, so an application that needs to know who moved a
+  cycle writes that down itself or takes it from the listener's event.
 - `task.statusReason` of a held task is the reason it is held for. A check
   that depends on why a task is held, for example that only a manager
   resumes what the rule of the type held, reads it there.

@@ -81,6 +81,7 @@ class PostgresSchemaCheckTest {
             "cycle, status, 9, ERROR",
             "cycle, task_type, 13, ERROR",
             "cycle, created_by, 22, WARNING",
+            "cycle, starts_after_end, 8, ERROR",
             "limit, name, 11, ERROR",
             "block, name, 11, WARNING",
             "rate, name, 11, ERROR",
@@ -122,6 +123,7 @@ class PostgresSchemaCheckTest {
             "cycle, status, 9",
             "cycle, task_type, 13",
             "cycle, created_by, 22",
+            "cycle, starts_after_end, 8",
             "limit, name, 11",
             "block, name, 11",
             "rate, name, 11",
@@ -354,6 +356,8 @@ class PostgresSchemaCheckTest {
             "task, resumed_at",
             "cycle, created_at",
             "cycle, finished_at",
+            "cycle, starts_at",
+            "cycle, started_at",
             "block, blocked_until",
             "block, blocked_at",
             "start, started_at",
@@ -416,6 +420,25 @@ class PostgresSchemaCheckTest {
             // Assert
             assertThat(findings.map { Triple(it.severity, it.table, it.column) })
                 .containsExactly(Triple(Severity.ERROR, task.name, "status_reason"))
+        }
+
+        @Test
+        fun `check - cycle table without the four columns of a plan - an error for each`() {
+            // Arrange: a cycle table as it was generated before planned cycles (ADR 0057)
+            listOf("starts_at", "starts_after", "starts_after_end", "started_at").forEach {
+                db.sql("""ALTER TABLE "${cycles.name}" DROP COLUMN $it""")
+            }
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, queue())
+
+            // Assert
+            assertThat(findings.map { Triple(it.severity, it.table, it.column) }).containsExactlyInAnyOrder(
+                Triple(Severity.ERROR, cycles.name, "starts_at"),
+                Triple(Severity.ERROR, cycles.name, "starts_after"),
+                Triple(Severity.ERROR, cycles.name, "starts_after_end"),
+                Triple(Severity.ERROR, cycles.name, "started_at"),
+            )
         }
 
         @Test

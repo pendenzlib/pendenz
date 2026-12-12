@@ -200,8 +200,8 @@ Around that:
   everything on hold; functions to restart, complete, hold, resume
   and cancel. [SQL recipes](docs/sql-recipes.md)
 - **Whole datasets.** Cycles from a SQL query, started by the
-  application or by a task's handler, paused, resumed and cancelled as
-  one; fair turns across lanes, priorities, batch claims,
+  application or by a task's handler, or planned for a time or behind
+  another cycle, paused, resumed and cancelled as one; fair turns across lanes, priorities, batch claims,
   concurrency and rate limits per resource. [Concepts](docs/concepts.md#cycles)
 - **Control.** Chained follow-ups in the outcome's transaction, validated
   results with provenance, previews, tasks held for a person.
@@ -271,7 +271,7 @@ changes from release to release is in the [changelog](CHANGELOG.md).
 | 0.3 | Control: human approval, permissions, chaining, result validation, provenance metadata, preview |
 | 0.4 | Agents: MCP server exposing registered task types as tools |
 | 0.5 | Examples and evidence: a demo service, an example agent, a catalogue cycle against a local model, Micrometer metrics, Spring Boot starter, recurring tasks |
-| 0.6 (unreleased) | Extension points: decisions a handler reports by throwing (defer, block a resource, hand over), rate limits per resource, interceptors and caller defaults, retry policies that see the task, execution timeout and repeat-enqueue replacement per task type, retention per finished status, the stored error text, an outcome that cannot be written recorded with its cause, a promotion or an expired lock that the table refuses set aside without stopping the workers, a check of the schema against what the queue writes, many tasks enqueued in one call (`enqueueAll`), a cycle started by a handler (`startCycle`), schedules in Spring and Micrometer |
+| 0.6 (unreleased) | Extension points: decisions a handler reports by throwing (defer, block a resource, hand over), rate limits per resource, interceptors and caller defaults, retry policies that see the task, execution timeout and repeat-enqueue replacement per task type, retention per finished status, the stored error text, an outcome that cannot be written recorded with its cause, a promotion or an expired lock that the table refuses set aside without stopping the workers, a check of the schema against what the queue writes, many tasks enqueued in one call (`enqueueAll`), a cycle started by a handler (`startCycle`), cycles planned for a time or behind another cycle (`planCycle`), schedules in Spring and Micrometer |
 
 Next, when there is a need for them: adapters for Quarkus and Ktor,
 further databases through the dialect seam.

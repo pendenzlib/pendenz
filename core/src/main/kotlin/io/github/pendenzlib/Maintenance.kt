@@ -11,8 +11,8 @@ import java.time.Instant
 
 /**
  * One maintenance sweep: schedules get their next occurrence (ADR 0033),
- * finished cycles are closed, and retention runs over all registered task
- * types (ADR 0011). Rows go in batches of [WorkerOptions.retentionBatchSize]
+ * and retention runs over all registered task types (ADR 0011). Cycles
+ * are finished by the [CyclePass] (ADR 0057). Rows go in batches of [WorkerOptions.retentionBatchSize]
  * so that a large backlog never holds one long lock.
  */
 internal class Maintenance<ID : Any>(
@@ -51,12 +51,11 @@ internal class Maintenance<ID : Any>(
     }
 
     /**
-     * One sweep: schedules, finished cycles, expired locks of cancelled tasks, expired resource blocks, starts
+     * One sweep: schedules, expired locks of cancelled tasks, expired resource blocks, starts
      * older than every rate's window, then every retention rule; returns how many rows retention removed.
      */
     suspend fun run(): Int {
         checkSchedules()
-        isolated("finishing cycles") { finishCycles() }
         isolated("clearing expired locks of cancelled tasks") { unlockExpiredCancelled() }
         isolated("deleting expired resource blocks") { deleteExpiredBlocks() }
         isolated("deleting old resource starts") { deleteOldStarts() }
@@ -118,13 +117,6 @@ internal class Maintenance<ID : Any>(
                 rates.deleteStartsBefore(tx, if (longest == null) now else now.minus(longest))
             }
         if (deleted > 0) log.debug("{} old resource start(s) deleted", deleted)
-    }
-
-    /** Marks cycles FINISHED whose tasks are all finished (ADR 0016, ADR 0053); nothing to do without cycles. */
-    private suspend fun finishCycles() {
-        val cycles = store.cycles ?: return
-        val finished = store.transaction { tx -> cycles.finishCycles(tx, clock.instant()) }
-        if (finished > 0) log.info("{} cycle(s) finished", finished)
     }
 
     /**

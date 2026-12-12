@@ -1,7 +1,9 @@
 package io.github.pendenzlib.store
 
 import io.github.pendenzlib.CycleLane
+import io.github.pendenzlib.CycleStatus
 import io.github.pendenzlib.PayloadColumn
+import io.github.pendenzlib.PredecessorEnd
 import io.github.pendenzlib.SqlType
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
@@ -176,13 +178,19 @@ public object PostgresDialect : SqlDialect {
             insertTasksFromQuery = s::insertTasksFromQuery,
             findCycle = s.findCycle,
             lockCycle = s.lockCycle,
+            lockPredecessor = s.lockPredecessor,
             updateCycleStatus = s.updateCycleStatus,
+            dueCycles = s.dueCycles,
+            lockDueCycle = s.lockDueCycle,
+            startPlannedCycle = s.startPlannedCycle,
+            replanCycle = s.replanCycle,
             holdLane = s.holdLane,
             releaseLane = s.releaseLane,
             cancelLane = s.cancelLane,
             countLane = s.countLane,
             lockFinishableCycles = s.lockFinishableCycles,
             finishCycles = s.finishCycles,
+            lockExpiredCycles = s.lockExpiredCycles,
             deleteFinishedCycles = s.deleteFinishedCycles,
         )
     }
@@ -200,19 +208,67 @@ public object PostgresDialect : SqlDialect {
         private val args = PostgresMoves.BOUND_ARGS
         private val idSqlType = table.idType.sqlType
         private val cycleColumns =
-            "${cc.type}, ${cc.status}, ${cc.description}, ${cc.createdAt}, ${cc.createdBy}, ${cc.version}"
+            "${cc.type}, ${cc.status}, ${cc.description}, ${cc.createdAt}, ${cc.createdBy}, ${cc.startsAt}, " +
+                "${cc.startsAfter}, ${cc.startsAfterEnd}, ${cc.startedAt}, ${cc.version}"
         private val allCycleColumns = "${cc.id}, $cycleColumns, ${cc.finishedAt}"
+        private val allOfCycle = allCycleColumns.split(", ").joinToString(", ") { "cycle.$it" }
+
+        // The statuses are literals, not parameters: only then does the planner see that the statement reads
+        // planned cycles alone and take the partial index on them (ADR 0057)
+        private val planned = "'${CycleStatus.PLANNED.name}'"
+
+        /** What makes the planned cycle `cycle` due at the bound time: its start time and its predecessor. */
+        private val due =
+            """
+            cycle.${cc.status} = $planned
+              AND (cycle.${cc.startsAt} IS NULL OR cycle.${cc.startsAt} <= ?)
+              AND (cycle.${cc.startsAfter} IS NULL OR EXISTS (
+                SELECT 1 FROM $ct AS predecessor
+                WHERE predecessor.${cc.id} = cycle.${cc.startsAfter}
+                  AND (predecessor.${cc.status} = '${CycleStatus.FINISHED.name}'
+                    OR (predecessor.${cc.status} = '${CycleStatus.CANCELLED.name}'
+                      AND cycle.${cc.startsAfterEnd} = '${PredecessorEnd.ANY.name}'))
+              ))
+            """.trimIndent()
 
         val insertCycle =
             """
-            INSERT INTO $ct ($cycleColumns) VALUES (?, ?, ?, ?, ?, 0)
+            INSERT INTO $ct ($cycleColumns) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
             RETURNING ${cc.id}
             """.trimIndent()
 
         val insertCycleWithId =
             """
-            INSERT INTO $ct (${cc.id}, $cycleColumns) VALUES (?, ?, ?, ?, ?, ?, 0)
+            INSERT INTO $ct (${cc.id}, $cycleColumns) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
             RETURNING ${cc.id}
+            """.trimIndent()
+
+        val dueCycles =
+            """
+            SELECT cycle.${cc.id}, cycle.${cc.type} FROM $ct AS cycle
+            WHERE cycle.${cc.type} = ANY (?) AND $due
+            ORDER BY cycle.${cc.id}
+            """.trimIndent()
+
+        val lockDueCycle =
+            """
+            SELECT $allOfCycle FROM $ct AS cycle
+            WHERE cycle.${cc.id} = ? AND $due
+            FOR UPDATE OF cycle SKIP LOCKED
+            """.trimIndent()
+
+        val startPlannedCycle =
+            """
+            UPDATE $ct SET ${cc.status} = '${CycleStatus.ACTIVE.name}', ${cc.startedAt} = ?,
+                ${cc.version} = ${cc.version} + 1
+            WHERE ${cc.id} = ? AND ${cc.status} = $planned
+            """.trimIndent()
+
+        val replanCycle =
+            """
+            UPDATE $ct SET ${cc.startsAt} = ?, ${cc.startsAfter} = ?, ${cc.startsAfterEnd} = ?,
+                ${cc.version} = ${cc.version} + 1
+            WHERE ${cc.id} = ? AND ${cc.status} = $planned
             """.trimIndent()
 
         fun insertTasksFromQuery(
@@ -239,6 +295,13 @@ public object PostgresDialect : SqlDialect {
         val lockCycle =
             """
             SELECT $allCycleColumns FROM $ct WHERE ${cc.id} = ? FOR UPDATE
+            """.trimIndent()
+
+        // KEY SHARE is the lock a foreign key takes on the row it points at: it holds off a DELETE and a
+        // FOR UPDATE, not an UPDATE of the status
+        val lockPredecessor =
+            """
+            SELECT $allCycleColumns FROM $ct WHERE ${cc.id} = ? FOR KEY SHARE
             """.trimIndent()
 
         val updateCycleStatus =
@@ -301,14 +364,29 @@ public object PostgresDialect : SqlDialect {
             )
             """.trimIndent()
 
+        private val unused =
+            """
+            NOT EXISTS (SELECT 1 FROM $t AS task WHERE task.${c.lane} = ${CycleLane.sql("cycle.${cc.id}")})
+              AND NOT EXISTS (
+                SELECT 1 FROM $ct AS waiting
+                WHERE waiting.${cc.status} = $planned AND waiting.${cc.startsAfter} = cycle.${cc.id}
+              )
+            """.trimIndent()
+
+        val lockExpiredCycles =
+            """
+            SELECT cycle.${cc.id} FROM $ct AS cycle
+            WHERE cycle.${cc.type} = ? AND cycle.${cc.status} IN (?, ?) AND cycle.${cc.finishedAt} < ?
+              AND $unused
+            LIMIT ?
+            FOR UPDATE OF cycle SKIP LOCKED
+            """.trimIndent()
+
+        // A statement of its own, after the locks: it sees a planned cycle that was committed while the
+        // statement above ran, and a plan that comes later waits for these locks and finds its cycle gone
         val deleteFinishedCycles =
             """
-            DELETE FROM $ct WHERE ${cc.id} IN (
-                SELECT cycle.${cc.id} FROM $ct AS cycle
-                WHERE cycle.${cc.type} = ? AND cycle.${cc.status} IN (?, ?) AND cycle.${cc.finishedAt} < ?
-                  AND NOT EXISTS (SELECT 1 FROM $t AS task WHERE task.${c.lane} = ${CycleLane.sql("cycle.${cc.id}")})
-                LIMIT ?
-            )
+            DELETE FROM $ct AS cycle WHERE cycle.${cc.id} = ANY (?) AND $unused
             """.trimIndent()
     }
 

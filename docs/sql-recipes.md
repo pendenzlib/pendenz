@@ -185,7 +185,10 @@ WHERE status = 'RUNNING' AND locked_until < now();
 ## How far is a cycle?
 
 The generated view, named after the cycle table with `_progress`, has
-one row per cycle and a column per task status.
+one row per cycle and a column per task status, and at its end the plan
+and the start of the cycle: `starts_at`, `starts_after`,
+`starts_after_end` and `started_at`. A planned cycle is a row with zero
+tasks.
 
 ```sql
 SELECT id, description, status, tasks, succeeded, pending, running, failed, on_hold, cancelled
@@ -208,6 +211,104 @@ WHERE created_by = 'schedule:weekly-invoices'
 ORDER BY created_at DESC;
 
 SELECT DISTINCT lane FROM pendenz_task WHERE parent_id = 42 AND lane LIKE 'cycle:%';
+```
+
+## Which cycles are planned?
+
+A planned cycle is a row without tasks
+([ADR 0057](adr/0057-planned-cycles.md)). `starts_after_end` says which
+end of the predecessor counts; null, and a value that is neither
+`FINISHED` nor `ANY`, reads as `FINISHED`.
+
+```sql
+SELECT c.id, c.task_type, c.description, c.starts_at, c.starts_after, c.starts_after_end,
+       p.status AS predecessor
+FROM pendenz_cycle c
+LEFT JOIN pendenz_cycle p ON p.id = c.starts_after
+WHERE c.status = 'PLANNED'
+ORDER BY c.starts_at NULLS FIRST, c.id;
+```
+
+A row with `starts_after` set and `predecessor` null waits for a cycle
+whose row is gone. Retention keeps a cycle that a planned cycle names,
+and `planCycle` and `replanCycle` lock the cycle they name against a
+delete until they are committed; no foreign key does, so only a
+`DELETE` with SQL leaves such a row.
+It is never due and is in neither of the two lists below; it is
+[moved or cancelled](#move-a-planned-cycle) like any planned cycle:
+
+```sql
+SELECT c.id, c.task_type, c.description, c.starts_after
+FROM pendenz_cycle c
+WHERE c.status = 'PLANNED' AND c.starts_after IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM pendenz_cycle p WHERE p.id = c.starts_after);
+```
+
+Two planned cycles that wait for each other, which two `replanCycle`
+calls at the same moment can leave, show here as rows whose predecessor
+is `PLANNED` and names them in turn.
+
+## Which planned cycles are overdue?
+
+Planned cycles that are due and were not started for five minutes: the
+source of their type throws, no worker runs the pass for cycles, or no
+queue has a source for the type. The log of the workers names the
+failure.
+
+```sql
+SELECT c.id, c.task_type, c.description, c.starts_at, p.finished_at AS predecessor_ended
+FROM pendenz_cycle c
+LEFT JOIN pendenz_cycle p ON p.id = c.starts_after
+WHERE c.status = 'PLANNED'
+  AND (c.starts_at IS NULL OR c.starts_at <= now())
+  AND (c.starts_after IS NULL
+       OR p.status = 'FINISHED'
+       OR (p.status = 'CANCELLED' AND c.starts_after_end = 'ANY'))
+  AND greatest(c.starts_at, p.finished_at, c.created_at) < now() - interval '5 minutes'
+ORDER BY c.id;
+```
+
+## Which planned cycles wait behind a cancelled cycle?
+
+A cycle planned behind a cycle that was cancelled, and that asks for
+`FINISHED`, is not started and not cancelled. It is called off with the
+cancel below or pointed at another cycle with the next recipe.
+
+```sql
+SELECT c.id, c.task_type, c.description, c.starts_after, p.finished_at AS cancelled_at
+FROM pendenz_cycle c
+JOIN pendenz_cycle p ON p.id = c.starts_after
+WHERE c.status = 'PLANNED' AND p.status = 'CANCELLED'
+  AND coalesce(c.starts_after_end, 'FINISHED') = 'FINISHED';
+```
+
+## Move a planned cycle
+
+`replanCycle` of the API checks the new predecessor and refuses a
+circle; the `UPDATE` checks nothing, and the listener does not hear it.
+The guard on the status leaves a cycle alone that a worker has started.
+With all three columns null the next pass starts the cycle.
+
+```sql
+-- another start time
+UPDATE pendenz_cycle SET starts_at = '2027-01-02 06:00+01', version = version + 1
+WHERE id = 9 AND status = 'PLANNED';
+
+-- behind another cycle, whatever its end
+UPDATE pendenz_cycle SET starts_after = 8, starts_after_end = 'ANY', version = version + 1
+WHERE id = 9 AND status = 'PLANNED';
+
+-- start with the next pass
+UPDATE pendenz_cycle SET starts_at = NULL, starts_after = NULL, starts_after_end = NULL, version = version + 1
+WHERE id = 9 AND status = 'PLANNED';
+```
+
+A cycle is planned with SQL by an insert; the worker that starts it
+needs a cycle source for the type:
+
+```sql
+INSERT INTO pendenz_cycle (task_type, status, description, starts_at)
+VALUES ('send-invoice', 'PLANNED', 'February invoices', '2027-02-01 06:00+01');
 ```
 
 ## Pause a cycle
@@ -251,13 +352,14 @@ COMMIT;
 ## Cancel a cycle
 
 The generated function `pendenz_cycle_cancel` does the same in one call,
-see below.
+see below. A planned cycle is cancelled the same way; it has no tasks,
+and the second statement changes nothing.
 
 ```sql
 BEGIN;
 
 UPDATE pendenz_cycle SET status = 'CANCELLED', finished_at = now(), version = version + 1
-WHERE id = 7 AND status IN ('ACTIVE', 'PAUSED');
+WHERE id = 7 AND status IN ('PLANNED', 'ACTIVE', 'PAUSED');
 
 UPDATE pendenz_task
 SET status = 'CANCELLED', finished_at = now(), version = version + 1

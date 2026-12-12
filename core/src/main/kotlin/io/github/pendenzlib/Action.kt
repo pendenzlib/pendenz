@@ -16,4 +16,6 @@ public enum class Action {
     PAUSE_CYCLE,
     RESUME_CYCLE,
     CANCEL_CYCLE,
+    PLAN_CYCLE,
+    REPLAN_CYCLE,
 }

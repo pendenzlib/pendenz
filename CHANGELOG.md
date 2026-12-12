@@ -163,8 +163,69 @@ Before 1.0, a minor version may break the API; every break is named here.
 - The schema check reports a task table without the status reason
   column as an error and, with a cycle table, a column that cannot
   take `cycle paused` as a warning (ADR 0056).
+- Planned cycles (ADR 0057): `Pendenz.planCycle` stores a cycle as
+  `CycleStatus.PLANNED`, a row without tasks, with a start time, a
+  predecessor (`startsAfter`, with `PredecessorEnd.FINISHED` or `ANY`),
+  or both; `Pendenz.replanCycle` changes the plan, `cancelCycle` and the
+  generated cancel function call it off. The tasks come from
+  `Pendenz.Builder.cycleSource(type, source)`, a `CycleSource` from the
+  record of the planned cycle to a `CyclePlan` or, as a lambda, to
+  `CycleTasks`. `CycleRecord` gains `startsAt`, `startsAfter`,
+  `startsAfterEnd` and `startedAt`; `startCycle` writes `startedAt` as
+  well. The listener hears `onCycleMoved` with `Action.PLAN_CYCLE` and
+  `Action.REPLAN_CYCLE` and `onCycleStarted` for the start.
+- `WorkerOptions.cycleInterval`, with its builder method: how often a
+  worker runs its pass for cycles, which finishes cycles and starts the
+  planned ones that are due. Unset, it is `maintenanceInterval`; zero
+  turns the pass off on that worker (ADR 0057).
+- `PostgresDdl.createCycleTable` generates the columns `starts_at`,
+  `starts_after`, `starts_after_end` and `started_at` and the index
+  `<table>_planned_idx`; the progress view shows the four columns at
+  its end; the schema check reports a cycle table without them as
+  errors (ADR 0057).
+- `pendenz-core-java`: `PendenzJava.planCycle` with `PlanOptions`,
+  `PendenzJava.replanCycle` and `PendenzJava.Builder.cycleSource`
+  (ADR 0057).
+- `pendenz-micrometer`: `pendenz.cycles.operations` counts
+  `action=plan` and `action=replan` (ADR 0057).
+- `pendenz-spring-boot-starter`: the property
+  `pendenz.worker.cycle-interval` (ADR 0057).
 
 ### Changed
+
+- **A cycle table needs four columns, `PLANNED` in its status check
+  and an index** (ADR 0057), also in an application that plans no
+  cycle. Without the columns every read of a cycle row fails, and an
+  application on the Spring Boot starter does not start. The generated
+  cancel function and progress view are dropped and generated again.
+  The statements are in the
+  [guide](docs/guide.md#a-table-created-by-an-earlier-version).
+- **Cycles are finished by the pass for cycles, not by the maintenance
+  sweep** (ADR 0057). With the defaults the pace is the same. A worker
+  with a `maintenanceInterval` of zero finishes no cycle unless it is
+  given a `cycleInterval`. `runMaintenance` runs the sweep and then the
+  pass.
+- **`CycleStatus` has a fifth value, `PLANNED`**, the first of the
+  enum; a `when` over the status gets a case, and SQL that lists cycles
+  that are not final sees planned ones (ADR 0057).
+- **Retention keeps a finished cycle that a planned cycle names**
+  until that cycle has started or was cancelled (ADR 0057).
+- **`maintenanceInterval` is zero or at least 1 ms** (ADR 0057), like
+  the new `cycleInterval`. A positive value below a millisecond, which
+  made the sweep run without a pause, is refused when the options are
+  built.
+- **Constructors and the store seam** (ADR 0057): the constructors of
+  `CycleRecord`, `CycleColumns`, `CycleSql` and `WorkerOptions` gain
+  parameters, appended after the existing ones. `NewCycle` gains
+  `status`, `startsAt`, `startsAfter`, `startsAfterEnd` and
+  `startedAt`; `NewCycle.started(...)` builds what `startCycle`
+  inserts. `CycleStore` gains `dueCycles`, `lockDueCycle`,
+  `startPlannedCycle`, `replanCycle` and `lockPredecessor`, with the
+  new class `DueCycle`, and `CycleSql` their five statements and `lockExpiredCycles`, whose
+  ids `deleteFinishedCycles` now binds;
+  `startOfPlannedCycle` is new too and has a default for a store with
+  transactions; `insertCycle` binds the status
+  and the four values. A store or a dialect of an application follows.
 
 - **The status model: a failed task is finished** (ADR 0053). `FAILED`
   joins `SUCCEEDED` and `CANCELLED`: retention removes it, a cycle is

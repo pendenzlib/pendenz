@@ -62,6 +62,14 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   enqueue and of a cycle. Each setter returns new options, so a shared
   base can be refined per call: `base.lane("tenant-a")` leaves `base` as
   it was.
+- A cycle is planned with `planCycle(type, PlanOptions)`, whose options
+  carry the start time, the predecessor with its `PredecessorEnd`, the
+  description, the creator and the id. `replanCycle(id, startsAt,
+  startsAfter, startsAfterEnd)` gives the whole plan, with `null` for a
+  condition that is removed. The tasks of planned cycles come from a
+  lambda on the builder:
+  `cycleSource(SEND_INVOICE, cycle -> CyclePlan.of(CycleTasks.query(UNSENT)))`
+  ([ADR 0057](adr/0057-planned-cycles.md)).
 - A handler enqueues follow-ups with `ctx.enqueue(type, payload)`; the
   follow-up inherits the handler's lane, creator and correlation.
 - A handler starts a cycle with `ctx.startCycle(type, tasks)`, written

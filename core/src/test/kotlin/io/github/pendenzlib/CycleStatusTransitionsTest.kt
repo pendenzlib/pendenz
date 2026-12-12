@@ -13,9 +13,26 @@ class CycleStatusTransitionsTest {
     }
 
     @ParameterizedTest
-    @EnumSource(CycleStatus::class, names = ["ACTIVE", "PAUSED"])
-    fun `transitions - ACTIVE or PAUSED cycle - may be cancelled`(status: CycleStatus) {
+    @EnumSource(CycleStatus::class, names = ["PLANNED", "ACTIVE", "PAUSED"])
+    fun `transitions - PLANNED, ACTIVE or PAUSED cycle - may be cancelled`(status: CycleStatus) {
         assertThat(CycleStatusTransitions.targetsFrom(status)).contains(CycleStatus.CANCELLED)
+    }
+
+    @Test
+    fun `transitions - PLANNED cycle - may become ACTIVE or CANCELLED, nothing else`() {
+        assertThat(CycleStatusTransitions.targetsFrom(CycleStatus.PLANNED))
+            .containsExactlyInAnyOrder(CycleStatus.ACTIVE, CycleStatus.CANCELLED)
+    }
+
+    @ParameterizedTest
+    @EnumSource(CycleStatus::class)
+    fun `transitions - every status - never targets PLANNED`(status: CycleStatus) {
+        assertThat(CycleStatusTransitions.isAllowed(status, CycleStatus.PLANNED)).isFalse()
+    }
+
+    @Test
+    fun `isFinal - PLANNED cycle - is not final`() {
+        assertThat(CycleStatus.PLANNED.isFinal).isFalse()
     }
 
     @Test
@@ -34,9 +51,9 @@ class CycleStatusTransitionsTest {
     }
 
     @Test
-    fun `activate - any status - a PAUSED cycle by its resume, a FINISHED one by a restart`() {
+    fun `activate - any status - a PLANNED cycle by its start, a PAUSED by its resume, a FINISHED by a restart`() {
         assertThat(CycleStatusTransitions.sourcesOf(CycleStatus.ACTIVE))
-            .containsExactlyInAnyOrder(CycleStatus.PAUSED, CycleStatus.FINISHED)
+            .containsExactlyInAnyOrder(CycleStatus.PLANNED, CycleStatus.PAUSED, CycleStatus.FINISHED)
     }
 
     @Test

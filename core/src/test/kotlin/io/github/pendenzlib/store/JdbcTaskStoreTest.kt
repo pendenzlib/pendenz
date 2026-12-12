@@ -185,7 +185,7 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
             val now = Instant.parse("2026-10-25T09:00:00Z")
             val (open, done) =
                 store.transaction { tx ->
-                    List(2) { cycles.insertCycle(tx, NewCycle(null, "invoice-run", "October", now, "ops")) }
+                    List(2) { cycles.insertCycle(tx, NewCycle.started(null, "invoice-run", "October", now, "ops")) }
                 }
             val task = { cycle: Long, status: TaskStatus ->
                 NewTask<Long>(null, "greet", mapOf("payload" to "{}"), now, status, now, lane = CycleLane.of(cycle))

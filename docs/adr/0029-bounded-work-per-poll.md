@@ -163,3 +163,7 @@ Noted during implementation:
 - The regular sweep lives in `Maintenance.runRegularly`, launched beside
   the loop in the worker's scope.
 
+Changed with ADR 0057 (2026-12-11): the maintenance sweep no longer
+finishes cycles. A pass for cycles in a coroutine of its own, every
+`WorkerOptions.cycleInterval`, finishes them and starts planned ones;
+without that option it runs every `maintenanceInterval`.

@@ -60,5 +60,15 @@ public sealed class CycleTasks<P : Any> {
 
         @JvmStatic
         public fun <P : Any> of(payloads: List<P>): CycleTasks<P> = Payloads(payloads)
+
+        /** Refuses a resource for the whole cycle beside a query that gives each task its own. */
+        internal fun requireOneResource(
+            tasks: CycleTasks<*>,
+            resource: CycleResource,
+        ) {
+            require(tasks !is Query || tasks.resource == null || resource == CycleResource.Default) {
+                "the query gives each task its resource; a resource for the whole cycle cannot apply as well"
+            }
+        }
     }
 }

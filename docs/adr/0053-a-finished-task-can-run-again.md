@@ -658,3 +658,9 @@ Left as it is:
 Changed with ADR 0056 (2026-12-06): a `FAILED` task whose result was
 refused carries the validator's reason in the status reason, not in
 the error column; `FAILED` with a status reason is a refused result.
+
+Changed with ADR 0057 (2026-12-11): the two statements that finish
+cycles run in the pass for cycles, every `WorkerOptions.cycleInterval`,
+not in the maintenance sweep. A planned cycle that waits for a cycle a
+restart reopened waits until that cycle is `FINISHED` again, unless its
+start has begun.

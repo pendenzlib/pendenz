@@ -7,6 +7,7 @@ import io.github.pendenzlib.CycleStatus
 import io.github.pendenzlib.CycleStatusTransitions
 import io.github.pendenzlib.FINISHED_STATUSES
 import io.github.pendenzlib.PayloadColumn
+import io.github.pendenzlib.PredecessorEnd
 import io.github.pendenzlib.ResourceLimit
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskRecord
@@ -20,9 +21,13 @@ import java.util.concurrent.atomic.AtomicLong
  * [TaskStore] without a database, for tests of the application (ADR 0006).
  *
  * Every operation is atomic; there are no transactions and nothing rolls
- * back. A connection handed to [adopt] is ignored, so code that enqueues
- * inside its own JDBC transaction runs unchanged. Like every store, it
- * accepts only its own transaction handles.
+ * back. The start of a planned cycle is one such operation: the lock of
+ * the store is held while the cycle source runs, so a source must not
+ * wait for another thread that uses this store (ADR 0057).
+ *
+ * A connection handed to [adopt] is ignored, so code that enqueues inside
+ * its own JDBC transaction runs unchanged. Like every store, it accepts
+ * only its own transaction handles.
  *
  * @param idType decides how ids are generated when the caller gives none.
  */
@@ -559,11 +564,113 @@ public class InMemoryTaskStore<ID : Any>(
         cycle: NewCycle<ID>,
     ): ID =
         locked(tx) {
+            requirePredecessor(cycle.startsAfter)
             val id = cycle.id ?: idType.generate() ?: idType.fromSequence(cycleSequence.incrementAndGet())
             require(id !in cycleRows) { "a cycle with id $id already exists" }
-            cycleRows[id] = InMemoryCycleRow(id, cycle.type, cycle.description, cycle.createdAt, cycle.createdBy)
+            cycleRows[id] =
+                InMemoryCycleRow(
+                    id,
+                    cycle.type,
+                    cycle.description,
+                    cycle.createdAt,
+                    cycle.createdBy,
+                    cycle.status,
+                    cycle.startsAt,
+                    cycle.startsAfter,
+                    cycle.startsAfterEnd,
+                    cycle.startedAt,
+                )
             id
         }
+
+    override fun dueCycles(
+        tx: StoreTransaction,
+        types: Collection<String>,
+        now: Instant,
+    ): List<DueCycle<ID>> =
+        locked(tx) {
+            cycleRows.values
+                .filter { it.type in types && it.isDue(now) }
+                .sortedBy { it.id.comparable() }
+                .map { DueCycle(it.id, it.type) }
+        }
+
+    /**
+     * Nothing rolls back here and a lock lasts for one call, so the start is one call: the lock of the
+     * store is held over [start]. Every other call on the store waits until the start has made the cycle
+     * ACTIVE or has failed, and the tasks a failed start inserted into the cycle's lane are removed.
+     *
+     * [start] calls the cycle source, code of the application. A source that waits for another thread
+     * that uses this store does not return: that thread waits for the lock the start holds.
+     */
+    override fun <T> startOfPlannedCycle(
+        tx: StoreTransaction,
+        id: ID,
+        start: () -> T,
+    ): T =
+        locked(tx) {
+            val lane = CycleLane.of(id)
+            val before = rows.values.filter { it.lane == lane }.mapTo(HashSet()) { it.id }
+            var started = false
+            try {
+                start().also { started = true }
+            } finally {
+                if (!started) rows.values.removeIf { it.lane == lane && it.id !in before }
+            }
+        }
+
+    /** One process and one lock object: the row is read; [startOfPlannedCycle] holds the lock over a start. */
+    override fun lockDueCycle(
+        tx: StoreTransaction,
+        id: ID,
+        now: Instant,
+    ): CycleRecord<ID>? = locked(tx) { cycleRows[id]?.takeIf { it.isDue(now) }?.toRecord() }
+
+    override fun startPlannedCycle(
+        tx: StoreTransaction,
+        id: ID,
+        now: Instant,
+    ): Boolean =
+        locked(tx) {
+            val row = cycleRows[id]?.takeIf { it.status == CycleStatus.PLANNED } ?: return false
+            row.status = CycleStatus.ACTIVE
+            row.startedAt = now
+            row.version++
+            true
+        }
+
+    override fun replanCycle(
+        tx: StoreTransaction,
+        id: ID,
+        startsAt: Instant?,
+        startsAfter: ID?,
+        startsAfterEnd: PredecessorEnd?,
+    ): Boolean =
+        locked(tx) {
+            val row = cycleRows[id]?.takeIf { it.status == CycleStatus.PLANNED } ?: return false
+            requirePredecessor(startsAfter)
+            row.startsAt = startsAt
+            row.startsAfter = startsAfter
+            row.startsAfterEnd = startsAfterEnd
+            row.version++
+            true
+        }
+
+    /**
+     * [lockPredecessor] keeps nothing here, so the write itself, under the lock, refuses a predecessor
+     * that retention has removed since the plan read it.
+     */
+    private fun requirePredecessor(startsAfter: ID?) {
+        require(startsAfter == null || startsAfter in cycleRows) { "there is no cycle $startsAfter to start after" }
+    }
+
+    /** Whether this planned cycle may start at [now], as the PostgreSQL dialect decides it (ADR 0057). */
+    private fun InMemoryCycleRow<ID>.isDue(now: Instant): Boolean {
+        if (status != CycleStatus.PLANNED || startsAt?.isAfter(now) == true) return false
+        val after = startsAfter ?: return true
+        val ended = cycleRows[after]?.status
+        return ended == CycleStatus.FINISHED || (ended == CycleStatus.CANCELLED && startsAfterEnd == PredecessorEnd.ANY)
+    }
 
     override val runsQueries: Boolean
         get() = false
@@ -608,6 +715,12 @@ public class InMemoryTaskStore<ID : Any>(
         tx: StoreTransaction,
         id: ID,
     ): CycleRecord<ID>? = locked(tx) { cycleRows[id]?.toRecord() }
+
+    /** One process and no transaction: the row is read, nothing is kept; the write checks again. */
+    override fun lockPredecessor(
+        tx: StoreTransaction,
+        id: ID,
+    ): CycleRecord<ID>? = findCycle(tx, id)
 
     /** One process and one lock object: the row is read, and the lock of the store is the lock. */
     override fun lockCycle(
@@ -708,7 +821,8 @@ public class InMemoryTaskStore<ID : Any>(
             cycleRows.values
                 .filter { cycle ->
                     cycle.type == type && cycle.status.isFinal && cycle.finishedAt?.isBefore(finishedBefore) == true &&
-                        rows.values.none { it.lane == CycleLane.of(cycle.id) }
+                        rows.values.none { it.lane == CycleLane.of(cycle.id) } &&
+                        cycleRows.values.none { it.status == CycleStatus.PLANNED && it.startsAfter == cycle.id }
                 }.take(limit.coerceAtLeast(0))
                 .onEach { cycleRows.remove(it.id) }
                 .size

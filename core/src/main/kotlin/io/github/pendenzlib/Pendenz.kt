@@ -278,6 +278,9 @@ public class Pendenz<ID : Any> private constructor(
             pending += event
         }
 
+        /** A cycle operation other than a start, reported as `onCycleMoved`. */
+        fun moved(event: CycleEvent<ID>) = add { it.onCycleMoved(event) }
+
         fun deliver(listener: TaskListener<ID>) = pending.forEach { it(listener) }
     }
 
@@ -442,6 +445,9 @@ public class Pendenz<ID : Any> private constructor(
     private val cycles: CycleStore<ID>
         get() = checkNotNull(store.cycles) { "cycles are not enabled; call enableCycles() on the builder" }
 
+    /** Plans cycles and changes plans (ADR 0057); reads the cycle store when it is used, not before. */
+    private val planner = CyclePlanner(registry, clock) { cycles }
+
     /** What this queue will write into its tables, for `PostgresSchemaCheck` (ADR 0051). */
     internal val schemaFacts: SchemaFacts
         get() =
@@ -537,6 +543,104 @@ public class Pendenz<ID : Any> private constructor(
         val started = CycleStarter(store, cycles).start(tx, start, clock.instant())
         events.add { it.onCycleStarted(started) }
         return started.id
+    }
+
+    /**
+     * Plans a cycle (ADR 0057): inserts a cycle row as `PLANNED`, without
+     * tasks, in a transaction of its own. The pass for cycles of a worker
+     * starts it once [startsAt] has come and the cycle [startsAfter] has
+     * ended, with the tasks of the source registered for [type] with
+     * [Builder.cycleSource]. Without either condition it starts with the
+     * next pass.
+     *
+     * @param startsAt the time before which the cycle does not start.
+     * @param startsAfter the cycle that has to have ended first. It may be planned, running or finished, and
+     *   several cycles may name the same one.
+     * @param startsAfterEnd how that cycle has to have ended; [PredecessorEnd.FINISHED] when omitted. Only
+     *   with a [startsAfter].
+     * @param createdBy who or what plans; [CallerDefaults.actor] when omitted. The tasks get it as their creator.
+     * @param id the id to store the cycle under; generated when omitted.
+     * @return the cycle's id.
+     * @throws IllegalArgumentException for a type that is not registered or has no cycle source on this queue,
+     *   a [startsAfter] that names no cycle or names a cancelled one while [PredecessorEnd.FINISHED] is asked
+     *   for, and a [startsAfterEnd] without a [startsAfter].
+     */
+    @Suppress("LongParameterList") // one parameter per aspect of a plan, by design
+    public suspend fun planCycle(
+        type: TaskType<*>,
+        startsAt: Instant? = null,
+        startsAfter: ID? = null,
+        startsAfterEnd: PredecessorEnd? = null,
+        description: String? = null,
+        createdBy: String? = null,
+        id: ID? = null,
+    ): ID {
+        CycleBeingStarted.requireNot(store, startsAfter, "planCycle behind it")
+        val plan = planner.plan(type, startsAt, startsAfter, startsAfterEnd, description, actorOr(createdBy), id)
+        return reported { tx, events -> planner.insert(tx, plan).also { events.moved(it) }.id }
+    }
+
+    /**
+     * Plans a cycle inside the caller's transaction. The listener hears of
+     * it when this returns, before the caller's commit (ADR 0032).
+     */
+    @Suppress("LongParameterList")
+    public fun planCycle(
+        connection: Connection,
+        type: TaskType<*>,
+        startsAt: Instant? = null,
+        startsAfter: ID? = null,
+        startsAfterEnd: PredecessorEnd? = null,
+        description: String? = null,
+        createdBy: String? = null,
+        id: ID? = null,
+    ): ID {
+        CycleBeingStarted.requireNot(store, startsAfter, "planCycle behind it")
+        val plan = planner.plan(type, startsAt, startsAfter, startsAfterEnd, description, actorOr(createdBy), id)
+        return reportedIn(connection) { tx, events -> planner.insert(tx, plan).also { events.moved(it) }.id }
+    }
+
+    /**
+     * Changes the plan of a cycle that is `PLANNED` (ADR 0057), in a
+     * transaction of its own. The call gives the whole plan: a condition
+     * that is left out is removed, and a call without any makes the cycle
+     * due at once, so that the next pass starts it.
+     *
+     * Returns false and changes nothing for a cycle that is not `PLANNED`
+     * any more or does not exist. The listener hears [Action.REPLAN_CYCLE]
+     * with [CallerDefaults.actor] as the actor.
+     *
+     * @throws IllegalArgumentException for what [planCycle] refuses about a predecessor, and for a
+     *   [startsAfter] that is the cycle itself or a cycle that waits for it.
+     */
+    public suspend fun replanCycle(
+        id: ID,
+        startsAt: Instant? = null,
+        startsAfter: ID? = null,
+        startsAfterEnd: PredecessorEnd? = null,
+    ): Boolean {
+        CycleBeingStarted.requireNot(store, id, "replanCycle")
+        CycleBeingStarted.requireNot(store, startsAfter, "replanCycle of a cycle behind it")
+        val change = planner.change(id, startsAt, startsAfter, startsAfterEnd, callerDefaults.actor())
+        return reported { tx, events -> planner.replan(tx, change)?.also { events.moved(it) } != null }
+    }
+
+    /**
+     * Changes the plan of a cycle inside the caller's transaction. The
+     * listener hears of it when this returns, before the caller's commit
+     * (ADR 0032).
+     */
+    public fun replanCycle(
+        connection: Connection,
+        id: ID,
+        startsAt: Instant? = null,
+        startsAfter: ID? = null,
+        startsAfterEnd: PredecessorEnd? = null,
+    ): Boolean {
+        CycleBeingStarted.requireNot(store, id, "replanCycle")
+        CycleBeingStarted.requireNot(store, startsAfter, "replanCycle of a cycle behind it")
+        val change = planner.change(id, startsAt, startsAfter, startsAfterEnd, callerDefaults.actor())
+        return reportedIn(connection) { tx, events -> planner.replan(tx, change)?.also { events.moved(it) } != null }
     }
 
     private val limits: ResourceLimitStore
@@ -674,14 +778,19 @@ public class Pendenz<ID : Any> private constructor(
             cycles.releaseLane(tx, CycleLane.of(id), CycleStore.PAUSED_REASON, now)
         }
 
-    /** Cancels an ACTIVE or PAUSED cycle and every task of it that is not finished. Returns false otherwise. */
+    /**
+     * Cancels an ACTIVE or PAUSED cycle and every task of it that is not finished, or calls a PLANNED cycle
+     * off, which has no tasks (ADR 0057). Returns false otherwise.
+     */
     public suspend fun cancelCycle(
         id: ID,
         actor: String? = null,
-    ): Boolean =
-        moveCycle(id, actor, Action.CANCEL_CYCLE, CycleStatus.CANCELLED) { tx, now ->
+    ): Boolean {
+        CycleBeingStarted.requireNot(store, id, "cancelCycle")
+        return moveCycle(id, actor, Action.CANCEL_CYCLE, CycleStatus.CANCELLED) { tx, now ->
             cycles.cancelLane(tx, CycleLane.of(id), now)
         }
+    }
 
     /**
      * Resumes every task of an ACTIVE cycle that is held with exactly
@@ -754,11 +863,18 @@ public class Pendenz<ID : Any> private constructor(
     /**
      * Gives every schedule its next occurrence where none is open, then
      * applies the retention rule of every registered task type once and
-     * returns how many rows were deleted or archived. Workers do this on
-     * their own every [WorkerOptions.maintenanceInterval], unless it is zero; see ADR 0011, ADR 0029 and ADR 0033.
+     * returns how many rows were deleted or archived. After that it runs
+     * the pass for cycles once: cycles whose tasks are all finished are
+     * marked FINISHED, and planned cycles that are due are started. Workers
+     * do the first on their own every [WorkerOptions.maintenanceInterval]
+     * and the second every [WorkerOptions.cycleInterval], unless the
+     * interval is zero; see ADR 0011, ADR 0029, ADR 0033 and ADR 0057.
      */
-    public suspend fun runMaintenance(options: WorkerOptions = WorkerOptions()): Int =
-        Maintenance(store, registry, clock, options, listener).run()
+    public suspend fun runMaintenance(options: WorkerOptions = WorkerOptions()): Int {
+        val removed = Maintenance(store, registry, clock, options, listener).run()
+        CyclePass(store, registry, clock, options, listener).run()
+        return removed
+    }
 
     /** Starts a worker in [scope] and returns its job; cancel the job to stop. */
     public fun startWorker(
@@ -788,6 +904,7 @@ public class Pendenz<ID : Any> private constructor(
         private var workerId: String = defaultWorkerId()
         private val registrations = LinkedHashMap<String, TaskRegistry.Registration<ID, *>>()
         private val schedules = LinkedHashMap<String, ScheduledTask<*>>()
+        private val cycleSources = LinkedHashMap<String, RegisteredCycleSource<ID, *>>()
         private val listeners = ArrayList<TaskListener<ID>>()
         private val interceptors = ArrayList<TaskInterceptor<ID>>()
         private var callerDefaults: CallerDefaults? = null
@@ -919,6 +1036,31 @@ public class Pendenz<ID : Any> private constructor(
                 }
             }
 
+        /**
+         * Take the tasks of every planned cycle of [type] from [source], asked when the cycle starts
+         * (ADR 0057). One source per type; needs cycles, and [type] registered on this builder, before or
+         * after this call. `startCycle` needs no source.
+         */
+        public fun <P : Any> cycleSource(
+            type: TaskType<P>,
+            source: CycleSource<ID, P>,
+        ): Builder<ID> =
+            apply {
+                require(cycleSources.put(type.name, RegisteredCycleSource(type, source)) == null) {
+                    "task type '${type.name}' has two cycle sources; a type takes one"
+                }
+            }
+
+        /**
+         * A source that answers with the tasks alone, for a lambda: priority 0 and the resource the task
+         * type chooses. See the overload with a [CycleSource].
+         */
+        @JvmSynthetic
+        public fun <P : Any> cycleSource(
+            type: TaskType<P>,
+            tasks: (CycleRecord<ID>) -> CycleTasks<P>,
+        ): Builder<ID> = cycleSource(type, CycleSource { CyclePlan(tasks(it)) })
+
         public fun build(): Pendenz<ID> {
             val types = registrations.values.map { it.type }
             schedules.values.forEach {
@@ -958,6 +1100,7 @@ public class Pendenz<ID : Any> private constructor(
                 "task types $rated declare a resource rate, but resource rates are not enabled; " +
                     "call enableResourceRates()"
             }
+            requireUsableCycleSources(store)
             return Pendenz(
                 store = store,
                 registry = registry(),
@@ -974,12 +1117,25 @@ public class Pendenz<ID : Any> private constructor(
             )
         }
 
+        /** A cycle source needs its type registered as the same instance, and a store with cycles (ADR 0057). */
+        private fun requireUsableCycleSources(store: TaskStore<ID>) {
+            cycleSources.values.forEach {
+                require(registrations[it.type.name]?.type === it.type) {
+                    "the cycle source of task type '${it.type.name}' needs that type registered as this instance"
+                }
+            }
+            require(cycleSources.isEmpty() || store.cycles != null) {
+                "task types ${cycleSources.keys} have a cycle source, but cycles are not enabled; call enableCycles()"
+            }
+        }
+
         private fun registry(): TaskRegistry<ID> =
             TaskRegistry(
                 registrations.toMap(),
                 schedules.values.toList(),
                 interceptors.toList(),
                 errorDescription ?: ErrorDescription.DEFAULT,
+                cycleSources.toMap(),
             )
 
         private fun defaultWorkerId(): String {

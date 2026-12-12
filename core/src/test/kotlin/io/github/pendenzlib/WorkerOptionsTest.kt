@@ -73,6 +73,71 @@ class WorkerOptionsTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["maintenanceInterval", "cycleInterval"])
+    fun `worker options - interval of half a millisecond - throws IllegalArgumentException naming it`(option: String) {
+        val halfAMillisecond = Duration.ofNanos(500_000)
+
+        val attempt = {
+            when (option) {
+                "maintenanceInterval" -> WorkerOptions(maintenanceInterval = halfAMillisecond)
+                else -> WorkerOptions(cycleInterval = halfAMillisecond)
+            }
+        }
+
+        assertThatThrownBy { attempt() }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining(option)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["maintenanceInterval", "cycleInterval"])
+    fun `worker options - interval of one millisecond - the options carry it`(option: String) {
+        val oneMillisecond = Duration.ofMillis(1)
+
+        val options =
+            when (option) {
+                "maintenanceInterval" -> WorkerOptions(maintenanceInterval = oneMillisecond)
+                else -> WorkerOptions(cycleInterval = oneMillisecond)
+            }
+
+        assertThat(if (option == "cycleInterval") options.cycleInterval else options.maintenanceInterval)
+            .isEqualTo(oneMillisecond)
+    }
+
+    @Nested
+    inner class CycleInterval {
+        @Test
+        fun `cycleInterval - a millisecond below zero - throws IllegalArgumentException naming it`() {
+            val building = { WorkerOptions(cycleInterval = Duration.ofMillis(-1)) }
+
+            assertThatThrownBy { building() }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageContaining("cycleInterval")
+        }
+
+        @Test
+        fun `cycleInterval - zero, which turns the pass off - the options carry zero`() {
+            val options = WorkerOptions(cycleInterval = Duration.ZERO)
+
+            assertThat(options.cycleInterval).isEqualTo(Duration.ZERO)
+        }
+
+        @Test
+        fun `cycleInterval - not set - null, the pass follows the maintenance interval`() {
+            val options = WorkerOptions()
+
+            assertThat(options.cycleInterval).isNull()
+        }
+
+        @Test
+        fun `toBuilder - options with a cycle interval of 5 s - the built options keep it`() {
+            val options = WorkerOptions.builder().cycleInterval(Duration.ofSeconds(5)).build()
+
+            val copied = options.toBuilder().parallelism(2).build()
+
+            assertThat(copied.cycleInterval).isEqualTo(Duration.ofSeconds(5))
+        }
+    }
+
     @Nested
     inner class RefusedWriteRetry {
         @Test
