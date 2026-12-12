@@ -308,14 +308,18 @@ class ExecutionTimeoutEndToEndTest {
             }
 
         @Test
-        fun `worker - renamed timeout table gets its name back - the task that waited ends SUCCEEDED`() =
+        fun `worker - renamed timeout table gets its name back - the task that stayed PENDING ends SUCCEEDED`() =
             runBlocking<Unit> {
                 // Arrange
                 val type = importOrders()
                 val pendenz = queue(type) { _, _ -> }
-                rename(timeoutTable.name, "${timeoutTable.name}_away")
                 startWorker(pendenz)
-                val id = pendenz.enqueue(type, Orders("Nordwind"))
+                awaitStatus(pendenz, pendenz.enqueue(type, Orders("Nordwind")), TaskStatus.SUCCEEDED)
+                rename(timeoutTable.name, "${timeoutTable.name}_away")
+                val id = pendenz.enqueue(type, Orders("Südwind"))
+                // A fixed wait of 25 poll intervals, to show that the worker did not claim the task meanwhile
+                delay(500)
+                check(pendenz.find(id)!!.status == TaskStatus.PENDING) { "the task was claimed without the table" }
 
                 // Act
                 rename("${timeoutTable.name}_away", timeoutTable.name)
@@ -337,8 +341,11 @@ class ExecutionTimeoutEndToEndTest {
                     register(type) { _, _ -> }
                 }
 
-            // Act and Assert
-            assertThatThrownBy { runBlocking { pendenz.setExecutionTimeout(type, tenSeconds) } }
+            // Act
+            val outcome = runCatching { runBlocking { pendenz.setExecutionTimeout(type, tenSeconds) } }
+
+            // Assert
+            assertThat(outcome.exceptionOrNull())
                 .isInstanceOf(IllegalStateException::class.java)
                 .hasMessageContaining("enableExecutionTimeouts()")
         }

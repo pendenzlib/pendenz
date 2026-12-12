@@ -618,6 +618,41 @@ class PostgresSchemaCheckTest {
         }
 
         @ParameterizedTest
+        @CsvSource("integer, integer", "bigint, bigint", "varchar(20), character varying")
+        fun `check - timeout column that is no interval - one error naming the column and its type`(
+            type: String,
+            named: String,
+        ) {
+            // Arrange
+            db.sql(PostgresDdl.createExecutionTimeoutTable(timeouts))
+            alter("DROP COLUMN execution_timeout")
+            alter("ADD COLUMN execution_timeout $type")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, withTimeouts())
+
+            // Assert
+            assertThat(findings.map { it.severity }).describedAs(type).containsExactly(Severity.ERROR)
+            assertThat(findings.single().column).describedAs(type).isEqualTo("execution_timeout")
+            assertThat(findings.single().message).describedAs(type).contains(named)
+        }
+
+        @Test
+        fun `check - timeout column of a domain over interval - no finding`() {
+            // Arrange
+            val domain = db.uniqueName("timeout_length")
+            db.sql("CREATE DOMAIN $domain AS interval")
+            db.sql(PostgresDdl.createExecutionTimeoutTable(timeouts))
+            alter("DROP COLUMN execution_timeout")
+            alter("ADD COLUMN execution_timeout $domain")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, withTimeouts())
+
+            assertThat(findings).isEmpty()
+        }
+
+        @ParameterizedTest
         @CsvSource("12, 1", "13, 0")
         fun `check - type column around the 13 characters of the registered type - a warning below, none at it`(
             width: Int,

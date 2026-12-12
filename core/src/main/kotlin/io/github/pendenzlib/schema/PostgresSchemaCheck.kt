@@ -114,6 +114,7 @@ internal class Width(
  * the widths some of them need, which hold a status and which a point in
  * time. [kind] and [ddl] are the words and the DDL function a finding names.
  */
+@Suppress("LongParameterList") // one list per kind of column the check tells apart
 internal class ExpectedTable(
     private val kind: String,
     val name: String,
@@ -122,6 +123,7 @@ internal class ExpectedTable(
     private val widths: List<Width>,
     private val statuses: List<String> = emptyList(),
     private val times: List<String> = emptyList(),
+    private val intervals: List<String> = emptyList(),
 ) {
     /** The findings for this table, given the columns the catalog has for it; null when it has no such table. */
     fun findings(present: Map<String, CatalogColumn>?): List<SchemaFinding> {
@@ -170,12 +172,21 @@ internal class ExpectedTable(
                         "point in time only as long as every session has the same time zone; use timestamptz"
                 SchemaFinding(Severity.WARNING, name, it, message)
             }
-        return padded + withoutZone
+        // The statements compute with the column as an interval; with any other type every one of them fails
+        val notAnInterval =
+            intervals.filter { present[it] != null && present[it]?.dataType != INTERVAL }.map {
+                val message =
+                    "the $kind $name: the column $it is ${present[it]?.dataType}, and the queue reads and writes " +
+                        "it as an interval; use interval"
+                SchemaFinding(Severity.ERROR, name, it, message)
+            }
+        return padded + withoutZone + notAnInterval
     }
 
     private companion object {
         const val CHAR = "character"
         const val TIMESTAMP_WITHOUT_ZONE = "timestamp without time zone"
+        const val INTERVAL = "interval"
     }
 }
 
@@ -213,7 +224,9 @@ internal object ExpectedTables {
             tables.executionTimeouts?.let {
                 // setExecutionTimeout can write a row for every registered type; it may never be called
                 val widths = listOfNotNull(typeWidth(it.columns.type, facts, Severity.WARNING))
-                ExpectedTable("execution timeout table", it.name, "createExecutionTimeoutTable", it.columns.all, widths)
+                val ddl = "createExecutionTimeoutTable"
+                val intervals = listOf(it.columns.timeout)
+                ExpectedTable("execution timeout table", it.name, ddl, it.columns.all, widths, intervals = intervals)
             },
             tables.cycleRecurrences?.let {
                 // setCycleRecurrence can write a row for every type with a cycle source; it may never be called

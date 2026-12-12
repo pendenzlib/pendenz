@@ -13,7 +13,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.awaitility.kotlin.atMost
 import org.awaitility.kotlin.await
 import org.awaitility.kotlin.untilAsserted
@@ -255,8 +254,11 @@ class ExecutionTimeoutTest {
             val pendenz = queue(importOrders()) { _, _ -> }
             val exportOrders = TaskType.json<Orders>("export-orders")
 
-            // Act and Assert
-            assertThatThrownBy { runBlocking { pendenz.setExecutionTimeout(exportOrders, tenSeconds) } }
+            // Act
+            val outcome = runCatching { runBlocking { pendenz.setExecutionTimeout(exportOrders, tenSeconds) } }
+
+            // Assert
+            assertThat(outcome.exceptionOrNull())
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("export-orders")
         }
@@ -268,8 +270,11 @@ class ExecutionTimeoutTest {
             val type = importOrders()
             val pendenz = queue(type) { _, _ -> }
 
-            // Act and Assert
-            assertThatThrownBy { runBlocking { pendenz.setExecutionTimeout(type, Duration.parse(timeout)) } }
+            // Act
+            val outcome = runCatching { runBlocking { pendenz.setExecutionTimeout(type, Duration.parse(timeout)) } }
+
+            // Assert
+            assertThat(outcome.exceptionOrNull())
                 .describedAs(timeout)
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("at least 1 ms")
@@ -283,8 +288,11 @@ class ExecutionTimeoutTest {
             val pendenz = queue(type) { _, _ -> }
             val tooLong = Duration.ofDays(36_500_000).plusSeconds(1)
 
-            // Act and Assert
-            assertThatThrownBy { runBlocking { pendenz.setExecutionTimeout(type, tooLong) } }
+            // Act
+            val outcome = runCatching { runBlocking { pendenz.setExecutionTimeout(type, tooLong) } }
+
+            // Assert
+            assertThat(outcome.exceptionOrNull())
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("at most")
         }
