@@ -60,7 +60,7 @@ internal class Worker<ID : Any>(
     private val clockWatch =
         ClockWatch(
             workerId,
-            ClockComparison(store, clock),
+            ClockComparison(store, clock, onWritePath = true),
             options.allowedClockDifference,
             options.maintenanceInterval,
         )

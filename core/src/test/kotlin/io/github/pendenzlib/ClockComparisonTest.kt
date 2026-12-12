@@ -52,16 +52,28 @@ class ClockComparisonTest {
             return answer()
         }
 
+        /** How long a transaction waits for its connection: the clock moves by it before the block runs. */
+        @Volatile
+        var connectionWait: Duration = Duration.ZERO
+        lateinit var clock: MutableClock
+
         override suspend fun <T> transaction(block: (StoreTransaction) -> T): T {
-            calls += "transaction"
+            calls += WRITE_PATH
+            clock.advance(connectionWait)
             return inner.transaction(block)
+        }
+
+        override suspend fun <T> readTransaction(block: (StoreTransaction) -> T): T {
+            calls += READ_PATH
+            clock.advance(connectionWait)
+            return inner.readTransaction(block)
         }
 
         fun timesAsked(): Int = calls.count { it == ASKED_FOR_TIME }
     }
 
     private val clock = MutableClock()
-    private val store = WithDatabaseTime(InMemoryTaskStore(IdType.BIGINT))
+    private val store = WithDatabaseTime(InMemoryTaskStore(IdType.BIGINT)).also { it.clock = clock }
     private val closeInvoice = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetry)
     private val pendenz =
         Pendenz.create {
@@ -128,6 +140,28 @@ class ClockComparisonTest {
                 val difference = pendenz.clockDifference()
 
                 assertThat(difference).isEqualTo(Duration.ofSeconds(5))
+            }
+
+        @Test
+        fun `clockDifference - clock 10 s ahead, the connection takes 11 s to arrive - 10 s`() =
+            runBlocking<Unit> {
+                // Arrange: the wait for the connection is longer than the difference and must not hide it
+                store.connectionWait = Duration.ofSeconds(11)
+                store.answer = { clock.now.minusSeconds(10) }
+
+                val difference = pendenz.clockDifference()
+
+                assertThat(difference).isEqualTo(Duration.ofSeconds(10))
+            }
+
+        @Test
+        fun `clockDifference - store with a read path - asks the database in a read transaction`() =
+            runBlocking<Unit> {
+                store.answer = { clock.now }
+
+                pendenz.clockDifference()
+
+                assertThat(store.calls).containsExactly(READ_PATH, ASKED_FOR_TIME)
             }
 
         @Test
@@ -227,7 +261,7 @@ class ClockComparisonTest {
             }
 
         @Test
-        fun `worker - started - asks for the database's time before its first transaction`() =
+        fun `worker - started - asks for the database's time first, in a transaction that may write`() =
             runBlocking<Unit> {
                 // Arrange
                 store.answer = { clock.now }
@@ -238,7 +272,7 @@ class ClockComparisonTest {
 
                 // Assert
                 awaitStatus(pendenz, id, TaskStatus.SUCCEEDED)
-                assertThat(store.calls.first()).isEqualTo(ASKED_FOR_TIME)
+                assertThat(store.calls.take(2)).containsExactly(WRITE_PATH, ASKED_FOR_TIME)
             }
 
         @Test
@@ -305,5 +339,7 @@ class ClockComparisonTest {
 
     private companion object {
         const val ASKED_FOR_TIME = "databaseTime"
+        const val WRITE_PATH = "transaction"
+        const val READ_PATH = "readTransaction"
     }
 }

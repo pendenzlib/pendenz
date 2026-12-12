@@ -845,7 +845,8 @@ public class Pendenz<ID : Any> private constructor(
      * How far the clock of this queue is from the time of its database, by two readings of the clock around
      * one answer of the database: positive when the clock is ahead, negative when it is behind, zero when
      * the answer lies between the two readings. Null when the store gives no time, as the in-memory store
-     * does. A worker logs a warning beyond [WorkerOptions.clockTolerance]; see ADR 0058.
+     * does. The database is asked in a read transaction. A worker logs a warning beyond
+     * [WorkerOptions.clockTolerance]; see ADR 0058.
      */
     public suspend fun clockDifference(): Duration? = ClockComparison(store, clock).difference()
 

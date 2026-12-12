@@ -1,5 +1,6 @@
 package io.github.pendenzlib
 
+import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
 import kotlinx.coroutines.delay
 import org.slf4j.LoggerFactory
@@ -7,20 +8,34 @@ import java.time.Clock
 import java.time.Duration
 import java.time.temporal.ChronoUnit
 
-/** Compares the clock of a queue with the time of its database (ADR 0058). */
+/**
+ * Compares the clock of a queue with the time of its database (ADR 0058).
+ *
+ * @param onWritePath whether the database is asked in a transaction that may write, the path of a poll, and
+ *   not in a read transaction. A worker asks there: its start then waits for nothing its first poll would not
+ *   wait for, and every worker of a table measures against the same database.
+ */
 internal class ClockComparison(
     private val store: TaskStore<*>,
     private val clock: Clock,
+    private val onWritePath: Boolean = false,
 ) {
     /**
      * What two readings of the clock around one answer of the database prove: positive when the clock is
      * ahead, negative when it is behind, zero when the answer lies between the readings, null when the store
      * gives no time. A slow answer widens the span between the readings and so never shows as a difference.
      */
-    suspend fun difference(): Duration? {
+    suspend fun difference(): Duration? =
+        if (onWritePath) store.transaction(::proven) else store.readTransaction(::proven)
+
+    /**
+     * Both readings are taken inside the transaction, right around the statement: the wait for a connection
+     * is not part of the span, so it cannot hide a difference.
+     */
+    private fun proven(tx: StoreTransaction): Duration? {
         // Cut to what a timestamptz holds: a clock that reads nanoseconds is not ahead by the part the database drops
         val before = clock.instant().truncatedTo(ChronoUnit.MICROS)
-        val database = store.readTransaction { store.databaseTime(it) } ?: return null
+        val database = store.databaseTime(tx) ?: return null
         val after = clock.instant().truncatedTo(ChronoUnit.MICROS)
         return when {
             database.isBefore(before) -> Duration.between(database, before)
