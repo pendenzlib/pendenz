@@ -301,3 +301,68 @@ All as proposed.
 7. Nothing is seeded from code.
 8. The names are `pendenz_execution_timeout`, `execution_timeout`,
    `enableExecutionTimeouts` and `setExecutionTimeout`.
+
+## Noted during implementation
+
+Decided without asking:
+
+- **`ExecutionTimeoutSetting`** is what `executionTimeouts()` lists:
+  the type, the timeout, `byCalendar` for an interval with months or
+  years, and `usable`, which says whether a worker runs tasks under
+  the row. The list shows every row, also those a worker skips.
+- **An upper bound.** The statement that reads the table returns
+  microseconds in a `bigint`, so that a row below one millisecond is
+  told from zero. An interval of more than about 292 000 years does
+  not fit, and a row such as `interval '2000000000 days'`, which the
+  generated check accepts, would have failed the read and with it
+  every poll that claims. The statement therefore returns at most a
+  hundred thousand years of 365 days, and `setExecutionTimeout`
+  refuses more than that with an `IllegalArgumentException`. A longer
+  row runs tasks under that bound.
+- A negative interval counts as below one millisecond and is skipped.
+- `removeExecutionTimeout` takes the name of a type and also removes
+  the row of a type the queue does not register, as
+  `removeCycleRecurrence` does.
+- **The schema check** reports a type column that is too narrow for
+  the longest registered type name as a warning, not an error: the
+  queue writes a row only when `setExecutionTimeout` is called.
+- **Which rows count as logged.** The worker keeps the last row it
+  skipped per type. Only a poll that read the table changes that
+  memory: a row that is gone or usable again leaves it, so the same
+  wrong value is logged again when it comes back. The line is written
+  after the transaction of the poll.
+- The in-memory store guards its rows with a lock of their own, not
+  with the lock of the store: no rule of this decision rests on one.
+- A queue built with `store()` reads timeouts when its store has the
+  half; `enableExecutionTimeouts()` is for the tables of the database
+  store, like the other `enable` methods.
+- Internal names: `PolledTimeouts` reads and filters the rows for a
+  poll, `Polled` pairs what a poll claimed with the timeout per type,
+  and `TaskRunner.runSafely` takes the timeout of the table as a
+  second argument.
+- `Pendenz` exceeded the class size detekt allows. The seeding of
+  limits, rates and recurrences moved to an internal class `Seeds`,
+  in a commit of its own before this change, without a change in
+  behaviour.
+- `QueueTables` has eight constructor parameters, one per table; the
+  suppression of detekt's limit says so.
+
+Tests beyond the list above: a queue without
+`enableExecutionTimeouts()` does not read a table that has a row for
+its type; `runPending` with nothing due returns although the table
+cannot be read, which is the rule that a poll without a claim reads
+nothing; `runPending` with a task due throws the `SQLException` and
+leaves the task `PENDING`; the bound from both sides.
+
+Run with the mechanism switched off, of the 44 tests in the two new
+test classes: 11 failed when the poll never reads, 5 when rows a
+worker cannot use are used, 1 when every poll reads. The other 27
+pass either way: they call the new API, check the generated table, or
+describe a case in which the value from code applies. Among them is
+the run that keeps its timeout when the row changes; it would fail
+only against a worker that re-arms a running timeout.
+
+Not tested: the `WARN` line, as decided; that the read lies under the
+claim lock of the limits, which shows in no state; a missing
+privilege, for which the renamed table stands. Not measured: a poll
+as a whole with and without the read.

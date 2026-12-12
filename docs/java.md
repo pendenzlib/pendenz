@@ -79,6 +79,12 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   `enableRecurringCycles()` and `cycleRecurrence(type, recurrence)`,
   which inserts a row where the type has none
   ([ADR 0059](adr/0059-recurring-cycles.md)).
+- The execution timeout of a type changes at runtime with
+  `setExecutionTimeout(IMPORT_ORDERS, Duration.ofMinutes(45))`;
+  `removeExecutionTimeout("import-orders")` returns to the value from
+  code, `executionTimeouts()` lists the rows. The builder has
+  `enableExecutionTimeouts()`
+  ([ADR 0060](adr/0060-the-execution-timeout-of-a-task-type-at-runtime.md)).
 - A handler enqueues follow-ups with `ctx.enqueue(type, payload)`; the
   follow-up inherits the handler's lane, creator and correlation.
 - A handler starts a cycle with `ctx.startCycle(type, tasks)`, written

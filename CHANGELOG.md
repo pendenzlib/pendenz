@@ -233,6 +233,28 @@ Before 1.0, a minor version may break the API; every break is named here.
   `removeCycleRecurrence`, `cycleRecurrences`, and
   `PendenzJava.Builder.enableRecurringCycles` and `cycleRecurrence`
   (ADR 0059).
+- The execution timeout of a task type at runtime (ADR 0060): a queue
+  with `enableExecutionTimeouts()` reads one row per task type from
+  `pendenz_execution_timeout` in every poll that claimed a task, and
+  the tasks it claimed run under what it read. A row goes before
+  `TaskType.executionTimeout` and `WorkerOptions.executionTimeout`,
+  shorter or longer; a type without a row keeps the timeout from code.
+  `Pendenz.setExecutionTimeout`, `removeExecutionTimeout` and
+  `executionTimeouts` write and read the table, which operators change
+  with SQL as well. `ExecutionTimeoutTable` with
+  `ExecutionTimeoutColumns` maps it,
+  `PostgresDdl.createExecutionTimeoutTable` generates it,
+  `QueueTables.executionTimeouts` reports it and the schema check
+  covers it. The in-memory store keeps the timeouts in memory.
+- For stores and dialects of an application: `TaskStore.executionTimeouts`
+  with `ExecutionTimeoutStore`, and
+  `SqlDialect.executionTimeoutStatements` with `ExecutionTimeoutSql`,
+  both with defaults: a store or a dialect of an application compiles
+  unchanged and cannot enable the timeout table until it has them
+  (ADR 0060).
+- `pendenz-core-java`: `PendenzJava.setExecutionTimeout`,
+  `removeExecutionTimeout`, `executionTimeouts`, and
+  `PendenzJava.Builder.enableExecutionTimeouts` (ADR 0060).
 
 ### Changed
 
@@ -559,6 +581,13 @@ Before 1.0, a minor version may break the API; every break is named here.
 - `JdbcTaskStore` and `QueueTables` take the recurrence table as a new
   last constructor parameter with a default. Code compiled against the
   earlier constructors with defaults is compiled again (ADR 0059).
+- `JdbcTaskStore` and `QueueTables` take the execution timeout table
+  as a further last constructor parameter with a default, with the same
+  effect on compiled code (ADR 0060).
+- On a queue with `enableExecutionTimeouts()`, a poll that claimed a
+  task runs one more statement in its transaction. A timeout table that
+  cannot be read fails that poll as a whole: the worker claims nothing
+  and logs each poll at `ERROR` until the table can be read (ADR 0060).
 
 ### Fixed
 
