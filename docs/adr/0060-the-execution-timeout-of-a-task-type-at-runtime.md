@@ -29,10 +29,18 @@ Limits, rates and blocks of a resource are data in a table that the
 poll reads (ADR 0017, ADR 0035, ADR 0040). The timeout of a type is
 the remaining setting of this kind that only code can change.
 
-Read from the code, 2026-12-12: `TaskRunner.execute` asks
-`TaskRegistry.executionTimeout(type, options.executionTimeout)` once,
-when the run starts, and computes the deadline of the context and the
-`withTimeout` around the handler from it.
+Read from the code, 2026-12-12:
+
+- `TaskRunner.execute` asks
+  `TaskRegistry.executionTimeout(type, options.executionTimeout)`
+  once, when the run starts, and computes the deadline of the context
+  and the `withTimeout` around the handler from it.
+- `Worker.pollInOneTransaction` runs one transaction per poll: it
+  promotes due tasks, records expired locks, reads the limits, rates
+  and blocks under the claim lock of the limits, and claims. A
+  statement of it that fails rolls all of that back; the worker logs
+  the poll at `ERROR` with the exception and polls again after the
+  poll interval.
 
 ### Measured before the decision
 
@@ -81,7 +89,10 @@ DELETE FROM pendenz_execution_timeout WHERE task_type = 'import-orders';  -- bac
   names mapped as for the other tables (principle 2): `task_type`,
   `varchar(200)`, the primary key; `execution_timeout`, `interval NOT
   NULL` with a check for at least one millisecond, the bound of
-  ADR 0039.
+  ADR 0039, and for no months or years.
+- An `interval` with months or years has no fixed length: the queue
+  computes with a `Duration`, as the in-memory store has to. Days
+  count as 24 hours.
 - `PostgresDdl.createExecutionTimeoutTable` generates it.
   `Pendenz.tables` reports it, so the schema check covers it
   (ADR 0037, ADR 0051).
@@ -106,20 +117,31 @@ DELETE FROM pendenz_execution_timeout WHERE task_type = 'import-orders';  -- bac
 - A poll that claimed at least one task reads all rows with one
   statement before its transaction ends. A poll that claimed nothing
   reads nothing.
-- The worker keeps what the last such poll read, as one value that is
-  replaced as a whole, and the runner reads it when a run starts. Its
-  size is the number of rows of the table.
+- **The poll hands every task it claimed its timeout**, and the
+  runner starts the run with it. The worker keeps no timeouts between
+  two polls. `ClaimedTask` is unchanged; the pairing is internal.
+- With resource limits the read lies under their claim lock, which
+  is held to the end of the transaction (ADR 0017).
 - `runPending` claims one task per poll and so reads once per task.
 - **A row the worker cannot use** is skipped, and the timeout from
-  code applies: a value below one millisecond in a table without the
-  check, or an interval with months or years, whose length depends on
-  a date. The worker logs it at `WARN` once per type and value, not
-  once per poll.
+  code applies: a value below one millisecond, or an interval with
+  months or years, in a table without the check. The worker logs it
+  at `WARN` when it differs from what it logged last for that type:
+  once per wrong value, not once per poll. It keeps one value per
+  type for that.
+- `runPending` builds its worker per call and so logs a wrong row
+  once per call.
 - **A read the database refuses**, because the table or a column is
-  missing, fails the poll like any other statement of it: the claim
-  is rolled back, the poll is logged at `ERROR` and repeated after
-  the poll interval, as today for a missing limit table. The schema
-  check reports the table at startup.
+  missing or the queue's user may not read it, fails the poll like
+  any other statement of it. **The whole transaction is rolled back:
+  the claim, and with it the promotion of due tasks and the record of
+  expired locks.** The poll is logged at `ERROR` with the exception
+  and repeated after the poll interval, 500 ms by default, as today
+  for a limit table that cannot be read. A worker in that state
+  claims nothing until the table can be read; when every worker of a
+  table is in it, no task of the table runs.
+- The schema check reports a missing table or column at startup
+  (ADR 0051). It does not see a missing privilege.
 
 ### Changing a timeout
 
@@ -174,9 +196,12 @@ DELETE FROM pendenz_execution_timeout WHERE task_type = 'import-orders';  -- bac
 - In the contract test of the stores, against PostgreSQL and the
   in-memory store: set, overwrite, remove and list.
 - End-to-end on PostgreSQL: a timeout set with SQL holds for the next
-  task a running worker claims; a row with `interval '1 month'` is
-  skipped and the task runs under the value from code; a table
-  without the check and a row of zero the same.
+  task a running worker claims; in a table without the check, a row
+  with `interval '1 month'` is skipped and the task runs under the
+  value from code, and a row of zero the same; the generated table
+  refuses both rows; a task that is enqueued after the table was
+  renamed while a worker runs stays `PENDING`, and it runs once the
+  table has its name again.
 - DDL and schema check: the generated table is accepted; a table
   without a column is reported as an error.
 - In Java: the three calls and the builder method through
@@ -192,6 +217,15 @@ DELETE FROM pendenz_execution_timeout WHERE task_type = 'import-orders';  -- bac
 - **Read the row when each run starts.** Always the newest value, at
   one statement and one connection per task instead of one statement
   per poll that claims.
+- **Read in a transaction of its own after the poll has committed.**
+  A read that fails then stops no claim. The tasks of that poll have
+  to run under some timeout: the one from code, which is not what an
+  operator set and can end a run that was given more time, or the
+  last one read, which the worker would have to keep and whose age
+  nothing shows. See the open decisions.
+- **Read before the claim**, outside the claim lock of the limits.
+  Every poll would then read, also the two a second of an idle
+  worker that find nothing.
 - **Read at the pace of the maintenance sweep**, in a coroutine of
   its own. No statement in the poll, and a failed read would leave
   the last values in place. A change then takes up to a minute, a
@@ -222,8 +256,19 @@ DELETE FROM pendenz_execution_timeout WHERE task_type = 'import-orders';  -- bac
 - A new optional table. With it, a poll that claimed runs one more
   statement, 0.24 ms for 20 rows (measured above), and `runPending`
   one per task. Without it nothing changes.
-- A table that goes missing while a worker runs fails its polls, as a
-  missing limit table does.
+- **A table that cannot be read stops the claims of the worker.**
+  Its polls are rolled back whole, the promotion of due tasks and the
+  record of expired locks included, and each is one `ERROR` line with
+  the exception per poll interval, as for a limit table that cannot
+  be read. A privilege that is missing on the new table has this
+  effect from the first poll that claims; the schema check does not
+  report it.
+- With resource limits, the claim lock is held for the read as well:
+  0.24 ms longer per poll that claimed (measured above for the read
+  alone).
+- A row the worker cannot use is one `WARN` line per wrong value and
+  worker, and one per call for an application that drives the queue
+  with `runPending`.
 - The timeout a run had is not stored in the task row. A row that
   ended with the timeout's error says so in `last_error`, without the
   value.
@@ -248,18 +293,23 @@ Each with the proposal this draft follows.
 1. When the table is read: in every poll that claimed a task
    (proposed); or when each run starts; or at the pace of the
    maintenance sweep.
-2. When a change holds: for tasks claimed after it (proposed); or
+2. Where the read runs: in the transaction of the poll, so that a
+   table that cannot be read stops the claims of the worker with an
+   `ERROR` per poll (proposed); or in a transaction of its own after
+   the poll, so that the tasks run on, under the timeout from code or
+   the last one read.
+3. When a change holds: for tasks claimed after it (proposed); or
    also for runs that are under way.
-3. The row wins in both directions over the value in code
+4. The row wins in both directions over the value in code
    (proposed); or the value in code is an upper bound that a row can
    only lower.
-4. A table of its own (proposed); or a column beside the recurrence
+5. A table of its own (proposed); or a column beside the recurrence
    of ADR 0059; or one table of settings per type.
-5. A row the worker cannot use is skipped with one `WARN` per type
-   and value (proposed); or it fails the poll, which stops every
+6. A row the worker cannot use is skipped with one `WARN` per wrong
+   value (proposed); or it fails the poll, which stops every
    claim of that worker until the row is corrected.
-6. Nothing is seeded from code (proposed); or the type's value is
+7. Nothing is seeded from code (proposed); or the type's value is
    inserted at startup where no row exists.
-7. The names: `pendenz_execution_timeout`, `execution_timeout`,
+8. The names: `pendenz_execution_timeout`, `execution_timeout`,
    `enableExecutionTimeouts`, `setExecutionTimeout` (proposed); or
    others.
