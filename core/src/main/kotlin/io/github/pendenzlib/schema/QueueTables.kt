@@ -3,12 +3,14 @@ package io.github.pendenzlib.schema
 /**
  * The tables a queue on the database store uses: the task table and the
  * optional tables turned on with `enableCycles()`, `enableResourceLimits()`,
- * `enableResourceBlocks()`, `enableResourceRates()` and
- * `enableRecurringCycles()`, `null` when not turned on. Read through `Pendenz.tables`, for example by a startup check
+ * `enableResourceBlocks()`, `enableResourceRates()`,
+ * `enableRecurringCycles()` and `enableExecutionTimeouts()`, `null` when
+ * not turned on. Read through `Pendenz.tables`, for example by a startup check
  * that the tables exist (ADR 0037, ADR 0040).
  */
 public class QueueTables<ID : Any>
     @JvmOverloads
+    @Suppress("LongParameterList") // one parameter per table of a queue, by design
     constructor(
         public val task: TaskTable<ID>,
         public val cycles: CycleTable<ID>?,
@@ -17,8 +19,10 @@ public class QueueTables<ID : Any>
         public val resourceRates: ResourceRateTable? = null,
         public val resourceStarts: ResourceStartTable? = null,
         public val cycleRecurrences: CycleRecurrenceTable? = null,
+        public val executionTimeouts: ExecutionTimeoutTable? = null,
     ) {
         override fun toString(): String =
             "QueueTables(task=$task, cycles=$cycles, resourceLimits=$resourceLimits, resourceBlocks=$resourceBlocks, " +
-                "resourceRates=$resourceRates, resourceStarts=$resourceStarts, cycleRecurrences=$cycleRecurrences)"
+                "resourceRates=$resourceRates, resourceStarts=$resourceStarts, cycleRecurrences=$cycleRecurrences, " +
+                "executionTimeouts=$executionTimeouts)"
     }

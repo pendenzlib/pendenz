@@ -114,6 +114,7 @@ internal class Width(
  * the widths some of them need, which hold a status and which a point in
  * time. [kind] and [ddl] are the words and the DDL function a finding names.
  */
+@Suppress("LongParameterList") // one list per kind of column the check tells apart
 internal class ExpectedTable(
     private val kind: String,
     val name: String,
@@ -122,6 +123,7 @@ internal class ExpectedTable(
     private val widths: List<Width>,
     private val statuses: List<String> = emptyList(),
     private val times: List<String> = emptyList(),
+    private val intervals: List<String> = emptyList(),
 ) {
     /** The findings for this table, given the columns the catalog has for it; null when it has no such table. */
     fun findings(present: Map<String, CatalogColumn>?): List<SchemaFinding> {
@@ -170,12 +172,21 @@ internal class ExpectedTable(
                         "point in time only as long as every session has the same time zone; use timestamptz"
                 SchemaFinding(Severity.WARNING, name, it, message)
             }
-        return padded + withoutZone
+        // The statements compute with the column as an interval; with any other type every one of them fails
+        val notAnInterval =
+            intervals.filter { present[it] != null && present[it]?.dataType != INTERVAL }.map {
+                val message =
+                    "the $kind $name: the column $it is ${present[it]?.dataType}, and the queue reads and writes " +
+                        "it as an interval; use interval"
+                SchemaFinding(Severity.ERROR, name, it, message)
+            }
+        return padded + withoutZone + notAnInterval
     }
 
     private companion object {
         const val CHAR = "character"
         const val TIMESTAMP_WITHOUT_ZONE = "timestamp without time zone"
+        const val INTERVAL = "interval"
     }
 }
 
@@ -201,7 +212,9 @@ internal object ExpectedTables {
             },
             tables.resourceRates?.let {
                 val widths = listOfNotNull(seeded(it.columns.name, facts.seededRates, "rate"))
-                ExpectedTable("resource rate table", it.name, "createResourceRateTable", it.columns.all, widths)
+                val ddl = "createResourceRateTable"
+                val intervals = listOf(it.columns.per)
+                ExpectedTable("resource rate table", it.name, ddl, it.columns.all, widths, intervals = intervals)
             },
             tables.resourceStarts?.let {
                 // A start is recorded only for a task whose resource has a rate, so the name may be written
@@ -209,6 +222,13 @@ internal object ExpectedTables {
                 val times = listOf(it.columns.startedAt)
                 val ddl = "createResourceStartTable"
                 ExpectedTable("resource start table", it.name, ddl, it.columns.all, widths, times = times)
+            },
+            tables.executionTimeouts?.let {
+                // setExecutionTimeout can write a row for every registered type; it may never be called
+                val widths = listOfNotNull(typeWidth(it.columns.type, facts, Severity.WARNING))
+                val ddl = "createExecutionTimeoutTable"
+                val intervals = listOf(it.columns.timeout)
+                ExpectedTable("execution timeout table", it.name, ddl, it.columns.all, widths, intervals = intervals)
             },
             tables.cycleRecurrences?.let {
                 // setCycleRecurrence can write a row for every type with a cycle source; it may never be called
@@ -219,7 +239,8 @@ internal object ExpectedTables {
                     }
                 val widths = listOfNotNull(seeded(it.columns.type, facts.seededRecurrences, "recurrence"), settable)
                 val ddl = "createCycleRecurrenceTable"
-                ExpectedTable("cycle recurrence table", it.name, ddl, it.columns.all, widths)
+                val intervals = listOf(it.columns.every)
+                ExpectedTable("cycle recurrence table", it.name, ddl, it.columns.all, widths, intervals = intervals)
             },
         )
 
@@ -285,7 +306,9 @@ internal object ExpectedTables {
     private fun typeWidth(
         column: String,
         facts: SchemaFacts,
-    ): Width? = facts.typeNames.maxByOrNull { it.length }?.let { Width(column, it.length, "the task type $it") }
+        severity: Severity = Severity.ERROR,
+    ): Width? =
+        facts.typeNames.maxByOrNull { it.length }?.let { Width(column, it.length, "the task type $it", severity) }
 
     private fun creatorWidth(
         column: String,

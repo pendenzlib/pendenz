@@ -2,6 +2,7 @@ package io.github.pendenzlib
 
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
+import io.github.pendenzlib.schema.ExecutionTimeoutTable
 import io.github.pendenzlib.schema.QueueTables
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
@@ -11,6 +12,7 @@ import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.schema.payloadColumnsOf
 import io.github.pendenzlib.store.CycleRecurrenceStore
 import io.github.pendenzlib.store.CycleStore
+import io.github.pendenzlib.store.ExecutionTimeoutStore
 import io.github.pendenzlib.store.InMemoryTaskStore
 import io.github.pendenzlib.store.JdbcTaskStore
 import io.github.pendenzlib.store.NewTask
@@ -23,9 +25,6 @@ import io.github.pendenzlib.store.TaskStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import org.slf4j.LoggerFactory
 import java.net.InetAddress
 import java.sql.Connection
 import java.time.Clock
@@ -702,6 +701,46 @@ public class Pendenz<ID : Any> private constructor(
     /** Every resource rate, by name. */
     public suspend fun resourceRates(): List<ResourceRate> = store.readTransaction { rates.rates(it) }
 
+    private val timeouts: ExecutionTimeoutStore
+        get() =
+            checkNotNull(
+                store.executionTimeouts,
+            ) { "execution timeouts are not enabled; call enableExecutionTimeouts() on the builder" }
+
+    /**
+     * Sets how long one run of a handler of [type] may take, in place of what the type and the worker say
+     * in code, in both directions (ADR 0060). It holds for tasks that are claimed after the call; a run
+     * that has started keeps its timeout.
+     *
+     * The core checks no permission and records no actor for this call (ADR 0052).
+     *
+     * @throws IllegalArgumentException when [type] is not registered, or [timeout] is below one millisecond
+     *   or above a hundred thousand years of 365 days.
+     */
+    public suspend fun setExecutionTimeout(
+        type: TaskType<*>,
+        timeout: Duration,
+    ) {
+        registry.requireRegistered(type)
+        require(timeout >= ExecutionTimeoutSetting.MINIMUM) { "timeout must be at least 1 ms, was $timeout" }
+        require(timeout <= ExecutionTimeoutSetting.MAXIMUM) {
+            "timeout must be at most ${ExecutionTimeoutSetting.MAXIMUM}, was $timeout"
+        }
+        store.transaction { timeouts.setTimeout(it, type.name, timeout) }
+    }
+
+    /**
+     * Removes the timeout of the task type named [type] from the table, also that of a type this queue
+     * does not know; returns whether there was one. Tasks claimed after that run under the timeout from
+     * code again (ADR 0060).
+     */
+    public suspend fun removeExecutionTimeout(type: String): Boolean =
+        store.transaction { timeouts.removeTimeout(it, type) }
+
+    /** Every row of the timeout table as it stands, by type, also rows a worker cannot use (ADR 0060). */
+    public suspend fun executionTimeouts(): List<ExecutionTimeoutSetting> =
+        store.readTransaction { timeouts.timeouts(it) }
+
     private val recurrences: CycleRecurrenceStore
         get() =
             checkNotNull(
@@ -746,41 +785,6 @@ public class Pendenz<ID : Any> private constructor(
         }
     }
 
-    private val log = LoggerFactory.getLogger(Pendenz::class.java)
-
-    @Volatile
-    private var recurrencesSeeded = false
-
-    /**
-     * Inserts the recurrences declared on the builder where their type has no row yet, once it has worked
-     * (ADR 0059). Shares the mutex of [seedResourceLimits], after which it runs.
-     */
-    private suspend fun seedCycleRecurrences() {
-        if (recurrencesSeeded) return
-        seeding.withLock {
-            if (recurrencesSeeded) return
-            if (declaredRecurrences.isNotEmpty()) {
-                store.transaction { tx -> declaredRecurrences.forEach { recurrences.seedRecurrence(tx, it) } }
-            }
-            recurrencesSeeded = true
-        }
-    }
-
-    /**
-     * The seeding for `runMaintenance`, whose parts each fail alone: a recurrence table that is missing or
-     * refuses a declared row must not keep the schedules, the retention and the pass for cycles from
-     * running. The failure is logged and the next call tries again.
-     */
-    @Suppress("TooGenericExceptionCaught") // a part of the maintenance that fails must not end the others
-    private suspend fun seedCycleRecurrencesOrLog() {
-        try {
-            seedCycleRecurrences()
-        } catch (e: Exception) {
-            rethrowWhenStopped(e)
-            log.error("the declared recurrences of cycles could not be inserted, the next maintenance tries again", e)
-        }
-    }
-
     private val blocks: ResourceBlockStore
         get() =
             checkNotNull(
@@ -810,31 +814,8 @@ public class Pendenz<ID : Any> private constructor(
     /** Every resource block, by name, including expired ones the maintenance sweep has not deleted yet. */
     public suspend fun resourceBlocks(): List<ResourceBlock> = store.readTransaction { blocks.blocks(it) }
 
-    @Volatile
-    private var seeded = false
-    private val seeding = Mutex()
-
-    /**
-     * Seeds the limits and rates the task types declare where the tables have no row yet,
-     * once it has worked: a failed attempt is tried again by the next start.
-     */
-    private suspend fun seedResourceLimits() {
-        val limits = store.resourceLimits ?: return
-        if (seeded) return
-        seeding.withLock {
-            if (seeded) return
-            val defaults = registry.types.mapNotNull { it.resource.defaultLimit }
-            val defaultRates = registry.types.mapNotNull { it.resource.defaultRate }
-            val rates = store.resourceRates
-            if (defaults.isNotEmpty() || (rates != null && defaultRates.isNotEmpty())) {
-                store.transaction { tx ->
-                    defaults.forEach { limits.seedLimit(tx, it) }
-                    if (rates != null) defaultRates.forEach { rates.seedRate(tx, it) }
-                }
-            }
-            seeded = true
-        }
-    }
+    /** Inserts what the task types and the builder declare where the tables have no row yet. */
+    private val seeds = Seeds(store, registry, declaredRecurrences)
 
     /** Whether [type] is the very instance registered under its name; only that one may enqueue (ADR 0018). */
     public fun isRegistered(type: TaskType<*>): Boolean = registry.isRegistered(type)
@@ -947,8 +928,7 @@ public class Pendenz<ID : Any> private constructor(
 
     /** Runs a worker until the calling coroutine is cancelled. */
     public suspend fun runWorker(options: WorkerOptions = WorkerOptions()) {
-        seedResourceLimits()
-        seedCycleRecurrences()
+        seeds.insertAll()
         Worker(workerId, store, registry, clock, options, listener).run()
     }
 
@@ -961,8 +941,7 @@ public class Pendenz<ID : Any> private constructor(
      * for driving the queue from a scheduler of your own instead of a worker.
      */
     public suspend fun runPending(options: WorkerOptions = WorkerOptions()): Int {
-        seedResourceLimits()
-        seedCycleRecurrences()
+        seeds.insertAll()
         return Worker(workerId, store, registry, clock, options, listener).runPending()
     }
 
@@ -979,7 +958,7 @@ public class Pendenz<ID : Any> private constructor(
      */
     public suspend fun runMaintenance(options: WorkerOptions = WorkerOptions()): Int {
         val removed = Maintenance(store, registry, clock, options, listener).run()
-        seedCycleRecurrencesOrLog()
+        seeds.insertRecurrencesOrLog()
         CyclePass(store, registry, clock, options, listener).run()
         return removed
     }
@@ -1009,6 +988,7 @@ public class Pendenz<ID : Any> private constructor(
         private var rateTable: ResourceRateTable? = null
         private var startTable: ResourceStartTable? = null
         private var recurrenceTable: CycleRecurrenceTable? = null
+        private var timeoutTable: ExecutionTimeoutTable? = null
         private val recurrences = LinkedHashMap<String, Pair<TaskType<*>, CycleRecurrenceSetting>>()
         private var clock: Clock = Clock.systemUTC()
         private var workerId: String = defaultWorkerId()
@@ -1066,6 +1046,15 @@ public class Pendenz<ID : Any> private constructor(
         @JvmOverloads
         public fun enableCycles(cycleTable: CycleTable<ID> = CycleTable(table.idType)): Builder<ID> =
             apply { this.cycleTable = cycleTable }
+
+        /**
+         * Enable execution timeouts per task type that are data, kept in [timeoutTable];
+         * `pendenz_execution_timeout` by default. A poll that claimed a task reads the table, and a row wins
+         * over `TaskType.executionTimeout` and `WorkerOptions.executionTimeout`. See ADR 0060.
+         */
+        @JvmOverloads
+        public fun enableExecutionTimeouts(timeoutTable: ExecutionTimeoutTable = ExecutionTimeoutTable()): Builder<ID> =
+            apply { this.timeoutTable = timeoutTable }
 
         /**
          * Enable recurring cycles, with one row per task type in [recurrenceTable]; `pendenz_cycle_recurrence`
@@ -1217,6 +1206,7 @@ public class Pendenz<ID : Any> private constructor(
                     rateTable = rateTable,
                     startTable = startTable,
                     recurrenceTable = recurrenceTable,
+                    timeoutTable = timeoutTable,
                 )
             val limited = types.filter { it.resource.defaultLimit != null }.map { it.name }
             require(limited.isEmpty() || store.resourceLimits != null) {
@@ -1239,7 +1229,16 @@ public class Pendenz<ID : Any> private constructor(
                 callerDefaults = callerDefaults ?: CallerDefaults.NONE,
                 tables =
                     if (this.store == null) {
-                        QueueTables(table, cycleTable, limitTable, blockTable, rateTable, startTable, recurrenceTable)
+                        QueueTables(
+                            table,
+                            cycleTable,
+                            limitTable,
+                            blockTable,
+                            rateTable,
+                            startTable,
+                            recurrenceTable,
+                            timeoutTable,
+                        )
                     } else {
                         null
                     },
@@ -1249,11 +1248,11 @@ public class Pendenz<ID : Any> private constructor(
 
         /** The optional tables belong to the database store, and some of them need another. */
         private fun requireTablesThatFit() {
-            val optional = listOf(cycleTable, limitTable, blockTable, rateTable, recurrenceTable)
+            val optional = listOf(cycleTable, limitTable, blockTable, rateTable, recurrenceTable, timeoutTable)
             require(store == null || optional.all { it == null }) {
-                "enableCycles(), enableResourceLimits(), enableResourceBlocks(), enableResourceRates() and " +
-                    "enableRecurringCycles() configure the tables of the database store; with store() or " +
-                    "inMemory() the store brings its own"
+                "enableCycles(), enableResourceLimits(), enableResourceBlocks(), enableResourceRates(), " +
+                    "enableRecurringCycles() and enableExecutionTimeouts() configure the tables of the database " +
+                    "store; with store() or inMemory() the store brings its own"
             }
             require(recurrenceTable == null || cycleTable != null) {
                 "recurring cycles plan cycles; call enableCycles() as well"

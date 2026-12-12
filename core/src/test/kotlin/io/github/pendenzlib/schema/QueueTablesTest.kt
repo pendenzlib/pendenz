@@ -51,6 +51,21 @@ class QueueTablesTest {
     }
 
     @Test
+    fun `tables - execution timeouts turned on - reports the timeout table as the builder got it`() {
+        // Arrange
+        val timeouts = ExecutionTimeoutTable("billing.invoice_timeout")
+
+        // Act
+        val pendenz =
+            Pendenz.create(invoices) {
+                connectionProvider(noConnections)
+                enableExecutionTimeouts(timeouts)
+            }
+
+        assertThat(pendenz.tables!!.executionTimeouts).isSameAs(timeouts)
+    }
+
+    @Test
     fun `tables - recurring cycles turned on - reports the recurrence table as the builder got it`() {
         // Arrange
         val recurrences = CycleRecurrenceTable("billing.invoice_recurrence")

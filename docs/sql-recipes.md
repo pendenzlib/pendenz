@@ -471,6 +471,30 @@ INSERT INTO pendenz_resource_rate (name, max_starts, per) VALUES ('partner:%', 1
 ON CONFLICT (name) DO UPDATE SET max_starts = EXCLUDED.max_starts, per = EXCLUDED.per;
 ```
 
+## Change the execution timeout of a task type
+
+With `enableExecutionTimeouts()`
+([ADR 0060](adr/0060-the-execution-timeout-of-a-task-type-at-runtime.md))
+a row of `pendenz_execution_timeout` goes before the timeouts in code,
+shorter or longer. It holds for the tasks claimed after the change, on
+every worker; a run that has started keeps its timeout.
+
+```sql
+-- 45 minutes for the runs of one type:
+INSERT INTO pendenz_execution_timeout (task_type, execution_timeout)
+VALUES ('import-orders', interval '45 minutes')
+ON CONFLICT (task_type) DO UPDATE SET execution_timeout = EXCLUDED.execution_timeout;
+
+-- Back to the value from code:
+DELETE FROM pendenz_execution_timeout WHERE task_type = 'import-orders';
+
+-- What differs from code at the moment:
+SELECT task_type, execution_timeout FROM pendenz_execution_timeout ORDER BY task_type;
+```
+
+A day counts as 24 hours. The generated table refuses a timeout below
+one millisecond and one with months or years.
+
 ## Which resources are blocked?
 
 Handlers block a resource that reported itself unavailable, until the

@@ -263,6 +263,31 @@ table and runs as before. The cycles of a recurrence and their tasks
 carry `recurrence:` and the name of the type in `created_by`; the
 schema check reports a column that is too narrow for it as a warning.
 
+Execution timeouts that operators change while the application runs
+([ADR 0060](adr/0060-the-execution-timeout-of-a-task-type-at-runtime.md))
+need a table of their own, which `enableExecutionTimeouts()` turns on
+and `PostgresDdl.createExecutionTimeoutTable(ExecutionTimeoutTable())`
+generates:
+
+```sql
+CREATE TABLE pendenz_execution_timeout (
+    task_type varchar(200) PRIMARY KEY,
+    execution_timeout interval NOT NULL
+        CHECK (execution_timeout >= interval '1 millisecond'
+               AND extract(year FROM execution_timeout) = 0 AND extract(month FROM execution_timeout) = 0)
+);
+```
+
+The table is empty until somebody sets a timeout; nothing is inserted
+from code. The user of the queue needs `SELECT` on it, and `INSERT`,
+`UPDATE` and `DELETE` when the application calls `setExecutionTimeout`
+or `removeExecutionTimeout`. The schema check reports a missing table
+or column at startup, and it does not see a missing privilege: a
+worker that may not read the table claims nothing and logs every poll
+at `ERROR` (see [When a handler fails](#when-a-handler-fails)). A queue
+that does not call `enableExecutionTimeouts()` needs no such table and
+runs as before.
+
 A cycle table needs more, also in an application that plans no cycle
 ([ADR 0057](adr/0057-planned-cycles.md)): four columns, the status
 `PLANNED` in its check, and an index on the planned cycles. The
@@ -412,6 +437,31 @@ becomes `FAILED` with the handler's error. The context in a
   val sendMail = TaskType.json<Mail>("send-mail", executionTimeout = Duration.ofSeconds(30))
   val monthlyReport = TaskType.json<Report>("monthly-report", executionTimeout = Duration.ofHours(1))
   ```
+
+  With `enableExecutionTimeouts()` a row of the timeout table goes
+  before both, shorter or longer, so that an operator changes the
+  timeout of a type without a deploy
+  ([ADR 0060](adr/0060-the-execution-timeout-of-a-task-type-at-runtime.md)):
+
+  ```kotlin
+  pendenz.setExecutionTimeout(monthlyReport, Duration.ofHours(3))
+  pendenz.removeExecutionTimeout("monthly-report") // back to the value from code
+  ```
+
+  A poll that claimed a task reads the table in its transaction, and
+  the tasks it claimed run under what it read: a change holds for
+  tasks claimed after it, and a run that has started keeps its
+  timeout. A row with months or years or below one millisecond, which
+  only a table without the generated check can hold, is skipped: the
+  timeout from code applies and the worker logs the row at `WARN`,
+  once per wrong value. A table that cannot be read fails every poll
+  that claimed: its transaction is rolled back as a whole, the claim
+  and with it the promotion of due tasks and the record of expired
+  locks, and it is one `ERROR` line. The worker claims nothing until
+  the table can be read again. A read that has to wait, behind a
+  `LOCK TABLE` or an `ALTER TABLE` on the timeout table, holds the
+  poll for that long, with the rows it claimed and, with resource
+  limits, with their claim lock, behind which the other workers wait.
 
   The handler reads when its run's timeout ends from
   `context.deadline`, for example to give an HTTP client no more time
@@ -721,7 +771,7 @@ pendenz.startWorker(applicationScope, WorkerOptions(parallelism = 8, executionTi
 | `pollInterval` | 500 ms | wait after a poll that found nothing |
 | `heartbeatInterval` | 5 s | how often a running task renews its lock |
 | `lockTimeout` | 60 s | how long others wait for a missing heartbeat before they take the task over; at least twice `heartbeatInterval` |
-| `executionTimeout` | 10 min | how long one handler run may take, for task types without a timeout of their own |
+| `executionTimeout` | 10 min | how long one handler run may take, for task types without a timeout of their own and without a row in the timeout table ([ADR 0060](adr/0060-the-execution-timeout-of-a-task-type-at-runtime.md)) |
 | `shutdownTimeout` | 30 s | how long a stopping worker lets running handlers finish before it cancels them and releases their tasks |
 | `maintenanceInterval` | 1 min | how often the sweep runs: schedules, retention; zero turns it off on this worker, any other value is at least 1 ms |
 | `cycleInterval` | `maintenanceInterval` | how often the pass for cycles runs: it finishes the cycles whose tasks are all finished, plans the next cycle of every recurrence ([ADR 0059](adr/0059-recurring-cycles.md)) and starts the planned cycles that are due; zero turns it off on this worker, any other value is at least 1 ms ([ADR 0057](adr/0057-planned-cycles.md)) |
@@ -1152,6 +1202,10 @@ suspend fun resume(taskId: Long, user: User) {
   ([ADR 0059](adr/0059-recurring-cycles.md)). The cycles a recurrence
   plans carry `recurrence:<type>` as their creator, and the listener
   hears each as `onCycleMoved` with that actor.
+- `setExecutionTimeout` and `removeExecutionTimeout` take no actor and
+  the listener does not hear them either. Who may call them decides
+  how long the runs of a type may take, in both directions
+  ([ADR 0060](adr/0060-the-execution-timeout-of-a-task-type-at-runtime.md)).
 - `task.statusReason` of a held task is the reason it is held for. A check
   that depends on why a task is held, for example that only a manager
   resumes what the rule of the type held, reads it there.

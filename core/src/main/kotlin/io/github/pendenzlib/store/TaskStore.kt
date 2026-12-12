@@ -22,6 +22,10 @@ public interface TaskStore<ID : Any> {
     public val cycles: CycleStore<ID>?
         get() = null
 
+    /** The execution timeout table, or null when execution timeouts are not enabled (ADR 0060). */
+    public val executionTimeouts: ExecutionTimeoutStore?
+        get() = null
+
     /** The recurrence table of the cycles, or null when recurring cycles are not enabled (ADR 0059). */
     public val cycleRecurrences: CycleRecurrenceStore?
         get() = null

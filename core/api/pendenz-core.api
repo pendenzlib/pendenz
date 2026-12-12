@@ -255,6 +255,17 @@ public abstract interface class io/github/pendenzlib/ErrorDescription {
 public final class io/github/pendenzlib/ErrorDescription$Companion {
 }
 
+public final class io/github/pendenzlib/ExecutionTimeoutSetting {
+	public fun <init> (Ljava/lang/String;Ljava/time/Duration;)V
+	public fun <init> (Ljava/lang/String;Ljava/time/Duration;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/time/Duration;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getByCalendar ()Z
+	public final fun getTimeout ()Ljava/time/Duration;
+	public final fun getType ()Ljava/lang/String;
+	public final fun getUsable ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/pendenzlib/ExponentialBackoff : io/github/pendenzlib/RetryPolicy {
 	public fun <init> ()V
 	public fun <init> (I)V
@@ -458,6 +469,7 @@ public final class io/github/pendenzlib/Pendenz {
 	public final fun enqueueAll (Ljava/util/List;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun enqueueAll$default (Lio/github/pendenzlib/Pendenz;Ljava/sql/Connection;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Ljava/util/List;
 	public static synthetic fun enqueueAll$default (Lio/github/pendenzlib/Pendenz;Ljava/util/List;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun executionTimeouts (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun find (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun findCycle (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getCallerDefaults ()Lio/github/pendenzlib/CallerDefaults;
@@ -472,6 +484,7 @@ public final class io/github/pendenzlib/Pendenz {
 	public static synthetic fun planCycle$default (Lio/github/pendenzlib/Pendenz;Lio/github/pendenzlib/TaskType;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/PredecessorEnd;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun planCycle$default (Lio/github/pendenzlib/Pendenz;Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/PredecessorEnd;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun removeCycleRecurrence (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun removeExecutionTimeout (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun removeResourceLimit (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun removeResourceRate (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun replanCycle (Ljava/lang/Object;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/PredecessorEnd;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -496,6 +509,7 @@ public final class io/github/pendenzlib/Pendenz {
 	public final fun schedules (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun setCycleRecurrence (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/CycleRecurrence;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun setCycleRecurrence$default (Lio/github/pendenzlib/Pendenz;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/CycleRecurrence;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun setExecutionTimeout (Lio/github/pendenzlib/TaskType;Ljava/time/Duration;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun setResourceLimit (Ljava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun setResourceRate (Ljava/lang/String;ILjava/time/Duration;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun startCycle (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/CycleTasks;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;Lio/github/pendenzlib/CycleResource;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -523,6 +537,9 @@ public final class io/github/pendenzlib/Pendenz$Builder {
 	public final fun enableCycles ()Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun enableCycles (Lio/github/pendenzlib/schema/CycleTable;)Lio/github/pendenzlib/Pendenz$Builder;
 	public static synthetic fun enableCycles$default (Lio/github/pendenzlib/Pendenz$Builder;Lio/github/pendenzlib/schema/CycleTable;ILjava/lang/Object;)Lio/github/pendenzlib/Pendenz$Builder;
+	public final fun enableExecutionTimeouts ()Lio/github/pendenzlib/Pendenz$Builder;
+	public final fun enableExecutionTimeouts (Lio/github/pendenzlib/schema/ExecutionTimeoutTable;)Lio/github/pendenzlib/Pendenz$Builder;
+	public static synthetic fun enableExecutionTimeouts$default (Lio/github/pendenzlib/Pendenz$Builder;Lio/github/pendenzlib/schema/ExecutionTimeoutTable;ILjava/lang/Object;)Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun enableRecurringCycles ()Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun enableRecurringCycles (Lio/github/pendenzlib/schema/CycleRecurrenceTable;)Lio/github/pendenzlib/Pendenz$Builder;
 	public static synthetic fun enableRecurringCycles$default (Lio/github/pendenzlib/Pendenz$Builder;Lio/github/pendenzlib/schema/CycleRecurrenceTable;ILjava/lang/Object;)Lio/github/pendenzlib/Pendenz$Builder;
@@ -1196,6 +1213,31 @@ public final class io/github/pendenzlib/schema/CycleTable$Companion {
 	public static synthetic fun invoke$default (Lio/github/pendenzlib/schema/CycleTable$Companion;Ljava/lang/String;Lio/github/pendenzlib/schema/CycleColumns;ILjava/lang/Object;)Lio/github/pendenzlib/schema/CycleTable;
 }
 
+public final class io/github/pendenzlib/schema/ExecutionTimeoutColumns {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAll ()Ljava/util/List;
+	public final fun getTimeout ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
+}
+
+public final class io/github/pendenzlib/schema/ExecutionTimeoutTable {
+	public static final field Companion Lio/github/pendenzlib/schema/ExecutionTimeoutTable$Companion;
+	public static final field DEFAULT_NAME Ljava/lang/String;
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/ExecutionTimeoutColumns;)V
+	public synthetic fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/ExecutionTimeoutColumns;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getColumns ()Lio/github/pendenzlib/schema/ExecutionTimeoutColumns;
+	public final fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/pendenzlib/schema/ExecutionTimeoutTable$Companion {
+}
+
 public abstract class io/github/pendenzlib/schema/IdType {
 	public static final field BIGINT Lio/github/pendenzlib/schema/IdType;
 	public static final field Companion Lio/github/pendenzlib/schema/IdType$Companion;
@@ -1210,6 +1252,7 @@ public final class io/github/pendenzlib/schema/PostgresDdl {
 	public static final field INSTANCE Lio/github/pendenzlib/schema/PostgresDdl;
 	public static final fun createCycleRecurrenceTable (Lio/github/pendenzlib/schema/CycleRecurrenceTable;)Ljava/lang/String;
 	public static final fun createCycleTable (Lio/github/pendenzlib/schema/CycleTable;)Ljava/lang/String;
+	public static final fun createExecutionTimeoutTable (Lio/github/pendenzlib/schema/ExecutionTimeoutTable;)Ljava/lang/String;
 	public static final fun createResourceBlockTable (Lio/github/pendenzlib/schema/ResourceBlockTable;)Ljava/lang/String;
 	public static final fun createResourceLimitTable (Lio/github/pendenzlib/schema/ResourceLimitTable;)Ljava/lang/String;
 	public static final fun createResourceRateTable (Lio/github/pendenzlib/schema/ResourceRateTable;)Ljava/lang/String;
@@ -1243,9 +1286,11 @@ public final class io/github/pendenzlib/schema/QueueTables {
 	public fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/CycleTable;Lio/github/pendenzlib/schema/ResourceLimitTable;Lio/github/pendenzlib/schema/ResourceBlockTable;Lio/github/pendenzlib/schema/ResourceRateTable;)V
 	public fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/CycleTable;Lio/github/pendenzlib/schema/ResourceLimitTable;Lio/github/pendenzlib/schema/ResourceBlockTable;Lio/github/pendenzlib/schema/ResourceRateTable;Lio/github/pendenzlib/schema/ResourceStartTable;)V
 	public fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/CycleTable;Lio/github/pendenzlib/schema/ResourceLimitTable;Lio/github/pendenzlib/schema/ResourceBlockTable;Lio/github/pendenzlib/schema/ResourceRateTable;Lio/github/pendenzlib/schema/ResourceStartTable;Lio/github/pendenzlib/schema/CycleRecurrenceTable;)V
-	public synthetic fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/CycleTable;Lio/github/pendenzlib/schema/ResourceLimitTable;Lio/github/pendenzlib/schema/ResourceBlockTable;Lio/github/pendenzlib/schema/ResourceRateTable;Lio/github/pendenzlib/schema/ResourceStartTable;Lio/github/pendenzlib/schema/CycleRecurrenceTable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/CycleTable;Lio/github/pendenzlib/schema/ResourceLimitTable;Lio/github/pendenzlib/schema/ResourceBlockTable;Lio/github/pendenzlib/schema/ResourceRateTable;Lio/github/pendenzlib/schema/ResourceStartTable;Lio/github/pendenzlib/schema/CycleRecurrenceTable;Lio/github/pendenzlib/schema/ExecutionTimeoutTable;)V
+	public synthetic fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/CycleTable;Lio/github/pendenzlib/schema/ResourceLimitTable;Lio/github/pendenzlib/schema/ResourceBlockTable;Lio/github/pendenzlib/schema/ResourceRateTable;Lio/github/pendenzlib/schema/ResourceStartTable;Lio/github/pendenzlib/schema/CycleRecurrenceTable;Lio/github/pendenzlib/schema/ExecutionTimeoutTable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getCycleRecurrences ()Lio/github/pendenzlib/schema/CycleRecurrenceTable;
 	public final fun getCycles ()Lio/github/pendenzlib/schema/CycleTable;
+	public final fun getExecutionTimeouts ()Lio/github/pendenzlib/schema/ExecutionTimeoutTable;
 	public final fun getResourceBlocks ()Lio/github/pendenzlib/schema/ResourceBlockTable;
 	public final fun getResourceLimits ()Lio/github/pendenzlib/schema/ResourceLimitTable;
 	public final fun getResourceRates ()Lio/github/pendenzlib/schema/ResourceRateTable;
@@ -1558,6 +1603,26 @@ public final class io/github/pendenzlib/store/DueCycle {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/pendenzlib/store/ExecutionTimeoutSql {
+	public static final field Companion Lio/github/pendenzlib/store/ExecutionTimeoutSql$Companion;
+	public static final field MAXIMUM_SECONDS J
+	public static final field TIMEOUT_MICROS Ljava/lang/String;
+	public static final field TIMEOUT_MONTHS Ljava/lang/String;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getRemoveTimeout ()Ljava/lang/String;
+	public final fun getSetTimeout ()Ljava/lang/String;
+	public final fun getTimeouts ()Ljava/lang/String;
+}
+
+public final class io/github/pendenzlib/store/ExecutionTimeoutSql$Companion {
+}
+
+public abstract interface class io/github/pendenzlib/store/ExecutionTimeoutStore {
+	public abstract fun removeTimeout (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;)Z
+	public abstract fun setTimeout (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/time/Duration;)V
+	public abstract fun timeouts (Lio/github/pendenzlib/store/StoreTransaction;)Ljava/util/List;
+}
+
 public final class io/github/pendenzlib/store/ExpiredLock {
 	public fun <init> (Lio/github/pendenzlib/store/ClaimedTask;Ljava/lang/String;Ljava/time/Instant;)V
 	public final fun getLockedBy ()Ljava/lang/String;
@@ -1589,6 +1654,7 @@ public final class io/github/pendenzlib/store/InMemoryTaskStore : io/github/pend
 	public fun finishCycles (Lio/github/pendenzlib/store/StoreTransaction;Ljava/time/Instant;)I
 	public fun getCycleRecurrences ()Lio/github/pendenzlib/store/CycleRecurrenceStore;
 	public fun getCycles ()Lio/github/pendenzlib/store/CycleStore;
+	public fun getExecutionTimeouts ()Lio/github/pendenzlib/store/ExecutionTimeoutStore;
 	public fun getResourceBlocks ()Lio/github/pendenzlib/store/ResourceBlockStore;
 	public fun getResourceLimits ()Lio/github/pendenzlib/store/ResourceLimitStore;
 	public fun getResourceRates ()Lio/github/pendenzlib/store/ResourceRateStore;
@@ -1645,7 +1711,8 @@ public final class io/github/pendenzlib/store/JdbcTaskStore : io/github/pendenzl
 	public fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/ConnectionProvider;Ljava/util/List;Lio/github/pendenzlib/store/SqlDialect;Lio/github/pendenzlib/schema/CycleTable;Lio/github/pendenzlib/schema/ResourceLimitTable;Lio/github/pendenzlib/schema/ResourceBlockTable;Lio/github/pendenzlib/schema/ResourceRateTable;)V
 	public fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/ConnectionProvider;Ljava/util/List;Lio/github/pendenzlib/store/SqlDialect;Lio/github/pendenzlib/schema/CycleTable;Lio/github/pendenzlib/schema/ResourceLimitTable;Lio/github/pendenzlib/schema/ResourceBlockTable;Lio/github/pendenzlib/schema/ResourceRateTable;Lio/github/pendenzlib/schema/ResourceStartTable;)V
 	public fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/ConnectionProvider;Ljava/util/List;Lio/github/pendenzlib/store/SqlDialect;Lio/github/pendenzlib/schema/CycleTable;Lio/github/pendenzlib/schema/ResourceLimitTable;Lio/github/pendenzlib/schema/ResourceBlockTable;Lio/github/pendenzlib/schema/ResourceRateTable;Lio/github/pendenzlib/schema/ResourceStartTable;Lio/github/pendenzlib/schema/CycleRecurrenceTable;)V
-	public synthetic fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/ConnectionProvider;Ljava/util/List;Lio/github/pendenzlib/store/SqlDialect;Lio/github/pendenzlib/schema/CycleTable;Lio/github/pendenzlib/schema/ResourceLimitTable;Lio/github/pendenzlib/schema/ResourceBlockTable;Lio/github/pendenzlib/schema/ResourceRateTable;Lio/github/pendenzlib/schema/ResourceStartTable;Lio/github/pendenzlib/schema/CycleRecurrenceTable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/ConnectionProvider;Ljava/util/List;Lio/github/pendenzlib/store/SqlDialect;Lio/github/pendenzlib/schema/CycleTable;Lio/github/pendenzlib/schema/ResourceLimitTable;Lio/github/pendenzlib/schema/ResourceBlockTable;Lio/github/pendenzlib/schema/ResourceRateTable;Lio/github/pendenzlib/schema/ResourceStartTable;Lio/github/pendenzlib/schema/CycleRecurrenceTable;Lio/github/pendenzlib/schema/ExecutionTimeoutTable;)V
+	public synthetic fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/ConnectionProvider;Ljava/util/List;Lio/github/pendenzlib/store/SqlDialect;Lio/github/pendenzlib/schema/CycleTable;Lio/github/pendenzlib/schema/ResourceLimitTable;Lio/github/pendenzlib/schema/ResourceBlockTable;Lio/github/pendenzlib/schema/ResourceRateTable;Lio/github/pendenzlib/schema/ResourceStartTable;Lio/github/pendenzlib/schema/CycleRecurrenceTable;Lio/github/pendenzlib/schema/ExecutionTimeoutTable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun adopt (Ljava/sql/Connection;)Lio/github/pendenzlib/store/StoreTransaction;
 	public fun afterCommit (Lkotlin/jvm/functions/Function0;)V
 	public fun archiveFinished (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/time/Instant;ILjava/lang/String;)I
@@ -1663,6 +1730,7 @@ public final class io/github/pendenzlib/store/JdbcTaskStore : io/github/pendenzl
 	public fun finish (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;JLio/github/pendenzlib/store/Outcome;Ljava/time/Instant;)Z
 	public fun getCycleRecurrences ()Lio/github/pendenzlib/store/CycleRecurrenceStore;
 	public fun getCycles ()Lio/github/pendenzlib/store/CycleStore;
+	public fun getExecutionTimeouts ()Lio/github/pendenzlib/store/ExecutionTimeoutStore;
 	public fun getResourceBlocks ()Lio/github/pendenzlib/store/ResourceBlockStore;
 	public fun getResourceLimits ()Lio/github/pendenzlib/store/ResourceLimitStore;
 	public fun getResourceRates ()Lio/github/pendenzlib/store/ResourceRateStore;
@@ -1786,6 +1854,7 @@ public final class io/github/pendenzlib/store/PostgresDialect : io/github/penden
 	public static final field INSTANCE Lio/github/pendenzlib/store/PostgresDialect;
 	public fun cycleRecurrenceStatements (Lio/github/pendenzlib/schema/CycleRecurrenceTable;Lio/github/pendenzlib/schema/CycleTable;)Lio/github/pendenzlib/store/CycleRecurrenceSql;
 	public fun cycleStatements (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/CycleTable;)Lio/github/pendenzlib/store/CycleSql;
+	public fun executionTimeoutStatements (Lio/github/pendenzlib/schema/ExecutionTimeoutTable;)Lio/github/pendenzlib/store/ExecutionTimeoutSql;
 	public fun getDatabaseTime ()Ljava/lang/String;
 	public fun resourceBlockStatements (Lio/github/pendenzlib/schema/ResourceBlockTable;)Lio/github/pendenzlib/store/ResourceBlockSql;
 	public fun resourceLimitStatements (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/ResourceLimitTable;)Lio/github/pendenzlib/store/ResourceLimitSql;
@@ -1872,6 +1941,7 @@ public abstract interface class io/github/pendenzlib/store/ResourceRateStore {
 public abstract interface class io/github/pendenzlib/store/SqlDialect {
 	public fun cycleRecurrenceStatements (Lio/github/pendenzlib/schema/CycleRecurrenceTable;Lio/github/pendenzlib/schema/CycleTable;)Lio/github/pendenzlib/store/CycleRecurrenceSql;
 	public abstract fun cycleStatements (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/CycleTable;)Lio/github/pendenzlib/store/CycleSql;
+	public fun executionTimeoutStatements (Lio/github/pendenzlib/schema/ExecutionTimeoutTable;)Lio/github/pendenzlib/store/ExecutionTimeoutSql;
 	public fun getDatabaseTime ()Ljava/lang/String;
 	public abstract fun resourceBlockStatements (Lio/github/pendenzlib/schema/ResourceBlockTable;)Lio/github/pendenzlib/store/ResourceBlockSql;
 	public abstract fun resourceLimitStatements (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/ResourceLimitTable;)Lio/github/pendenzlib/store/ResourceLimitSql;
@@ -1943,6 +2013,7 @@ public abstract interface class io/github/pendenzlib/store/TaskStore {
 	public abstract fun finish (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;JLio/github/pendenzlib/store/Outcome;Ljava/time/Instant;)Z
 	public fun getCycleRecurrences ()Lio/github/pendenzlib/store/CycleRecurrenceStore;
 	public fun getCycles ()Lio/github/pendenzlib/store/CycleStore;
+	public fun getExecutionTimeouts ()Lio/github/pendenzlib/store/ExecutionTimeoutStore;
 	public fun getResourceBlocks ()Lio/github/pendenzlib/store/ResourceBlockStore;
 	public fun getResourceLimits ()Lio/github/pendenzlib/store/ResourceLimitStore;
 	public fun getResourceRates ()Lio/github/pendenzlib/store/ResourceRateStore;

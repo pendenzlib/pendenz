@@ -30,7 +30,8 @@ import java.time.Instant
  * @property preview what running a task would do, as text for the person who resumes it, computed at
  *   enqueue without side effects; none by default. See ADR 0020.
  * @property executionTimeout how long one run of this type's handler may take; null, the default, leaves it to
- *   [WorkerOptions.executionTimeout]. Either way the timeout ends the attempt as a failure. See ADR 0039.
+ *   [WorkerOptions.executionTimeout]. Either way the timeout ends the attempt as a failure. See ADR 0039. On a
+ *   queue with `enableExecutionTimeouts()`, a row of the type in the timeout table goes before both (ADR 0060).
  * @property onDuplicateKey what an enqueue with a taken idempotency key does: keep the existing task, the
  *   default, or replace it while it waits. See [OnDuplicateKey] and ADR 0044.
  * @property refusedWriteRetry how long the worker repeats the write of an outcome the database refuses, before

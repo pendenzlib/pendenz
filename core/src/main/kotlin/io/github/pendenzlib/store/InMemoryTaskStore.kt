@@ -47,6 +47,7 @@ public class InMemoryTaskStore<ID : Any>(
         InMemoryCycleRecurrenceStore(lock, { tx -> require(tx === NoTransaction) { foreign(tx) } }) { type, createdBy ->
             cycleRows.values.any { it.type == type && it.createdBy == createdBy && !it.status.isFinal }
         }
+    private val timeouts = InMemoryExecutionTimeoutStore { tx -> require(tx === NoTransaction) { foreign(tx) } }
     private val sequence = AtomicLong()
 
     /** Cycles count on their own, as the cycle table's identity column does. */
@@ -66,6 +67,10 @@ public class InMemoryTaskStore<ID : Any>(
     /** Blocks are always available in memory (ADR 0035). */
     override val resourceBlocks: ResourceBlockStore
         get() = blocks
+
+    /** Execution timeouts are always available in memory (ADR 0060). */
+    override val executionTimeouts: ExecutionTimeoutStore
+        get() = timeouts
 
     /** Recurrences are always available in memory, under the lock of the store (ADR 0059). */
     override val cycleRecurrences: CycleRecurrenceStore

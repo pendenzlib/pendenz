@@ -320,6 +320,20 @@ class PostgresSchemaCheckTest {
 
     @Nested
     inner class ColumnTypes {
+        @Test
+        fun `check - per of the rate table is a bigint - one error naming the column and its type`() {
+            // Arrange
+            db.sql("ALTER TABLE \"${rates.name}\" DROP COLUMN per")
+            db.sql("ALTER TABLE \"${rates.name}\" ADD COLUMN per bigint")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, queue())
+
+            // Assert
+            assertThat(findings.map { it.severity to it.column }).containsExactly(Severity.ERROR to "per")
+            assertThat(findings.single().message).contains(rates.name, "bigint")
+        }
+
         @ParameterizedTest
         @CsvSource("task", "cycle")
         fun `check - status of char(32), wide enough for every status - an error for the type`(table: String) {
@@ -578,6 +592,100 @@ class PostgresSchemaCheckTest {
     }
 
     @Nested
+    inner class ExecutionTimeouts {
+        private val timeouts = ExecutionTimeoutTable(db.uniqueName("checked_timeout"))
+
+        private fun withTimeouts(): Pendenz<Long> = queue { enableExecutionTimeouts(timeouts) }
+
+        private fun alter(change: String) = db.sql("ALTER TABLE \"${timeouts.name}\" $change")
+
+        @Test
+        fun `check - timeout table as the generated DDL creates it - no finding`() {
+            db.sql(PostgresDdl.createExecutionTimeoutTable(timeouts))
+
+            val findings = PostgresSchemaCheck.check(db.dataSource, withTimeouts())
+
+            assertThat(findings).isEmpty()
+        }
+
+        @Test
+        fun `check - timeout table that does not exist - one error naming its DDL`() {
+            val findings = PostgresSchemaCheck.check(db.dataSource, withTimeouts())
+
+            // Assert
+            assertThat(findings.map { it.severity }).containsExactly(Severity.ERROR)
+            assertThat(findings.single().message).contains(timeouts.name, "createExecutionTimeoutTable")
+        }
+
+        @Test
+        fun `check - timeout table without the timeout column - one error naming the column`() {
+            // Arrange
+            db.sql(PostgresDdl.createExecutionTimeoutTable(timeouts))
+            alter("DROP COLUMN execution_timeout")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, withTimeouts())
+
+            // Assert
+            assertThat(findings.map { it.severity }).containsExactly(Severity.ERROR)
+            assertThat(findings.single().column).isEqualTo("execution_timeout")
+        }
+
+        @ParameterizedTest
+        @CsvSource("integer, integer", "bigint, bigint", "varchar(20), character varying")
+        fun `check - timeout column that is no interval - one error naming the column and its type`(
+            type: String,
+            named: String,
+        ) {
+            // Arrange
+            db.sql(PostgresDdl.createExecutionTimeoutTable(timeouts))
+            alter("DROP COLUMN execution_timeout")
+            alter("ADD COLUMN execution_timeout $type")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, withTimeouts())
+
+            // Assert
+            assertThat(findings.map { it.severity }).describedAs(type).containsExactly(Severity.ERROR)
+            assertThat(findings.single().column).describedAs(type).isEqualTo("execution_timeout")
+            assertThat(findings.single().message).describedAs(type).contains(named)
+        }
+
+        @Test
+        fun `check - timeout column of a domain over interval - no finding`() {
+            // Arrange
+            val domain = db.uniqueName("timeout_length")
+            db.sql("CREATE DOMAIN $domain AS interval")
+            db.sql(PostgresDdl.createExecutionTimeoutTable(timeouts))
+            alter("DROP COLUMN execution_timeout")
+            alter("ADD COLUMN execution_timeout $domain")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, withTimeouts())
+
+            assertThat(findings).isEmpty()
+        }
+
+        @ParameterizedTest
+        @CsvSource("12, 1", "13, 0")
+        fun `check - type column around the 13 characters of the registered type - a warning below, none at it`(
+            width: Int,
+            warnings: Int,
+        ) {
+            // Arrange
+            db.sql(PostgresDdl.createExecutionTimeoutTable(timeouts))
+            alter("ALTER COLUMN task_type TYPE varchar($width)")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, withTimeouts())
+
+            // Assert
+            assertThat(findings.map { it.severity }).describedAs("width $width").hasSize(warnings)
+            assertThat(findings).describedAs("width $width").allMatch { it.severity == Severity.WARNING }
+        }
+    }
+
+    @Nested
     inner class RecurringCycles {
         private val recurrences = CycleRecurrenceTable(db.uniqueName("checked_recurrence"))
 
@@ -605,6 +713,21 @@ class PostgresSchemaCheckTest {
             // Assert
             assertThat(findings.map { it.severity }).containsExactly(Severity.ERROR)
             assertThat(findings.single().message).contains(recurrences.name, "createCycleRecurrenceTable")
+        }
+
+        @Test
+        fun `check - every of the recurrence table is a bigint - one error naming the column and its type`() {
+            // Arrange
+            db.sql(PostgresDdl.createCycleRecurrenceTable(recurrences))
+            db.sql("ALTER TABLE \"${recurrences.name}\" DROP COLUMN every")
+            db.sql("ALTER TABLE \"${recurrences.name}\" ADD COLUMN every bigint")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, recurring())
+
+            // Assert
+            assertThat(findings.map { it.severity to it.column }).containsExactly(Severity.ERROR to "every")
+            assertThat(findings.single().message).contains(recurrences.name, "bigint")
         }
 
         @Test

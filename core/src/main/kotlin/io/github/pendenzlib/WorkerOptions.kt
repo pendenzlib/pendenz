@@ -12,7 +12,8 @@ import java.time.Duration
  *   over, at least twice [heartbeatInterval]; each claim and heartbeat writes now plus this value into the row.
  *   See ADR 0027.
  * @property executionTimeout how long a single handler may run before it is cancelled, for task types that do not
- *   set their own `TaskType.executionTimeout` (ADR 0039).
+ *   set their own `TaskType.executionTimeout` (ADR 0039) and have no row in the execution timeout table
+ *   (ADR 0060).
  * @property shutdownTimeout how long a stopping worker lets running handlers finish before cancelling them
  *   and releasing their tasks; zero cancels at once. See ADR 0005.
  * @property maintenanceInterval how often the worker runs its maintenance sweep beside the claim loop: the

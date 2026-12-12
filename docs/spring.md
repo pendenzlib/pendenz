@@ -55,7 +55,9 @@ pendenz.worker.parallelism=8
   Recurring cycles are turned on the same way, with
   `it.enableRecurringCycles()` and `it.cycleRecurrence(type, rule)`
   ([concepts](concepts.md#recurring-cycles)); the starter has no
-  property for them.
+  property for them. The same holds for the timeout table, with
+  `it.enableExecutionTimeouts()`
+  ([ADR 0060](adr/0060-the-execution-timeout-of-a-task-type-at-runtime.md)).
 
   The source of a planned cycle is registered the same way; no bean
   type is picked up for it, and `planCycle` refuses a type without a

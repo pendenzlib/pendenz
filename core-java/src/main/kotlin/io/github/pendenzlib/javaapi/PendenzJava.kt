@@ -10,6 +10,7 @@ import io.github.pendenzlib.CycleSource
 import io.github.pendenzlib.CycleTasks
 import io.github.pendenzlib.EnqueueRequest
 import io.github.pendenzlib.ErrorDescription
+import io.github.pendenzlib.ExecutionTimeoutSetting
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.PredecessorEnd
 import io.github.pendenzlib.ResourceBlock
@@ -27,6 +28,7 @@ import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
+import io.github.pendenzlib.schema.ExecutionTimeoutTable
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.ResourceRateTable
@@ -371,6 +373,21 @@ public class PendenzJava<ID : Any> private constructor(
         enabled: Boolean = true,
     ): Unit = runBlocking { pendenz.setCycleRecurrence(type, recurrence, enabled) }
 
+    /**
+     * Sets how long one run of a handler of [type] may take, in place of the timeouts in code; it holds for
+     * tasks claimed after the call. See [Pendenz.setExecutionTimeout] and ADR 0060.
+     */
+    public fun setExecutionTimeout(
+        type: TaskType<*>,
+        timeout: Duration,
+    ): Unit = runBlocking { pendenz.setExecutionTimeout(type, timeout) }
+
+    /** Removes the timeout of the task type named [type] from the table. See [Pendenz.removeExecutionTimeout]. */
+    public fun removeExecutionTimeout(type: String): Boolean = runBlocking { pendenz.removeExecutionTimeout(type) }
+
+    /** Every row of the timeout table as it stands, by type. See [Pendenz.executionTimeouts]. */
+    public fun executionTimeouts(): List<ExecutionTimeoutSetting> = runBlocking { pendenz.executionTimeouts() }
+
     /** Removes the recurrence of the task type named [type]. See [Pendenz.removeCycleRecurrence]. */
     public fun removeCycleRecurrence(type: String): Boolean = runBlocking { pendenz.removeCycleRecurrence(type) }
 
@@ -479,6 +496,13 @@ public class PendenzJava<ID : Any> private constructor(
 
         /** Enable rate limits per resource in the default tables (ADR 0040); needs [enableResourceLimits]. */
         public fun enableResourceRates(): Builder<ID> = apply { inner.enableResourceRates() }
+
+        /** Enable execution timeouts per task type as data, kept in [timeoutTable] (ADR 0060). */
+        public fun enableExecutionTimeouts(timeoutTable: ExecutionTimeoutTable): Builder<ID> =
+            apply { inner.enableExecutionTimeouts(timeoutTable) }
+
+        /** Enable execution timeouts per task type as data, kept in the default table (ADR 0060). */
+        public fun enableExecutionTimeouts(): Builder<ID> = apply { inner.enableExecutionTimeouts() }
 
         /** Enable recurring cycles with their rules in [recurrenceTable] (ADR 0059); needs [enableCycles]. */
         public fun enableRecurringCycles(recurrenceTable: CycleRecurrenceTable): Builder<ID> =

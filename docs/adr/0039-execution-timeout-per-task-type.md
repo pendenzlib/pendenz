@@ -86,3 +86,9 @@ retry policy, retention, resource, claim batch size, approval
 3. The parameter comes last in the constructors and in
    `TaskType.columns`, so existing calls keep compiling.
 4. The Spring starter has no property per type.
+
+Note of 2026-12-12: a queue with `enableExecutionTimeouts()` reads a
+timeout per task type from a table when it claims
+([ADR 0060](0060-the-execution-timeout-of-a-task-type-at-runtime.md)).
+A row there wins over the value of the type and of the worker, in both
+directions; without a row this decision applies unchanged.

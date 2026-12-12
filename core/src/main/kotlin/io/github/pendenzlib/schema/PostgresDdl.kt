@@ -110,6 +110,24 @@ public object PostgresDdl {
     }
 
     /**
+     * `CREATE TABLE` for the execution timeout table (ADR 0060): one row per task type with an interval of
+     * a fixed length, at least one millisecond.
+     */
+    @JvmStatic
+    public fun createExecutionTimeoutTable(table: ExecutionTimeoutTable): String {
+        val c = table.columns
+        val t = SqlIdentifiers.table(table.name)
+        val timeout = SqlIdentifiers.column(c.timeout)
+        val fixedLength = "extract(year FROM $timeout) = 0 AND extract(month FROM $timeout) = 0"
+        return """
+            |CREATE TABLE $t (
+            |    ${SqlIdentifiers.column(c.type)} varchar(200) PRIMARY KEY,
+            |    $timeout interval NOT NULL CHECK ($timeout >= interval '1 millisecond' AND $fixedLength)
+            |);
+            """.trimMargin()
+    }
+
+    /**
      * `CREATE TABLE` for the recurrence table of the cycles (ADR 0059): one row per task type with either
      * an interval of a fixed length or a cron expression.
      */
