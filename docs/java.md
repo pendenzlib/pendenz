@@ -124,3 +124,7 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   queue will write, as a `List<SchemaFinding>`; each has
   `getSeverity()`, `getTable()`, `getColumn()` and `getMessage()`. See
   [`guide.md`](guide.md#check-the-schema-against-the-queue).
+- `clockDifference()` returns how far the clock of the queue is from
+  the time of its database as an `Optional<Duration>`, positive when
+  the clock is ahead and empty for the in-memory store. See
+  [`guide.md`](guide.md#the-clocks-of-several-instances).

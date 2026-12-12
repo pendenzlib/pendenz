@@ -2,7 +2,7 @@
 
 | Page | What it answers |
 |---|---|
-| [`guide.md`](guide.md) | How do I declare a task type, create the table, check the schema against the queue, run tasks, handle failures and the stored error text, keep the errors of earlier attempts, set worker options, wrap handlers, name the caller, enqueue in my transaction, enqueue many tasks at once, use idempotency keys and retention, version payloads, read and steer tasks from code, and remove Pendenz again? |
+| [`guide.md`](guide.md) | How do I declare a task type, create the table, check the schema against the queue, run tasks, handle failures and the stored error text, keep the errors of earlier attempts, set worker options, see whether the clocks of my instances agree, wrap handlers, name the caller, enqueue in my transaction, enqueue many tasks at once, use idempotency keys and retention, version payloads, read and steer tasks from code, and remove Pendenz again? |
 | [`concepts.md`](concepts.md) | How does it work: status model, claiming, cycles and planned cycles, chaining, recurring tasks, results, held tasks and permissions, resource limits and rates, decisions a handler reports, fairness, replaceable parts, agents, shutdown? |
 | [`sql-recipes.md`](sql-recipes.md) | How do I enqueue, restart, complete, cancel, postpone and inspect tasks with SQL, steer and plan cycles, limits, rates, blocks and schedules, and use the generated views and functions? |
 | [`java.md`](java.md) | How does it read from Java, and without kotlinx-serialization? |

@@ -249,3 +249,61 @@ All as proposed.
 5. One line when a difference begins and one when it ends.
 6. `Pendenz.clockDifference()` is public API.
 7. The seam is `TaskStore.databaseTime`, with a default of null.
+
+## Noted during implementation
+
+Decided without asking:
+
+- The statement of the dialect is a property, `SqlDialect.databaseTime:
+  String?`, with the same name as the function of the store. It
+  returns one row with one column; the JDBC store reads it as an
+  `OffsetDateTime`.
+- The comparison reads through `TaskStore.readTransaction`, so a
+  `ConnectionProvider` that sends reads to a replica asks the replica
+  for its time.
+- The worker compares in a coroutine of its own, every
+  `maintenanceInterval`, not inside the sweep: a sweep that takes long
+  does not delay the comparison, and a comparison that waits for a
+  connection does not delay the sweep. The first comparison runs
+  before the schedule check of the start.
+- The classes are `ClockComparison`, which computes the difference,
+  and `ClockWatch`, which holds what the worker logged last; both
+  internal. The logger is `io.github.pendenzlib.ClockWatch`.
+- A difference equal to the tolerance is within it. A tolerance of
+  zero is allowed and warns at any difference the readings prove.
+- `PendenzJava.clockDifference()` returns `Optional<Duration>`, empty
+  where the Kotlin function returns null, as `find` and `findCycle` do.
+- The Spring Boot starter gets `pendenz.worker.clock-tolerance` with
+  its configuration metadata, because it passes every other worker
+  option on. The ADR did not name the starter.
+- The constructor of `WorkerOptions` takes `clockTolerance` as its
+  last parameter; the changelog names that under "Changed", as for the
+  options before it.
+
+Tests beyond the list above: a database that answers late with a time
+before the first reading gives the difference to the first reading; a
+clock 500 ns past the microsecond the database returns gives zero and
+a clock one microsecond ahead gives one microsecond; a worker with a
+short maintenance interval asks again, one with an interval of zero
+asks once; a worker on PostgreSQL with a clock one hour ahead finishes
+a task; the starter fails to start with a negative tolerance.
+
+Counter-check: with the comparison removed from the worker, three of
+the eighteen new tests of the core fail; with a comparison added to
+`runPending`, the failure of the store not caught and the readings not
+cut to microseconds, three others; with the JDBC store giving no time,
+the three that read the difference on PostgreSQL. The starter's test
+fails when the property is not passed on. Two tests pass in every
+case: a worker beyond the tolerance finishes its task, on the
+in-memory store and on PostgreSQL. They fail only for a worker that
+stops or refuses, which was not built.
+
+Not done:
+
+- The bound of the tolerance and the two log lines have no test, as
+  decided above; the state that chooses between them is read from the
+  code only.
+- No measurement of the statement's cost. It is one `SELECT
+  clock_timestamp()` per worker and maintenance interval.
+- `pendenz-mcp`, `pendenz-micrometer`, `pendenz-spring` and the
+  examples are unchanged.
