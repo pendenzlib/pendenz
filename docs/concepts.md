@@ -57,7 +57,12 @@ always wins over a running worker.
 
 A running task's lock lasts until `locked_until`: the claim sets it to now
 plus the worker's `lockTimeout`, every heartbeat moves it on, so workers with
-different timeouts can share a table. Whatever a handler throws, an `Error`
+different timeouts can share a table. How long one run of a handler may take
+is a different setting: the worker's `executionTimeout`, the task type's own,
+or, with `enableExecutionTimeouts()`, a row per type in a table that the poll
+reads when it claims and that operators change with SQL
+([ADR 0060](adr/0060-the-execution-timeout-of-a-task-type-at-runtime.md)); the
+in-memory store keeps these rows in memory. Whatever a handler throws, an `Error`
 included, is a failed attempt for the retry policy, unless it is one of the
 decisions a handler reports ([below](#decisions-a-handler-reports)). When a worker dies with a
 task, its lock expires, and the next worker that handles the type records the

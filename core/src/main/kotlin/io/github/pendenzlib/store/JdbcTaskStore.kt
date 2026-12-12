@@ -9,6 +9,7 @@ import io.github.pendenzlib.TaskRecord
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
+import io.github.pendenzlib.schema.ExecutionTimeoutTable
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
@@ -38,6 +39,8 @@ import java.time.OffsetDateTime
  * @param rateTable the resource rate table mapping, or null when rates are not enabled (ADR 0040); needs
  *   [limitTable], whose claim lock and filter the rates use.
  * @param startTable the start table mapping of the rates; the default table when [rateTable] is given alone.
+ * @param timeoutTable the execution timeout table mapping, or null when execution timeouts are not enabled
+ *   (ADR 0060).
  * @param recurrenceTable the recurrence table mapping of the cycles, or null when recurring cycles are not
  *   enabled (ADR 0059); needs [cycleTable].
  * @throws IllegalArgumentException when a payload column has the name of a column of the queue.
@@ -56,6 +59,7 @@ public class JdbcTaskStore<ID : Any>
         rateTable: ResourceRateTable? = null,
         startTable: ResourceStartTable? = null,
         recurrenceTable: CycleRecurrenceTable? = null,
+        timeoutTable: ExecutionTimeoutTable? = null,
     ) : TaskStore<ID> {
         private val sql: TaskSql = dialect.statements(table, payloadColumns, limitTable, blockTable)
         private val idType: IdType<ID> = table.idType
@@ -95,6 +99,9 @@ public class JdbcTaskStore<ID : Any>
             cycleTable?.let {
                 JdbcCycleStore(dialect.cycleStatements(table, it), idType, table.columns, it.columns)
             }
+
+        override val executionTimeouts: ExecutionTimeoutStore? =
+            timeoutTable?.let { JdbcExecutionTimeoutStore(dialect.executionTimeoutStatements(it), it.columns) }
 
         override val cycleRecurrences: CycleRecurrenceStore? =
             recurrenceTable?.let {
