@@ -1,7 +1,6 @@
 package io.github.pendenzlib
 
 import io.github.pendenzlib.store.TaskStore
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import org.slf4j.LoggerFactory
 import java.time.Clock
@@ -62,9 +61,9 @@ internal class ClockWatch(
         val difference =
             try {
                 comparison.difference()
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                // Only the worker's own stop ends the comparison; a timeout of the store is a failure like any other
+                rethrowWhenStopped(e)
                 log.debug("worker {} could not compare its clock with the database's", workerId, e)
                 null
             } ?: return

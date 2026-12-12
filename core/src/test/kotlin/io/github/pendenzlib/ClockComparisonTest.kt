@@ -6,6 +6,7 @@ import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.awaitStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,6 +26,7 @@ import java.sql.SQLException
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The comparison of a queue's clock with the time of its database
@@ -193,6 +195,35 @@ class ClockComparisonTest {
                 startWorker()
 
                 awaitStatus(pendenz, id, TaskStatus.SUCCEEDED)
+            }
+
+        @Test
+        fun `worker - the store's lookup of the time times out at the start - runs the task to SUCCEEDED`() =
+            runBlocking<Unit> {
+                // Arrange: a CancellationException that is not the worker's stop, as a withTimeout of a store throws
+                store.answer = { throw CancellationException("the lookup of a connection timed out") }
+                val id = pendenz.enqueue(closeInvoice, Invoice("2026-0117"))
+
+                startWorker()
+
+                awaitStatus(pendenz, id, TaskStatus.SUCCEEDED)
+            }
+
+        @Test
+        fun `worker - the store's lookup of the time times out once at the sweep's pace - asks again`() =
+            runBlocking<Unit> {
+                // Arrange: the comparison of the start gets its answer, the second one times out
+                val asked = AtomicInteger()
+                store.answer = {
+                    if (asked.incrementAndGet() == 2) throw CancellationException("the lookup timed out")
+                    clock.now
+                }
+
+                startWorker(maintenanceInterval = Duration.ofMillis(20))
+
+                await atMost Duration.ofSeconds(10) untilAsserted {
+                    assertThat(store.timesAsked()).isGreaterThanOrEqualTo(4)
+                }
             }
 
         @Test
