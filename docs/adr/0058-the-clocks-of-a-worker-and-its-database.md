@@ -307,3 +307,40 @@ Not done:
   clock_timestamp()` per worker and maintenance interval.
 - `pendenz-mcp`, `pendenz-micrometer`, `pendenz-spring` and the
   examples are unchanged.
+
+## Noted in the review of the implementation (2026-12-12)
+
+Found and fixed:
+
+- The comparison rethrew every `CancellationException`. One that the
+  store throws while the worker is still active, a `withTimeout` of a
+  connection provider for example, ended the worker at its start
+  without a log line and ended the comparison at the sweep's pace for
+  good, against "the comparison never stops a worker". It is now a
+  failed comparison at `DEBUG`; only the worker's own stop is
+  rethrown, as the pass for cycles and the poll do it. The start was
+  reproduced with a test before the fix, the pace was read from the
+  code; both have a test that fails without the fix.
+- The maintenance sweep had the same fault since before this ADR, in
+  its schedule check at the start of a worker and in its sweeps. Fixed
+  in a commit of its own, with two tests that fail without it. Both
+  use one internal function, `rethrowWhenStopped`; the pass for cycles
+  keeps its own copy of it.
+
+Found and left:
+
+- The commit of the starter links from `docs/spring.md` to a section
+  of the guide that the next commit adds.
+- The commits of the Java facade and of the starter were built
+  together, not one by one; neither module depends on the other.
+- On the in-memory store the worker opens a transaction every
+  maintenance interval for an answer that is always null.
+
+Checked without a finding: the comparison reads through a read
+transaction, so `clockDifference()` can be called inside a read-only
+transaction of an application; the state of what was logged last is
+used by one coroutine at a time; a difference equal to the tolerance
+does not warn; the worker's comparison runs in its coroutine and does
+not delay the start of a Spring application.
+
+A general review of the diff has not run yet.
