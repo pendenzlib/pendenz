@@ -1,0 +1,43 @@
+package io.github.pendenzlib
+
+import io.github.pendenzlib.store.ExecutionTimeoutSql
+import java.time.Duration
+
+/**
+ * One row of the execution timeout table as it stands (ADR 0060).
+ * Operators write the table with SQL, so a row can hold what a worker
+ * cannot use; [usable] tells.
+ *
+ * @property type the name of the task type.
+ * @property timeout how long one run of a handler of the type may take.
+ * @property byCalendar whether the interval of the row has months or years, whose length depends on a date;
+ *   [timeout] is then not what the row means.
+ */
+public class ExecutionTimeoutSetting
+    @JvmOverloads
+    constructor(
+        public val type: String,
+        public val timeout: Duration,
+        public val byCalendar: Boolean = false,
+    ) {
+        /**
+         * Whether a worker runs tasks of the type under [timeout]: it is at least one millisecond and has a
+         * fixed length. Otherwise the worker skips the row and the timeout from code applies.
+         */
+        public val usable: Boolean
+            get() = !byCalendar && timeout >= MINIMUM
+
+        override fun toString(): String =
+            "ExecutionTimeoutSetting(type=$type, timeout=$timeout, byCalendar=$byCalendar)"
+
+        internal companion object {
+            /** The bound of ADR 0039: `withTimeout` counts in whole milliseconds. */
+            val MINIMUM: Duration = Duration.ofMillis(1)
+
+            /**
+             * What `setExecutionTimeout` takes at most and what a longer row is read as: a hundred thousand
+             * years of 365 days, which fits a `bigint` of microseconds.
+             */
+            val MAXIMUM: Duration = Duration.ofSeconds(ExecutionTimeoutSql.MAXIMUM_SECONDS)
+        }
+    }

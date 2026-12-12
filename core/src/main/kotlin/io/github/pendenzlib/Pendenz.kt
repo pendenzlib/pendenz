@@ -2,6 +2,7 @@ package io.github.pendenzlib
 
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
+import io.github.pendenzlib.schema.ExecutionTimeoutTable
 import io.github.pendenzlib.schema.QueueTables
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
@@ -11,6 +12,7 @@ import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.schema.payloadColumnsOf
 import io.github.pendenzlib.store.CycleRecurrenceStore
 import io.github.pendenzlib.store.CycleStore
+import io.github.pendenzlib.store.ExecutionTimeoutStore
 import io.github.pendenzlib.store.InMemoryTaskStore
 import io.github.pendenzlib.store.JdbcTaskStore
 import io.github.pendenzlib.store.NewTask
@@ -699,6 +701,46 @@ public class Pendenz<ID : Any> private constructor(
     /** Every resource rate, by name. */
     public suspend fun resourceRates(): List<ResourceRate> = store.readTransaction { rates.rates(it) }
 
+    private val timeouts: ExecutionTimeoutStore
+        get() =
+            checkNotNull(
+                store.executionTimeouts,
+            ) { "execution timeouts are not enabled; call enableExecutionTimeouts() on the builder" }
+
+    /**
+     * Sets how long one run of a handler of [type] may take, in place of what the type and the worker say
+     * in code, in both directions (ADR 0060). It holds for tasks that are claimed after the call; a run
+     * that has started keeps its timeout.
+     *
+     * The core checks no permission and records no actor for this call (ADR 0052).
+     *
+     * @throws IllegalArgumentException when [type] is not registered, or [timeout] is below one millisecond
+     *   or above a hundred thousand years of 365 days.
+     */
+    public suspend fun setExecutionTimeout(
+        type: TaskType<*>,
+        timeout: Duration,
+    ) {
+        registry.requireRegistered(type)
+        require(timeout >= ExecutionTimeoutSetting.MINIMUM) { "timeout must be at least 1 ms, was $timeout" }
+        require(timeout <= ExecutionTimeoutSetting.MAXIMUM) {
+            "timeout must be at most ${ExecutionTimeoutSetting.MAXIMUM}, was $timeout"
+        }
+        store.transaction { timeouts.setTimeout(it, type.name, timeout) }
+    }
+
+    /**
+     * Removes the timeout of the task type named [type] from the table, also that of a type this queue
+     * does not know; returns whether there was one. Tasks claimed after that run under the timeout from
+     * code again (ADR 0060).
+     */
+    public suspend fun removeExecutionTimeout(type: String): Boolean =
+        store.transaction { timeouts.removeTimeout(it, type) }
+
+    /** Every row of the timeout table as it stands, by type, also rows a worker cannot use (ADR 0060). */
+    public suspend fun executionTimeouts(): List<ExecutionTimeoutSetting> =
+        store.readTransaction { timeouts.timeouts(it) }
+
     private val recurrences: CycleRecurrenceStore
         get() =
             checkNotNull(
@@ -946,6 +988,7 @@ public class Pendenz<ID : Any> private constructor(
         private var rateTable: ResourceRateTable? = null
         private var startTable: ResourceStartTable? = null
         private var recurrenceTable: CycleRecurrenceTable? = null
+        private var timeoutTable: ExecutionTimeoutTable? = null
         private val recurrences = LinkedHashMap<String, Pair<TaskType<*>, CycleRecurrenceSetting>>()
         private var clock: Clock = Clock.systemUTC()
         private var workerId: String = defaultWorkerId()
@@ -1003,6 +1046,15 @@ public class Pendenz<ID : Any> private constructor(
         @JvmOverloads
         public fun enableCycles(cycleTable: CycleTable<ID> = CycleTable(table.idType)): Builder<ID> =
             apply { this.cycleTable = cycleTable }
+
+        /**
+         * Enable execution timeouts per task type that are data, kept in [timeoutTable];
+         * `pendenz_execution_timeout` by default. A poll that claimed a task reads the table, and a row wins
+         * over `TaskType.executionTimeout` and `WorkerOptions.executionTimeout`. See ADR 0060.
+         */
+        @JvmOverloads
+        public fun enableExecutionTimeouts(timeoutTable: ExecutionTimeoutTable = ExecutionTimeoutTable()): Builder<ID> =
+            apply { this.timeoutTable = timeoutTable }
 
         /**
          * Enable recurring cycles, with one row per task type in [recurrenceTable]; `pendenz_cycle_recurrence`
@@ -1154,6 +1206,7 @@ public class Pendenz<ID : Any> private constructor(
                     rateTable = rateTable,
                     startTable = startTable,
                     recurrenceTable = recurrenceTable,
+                    timeoutTable = timeoutTable,
                 )
             val limited = types.filter { it.resource.defaultLimit != null }.map { it.name }
             require(limited.isEmpty() || store.resourceLimits != null) {
@@ -1176,7 +1229,16 @@ public class Pendenz<ID : Any> private constructor(
                 callerDefaults = callerDefaults ?: CallerDefaults.NONE,
                 tables =
                     if (this.store == null) {
-                        QueueTables(table, cycleTable, limitTable, blockTable, rateTable, startTable, recurrenceTable)
+                        QueueTables(
+                            table,
+                            cycleTable,
+                            limitTable,
+                            blockTable,
+                            rateTable,
+                            startTable,
+                            recurrenceTable,
+                            timeoutTable,
+                        )
                     } else {
                         null
                     },
@@ -1186,11 +1248,11 @@ public class Pendenz<ID : Any> private constructor(
 
         /** The optional tables belong to the database store, and some of them need another. */
         private fun requireTablesThatFit() {
-            val optional = listOf(cycleTable, limitTable, blockTable, rateTable, recurrenceTable)
+            val optional = listOf(cycleTable, limitTable, blockTable, rateTable, recurrenceTable, timeoutTable)
             require(store == null || optional.all { it == null }) {
-                "enableCycles(), enableResourceLimits(), enableResourceBlocks(), enableResourceRates() and " +
-                    "enableRecurringCycles() configure the tables of the database store; with store() or " +
-                    "inMemory() the store brings its own"
+                "enableCycles(), enableResourceLimits(), enableResourceBlocks(), enableResourceRates(), " +
+                    "enableRecurringCycles() and enableExecutionTimeouts() configure the tables of the database " +
+                    "store; with store() or inMemory() the store brings its own"
             }
             require(recurrenceTable == null || cycleTable != null) {
                 "recurring cycles plan cycles; call enableCycles() as well"

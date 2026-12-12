@@ -67,6 +67,7 @@ internal class Worker<ID : Any>(
     private val promotion = Promotion(workerId, store, options.promotionBatchSize, options.lockTimeout)
     private val promotionPass = PromotionPass(store, promotion, clock)
     private val lockExpiry = LockExpiry(workerId, store, registry, listener)
+    private val polledTimeouts = PolledTimeouts(workerId, store, registry)
 
     /** Whether the last poll promoted a full batch: more may be due, so the next poll follows at once (ADR 0050). */
     @Volatile
@@ -104,12 +105,13 @@ internal class Worker<ID : Any>(
             val reserved = reservePermits()
             // A handler that ended before this poll is seen by it; only later ends should wake the next wait
             handlerEnded.tryReceive()
-            val claimed = keepOrGiveBack(pollSafely(reserved))
+            val polled = pollSafely(reserved)
+            val claimed = keepOrGiveBack(polled.tasks)
             repeat(reserved - claimed.size) { permits.release() }
             claimed.forEach { task ->
                 handlers.launch {
                     try {
-                        runner.runSafely(task)
+                        runner.runSafely(task, polled.timeouts[task.type])
                     } finally {
                         permits.release()
                         handlerEnded.trySend(Unit)
@@ -131,9 +133,10 @@ internal class Worker<ID : Any>(
         maintenance.checkSchedules()
         var ran = 0
         while (true) {
-            val task = pollOnce(1).singleOrNull()
+            val polled = pollOnce(1)
+            val task = polled.tasks.singleOrNull()
             if (task != null) {
-                runner.runSafely(task)
+                runner.runSafely(task, polled.timeouts[task.type])
                 ran++
             } else if (!promotedFullBatch) {
                 // Nothing claimed, and the promotion had no further batch to move
@@ -152,7 +155,7 @@ internal class Worker<ID : Any>(
      * claims nothing more.
      */
     @Suppress("TooGenericExceptionCaught") // the markers of the two steps may be anywhere among the causes
-    internal suspend fun pollOnce(limit: Int): List<ClaimedTask<ID>> {
+    internal suspend fun pollOnce(limit: Int): Polled<ID> {
         val promotions = promotionPass.forOnePoll()
         var expiredLocksRecorded = false
         while (true) {
@@ -185,7 +188,7 @@ internal class Worker<ID : Any>(
                             expiredLockPass.run(clock.instant())
                         }
                     }
-                if (!repeat) return emptyList()
+                if (!repeat) return Polled.nothing()
             }
         }
     }
@@ -193,14 +196,16 @@ internal class Worker<ID : Any>(
     /**
      * One pass: promote due tasks, record expired locks as failed attempts,
      * read the limits, the rates and the active blocks, then claim up to [limit] tasks and record the starts
-     * of rate-limited ones. The transaction runs to its end even
+     * of rate-limited ones; a pass that claimed reads the execution timeouts of the types (ADR 0060).
+     * The transaction runs to its end even
      * when the worker is being cancelled, because its claim commits either
      * way; the caller gives the tasks back when it finds itself stopping.
      */
-    private suspend fun pollInOneTransaction(limit: Int): List<ClaimedTask<ID>> {
+    private suspend fun pollInOneTransaction(limit: Int): Polled<ID> {
         val now = clock.instant()
         promotedFullBatch = false
         var fullBatch = false
+        var timeoutRows: List<ExecutionTimeoutSetting>? = null
         val (expired, claimed) =
             withContext(NonCancellable) {
                 store.transaction { tx ->
@@ -220,13 +225,15 @@ internal class Worker<ID : Any>(
                     val claims = PollClaims(store, tx, registry.typeNames, workerId, now, lockedUntil, resources)
                     val claimed = options.claimStrategy.claim(claims, ClaimRequest(registry.batchSizes, limit))
                     rateStore?.recordStarts(tx, resources.starts, now)
+                    // Read with the claim, so the tasks run under what applied when they were claimed (ADR 0060)
+                    if (claimed.isNotEmpty()) timeoutRows = polledTimeouts.read(tx)
                     expired to claimed
                 }
             }
         promotedFullBatch = fullBatch
         lockExpiry.report(expired)
         claimed.forEach { listener.onClaimed(it.context()) }
-        return claimed
+        return Polled(claimed, timeoutRows?.let { polledTimeouts.usable(it) }.orEmpty())
     }
 
     /** Releases tasks claimed in the poll during which the worker was cancelled; nobody would run them. */
@@ -307,16 +314,16 @@ internal class Worker<ID : Any>(
 
     // The worker must outlive any single failure, so it catches everything but cancellation.
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun pollSafely(limit: Int): List<ClaimedTask<ID>> =
+    private suspend fun pollSafely(limit: Int): Polled<ID> =
         try {
             pollOnce(limit)
         } catch (e: CancellationException) {
             if (!currentCoroutineContext().isActive) throw e
             log.error("worker {} could not poll, retrying after {}", workerId, options.pollInterval, e)
-            emptyList()
+            Polled.nothing()
         } catch (e: Exception) {
             log.error("worker {} could not poll, retrying after {}", workerId, options.pollInterval, e)
-            emptyList()
+            Polled.nothing()
         }
 }
 

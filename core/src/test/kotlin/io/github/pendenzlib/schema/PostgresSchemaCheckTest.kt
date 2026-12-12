@@ -578,6 +578,65 @@ class PostgresSchemaCheckTest {
     }
 
     @Nested
+    inner class ExecutionTimeouts {
+        private val timeouts = ExecutionTimeoutTable(db.uniqueName("checked_timeout"))
+
+        private fun withTimeouts(): Pendenz<Long> = queue { enableExecutionTimeouts(timeouts) }
+
+        private fun alter(change: String) = db.sql("ALTER TABLE \"${timeouts.name}\" $change")
+
+        @Test
+        fun `check - timeout table as the generated DDL creates it - no finding`() {
+            db.sql(PostgresDdl.createExecutionTimeoutTable(timeouts))
+
+            val findings = PostgresSchemaCheck.check(db.dataSource, withTimeouts())
+
+            assertThat(findings).isEmpty()
+        }
+
+        @Test
+        fun `check - timeout table that does not exist - one error naming its DDL`() {
+            val findings = PostgresSchemaCheck.check(db.dataSource, withTimeouts())
+
+            // Assert
+            assertThat(findings.map { it.severity }).containsExactly(Severity.ERROR)
+            assertThat(findings.single().message).contains(timeouts.name, "createExecutionTimeoutTable")
+        }
+
+        @Test
+        fun `check - timeout table without the timeout column - one error naming the column`() {
+            // Arrange
+            db.sql(PostgresDdl.createExecutionTimeoutTable(timeouts))
+            alter("DROP COLUMN execution_timeout")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, withTimeouts())
+
+            // Assert
+            assertThat(findings.map { it.severity }).containsExactly(Severity.ERROR)
+            assertThat(findings.single().column).isEqualTo("execution_timeout")
+        }
+
+        @ParameterizedTest
+        @CsvSource("12, 1", "13, 0")
+        fun `check - type column around the 13 characters of the registered type - a warning below, none at it`(
+            width: Int,
+            warnings: Int,
+        ) {
+            // Arrange
+            db.sql(PostgresDdl.createExecutionTimeoutTable(timeouts))
+            alter("ALTER COLUMN task_type TYPE varchar($width)")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, withTimeouts())
+
+            // Assert
+            assertThat(findings.map { it.severity }).describedAs("width $width").hasSize(warnings)
+            assertThat(findings).describedAs("width $width").allMatch { it.severity == Severity.WARNING }
+        }
+    }
+
+    @Nested
     inner class RecurringCycles {
         private val recurrences = CycleRecurrenceTable(db.uniqueName("checked_recurrence"))
 

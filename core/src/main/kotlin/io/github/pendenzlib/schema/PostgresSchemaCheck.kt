@@ -210,6 +210,11 @@ internal object ExpectedTables {
                 val ddl = "createResourceStartTable"
                 ExpectedTable("resource start table", it.name, ddl, it.columns.all, widths, times = times)
             },
+            tables.executionTimeouts?.let {
+                // setExecutionTimeout can write a row for every registered type; it may never be called
+                val widths = listOfNotNull(typeWidth(it.columns.type, facts, Severity.WARNING))
+                ExpectedTable("execution timeout table", it.name, "createExecutionTimeoutTable", it.columns.all, widths)
+            },
             tables.cycleRecurrences?.let {
                 // setCycleRecurrence can write a row for every type with a cycle source; it may never be called
                 val settable =
@@ -285,7 +290,9 @@ internal object ExpectedTables {
     private fun typeWidth(
         column: String,
         facts: SchemaFacts,
-    ): Width? = facts.typeNames.maxByOrNull { it.length }?.let { Width(column, it.length, "the task type $it") }
+        severity: Severity = Severity.ERROR,
+    ): Width? =
+        facts.typeNames.maxByOrNull { it.length }?.let { Width(column, it.length, "the task type $it", severity) }
 
     private fun creatorWidth(
         column: String,

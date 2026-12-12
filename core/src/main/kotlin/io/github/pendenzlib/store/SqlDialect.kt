@@ -5,6 +5,7 @@ import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
+import io.github.pendenzlib.schema.ExecutionTimeoutTable
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.ResourceRateTable
@@ -57,6 +58,13 @@ public interface SqlDialect {
         cycleTable: CycleTable<*>,
     ): CycleRecurrenceSql =
         throw UnsupportedOperationException("${this::class.simpleName} does not support recurring cycles")
+
+    /**
+     * The statements for the execution timeout table (ADR 0060). The default
+     * refuses: a dialect written before execution timeouts has none.
+     */
+    public fun executionTimeoutStatements(timeoutTable: ExecutionTimeoutTable): ExecutionTimeoutSql =
+        throw UnsupportedOperationException("${this::class.simpleName} does not support execution timeouts")
 
     /** The statements for cycles over [table], kept in [cycleTable]. See ADR 0016. */
     public fun cycleStatements(

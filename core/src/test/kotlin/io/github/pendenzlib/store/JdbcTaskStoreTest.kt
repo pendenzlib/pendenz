@@ -7,6 +7,7 @@ import io.github.pendenzlib.SqlType
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
+import io.github.pendenzlib.schema.ExecutionTimeoutTable
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.schema.PostgresDdl
 import io.github.pendenzlib.schema.ResourceBlockTable
@@ -46,6 +47,8 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
         db.sql(PostgresDdl.createResourceStartTable(starts))
         val recurrences = CycleRecurrenceTable(name = "${table.name}_recurrence")
         db.sql(PostgresDdl.createCycleRecurrenceTable(recurrences))
+        val timeouts = ExecutionTimeoutTable(name = "${table.name}_timeout")
+        db.sql(PostgresDdl.createExecutionTimeoutTable(timeouts))
         return JdbcTaskStore(
             table,
             DataSourceConnectionProvider(db.dataSource),
@@ -56,6 +59,7 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
             rateTable = rates,
             startTable = starts,
             recurrenceTable = recurrences,
+            timeoutTable = timeouts,
         )
     }
 

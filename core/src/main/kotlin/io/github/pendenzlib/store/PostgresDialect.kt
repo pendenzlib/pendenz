@@ -9,6 +9,7 @@ import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
+import io.github.pendenzlib.schema.ExecutionTimeoutTable
 import io.github.pendenzlib.schema.PostgresMoves
 import io.github.pendenzlib.schema.QuotedColumns
 import io.github.pendenzlib.schema.QuotedCycleColumns
@@ -201,6 +202,27 @@ public object PostgresDialect : SqlDialect {
             deleteFinishedCycles = s.deleteFinishedCycles,
             newestCycle = s.newestCycle,
             latestCycleEnd = s.latestCycleEnd,
+        )
+    }
+
+    override fun executionTimeoutStatements(timeoutTable: ExecutionTimeoutTable): ExecutionTimeoutSql {
+        val t = SqlIdentifiers.table(timeoutTable.name)
+        val type = SqlIdentifiers.column(timeoutTable.columns.type)
+        val timeout = SqlIdentifiers.column(timeoutTable.columns.timeout)
+        val max = ExecutionTimeoutSql.MAXIMUM_SECONDS
+        return ExecutionTimeoutSql(
+            setTimeout =
+                "INSERT INTO $t ($type, $timeout) VALUES (?, CAST(? AS bigint) * interval '1 microsecond') " +
+                    "ON CONFLICT ($type) DO UPDATE SET $timeout = EXCLUDED.$timeout",
+            removeTimeout = "DELETE FROM $t WHERE $type = ?",
+            // Microseconds, so that a value below a millisecond is told from zero, and bounded, so that no
+            // interval overflows the bigint; the months tell an interval by the calendar from one of a fixed
+            // length, a year counting as twelve
+            timeouts =
+                "SELECT $type, (GREATEST(LEAST(extract(epoch FROM $timeout), $max), -$max) * 1000000)::bigint " +
+                    "AS ${ExecutionTimeoutSql.TIMEOUT_MICROS}, " +
+                    "(extract(year FROM $timeout) * 12 + extract(month FROM $timeout))::int " +
+                    "AS ${ExecutionTimeoutSql.TIMEOUT_MONTHS} FROM $t ORDER BY $type",
         )
     }
 

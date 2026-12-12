@@ -41,11 +41,18 @@ internal class TaskRunner<ID : Any>(
     private val decisions = Decisions<ID>(store, clock)
     private val writer = OutcomeWriter(workerId, store, registry, clock, options)
 
-    /** Runs [task]; a failure to record its outcome is logged, whatever was thrown, and the caller goes on. */
+    /**
+     * Runs [task]; a failure to record its outcome is logged, whatever was thrown, and the caller goes on.
+     * [fromTable] is the timeout the poll read for the type of the task when it claimed it, which wins over
+     * those in code (ADR 0060).
+     */
     @Suppress("TooGenericExceptionCaught")
-    suspend fun runSafely(task: ClaimedTask<ID>) {
+    suspend fun runSafely(
+        task: ClaimedTask<ID>,
+        fromTable: Duration? = null,
+    ) {
         try {
-            execute(task)
+            execute(task, fromTable)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -62,67 +69,69 @@ internal class TaskRunner<ID : Any>(
      * [Error] included, is a failed attempt for the retry policy (ADR 0026).
      */
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun execute(task: ClaimedTask<ID>) =
-        supervisorScope {
-            val startedAt = clock.instant()
-            val timeout = registry.executionTimeout(task.type, options.executionTimeout)
-            val context = task.context(startedAt.plus(timeout)).also { it.chain = Chain(registry, clock, store.cycles) }
-            // What the handler returned, kept even if a cancellation or timeout is noticed only afterwards:
-            // a blocking handler cannot be interrupted, and work that was done is recorded, not thrown away.
-            val produced = AtomicReference<Produced?>(null)
-            val handler =
-                async {
-                    withTimeout(timeout.toMillis()) {
-                        registry.run(task, context).also { produced.set(it) }
-                    }
+    private suspend fun execute(
+        task: ClaimedTask<ID>,
+        fromTable: Duration?,
+    ) = supervisorScope {
+        val startedAt = clock.instant()
+        val timeout = fromTable ?: registry.executionTimeout(task.type, options.executionTimeout)
+        val context = task.context(startedAt.plus(timeout)).also { it.chain = Chain(registry, clock, store.cycles) }
+        // What the handler returned, kept even if a cancellation or timeout is noticed only afterwards:
+        // a blocking handler cannot be interrupted, and work that was done is recorded, not thrown away.
+        val produced = AtomicReference<Produced?>(null)
+        val handler =
+            async {
+                withTimeout(timeout.toMillis()) {
+                    registry.run(task, context).also { produced.set(it) }
                 }
-            val heartbeat = heartbeat(task, handler)
-            val ended =
-                try {
-                    success(task, handler.await(), context)
-                } catch (e: TimeoutCancellationException) {
-                    produced.get()?.let { success(task, it, context) } ?: failure(task, context, e)
-                } catch (e: UnsupportedPayloadVersionException) {
-                    log.error("task {} cannot run on worker {}: {}", task.id, workerId, e.message)
-                    EndedRun(Outcome.Failed(registry.describe(context, e), context.provenance), e)
-                } catch (e: CancellationException) {
-                    // Being cancelled makes await() return before the handler has ended. A blocking handler
-                    // cannot be interrupted, so wait for it; what it produced meanwhile is recorded, not lost.
-                    withContext(NonCancellable) { handler.join() }
-                    heartbeat.cancel()
-                    val done = produced.get()
-                    when {
-                        heartbeat.takenAway -> {
-                            cancelled.letGo(task)
-                            listener.onOutcomeDropped(context)
-                            return@supervisorScope
-                        }
-
-                        done != null -> {
-                            success(task, done, context)
-                        }
-
-                        // The handler threw someone else's CancellationException: a failure of its own, not ours.
-                        currentCoroutineContext().isActive -> {
-                            failure(task, context, e)
-                        }
-
-                        else -> {
-                            release(task)
-                            throw e
-                        }
-                    }
-                } catch (e: Throwable) {
-                    failure(task, context, e)
-                }
-            // The heartbeat keeps the lock while the outcome is written, so a retried write still finds the row ours
-            heartbeat.recording = true
-            try {
-                record(task, context, ended, startedAt)
-            } finally {
-                heartbeat.cancel()
             }
+        val heartbeat = heartbeat(task, handler)
+        val ended =
+            try {
+                success(task, handler.await(), context)
+            } catch (e: TimeoutCancellationException) {
+                produced.get()?.let { success(task, it, context) } ?: failure(task, context, e)
+            } catch (e: UnsupportedPayloadVersionException) {
+                log.error("task {} cannot run on worker {}: {}", task.id, workerId, e.message)
+                EndedRun(Outcome.Failed(registry.describe(context, e), context.provenance), e)
+            } catch (e: CancellationException) {
+                // Being cancelled makes await() return before the handler has ended. A blocking handler
+                // cannot be interrupted, so wait for it; what it produced meanwhile is recorded, not lost.
+                withContext(NonCancellable) { handler.join() }
+                heartbeat.cancel()
+                val done = produced.get()
+                when {
+                    heartbeat.takenAway -> {
+                        cancelled.letGo(task)
+                        listener.onOutcomeDropped(context)
+                        return@supervisorScope
+                    }
+
+                    done != null -> {
+                        success(task, done, context)
+                    }
+
+                    // The handler threw someone else's CancellationException: a failure of its own, not ours.
+                    currentCoroutineContext().isActive -> {
+                        failure(task, context, e)
+                    }
+
+                    else -> {
+                        release(task)
+                        throw e
+                    }
+                }
+            } catch (e: Throwable) {
+                failure(task, context, e)
+            }
+        // The heartbeat keeps the lock while the outcome is written, so a retried write still finds the row ours
+        heartbeat.recording = true
+        try {
+            record(task, context, ended, startedAt)
+        } finally {
+            heartbeat.cancel()
         }
+    }
 
     /**
      * Refreshes the lock beside the handler, on a dispatcher of its own: a
