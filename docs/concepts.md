@@ -181,8 +181,8 @@ pendenz.removeCycleRecurrence("import-orders")
 ```
 
 There are two rules. `afterEnd(every)` starts the next cycle so long
-after the end of the last one, whenever that was; the first cycle is
-due at once. `cron(expression, zone)` starts cycles at the fire times
+after the latest end of the recurrence's cycles, whenever that was; the
+first cycle is due at once. `cron(expression, zone)` starts cycles at the fire times
 of the five-field expression that `Schedule.cron` reads, in UTC unless
 a zone is given. A type has one recurrence.
 
@@ -223,7 +223,10 @@ side by side.
 The table holds what applies. A row is changed through the three calls
 above or with SQL, and the next pass reads it; a recurrence declared on
 the builder is only inserted where the type has no row, when the first
-worker starts or at the first `runPending` or `runMaintenance`.
+worker starts or at the first `runPending` or `runMaintenance`. A
+worker and `runPending` throw when that insert fails, as for limits and
+rates; `runMaintenance` logs the failure, runs its other parts and
+tries again at the next call.
 Switching a recurrence off or deleting its row plans nothing further
 and leaves the planned cycle, which starts at its time unless it is
 cancelled. A changed rule holds from the cycle after the planned one.

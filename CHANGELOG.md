@@ -223,9 +223,10 @@ Before 1.0, a minor version may break the API; every break is named here.
   when it is missing or lacks a column, and a `created_by` too narrow
   for the creator of a recurrence as a warning (ADR 0059).
 - `TaskStore.cycleRecurrences` with the interface
-  `CycleRecurrenceStore`, `CycleStore.newestCycle`,
-  `SqlDialect.cycleRecurrenceStatements` with `CycleRecurrenceSql` and
-  `CycleSql.newestCycle`, all with defaults: a store or a dialect of an
+  `CycleRecurrenceStore`, `CycleStore.newestCycle` and
+  `latestCycleEnd`, `SqlDialect.cycleRecurrenceStatements` with
+  `CycleRecurrenceSql`, and `CycleSql.newestCycle` and
+  `latestCycleEnd`, all with defaults: a store or a dialect of an
   application compiles unchanged and refuses recurring cycles until it
   has them (ADR 0059).
 - `pendenz-core-java`: `PendenzJava.setCycleRecurrence`,
@@ -552,7 +553,9 @@ Before 1.0, a minor version may break the API; every break is named here.
 - The pass for cycles runs one read more per pass on a queue with
   `enableRecurringCycles()` and a cycle source, over the recurrence
   table and the cycle table, and one transaction per cycle that is
-  planned (ADR 0059).
+  planned (ADR 0059). `runMaintenance` inserts the declared
+  recurrences before that pass; a failure of the insert is logged at
+  `ERROR` and the rest of the maintenance runs.
 - `JdbcTaskStore` and `QueueTables` take the recurrence table as a new
   last constructor parameter with a default. Code compiled against the
   earlier constructors with defaults is compiled again (ADR 0059).

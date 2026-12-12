@@ -621,3 +621,38 @@ Left as it is:
   after another has committed could read without that one's cycle and
   plan a second. Not reproduced; with the default isolation level each
   statement sees what is committed.
+
+## Noted in the general review of the diff (2026-12-12)
+
+Two findings, both fixed.
+
+- **`afterEnd` counted from the wrong end after a restart and a
+  cancel.** With `afterEnd(2 h)`: cycle N has ended and N+1 is
+  planned; an operator restarts a task in N, which makes it `ACTIVE`
+  again, and cancels N+1 at 13:00; N ends again at 16:00. The cycle
+  created last is N+1, so the next one was counted from 13:00, was due
+  at 15:00 and started at 16:00 instead of 18:00. The case is older
+  than the fix of the review before; that fix only keeps the next
+  cycle from starting beside N.
+
+  `afterEnd` now counts from **the latest `finished_at` among the
+  ended cycles of the recurrence**, read with
+  `CycleStore.latestCycleEnd` in the transaction that plans, and only
+  by that rule and not for the first cycle. The cycle named as
+  predecessor stays the one created last. `cron` is unchanged and goes
+  on counting from the cycle created last: ordering by the end would
+  have planned a cancelled fire time again, which a test now holds.
+  `finished_at` comes from the clocks of the queues like `created_at`;
+  inside their difference the wrong end can be the latest.
+- **A failing insert of the declared recurrences ended
+  `runMaintenance`** before the schedules, the retention and the pass
+  for cycles, which do not need the recurrence table. The
+  implementation had put the seeding first and unguarded, where
+  `runMaintenance` threw nothing before. It now runs after the
+  retention and before the pass for cycles, logs a failure at `ERROR`
+  and is tried again by the next call. `runWorker` and `runPending`
+  throw as before, as they do for limits and rates.
+
+Run against the code before the fixes, three of the new tests failed:
+the case above and the two of `runMaintenance` with a missing table.
+The contract tests of `latestCycleEnd` call what did not exist before.
