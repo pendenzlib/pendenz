@@ -383,6 +383,13 @@ public class PendenzJava<ID : Any> private constructor(
     public fun runMaintenance(options: WorkerOptions = WorkerOptions()): Int =
         runBlocking { pendenz.runMaintenance(options) }
 
+    /**
+     * How far the clock of this queue is from the time of its database: positive when the clock is ahead,
+     * negative when it is behind, empty when the store gives no time, as the in-memory store does. See
+     * [Pendenz.clockDifference] and ADR 0058.
+     */
+    public fun clockDifference(): Optional<Duration> = Optional.ofNullable(runBlocking { pendenz.clockDifference() })
+
     /** Starts a worker on this queue's own threads. Close the handle, or this queue, to stop it. */
     @JvmOverloads
     public fun startWorker(options: WorkerOptions = WorkerOptions()): WorkerHandle {

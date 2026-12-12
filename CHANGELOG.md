@@ -201,6 +201,8 @@ Before 1.0, a minor version may break the API; every break is named here.
   default of null: the database's time at the call, `SELECT
   clock_timestamp()` on PostgreSQL. A store or a dialect of an
   application compiles unchanged and is not compared (ADR 0058).
+- `pendenz-core-java`: `PendenzJava.clockDifference()`, empty for a
+  store that gives no time (ADR 0058).
 
 ### Changed
 

@@ -74,6 +74,7 @@ public final class io/github/pendenzlib/javaapi/PendenzJava : java/lang/AutoClos
 	public final fun cancelCycle (Ljava/lang/Object;)Z
 	public final fun cancelCycle (Ljava/lang/Object;Ljava/lang/String;)Z
 	public static synthetic fun cancelCycle$default (Lio/github/pendenzlib/javaapi/PendenzJava;Ljava/lang/Object;Ljava/lang/String;ILjava/lang/Object;)Z
+	public final fun clockDifference ()Ljava/util/Optional;
 	public fun close ()V
 	public final fun complete (Ljava/lang/Object;)Z
 	public final fun complete (Ljava/lang/Object;Ljava/lang/String;)Z
