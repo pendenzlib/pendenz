@@ -188,11 +188,12 @@ a zone is given. A type has one recurrence.
 
 The pass for cycles plans between finishing and starting. For every
 row that is switched on and whose type has a source on this queue it
-reads the newest cycle that the recurrence planned, the one with the
-creator `recurrence:<type>`. While that cycle is `PLANNED`, `ACTIVE` or
-`PAUSED`, nothing is planned. Once it is `FINISHED` or `CANCELLED`, the
-next one is inserted as `PLANNED` with its `starts_at` and with that
-cycle as predecessor under `PredecessorEnd.ANY`. So:
+looks at the cycles the recurrence planned, those with the creator
+`recurrence:<type>`. While one of them is `PLANNED`, `ACTIVE` or
+`PAUSED`, nothing is planned. Once all have ended, the next one is
+inserted as `PLANNED`, with its `starts_at` counted from the one that
+was created last and with that cycle as predecessor under
+`PredecessorEnd.ANY`. So:
 
 - cycles of one recurrence do not overlap, and a restart in the last
   cycle that makes it `ACTIVE` again holds the planned one until it has
@@ -207,7 +208,11 @@ cycle as predecessor under `PredecessorEnd.ANY`. So:
   call without the predecessor removes it. A `cron` cycle that is moved
   to start earlier is still followed by one at the fixed time.
 
-Three limits follow from this. The cycle table grows by one row per
+Four limits follow from this. A cycle that a handler starts with
+`ctx.startCycle` takes the creator of its task: started for the same
+type from a task of the recurrence's cycle, it counts as a cycle of the
+recurrence, holds the planning while it is open and is the one the
+next cycle is counted from. The cycle table grows by one row per
 run, until the retention of the type removes ended cycles. A planned
 cycle that was called off and that retention removes before the next
 pass leaves nothing to count from: with `afterEnd` the next cycle is
@@ -223,8 +228,9 @@ Switching a recurrence off or deleting its row plans nothing further
 and leaves the planned cycle, which starts at its time unless it is
 cancelled. A changed rule holds from the cycle after the planned one.
 
-Each row is planned for in a transaction of its own under the lock of
-the row, so of two queues that run the pass at once one plans. A row
+One read per pass finds the types without an open cycle; each of them
+is planned for in a transaction of its own under the lock of its row,
+so of two queues that run the pass at once one plans. A row
 that no rule can be read from, in a table without the generated check
 constraints, leaves its type without a cycle; the other rows are
 planned and the pass logs one line at `ERROR` with the number of such

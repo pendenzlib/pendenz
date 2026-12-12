@@ -303,8 +303,8 @@ plan nothing for that type.
 Recurrences that are switched on and have no cycle that is planned or
 running: the type name is misspelt, no queue has a cycle source for the
 type, the row cannot be read, or no worker runs the pass for cycles.
-Right after a cycle has ended, its recurrence is listed until the next
-pass.
+A pass that finishes a cycle plans the next one at once; after
+`cancelCycle` the recurrence is listed until the next pass.
 
 ```sql
 SELECT r.task_type, r.every, r.cron, r.zone

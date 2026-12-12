@@ -552,3 +552,72 @@ Deviations and what was found:
   pass skips it. On the in-memory store the case with 16 passes failed
   in three of three runs without the lock.
 - The `ERROR` line and the log are not tested, as decided.
+
+## Noted in the review of the implementation (2026-12-12)
+
+Found and fixed:
+
+- **The rule "the newest cycle by `created_at`" planned cycles twice
+  when clocks differ.** `created_at` comes from the clock of the queue
+  that plans. A queue whose clock was behind planned a successor with
+  an older `created_at` than the cycle it followed; the next pass
+  found the ended cycle again and planned another, in every pass until
+  the clock had passed that `created_at`. Reproduced on the in-memory
+  store with two queues ten seconds apart: after `cancelCycle` of the
+  planned cycle, four passes planned four cycles for the same night.
+  A clock that is set back does the same on one queue.
+
+  The rule is now: **a cycle of the recurrence that is `PLANNED`,
+  `ACTIVE` or `PAUSED` goes before those that have ended**; only among
+  the ended ones does `created_at` decide. This changes decision 4.
+  `CycleStore.newestCycle` and its statement order so. What stays:
+  inside the difference of two clocks the wrong ended cycle can count
+  as the last one, and with `every` a `starts_at` is then counted from
+  the cycle before. An older cycle of the recurrence that a restart
+  made `ACTIVE` again holds the planning until it has ended.
+- **One read per pass instead of one transaction per recurrence.**
+  The first statement of the planning now returns the types whose row
+  is switched on and that have no open cycle of their recurrence
+  (`CycleRecurrenceStore.typesToPlanFor`, in place of the enabled
+  types). Only those get a transaction, which reads again under the
+  lock of the row. `SqlDialect.cycleRecurrenceStatements` takes the
+  cycle table as well. Measured on 2026-12-12 against PostgreSQL 17
+  through the test helper, 20 recurrences each with a planned cycle,
+  medians of 21 runs on one connection (largest run in brackets): the
+  read takes 0.52 (26.19), 1.72 (4.62) and 14.38 (21.13) ms at 2 000,
+  20 000 and 200 000 ended cycles; the lookup of the cycle to count
+  from 0.43, 1.74 and 10.21 ms. Before, each of the 20 recurrences
+  cost a transaction with that lookup in every pass.
+- The recipe for recurrences without a cycle ahead said that a
+  recurrence is listed after every end of a cycle; it is listed after
+  `cancelCycle`, since the pass that finishes a cycle plans the next.
+- The schema check reports a type column of the recurrence table that
+  is too narrow for a type with a cycle source as a warning;
+  `setCycleRecurrence` can write a row for each of them.
+- Tests added: the two clocks; the order of the lookup and the types
+  to plan for, in the contract test of both stores; a row with a
+  negative and with a zero `every` in a table without checks; the
+  listener's event on PostgreSQL; a pass that is stopped while the
+  insert of a cycle waits, whose cycle is planned and reported and
+  whose next type is not planned; `setCycleRecurrence` on a queue
+  without `enableRecurringCycles()`. Run against the code before the
+  fix, 13 of them failed; with the planning made cancellable the test
+  of the stop failed.
+
+Documented as a limit:
+
+- **A cycle that a handler starts takes the creator of its task**
+  (`ctx.startCycle`, ADR 0047). Started for the same type from a task
+  of the recurrence's cycle, it carries `recurrence:<type>` and counts
+  as a cycle of the recurrence: it holds the planning while it is
+  open, and the next cycle is counted from it. The decision named only
+  cycles started by hand. Follow-up tasks take the creator as well,
+  which changes nothing.
+
+Left as it is:
+
+- Under `REPEATABLE READ` or `SERIALIZABLE` of an application's
+  `ConnectionProvider`, a queue that takes the lock of the row right
+  after another has committed could read without that one's cycle and
+  plan a second. Not reproduced; with the default isolation level each
+  statement sees what is committed.

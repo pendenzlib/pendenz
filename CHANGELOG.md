@@ -550,9 +550,9 @@ Before 1.0, a minor version may break the API; every break is named here.
   they refuse `schedule:`; the prefix marks the cycles of a recurrence
   (ADR 0059).
 - The pass for cycles runs one read more per pass on a queue with
-  `enableRecurringCycles()` and a cycle source, and per recurrence that
-  is switched on one transaction with two reads, and an insert when a
-  cycle is planned (ADR 0059).
+  `enableRecurringCycles()` and a cycle source, over the recurrence
+  table and the cycle table, and one transaction per cycle that is
+  planned (ADR 0059).
 - `JdbcTaskStore` and `QueueTables` take the recurrence table as a new
   last constructor parameter with a default. Code compiled against the
   earlier constructors with defaults is compiled again (ADR 0059).
