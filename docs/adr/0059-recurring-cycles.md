@@ -1,6 +1,6 @@
 # Recurring cycles
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-12
 
 ## Context
@@ -456,43 +456,27 @@ SELECT id, status, starts_at FROM billing_cycle WHERE created_by = 'recurrence:s
   `docs/java.md`, the changelog; a note in ADR 0033 at
   the alternative it left open and in ADR 0057.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-12)
 
-Each with the proposal this draft follows.
+All as proposed.
 
-1. What recurs: cycles of a type with a cycle source (proposed); or
-   also single tasks, with a payload in the row.
-2. One recurrence per type, keyed by the type (proposed); or named
-   recurrences, several per type.
-3. The rules: an interval after the end, or a cron expression with a
-   zone (proposed); or the interval alone; or in addition an anchored
-   interval as `Schedule.every`.
-4. "The last cycle" is the newest one the recurrence planned
-   (proposed); or the newest cycle of the type, whoever started it,
-   so that a run by hand moves the next automatic one and an open one
-   holds it.
-5. The next cycle is planned when the last one has ended (proposed);
-   or when the last one starts, visible earlier, with a wait in the
-   cycle row.
+1. Cycles of a type with a cycle source recur; single tasks do not.
+2. One recurrence per type, keyed by the type.
+3. Two rules: an interval after the end, or a cron expression with a
+   zone.
+4. "The last cycle" is the newest one the recurrence planned.
+5. The next cycle is planned when the last one has ended.
 6. The first cycle of an `every` recurrence, and the one after it was
-   switched off for longer than `every`, is due at once (proposed); or
-   `every` after the recurrence was switched on, which needs that time
-   in the row.
-7. Cancelling the planned cycle skips one run (proposed); or ends the
-   series until the recurrence is switched on again.
+   switched off for longer than `every`, is due at once.
+7. Cancelling the planned cycle skips one run.
 8. Planning runs in the pass for cycles, between finishing and
-   starting (proposed); or in the maintenance sweep, beside the
-   schedule check.
+   starting.
 9. A recurrence declared on the builder is inserted only where the
-   type has no row (proposed); or it overwrites the row at every
-   start; or there is no declaration in code.
+   type has no row.
 10. The planned cycle names the last one as its predecessor with
-    `ANY`, so that a restart in the last one holds it (proposed); or
-    it carries a start time only, and the two then run side by side.
+    `ANY`.
 11. A `cron` cycle that is started earlier is followed by one at the
-    fixed time (proposed); or the row keeps the fire time it was
-    planned for in a column of its own, and the next one is computed
-    from that.
-12. The names: the prefix `recurrence:`, the table
+    fixed time.
+12. The names are the prefix `recurrence:`, the table
     `pendenz_cycle_recurrence`, `CycleRecurrence.afterEnd` and
-    `cron`, `enableRecurringCycles` (proposed); or others.
+    `cron`, and `enableRecurringCycles`.

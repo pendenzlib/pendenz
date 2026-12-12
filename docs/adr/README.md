@@ -64,4 +64,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0056](0056-the-reason-for-the-status-of-a-task.md) | The reason for the status of a task | accepted |
 | [0057](0057-planned-cycles.md) | Planned cycles | accepted |
 | [0058](0058-the-clocks-of-a-worker-and-its-database.md) | The clocks of a worker and its database | accepted |
-| [0059](0059-recurring-cycles.md) | Recurring cycles | proposed |
+| [0059](0059-recurring-cycles.md) | Recurring cycles | accepted |

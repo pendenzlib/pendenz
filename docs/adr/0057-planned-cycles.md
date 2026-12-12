@@ -993,3 +993,6 @@ A general review of the two sections above reported three findings.
   no longer names the source as the caller, and the KDoc of the guard
   names the case.
 
+Note of 2026-12-12: the pass for cycles also plans, between finishing
+and starting, the next cycle of every recurrence
+([ADR 0059](0059-recurring-cycles.md)).
