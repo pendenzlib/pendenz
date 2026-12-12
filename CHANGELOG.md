@@ -190,8 +190,31 @@ Before 1.0, a minor version may break the API; every break is named here.
   `action=plan` and `action=replan` (ADR 0057).
 - `pendenz-spring-boot-starter`: the property
   `pendenz.worker.cycle-interval` (ADR 0057).
+- `Pendenz.clockDifference()` returns how far the clock of the queue is
+  from the time of its database: positive when the clock is ahead,
+  negative when it is behind, null for a store that gives no time, as
+  the in-memory store does (ADR 0058).
+- `WorkerOptions.clockTolerance`, with its builder method: the
+  difference beyond which a worker logs a warning. Unset, it is a
+  tenth of `lockTimeout` (ADR 0058).
+- `TaskStore.databaseTime` and `SqlDialect.databaseTime`, both with a
+  default of null: the database's time at the call, `SELECT
+  clock_timestamp()` on PostgreSQL. A store or a dialect of an
+  application compiles unchanged and is not compared (ADR 0058).
 
 ### Changed
+
+- **A worker compares the clock of its queue with the time of the
+  database** (ADR 0058): at its start, before the first poll, and then
+  every `maintenanceInterval`, with one statement in a transaction of
+  its own. A difference beyond `clockTolerance` is one line at `WARN`
+  when it begins and one at `INFO` when it ends; the worker runs as
+  before. A queue on a fixed or shifted clock against PostgreSQL, as
+  tests may run it, logs the warning once per worker; a large
+  `clockTolerance` keeps it out of the log.
+- Breaking for code that calls the constructor of `WorkerOptions`: it
+  takes `clockTolerance` as its last parameter, after `cycleInterval`.
+  `WorkerOptions.builder()` is unchanged (ADR 0058).
 
 - **A cycle table needs four columns, `PLANNED` in its status check
   and an index** (ADR 0057), also in an application that plans no

@@ -19,6 +19,7 @@ import io.github.pendenzlib.schema.requireApartFromQueueColumns
 import java.sql.Connection
 import java.sql.ResultSet
 import java.time.Instant
+import java.time.OffsetDateTime
 
 /**
  * [TaskStore] over plain JDBC. The SQL comes from the [SqlDialect], the
@@ -56,6 +57,7 @@ public class JdbcTaskStore<ID : Any>
         private val idType: IdType<ID> = table.idType
         private val names: TaskColumns = table.columns
         private val inserts = JdbcTaskInserts(sql, payloadColumns, idType, names)
+        private val databaseTimeSql: String? = dialect.databaseTime
 
         init {
             requireApartFromQueueColumns(table, payloadColumns)
@@ -96,6 +98,14 @@ public class JdbcTaskStore<ID : Any>
         override fun afterCommit(action: () -> Unit): Unit = connections.afterCommit(action)
 
         override fun adopt(connection: Connection): StoreTransaction = JdbcTransaction(connection)
+
+        override fun databaseTime(tx: StoreTransaction): Instant? =
+            databaseTimeSql?.let { statement ->
+                tx.jdbc.query(statement, {}) { rows ->
+                    check(rows.next()) { "the statement for the database's time returned no row" }
+                    rows.getObject(1, OffsetDateTime::class.java)?.toInstant()
+                }
+            }
 
         override fun insert(
             tx: StoreTransaction,

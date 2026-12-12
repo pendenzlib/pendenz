@@ -20,6 +20,9 @@ import io.github.pendenzlib.schema.TaskTable
 
 /** The [SqlDialect] for PostgreSQL: `SKIP LOCKED`, `jsonb`, arrays and `RETURNING`. */
 public object PostgresDialect : SqlDialect {
+    /** `clock_timestamp()` moves within a transaction, `now()` does not. */
+    override val databaseTime: String = "SELECT clock_timestamp()"
+
     override fun statements(
         table: TaskTable<*>,
         payloadColumns: List<PayloadColumn>,

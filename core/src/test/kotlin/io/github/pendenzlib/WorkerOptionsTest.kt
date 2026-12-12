@@ -201,6 +201,41 @@ class WorkerOptionsTest {
         }
     }
 
+    @Nested
+    inner class ClockTolerance {
+        @Test
+        fun `clockTolerance - a millisecond below zero - throws IllegalArgumentException naming it`() {
+            val building = { WorkerOptions(clockTolerance = Duration.ofMillis(-1)) }
+
+            assertThatThrownBy { building() }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageContaining("clockTolerance")
+        }
+
+        @Test
+        fun `clockTolerance - zero - the options carry zero`() {
+            val options = WorkerOptions(clockTolerance = Duration.ZERO)
+
+            assertThat(options.clockTolerance).isEqualTo(Duration.ZERO)
+        }
+
+        @Test
+        fun `clockTolerance - not set - null, the tolerance follows the lock timeout`() {
+            val options = WorkerOptions()
+
+            assertThat(options.clockTolerance).isNull()
+        }
+
+        @Test
+        fun `toBuilder - options with a clock tolerance of 2 s - the built options keep it`() {
+            val options = WorkerOptions.builder().clockTolerance(Duration.ofSeconds(2)).build()
+
+            val rebuilt = options.toBuilder().parallelism(2).build()
+
+            assertThat(rebuilt.clockTolerance).isEqualTo(Duration.ofSeconds(2))
+        }
+    }
+
     @Serializable
     data class Report(
         val month: String,

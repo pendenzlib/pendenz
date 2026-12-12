@@ -59,6 +59,13 @@ public interface TaskStore<ID : Any> {
     public fun adopt(connection: Connection): StoreTransaction
 
     /**
+     * The database's time at this call, or null, the default, for a store that has none to give: the
+     * in-memory store, or a store written before this function. A worker compares it with the clock of its
+     * queue (ADR 0058).
+     */
+    public fun databaseTime(tx: StoreTransaction): Instant? = null
+
+    /**
      * Inserts a task and returns its id, generated unless [NewTask.id] was
      * given. With an idempotency key that already exists for the type,
      * nothing is inserted and the existing task's id is returned, marked

@@ -52,6 +52,14 @@ public interface SqlDialect {
         table: TaskTable<*>,
         cycleTable: CycleTable<*>,
     ): CycleSql
+
+    /**
+     * The statement that returns the database's time of the call, not of the transaction's start, as one
+     * column of one row; null, the default, for a dialect that gives none. A queue on such a dialect is not
+     * compared with its database (ADR 0058).
+     */
+    public val databaseTime: String?
+        get() = null
 }
 
 /**

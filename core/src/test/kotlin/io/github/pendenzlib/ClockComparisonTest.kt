@@ -1,0 +1,278 @@
+package io.github.pendenzlib
+
+import io.github.pendenzlib.schema.IdType
+import io.github.pendenzlib.store.InMemoryTaskStore
+import io.github.pendenzlib.store.StoreTransaction
+import io.github.pendenzlib.store.TaskStore
+import io.github.pendenzlib.testing.MutableClock
+import io.github.pendenzlib.testing.awaitStatus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.Serializable
+import org.assertj.core.api.Assertions.assertThat
+import org.awaitility.kotlin.atMost
+import org.awaitility.kotlin.await
+import org.awaitility.kotlin.untilAsserted
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Nested
+import org.junit.jupiter.api.Test
+import java.sql.SQLException
+import java.time.Duration
+import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * The comparison of a queue's clock with the time of its database
+ * (ADR 0058), on the in-memory store wrapped in a store that answers
+ * with a time the test sets, as a database would.
+ */
+class ClockComparisonTest {
+    @Serializable
+    data class Invoice(
+        val number: String,
+    )
+
+    /** The in-memory store with a database's time: [answer] gives it, and every call and transaction is recorded. */
+    private class WithDatabaseTime(
+        private val inner: InMemoryTaskStore<Long>,
+    ) : TaskStore<Long> by inner {
+        @Volatile
+        var answer: () -> Instant? = { null }
+        val calls = CopyOnWriteArrayList<String>()
+
+        override fun databaseTime(tx: StoreTransaction): Instant? {
+            calls += ASKED_FOR_TIME
+            return answer()
+        }
+
+        override suspend fun <T> transaction(block: (StoreTransaction) -> T): T {
+            calls += "transaction"
+            return inner.transaction(block)
+        }
+
+        fun timesAsked(): Int = calls.count { it == ASKED_FOR_TIME }
+    }
+
+    private val clock = MutableClock()
+    private val store = WithDatabaseTime(InMemoryTaskStore(IdType.BIGINT))
+    private val closeInvoice = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetry)
+    private val pendenz =
+        Pendenz.create {
+            store(store)
+            clock(clock)
+            register(closeInvoice) { _, _ -> }
+        }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val workers = mutableListOf<Job>()
+
+    @AfterEach
+    fun stopWorkers() =
+        runBlocking<Unit> {
+            workers.forEach { it.cancelAndJoin() }
+        }
+
+    @Nested
+    inner class ClockDifference {
+        @Test
+        fun `clockDifference - clock 30 s ahead of the database - 30 s`() =
+            runBlocking<Unit> {
+                store.answer = { clock.now.minusSeconds(30) }
+
+                val difference = pendenz.clockDifference()
+
+                assertThat(difference).isEqualTo(Duration.ofSeconds(30))
+            }
+
+        @Test
+        fun `clockDifference - clock 30 s behind the database - minus 30 s`() =
+            runBlocking<Unit> {
+                store.answer = { clock.now.plusSeconds(30) }
+
+                val difference = pendenz.clockDifference()
+
+                assertThat(difference).isEqualTo(Duration.ofSeconds(-30))
+            }
+
+        @Test
+        fun `clockDifference - database answers after 2 s with a time in between - zero`() =
+            runBlocking<Unit> {
+                // Arrange: the clock moves by two seconds while the database answers
+                store.answer = {
+                    val asked = clock.now
+                    clock.advance(Duration.ofSeconds(2))
+                    asked.plusSeconds(1)
+                }
+
+                val difference = pendenz.clockDifference()
+
+                assertThat(difference).isEqualTo(Duration.ZERO)
+            }
+
+        @Test
+        fun `clockDifference - database answers after 2 s with a time 5 s before the first reading - 5 s`() =
+            runBlocking<Unit> {
+                // Arrange: the two seconds the answer took are not part of the difference
+                store.answer = {
+                    val asked = clock.now
+                    clock.advance(Duration.ofSeconds(2))
+                    asked.minusSeconds(5)
+                }
+
+                val difference = pendenz.clockDifference()
+
+                assertThat(difference).isEqualTo(Duration.ofSeconds(5))
+            }
+
+        @Test
+        fun `clockDifference - clock 500 ns past the microsecond the database returns - zero`() =
+            runBlocking<Unit> {
+                // Arrange
+                val microsecond = Instant.parse("2026-12-12T09:00:00.123456Z")
+                clock.now = microsecond.plusNanos(500)
+                store.answer = { microsecond }
+
+                val difference = pendenz.clockDifference()
+
+                assertThat(difference).isEqualTo(Duration.ZERO)
+            }
+
+        @Test
+        fun `clockDifference - clock one microsecond ahead of the database - one microsecond`() =
+            runBlocking<Unit> {
+                // Arrange
+                val microsecond = Instant.parse("2026-12-12T09:00:00.123456Z")
+                clock.now = microsecond.plusNanos(1_000)
+                store.answer = { microsecond }
+
+                val difference = pendenz.clockDifference()
+
+                assertThat(difference).isEqualTo(Duration.ofNanos(1_000))
+            }
+
+        @Test
+        fun `clockDifference - in-memory store, which has no database - null`() =
+            runBlocking<Unit> {
+                val inMemory =
+                    Pendenz.create {
+                        inMemory()
+                        register(closeInvoice) { _, _ -> }
+                    }
+
+                val difference = inMemory.clockDifference()
+
+                assertThat(difference).isNull()
+            }
+    }
+
+    @Nested
+    inner class WorkerComparison {
+        @Test
+        fun `worker - clock an hour ahead of the database, tolerance 6 s - runs the task to SUCCEEDED`() =
+            runBlocking<Unit> {
+                // Arrange
+                store.answer = { clock.now.minus(Duration.ofHours(1)) }
+                val id = pendenz.enqueue(closeInvoice, Invoice("2026-0117"))
+
+                startWorker()
+
+                awaitStatus(pendenz, id, TaskStatus.SUCCEEDED)
+            }
+
+        @Test
+        fun `worker - the database refuses the statement for its time - runs the task to SUCCEEDED`() =
+            runBlocking<Unit> {
+                // Arrange
+                store.answer = { throw SQLException("permission denied for function clock_timestamp", "42501") }
+                val id = pendenz.enqueue(closeInvoice, Invoice("2026-0117"))
+
+                startWorker()
+
+                awaitStatus(pendenz, id, TaskStatus.SUCCEEDED)
+            }
+
+        @Test
+        fun `worker - started - asks for the database's time before its first transaction`() =
+            runBlocking<Unit> {
+                // Arrange
+                store.answer = { clock.now }
+                val id = pendenz.enqueue(closeInvoice, Invoice("2026-0117"))
+                store.calls.clear()
+
+                startWorker()
+
+                // Assert
+                awaitStatus(pendenz, id, TaskStatus.SUCCEEDED)
+                assertThat(store.calls.first()).isEqualTo(ASKED_FOR_TIME)
+            }
+
+        @Test
+        fun `worker - maintenance interval of 20 ms - asks for the database's time again`() =
+            runBlocking<Unit> {
+                store.answer = { clock.now }
+
+                startWorker(maintenanceInterval = Duration.ofMillis(20))
+
+                await atMost Duration.ofSeconds(10) untilAsserted {
+                    assertThat(store.timesAsked()).isGreaterThanOrEqualTo(3)
+                }
+            }
+
+        @Test
+        fun `worker - maintenance interval of zero - asks for the database's time at its start only`() =
+            runBlocking<Unit> {
+                // Arrange
+                store.answer = { clock.now }
+                val id = pendenz.enqueue(closeInvoice, Invoice("2026-0117"))
+
+                startWorker(maintenanceInterval = Duration.ZERO)
+
+                // Assert
+                awaitStatus(pendenz, id, TaskStatus.SUCCEEDED)
+                // A fixed delay, to show that no second comparison follows
+                delay(200)
+                assertThat(store.timesAsked()).isOne()
+            }
+
+        @Test
+        fun `runMaintenance - store with a database's time - does not ask for it`() =
+            runBlocking<Unit> {
+                store.answer = { clock.now }
+
+                pendenz.runMaintenance()
+
+                assertThat(store.timesAsked()).isZero()
+            }
+
+        @Test
+        fun `runPending - store with a database's time and a due task - runs it without asking for the time`() =
+            runBlocking<Unit> {
+                // Arrange
+                store.answer = { clock.now }
+                pendenz.enqueue(closeInvoice, Invoice("2026-0117"))
+
+                val ran = pendenz.runPending()
+
+                // Assert
+                assertThat(ran).isOne()
+                assertThat(store.timesAsked()).isZero()
+            }
+    }
+
+    private fun startWorker(maintenanceInterval: Duration = Duration.ZERO): Job {
+        val options =
+            WorkerOptions(
+                pollInterval = Duration.ofMillis(20),
+                maintenanceInterval = maintenanceInterval,
+            )
+        return pendenz.startWorker(scope, options).also { workers += it }
+    }
+
+    private companion object {
+        const val ASKED_FOR_TIME = "databaseTime"
+    }
+}
