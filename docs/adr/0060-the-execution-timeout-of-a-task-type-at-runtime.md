@@ -411,3 +411,34 @@ commits after it.
 
 Run without the new rule of the check, the three cases of a column
 that is no interval failed; the case of the domain passes either way.
+
+## Noted in the general review of the diff (2026-12-12)
+
+Two findings, both fixed.
+
+- **A row whose timeout is `NULL` was read as the longest timeout.**
+  A table without `NOT NULL`, which an application may have written,
+  can hold `('import-orders', NULL)`. The statement bounds the
+  interval with `LEAST` and `GREATEST`, which ignore `NULL` in
+  PostgreSQL, so the row came back as a hundred thousand years: the
+  type ran without a timeout that could end a run, the row was listed
+  as usable and nothing was logged. The fault came with the upper
+  bound that the implementation added. The bound stays, since without
+  it one long interval fails every poll; a `NULL` is now read as
+  zero, which is a row below one millisecond: skipped, logged once
+  and listed as not usable.
+- **The schema check did not look at the type of `every` and of
+  `per`.** The review of the implementation had added the rule for
+  the timeout column and left the other two `interval` columns
+  unchecked. With `every bigint` in the recurrence table the check
+  reported nothing, a queue with a declared recurrence failed at the
+  start of its worker and every pass logged an error. The rate
+  table's `per` is computed with as an interval in the same way; read
+  from its statements. Both are now reported as an error when they
+  are not an `interval`
+  ([ADR 0059](0059-recurring-cycles.md),
+  [ADR 0040](0040-rate-limits-per-resource.md)).
+
+Run against the code before the fixes, the four new tests failed: the
+run under a row of `NULL`, the list with such a row, and the check of
+each of the two columns.

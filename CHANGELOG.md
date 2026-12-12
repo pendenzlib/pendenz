@@ -588,6 +588,10 @@ Before 1.0, a minor version may break the API; every break is named here.
   task runs one more statement in its transaction. A timeout table that
   cannot be read fails that poll as a whole: the worker claims nothing
   and logs each poll at `ERROR` until the table can be read (ADR 0060).
+- The schema check reports the `interval` columns of the rate table,
+  the recurrence table and the execution timeout table as an error
+  when they have another type; the statements on these tables fail
+  with such a column (ADR 0060).
 
 ### Fixed
 
