@@ -240,6 +240,29 @@ without losing a row. Until the rows are renamed and the `CHECK`
 replaced, an enqueue that is held and the pause of a cycle fail at the
 caller with the error of the database.
 
+Recurring cycles ([ADR 0059](adr/0059-recurring-cycles.md)) need a
+table of their own, which `enableRecurringCycles()` turns on and
+`PostgresDdl.createCycleRecurrenceTable(CycleRecurrenceTable())`
+generates:
+
+```sql
+CREATE TABLE pendenz_cycle_recurrence (
+    task_type varchar(200) PRIMARY KEY,
+    enabled boolean NOT NULL DEFAULT true,
+    every interval CHECK (every >= interval '1 millisecond'
+                          AND extract(year FROM every) = 0 AND extract(month FROM every) = 0),
+    cron varchar(200),
+    zone varchar(64),
+    CHECK ((every IS NULL) <> (cron IS NULL)),
+    CHECK (zone IS NULL OR cron IS NOT NULL)
+);
+```
+
+A queue that does not call `enableRecurringCycles()` needs no such
+table and runs as before. The cycles of a recurrence and their tasks
+carry `recurrence:` and the name of the type in `created_by`; the
+schema check reports a column that is too narrow for it as a warning.
+
 A cycle table needs more, also in an application that plans no cycle
 ([ADR 0057](adr/0057-planned-cycles.md)): four columns, the status
 `PLANNED` in its check, and an index on the planned cycles. The
@@ -701,7 +724,7 @@ pendenz.startWorker(applicationScope, WorkerOptions(parallelism = 8, executionTi
 | `executionTimeout` | 10 min | how long one handler run may take, for task types without a timeout of their own |
 | `shutdownTimeout` | 30 s | how long a stopping worker lets running handlers finish before it cancels them and releases their tasks |
 | `maintenanceInterval` | 1 min | how often the sweep runs: schedules, retention; zero turns it off on this worker, any other value is at least 1 ms |
-| `cycleInterval` | `maintenanceInterval` | how often the pass for cycles runs: it finishes the cycles whose tasks are all finished and starts the planned cycles that are due; zero turns it off on this worker, any other value is at least 1 ms ([ADR 0057](adr/0057-planned-cycles.md)) |
+| `cycleInterval` | `maintenanceInterval` | how often the pass for cycles runs: it finishes the cycles whose tasks are all finished, plans the next cycle of every recurrence ([ADR 0059](adr/0059-recurring-cycles.md)) and starts the planned cycles that are due; zero turns it off on this worker, any other value is at least 1 ms ([ADR 0057](adr/0057-planned-cycles.md)) |
 | `clockTolerance` | a tenth of `lockTimeout` | how far the clock of the queue may differ from the time of the database before the worker logs a warning; compared at the start of the worker and every `maintenanceInterval` ([ADR 0058](adr/0058-the-clocks-of-a-worker-and-its-database.md)) |
 | `retentionBatchSize` | 1000 | rows one retention statement removes at most |
 | `promotionBatchSize` | 10 000 | due tasks one poll moves to `PENDING` at most, the longest due first; a full batch is followed by the next poll at once ([ADR 0050](adr/0050-a-promotion-that-fails.md)) |
@@ -1123,6 +1146,12 @@ suspend fun resume(taskId: Long, user: User) {
   one decides when and behind which cycle. `replanCycle` records
   nobody in the row, so an application that needs to know who moved a
   cycle writes that down itself or takes it from the listener's event.
+- `setCycleRecurrence` and `removeCycleRecurrence` take no actor and
+  the listener does not hear them, as for limits and rates. Who may
+  call them decides that cycles of a type start by themselves and when
+  ([ADR 0059](adr/0059-recurring-cycles.md)). The cycles a recurrence
+  plans carry `recurrence:<type>` as their creator, and the listener
+  hears each as `onCycleMoved` with that actor.
 - `task.statusReason` of a held task is the reason it is held for. A check
   that depends on why a task is held, for example that only a manager
   resumes what the rule of the type held, reads it there.

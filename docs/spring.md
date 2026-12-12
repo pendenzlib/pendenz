@@ -52,6 +52,11 @@ pendenz.worker.parallelism=8
       PendenzCustomizer { it.enableResourceBlocks(ResourceBlockTable("billing_resource_block")) }
   ```
 
+  Recurring cycles are turned on the same way, with
+  `it.enableRecurringCycles()` and `it.cycleRecurrence(type, rule)`
+  ([concepts](concepts.md#recurring-cycles)); the starter has no
+  property for them.
+
   The source of a planned cycle is registered the same way; no bean
   type is picked up for it, and `planCycle` refuses a type without a
   source ([concepts](concepts.md#planned-cycles)):

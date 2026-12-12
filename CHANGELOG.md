@@ -205,6 +205,33 @@ Before 1.0, a minor version may break the API; every break is named here.
   store that gives no time (ADR 0058).
 - `pendenz-spring-boot-starter`: the property
   `pendenz.worker.clock-tolerance` (ADR 0058).
+- Recurring cycles (ADR 0059): a queue with
+  `Builder.enableRecurringCycles()` keeps one planned cycle ahead for
+  every task type that has a cycle source and a row in the table
+  `pendenz_cycle_recurrence`. The rule of a row is
+  `CycleRecurrence.afterEnd(every)`, so long after the end of the last
+  cycle, or `CycleRecurrence.cron(expression, zone)`.
+  `Pendenz.setCycleRecurrence`, `removeCycleRecurrence` and
+  `cycleRecurrences` write and read the rows, as SQL does;
+  `Builder.cycleRecurrence` declares a row that is inserted where the
+  type has none. The cycles carry `recurrence:<type>` as creator and
+  wait for the last one with `PredecessorEnd.ANY`; the listener hears
+  `onCycleMoved` with `Action.PLAN_CYCLE`.
+- `CycleRecurrenceTable` with `CycleRecurrenceColumns`,
+  `PostgresDdl.createCycleRecurrenceTable` and
+  `QueueTables.cycleRecurrences`; the schema check reports the table
+  when it is missing or lacks a column, and a `created_by` too narrow
+  for the creator of a recurrence as a warning (ADR 0059).
+- `TaskStore.cycleRecurrences` with the interface
+  `CycleRecurrenceStore`, `CycleStore.newestCycle`,
+  `SqlDialect.cycleRecurrenceStatements` with `CycleRecurrenceSql` and
+  `CycleSql.newestCycle`, all with defaults: a store or a dialect of an
+  application compiles unchanged and refuses recurring cycles until it
+  has them (ADR 0059).
+- `pendenz-core-java`: `PendenzJava.setCycleRecurrence`,
+  `removeCycleRecurrence`, `cycleRecurrences`, and
+  `PendenzJava.Builder.enableRecurringCycles` and `cycleRecurrence`
+  (ADR 0059).
 
 ### Changed
 
@@ -518,6 +545,17 @@ Before 1.0, a minor version may break the API; every break is named here.
   task. The reason of a deferral is shown as well. An application that
   hid the reason of a hold with an `ErrorText` of its own sets a
   `ReasonText`.
+- **`enqueue`, `startCycle` and `planCycle` refuse a `createdBy` that
+  starts with `recurrence:`** with an `IllegalArgumentException`, as
+  they refuse `schedule:`; the prefix marks the cycles of a recurrence
+  (ADR 0059).
+- The pass for cycles runs one read more per pass on a queue with
+  `enableRecurringCycles()` and a cycle source, and per recurrence that
+  is switched on one transaction with two reads, and an insert when a
+  cycle is planned (ADR 0059).
+- `JdbcTaskStore` and `QueueTables` take the recurrence table as a new
+  last constructor parameter with a default. Code compiled against the
+  earlier constructors with defaults is compiled again (ADR 0059).
 
 ### Fixed
 

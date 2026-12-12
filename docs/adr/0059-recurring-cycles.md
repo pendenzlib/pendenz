@@ -480,3 +480,75 @@ All as proposed.
 12. The names are the prefix `recurrence:`, the table
     `pendenz_cycle_recurrence`, `CycleRecurrence.afterEnd` and
     `cron`, and `enableRecurringCycles`.
+
+## Noted during implementation
+
+Decided without asking:
+
+- **`removeCycleRecurrence` takes the name of the type**, a `String`,
+  where `setCycleRecurrence` takes the `TaskType`. A row of a type
+  that this queue no longer registers, or whose name was misspelt in
+  an `INSERT`, can so be removed through the API.
+- **`cycleRecurrences()` returns `CycleRecurrenceSetting`**, the row
+  as it stands: type, `enabled`, `every`, `cron`, `zone`, and
+  `everyByCalendar` for an interval with months or years. Its
+  `recurrence()` gives the rule or throws for a row that none can be
+  read from. A list of rules alone could not show such a row, and it
+  is the row an operator needs to see.
+- **The rules are `CycleRecurrence.AfterEnd` and
+  `CycleRecurrence.Cron`**, the two classes of a sealed interface,
+  with internal constructors and value equality. `afterEnd` refuses an
+  interval below one millisecond, as the generated table does.
+- **Seeding has a step of its own**, `seedCycleRecurrences`, beside
+  the seeding of limits and rates: it also runs at the first
+  `runMaintenance`, where limits and rates are not seeded today. That
+  call was left as it is.
+- **`CycleRecurrenceStore.planning(tx, type) { ... }`** wraps the
+  planning of one type, as `CycleStore.startOfPlannedCycle` wraps a
+  start: the default runs the block, the in-memory store holds its
+  lock over it. This is how the in-memory store plans under one lock
+  without rebuilding the lock of a row.
+- **The planning lives in `RecurrencePlanning`**, a class beside
+  `CyclePass`, which calls it between its two existing parts. The
+  pass now uses the shared `rethrowWhenStopped` of ADR 0058 and no
+  longer a private copy.
+- **The transaction that plans runs non-cancellable**, as the start of
+  a planned cycle does, with the stop asked for before it: a
+  transaction that commits is so always reported to the listener. The
+  ADR says that a worker stopped while it plans rolls back; with this
+  a stop waits for the two reads and the insert of the type at hand
+  and plans no further type.
+- **The cron rule reads `starts_at` of the last cycle only when it
+  lies after the clock.** That is the "later of the two" of the
+  decision.
+- **Schema check**: the recurrence table is checked for its existence
+  and its columns, and its type column for the longest declared
+  recurrence, as errors. `created_by` of the cycle table and the task
+  table is checked for `recurrence:<type>` of every type with a cycle
+  source, as a warning: the creator is only written when the table has
+  a row for the type.
+- **`CycleSql` keeps its constructor without `newestCycle`**, so a
+  dialect of an application compiles and links unchanged; with a null
+  statement `JdbcCycleStore.newestCycle` throws
+  `UnsupportedOperationException`.
+- **`Binder.long` takes a nullable value** instead of a second method
+  for the null interval.
+- The starter gets no property: no optional table has one, they are
+  turned on through a `PendenzCustomizer`.
+
+Deviations and what was found:
+
+- The decision lists `docs/java.md`, concepts, guide, SQL recipes and
+  the changelog; `docs/metrics.md`, `docs/spring.md`, the index
+  `docs/README.md` and the roadmap line of the README were followed up
+  as well.
+- No plan test was added for the lookup of the newest cycle: the
+  decision adds no index, and the measurement of the draft stands for
+  it.
+- The end-to-end case "two queues run the pass at the same time and
+  plan one cycle" exists with four queues and 32 passes. Without the
+  lock of the row it failed in one of three runs; the lock is proven
+  by a second case, in which another transaction holds the row and the
+  pass skips it. On the in-memory store the case with 16 passes failed
+  in three of three runs without the lock.
+- The `ERROR` line and the log are not tested, as decided.

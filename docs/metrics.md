@@ -63,7 +63,9 @@ reason of a hold is no tag: a rule may compute it from the payload.
 with `action=plan` and `replan`, and a planned cycle that the pass for
 cycles starts with `action=start`, as it counts `startCycle`
 ([ADR 0057](adr/0057-planned-cycles.md)). A start that fails is not
-counted; it is in the log of the worker.
+counted; it is in the log of the worker. A cycle that a recurrence
+plans is counted with `action=plan` like one of `planCycle`
+([ADR 0059](adr/0059-recurring-cycles.md)).
 
 The same refresh reads the state of every schedule ([ADR 0033](adr/0033-recurring-tasks.md)) and keeps
 two time gauges per schedule, tagged with `schedule` and `type`:
