@@ -343,4 +343,33 @@ used by one coroutine at a time; a difference equal to the tolerance
 does not warn; the worker's comparison runs in its coroutine and does
 not delay the start of a Spring application.
 
-A general review of the diff has not run yet.
+## Noted in the general review of the diff (2026-12-12)
+
+Two findings, both fixed in one commit, because they change the same
+class and its test.
+
+- **The wait for a connection could hide a difference.** The two
+  readings of the clock were taken around the whole transaction. A
+  clock 10 s ahead read as equal when the connection took 11 s to
+  arrive; a worker that had warned then logged that the clocks agree
+  again, and warned once more at the next comparison. The readings are
+  now taken inside the transaction, right around the statement. What
+  is left in the span is the answer of the database, as the decision
+  says. No hysteresis was added before the `INFO` line; that would be
+  a mechanism of its own.
+- **The worker's comparison ran in a read transaction.** With a
+  connection provider that sends reads to another host, the start of a
+  worker waited for a path that no poll uses, and the warning measured
+  that host. The worker now asks in a transaction that may write: its
+  start waits for nothing its first poll would not wait for, and every
+  worker of a table measures against the same database.
+  `Pendenz.clockDifference()` stays on the read transaction, because
+  `SpringConnectionProvider` refuses a writing transaction inside a
+  read-only transaction of the application. This replaces the note
+  under "Noted during implementation" and the check without a finding
+  above, which both name the read transaction for the worker.
+
+Tests: a clock 10 s ahead with a connection that takes 11 s gives
+10 s; `clockDifference()` asks in a read transaction; the worker asks
+first, in a transaction that may write. The first and the third fail
+without the fix.
