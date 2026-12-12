@@ -115,6 +115,10 @@ database's statement timeout is shorter than such a batch takes
 and starts planned ones; unset, it is the maintenance interval, and
 zero leaves cycles to other workers
 ([concepts](concepts.md#planned-cycles)).
+`pendenz.worker.clock-tolerance` is how far the clock of the queue may
+differ from the time of the database before the worker logs a warning;
+unset, it is a tenth of the lock timeout
+([guide](guide.md#the-clocks-of-several-instances)).
 `pendenz.worker.enabled=false` runs a node that only enqueues. A
 `ClaimStrategy` bean replaces the default `FairClaim`, as a `WakeUp` bean
 replaces polling.

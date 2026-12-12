@@ -203,6 +203,8 @@ Before 1.0, a minor version may break the API; every break is named here.
   application compiles unchanged and is not compared (ADR 0058).
 - `pendenz-core-java`: `PendenzJava.clockDifference()`, empty for a
   store that gives no time (ADR 0058).
+- `pendenz-spring-boot-starter`: the property
+  `pendenz.worker.clock-tolerance` (ADR 0058).
 
 ### Changed
 
