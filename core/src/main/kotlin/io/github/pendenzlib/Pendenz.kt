@@ -25,6 +25,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.slf4j.LoggerFactory
 import java.net.InetAddress
 import java.sql.Connection
 import java.time.Clock
@@ -745,6 +746,8 @@ public class Pendenz<ID : Any> private constructor(
         }
     }
 
+    private val log = LoggerFactory.getLogger(Pendenz::class.java)
+
     @Volatile
     private var recurrencesSeeded = false
 
@@ -760,6 +763,21 @@ public class Pendenz<ID : Any> private constructor(
                 store.transaction { tx -> declaredRecurrences.forEach { recurrences.seedRecurrence(tx, it) } }
             }
             recurrencesSeeded = true
+        }
+    }
+
+    /**
+     * The seeding for `runMaintenance`, whose parts each fail alone: a recurrence table that is missing or
+     * refuses a declared row must not keep the schedules, the retention and the pass for cycles from
+     * running. The failure is logged and the next call tries again.
+     */
+    @Suppress("TooGenericExceptionCaught") // a part of the maintenance that fails must not end the others
+    private suspend fun seedCycleRecurrencesOrLog() {
+        try {
+            seedCycleRecurrences()
+        } catch (e: Exception) {
+            rethrowWhenStopped(e)
+            log.error("the declared recurrences of cycles could not be inserted, the next maintenance tries again", e)
         }
     }
 
@@ -960,8 +978,8 @@ public class Pendenz<ID : Any> private constructor(
      * interval is zero; see ADR 0011, ADR 0029, ADR 0033 and ADR 0057.
      */
     public suspend fun runMaintenance(options: WorkerOptions = WorkerOptions()): Int {
-        seedCycleRecurrences()
         val removed = Maintenance(store, registry, clock, options, listener).run()
+        seedCycleRecurrencesOrLog()
         CyclePass(store, registry, clock, options, listener).run()
         return removed
     }

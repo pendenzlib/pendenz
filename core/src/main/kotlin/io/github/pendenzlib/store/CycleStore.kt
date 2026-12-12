@@ -226,6 +226,18 @@ public interface CycleStore<ID : Any> {
     ): CycleRecord<ID>? =
         throw UnsupportedOperationException("${this::class.simpleName} does not support recurring cycles")
 
+    /**
+     * When the cycle of [type] with the creator [createdBy] that ended last did so: the latest finish time
+     * among those that are FINISHED or CANCELLED, null when none has ended (ADR 0059). A cycle that a
+     * restart made ACTIVE again and that ended once more can be an older one than [newestCycle] returns.
+     * Locks nothing. The default refuses: a store written before recurring cycles has none.
+     */
+    public fun latestCycleEnd(
+        tx: StoreTransaction,
+        type: String,
+        createdBy: String,
+    ): Instant? = throw UnsupportedOperationException("${this::class.simpleName} does not support recurring cycles")
+
     public companion object {
         /** The reason written into the tasks a paused cycle holds; resuming the cycle releases exactly those. */
         public const val PAUSED_REASON: String = "cycle paused"

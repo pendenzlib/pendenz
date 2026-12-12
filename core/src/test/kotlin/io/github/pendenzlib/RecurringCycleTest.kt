@@ -283,6 +283,44 @@ class RecurringCycleTest {
             }
 
         @Test
+        fun `pass - planned cycle cancelled at 13 00, restarted last cycle ends at 16 00 - the next is for 18 00`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = afterTheFirstCycle()
+                pendenz.restart(store.tasks().first().id)
+                at("2026-10-19T13:00:00Z")
+                pendenz.cancelCycle(2)
+                at("2026-10-19T16:00:00Z")
+
+                pendenz.runAndPass()
+
+                // Assert
+                val next = pendenz.findCycle(3)!!
+                assertThat(next.status).isEqualTo(CycleStatus.PLANNED)
+                assertThat(next.startsAt).isEqualTo(Instant.parse("2026-10-19T18:00:00Z"))
+                assertThat(next.startsAfter).isEqualTo(2L)
+            }
+
+        @Test
+        fun `pass - cron, planned cycle cancelled, restarted last cycle ends later - that night stays skipped`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                pendenz.setCycleRecurrence(sendInvoice, atThree)
+                pendenz.runMaintenance()
+                at("2026-10-20T03:00:00Z")
+                pendenz.runMaintenance()
+                pendenz.runAndPass()
+                pendenz.restart(store.tasks().first().id)
+                pendenz.cancelCycle(2)
+                at("2026-10-20T09:00:00Z")
+
+                pendenz.runAndPass()
+
+                assertThat(pendenz.findCycle(3)!!.startsAt).isEqualTo(Instant.parse("2026-10-22T03:00:00Z"))
+            }
+
+        @Test
         fun `pass - replanCycle removed the predecessor, last cycle restarted - the planned one starts beside it`() =
             runBlocking<Unit> {
                 // Arrange

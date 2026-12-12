@@ -155,14 +155,20 @@ internal object RecurrenceMark {
     }
 }
 
-/** When the cycle after [last] starts by this rule, at [now]; [last] is null for the first cycle (ADR 0059). */
+/**
+ * When the next cycle starts by this rule, at [now] (ADR 0059). [last] is the cycle of the recurrence
+ * that was created last and [lastEnd] the latest end of any of its cycles; both are null for the first
+ * cycle. The two can come from different cycles: one that a restart made ACTIVE again ends after a
+ * cycle that was planned behind it and called off.
+ */
 internal fun CycleRecurrence.nextStart(
     last: CycleRecord<*>?,
+    lastEnd: Instant?,
     now: Instant,
 ): Instant =
     when (this) {
         is CycleRecurrence.AfterEnd -> {
-            if (last == null) now else (last.finishedAt ?: now).plus(every)
+            lastEnd?.plus(every) ?: now
         }
 
         is CycleRecurrence.Cron -> {

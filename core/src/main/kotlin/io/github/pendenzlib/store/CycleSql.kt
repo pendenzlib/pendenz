@@ -52,6 +52,9 @@ import io.github.pendenzlib.PayloadColumn
  *   and creator: one that has not ended before those that are FINISHED or CANCELLED, then the one created
  *   last, the larger id first among cycles of one creation time. Null for a
  *   dialect written before recurring cycles (ADR 0059).
+ * @property latestCycleEnd binds type, then createdBy; returns, as [LATEST_END], the latest finish time of the
+ *   cycles of that type and creator that are FINISHED or CANCELLED, null when there is none. Null for a
+ *   dialect written before recurring cycles (ADR 0059).
  */
 @Suppress("LongParameterList") // one parameter per statement, by design
 public class CycleSql(
@@ -75,8 +78,9 @@ public class CycleSql(
     public val lockExpiredCycles: String,
     public val deleteFinishedCycles: String,
     public val newestCycle: String?,
+    public val latestCycleEnd: String?,
 ) {
-    /** The statements as a dialect gave them before recurring cycles (ADR 0059), without [newestCycle]. */
+    /** The statements of a dialect written before recurring cycles (ADR 0059): no [newestCycle], [latestCycleEnd]. */
     public constructor(
         insertCycle: String,
         insertCycleWithId: String,
@@ -118,10 +122,14 @@ public class CycleSql(
         lockExpiredCycles,
         deleteFinishedCycles,
         null,
+        null,
     )
 
     public companion object {
         /** The column alias [CycleSql.updateCycleStatus] returns the status the cycle left under. */
         public const val MOVED_FROM: String = "moved_from"
+
+        /** The column alias [CycleSql.latestCycleEnd] returns the finish time under. */
+        public const val LATEST_END: String = "latest_end"
     }
 }

@@ -2863,6 +2863,40 @@ abstract class TaskStoreContractTest {
             }
 
         @Test
+        fun `latestCycleEnd - older cycle ended after the one created last - the end of the older cycle`() =
+            runBlocking<Unit> {
+                // Arrange
+                val creator = "recurrence:invoice-run"
+                val older = cycle("invoice-run", creator, t0)
+                val newer = cycle("invoice-run", creator, t1)
+                val open = cycle("invoice-run", creator, t1)
+                val foreign = cycle("invoice-run", "ops", t1)
+                val active = setOf(CycleStatus.ACTIVE)
+                store.transaction { tx ->
+                    cycleStore.updateCycleStatus(tx, newer, active, CycleStatus.CANCELLED, t1.plusSeconds(60))
+                    cycleStore.updateCycleStatus(tx, older, active, CycleStatus.FINISHED, t1.plusSeconds(120))
+                    cycleStore.updateCycleStatus(tx, foreign, active, CycleStatus.FINISHED, t1.plusSeconds(180))
+                }
+
+                val end = store.transaction { cycleStore.latestCycleEnd(it, "invoice-run", creator) }
+
+                // Assert
+                assertThat(end).isEqualTo(t1.plusSeconds(120))
+                assertThat(store.transaction { cycleStore.findCycle(it, open) }!!.status).isEqualTo(CycleStatus.ACTIVE)
+            }
+
+        @Test
+        fun `latestCycleEnd - no cycle of the creator has ended - null`() =
+            runBlocking<Unit> {
+                // Arrange
+                cycle("invoice-run", "recurrence:invoice-run", t0)
+
+                val end = store.transaction { cycleStore.latestCycleEnd(it, "invoice-run", "recurrence:invoice-run") }
+
+                assertThat(end).isNull()
+            }
+
+        @Test
         fun `newestCycle - no cycle of the creator - null`() =
             runBlocking<Unit> {
                 // Arrange

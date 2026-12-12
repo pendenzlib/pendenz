@@ -608,6 +608,18 @@ public class InMemoryTaskStore<ID : Any>(
                 ?.toRecord()
         }
 
+    override fun latestCycleEnd(
+        tx: StoreTransaction,
+        type: String,
+        createdBy: String,
+    ): Instant? =
+        locked(tx) {
+            cycleRows.values
+                .filter { it.type == type && it.createdBy == createdBy && it.status.isFinal }
+                .mapNotNull { it.finishedAt }
+                .maxOrNull()
+        }
+
     override fun dueCycles(
         tx: StoreTransaction,
         types: Collection<String>,

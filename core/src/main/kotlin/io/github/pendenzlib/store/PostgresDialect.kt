@@ -200,6 +200,7 @@ public object PostgresDialect : SqlDialect {
             lockExpiredCycles = s.lockExpiredCycles,
             deleteFinishedCycles = s.deleteFinishedCycles,
             newestCycle = s.newestCycle,
+            latestCycleEnd = s.latestCycleEnd,
         )
     }
 
@@ -349,6 +350,12 @@ public object PostgresDialect : SqlDialect {
             """
             SELECT $allCycleColumns FROM $ct WHERE ${cc.type} = ? AND ${cc.createdBy} = ?
             ORDER BY ${cc.status} IN ($ENDED), ${cc.createdAt} DESC, ${cc.id} DESC LIMIT 1
+            """.trimIndent()
+
+        val latestCycleEnd =
+            """
+            SELECT max(${cc.finishedAt}) AS ${CycleSql.LATEST_END} FROM $ct
+            WHERE ${cc.type} = ? AND ${cc.createdBy} = ? AND ${cc.status} IN ($ENDED)
             """.trimIndent()
 
         val lockCycle =

@@ -286,6 +286,48 @@ class RecurringCycleEndToEndTest {
                 assertThat(events).containsExactly("PLAN_CYCLE send-invoice PLANNED by recurrence:send-invoice")
             }
 
+        /** A queue that declares a recurrence for the invoices and has a source for the reminders as well. */
+        private fun declaring(): Pendenz<Long> =
+            Pendenz.create(table) {
+                dataSource(db.dataSource)
+                enableCycles(cycleTable)
+                enableRecurringCycles(recurrenceTable)
+                register(sendInvoice) { _, _ -> }
+                register(sendReminder) { _, _ -> }
+                cycleSource(sendInvoice) { CycleTasks.of(invoices) }
+                cycleSource(sendReminder) { CycleTasks.of(invoices) }
+                cycleRecurrence(sendInvoice, atThree)
+            }
+
+        @Test
+        fun `runMaintenance - recurrence declared, its table missing - returns and starts the planned cycle`() =
+            runBlocking<Unit> {
+                // Arrange
+                db.sql("""DROP TABLE "${recurrenceTable.name}"""")
+                val pendenz = declaring()
+                val reminders = pendenz.planCycle(sendReminder)
+
+                // Act
+                pendenz.runMaintenance()
+
+                assertThat(pendenz.findCycle(reminders)!!.status).isEqualTo(CycleStatus.ACTIVE)
+            }
+
+        @Test
+        fun `runMaintenance - the missing recurrence table exists at the next call - inserts the declared row`() =
+            runBlocking<Unit> {
+                // Arrange
+                db.sql("""DROP TABLE "${recurrenceTable.name}"""")
+                val pendenz = declaring()
+                pendenz.runMaintenance()
+                db.sql(PostgresDdl.createCycleRecurrenceTable(recurrenceTable))
+
+                // Act
+                pendenz.runMaintenance()
+
+                assertThat(db.string("""SELECT cron FROM "${recurrenceTable.name}"""")).isEqualTo("0 3 * * *")
+            }
+
         @Test
         fun `setCycleRecurrence - queue without enableRecurringCycles - IllegalStateException naming that method`() =
             runBlocking<Unit> {

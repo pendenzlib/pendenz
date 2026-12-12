@@ -99,6 +99,9 @@ internal class RecurrencePlanning<ID : Any>(
         val last = cycles.newestCycle(tx, type, creator)
         if (last != null && !last.status.isFinal) return null
         val now = clock.instant()
+        // Only the rule that counts from an end needs it, and not for the first cycle
+        val counts = last != null && recurrence is CycleRecurrence.AfterEnd
+        val lastEnd = if (counts) cycles.latestCycleEnd(tx, type, creator) else null
         // A predecessor that retention has deleted since the read is not named
         val predecessor = last?.let { cycles.lockPredecessor(tx, it.id) }
         val plan =
@@ -109,7 +112,7 @@ internal class RecurrencePlanning<ID : Any>(
                 createdAt = now,
                 createdBy = creator,
                 status = CycleStatus.PLANNED,
-                startsAt = recurrence.nextStart(last, now),
+                startsAt = recurrence.nextStart(last, lastEnd, now),
                 startsAfter = predecessor?.id,
                 startsAfterEnd = predecessor?.let { PredecessorEnd.ANY },
                 startedAt = null,
