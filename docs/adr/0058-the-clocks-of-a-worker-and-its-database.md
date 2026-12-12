@@ -1,6 +1,6 @@
 # The clocks of a worker and its database
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-07
 
 ## Context
@@ -236,30 +236,16 @@ compares changes.
   worker options in `docs/guide.md`, a paragraph on clocks of several
   instances there, `docs/java.md`, the changelog.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-12)
 
-Each with the proposal this draft follows.
+All as proposed.
 
-1. What a difference beyond the tolerance does: a warning (proposed);
-   or the worker does not start, or stops claiming until the clocks
-   agree.
-2. The default tolerance: a tenth of `lockTimeout` (proposed); or a
-   fixed value such as one second, which also bounds how early or
-   late a task is claimed; or half of `lockTimeout -
-   heartbeatInterval`, the largest value that still rules out the
-   double run between two workers with the same options.
-3. An option for it: `WorkerOptions.clockTolerance` (proposed); or
-   no option and the default alone.
-4. When to compare: in the worker, at its start and at the pace of
-   its maintenance sweep (proposed); or at the start only, which
-   misses a clock that drifts or jumps later; or in `runMaintenance`
-   as well, which keeps no state and would log at every call.
-5. What is logged while a difference lasts: one line when it begins
-   and one when it ends (proposed); or one line per comparison.
-6. `Pendenz.clockDifference()` as public API (proposed); or the
-   comparison internal to the worker, with nothing a test or an
-   application can read.
-7. The seam: `TaskStore.databaseTime` with a default of null
-   (proposed); or a statement the worker runs through the
-   `ConnectionProvider`, which leaves a store of an application
-   without the comparison in any case.
+1. A difference beyond the tolerance is a warning in the log; the
+   worker starts and claims.
+2. The default tolerance is a tenth of `lockTimeout`.
+3. `WorkerOptions.clockTolerance` sets another one.
+4. The worker compares at its start and at the pace of its
+   maintenance sweep; `runMaintenance` and `runPending` do not.
+5. One line when a difference begins and one when it ends.
+6. `Pendenz.clockDifference()` is public API.
+7. The seam is `TaskStore.databaseTime`, with a default of null.
