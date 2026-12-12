@@ -9,7 +9,7 @@ package io.github.pendenzlib.store
  * @property timeouts binds nothing; returns the type column, the timeout in microseconds as [TIMEOUT_MICROS]
  *   and the months of the interval, years counted as twelve, as [TIMEOUT_MONTHS], by type. An interval too
  *   long for a `bigint` of microseconds is returned as one of [MAXIMUM_SECONDS], with its sign, so that
- *   no row makes the statement fail.
+ *   no row makes the statement fail, and a timeout that is NULL as zero, which no worker uses.
  */
 public class ExecutionTimeoutSql(
     public val setTimeout: String,

@@ -221,17 +221,38 @@ class ExecutionTimeoutEndToEndTest {
         }
 
         @Test
-        fun `executionTimeouts - rows of a month and of zero for two types - lists both as not usable`() =
+        fun `runPending - row of NULL, 50 ms on the type - the run fails with the type's timeout`() =
+            runBlocking<Unit> {
+                // Arrange: under the longest timeout the handler would end after two seconds, SUCCEEDED
+                withoutCheck()
+                db.sql("""INSERT INTO "${timeoutTable.name}" VALUES ('import-orders', NULL)""")
+                val type = importOrders(inCode = 50.ms)
+                val pendenz = queue(type) { _, _ -> delay(2_000) }
+                val id = pendenz.enqueue(type, Orders("Nordwind"))
+
+                // Act
+                pendenz.runPending()
+
+                // Assert
+                val task = pendenz.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.FAILED)
+                assertThat(task.lastError).contains("Timed out")
+            }
+
+        @Test
+        fun `executionTimeouts - rows of a month, of zero and of NULL for three types - lists all as not usable`() =
             runBlocking<Unit> {
                 // Arrange
                 withoutCheck()
                 insertRow("1 month")
                 db.sql("""INSERT INTO "${timeoutTable.name}" VALUES ('export-orders', interval '0')""")
+                db.sql("""INSERT INTO "${timeoutTable.name}" VALUES ('archive-orders', NULL)""")
                 val pendenz = queue(importOrders()) { _, _ -> }
 
                 val rows = pendenz.executionTimeouts()
 
                 assertThat(rows.map { "${it.type} byCalendar=${it.byCalendar} usable=${it.usable}" }).containsExactly(
+                    "archive-orders byCalendar=false usable=false",
                     "export-orders byCalendar=false usable=false",
                     "import-orders byCalendar=true usable=false",
                 )

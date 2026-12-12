@@ -216,12 +216,14 @@ public object PostgresDialect : SqlDialect {
                     "ON CONFLICT ($type) DO UPDATE SET $timeout = EXCLUDED.$timeout",
             removeTimeout = "DELETE FROM $t WHERE $type = ?",
             // Microseconds, so that a value below a millisecond is told from zero, and bounded, so that no
-            // interval overflows the bigint; the months tell an interval by the calendar from one of a fixed
-            // length, a year counting as twelve
+            // interval overflows the bigint. LEAST and GREATEST ignore NULL, so a NULL of a table without
+            // NOT NULL is made zero first and is a row no worker uses, not the longest timeout. The months
+            // tell an interval by the calendar from one of a fixed length, a year counting as twelve
             timeouts =
-                "SELECT $type, (GREATEST(LEAST(extract(epoch FROM $timeout), $max), -$max) * 1000000)::bigint " +
+                "SELECT $type, " +
+                    "(GREATEST(LEAST(COALESCE(extract(epoch FROM $timeout), 0), $max), -$max) * 1000000)::bigint " +
                     "AS ${ExecutionTimeoutSql.TIMEOUT_MICROS}, " +
-                    "(extract(year FROM $timeout) * 12 + extract(month FROM $timeout))::int " +
+                    "COALESCE(extract(year FROM $timeout) * 12 + extract(month FROM $timeout), 0)::int " +
                     "AS ${ExecutionTimeoutSql.TIMEOUT_MONTHS} FROM $t ORDER BY $type",
         )
     }
