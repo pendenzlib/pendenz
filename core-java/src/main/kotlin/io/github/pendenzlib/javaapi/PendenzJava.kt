@@ -4,6 +4,8 @@ import io.github.pendenzlib.Backlog
 import io.github.pendenzlib.CallerDefaults
 import io.github.pendenzlib.ConnectionProvider
 import io.github.pendenzlib.CycleRecord
+import io.github.pendenzlib.CycleRecurrence
+import io.github.pendenzlib.CycleRecurrenceSetting
 import io.github.pendenzlib.CycleSource
 import io.github.pendenzlib.CycleTasks
 import io.github.pendenzlib.EnqueueRequest
@@ -23,6 +25,7 @@ import io.github.pendenzlib.TaskResult
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
@@ -357,6 +360,23 @@ public class PendenzJava<ID : Any> private constructor(
     /** Every resource rate. See [Pendenz.resourceRates]. */
     public fun resourceRates(): List<ResourceRate> = runBlocking { pendenz.resourceRates() }
 
+    /**
+     * Writes the rule by which the cycles of [type] recur, switched on unless [enabled] is false. See
+     * [Pendenz.setCycleRecurrence] and ADR 0059.
+     */
+    @JvmOverloads
+    public fun setCycleRecurrence(
+        type: TaskType<*>,
+        recurrence: CycleRecurrence,
+        enabled: Boolean = true,
+    ): Unit = runBlocking { pendenz.setCycleRecurrence(type, recurrence, enabled) }
+
+    /** Removes the recurrence of the task type named [type]. See [Pendenz.removeCycleRecurrence]. */
+    public fun removeCycleRecurrence(type: String): Boolean = runBlocking { pendenz.removeCycleRecurrence(type) }
+
+    /** Every recurrence as its row stands. See [Pendenz.cycleRecurrences]. */
+    public fun cycleRecurrences(): List<CycleRecurrenceSetting> = runBlocking { pendenz.cycleRecurrences() }
+
     /** Blocks a resource, or a `LIKE` pattern, until [until]. See [Pendenz.blockResource]. */
     public fun blockResource(
         name: String,
@@ -459,6 +479,24 @@ public class PendenzJava<ID : Any> private constructor(
 
         /** Enable rate limits per resource in the default tables (ADR 0040); needs [enableResourceLimits]. */
         public fun enableResourceRates(): Builder<ID> = apply { inner.enableResourceRates() }
+
+        /** Enable recurring cycles with their rules in [recurrenceTable] (ADR 0059); needs [enableCycles]. */
+        public fun enableRecurringCycles(recurrenceTable: CycleRecurrenceTable): Builder<ID> =
+            apply { inner.enableRecurringCycles(recurrenceTable) }
+
+        /** Enable recurring cycles with their rules in the default table (ADR 0059); needs [enableCycles]. */
+        public fun enableRecurringCycles(): Builder<ID> = apply { inner.enableRecurringCycles() }
+
+        /**
+         * Declares the rule by which the cycles of [type] recur; it is inserted only where the table has no
+         * row for the type. See [Pendenz.Builder.cycleRecurrence].
+         */
+        @JvmOverloads
+        public fun cycleRecurrence(
+            type: TaskType<*>,
+            recurrence: CycleRecurrence,
+            enabled: Boolean = true,
+        ): Builder<ID> = apply { inner.cycleRecurrence(type, recurrence, enabled) }
 
         public fun clock(clock: Clock): Builder<ID> = apply { inner.clock(clock) }
 
