@@ -13,8 +13,9 @@ package io.github.pendenzlib.store
  * @property seedRecurrence binds the same; inserts unless the type has a row.
  * @property removeRecurrence binds type.
  * @property recurrences binds nothing; returns every row, by type.
- * @property enabledTypes binds the types as a string array; returns the type column of those whose row is
- *   switched on, by type.
+ * @property typesToPlanFor binds the types as a string array, then the prefix of the creator; returns the type
+ *   column of those whose row is switched on and that have no cycle of their type, with the prefix and the
+ *   type as creator, that has not ended, by type.
  * @property lockEnabled binds type; locks the row until the transaction ends if it is switched on, skipping a
  *   row another transaction holds, and returns it.
  */
@@ -23,7 +24,7 @@ public class CycleRecurrenceSql(
     public val seedRecurrence: String,
     public val removeRecurrence: String,
     public val recurrences: String,
-    public val enabledTypes: String,
+    public val typesToPlanFor: String,
     public val lockEnabled: String,
 ) {
     public companion object {

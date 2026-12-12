@@ -635,6 +635,25 @@ class PostgresSchemaCheckTest {
             assertThat(findings.single().column).isEqualTo("task_type")
         }
 
+        @Test
+        fun `check - no recurrence declared, type column too narrow for a type with a cycle source - one warning`() {
+            // Arrange
+            db.sql(PostgresDdl.createCycleRecurrenceTable(recurrences))
+            db.sql("""ALTER TABLE "${recurrences.name}" ALTER COLUMN task_type TYPE varchar(12)""")
+            val pendenz =
+                queue {
+                    enableRecurringCycles(recurrences)
+                    cycleSource(closeInvoice) { CycleTasks.of(listOf(Invoice("2026-10"))) }
+                }
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, pendenz)
+
+            // Assert
+            assertThat(findings.map { it.severity }).containsExactly(Severity.WARNING)
+            assertThat(findings.single().column).isEqualTo("task_type")
+        }
+
         @ParameterizedTest
         @CsvSource("task, 23, 1", "task, 24, 0", "cycle, 23, 1", "cycle, 24, 0")
         fun `check - created_by around the 24 characters of a recurrence's creator - a warning below, none at it`(

@@ -501,6 +501,25 @@ class RecurringCycleTest {
             }
 
         @Test
+        fun `pass - clock ten seconds behind the one that planned the cancelled cycle - plans one cycle`() =
+            runBlocking<Unit> {
+                // Arrange
+                val ahead = pendenz()
+                ahead.setCycleRecurrence(sendInvoice, atThree)
+                ahead.runMaintenance()
+                ahead.cancelCycle(1)
+                clock.advance(Duration.ofSeconds(-10))
+                val behind = pendenz()
+                behind.runMaintenance()
+
+                behind.runMaintenance()
+
+                assertThat(
+                    behind.allCycles().map { it.status },
+                ).containsExactly(CycleStatus.CANCELLED, CycleStatus.PLANNED)
+            }
+
+        @Test
         fun `pass - recurrence of a type without a source on this queue - plans nothing`() =
             runBlocking<Unit> {
                 // Arrange

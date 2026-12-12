@@ -28,7 +28,7 @@ internal class SchemaFacts(
     val seededRates: List<String>,
     val describesErrorsByDefault: Boolean,
     val seededRecurrences: List<String> = emptyList(),
-    val recurrenceCreators: List<String> = emptyList(),
+    val recurringTypes: List<String> = emptyList(),
 ) {
     /**
      * How long the default text of an expired lock is when the worker that

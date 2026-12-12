@@ -43,7 +43,10 @@ public class InMemoryTaskStore<ID : Any>(
     private val limits = LinkedHashMap<String, Int>()
     private val blocks = InMemoryResourceBlockStore { tx -> require(tx === NoTransaction) { foreign(tx) } }
     private val rates = InMemoryResourceRateStore { tx -> require(tx === NoTransaction) { foreign(tx) } }
-    private val recurrences = InMemoryCycleRecurrenceStore(lock) { tx -> require(tx === NoTransaction) { foreign(tx) } }
+    private val recurrences =
+        InMemoryCycleRecurrenceStore(lock, { tx -> require(tx === NoTransaction) { foreign(tx) } }) { type, createdBy ->
+            cycleRows.values.any { it.type == type && it.createdBy == createdBy && !it.status.isFinal }
+        }
     private val sequence = AtomicLong()
 
     /** Cycles count on their own, as the cycle table's identity column does. */
@@ -588,7 +591,10 @@ public class InMemoryTaskStore<ID : Any>(
             id
         }
 
-    /** The last inserted of several cycles with one creation time, which a clock that stands still gives. */
+    /**
+     * A cycle that has not ended goes before those that have; among several with one creation time, which
+     * a clock that stands still gives, the last inserted.
+     */
     override fun newestCycle(
         tx: StoreTransaction,
         type: String,
@@ -598,7 +604,7 @@ public class InMemoryTaskStore<ID : Any>(
             cycleRows.values
                 .filter { it.type == type && it.createdBy == createdBy }
                 .reversed()
-                .maxByOrNull { it.createdAt }
+                .maxWithOrNull(compareBy<InMemoryCycleRow<ID>> { !it.status.isFinal }.thenBy { it.createdAt })
                 ?.toRecord()
         }
 

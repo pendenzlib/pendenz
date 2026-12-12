@@ -29,10 +29,15 @@ public interface CycleRecurrenceStore {
     /** Every row, by type. */
     public fun recurrences(tx: StoreTransaction): List<CycleRecurrenceSetting>
 
-    /** Those of [types] whose row is switched on, by name. Locks nothing. */
-    public fun enabledTypes(
+    /**
+     * Those of [types] that a pass has to plan for, by name: their row is switched on, and no cycle of the
+     * type with the creator [creatorPrefix] plus the type is PLANNED, ACTIVE or PAUSED. Locks nothing; the
+     * planning reads again under the lock of the row.
+     */
+    public fun typesToPlanFor(
         tx: StoreTransaction,
         types: Collection<String>,
+        creatorPrefix: String,
     ): List<String>
 
     /**

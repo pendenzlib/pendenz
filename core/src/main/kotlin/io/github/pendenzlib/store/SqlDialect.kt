@@ -52,7 +52,10 @@ public interface SqlDialect {
      * The statements for the recurrence table of the cycles (ADR 0059). The
      * default refuses: a dialect written before recurring cycles has none.
      */
-    public fun cycleRecurrenceStatements(recurrenceTable: CycleRecurrenceTable): CycleRecurrenceSql =
+    public fun cycleRecurrenceStatements(
+        recurrenceTable: CycleRecurrenceTable,
+        cycleTable: CycleTable<*>,
+    ): CycleRecurrenceSql =
         throw UnsupportedOperationException("${this::class.simpleName} does not support recurring cycles")
 
     /** The statements for cycles over [table], kept in [cycleTable]. See ADR 0016. */

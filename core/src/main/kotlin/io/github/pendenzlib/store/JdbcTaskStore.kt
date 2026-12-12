@@ -97,7 +97,10 @@ public class JdbcTaskStore<ID : Any>
             }
 
         override val cycleRecurrences: CycleRecurrenceStore? =
-            recurrenceTable?.let { JdbcCycleRecurrenceStore(dialect.cycleRecurrenceStatements(it), it.columns) }
+            recurrenceTable?.let {
+                val statements = dialect.cycleRecurrenceStatements(it, checkNotNull(cycleTable))
+                JdbcCycleRecurrenceStore(statements, it.columns)
+            }
 
         override suspend fun <T> transaction(block: (StoreTransaction) -> T): T =
             connections.inTransaction { block(JdbcTransaction(it)) }

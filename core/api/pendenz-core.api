@@ -1469,25 +1469,25 @@ public final class io/github/pendenzlib/store/CycleRecurrenceSql {
 	public static final field EVERY_MILLIS Ljava/lang/String;
 	public static final field EVERY_MONTHS Ljava/lang/String;
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public final fun getEnabledTypes ()Ljava/lang/String;
 	public final fun getLockEnabled ()Ljava/lang/String;
 	public final fun getRecurrences ()Ljava/lang/String;
 	public final fun getRemoveRecurrence ()Ljava/lang/String;
 	public final fun getSeedRecurrence ()Ljava/lang/String;
 	public final fun getSetRecurrence ()Ljava/lang/String;
+	public final fun getTypesToPlanFor ()Ljava/lang/String;
 }
 
 public final class io/github/pendenzlib/store/CycleRecurrenceSql$Companion {
 }
 
 public abstract interface class io/github/pendenzlib/store/CycleRecurrenceStore {
-	public abstract fun enabledTypes (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;)Ljava/util/List;
 	public abstract fun lockEnabled (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;)Lio/github/pendenzlib/CycleRecurrenceSetting;
 	public fun planning (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public abstract fun recurrences (Lio/github/pendenzlib/store/StoreTransaction;)Ljava/util/List;
 	public abstract fun removeRecurrence (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;)Z
 	public abstract fun seedRecurrence (Lio/github/pendenzlib/store/StoreTransaction;Lio/github/pendenzlib/CycleRecurrenceSetting;)V
 	public abstract fun setRecurrence (Lio/github/pendenzlib/store/StoreTransaction;Lio/github/pendenzlib/CycleRecurrenceSetting;)V
+	public abstract fun typesToPlanFor (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Ljava/lang/String;)Ljava/util/List;
 }
 
 public final class io/github/pendenzlib/store/CycleSql {
@@ -1780,7 +1780,7 @@ public final class io/github/pendenzlib/store/Outcome$Succeeded : io/github/pend
 
 public final class io/github/pendenzlib/store/PostgresDialect : io/github/pendenzlib/store/SqlDialect {
 	public static final field INSTANCE Lio/github/pendenzlib/store/PostgresDialect;
-	public fun cycleRecurrenceStatements (Lio/github/pendenzlib/schema/CycleRecurrenceTable;)Lio/github/pendenzlib/store/CycleRecurrenceSql;
+	public fun cycleRecurrenceStatements (Lio/github/pendenzlib/schema/CycleRecurrenceTable;Lio/github/pendenzlib/schema/CycleTable;)Lio/github/pendenzlib/store/CycleRecurrenceSql;
 	public fun cycleStatements (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/CycleTable;)Lio/github/pendenzlib/store/CycleSql;
 	public fun getDatabaseTime ()Ljava/lang/String;
 	public fun resourceBlockStatements (Lio/github/pendenzlib/schema/ResourceBlockTable;)Lio/github/pendenzlib/store/ResourceBlockSql;
@@ -1866,7 +1866,7 @@ public abstract interface class io/github/pendenzlib/store/ResourceRateStore {
 }
 
 public abstract interface class io/github/pendenzlib/store/SqlDialect {
-	public fun cycleRecurrenceStatements (Lio/github/pendenzlib/schema/CycleRecurrenceTable;)Lio/github/pendenzlib/store/CycleRecurrenceSql;
+	public fun cycleRecurrenceStatements (Lio/github/pendenzlib/schema/CycleRecurrenceTable;Lio/github/pendenzlib/schema/CycleTable;)Lio/github/pendenzlib/store/CycleRecurrenceSql;
 	public abstract fun cycleStatements (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/CycleTable;)Lio/github/pendenzlib/store/CycleSql;
 	public fun getDatabaseTime ()Ljava/lang/String;
 	public abstract fun resourceBlockStatements (Lio/github/pendenzlib/schema/ResourceBlockTable;)Lio/github/pendenzlib/store/ResourceBlockSql;

@@ -10,10 +10,12 @@ import java.util.TreeMap
  *
  * @param lock the lock of the store.
  * @param requireOwn refuses a transaction handle of another store.
+ * @param hasOpenCycle whether a cycle of the type and creator has not ended; called under the lock.
  */
 internal class InMemoryCycleRecurrenceStore(
     private val lock: Any,
     private val requireOwn: (StoreTransaction) -> Unit,
+    private val hasOpenCycle: (type: String, createdBy: String) -> Boolean,
 ) : CycleRecurrenceStore {
     private val rows = TreeMap<String, CycleRecurrenceSetting>()
 
@@ -42,10 +44,16 @@ internal class InMemoryCycleRecurrenceStore(
 
     override fun recurrences(tx: StoreTransaction): List<CycleRecurrenceSetting> = locked(tx) { rows.values.toList() }
 
-    override fun enabledTypes(
+    override fun typesToPlanFor(
         tx: StoreTransaction,
         types: Collection<String>,
-    ): List<String> = locked(tx) { rows.values.filter { it.enabled && it.type in types }.map { it.type } }
+        creatorPrefix: String,
+    ): List<String> =
+        locked(tx) {
+            rows.values
+                .filter { it.enabled && it.type in types && !hasOpenCycle(it.type, creatorPrefix + it.type) }
+                .map { it.type }
+        }
 
     override fun lockEnabled(
         tx: StoreTransaction,

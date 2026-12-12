@@ -43,15 +43,17 @@ internal class JdbcCycleRecurrenceStore(
     override fun recurrences(tx: StoreTransaction): List<CycleRecurrenceSetting> =
         tx.jdbc.query(sql.recurrences, {}) { rs -> buildList { while (rs.next()) add(rs.setting()) } }
 
-    override fun enabledTypes(
+    override fun typesToPlanFor(
         tx: StoreTransaction,
         types: Collection<String>,
+        creatorPrefix: String,
     ): List<String> {
         if (types.isEmpty()) return emptyList()
         val connection = tx.jdbc
-        return connection.query(sql.enabledTypes, { bind -> bind.stringArray(connection, types) }) { rs ->
-            buildList { while (rs.next()) add(rs.getString(columns.type)) }
-        }
+        return connection.query(sql.typesToPlanFor, { bind ->
+            bind.stringArray(connection, types)
+            bind.string(creatorPrefix)
+        }) { rs -> buildList { while (rs.next()) add(rs.getString(columns.type)) } }
     }
 
     override fun lockEnabled(

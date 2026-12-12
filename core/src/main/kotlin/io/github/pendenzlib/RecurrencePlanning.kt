@@ -15,8 +15,10 @@ import java.time.Clock
 /**
  * The part of the pass for cycles that keeps one planned cycle ahead for
  * every recurrence that is switched on (ADR 0059): for each type with a
- * source on this queue and such a row, a cycle is planned when the newest
- * one the recurrence planned has ended, or when there is none yet.
+ * source on this queue and such a row, a cycle is planned when no cycle
+ * of the recurrence is open, counted from the last one that has ended.
+ * One read finds the types without an open cycle; only those get a
+ * transaction.
  */
 internal class RecurrencePlanning<ID : Any>(
     private val store: TaskStore<ID>,
@@ -37,7 +39,7 @@ internal class RecurrencePlanning<ID : Any>(
         val recurrences = store.cycleRecurrences ?: return
         val sources = registry.cycleSources.keys
         if (sources.isEmpty()) return
-        val types = store.readTransaction { tx -> recurrences.enabledTypes(tx, sources) }
+        val types = store.readTransaction { tx -> recurrences.typesToPlanFor(tx, sources, RecurrenceMark.PREFIX) }
         var failed = 0
         var first: Pair<String, Exception>? = null
         types.forEach { type ->
@@ -81,9 +83,9 @@ internal class RecurrencePlanning<ID : Any>(
     }
 
     /**
-     * Under the lock of the row: nothing while the newest cycle of the
-     * recurrence is PLANNED, ACTIVE or PAUSED, otherwise the next one,
-     * waiting for that cycle with [PredecessorEnd.ANY].
+     * Under the lock of the row, read again: nothing while a cycle of
+     * the recurrence is PLANNED, ACTIVE or PAUSED, otherwise the next
+     * one, waiting for the last ended cycle with [PredecessorEnd.ANY].
      */
     private fun planned(
         tx: StoreTransaction,

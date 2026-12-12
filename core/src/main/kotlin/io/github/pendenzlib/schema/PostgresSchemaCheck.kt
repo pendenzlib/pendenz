@@ -4,6 +4,7 @@ import io.github.pendenzlib.CycleLane
 import io.github.pendenzlib.CycleStatus
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.PredecessorEnd
+import io.github.pendenzlib.RecurrenceMark
 import io.github.pendenzlib.SchemaFacts
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.schema.SchemaFinding.Severity
@@ -210,7 +211,13 @@ internal object ExpectedTables {
                 ExpectedTable("resource start table", it.name, ddl, it.columns.all, widths, times = times)
             },
             tables.cycleRecurrences?.let {
-                val widths = listOfNotNull(seeded(it.columns.type, facts.seededRecurrences, "recurrence"))
+                // setCycleRecurrence can write a row for every type with a cycle source; it may never be called
+                val settable =
+                    facts.recurringTypes.maxByOrNull { name -> name.length }?.let { name ->
+                        val what = "the task type $name, which has a cycle source,"
+                        Width(it.columns.type, name.length, what, Severity.WARNING)
+                    }
+                val widths = listOfNotNull(seeded(it.columns.type, facts.seededRecurrences, "recurrence"), settable)
                 val ddl = "createCycleRecurrenceTable"
                 ExpectedTable("cycle recurrence table", it.name, ddl, it.columns.all, widths)
             },
@@ -294,8 +301,9 @@ internal object ExpectedTables {
         column: String,
         facts: SchemaFacts,
     ): Width? =
-        facts.recurrenceCreators.maxByOrNull { it.length }?.let {
-            Width(column, it.length, "the creator $it of a recurrence's cycles", Severity.WARNING)
+        facts.recurringTypes.maxByOrNull { it.length }?.let {
+            val creator = RecurrenceMark.creator(it)
+            Width(column, creator.length, "the creator $creator of a recurrence's cycles", Severity.WARNING)
         }
 
     /** The longest resource name fixed on a task type: every task of the type has it. */

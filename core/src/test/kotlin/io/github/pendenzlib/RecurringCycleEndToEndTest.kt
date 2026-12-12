@@ -13,6 +13,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
@@ -32,6 +33,7 @@ import java.sql.SQLException
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 
 /**
@@ -223,6 +225,88 @@ class RecurringCycleEndToEndTest {
     }
 
     @Nested
+    inner class Reporting {
+        private val events = CopyOnWriteArrayList<String>()
+
+        private fun listening(): Pendenz<Long> =
+            Pendenz.create(table) {
+                dataSource(db.dataSource)
+                enableCycles(cycleTable)
+                enableRecurringCycles(recurrenceTable)
+                clock(clock)
+                register(sendInvoice) { _, _ -> }
+                register(sendReminder) { _, _ -> }
+                cycleSource(sendInvoice) { CycleTasks.of(invoices) }
+                cycleSource(sendReminder) { CycleTasks.of(invoices) }
+                listener(
+                    object : TaskListener<Long> {
+                        override fun onCycleMoved(cycle: CycleEvent<Long>) {
+                            events += "${cycle.action} ${cycle.type} ${cycle.to} by ${cycle.actor}"
+                        }
+                    },
+                )
+            }
+
+        @Test
+        fun `pass - recurrence plans a cycle - the listener hears PLAN_CYCLE with the recurrence as actor`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = listening()
+                pendenz.setCycleRecurrence(sendInvoice, atThree)
+
+                // Act
+                pendenz.runMaintenance()
+
+                assertThat(events).containsExactly("PLAN_CYCLE send-invoice PLANNED by recurrence:send-invoice")
+            }
+
+        @Test
+        fun `pass - stopped while the insert of the first of two cycles waits - that one is planned and reported`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = listening()
+                pendenz.setCycleRecurrence(sendInvoice, atThree)
+                pendenz.setCycleRecurrence(sendReminder, atThree)
+                val inserts = db.dataSource.connection.also { held += it }
+                inserts.autoCommit = false
+                inserts.createStatement().use { it.execute("""LOCK TABLE "${cycleTable.name}" IN SHARE MODE""") }
+                val pass = scope.launch { pendenz.runMaintenance() }
+                val onCycles = """relation = '"${cycleTable.name}"'::regclass"""
+                val waiting = "SELECT count(*) FROM pg_locks WHERE $onCycles AND NOT granted"
+                await atMost Duration.ofSeconds(10) untilAsserted { assertThat(db.count(waiting)).isEqualTo(1) }
+
+                // Act
+                pass.cancel()
+                inserts.rollback()
+                pass.join()
+
+                // Assert
+                assertThat(cyclesOf(sendInvoice)).isEqualTo(1)
+                assertThat(cyclesOf(sendReminder)).isZero()
+                assertThat(events).containsExactly("PLAN_CYCLE send-invoice PLANNED by recurrence:send-invoice")
+            }
+
+        @Test
+        fun `setCycleRecurrence - queue without enableRecurringCycles - IllegalStateException naming that method`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz =
+                    Pendenz.create(table) {
+                        dataSource(db.dataSource)
+                        enableCycles(cycleTable)
+                        register(sendInvoice) { _, _ -> }
+                        cycleSource(sendInvoice) { CycleTasks.of(invoices) }
+                    }
+
+                val refused = runCatching { pendenz.setCycleRecurrence(sendInvoice, twoHours) }
+
+                assertThat(refused.exceptionOrNull())
+                    .isInstanceOf(IllegalStateException::class.java)
+                    .hasMessageContaining("enableRecurringCycles()")
+            }
+    }
+
+    @Nested
     inner class RowsWrittenWithSql {
         @Test
         fun `pass - row inserted with a type and an interval of one day - the next cycle is 24 hours after the end`() =
@@ -273,6 +357,8 @@ class RecurringCycleEndToEndTest {
                 "'send-invoice', true, interval '1 year', NULL, NULL",
                 "'send-invoice', true, NULL, 'every night', NULL",
                 "'send-invoice', true, NULL, '0 3 * * *', 'Mars/Olympus'",
+                "'send-invoice', true, interval '-2 hours', NULL, NULL",
+                "'send-invoice', true, interval '0 seconds', NULL, NULL",
             ],
         )
         fun `pass - table without checks, row no rule can be read from - plans for the other type alone`(row: String) =

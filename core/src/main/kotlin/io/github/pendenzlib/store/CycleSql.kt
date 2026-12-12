@@ -48,8 +48,9 @@ import io.github.pendenzlib.PayloadColumn
  * @property deleteFinishedCycles binds the ids [lockExpiredCycles] returned as an array of the cycle id's SQL
  *   type; deletes those that still have no task in their lane and that no PLANNED cycle names, read after the
  *   locks were taken (ADR 0057).
- * @property newestCycle binds type, then createdBy; returns all mapped cycle columns of the cycle of that type
- *   and creator that was created last, the larger id first among cycles of one creation time. Null for a
+ * @property newestCycle binds type, then createdBy; returns all mapped cycle columns of one cycle of that type
+ *   and creator: one that has not ended before those that are FINISHED or CANCELLED, then the one created
+ *   last, the larger id first among cycles of one creation time. Null for a
  *   dialect written before recurring cycles (ADR 0059).
  */
 @Suppress("LongParameterList") // one parameter per statement, by design

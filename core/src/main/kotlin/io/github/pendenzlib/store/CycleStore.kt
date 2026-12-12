@@ -213,8 +213,11 @@ public interface CycleStore<ID : Any> {
     ): Int
 
     /**
-     * The cycle of [type] with the creator [createdBy] that was created last, or null when there is none
-     * (ADR 0059). Locks nothing. The default refuses: a store written before recurring cycles has none.
+     * The cycle of [type] with the creator [createdBy] that a recurrence counts from, or null when there is
+     * none (ADR 0059): one that is PLANNED, ACTIVE or PAUSED before those that have ended, and among each
+     * the one created last. The creation time comes from the clock of the queue that inserted the row, so
+     * an ended cycle alone does not say that none is open. Locks nothing. The default refuses: a store
+     * written before recurring cycles has none.
      */
     public fun newestCycle(
         tx: StoreTransaction,

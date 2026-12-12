@@ -467,11 +467,13 @@ public class Pendenz<ID : Any> private constructor(
                 seededRates = registry.types.mapNotNull { it.resource.defaultRate?.name },
                 describesErrorsByDefault = registry.describesErrorsByDefault,
                 seededRecurrences = declaredRecurrences.map { it.type },
-                recurrenceCreators =
-                    if (store.cycleRecurrences == null) {
+                recurringTypes =
+                    if (store.cycleRecurrences ==
+                        null
+                    ) {
                         emptyList()
                     } else {
-                        registry.cycleSources.keys.map { RecurrenceMark.creator(it) }
+                        registry.cycleSources.keys.toList()
                     },
             )
 

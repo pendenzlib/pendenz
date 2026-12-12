@@ -168,6 +168,9 @@ public object PostgresDialect : SqlDialect {
     /** The first key of the claim lock: "PEND" in ASCII. */
     private const val ADVISORY_LOCK_CLASS = 0x50454E44
 
+    /** The statuses of a cycle that has ended, as literals: FINISHED and CANCELLED. */
+    private val ENDED = CycleStatus.entries.filter { it.isFinal }.joinToString(", ") { "'${it.name}'" }
+
     /** The first key of the schedule locks: "PSCH" in ASCII. */
     private const val SCHEDULE_LOCK_CLASS = 0x50534348
 
@@ -200,9 +203,16 @@ public object PostgresDialect : SqlDialect {
         )
     }
 
-    override fun cycleRecurrenceStatements(recurrenceTable: CycleRecurrenceTable): CycleRecurrenceSql {
+    override fun cycleRecurrenceStatements(
+        recurrenceTable: CycleRecurrenceTable,
+        cycleTable: CycleTable<*>,
+    ): CycleRecurrenceSql {
         val c = recurrenceTable.columns
         val t = SqlIdentifiers.table(recurrenceTable.name)
+        val ct = SqlIdentifiers.table(cycleTable.name)
+        val cycleType = SqlIdentifiers.column(cycleTable.columns.type)
+        val cycleCreator = SqlIdentifiers.column(cycleTable.columns.createdBy)
+        val cycleStatus = SqlIdentifiers.column(cycleTable.columns.status)
         val type = SqlIdentifiers.column(c.type)
         val enabled = SqlIdentifiers.column(c.enabled)
         val every = SqlIdentifiers.column(c.every)
@@ -224,7 +234,16 @@ public object PostgresDialect : SqlDialect {
             seedRecurrence = "$insert ON CONFLICT ($type) DO NOTHING",
             removeRecurrence = "DELETE FROM $t WHERE $type = ?",
             recurrences = "SELECT $row FROM $t ORDER BY $type",
-            enabledTypes = "SELECT $type FROM $t WHERE $enabled AND $type = ANY (?) ORDER BY $type",
+            typesToPlanFor =
+                """
+                SELECT r.$type FROM $t r
+                WHERE r.$enabled AND r.$type = ANY (?)
+                  AND NOT EXISTS (
+                      SELECT 1 FROM $ct c
+                      WHERE c.$cycleType = r.$type AND c.$cycleCreator = ? || r.$type
+                        AND c.$cycleStatus NOT IN ($ENDED))
+                ORDER BY r.$type
+                """.trimIndent(),
             lockEnabled = "SELECT $row FROM $t WHERE $type = ? AND $enabled FOR UPDATE SKIP LOCKED",
         )
     }
@@ -329,7 +348,7 @@ public object PostgresDialect : SqlDialect {
         val newestCycle =
             """
             SELECT $allCycleColumns FROM $ct WHERE ${cc.type} = ? AND ${cc.createdBy} = ?
-            ORDER BY ${cc.createdAt} DESC, ${cc.id} DESC LIMIT 1
+            ORDER BY ${cc.status} IN ($ENDED), ${cc.createdAt} DESC, ${cc.id} DESC LIMIT 1
             """.trimIndent()
 
         val lockCycle =
