@@ -2,7 +2,6 @@ package io.github.pendenzlib
 
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import org.slf4j.LoggerFactory
 import java.time.Clock
@@ -37,9 +36,8 @@ internal class Maintenance<ID : Any>(
             delay(options.maintenanceInterval.toMillis())
             try {
                 run()
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                rethrowWhenStopped(e)
                 log.error(
                     "worker {} could not run maintenance, retrying after {}",
                     workerId,
@@ -70,9 +68,9 @@ internal class Maintenance<ID : Any>(
     ): T? =
         try {
             part()
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
+            // A timeout of the store's own must not end the sweeps of a worker, or the worker at its start
+            rethrowWhenStopped(e)
             log.error("maintenance failed at {}, going on with the rest", what, e)
             null
         }

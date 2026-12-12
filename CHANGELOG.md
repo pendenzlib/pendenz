@@ -521,6 +521,12 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Fixed
 
+- A `CancellationException` that the store throws while a worker is
+  still running, a timeout of a connection provider for example, no
+  longer ends the worker when it comes from the schedule check of the
+  start, and no longer ends the maintenance sweeps of that worker for
+  good when it comes from a sweep. It is logged like any other failure
+  of the sweep.
 - The generated operator functions work on a table that has a column
   named like one of their parameters, `task_id`, `expected_version`,
   `actor`, `reason` or `cycle_id`, or like a variable of `_restart`
