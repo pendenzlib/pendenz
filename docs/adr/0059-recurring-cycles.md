@@ -118,8 +118,11 @@ SELECT id, status, starts_at FROM billing_cycle WHERE created_by = 'recurrence:s
   - `cron`, nullable `varchar(200)`, and `zone`, nullable
     `varchar(64)`.
 - A check constraint asks for exactly one of `every` and `cron`, an
-  `every` above zero, and a `zone` only beside a `cron`. A `cron`
-  without a `zone` is read in UTC.
+  `every` above zero and without months or years, and a `zone` only
+  beside a `cron`. A `cron` without a `zone` is read in UTC.
+- An `interval` with months or years has no fixed length: the queue
+  computes with a `Duration`, as the in-memory store has to. Days
+  count as 24 hours. A recurrence by the calendar is a `cron`.
 - `PostgresDdl.createCycleRecurrenceTable` generates it.
   `Pendenz.tables` reports it, so the schema check covers it
   (ADR 0037, ADR 0051).
@@ -130,8 +133,7 @@ SELECT id, status, starts_at FROM billing_cycle WHERE created_by = 'recurrence:s
 
 - **`every`: so long after the end of the last cycle.** The next
   cycle's `starts_at` is the `finished_at` of the last one plus
-  `every`. Two cycles of one recurrence never overlap, and a run that
-  takes long moves the next one.
+  `every`. A run that takes long moves the next one.
 - **`cron` and `zone`: at fixed times.** The five fields that
   `Schedule.cron` reads (ADR 0033), with the same rules for daylight
   saving. "Every day at three" is `0 3 * * *`.
@@ -150,12 +152,25 @@ SELECT id, status, starts_at FROM billing_cycle WHERE created_by = 'recurrence:s
   this queue, the pass reads **the newest cycle of the type with that
   creator**. While that cycle is `PLANNED`, `ACTIVE` or `PAUSED`,
   nothing is planned. Otherwise the pass inserts one `PLANNED` cycle
-  with a `starts_at`, no predecessor and the creator above:
+  with the creator above and a `starts_at`:
   - `every`: the `finished_at` of that cycle plus `every`; the time
     of the queue's clock when there is no such cycle yet.
   - `cron`: the first fire time after the later of the queue's clock
     and that cycle's `starts_at`; after the queue's clock when there
     is no such cycle yet or its `starts_at` is null.
+- **The planned cycle names that cycle as its predecessor**, in
+  `starts_after` with `PredecessorEnd.ANY` (ADR 0057); the first
+  cycle of a recurrence names none. It is so due when its time has
+  come **and** the last cycle is `FINISHED` or `CANCELLED`. A restart
+  in the last cycle that makes it `ACTIVE` again (ADR 0053) holds the
+  planned one until it has ended again, and its `starts_at` stays
+  what it was: the first end plus `every`. Retention keeps the last
+  cycle for as long as the planned one names it (ADR 0057). The pass
+  locks the predecessor as `planCycle` does; one that is gone by then
+  is not named.
+- A restart in the last cycle after the planned one has started
+  changes nothing, as ADR 0057 decided for every predecessor: the
+  two then run side by side.
 - A `starts_at` in the past is due at once. After a downtime one
   cycle runs, late; the fire times in between are not caught up, as
   for recurring tasks.
@@ -164,7 +179,14 @@ SELECT id, status, starts_at FROM billing_cycle WHERE created_by = 'recurrence:s
   after the cancel. With `cron` it is planned for the fire time after
   the one that was cancelled.
 - A planned cycle that `replanCycle` moved keeps what it was given.
-  The cycle after it is computed from it as above.
+  The call gives the whole plan (ADR 0057): one that leaves the
+  predecessor out removes it, and that cycle no longer waits for the
+  last one. The cycle after it is computed from it as above.
+- **A `cron` cycle that is moved to start earlier does not replace
+  the run at the fixed time.** A cycle planned for three that is
+  started at ten the evening before is followed by one for three that
+  night, because its row no longer holds the fire time. Calling that
+  one off skips it.
 - Cycles of the type that somebody started or planned by hand are not
   counted: they are not "the last cycle" and they do not hold the
   recurrence.
@@ -202,9 +224,10 @@ SELECT id, status, starts_at FROM billing_cycle WHERE created_by = 'recurrence:s
   a type without a cycle source on this queue. The Java facade has
   the same three.
 - **Seeded from code**: `Builder.cycleRecurrence(type, recurrence,
-  enabled = true)` inserts the row at startup only where the type has
-  none, as limits and rates are seeded (ADR 0017). After that the
-  table holds what applies.
+  enabled = true)` declares a row that is inserted only where the
+  type has none, when the first worker of the queue starts and at the
+  first `runPending` or `runMaintenance`, as limits and rates are
+  seeded (ADR 0017). After that the table holds what applies.
 - **Switched off, or the row deleted**: nothing further is planned. A
   cycle that is already planned stays and starts at its time;
   `cancelCycle` calls it off.
@@ -217,9 +240,10 @@ SELECT id, status, starts_at FROM billing_cycle WHERE created_by = 'recurrence:s
 ### When planning fails
 
 - A `cron` or a `zone` in a row that the parser refuses, a row that
-  has both rules or none in a table without the check constraint, and
-  an insert of the planned cycle that the database refuses: that type
-  gets no cycle in this pass. The other rows are planned.
+  has both rules or none or an `every` with months or years in a
+  table without the check constraint, and an insert of the planned
+  cycle that the database refuses: that type gets no cycle in this
+  pass. The other rows are planned.
 - **One `ERROR` line per pass** with the number of recurrences that
   failed, the type of the first and its failure. The next pass tries
   again, so a row that stays wrong is one line per `cycleInterval`
@@ -229,7 +253,11 @@ SELECT id, status, starts_at FROM billing_cycle WHERE created_by = 'recurrence:s
 - A worker that is stopped while it plans rolls the transaction back.
   The next pass of any worker plans the cycle.
 - A row whose type has no source on any queue is read by none of
-  them. Nothing is planned and nothing is logged.
+  them. Nothing is planned and nothing is logged: a queue cannot know
+  which types another queue on the table has. A type name that is
+  misspelt in an `INSERT` shows in the recipe that lists the enabled
+  recurrences without a cycle that is `PLANNED`, `ACTIVE` or
+  `PAUSED`.
 
 ### The in-memory store
 
@@ -252,6 +280,15 @@ SELECT id, status, starts_at FROM billing_cycle WHERE created_by = 'recurrence:s
   starts while a planned cycle of the recurrence waits does not hold
   that cycle back. `starts_after` with `PredecessorEnd.ANY` does
   that for a cycle that is planned by hand (ADR 0057).
+- **Retention can remove the cycle the next one is computed from.**
+  A planned cycle that was called off is final and has no tasks, so
+  it goes with the retention of its type (ADR 0057). With a retention
+  shorter than the time to the next pass it can be gone before the
+  pass plans. The recurrence then has no last cycle: with `every` the
+  next cycle is due at once, with `cron` the fire time that was
+  called off is planned again. The same holds for a recurrence that
+  is switched on again after retention has removed its last cycle.
+  ADR 0033 leaves the same limit for an occurrence that is cancelled.
 - **A type needs a cycle source.** A type whose tasks come with the
   call of `startCycle` cannot recur.
 - **No index is added to the cycle table.** The lookup of the newest
@@ -278,6 +315,17 @@ SELECT id, status, starts_at FROM billing_cycle WHERE created_by = 'recurrence:s
     is not started at 14:09 and is started at 14:10;
   - a planned cycle that is cancelled at 13:00 is followed by one for
     15:00;
+  - the first cycle of a recurrence names no predecessor, the second
+    names the first with `ANY`;
+  - a restart in the finished cycle that makes it `ACTIVE` again
+    leaves the planned one `PLANNED` at its `starts_at`, and it
+    starts in the pass after the cycle is finished again;
+  - a planned cycle whose predecessor `replanCycle` removed starts at
+    its time beside a last cycle that was restarted;
+  - a `cron` cycle for three that is started the evening before is
+    followed by one for three that night;
+  - a planned cycle that was called off and that retention removed
+    before the pass is followed by one that is due at once (`every`);
   - `cron` at three: a cycle that ran at three is followed by one for
     three the next day; one that is cancelled before three is
     followed by one for three the next day, not the same day; after
@@ -303,8 +351,10 @@ SELECT id, status, starts_at FROM billing_cycle WHERE created_by = 'recurrence:s
   the same time and plan one cycle; a worker with a cycle interval of
   50 ms plans, starts, finishes and plans again; `enabled = false`
   set with SQL stops the series after the planned cycle; a table
-  without the check constraint and a row with both rules gives the
-  `ERROR` path without stopping the pass.
+  without the check constraint and a row with both rules, and one
+  with `every = interval '1 month'`, plan nothing while the
+  recurrence of another type is planned; the generated table refuses
+  both rows.
 - DDL and schema check: the generated table is accepted; a table
   without one of the columns is reported as an error.
 - In Java: `setCycleRecurrence`, `removeCycleRecurrence`,
@@ -368,6 +418,18 @@ SELECT id, status, starts_at FROM billing_cycle WHERE created_by = 'recurrence:s
 - The start of a recurring cycle is late by up to one
   `cycleInterval`. A row that stays wrong is one `ERROR` line per
   `cycleInterval`.
+- **Every run is a row in the cycle table**, at most one per
+  recurrence and pass. Retention removes them by the rule of the
+  type; with `Retention.keep()` they stay, and the lookup measured
+  above grows with them: 10 ms at 200 000 rows. The last cycle of a
+  recurrence stays until the planned one has started, whatever the
+  retention of the type says.
+- A restart in the last cycle holds the planned one until that cycle
+  has ended again. One after the planned cycle has started lets the
+  two run side by side, and so does a plan whose predecessor
+  `replanCycle` removed.
+- A cycle that was called off and that retention removes before the
+  next pass loses the skip; see "What stays as it is".
 - `created_by` that starts with `recurrence:` is refused in
   `enqueue`, `startCycle` and `planCycle`; an application that uses
   the prefix today breaks. `recurrence:` and the type name have to
@@ -390,7 +452,8 @@ SELECT id, status, starts_at FROM billing_cycle WHERE created_by = 'recurrence:s
   of this decision.
 - Documents: concepts (cycles), the guide (enabling, the table for a
   deployment that adds it), the SQL recipes (see, change, switch off,
-  skip one run), `docs/java.md`, the changelog; a note in ADR 0033 at
+  skip one run, enabled recurrences without an open cycle),
+  `docs/java.md`, the changelog; a note in ADR 0033 at
   the alternative it left open and in ADR 0057.
 
 ## Open decisions
@@ -423,6 +486,13 @@ Each with the proposal this draft follows.
 9. A recurrence declared on the builder is inserted only where the
    type has no row (proposed); or it overwrites the row at every
    start; or there is no declaration in code.
-10. The names: the prefix `recurrence:`, the table
+10. The planned cycle names the last one as its predecessor with
+    `ANY`, so that a restart in the last one holds it (proposed); or
+    it carries a start time only, and the two then run side by side.
+11. A `cron` cycle that is started earlier is followed by one at the
+    fixed time (proposed); or the row keeps the fire time it was
+    planned for in a column of its own, and the next one is computed
+    from that.
+12. The names: the prefix `recurrence:`, the table
     `pendenz_cycle_recurrence`, `CycleRecurrence.afterEnd` and
     `cron`, `enableRecurringCycles` (proposed); or others.
