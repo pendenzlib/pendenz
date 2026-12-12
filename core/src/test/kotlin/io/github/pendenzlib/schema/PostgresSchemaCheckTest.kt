@@ -320,6 +320,20 @@ class PostgresSchemaCheckTest {
 
     @Nested
     inner class ColumnTypes {
+        @Test
+        fun `check - per of the rate table is a bigint - one error naming the column and its type`() {
+            // Arrange
+            db.sql("ALTER TABLE \"${rates.name}\" DROP COLUMN per")
+            db.sql("ALTER TABLE \"${rates.name}\" ADD COLUMN per bigint")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, queue())
+
+            // Assert
+            assertThat(findings.map { it.severity to it.column }).containsExactly(Severity.ERROR to "per")
+            assertThat(findings.single().message).contains(rates.name, "bigint")
+        }
+
         @ParameterizedTest
         @CsvSource("task", "cycle")
         fun `check - status of char(32), wide enough for every status - an error for the type`(table: String) {
@@ -699,6 +713,21 @@ class PostgresSchemaCheckTest {
             // Assert
             assertThat(findings.map { it.severity }).containsExactly(Severity.ERROR)
             assertThat(findings.single().message).contains(recurrences.name, "createCycleRecurrenceTable")
+        }
+
+        @Test
+        fun `check - every of the recurrence table is a bigint - one error naming the column and its type`() {
+            // Arrange
+            db.sql(PostgresDdl.createCycleRecurrenceTable(recurrences))
+            db.sql("ALTER TABLE \"${recurrences.name}\" DROP COLUMN every")
+            db.sql("ALTER TABLE \"${recurrences.name}\" ADD COLUMN every bigint")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, recurring())
+
+            // Assert
+            assertThat(findings.map { it.severity to it.column }).containsExactly(Severity.ERROR to "every")
+            assertThat(findings.single().message).contains(recurrences.name, "bigint")
         }
 
         @Test

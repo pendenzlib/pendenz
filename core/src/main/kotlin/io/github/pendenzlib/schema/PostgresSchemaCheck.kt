@@ -212,7 +212,9 @@ internal object ExpectedTables {
             },
             tables.resourceRates?.let {
                 val widths = listOfNotNull(seeded(it.columns.name, facts.seededRates, "rate"))
-                ExpectedTable("resource rate table", it.name, "createResourceRateTable", it.columns.all, widths)
+                val ddl = "createResourceRateTable"
+                val intervals = listOf(it.columns.per)
+                ExpectedTable("resource rate table", it.name, ddl, it.columns.all, widths, intervals = intervals)
             },
             tables.resourceStarts?.let {
                 // A start is recorded only for a task whose resource has a rate, so the name may be written
@@ -237,7 +239,8 @@ internal object ExpectedTables {
                     }
                 val widths = listOfNotNull(seeded(it.columns.type, facts.seededRecurrences, "recurrence"), settable)
                 val ddl = "createCycleRecurrenceTable"
-                ExpectedTable("cycle recurrence table", it.name, ddl, it.columns.all, widths)
+                val intervals = listOf(it.columns.every)
+                ExpectedTable("cycle recurrence table", it.name, ddl, it.columns.all, widths, intervals = intervals)
             },
         )
 
