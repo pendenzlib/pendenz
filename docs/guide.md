@@ -454,10 +454,14 @@ becomes `FAILED` with the handler's error. The context in a
   timeout. A row with months or years or below one millisecond, which
   only a table without the generated check can hold, is skipped: the
   timeout from code applies and the worker logs the row at `WARN`,
-  once per wrong value. A table that cannot be read fails the poll as
-  a whole: nothing is claimed, promoted or recorded as expired by that
-  worker until the table can be read again, and each poll is one
-  `ERROR` line.
+  once per wrong value. A table that cannot be read fails every poll
+  that claimed: its transaction is rolled back as a whole, the claim
+  and with it the promotion of due tasks and the record of expired
+  locks, and it is one `ERROR` line. The worker claims nothing until
+  the table can be read again. A read that has to wait, behind a
+  `LOCK TABLE` or an `ALTER TABLE` on the timeout table, holds the
+  poll for that long, with the rows it claimed and, with resource
+  limits, with their claim lock, behind which the other workers wait.
 
   The handler reads when its run's timeout ends from
   `context.deadline`, for example to give an HTTP client no more time

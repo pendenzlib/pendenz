@@ -366,3 +366,48 @@ Not tested: the `WARN` line, as decided; that the read lies under the
 claim lock of the limits, which shows in no state; a missing
 privilege, for which the renamed table stands. Not measured: a poll
 as a whole with and without the read.
+
+## Noted in the review of the implementation (2026-12-12)
+
+No behaviour was found that differs from the decision. Fixed:
+
+- **The schema check did not look at the type of the timeout
+  column.** With a column of `integer`, `bigint` or `varchar` the
+  check reported nothing, and the read failed with `function
+  pg_catalog.extract(unknown, integer) does not exist`: every poll
+  that claims, on every worker, which is the state the check is there
+  to report at startup. Confirmed with a throwaway test. The decision
+  named a missing table or column only. The check now reports a
+  timeout column that is not an `interval` as an error; a domain over
+  `interval` passes. The `interval` columns of the rate table and the
+  recurrence table are not checked this way; that was not looked at.
+- The test of a table that gets its name back renamed it right after
+  the enqueue, so the worker may never have met the missing table. It
+  now waits the fixed time in which the task stays `PENDING` first.
+- The KDoc of `WorkerOptions.executionTimeout` and
+  `TaskType.executionTimeout` names the row of the table.
+- The guide said that a worker which cannot read the table promotes
+  nothing and records no expired lock. A poll that claims nothing
+  does not read the table and commits both; the guide now says what
+  the decision says.
+- Four tests carried the label `// Act and Assert`, which the test
+  conventions do not have; they catch the exception in the Act.
+
+A limit the decision did not name, now in the guide:
+
+- **A read that waits.** A `LOCK TABLE` or an `ALTER TABLE` on the
+  timeout table makes the read wait, and the poll with it, in its
+  transaction: with the rows it claimed and, with resource limits,
+  with their claim lock, behind which the other workers of the table
+  wait. Read from the code, not run. The limit table has the same
+  effect today. Rows that operators insert, update or delete do not
+  make the read wait.
+
+Left as it is: the `ERROR` line of a failed seeding comes from the
+logger of `Seeds` since the refactoring, not from that of `Pendenz`;
+the line is unreleased. The commit of the core alone compiles and
+passes the API check, ktlint and detekt; its tests were run with the
+commits after it.
+
+Run without the new rule of the check, the three cases of a column
+that is no interval failed; the case of the domain passes either way.
