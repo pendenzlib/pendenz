@@ -1,6 +1,6 @@
 # The execution timeout of a task type at runtime
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-12
 
 ## Context
@@ -286,30 +286,18 @@ DELETE FROM pendenz_execution_timeout WHERE task_type = 'import-orders';  -- bac
   deployment that adds it), the SQL recipes, `docs/java.md`, the
   changelog; a note in ADR 0039.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-12)
 
-Each with the proposal this draft follows.
+All as proposed.
 
-1. When the table is read: in every poll that claimed a task
-   (proposed); or when each run starts; or at the pace of the
-   maintenance sweep.
-2. Where the read runs: in the transaction of the poll, so that a
-   table that cannot be read stops the claims of the worker with an
-   `ERROR` per poll (proposed); or in a transaction of its own after
-   the poll, so that the tasks run on, under the timeout from code or
-   the last one read.
-3. When a change holds: for tasks claimed after it (proposed); or
-   also for runs that are under way.
-4. The row wins in both directions over the value in code
-   (proposed); or the value in code is an upper bound that a row can
-   only lower.
-5. A table of its own (proposed); or a column beside the recurrence
-   of ADR 0059; or one table of settings per type.
+1. The table is read in every poll that claimed a task.
+2. The read runs in the transaction of the poll: a table that cannot
+   be read stops the claims of the worker, with an `ERROR` per poll.
+3. A change holds for tasks claimed after it.
+4. The row wins in both directions over the value in code.
+5. The timeouts have a table of their own.
 6. A row the worker cannot use is skipped with one `WARN` per wrong
-   value (proposed); or it fails the poll, which stops every
-   claim of that worker until the row is corrected.
-7. Nothing is seeded from code (proposed); or the type's value is
-   inserted at startup where no row exists.
-8. The names: `pendenz_execution_timeout`, `execution_timeout`,
-   `enableExecutionTimeouts`, `setExecutionTimeout` (proposed); or
-   others.
+   value.
+7. Nothing is seeded from code.
+8. The names are `pendenz_execution_timeout`, `execution_timeout`,
+   `enableExecutionTimeouts` and `setExecutionTimeout`.
