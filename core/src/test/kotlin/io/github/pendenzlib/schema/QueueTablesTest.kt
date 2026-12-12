@@ -51,6 +51,37 @@ class QueueTablesTest {
     }
 
     @Test
+    fun `tables - recurring cycles turned on - reports the recurrence table as the builder got it`() {
+        // Arrange
+        val recurrences = CycleRecurrenceTable("billing.invoice_recurrence")
+
+        // Act
+        val pendenz =
+            Pendenz.create(invoices) {
+                connectionProvider(noConnections)
+                enableCycles()
+                enableRecurringCycles(recurrences)
+            }
+
+        assertThat(pendenz.tables!!.cycleRecurrences).isSameAs(recurrences)
+    }
+
+    @Test
+    fun `build - recurring cycles turned on without cycles - IllegalArgumentException naming enableCycles`() {
+        val refused =
+            runCatching {
+                Pendenz.create(invoices) {
+                    connectionProvider(noConnections)
+                    enableRecurringCycles()
+                }
+            }
+
+        assertThat(refused.exceptionOrNull())
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("enableCycles()")
+    }
+
+    @Test
     fun `tables - in-memory mode - null`() {
         val pendenz = Pendenz.create { inMemory() }
 

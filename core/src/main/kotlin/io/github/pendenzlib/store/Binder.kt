@@ -29,7 +29,7 @@ internal class Binder(
 
     fun string(value: String?) = stmt.setString(++index, value)
 
-    fun long(value: Long) = stmt.setLong(++index, value)
+    fun long(value: Long?) = if (value == null) stmt.setNull(++index, Types.BIGINT) else stmt.setLong(++index, value)
 
     fun boolean(value: Boolean) = stmt.setBoolean(++index, value)
 

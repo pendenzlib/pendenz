@@ -209,6 +209,11 @@ internal object ExpectedTables {
                 val ddl = "createResourceStartTable"
                 ExpectedTable("resource start table", it.name, ddl, it.columns.all, widths, times = times)
             },
+            tables.cycleRecurrences?.let {
+                val widths = listOfNotNull(seeded(it.columns.type, facts.seededRecurrences, "recurrence"))
+                val ddl = "createCycleRecurrenceTable"
+                ExpectedTable("cycle recurrence table", it.name, ddl, it.columns.all, widths)
+            },
         )
 
     private fun task(
@@ -226,6 +231,7 @@ internal object ExpectedTables {
                 typeWidth(c.type, facts),
                 Width(c.lockedBy, facts.workerId.length, "the worker id ${facts.workerId}"),
                 creatorWidth(c.createdBy, facts, Severity.ERROR),
+                recurrenceWidth(c.createdBy, facts),
                 facts.longestScheduleKey?.let {
                     Width(c.idempotencyKey, it, "the idempotency key of a schedule's occurrence")
                 },
@@ -263,6 +269,7 @@ internal object ExpectedTables {
                 typeWidth(c.type, facts),
                 // Only a cycle that the handler of a scheduled task starts takes the schedule's creator
                 creatorWidth(c.createdBy, facts, Severity.WARNING),
+                recurrenceWidth(c.createdBy, facts),
             )
         val times = listOf(c.createdAt, c.finishedAt, c.startsAt, c.startedAt)
         return ExpectedTable("cycle table", table.name, "createCycleTable", c.all, widths, listOf(c.status), times)
@@ -282,6 +289,15 @@ internal object ExpectedTables {
             Width(column, it.length, "the creator $it of a schedule's occurrences", severity)
         }
 
+    /** A recurrence plans only for a type whose row is in the table, so the creator may be written. */
+    private fun recurrenceWidth(
+        column: String,
+        facts: SchemaFacts,
+    ): Width? =
+        facts.recurrenceCreators.maxByOrNull { it.length }?.let {
+            Width(column, it.length, "the creator $it of a recurrence's cycles", Severity.WARNING)
+        }
+
     /** The longest resource name fixed on a task type: every task of the type has it. */
     private fun resource(
         column: String,
@@ -290,7 +306,7 @@ internal object ExpectedTables {
     ): Width? =
         facts.fixedResources.maxByOrNull { it.length }?.let { Width(column, it.length, "the resource $it", severity) }
 
-    /** The longest name the queue seeds into a limit or rate table when a worker starts. */
+    /** The longest name the queue seeds into a limit, rate or recurrence table when a worker starts. */
     private fun seeded(
         column: String,
         names: List<String>,

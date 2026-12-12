@@ -22,6 +22,10 @@ public interface TaskStore<ID : Any> {
     public val cycles: CycleStore<ID>?
         get() = null
 
+    /** The recurrence table of the cycles, or null when recurring cycles are not enabled (ADR 0059). */
+    public val cycleRecurrences: CycleRecurrenceStore?
+        get() = null
+
     /** The resource limit operations, or null when limits are not enabled (ADR 0017). */
     public val resourceLimits: ResourceLimitStore?
         get() = null

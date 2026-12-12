@@ -3,12 +3,10 @@ package io.github.pendenzlib
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.DueCycle
 import io.github.pendenzlib.store.TaskStore
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
@@ -16,10 +14,11 @@ import java.time.Clock
 
 /**
  * One pass for cycles (ADR 0057): the cycles whose tasks are all finished
- * are marked FINISHED (ADR 0053), then the planned cycles that are due and
- * whose type has a source on this queue are started, each in a transaction
- * of its own. A cycle that waits for another so starts in the pass that
- * ended it.
+ * are marked FINISHED (ADR 0053), then the next cycle of every recurrence
+ * is planned (ADR 0059), then the planned cycles that are due and whose
+ * type has a source on this queue are started, each in a transaction of
+ * its own. A cycle that waits for another so starts in the pass that
+ * ended it, and so does the successor a recurrence plans for it.
  */
 internal class CyclePass<ID : Any>(
     private val store: TaskStore<ID>,
@@ -29,6 +28,7 @@ internal class CyclePass<ID : Any>(
     private val listener: TaskListener<ID>,
 ) {
     private val log = LoggerFactory.getLogger(CyclePass::class.java)
+    private val recurrences = RecurrencePlanning(store, registry, clock, listener)
 
     /**
      * Runs the pass every [WorkerOptions.cycleInterval], or every
@@ -49,6 +49,7 @@ internal class CyclePass<ID : Any>(
     suspend fun run() {
         val cycles = store.cycles ?: return
         isolated("finishing cycles") { finish(cycles) }
+        isolated("planning for the recurrences") { recurrences.run(cycles) }
         isolated("reading the planned cycles that are due") { startDue(cycles) }
     }
 
@@ -63,16 +64,6 @@ internal class CyclePass<ID : Any>(
             rethrowWhenStopped(e)
             log.error("the pass for cycles failed at {}, the next pass tries again", what, e)
         }
-    }
-
-    /**
-     * A [CancellationException] ends the pass only when the pass itself was
-     * cancelled. One that a source or the store throws while the pass is
-     * still active, a timeout or a cancelled lookup of the application, is a
-     * failure like any other: it must not end the pass of a worker for good.
-     */
-    private suspend fun rethrowWhenStopped(e: Exception) {
-        if (e is CancellationException && !currentCoroutineContext().isActive) throw e
     }
 
     /** Marks cycles FINISHED whose tasks are all finished (ADR 0016, ADR 0053). */

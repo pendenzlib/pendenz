@@ -1,6 +1,7 @@
 package io.github.pendenzlib.store
 
 import io.github.pendenzlib.CycleLane
+import io.github.pendenzlib.CycleRecurrenceSetting
 import io.github.pendenzlib.CycleStatus
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.ResourceLimit
@@ -2601,6 +2602,213 @@ abstract class TaskStoreContractTest {
                 assertThat(record.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(record.statusReason).isNull()
                 assertThat(record.lastError).isEqualTo(DOWN)
+            }
+    }
+
+    @Nested
+    inner class CycleRecurrences {
+        private val recurrences get() = store.cycleRecurrences!!
+        private val cycleStore get() = store.cycles!!
+        private val twoHours = Duration.ofHours(2)
+
+        private fun every(
+            type: String,
+            enabled: Boolean = true,
+        ) = CycleRecurrenceSetting(type, enabled, twoHours, null, null)
+
+        private suspend fun set(vararg settings: CycleRecurrenceSetting) =
+            store.transaction { tx -> settings.forEach { recurrences.setRecurrence(tx, it) } }
+
+        private suspend fun rows(): List<String> =
+            store.transaction { tx ->
+                recurrences.recurrences(tx).map { "${it.type} ${it.enabled} ${it.every} ${it.cron} ${it.zone}" }
+            }
+
+        private suspend fun cycle(
+            type: String,
+            createdBy: String?,
+            createdAt: Instant,
+        ): Long =
+            store.transaction {
+                cycleStore.insertCycle(it, NewCycle.started(null, type, null, createdAt, createdBy))
+            }
+
+        @Test
+        fun `setRecurrence - an interval and a cron with a zone - recurrences lists both by type`() =
+            runBlocking<Unit> {
+                set(
+                    CycleRecurrenceSetting("reminder-run", false, null, "0 3 * * *", "Europe/Berlin"),
+                    every("invoice-run"),
+                )
+
+                assertThat(rows()).containsExactly(
+                    "invoice-run true PT2H null null",
+                    "reminder-run false null 0 3 * * * Europe/Berlin",
+                )
+            }
+
+        @Test
+        fun `setRecurrence - type with an interval gets a cron - the row holds the cron alone`() =
+            runBlocking<Unit> {
+                // Arrange
+                set(every("invoice-run"))
+
+                set(CycleRecurrenceSetting("invoice-run", true, null, "0 3 * * *", null))
+
+                assertThat(rows()).containsExactly("invoice-run true null 0 3 * * * null")
+            }
+
+        @Test
+        fun `recurrences - interval of a fixed length - is not marked as one by the calendar`() =
+            runBlocking<Unit> {
+                // Arrange
+                set(every("invoice-run"))
+
+                val listed = store.transaction { recurrences.recurrences(it) }
+
+                assertThat(listed.single().everyByCalendar).isFalse()
+            }
+
+        @Test
+        fun `seedRecurrence - type with a row and type without - only the missing row is inserted`() =
+            runBlocking<Unit> {
+                // Arrange
+                set(every("invoice-run", enabled = false))
+
+                store.transaction { tx ->
+                    recurrences.seedRecurrence(tx, CycleRecurrenceSetting("invoice-run", true, null, "0 3 * * *", null))
+                    recurrences.seedRecurrence(tx, every("reminder-run"))
+                }
+
+                assertThat(
+                    rows(),
+                ).containsExactly("invoice-run false PT2H null null", "reminder-run true PT2H null null")
+            }
+
+        @Test
+        fun `removeRecurrence - type with and without a row - true, then false, and the row is gone`() =
+            runBlocking<Unit> {
+                // Arrange
+                set(every("invoice-run"))
+
+                val removed =
+                    store.transaction { tx ->
+                        listOf("invoice-run", "reminder-run").map { recurrences.removeRecurrence(tx, it) }
+                    }
+
+                // Assert
+                assertThat(removed).containsExactly(true, false)
+                assertThat(rows()).isEmpty()
+            }
+
+        @Test
+        fun `enabledTypes - rows switched on and off, asked and not asked for - the asked ones switched on, by name`() =
+            runBlocking<Unit> {
+                // Arrange
+                set(
+                    every("reminder-run"),
+                    every("invoice-run"),
+                    every("archive-run", enabled = false),
+                    every("export-run"),
+                )
+                val asked = listOf("reminder-run", "invoice-run", "archive-run", "payroll-run")
+
+                val enabled = store.transaction { recurrences.enabledTypes(it, asked) }
+
+                assertThat(enabled).containsExactly("invoice-run", "reminder-run")
+            }
+
+        @Test
+        fun `enabledTypes - no type asked for - empty`() =
+            runBlocking<Unit> {
+                // Arrange
+                set(every("invoice-run"))
+
+                val enabled = store.transaction { recurrences.enabledTypes(it, emptyList()) }
+
+                assertThat(enabled).isEmpty()
+            }
+
+        @Test
+        fun `lockEnabled - row switched on - returns the row`() =
+            runBlocking<Unit> {
+                // Arrange
+                set(every("invoice-run"))
+
+                val locked = store.transaction { recurrences.lockEnabled(it, "invoice-run") }
+
+                // Assert
+                assertThat(locked?.type).isEqualTo("invoice-run")
+                assertThat(locked?.every).isEqualTo(twoHours)
+            }
+
+        @ParameterizedTest
+        @ValueSource(strings = ["archive-run", "payroll-run"])
+        fun `lockEnabled - row switched off or no row - null`(type: String) =
+            runBlocking<Unit> {
+                // Arrange
+                set(every("invoice-run"), every("archive-run", enabled = false))
+
+                val locked = store.transaction { recurrences.lockEnabled(it, type) }
+
+                assertThat(locked).isNull()
+            }
+
+        @Test
+        fun `planning - block that reads and writes the store - runs once and returns its result`() =
+            runBlocking<Unit> {
+                // Arrange
+                set(every("invoice-run"))
+
+                val planned =
+                    store.transaction { tx ->
+                        recurrences.planning(tx, "invoice-run") {
+                            recurrences.lockEnabled(tx, "invoice-run")
+                            cycleStore.insertCycle(tx, NewCycle.started(null, "invoice-run", null, t0, "ops"))
+                        }
+                    }
+
+                assertThat(store.transaction { cycleStore.findCycle(it, planned) }).isNotNull()
+            }
+
+        @Test
+        fun `newestCycle - cycles of other types and creators around - the last created of type and creator`() =
+            runBlocking<Unit> {
+                // Arrange
+                val creator = "recurrence:invoice-run"
+                cycle("invoice-run", creator, t0)
+                val newest = cycle("invoice-run", creator, t1)
+                cycle("invoice-run", "ops", t1.plusSeconds(60))
+                cycle("invoice-run", null, t1.plusSeconds(60))
+                cycle("reminder-run", creator, t1.plusSeconds(60))
+
+                val found = store.transaction { cycleStore.newestCycle(it, "invoice-run", creator) }
+
+                assertThat(found?.id).isEqualTo(newest)
+            }
+
+        @Test
+        fun `newestCycle - two cycles created at the same instant - the one inserted last`() =
+            runBlocking<Unit> {
+                // Arrange
+                val creator = "recurrence:invoice-run"
+                cycle("invoice-run", creator, t0)
+                val second = cycle("invoice-run", creator, t0)
+
+                val found = store.transaction { cycleStore.newestCycle(it, "invoice-run", creator) }
+
+                assertThat(found?.id).isEqualTo(second)
+            }
+
+        @Test
+        fun `newestCycle - no cycle of the creator - null`() =
+            runBlocking<Unit> {
+                // Arrange
+                cycle("invoice-run", "ops", t0)
+
+                val found = store.transaction { cycleStore.newestCycle(it, "invoice-run", "recurrence:invoice-run") }
+
+                assertThat(found).isNull()
             }
     }
 

@@ -7,6 +7,7 @@ import io.github.pendenzlib.PredecessorEnd
 import io.github.pendenzlib.SqlType
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.PostgresMoves
 import io.github.pendenzlib.schema.QuotedColumns
@@ -195,6 +196,36 @@ public object PostgresDialect : SqlDialect {
             finishCycles = s.finishCycles,
             lockExpiredCycles = s.lockExpiredCycles,
             deleteFinishedCycles = s.deleteFinishedCycles,
+            newestCycle = s.newestCycle,
+        )
+    }
+
+    override fun cycleRecurrenceStatements(recurrenceTable: CycleRecurrenceTable): CycleRecurrenceSql {
+        val c = recurrenceTable.columns
+        val t = SqlIdentifiers.table(recurrenceTable.name)
+        val type = SqlIdentifiers.column(c.type)
+        val enabled = SqlIdentifiers.column(c.enabled)
+        val every = SqlIdentifiers.column(c.every)
+        val cron = SqlIdentifiers.column(c.cron)
+        val zone = SqlIdentifiers.column(c.zone)
+        val insert =
+            "INSERT INTO $t ($type, $enabled, $every, $cron, $zone) " +
+                "VALUES (?, ?, CAST(? AS bigint) * interval '1 millisecond', ?, ?)"
+        // The months tell an interval by the calendar from one of a fixed length; a year counts as twelve
+        val row =
+            "$type, $enabled, $cron, $zone, " +
+                "(extract(epoch FROM $every) * 1000)::bigint AS ${CycleRecurrenceSql.EVERY_MILLIS}, " +
+                "coalesce(extract(year FROM $every) * 12 + extract(month FROM $every), 0)::int " +
+                "AS ${CycleRecurrenceSql.EVERY_MONTHS}"
+        return CycleRecurrenceSql(
+            setRecurrence =
+                "$insert ON CONFLICT ($type) DO UPDATE SET $enabled = EXCLUDED.$enabled, " +
+                    "$every = EXCLUDED.$every, $cron = EXCLUDED.$cron, $zone = EXCLUDED.$zone",
+            seedRecurrence = "$insert ON CONFLICT ($type) DO NOTHING",
+            removeRecurrence = "DELETE FROM $t WHERE $type = ?",
+            recurrences = "SELECT $row FROM $t ORDER BY $type",
+            enabledTypes = "SELECT $type FROM $t WHERE $enabled AND $type = ANY (?) ORDER BY $type",
+            lockEnabled = "SELECT $row FROM $t WHERE $type = ? AND $enabled FOR UPDATE SKIP LOCKED",
         )
     }
 
@@ -293,6 +324,12 @@ public object PostgresDialect : SqlDialect {
         val findCycle =
             """
             SELECT $allCycleColumns FROM $ct WHERE ${cc.id} = ?
+            """.trimIndent()
+
+        val newestCycle =
+            """
+            SELECT $allCycleColumns FROM $ct WHERE ${cc.type} = ? AND ${cc.createdBy} = ?
+            ORDER BY ${cc.createdAt} DESC, ${cc.id} DESC LIMIT 1
             """.trimIndent()
 
         val lockCycle =

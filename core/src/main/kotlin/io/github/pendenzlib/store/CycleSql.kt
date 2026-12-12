@@ -48,6 +48,9 @@ import io.github.pendenzlib.PayloadColumn
  * @property deleteFinishedCycles binds the ids [lockExpiredCycles] returned as an array of the cycle id's SQL
  *   type; deletes those that still have no task in their lane and that no PLANNED cycle names, read after the
  *   locks were taken (ADR 0057).
+ * @property newestCycle binds type, then createdBy; returns all mapped cycle columns of the cycle of that type
+ *   and creator that was created last, the larger id first among cycles of one creation time. Null for a
+ *   dialect written before recurring cycles (ADR 0059).
  */
 @Suppress("LongParameterList") // one parameter per statement, by design
 public class CycleSql(
@@ -70,7 +73,52 @@ public class CycleSql(
     public val finishCycles: String,
     public val lockExpiredCycles: String,
     public val deleteFinishedCycles: String,
+    public val newestCycle: String?,
 ) {
+    /** The statements as a dialect gave them before recurring cycles (ADR 0059), without [newestCycle]. */
+    public constructor(
+        insertCycle: String,
+        insertCycleWithId: String,
+        insertTasksFromQuery: (query: String, columns: List<PayloadColumn>, resourceSql: String?) -> String,
+        findCycle: String,
+        lockCycle: String,
+        lockPredecessor: String,
+        updateCycleStatus: String,
+        dueCycles: String,
+        lockDueCycle: String,
+        startPlannedCycle: String,
+        replanCycle: String,
+        holdLane: String,
+        releaseLane: String,
+        cancelLane: String,
+        countLane: String,
+        lockFinishableCycles: String,
+        finishCycles: String,
+        lockExpiredCycles: String,
+        deleteFinishedCycles: String,
+    ) : this(
+        insertCycle,
+        insertCycleWithId,
+        insertTasksFromQuery,
+        findCycle,
+        lockCycle,
+        lockPredecessor,
+        updateCycleStatus,
+        dueCycles,
+        lockDueCycle,
+        startPlannedCycle,
+        replanCycle,
+        holdLane,
+        releaseLane,
+        cancelLane,
+        countLane,
+        lockFinishableCycles,
+        finishCycles,
+        lockExpiredCycles,
+        deleteFinishedCycles,
+        null,
+    )
+
     public companion object {
         /** The column alias [CycleSql.updateCycleStatus] returns the status the cycle left under. */
         public const val MOVED_FROM: String = "moved_from"

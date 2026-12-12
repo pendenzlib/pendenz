@@ -1,5 +1,7 @@
 package io.github.pendenzlib.schema
 
+import io.github.pendenzlib.CycleRecurrence
+import io.github.pendenzlib.CycleTasks
 import io.github.pendenzlib.ErrorDescription
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.Schedule
@@ -572,6 +574,87 @@ class PostgresSchemaCheckTest {
 
             // Assert
             assertThat(findings).describedAs("locked_by narrowed in the %s schema", narrowed).hasSize(expected)
+        }
+    }
+
+    @Nested
+    inner class RecurringCycles {
+        private val recurrences = CycleRecurrenceTable(db.uniqueName("checked_recurrence"))
+
+        /** The queue of the test with a recurrence declared for its type, which the first worker seeds. */
+        private fun recurring(): Pendenz<Long> =
+            queue {
+                enableRecurringCycles(recurrences)
+                cycleSource(closeInvoice) { CycleTasks.of(listOf(Invoice("2026-10"))) }
+                cycleRecurrence(closeInvoice, CycleRecurrence.afterEnd(Duration.ofHours(2)))
+            }
+
+        @Test
+        fun `check - recurrence table as the generated DDL creates it - no finding`() {
+            db.sql(PostgresDdl.createCycleRecurrenceTable(recurrences))
+
+            val findings = PostgresSchemaCheck.check(db.dataSource, recurring())
+
+            assertThat(findings).isEmpty()
+        }
+
+        @Test
+        fun `check - recurrence table that does not exist - one error naming its DDL`() {
+            val findings = PostgresSchemaCheck.check(db.dataSource, recurring())
+
+            // Assert
+            assertThat(findings.map { it.severity }).containsExactly(Severity.ERROR)
+            assertThat(findings.single().message).contains(recurrences.name, "createCycleRecurrenceTable")
+        }
+
+        @Test
+        fun `check - recurrence table without the zone column - one error naming the column`() {
+            // Arrange
+            db.sql(PostgresDdl.createCycleRecurrenceTable(recurrences))
+            db.sql("""ALTER TABLE "${recurrences.name}" DROP COLUMN zone""")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, recurring())
+
+            // Assert
+            assertThat(findings.map { it.severity }).containsExactly(Severity.ERROR)
+            assertThat(findings.single().column).isEqualTo("zone")
+        }
+
+        @Test
+        fun `check - type column one character too narrow for the declared recurrence - one error`() {
+            // Arrange
+            db.sql(PostgresDdl.createCycleRecurrenceTable(recurrences))
+            db.sql("""ALTER TABLE "${recurrences.name}" ALTER COLUMN task_type TYPE varchar(12)""")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, recurring())
+
+            // Assert
+            assertThat(findings.map { it.severity }).containsExactly(Severity.ERROR)
+            assertThat(findings.single().column).isEqualTo("task_type")
+        }
+
+        @ParameterizedTest
+        @CsvSource("task, 23, 1", "task, 24, 0", "cycle, 23, 1", "cycle, 24, 0")
+        fun `check - created_by around the 24 characters of a recurrence's creator - a warning below, none at it`(
+            table: String,
+            width: Int,
+            expected: Int,
+        ) {
+            // Arrange
+            db.sql(PostgresDdl.createCycleRecurrenceTable(recurrences))
+            db.sql("""ALTER TABLE "${nameOf(table)}" ALTER COLUMN created_by TYPE varchar($width)""")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, recurring())
+
+            // Assert
+            assertThat(findings).describedAs("%s.created_by at %s", table, width).hasSize(expected)
+            assertThat(findings.map { it.severity }).describedAs("%s at %s", table, width).allMatch {
+                it ==
+                    Severity.WARNING
+            }
         }
     }
 

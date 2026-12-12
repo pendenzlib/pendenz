@@ -73,6 +73,19 @@ internal class JdbcCycleStore<ID : Any>(
     ): CycleRecord<ID>? =
         tx.jdbc.query(sql.findCycle, { bind -> bind.id(id) }) { rs -> if (rs.next()) rs.cycle() else null }
 
+    override fun newestCycle(
+        tx: StoreTransaction,
+        type: String,
+        createdBy: String,
+    ): CycleRecord<ID>? {
+        val statement =
+            sql.newestCycle ?: throw UnsupportedOperationException("the dialect has no statement for recurring cycles")
+        return tx.jdbc.query(statement, { bind ->
+            bind.string(type)
+            bind.string(createdBy)
+        }) { rs -> if (rs.next()) rs.cycle() else null }
+    }
+
     override fun lockPredecessor(
         tx: StoreTransaction,
         id: ID,

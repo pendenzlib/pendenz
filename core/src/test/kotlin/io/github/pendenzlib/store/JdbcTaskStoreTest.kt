@@ -5,6 +5,7 @@ import io.github.pendenzlib.DataSourceConnectionProvider
 import io.github.pendenzlib.PayloadColumn
 import io.github.pendenzlib.SqlType
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.schema.PostgresDdl
@@ -43,6 +44,8 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
         val starts = ResourceStartTable(name = "${table.name}_start")
         db.sql(PostgresDdl.createResourceRateTable(rates))
         db.sql(PostgresDdl.createResourceStartTable(starts))
+        val recurrences = CycleRecurrenceTable(name = "${table.name}_recurrence")
+        db.sql(PostgresDdl.createCycleRecurrenceTable(recurrences))
         return JdbcTaskStore(
             table,
             DataSourceConnectionProvider(db.dataSource),
@@ -52,6 +55,7 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
             blockTable = blocks,
             rateTable = rates,
             startTable = starts,
+            recurrenceTable = recurrences,
         )
     }
 

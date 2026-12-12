@@ -1,0 +1,347 @@
+package io.github.pendenzlib
+
+import io.github.pendenzlib.schema.CycleRecurrenceTable
+import io.github.pendenzlib.schema.CycleTable
+import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.TaskTable
+import io.github.pendenzlib.testing.MutableClock
+import io.github.pendenzlib.testing.PostgresDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.Serializable
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.awaitility.kotlin.atMost
+import org.awaitility.kotlin.await
+import org.awaitility.kotlin.untilAsserted
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Nested
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+import java.sql.Connection
+import java.sql.SQLException
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.util.concurrent.CountDownLatch
+
+/**
+ * Recurring cycles against PostgreSQL (ADR 0059): the lock of a recurrence's row, the pass of a worker, rows
+ * that operators write with SQL, and the generated table.
+ */
+class RecurringCycleEndToEndTest {
+    @Serializable
+    data class Invoice(
+        val number: Int,
+    )
+
+    private val sendInvoice = TaskType.json<Invoice>("send-invoice")
+    private val sendReminder = TaskType.json<Invoice>("send-reminder")
+    private val invoices = (1..3).map { Invoice(it) }
+    private val clock = MutableClock(Instant.parse("2026-10-19T12:00:00Z"))
+    private val atThree = CycleRecurrence.cron("0 3 * * *")
+    private val twoHours = CycleRecurrence.afterEnd(Duration.ofHours(2))
+
+    private lateinit var table: TaskTable<Long>
+    private lateinit var cycleTable: CycleTable<Long>
+    private lateinit var recurrenceTable: CycleRecurrenceTable
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val workers = mutableListOf<Job>()
+    private val held = mutableListOf<Connection>()
+
+    @BeforeEach
+    fun createTables() {
+        table = db.createTable()
+        cycleTable = CycleTable(name = "${table.name}_cycle")
+        recurrenceTable = CycleRecurrenceTable("${table.name}_recurrence")
+        db.sql(PostgresDdl.createCycleTable(cycleTable))
+        db.sql(PostgresDdl.createCycleRecurrenceTable(recurrenceTable))
+    }
+
+    @AfterEach
+    fun stopWorkersAndReleaseLocks() =
+        runBlocking<Unit> {
+            held.forEach { runCatching { it.rollback() }.also { _ -> it.close() } }
+            workers.forEach { it.cancelAndJoin() }
+        }
+
+    /** A queue on the tables of the test with both types and a source of three invoices for each. */
+    private fun queue(clock: Clock = this.clock): Pendenz<Long> =
+        Pendenz.create(table) {
+            dataSource(db.dataSource)
+            enableCycles(cycleTable)
+            enableRecurringCycles(recurrenceTable)
+            clock(clock)
+            register(sendInvoice) { _, _ -> }
+            register(sendReminder) { _, _ -> }
+            cycleSource(sendInvoice) { CycleTasks.of(invoices) }
+            cycleSource(sendReminder) { CycleTasks.of(invoices) }
+        }
+
+    private fun cycles(where: String = "true"): Long =
+        db.count("""SELECT count(*) FROM "${cycleTable.name}" WHERE $where""")
+
+    private fun cyclesOf(type: TaskType<*>): Long = cycles("task_type = '${type.name}'")
+
+    /** The recurrence table of the test without its check constraints, as an application may have written it. */
+    private fun withoutChecks() {
+        db.sql("""DROP TABLE "${recurrenceTable.name}"""")
+        db.sql(
+            """
+            CREATE TABLE "${recurrenceTable.name}" (
+                task_type varchar(200) PRIMARY KEY, enabled boolean NOT NULL DEFAULT true,
+                every interval, cron varchar(200), zone varchar(64)
+            )
+            """.trimIndent(),
+        )
+    }
+
+    private fun insertRow(values: String) = db.sql("""INSERT INTO "${recurrenceTable.name}" VALUES ($values)""")
+
+    @Nested
+    inner class SeveralQueues {
+        @Test
+        fun `pass - four queues run it 32 times at once on one table - one cycle is planned`() =
+            runBlocking<Unit> {
+                // Arrange
+                val queues = List(4) { queue() }
+                queues.first().setCycleRecurrence(sendInvoice, atThree)
+                val together = CountDownLatch(1)
+
+                // Act
+                val passes =
+                    (1..32).map { run ->
+                        scope.async(Dispatchers.IO) {
+                            together.await()
+                            queues[run % 4].runMaintenance()
+                        }
+                    }
+                together.countDown()
+                passes.awaitAll()
+
+                assertThat(cycles()).isEqualTo(1)
+            }
+
+        @Test
+        fun `pass - another transaction holds the row of the recurrence - skips it and plans for the other type`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queue()
+                pendenz.setCycleRecurrence(sendInvoice, atThree)
+                pendenz.setCycleRecurrence(sendReminder, atThree)
+                val other = db.dataSource.connection.also { held += it }
+                other.autoCommit = false
+                val lockRow = """SELECT 1 FROM "${recurrenceTable.name}" WHERE task_type = 'send-invoice' FOR UPDATE"""
+                other.createStatement().use { it.execute(lockRow) }
+
+                // Act
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(cyclesOf(sendInvoice)).isZero()
+                assertThat(cyclesOf(sendReminder)).isEqualTo(1)
+            }
+
+        @Test
+        fun `pass - the row of the recurrence is free again - plans the cycle that was skipped`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queue()
+                pendenz.setCycleRecurrence(sendInvoice, atThree)
+                val other = db.dataSource.connection.also { held += it }
+                other.autoCommit = false
+                val lockRow = """SELECT 1 FROM "${recurrenceTable.name}" WHERE task_type = 'send-invoice' FOR UPDATE"""
+                other.createStatement().use { it.execute(lockRow) }
+                pendenz.runMaintenance()
+                other.rollback()
+
+                // Act
+                pendenz.runMaintenance()
+
+                assertThat(cyclesOf(sendInvoice)).isEqualTo(1)
+            }
+    }
+
+    @Nested
+    inner class Worker {
+        @Test
+        fun `worker - cycle interval of 50 ms, recurrence 100 ms after the end - plans, starts and finishes again`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queue(Clock.systemUTC())
+                pendenz.setCycleRecurrence(sendInvoice, CycleRecurrence.afterEnd(Duration.ofMillis(100)))
+                val options =
+                    WorkerOptions(
+                        pollInterval = Duration.ofMillis(20),
+                        maintenanceInterval = Duration.ofHours(1),
+                        cycleInterval = Duration.ofMillis(50),
+                    )
+
+                // Act
+                workers += pendenz.startWorker(scope, options)
+
+                // Assert
+                await atMost Duration.ofSeconds(10) untilAsserted {
+                    assertThat(cycles("status = 'FINISHED' AND created_by = 'recurrence:send-invoice'"))
+                        .isGreaterThanOrEqualTo(3)
+                }
+                val unfinished = """SELECT count(*) FROM "${cycleTable.name}" WHERE status IN ('PLANNED', 'ACTIVE')"""
+                assertThat(db.count(unfinished)).isLessThanOrEqualTo(1)
+            }
+
+        @Test
+        fun `worker - recurrence declared on the builder - the start inserts its row`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz =
+                    Pendenz.create(table) {
+                        dataSource(db.dataSource)
+                        enableCycles(cycleTable)
+                        enableRecurringCycles(recurrenceTable)
+                        register(sendInvoice) { _, _ -> }
+                        cycleSource(sendInvoice) { CycleTasks.of(invoices) }
+                        cycleRecurrence(sendInvoice, atThree)
+                    }
+
+                // Act
+                workers += pendenz.startWorker(scope, WorkerOptions(pollInterval = Duration.ofMillis(20)))
+
+                // Assert
+                await atMost Duration.ofSeconds(10) untilAsserted {
+                    assertThat(db.string("""SELECT cron FROM "${recurrenceTable.name}"""")).isEqualTo("0 3 * * *")
+                }
+            }
+    }
+
+    @Nested
+    inner class RowsWrittenWithSql {
+        @Test
+        fun `pass - row inserted with a type and an interval of one day - the next cycle is 24 hours after the end`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queue()
+                db.sql("""INSERT INTO "${recurrenceTable.name}" (task_type, every) VALUES ('send-invoice', '1 day')""")
+                pendenz.runMaintenance()
+                pendenz.runPending()
+
+                // Act
+                pendenz.runMaintenance()
+
+                // Assert
+                val startsAt = "extract(epoch FROM starts_at)::bigint"
+                val planned = db.long("""SELECT $startsAt FROM "${cycleTable.name}" WHERE status = 'PLANNED'""")
+                assertThat(Instant.ofEpochSecond(planned)).isEqualTo(Instant.parse("2026-10-20T12:00:00Z"))
+            }
+
+        @Test
+        fun `pass - enabled set to false with SQL - the planned cycle runs and none follows it`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queue()
+                pendenz.setCycleRecurrence(sendInvoice, twoHours)
+                pendenz.runMaintenance()
+                pendenz.runPending()
+                pendenz.runMaintenance()
+                db.sql("""UPDATE "${recurrenceTable.name}" SET enabled = false""")
+                clock.advance(Duration.ofHours(2))
+                pendenz.runMaintenance()
+                pendenz.runPending()
+
+                // Act
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(cycles("status = 'FINISHED'")).isEqualTo(2)
+                assertThat(cycles()).isEqualTo(2)
+            }
+
+        @ParameterizedTest
+        @ValueSource(
+            strings = [
+                "'send-invoice', true, interval '2 hours', '0 3 * * *', NULL",
+                "'send-invoice', true, NULL, NULL, NULL",
+                "'send-invoice', true, interval '1 month', NULL, NULL",
+                "'send-invoice', true, interval '1 year', NULL, NULL",
+                "'send-invoice', true, NULL, 'every night', NULL",
+                "'send-invoice', true, NULL, '0 3 * * *', 'Mars/Olympus'",
+            ],
+        )
+        fun `pass - table without checks, row no rule can be read from - plans for the other type alone`(row: String) =
+            runBlocking<Unit> {
+                // Arrange
+                withoutChecks()
+                val pendenz = queue()
+                insertRow(row)
+                pendenz.setCycleRecurrence(sendReminder, atThree)
+
+                // Act
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(cyclesOf(sendInvoice)).describedAs(row).isZero()
+                assertThat(cyclesOf(sendReminder)).describedAs(row).isEqualTo(1)
+            }
+
+        @Test
+        fun `cycleRecurrences - table without checks, interval of one month - marked as one by the calendar`() =
+            runBlocking<Unit> {
+                // Arrange
+                withoutChecks()
+                insertRow("'send-invoice', true, interval '1 month', NULL, NULL")
+
+                val listed = queue().cycleRecurrences()
+
+                assertThat(listed.single().everyByCalendar).isTrue()
+            }
+
+        @ParameterizedTest
+        @ValueSource(
+            strings = [
+                "'send-invoice', true, interval '2 hours', '0 3 * * *', NULL",
+                "'send-invoice', true, NULL, NULL, NULL",
+                "'send-invoice', true, interval '1 month', NULL, NULL",
+                "'send-invoice', true, interval '1 year', NULL, NULL",
+                "'send-invoice', true, interval '0 seconds', NULL, NULL",
+                "'send-invoice', true, interval '2 hours', NULL, 'Europe/Berlin'",
+            ],
+        )
+        fun `insert - generated table, row with both rules, none, a calendar interval or a stray zone - refused`(
+            row: String,
+        ) {
+            assertThatThrownBy { insertRow(row) }
+                .describedAs(row)
+                .isInstanceOf(SQLException::class.java)
+                .hasMessageContaining("violates check constraint")
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+            strings = [
+                "'send-invoice', true, interval '1 millisecond', NULL, NULL",
+                "'send-invoice', false, interval '36 hours', NULL, NULL",
+                "'send-invoice', true, NULL, '0 3 * * *', NULL",
+                "'send-invoice', true, NULL, '0 3 * * *', 'Europe/Berlin'",
+            ],
+        )
+        fun `insert - generated table, row with one rule - accepted`(row: String) {
+            val inserted = insertRow(row)
+
+            assertThat(inserted).describedAs(row).isEqualTo(1)
+        }
+    }
+
+    companion object {
+        @JvmField
+        @RegisterExtension
+        val db = PostgresDatabase()
+    }
+}

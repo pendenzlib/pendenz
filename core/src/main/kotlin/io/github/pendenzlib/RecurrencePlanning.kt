@@ -1,0 +1,118 @@
+package io.github.pendenzlib
+
+import io.github.pendenzlib.store.CycleRecurrenceStore
+import io.github.pendenzlib.store.CycleStore
+import io.github.pendenzlib.store.NewCycle
+import io.github.pendenzlib.store.StoreTransaction
+import io.github.pendenzlib.store.TaskStore
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import org.slf4j.LoggerFactory
+import java.time.Clock
+
+/**
+ * The part of the pass for cycles that keeps one planned cycle ahead for
+ * every recurrence that is switched on (ADR 0059): for each type with a
+ * source on this queue and such a row, a cycle is planned when the newest
+ * one the recurrence planned has ended, or when there is none yet.
+ */
+internal class RecurrencePlanning<ID : Any>(
+    private val store: TaskStore<ID>,
+    private val registry: TaskRegistry<ID>,
+    private val clock: Clock,
+    private val listener: TaskListener<ID>,
+) {
+    private val log = LoggerFactory.getLogger(RecurrencePlanning::class.java)
+
+    /**
+     * Plans for every recurrence, one after the other. A row that cannot
+     * be planned for leaves its type without a cycle in this pass and the
+     * others are still planned; the failures of one pass make one line in
+     * the log.
+     */
+    @Suppress("TooGenericExceptionCaught") // a row is written by operators and the database may refuse anything
+    suspend fun run(cycles: CycleStore<ID>) {
+        val recurrences = store.cycleRecurrences ?: return
+        val sources = registry.cycleSources.keys
+        if (sources.isEmpty()) return
+        val types = store.readTransaction { tx -> recurrences.enabledTypes(tx, sources) }
+        var failed = 0
+        var first: Pair<String, Exception>? = null
+        types.forEach { type ->
+            try {
+                plan(recurrences, cycles, type)
+            } catch (e: Exception) {
+                rethrowWhenStopped(e)
+                failed++
+                if (first == null) first = type to e
+            }
+        }
+        first?.let { (type, failure) ->
+            log.error(
+                "{} recurrence(s) of cycles could not be planned for, the first is that of type {}; " +
+                    "the next pass tries again",
+                failed,
+                type,
+                failure,
+            )
+        }
+    }
+
+    /**
+     * Plans the next cycle of one type in a transaction of its own. The
+     * transaction runs non-cancellable, so that one that commits is
+     * reported to the listener; the stop is asked for before it.
+     */
+    private suspend fun plan(
+        recurrences: CycleRecurrenceStore,
+        cycles: CycleStore<ID>,
+        type: String,
+    ) {
+        currentCoroutineContext().ensureActive()
+        withContext(NonCancellable) {
+            val planned =
+                store.transaction { tx -> recurrences.planning(tx, type) { planned(tx, recurrences, cycles, type) } }
+                    ?: return@withContext
+            store.afterCommit { listener.onCycleMoved(planned) }
+            log.info("cycle {} of type {} planned by its recurrence", planned.id, planned.type)
+        }
+    }
+
+    /**
+     * Under the lock of the row: nothing while the newest cycle of the
+     * recurrence is PLANNED, ACTIVE or PAUSED, otherwise the next one,
+     * waiting for that cycle with [PredecessorEnd.ANY].
+     */
+    private fun planned(
+        tx: StoreTransaction,
+        recurrences: CycleRecurrenceStore,
+        cycles: CycleStore<ID>,
+        type: String,
+    ): CycleEvent<ID>? {
+        val setting = recurrences.lockEnabled(tx, type) ?: return null
+        val recurrence = setting.recurrence()
+        val creator = RecurrenceMark.creator(type)
+        val last = cycles.newestCycle(tx, type, creator)
+        if (last != null && !last.status.isFinal) return null
+        val now = clock.instant()
+        // A predecessor that retention has deleted since the read is not named
+        val predecessor = last?.let { cycles.lockPredecessor(tx, it.id) }
+        val plan =
+            NewCycle(
+                id = null,
+                type = type,
+                description = null,
+                createdAt = now,
+                createdBy = creator,
+                status = CycleStatus.PLANNED,
+                startsAt = recurrence.nextStart(last, now),
+                startsAfter = predecessor?.id,
+                startsAfterEnd = predecessor?.let { PredecessorEnd.ANY },
+                startedAt = null,
+            )
+        val id = cycles.insertCycle(tx, plan)
+        return CycleEvent(id, type, Action.PLAN_CYCLE, null, CycleStatus.PLANNED, creator, 0, 0)
+    }
+}

@@ -42,6 +42,7 @@ internal class CyclePlanner<ID : Any>(
             "task type '${type.name}' has no cycle source on this queue; register one with cycleSource()"
         }
         ScheduleMark.requireNotReserved("createdBy", createdBy)
+        RecurrenceMark.requireNotReserved("createdBy", createdBy)
         return NewCycle(
             id = id,
             type = type.name,

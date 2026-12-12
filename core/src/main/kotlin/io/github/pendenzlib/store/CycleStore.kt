@@ -212,6 +212,17 @@ public interface CycleStore<ID : Any> {
         limit: Int,
     ): Int
 
+    /**
+     * The cycle of [type] with the creator [createdBy] that was created last, or null when there is none
+     * (ADR 0059). Locks nothing. The default refuses: a store written before recurring cycles has none.
+     */
+    public fun newestCycle(
+        tx: StoreTransaction,
+        type: String,
+        createdBy: String,
+    ): CycleRecord<ID>? =
+        throw UnsupportedOperationException("${this::class.simpleName} does not support recurring cycles")
+
     public companion object {
         /** The reason written into the tasks a paused cycle holds; resuming the cycle releases exactly those. */
         public const val PAUSED_REASON: String = "cycle paused"
