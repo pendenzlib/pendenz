@@ -52,6 +52,11 @@ pendenz.worker.parallelism=8
       PendenzCustomizer { it.enableResourceBlocks(ResourceBlockTable("billing_resource_block")) }
   ```
 
+  Recurring cycles are turned on the same way, with
+  `it.enableRecurringCycles()` and `it.cycleRecurrence(type, rule)`
+  ([concepts](concepts.md#recurring-cycles)); the starter has no
+  property for them.
+
   The source of a planned cycle is registered the same way; no bean
   type is picked up for it, and `planCycle` refuses a type without a
   source ([concepts](concepts.md#planned-cycles)):
@@ -115,6 +120,10 @@ database's statement timeout is shorter than such a batch takes
 and starts planned ones; unset, it is the maintenance interval, and
 zero leaves cycles to other workers
 ([concepts](concepts.md#planned-cycles)).
+`pendenz.worker.clock-tolerance` is how far the clock of the queue may
+differ from the time of the database before the worker logs a warning;
+unset, it is a tenth of the lock timeout
+([guide](guide.md#the-clocks-of-several-instances)).
 `pendenz.worker.enabled=false` runs a node that only enqueues. A
 `ClaimStrategy` bean replaces the default `FairClaim`, as a `WakeUp` bean
 replaces polling.

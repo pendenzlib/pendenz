@@ -101,12 +101,25 @@ class WorkerResilienceTest {
             limit: Int,
         ): Int {
             sweeps.incrementAndGet()
+            if (timeOutNextSweep.compareAndSet(true, false)) throw CancellationException("the statement timed out")
             if (stallSweeps) {
                 sweepStarted.countDown()
                 // Longer than any wait of a test, so a claim blocked behind the sweep shows as a failure
                 check(sweepMayFinish.await(30, TimeUnit.SECONDS)) { "the stalled sweep was never let go" }
             }
             return inner.deleteFinished(tx, type, statuses, finishedBefore, limit)
+        }
+
+        /** When set, the next lock of a schedule or retention statement throws a cancellation of the store's own. */
+        val timeOutNextScheduleLock = AtomicBoolean(false)
+        val timeOutNextSweep = AtomicBoolean(false)
+
+        override fun lockSchedule(
+            tx: StoreTransaction,
+            name: String,
+        ) {
+            if (timeOutNextScheduleLock.compareAndSet(true, false)) throw CancellationException("the lock timed out")
+            inner.lockSchedule(tx, name)
         }
 
         /** The first step of every poll under the default [FairClaim], so a stall here is a stall of the claim. */
@@ -610,6 +623,41 @@ class WorkerResilienceTest {
 
                 // Assert
                 awaitStatus(pendenz, id, TaskStatus.SUCCEEDED)
+            }
+
+        @Test
+        fun `worker - schedule check of its start times out in the store - keeps running and runs the task`() =
+            runBlocking<Unit> {
+                // Arrange
+                store.timeOutNextScheduleLock.set(true)
+                val pendenz =
+                    Pendenz.create {
+                        store(store)
+                        register(greet) { _, _ -> }
+                        schedule("morning-greeting", greet, Greeting("Hal"), Schedule.every(Duration.ofHours(1)))
+                    }
+                val id = pendenz.enqueue(greet, Greeting("Ida"))
+
+                startWorker(pendenz)
+
+                awaitStatus(pendenz, id, TaskStatus.SUCCEEDED)
+            }
+
+        @Test
+        fun `worker - retention of one sweep times out in the store - the next sweeps still run`() =
+            runBlocking<Unit> {
+                // Arrange
+                store.timeOutNextSweep.set(true)
+                val fleeting = TaskType.json<Greeting>("greet", retention = Retention.delete(Duration.ZERO))
+                val pendenz =
+                    Pendenz.create {
+                        store(store)
+                        register(fleeting) { _, _ -> }
+                    }
+
+                startWorker(pendenz, maintenanceInterval = Duration.ofMillis(50))
+
+                await atMost Duration.ofSeconds(10) untilAsserted { assertThat(store.sweeps.get()).isGreaterThan(2) }
             }
     }
 

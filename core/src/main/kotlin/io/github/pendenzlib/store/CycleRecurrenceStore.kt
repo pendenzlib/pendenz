@@ -1,0 +1,66 @@
+package io.github.pendenzlib.store
+
+import io.github.pendenzlib.CycleRecurrenceSetting
+
+/**
+ * The recurrence table of the cycles (ADR 0059): one row per task type.
+ * The pass for cycles reads the rows that are switched on and plans the
+ * next cycle of each under the lock of its row.
+ */
+public interface CycleRecurrenceStore {
+    /** Inserts or updates the row of [setting].type. */
+    public fun setRecurrence(
+        tx: StoreTransaction,
+        setting: CycleRecurrenceSetting,
+    )
+
+    /** Inserts the row only where its type has none; an operator's change survives a restart. */
+    public fun seedRecurrence(
+        tx: StoreTransaction,
+        setting: CycleRecurrenceSetting,
+    )
+
+    /** Removes the row of [type]; returns whether a row went. */
+    public fun removeRecurrence(
+        tx: StoreTransaction,
+        type: String,
+    ): Boolean
+
+    /** Every row, by type. */
+    public fun recurrences(tx: StoreTransaction): List<CycleRecurrenceSetting>
+
+    /**
+     * Those of [types] that a pass has to plan for, by name: their row is switched on, and no cycle of the
+     * type with the creator [creatorPrefix] plus the type is PLANNED, ACTIVE or PAUSED. Locks nothing; the
+     * planning reads again under the lock of the row.
+     */
+    public fun typesToPlanFor(
+        tx: StoreTransaction,
+        types: Collection<String>,
+        creatorPrefix: String,
+    ): List<String>
+
+    /**
+     * Locks the row of [type] until the transaction ends and returns it, when it is switched on, read under
+     * the lock; null for a row that is switched off or gone, and null without waiting when another
+     * transaction holds the row.
+     */
+    public fun lockEnabled(
+        tx: StoreTransaction,
+        type: String,
+    ): CycleRecurrenceSetting?
+
+    /**
+     * Runs [plan], the planning of the next cycle of [type], as one step: [lockEnabled], the read of the
+     * newest cycle and the insert of the planned one. No other planning for the type runs in between.
+     *
+     * A store on a database needs nothing for that: the lock of the row keeps others out until the
+     * transaction of the caller ends, which is what the default relies on. A store without transactions,
+     * as the in-memory store, holds its lock over [plan].
+     */
+    public fun <T> planning(
+        tx: StoreTransaction,
+        type: String,
+        plan: () -> T,
+    ): T = plan()
+}

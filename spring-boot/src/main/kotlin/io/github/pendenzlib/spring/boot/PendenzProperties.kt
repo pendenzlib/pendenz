@@ -56,6 +56,9 @@ public class PendenzProperties {
         /** Unset, the default, is the maintenance interval; zero means no pass for cycles. See ADR 0057. */
         public var cycleInterval: Duration? = null
 
+        /** How far the clock may differ from the database's time; unset, a tenth of the lock timeout. See ADR 0058. */
+        public var clockTolerance: Duration? = null
+
         /** Unset, the default, is 300 ms or half the lock timeout where that is shorter. See ADR 0048. */
         public var refusedWriteRetry: Duration? = null
 
@@ -83,6 +86,7 @@ public class PendenzProperties {
                 refusedWriteRetry = refusedWriteRetry,
                 promotionBatchSize = promotionBatchSize,
                 cycleInterval = cycleInterval,
+                clockTolerance = clockTolerance,
             )
 
         private companion object {

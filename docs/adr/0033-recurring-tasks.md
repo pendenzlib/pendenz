@@ -299,3 +299,9 @@ Changed with ADR 0054 (2026-12-06): an occurrence that is `ON_HOLD` is
 open, whatever held it. An occurrence an operator holds or its handler
 hands over therefore stops its series until it is resumed, completed
 or cancelled, where the next occurrence ran before.
+
+Note of 2026-12-12: the schedule table that the rejected alternatives
+left open exists for cycles, not for tasks
+([ADR 0059](0059-recurring-cycles.md)): a row per task type says when
+its cycles recur, and their tasks come from the cycle source in code.
+Schedules of tasks stay in code.

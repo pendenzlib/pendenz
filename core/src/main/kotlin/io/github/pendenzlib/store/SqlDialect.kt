@@ -3,6 +3,7 @@ package io.github.pendenzlib.store
 import io.github.pendenzlib.PayloadColumn
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
@@ -47,11 +48,29 @@ public interface SqlDialect {
         startTable: ResourceStartTable,
     ): ResourceRateSql = throw UnsupportedOperationException("${this::class.simpleName} does not support rate limits")
 
+    /**
+     * The statements for the recurrence table of the cycles (ADR 0059). The
+     * default refuses: a dialect written before recurring cycles has none.
+     */
+    public fun cycleRecurrenceStatements(
+        recurrenceTable: CycleRecurrenceTable,
+        cycleTable: CycleTable<*>,
+    ): CycleRecurrenceSql =
+        throw UnsupportedOperationException("${this::class.simpleName} does not support recurring cycles")
+
     /** The statements for cycles over [table], kept in [cycleTable]. See ADR 0016. */
     public fun cycleStatements(
         table: TaskTable<*>,
         cycleTable: CycleTable<*>,
     ): CycleSql
+
+    /**
+     * The statement that returns the database's time of the call, not of the transaction's start, as one
+     * column of one row; null, the default, for a dialect that gives none. A queue on such a dialect is not
+     * compared with its database (ADR 0058).
+     */
+    public val databaseTime: String?
+        get() = null
 }
 
 /**

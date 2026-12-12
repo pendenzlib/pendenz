@@ -109,3 +109,8 @@ Noted during implementation:
   the store computes nothing from the lock timeout.
 - The `_stuck` view keeps its default of five minutes and reports
   `expired_for` instead of `locked_for`.
+
+Note of 2026-12-12: a worker now compares its clock with the time of
+the database and logs a difference beyond a tolerance
+([ADR 0058](0058-the-clocks-of-a-worker-and-its-database.md)). The
+lock is still judged by the clocks of the workers.

@@ -7,6 +7,7 @@ import io.github.pendenzlib.PredecessorEnd
 import io.github.pendenzlib.SqlType
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.PostgresMoves
 import io.github.pendenzlib.schema.QuotedColumns
@@ -20,6 +21,9 @@ import io.github.pendenzlib.schema.TaskTable
 
 /** The [SqlDialect] for PostgreSQL: `SKIP LOCKED`, `jsonb`, arrays and `RETURNING`. */
 public object PostgresDialect : SqlDialect {
+    /** `clock_timestamp()` moves within a transaction, `now()` does not. */
+    override val databaseTime: String = "SELECT clock_timestamp()"
+
     override fun statements(
         table: TaskTable<*>,
         payloadColumns: List<PayloadColumn>,
@@ -164,6 +168,9 @@ public object PostgresDialect : SqlDialect {
     /** The first key of the claim lock: "PEND" in ASCII. */
     private const val ADVISORY_LOCK_CLASS = 0x50454E44
 
+    /** The statuses of a cycle that has ended, as literals: FINISHED and CANCELLED. */
+    private val ENDED = CycleStatus.entries.filter { it.isFinal }.joinToString(", ") { "'${it.name}'" }
+
     /** The first key of the schedule locks: "PSCH" in ASCII. */
     private const val SCHEDULE_LOCK_CLASS = 0x50534348
 
@@ -192,6 +199,53 @@ public object PostgresDialect : SqlDialect {
             finishCycles = s.finishCycles,
             lockExpiredCycles = s.lockExpiredCycles,
             deleteFinishedCycles = s.deleteFinishedCycles,
+            newestCycle = s.newestCycle,
+            latestCycleEnd = s.latestCycleEnd,
+        )
+    }
+
+    override fun cycleRecurrenceStatements(
+        recurrenceTable: CycleRecurrenceTable,
+        cycleTable: CycleTable<*>,
+    ): CycleRecurrenceSql {
+        val c = recurrenceTable.columns
+        val t = SqlIdentifiers.table(recurrenceTable.name)
+        val ct = SqlIdentifiers.table(cycleTable.name)
+        val cycleType = SqlIdentifiers.column(cycleTable.columns.type)
+        val cycleCreator = SqlIdentifiers.column(cycleTable.columns.createdBy)
+        val cycleStatus = SqlIdentifiers.column(cycleTable.columns.status)
+        val type = SqlIdentifiers.column(c.type)
+        val enabled = SqlIdentifiers.column(c.enabled)
+        val every = SqlIdentifiers.column(c.every)
+        val cron = SqlIdentifiers.column(c.cron)
+        val zone = SqlIdentifiers.column(c.zone)
+        val insert =
+            "INSERT INTO $t ($type, $enabled, $every, $cron, $zone) " +
+                "VALUES (?, ?, CAST(? AS bigint) * interval '1 millisecond', ?, ?)"
+        // The months tell an interval by the calendar from one of a fixed length; a year counts as twelve
+        val row =
+            "$type, $enabled, $cron, $zone, " +
+                "(extract(epoch FROM $every) * 1000)::bigint AS ${CycleRecurrenceSql.EVERY_MILLIS}, " +
+                "coalesce(extract(year FROM $every) * 12 + extract(month FROM $every), 0)::int " +
+                "AS ${CycleRecurrenceSql.EVERY_MONTHS}"
+        return CycleRecurrenceSql(
+            setRecurrence =
+                "$insert ON CONFLICT ($type) DO UPDATE SET $enabled = EXCLUDED.$enabled, " +
+                    "$every = EXCLUDED.$every, $cron = EXCLUDED.$cron, $zone = EXCLUDED.$zone",
+            seedRecurrence = "$insert ON CONFLICT ($type) DO NOTHING",
+            removeRecurrence = "DELETE FROM $t WHERE $type = ?",
+            recurrences = "SELECT $row FROM $t ORDER BY $type",
+            typesToPlanFor =
+                """
+                SELECT r.$type FROM $t r
+                WHERE r.$enabled AND r.$type = ANY (?)
+                  AND NOT EXISTS (
+                      SELECT 1 FROM $ct c
+                      WHERE c.$cycleType = r.$type AND c.$cycleCreator = ? || r.$type
+                        AND c.$cycleStatus NOT IN ($ENDED))
+                ORDER BY r.$type
+                """.trimIndent(),
+            lockEnabled = "SELECT $row FROM $t WHERE $type = ? AND $enabled FOR UPDATE SKIP LOCKED",
         )
     }
 
@@ -290,6 +344,18 @@ public object PostgresDialect : SqlDialect {
         val findCycle =
             """
             SELECT $allCycleColumns FROM $ct WHERE ${cc.id} = ?
+            """.trimIndent()
+
+        val newestCycle =
+            """
+            SELECT $allCycleColumns FROM $ct WHERE ${cc.type} = ? AND ${cc.createdBy} = ?
+            ORDER BY ${cc.status} IN ($ENDED), ${cc.createdAt} DESC, ${cc.id} DESC LIMIT 1
+            """.trimIndent()
+
+        val latestCycleEnd =
+            """
+            SELECT max(${cc.finishedAt}) AS ${CycleSql.LATEST_END} FROM $ct
+            WHERE ${cc.type} = ? AND ${cc.createdBy} = ? AND ${cc.status} IN ($ENDED)
             """.trimIndent()
 
         val lockCycle =

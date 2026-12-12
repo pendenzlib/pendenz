@@ -70,6 +70,15 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   lambda on the builder:
   `cycleSource(SEND_INVOICE, cycle -> CyclePlan.of(CycleTasks.query(UNSENT)))`
   ([ADR 0057](adr/0057-planned-cycles.md)).
+- Cycles of a type recur with `setCycleRecurrence(IMPORT_ORDERS,
+  CycleRecurrence.afterEnd(Duration.ofHours(2)))` or
+  `CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin"))`; a
+  third argument `false` writes the rule switched off.
+  `removeCycleRecurrence("import-orders")` deletes the row,
+  `cycleRecurrences()` lists the rows. The builder has
+  `enableRecurringCycles()` and `cycleRecurrence(type, recurrence)`,
+  which inserts a row where the type has none
+  ([ADR 0059](adr/0059-recurring-cycles.md)).
 - A handler enqueues follow-ups with `ctx.enqueue(type, payload)`; the
   follow-up inherits the handler's lane, creator and correlation.
 - A handler starts a cycle with `ctx.startCycle(type, tasks)`, written
@@ -124,3 +133,7 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   queue will write, as a `List<SchemaFinding>`; each has
   `getSeverity()`, `getTable()`, `getColumn()` and `getMessage()`. See
   [`guide.md`](guide.md#check-the-schema-against-the-queue).
+- `clockDifference()` returns how far the clock of the queue is from
+  the time of its database as an `Optional<Duration>`, positive when
+  the clock is ahead and empty for the in-memory store. See
+  [`guide.md`](guide.md#the-clocks-of-several-instances).

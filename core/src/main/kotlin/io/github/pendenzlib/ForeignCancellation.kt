@@ -1,0 +1,16 @@
+package io.github.pendenzlib
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+
+/**
+ * Rethrows [e] when it is a [CancellationException] and the calling
+ * coroutine was itself cancelled. One that the store throws while the
+ * caller is still active, a timeout of its own, is a failure like any
+ * other and is left to the caller: it must not end a part of a worker
+ * for good.
+ */
+internal suspend fun rethrowWhenStopped(e: Exception) {
+    if (e is CancellationException && !currentCoroutineContext().isActive) throw e
+}

@@ -32,6 +32,9 @@ import java.time.Duration
  *   maintenance sweep: it finishes the cycles whose tasks are all finished and starts the planned cycles that
  *   are due. Null, the default, means [maintenanceInterval]; zero means no pass on this worker. The first pass
  *   comes one interval after the start. See ADR 0057.
+ * @property clockTolerance how far the clock of the queue may differ from the time of the database before the
+ *   worker logs a warning. Null, the default, means a tenth of [lockTimeout]. The worker compares at its start
+ *   and every [maintenanceInterval]. See ADR 0058.
  */
 @Suppress("LongParameterList") // one parameter per knob, by design
 public class WorkerOptions(
@@ -48,6 +51,7 @@ public class WorkerOptions(
     refusedWriteRetry: Duration? = null,
     public val promotionBatchSize: Int = DEFAULT_PROMOTION_BATCH_SIZE,
     public val cycleInterval: Duration? = null,
+    public val clockTolerance: Duration? = null,
 ) {
     /** What the caller gave, null for the default: a builder keeps a given value and lets the default follow. */
     private val givenRefusedWriteRetry: Duration? = refusedWriteRetry
@@ -57,6 +61,9 @@ public class WorkerOptions(
 
     /** How often the pass for cycles runs: [cycleInterval], or [maintenanceInterval] when that is not given. */
     internal val cyclePassInterval: Duration = cycleInterval ?: maintenanceInterval
+
+    /** The tolerance of the clock comparison: [clockTolerance], or a tenth of [lockTimeout] when that is not given. */
+    internal val allowedClockDifference: Duration = clockTolerance ?: lockTimeout.dividedBy(CLOCK_TOLERANCE_DIVISOR)
 
     init {
         require(parallelism >= 1) { "parallelism must be at least 1" }
@@ -77,6 +84,9 @@ public class WorkerOptions(
         }
         require(cycleInterval == null || cycleInterval.isZero || cycleInterval.toMillis() >= 1) {
             "cycleInterval must be zero or at least 1 ms, was $cycleInterval"
+        }
+        require(clockTolerance == null || !clockTolerance.isNegative) {
+            "clockTolerance must not be negative, was $clockTolerance"
         }
         require(retentionBatchSize >= 1) { "retentionBatchSize must be at least 1" }
         require(promotionBatchSize >= 1) { "promotionBatchSize must be at least 1, was $promotionBatchSize" }
@@ -113,6 +123,7 @@ public class WorkerOptions(
         private var claimStrategy = from.claimStrategy
         private var promotionBatchSize = from.promotionBatchSize
         private var cycleInterval = from.cycleInterval
+        private var clockTolerance = from.clockTolerance
 
         // Null unless given: the default follows the lock timeout this builder ends up with
         private var refusedWriteRetry: Duration? = from.givenRefusedWriteRetry
@@ -148,6 +159,9 @@ public class WorkerOptions(
         /** How often the pass for cycles runs; null follows the maintenance interval, zero turns it off (ADR 0057). */
         public fun cycleInterval(value: Duration?): Builder = apply { cycleInterval = value }
 
+        /** How far the clock may differ from the database's time; null is a tenth of the lock timeout (ADR 0058). */
+        public fun clockTolerance(value: Duration?): Builder = apply { clockTolerance = value }
+
         public fun build(): WorkerOptions =
             WorkerOptions(
                 parallelism = parallelism,
@@ -163,6 +177,7 @@ public class WorkerOptions(
                 refusedWriteRetry = refusedWriteRetry,
                 promotionBatchSize = promotionBatchSize,
                 cycleInterval = cycleInterval,
+                clockTolerance = clockTolerance,
             )
     }
 
@@ -195,6 +210,9 @@ public class WorkerOptions(
 
         @JvmField
         public val DEFAULT_WAKE_UP: WakeUp = WakeUp.POLLING
+
+        /** The part of [lockTimeout] that is the default of [clockTolerance]: a tenth. */
+        private const val CLOCK_TOLERANCE_DIVISOR = 10L
 
         /** The default of [refusedWriteRetry] where half the lock timeout is not shorter. */
         @JvmField

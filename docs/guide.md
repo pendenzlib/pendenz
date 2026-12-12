@@ -240,6 +240,29 @@ without losing a row. Until the rows are renamed and the `CHECK`
 replaced, an enqueue that is held and the pause of a cycle fail at the
 caller with the error of the database.
 
+Recurring cycles ([ADR 0059](adr/0059-recurring-cycles.md)) need a
+table of their own, which `enableRecurringCycles()` turns on and
+`PostgresDdl.createCycleRecurrenceTable(CycleRecurrenceTable())`
+generates:
+
+```sql
+CREATE TABLE pendenz_cycle_recurrence (
+    task_type varchar(200) PRIMARY KEY,
+    enabled boolean NOT NULL DEFAULT true,
+    every interval CHECK (every >= interval '1 millisecond'
+                          AND extract(year FROM every) = 0 AND extract(month FROM every) = 0),
+    cron varchar(200),
+    zone varchar(64),
+    CHECK ((every IS NULL) <> (cron IS NULL)),
+    CHECK (zone IS NULL OR cron IS NOT NULL)
+);
+```
+
+A queue that does not call `enableRecurringCycles()` needs no such
+table and runs as before. The cycles of a recurrence and their tasks
+carry `recurrence:` and the name of the type in `created_by`; the
+schema check reports a column that is too narrow for it as a warning.
+
 A cycle table needs more, also in an application that plans no cycle
 ([ADR 0057](adr/0057-planned-cycles.md)): four columns, the status
 `PLANNED` in its check, and an index on the planned cycles. The
@@ -701,7 +724,8 @@ pendenz.startWorker(applicationScope, WorkerOptions(parallelism = 8, executionTi
 | `executionTimeout` | 10 min | how long one handler run may take, for task types without a timeout of their own |
 | `shutdownTimeout` | 30 s | how long a stopping worker lets running handlers finish before it cancels them and releases their tasks |
 | `maintenanceInterval` | 1 min | how often the sweep runs: schedules, retention; zero turns it off on this worker, any other value is at least 1 ms |
-| `cycleInterval` | `maintenanceInterval` | how often the pass for cycles runs: it finishes the cycles whose tasks are all finished and starts the planned cycles that are due; zero turns it off on this worker, any other value is at least 1 ms ([ADR 0057](adr/0057-planned-cycles.md)) |
+| `cycleInterval` | `maintenanceInterval` | how often the pass for cycles runs: it finishes the cycles whose tasks are all finished, plans the next cycle of every recurrence ([ADR 0059](adr/0059-recurring-cycles.md)) and starts the planned cycles that are due; zero turns it off on this worker, any other value is at least 1 ms ([ADR 0057](adr/0057-planned-cycles.md)) |
+| `clockTolerance` | a tenth of `lockTimeout` | how far the clock of the queue may differ from the time of the database before the worker logs a warning; compared at the start of the worker and every `maintenanceInterval` ([ADR 0058](adr/0058-the-clocks-of-a-worker-and-its-database.md)) |
 | `retentionBatchSize` | 1000 | rows one retention statement removes at most |
 | `promotionBatchSize` | 10 000 | due tasks one poll moves to `PENDING` at most, the longest due first; a full batch is followed by the next poll at once ([ADR 0050](adr/0050-a-promotion-that-fails.md)) |
 | `wakeUp` | `WakeUp.POLLING` | how the worker waits; `PostgresNotify` wakes it on commit ([ADR 0014](adr/0014-wait-instead-of-poll.md)) |
@@ -719,6 +743,50 @@ name plus a random suffix, new at every start; a fixed name makes the
 rows of one instance easy to find with SQL. All workers of one queue
 share it, and every instance needs a name of its own, because a worker
 recognises the locks it holds by that name.
+
+### The clocks of several instances
+
+Every time a queue writes or compares comes from its `Clock`, the
+system clock unless the builder is given another. Several instances on
+one table each read the clock of their host, and a lock that one of
+them holds is judged by the others
+([ADR 0027](adr/0027-lock-deadline-in-the-row.md)). A worker whose
+clock is ahead of the lock's owner by more than `lockTimeout` minus
+`heartbeatInterval`, 55 s with the defaults, takes a task over while
+its first run goes on. The hosts are expected to synchronise their
+clocks.
+
+A worker on PostgreSQL compares its clock with the time of the database
+at its start and then every `maintenanceInterval`
+([ADR 0058](adr/0058-the-clocks-of-a-worker-and-its-database.md)). A
+difference beyond `clockTolerance`, a tenth of `lockTimeout` unless it
+is set, is one line at `WARN` when it begins and one at `INFO` when it
+ends. The line names the difference and its direction, not which of the
+two clocks is wrong. The worker runs as before; nothing it writes or
+compares changes.
+
+```kotlin
+val difference = pendenz.clockDifference() // positive: the queue's clock is ahead; null without a database
+```
+
+`clockDifference()` returns the same value to code, for a health check
+or a screen. `runMaintenance` and `runPending` do not compare; an
+application that drives the queue with them calls `clockDifference()`
+where it wants the value.
+
+- Workers with different lock timeouts each measure by their own
+  tolerance. A worker with a `lockTimeout` of ten minutes tolerates
+  60 s, more than a lock of a worker with the defaults has left; such a
+  worker sets `clockTolerance`.
+- With a short `lockTimeout` the default tolerance is short, 50 ms for
+  500 ms. Such a worker sets `clockTolerance` when its hosts agree less
+  closely than that.
+- A queue on a fixed or shifted clock against PostgreSQL, as a test may
+  run it, logs the warning once per worker. A large `clockTolerance`
+  on those workers keeps it out of the log.
+- The generated SQL functions and the `_stuck` view use the database's
+  `now()`. After `_restart`, a worker whose clock is behind the
+  database claims the task later by the difference.
 
 ## Around every handler
 
@@ -1078,6 +1146,12 @@ suspend fun resume(taskId: Long, user: User) {
   one decides when and behind which cycle. `replanCycle` records
   nobody in the row, so an application that needs to know who moved a
   cycle writes that down itself or takes it from the listener's event.
+- `setCycleRecurrence` and `removeCycleRecurrence` take no actor and
+  the listener does not hear them, as for limits and rates. Who may
+  call them decides that cycles of a type start by themselves and when
+  ([ADR 0059](adr/0059-recurring-cycles.md)). The cycles a recurrence
+  plans carry `recurrence:<type>` as their creator, and the listener
+  hears each as `onCycleMoved` with that actor.
 - `task.statusReason` of a held task is the reason it is held for. A check
   that depends on why a task is held, for example that only a manager
   resumes what the rule of the type held, reads it there.

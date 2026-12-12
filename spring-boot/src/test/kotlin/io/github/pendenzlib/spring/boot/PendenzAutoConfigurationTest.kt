@@ -615,6 +615,19 @@ class PendenzAutoConfigurationTest {
         }
 
         @Test
+        fun `worker - clock tolerance below zero - startup fails naming the option`() {
+            // Arrange
+            val app = app.withPropertyValues("pendenz.worker.clock-tolerance=-1s")
+
+            // Act
+            app.run { context ->
+                // Assert
+                assertThat(context).hasFailed()
+                assertThat(context.failureChain()).contains("clockTolerance")
+            }
+        }
+
+        @Test
         fun `worker - cycle interval below zero - startup fails naming the option`() {
             // Arrange
             val app = app.withPropertyValues("pendenz.worker.cycle-interval=-1s")

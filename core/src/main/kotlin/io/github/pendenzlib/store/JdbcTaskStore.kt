@@ -7,6 +7,7 @@ import io.github.pendenzlib.PayloadColumn
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskRecord
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.schema.ResourceBlockTable
@@ -19,6 +20,7 @@ import io.github.pendenzlib.schema.requireApartFromQueueColumns
 import java.sql.Connection
 import java.sql.ResultSet
 import java.time.Instant
+import java.time.OffsetDateTime
 
 /**
  * [TaskStore] over plain JDBC. The SQL comes from the [SqlDialect], the
@@ -36,6 +38,8 @@ import java.time.Instant
  * @param rateTable the resource rate table mapping, or null when rates are not enabled (ADR 0040); needs
  *   [limitTable], whose claim lock and filter the rates use.
  * @param startTable the start table mapping of the rates; the default table when [rateTable] is given alone.
+ * @param recurrenceTable the recurrence table mapping of the cycles, or null when recurring cycles are not
+ *   enabled (ADR 0059); needs [cycleTable].
  * @throws IllegalArgumentException when a payload column has the name of a column of the queue.
  */
 @Suppress("TooManyFunctions", "LongParameterList") // one function per store operation, one parameter per table
@@ -51,11 +55,13 @@ public class JdbcTaskStore<ID : Any>
         blockTable: ResourceBlockTable? = null,
         rateTable: ResourceRateTable? = null,
         startTable: ResourceStartTable? = null,
+        recurrenceTable: CycleRecurrenceTable? = null,
     ) : TaskStore<ID> {
         private val sql: TaskSql = dialect.statements(table, payloadColumns, limitTable, blockTable)
         private val idType: IdType<ID> = table.idType
         private val names: TaskColumns = table.columns
         private val inserts = JdbcTaskInserts(sql, payloadColumns, idType, names)
+        private val databaseTimeSql: String? = dialect.databaseTime
 
         init {
             requireApartFromQueueColumns(table, payloadColumns)
@@ -63,6 +69,9 @@ public class JdbcTaskStore<ID : Any>
                 "rate limits use the claim lock of the resource limits; give a limitTable with the rateTable"
             }
             require(startTable == null || rateTable != null) { "a startTable belongs to a rateTable" }
+            require(recurrenceTable == null || cycleTable != null) {
+                "recurring cycles need cycles; give a cycleTable with the recurrenceTable"
+            }
         }
 
         override val resourceLimits: ResourceLimitStore? =
@@ -87,6 +96,12 @@ public class JdbcTaskStore<ID : Any>
                 JdbcCycleStore(dialect.cycleStatements(table, it), idType, table.columns, it.columns)
             }
 
+        override val cycleRecurrences: CycleRecurrenceStore? =
+            recurrenceTable?.let {
+                val statements = dialect.cycleRecurrenceStatements(it, checkNotNull(cycleTable))
+                JdbcCycleRecurrenceStore(statements, it.columns)
+            }
+
         override suspend fun <T> transaction(block: (StoreTransaction) -> T): T =
             connections.inTransaction { block(JdbcTransaction(it)) }
 
@@ -96,6 +111,14 @@ public class JdbcTaskStore<ID : Any>
         override fun afterCommit(action: () -> Unit): Unit = connections.afterCommit(action)
 
         override fun adopt(connection: Connection): StoreTransaction = JdbcTransaction(connection)
+
+        override fun databaseTime(tx: StoreTransaction): Instant? =
+            databaseTimeSql?.let { statement ->
+                tx.jdbc.query(statement, {}) { rows ->
+                    check(rows.next()) { "the statement for the database's time returned no row" }
+                    rows.getObject(1, OffsetDateTime::class.java)?.toInstant()
+                }
+            }
 
         override fun insert(
             tx: StoreTransaction,

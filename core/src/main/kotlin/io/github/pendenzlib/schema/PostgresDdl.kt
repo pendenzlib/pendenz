@@ -110,6 +110,31 @@ public object PostgresDdl {
     }
 
     /**
+     * `CREATE TABLE` for the recurrence table of the cycles (ADR 0059): one row per task type with either
+     * an interval of a fixed length or a cron expression.
+     */
+    @JvmStatic
+    public fun createCycleRecurrenceTable(table: CycleRecurrenceTable): String {
+        val c = table.columns
+        val t = SqlIdentifiers.table(table.name)
+        val every = SqlIdentifiers.column(c.every)
+        val cron = SqlIdentifiers.column(c.cron)
+        val zone = SqlIdentifiers.column(c.zone)
+        val fixedLength = "extract(year FROM $every) = 0 AND extract(month FROM $every) = 0"
+        return """
+            |CREATE TABLE $t (
+            |    ${SqlIdentifiers.column(c.type)} varchar(200) PRIMARY KEY,
+            |    ${SqlIdentifiers.column(c.enabled)} boolean NOT NULL DEFAULT true,
+            |    $every interval CHECK ($every >= interval '1 millisecond' AND $fixedLength),
+            |    $cron varchar(200),
+            |    $zone varchar(64),
+            |    CHECK (($every IS NULL) <> ($cron IS NULL)),
+            |    CHECK ($zone IS NULL OR $cron IS NOT NULL)
+            |);
+            """.trimMargin()
+    }
+
+    /**
      * `CREATE TABLE` for the start table of the rate limits (ADR 0040), with
      * an index on the start time: the poll reads the starts inside the
      * longest window, the maintenance sweep deletes the older ones.

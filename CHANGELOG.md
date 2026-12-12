@@ -190,8 +190,63 @@ Before 1.0, a minor version may break the API; every break is named here.
   `action=plan` and `action=replan` (ADR 0057).
 - `pendenz-spring-boot-starter`: the property
   `pendenz.worker.cycle-interval` (ADR 0057).
+- `Pendenz.clockDifference()` returns how far the clock of the queue is
+  from the time of its database: positive when the clock is ahead,
+  negative when it is behind, null for a store that gives no time, as
+  the in-memory store does (ADR 0058).
+- `WorkerOptions.clockTolerance`, with its builder method: the
+  difference beyond which a worker logs a warning. Unset, it is a
+  tenth of `lockTimeout` (ADR 0058).
+- `TaskStore.databaseTime` and `SqlDialect.databaseTime`, both with a
+  default of null: the database's time at the call, `SELECT
+  clock_timestamp()` on PostgreSQL. A store or a dialect of an
+  application compiles unchanged and is not compared (ADR 0058).
+- `pendenz-core-java`: `PendenzJava.clockDifference()`, empty for a
+  store that gives no time (ADR 0058).
+- `pendenz-spring-boot-starter`: the property
+  `pendenz.worker.clock-tolerance` (ADR 0058).
+- Recurring cycles (ADR 0059): a queue with
+  `Builder.enableRecurringCycles()` keeps one planned cycle ahead for
+  every task type that has a cycle source and a row in the table
+  `pendenz_cycle_recurrence`. The rule of a row is
+  `CycleRecurrence.afterEnd(every)`, so long after the end of the last
+  cycle, or `CycleRecurrence.cron(expression, zone)`.
+  `Pendenz.setCycleRecurrence`, `removeCycleRecurrence` and
+  `cycleRecurrences` write and read the rows, as SQL does;
+  `Builder.cycleRecurrence` declares a row that is inserted where the
+  type has none. The cycles carry `recurrence:<type>` as creator and
+  wait for the last one with `PredecessorEnd.ANY`; the listener hears
+  `onCycleMoved` with `Action.PLAN_CYCLE`.
+- `CycleRecurrenceTable` with `CycleRecurrenceColumns`,
+  `PostgresDdl.createCycleRecurrenceTable` and
+  `QueueTables.cycleRecurrences`; the schema check reports the table
+  when it is missing or lacks a column, and a `created_by` too narrow
+  for the creator of a recurrence as a warning (ADR 0059).
+- `TaskStore.cycleRecurrences` with the interface
+  `CycleRecurrenceStore`, `CycleStore.newestCycle` and
+  `latestCycleEnd`, `SqlDialect.cycleRecurrenceStatements` with
+  `CycleRecurrenceSql`, and `CycleSql.newestCycle` and
+  `latestCycleEnd`, all with defaults: a store or a dialect of an
+  application compiles unchanged and refuses recurring cycles until it
+  has them (ADR 0059).
+- `pendenz-core-java`: `PendenzJava.setCycleRecurrence`,
+  `removeCycleRecurrence`, `cycleRecurrences`, and
+  `PendenzJava.Builder.enableRecurringCycles` and `cycleRecurrence`
+  (ADR 0059).
 
 ### Changed
+
+- **A worker compares the clock of its queue with the time of the
+  database** (ADR 0058): at its start, before the first poll, and then
+  every `maintenanceInterval`, with one statement in a transaction of
+  its own. A difference beyond `clockTolerance` is one line at `WARN`
+  when it begins and one at `INFO` when it ends; the worker runs as
+  before. A queue on a fixed or shifted clock against PostgreSQL, as
+  tests may run it, logs the warning once per worker; a large
+  `clockTolerance` keeps it out of the log.
+- Breaking for code that calls the constructor of `WorkerOptions`: it
+  takes `clockTolerance` as its last parameter, after `cycleInterval`.
+  `WorkerOptions.builder()` is unchanged (ADR 0058).
 
 - **A cycle table needs four columns, `PLANNED` in its status check
   and an index** (ADR 0057), also in an application that plans no
@@ -491,9 +546,28 @@ Before 1.0, a minor version may break the API; every break is named here.
   task. The reason of a deferral is shown as well. An application that
   hid the reason of a hold with an `ErrorText` of its own sets a
   `ReasonText`.
+- **`enqueue`, `startCycle` and `planCycle` refuse a `createdBy` that
+  starts with `recurrence:`** with an `IllegalArgumentException`, as
+  they refuse `schedule:`; the prefix marks the cycles of a recurrence
+  (ADR 0059).
+- The pass for cycles runs one read more per pass on a queue with
+  `enableRecurringCycles()` and a cycle source, over the recurrence
+  table and the cycle table, and one transaction per cycle that is
+  planned (ADR 0059). `runMaintenance` inserts the declared
+  recurrences before that pass; a failure of the insert is logged at
+  `ERROR` and the rest of the maintenance runs.
+- `JdbcTaskStore` and `QueueTables` take the recurrence table as a new
+  last constructor parameter with a default. Code compiled against the
+  earlier constructors with defaults is compiled again (ADR 0059).
 
 ### Fixed
 
+- A `CancellationException` that the store throws while a worker is
+  still running, a timeout of a connection provider for example, no
+  longer ends the worker when it comes from the schedule check of the
+  start, and no longer ends the maintenance sweeps of that worker for
+  good when it comes from a sweep. It is logged like any other failure
+  of the sweep.
 - The generated operator functions work on a table that has a column
   named like one of their parameters, `task_id`, `expected_version`,
   `actor`, `reason` or `cycle_id`, or like a variable of `_restart`

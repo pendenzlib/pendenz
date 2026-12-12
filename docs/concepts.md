@@ -136,8 +136,9 @@ cycle like one of `planCycle`.
 Workers start planned cycles in their **pass for cycles**, which runs
 every `WorkerOptions.cycleInterval`, by default the maintenance
 interval. The pass first finishes the cycles whose tasks are all
-finished and then starts the due ones, so a cycle that waits for
-another starts in the pass that ended it. Each start is a transaction
+finished, then plans for the [recurrences](#recurring-cycles), and
+then starts the due ones, so a cycle that waits for another starts in
+the pass that ended it. Each start is a transaction
 of its own: it locks the row, asks the source, inserts the tasks into
 the lane of the cycle with the row's `created_by` and the hold rule of
 the type, and sets the cycle `ACTIVE` with `started_at`. Of two queues
@@ -154,6 +155,94 @@ during a start leaves the cycle `PLANNED`. Retention never removes a
 planned cycle and keeps a finished cycle that a planned cycle names. The
 in-memory store cannot run a query: there a source returns
 `CycleTasks.of(...)`.
+
+### Recurring cycles
+
+A task type whose cycles are to come again gets a **recurrence**: one
+row in the table `pendenz_cycle_recurrence` with a rule and a switch
+([ADR 0059](adr/0059-recurring-cycles.md)). The queue then keeps one
+planned cycle ahead for it; the tasks come from the cycle source of the
+type, as for every planned cycle.
+
+```kotlin
+val pendenz = Pendenz.create(table) {
+    dataSource(dataSource)
+    enableCycles()
+    enableRecurringCycles()
+    register(importOrders, ImportOrdersHandler(shop))
+    cycleSource(importOrders) { CycleTasks.query("SELECT s.id FROM shop s WHERE s.active") }
+    cycleRecurrence(importOrders, CycleRecurrence.afterEnd(Duration.ofHours(2)))   // inserted where no row exists
+}
+
+pendenz.setCycleRecurrence(importOrders, CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin")))
+pendenz.setCycleRecurrence(importOrders, CycleRecurrence.afterEnd(Duration.ofHours(4)), enabled = false)
+pendenz.cycleRecurrences()                      // the rows as they stand
+pendenz.removeCycleRecurrence("import-orders")
+```
+
+There are two rules. `afterEnd(every)` starts the next cycle so long
+after the latest end of the recurrence's cycles, whenever that was; the
+first cycle is due at once. `cron(expression, zone)` starts cycles at the fire times
+of the five-field expression that `Schedule.cron` reads, in UTC unless
+a zone is given. A type has one recurrence.
+
+The pass for cycles plans between finishing and starting. For every
+row that is switched on and whose type has a source on this queue it
+looks at the cycles the recurrence planned, those with the creator
+`recurrence:<type>`. While one of them is `PLANNED`, `ACTIVE` or
+`PAUSED`, nothing is planned. Once all have ended, the next one is
+inserted as `PLANNED`, with its `starts_at` counted from the one that
+was created last and with that cycle as predecessor under
+`PredecessorEnd.ANY`. So:
+
+- cycles of one recurrence do not overlap, and a restart in the last
+  cycle that makes it `ACTIVE` again holds the planned one until it has
+  ended again;
+- cancelling the planned cycle skips one run: with `afterEnd` the next
+  is planned `every` after the cancel, with `cron` for the fire time
+  after the cancelled one;
+- after a downtime one cycle runs, late; fire times in between are not
+  caught up;
+- a cycle started or planned by hand is not counted and holds nothing;
+- `replanCycle` moves the planned cycle. It gives the whole plan, so a
+  call without the predecessor removes it. A `cron` cycle that is moved
+  to start earlier is still followed by one at the fixed time.
+
+Four limits follow from this. A cycle that a handler starts with
+`ctx.startCycle` takes the creator of its task: started for the same
+type from a task of the recurrence's cycle, it counts as a cycle of the
+recurrence, holds the planning while it is open and is the one the
+next cycle is counted from. The cycle table grows by one row per
+run, until the retention of the type removes ended cycles. A planned
+cycle that was called off and that retention removes before the next
+pass leaves nothing to count from: with `afterEnd` the next cycle is
+then due at once. And a restart in the last cycle after the planned
+one has started changes nothing, as for every predecessor: the two run
+side by side.
+
+The table holds what applies. A row is changed through the three calls
+above or with SQL, and the next pass reads it; a recurrence declared on
+the builder is only inserted where the type has no row, when the first
+worker starts or at the first `runPending` or `runMaintenance`. A
+worker and `runPending` throw when that insert fails, as for limits and
+rates; `runMaintenance` logs the failure, runs its other parts and
+tries again at the next call.
+Switching a recurrence off or deleting its row plans nothing further
+and leaves the planned cycle, which starts at its time unless it is
+cancelled. A changed rule holds from the cycle after the planned one.
+
+One read per pass finds the types without an open cycle; each of them
+is planned for in a transaction of its own under the lock of its row,
+so of two queues that run the pass at once one plans. A row
+that no rule can be read from, in a table without the generated check
+constraints, leaves its type without a cycle; the other rows are
+planned and the pass logs one line at `ERROR` with the number of such
+rows and the first of them. A row whose type has no source on any
+queue is read by none of them and nothing is logged; the
+[recipe](sql-recipes.md#which-recurrences-have-no-cycle-ahead) finds
+it. `enqueue`, `startCycle` and `planCycle` refuse a `createdBy` that
+starts with `recurrence:`. The in-memory store keeps recurrences in
+memory and plans under its one lock.
 
 ### A cycle started by a task
 

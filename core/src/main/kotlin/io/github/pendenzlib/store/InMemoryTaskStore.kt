@@ -43,6 +43,10 @@ public class InMemoryTaskStore<ID : Any>(
     private val limits = LinkedHashMap<String, Int>()
     private val blocks = InMemoryResourceBlockStore { tx -> require(tx === NoTransaction) { foreign(tx) } }
     private val rates = InMemoryResourceRateStore { tx -> require(tx === NoTransaction) { foreign(tx) } }
+    private val recurrences =
+        InMemoryCycleRecurrenceStore(lock, { tx -> require(tx === NoTransaction) { foreign(tx) } }) { type, createdBy ->
+            cycleRows.values.any { it.type == type && it.createdBy == createdBy && !it.status.isFinal }
+        }
     private val sequence = AtomicLong()
 
     /** Cycles count on their own, as the cycle table's identity column does. */
@@ -62,6 +66,10 @@ public class InMemoryTaskStore<ID : Any>(
     /** Blocks are always available in memory (ADR 0035). */
     override val resourceBlocks: ResourceBlockStore
         get() = blocks
+
+    /** Recurrences are always available in memory, under the lock of the store (ADR 0059). */
+    override val cycleRecurrences: CycleRecurrenceStore
+        get() = recurrences
 
     /** Cycles are always available in memory; the query form is not, there is no database to run it. */
     override val cycles: CycleStore<ID>
@@ -581,6 +589,35 @@ public class InMemoryTaskStore<ID : Any>(
                     cycle.startedAt,
                 )
             id
+        }
+
+    /**
+     * A cycle that has not ended goes before those that have; among several with one creation time, which
+     * a clock that stands still gives, the last inserted.
+     */
+    override fun newestCycle(
+        tx: StoreTransaction,
+        type: String,
+        createdBy: String,
+    ): CycleRecord<ID>? =
+        locked(tx) {
+            cycleRows.values
+                .filter { it.type == type && it.createdBy == createdBy }
+                .reversed()
+                .maxWithOrNull(compareBy<InMemoryCycleRow<ID>> { !it.status.isFinal }.thenBy { it.createdAt })
+                ?.toRecord()
+        }
+
+    override fun latestCycleEnd(
+        tx: StoreTransaction,
+        type: String,
+        createdBy: String,
+    ): Instant? =
+        locked(tx) {
+            cycleRows.values
+                .filter { it.type == type && it.createdBy == createdBy && it.status.isFinal }
+                .mapNotNull { it.finishedAt }
+                .maxOrNull()
         }
 
     override fun dueCycles(

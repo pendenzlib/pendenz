@@ -268,6 +268,55 @@ WHERE c.status = 'PLANNED'
 ORDER BY c.id;
 ```
 
+## Switch a recurrence off, change it, add one
+
+The rows of `pendenz_cycle_recurrence` say which task types get their
+cycles by themselves ([ADR 0059](adr/0059-recurring-cycles.md)). The
+next pass for cycles reads a change. A cycle that is planned already
+stays as it is: it starts at its time unless it is cancelled, and a new
+rule holds from the cycle after it.
+
+```sql
+-- No further cycle after the one that is planned:
+UPDATE pendenz_cycle_recurrence SET enabled = false WHERE task_type = 'import-orders';
+
+-- Four hours after the end of the last cycle instead of two:
+UPDATE pendenz_cycle_recurrence SET every = interval '4 hours' WHERE task_type = 'import-orders';
+
+-- Every night at three, Berlin time, instead of an interval:
+UPDATE pendenz_cycle_recurrence
+SET every = NULL, cron = '0 3 * * *', zone = 'Europe/Berlin'
+WHERE task_type = 'import-orders';
+
+-- A recurrence for a type that has a cycle source in the application:
+INSERT INTO pendenz_cycle_recurrence (task_type, every) VALUES ('send-reminder', interval '1 day');
+```
+
+A day in `every` is 24 hours. The generated table refuses a row with
+both rules or none, an `every` with months or years and a `zone`
+without a `cron`. A `cron` or a `zone` that cannot be read is not
+refused by the table: the workers log it at `ERROR` in every pass and
+plan nothing for that type.
+
+## Which recurrences have no cycle ahead?
+
+Recurrences that are switched on and have no cycle that is planned or
+running: the type name is misspelt, no queue has a cycle source for the
+type, the row cannot be read, or no worker runs the pass for cycles.
+A pass that finishes a cycle plans the next one at once; after
+`cancelCycle` the recurrence is listed until the next pass.
+
+```sql
+SELECT r.task_type, r.every, r.cron, r.zone
+FROM pendenz_cycle_recurrence r
+WHERE r.enabled
+  AND NOT EXISTS (
+      SELECT 1 FROM pendenz_cycle c
+      WHERE c.task_type = r.task_type
+        AND c.created_by = 'recurrence:' || r.task_type
+        AND c.status IN ('PLANNED', 'ACTIVE', 'PAUSED'));
+```
+
 ## Which planned cycles wait behind a cancelled cycle?
 
 A cycle planned behind a cycle that was cancelled, and that asks for

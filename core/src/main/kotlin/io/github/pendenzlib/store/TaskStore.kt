@@ -22,6 +22,10 @@ public interface TaskStore<ID : Any> {
     public val cycles: CycleStore<ID>?
         get() = null
 
+    /** The recurrence table of the cycles, or null when recurring cycles are not enabled (ADR 0059). */
+    public val cycleRecurrences: CycleRecurrenceStore?
+        get() = null
+
     /** The resource limit operations, or null when limits are not enabled (ADR 0017). */
     public val resourceLimits: ResourceLimitStore?
         get() = null
@@ -57,6 +61,13 @@ public interface TaskStore<ID : Any> {
      * back; the store never does. A store without a database ignores it.
      */
     public fun adopt(connection: Connection): StoreTransaction
+
+    /**
+     * The database's time at this call, or null, the default, for a store that has none to give: the
+     * in-memory store, or a store written before this function. A worker compares it with the clock of its
+     * queue (ADR 0058).
+     */
+    public fun databaseTime(tx: StoreTransaction): Instant? = null
 
     /**
      * Inserts a task and returns its id, generated unless [NewTask.id] was

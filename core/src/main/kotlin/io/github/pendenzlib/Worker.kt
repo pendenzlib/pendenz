@@ -57,6 +57,13 @@ internal class Worker<ID : Any>(
     private val runner = TaskRunner(workerId, store, registry, clock, options, listener)
     private val maintenance = Maintenance(store, registry, clock, options, listener)
     private val cyclePass = CyclePass(store, registry, clock, options, listener)
+    private val clockWatch =
+        ClockWatch(
+            workerId,
+            ClockComparison(store, clock, onWritePath = true),
+            options.allowedClockDifference,
+            options.maintenanceInterval,
+        )
     private val promotion = Promotion(workerId, store, options.promotionBatchSize, options.lockTimeout)
     private val promotionPass = PromotionPass(store, promotion, clock)
     private val lockExpiry = LockExpiry(workerId, store, registry, listener)
@@ -74,9 +81,13 @@ internal class Worker<ID : Any>(
             }
         val handlers = CoroutineScope(currentCoroutineContext().minusKey(Job) + SupervisorJob() + uncaught)
         log.info("worker {} started for task types {}", workerId, registry.typeNames)
+        // Before the first poll, so the log names a clock that is off before a task is claimed with it (ADR 0058)
+        clockWatch.check()
         maintenance.checkSchedules()
         try {
             coroutineScope {
+                // At the pace of the sweep but not behind it: a long sweep does not delay the comparison
+                launch { clockWatch.runRegularly() }
                 // Beside the loop, so a long sweep never delays a claim (ADR 0029); stops with the worker
                 launch { maintenance.runRegularly(workerId) }
                 // In a coroutine of its own: a start with a long query holds neither a claim nor the sweep (ADR 0057)

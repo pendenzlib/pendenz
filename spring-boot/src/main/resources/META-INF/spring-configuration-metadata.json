@@ -111,6 +111,12 @@
       "description": "How often the worker runs its pass for cycles: it finishes the cycles whose tasks are all finished and starts the planned cycles that are due. Unset, the default, is the maintenance interval. Zero means no pass on this worker."
     },
     {
+      "name": "pendenz.worker.clock-tolerance",
+      "type": "java.time.Duration",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "description": "How far the clock of the queue may differ from the time of the database before the worker logs a warning. Unset, the default, is a tenth of the lock timeout."
+    },
+    {
       "name": "pendenz.worker.retention-batch-size",
       "type": "java.lang.Integer",
       "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",

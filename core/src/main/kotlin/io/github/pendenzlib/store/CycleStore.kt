@@ -212,6 +212,32 @@ public interface CycleStore<ID : Any> {
         limit: Int,
     ): Int
 
+    /**
+     * The cycle of [type] with the creator [createdBy] that a recurrence counts from, or null when there is
+     * none (ADR 0059): one that is PLANNED, ACTIVE or PAUSED before those that have ended, and among each
+     * the one created last. The creation time comes from the clock of the queue that inserted the row, so
+     * an ended cycle alone does not say that none is open. Locks nothing. The default refuses: a store
+     * written before recurring cycles has none.
+     */
+    public fun newestCycle(
+        tx: StoreTransaction,
+        type: String,
+        createdBy: String,
+    ): CycleRecord<ID>? =
+        throw UnsupportedOperationException("${this::class.simpleName} does not support recurring cycles")
+
+    /**
+     * When the cycle of [type] with the creator [createdBy] that ended last did so: the latest finish time
+     * among those that are FINISHED or CANCELLED, null when none has ended (ADR 0059). A cycle that a
+     * restart made ACTIVE again and that ended once more can be an older one than [newestCycle] returns.
+     * Locks nothing. The default refuses: a store written before recurring cycles has none.
+     */
+    public fun latestCycleEnd(
+        tx: StoreTransaction,
+        type: String,
+        createdBy: String,
+    ): Instant? = throw UnsupportedOperationException("${this::class.simpleName} does not support recurring cycles")
+
     public companion object {
         /** The reason written into the tasks a paused cycle holds; resuming the cycle releases exactly those. */
         public const val PAUSED_REASON: String = "cycle paused"

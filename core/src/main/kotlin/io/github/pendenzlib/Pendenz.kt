@@ -1,5 +1,6 @@
 package io.github.pendenzlib
 
+import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.QueueTables
 import io.github.pendenzlib.schema.ResourceBlockTable
@@ -8,6 +9,7 @@ import io.github.pendenzlib.schema.ResourceRateTable
 import io.github.pendenzlib.schema.ResourceStartTable
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.schema.payloadColumnsOf
+import io.github.pendenzlib.store.CycleRecurrenceStore
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.InMemoryTaskStore
 import io.github.pendenzlib.store.JdbcTaskStore
@@ -23,6 +25,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.slf4j.LoggerFactory
 import java.net.InetAddress
 import java.sql.Connection
 import java.time.Clock
@@ -62,6 +65,7 @@ public class Pendenz<ID : Any> private constructor(
      * the application, which bring their own.
      */
     public val tables: QueueTables<ID>?,
+    private val declaredRecurrences: List<CycleRecurrenceSetting>,
 ) {
     /**
      * Enqueues a task in its own transaction.
@@ -191,6 +195,7 @@ public class Pendenz<ID : Any> private constructor(
         defaultCorrelation: String?,
     ): List<ID> {
         ScheduleMark.requireNotReserved("createdBy", createdBy)
+        RecurrenceMark.requireNotReserved("createdBy", createdBy)
         val now = clock.instant()
         val tasks = requests.map { it.newTask(createdBy, defaultCorrelation, now) }
         val stored = store.insertAll(tx, tasks)
@@ -239,6 +244,7 @@ public class Pendenz<ID : Any> private constructor(
         requireRegistered(type)
         require(!CycleLane.isCycleLane(spec.lane)) { "lane '${spec.lane}' belongs to a cycle; start a cycle instead" }
         ScheduleMark.requireNotReserved("createdBy", spec.createdBy)
+        RecurrenceMark.requireNotReserved("createdBy", spec.createdBy)
         ScheduleMark.requireNotReserved("idempotencyKey", spec.idempotencyKey)
         val stored = insertPermitted(tx, type, payload, spec)
         if (stored.isNew) events.add { it.onEnqueued(stored.id, type.name) }
@@ -461,6 +467,15 @@ public class Pendenz<ID : Any> private constructor(
                 seededLimits = registry.types.mapNotNull { it.resource.defaultLimit?.name },
                 seededRates = registry.types.mapNotNull { it.resource.defaultRate?.name },
                 describesErrorsByDefault = registry.describesErrorsByDefault,
+                seededRecurrences = declaredRecurrences.map { it.type },
+                recurringTypes =
+                    if (store.cycleRecurrences ==
+                        null
+                    ) {
+                        emptyList()
+                    } else {
+                        registry.cycleSources.keys.toList()
+                    },
             )
 
     /**
@@ -532,6 +547,7 @@ public class Pendenz<ID : Any> private constructor(
                 correlationOr(correlationId),
             )
         ScheduleMark.requireNotReserved("createdBy", start.createdBy)
+        RecurrenceMark.requireNotReserved("createdBy", start.createdBy)
         return start
     }
 
@@ -685,6 +701,85 @@ public class Pendenz<ID : Any> private constructor(
 
     /** Every resource rate, by name. */
     public suspend fun resourceRates(): List<ResourceRate> = store.readTransaction { rates.rates(it) }
+
+    private val recurrences: CycleRecurrenceStore
+        get() =
+            checkNotNull(
+                store.cycleRecurrences,
+            ) { "recurring cycles are not enabled; call enableRecurringCycles() on the builder" }
+
+    /**
+     * Writes the rule by which the cycles of [type] recur, replacing the one the type has (ADR 0059). While
+     * the recurrence is [enabled], the pass for cycles keeps one planned cycle ahead for it, created by
+     * `recurrence:` and the name of the type; switched off, it plans nothing further. A cycle that is
+     * planned already stays as it is: a changed rule holds for the cycle after it.
+     *
+     * The core checks no permission and records no actor for this call (ADR 0052).
+     *
+     * @throws IllegalArgumentException when [type] is not registered or has no cycle source on this queue.
+     */
+    public suspend fun setCycleRecurrence(
+        type: TaskType<*>,
+        recurrence: CycleRecurrence,
+        enabled: Boolean = true,
+    ) {
+        requireCycleSource(type)
+        val setting = CycleRecurrenceSetting.of(type.name, recurrence, enabled)
+        store.transaction { recurrences.setRecurrence(it, setting) }
+    }
+
+    /**
+     * Removes the recurrence of the task type named [type], also that of a type this queue does not know;
+     * returns whether there was one. A cycle that is planned already stays (ADR 0059).
+     */
+    public suspend fun removeCycleRecurrence(type: String): Boolean =
+        store.transaction { recurrences.removeRecurrence(it, type) }
+
+    /** Every recurrence as its row stands, by type, also rows that no rule can be read from (ADR 0059). */
+    public suspend fun cycleRecurrences(): List<CycleRecurrenceSetting> =
+        store.readTransaction { recurrences.recurrences(it) }
+
+    private fun requireCycleSource(type: TaskType<*>) {
+        registry.requireRegistered(type)
+        require(type.name in registry.cycleSources) {
+            "task type '${type.name}' has no cycle source on this queue; register one with cycleSource()"
+        }
+    }
+
+    private val log = LoggerFactory.getLogger(Pendenz::class.java)
+
+    @Volatile
+    private var recurrencesSeeded = false
+
+    /**
+     * Inserts the recurrences declared on the builder where their type has no row yet, once it has worked
+     * (ADR 0059). Shares the mutex of [seedResourceLimits], after which it runs.
+     */
+    private suspend fun seedCycleRecurrences() {
+        if (recurrencesSeeded) return
+        seeding.withLock {
+            if (recurrencesSeeded) return
+            if (declaredRecurrences.isNotEmpty()) {
+                store.transaction { tx -> declaredRecurrences.forEach { recurrences.seedRecurrence(tx, it) } }
+            }
+            recurrencesSeeded = true
+        }
+    }
+
+    /**
+     * The seeding for `runMaintenance`, whose parts each fail alone: a recurrence table that is missing or
+     * refuses a declared row must not keep the schedules, the retention and the pass for cycles from
+     * running. The failure is logged and the next call tries again.
+     */
+    @Suppress("TooGenericExceptionCaught") // a part of the maintenance that fails must not end the others
+    private suspend fun seedCycleRecurrencesOrLog() {
+        try {
+            seedCycleRecurrences()
+        } catch (e: Exception) {
+            rethrowWhenStopped(e)
+            log.error("the declared recurrences of cycles could not be inserted, the next maintenance tries again", e)
+        }
+    }
 
     private val blocks: ResourceBlockStore
         get() =
@@ -841,9 +936,19 @@ public class Pendenz<ID : Any> private constructor(
         }
     }
 
+    /**
+     * How far the clock of this queue is from the time of its database, by two readings of the clock around
+     * one answer of the database: positive when the clock is ahead, negative when it is behind, zero when
+     * the answer lies between the two readings. Null when the store gives no time, as the in-memory store
+     * does. The database is asked in a read transaction. A worker logs a warning beyond
+     * [WorkerOptions.clockTolerance]; see ADR 0058.
+     */
+    public suspend fun clockDifference(): Duration? = ClockComparison(store, clock).difference()
+
     /** Runs a worker until the calling coroutine is cancelled. */
     public suspend fun runWorker(options: WorkerOptions = WorkerOptions()) {
         seedResourceLimits()
+        seedCycleRecurrences()
         Worker(workerId, store, registry, clock, options, listener).run()
     }
 
@@ -857,6 +962,7 @@ public class Pendenz<ID : Any> private constructor(
      */
     public suspend fun runPending(options: WorkerOptions = WorkerOptions()): Int {
         seedResourceLimits()
+        seedCycleRecurrences()
         return Worker(workerId, store, registry, clock, options, listener).runPending()
     }
 
@@ -865,13 +971,15 @@ public class Pendenz<ID : Any> private constructor(
      * applies the retention rule of every registered task type once and
      * returns how many rows were deleted or archived. After that it runs
      * the pass for cycles once: cycles whose tasks are all finished are
-     * marked FINISHED, and planned cycles that are due are started. Workers
+     * marked FINISHED, the next cycle of every recurrence is planned
+     * (ADR 0059), and planned cycles that are due are started. Workers
      * do the first on their own every [WorkerOptions.maintenanceInterval]
      * and the second every [WorkerOptions.cycleInterval], unless the
      * interval is zero; see ADR 0011, ADR 0029, ADR 0033 and ADR 0057.
      */
     public suspend fun runMaintenance(options: WorkerOptions = WorkerOptions()): Int {
         val removed = Maintenance(store, registry, clock, options, listener).run()
+        seedCycleRecurrencesOrLog()
         CyclePass(store, registry, clock, options, listener).run()
         return removed
     }
@@ -900,6 +1008,8 @@ public class Pendenz<ID : Any> private constructor(
         private var blockTable: ResourceBlockTable? = null
         private var rateTable: ResourceRateTable? = null
         private var startTable: ResourceStartTable? = null
+        private var recurrenceTable: CycleRecurrenceTable? = null
+        private val recurrences = LinkedHashMap<String, Pair<TaskType<*>, CycleRecurrenceSetting>>()
         private var clock: Clock = Clock.systemUTC()
         private var workerId: String = defaultWorkerId()
         private val registrations = LinkedHashMap<String, TaskRegistry.Registration<ID, *>>()
@@ -956,6 +1066,32 @@ public class Pendenz<ID : Any> private constructor(
         @JvmOverloads
         public fun enableCycles(cycleTable: CycleTable<ID> = CycleTable(table.idType)): Builder<ID> =
             apply { this.cycleTable = cycleTable }
+
+        /**
+         * Enable recurring cycles, with one row per task type in [recurrenceTable]; `pendenz_cycle_recurrence`
+         * by default. Needs [enableCycles]. The pass for cycles then keeps one planned cycle ahead for every
+         * row that is switched on and whose type has a [cycleSource] on this queue. See ADR 0059.
+         */
+        @JvmOverloads
+        public fun enableRecurringCycles(recurrenceTable: CycleRecurrenceTable = CycleRecurrenceTable()): Builder<ID> =
+            apply { this.recurrenceTable = recurrenceTable }
+
+        /**
+         * Declares the rule by which the cycles of [type] recur. It is inserted only where the table has no
+         * row for the type, when the first worker starts or at the first `runPending` or `runMaintenance`;
+         * after that the table holds what applies, and a change by an operator survives a restart. Needs a
+         * [cycleSource] for the type and, on the database store, [enableRecurringCycles]. See ADR 0059.
+         */
+        @JvmOverloads
+        public fun cycleRecurrence(
+            type: TaskType<*>,
+            recurrence: CycleRecurrence,
+            enabled: Boolean = true,
+        ): Builder<ID> =
+            apply {
+                require(type.name !in recurrences) { "task type '${type.name}' already has a recurrence" }
+                recurrences[type.name] = type to CycleRecurrenceSetting.of(type.name, recurrence, enabled)
+            }
 
         /** Use this clock, for tests or for a time source other than the system's. */
         public fun clock(clock: Clock): Builder<ID> = apply { this.clock = clock }
@@ -1069,16 +1205,7 @@ public class Pendenz<ID : Any> private constructor(
                         "which is not registered as this instance"
                 }
             }
-            require(
-                store == null || (cycleTable == null && limitTable == null && blockTable == null && rateTable == null),
-            ) {
-                "enableCycles(), enableResourceLimits(), enableResourceBlocks() and enableResourceRates() configure " +
-                    "the tables of the database store; with store() or inMemory() the store brings its own"
-            }
-            require(rateTable == null || limitTable != null) {
-                "resource rates use the claim lock of the resource limits; call enableResourceLimits() as well, " +
-                    "its table may stay empty"
-            }
+            requireTablesThatFit()
             val store =
                 store ?: JdbcTaskStore(
                     table,
@@ -1089,6 +1216,7 @@ public class Pendenz<ID : Any> private constructor(
                     blockTable = blockTable,
                     rateTable = rateTable,
                     startTable = startTable,
+                    recurrenceTable = recurrenceTable,
                 )
             val limited = types.filter { it.resource.defaultLimit != null }.map { it.name }
             require(limited.isEmpty() || store.resourceLimits != null) {
@@ -1101,6 +1229,7 @@ public class Pendenz<ID : Any> private constructor(
                     "call enableResourceRates()"
             }
             requireUsableCycleSources(store)
+            requireUsableRecurrences(store)
             return Pendenz(
                 store = store,
                 registry = registry(),
@@ -1110,11 +1239,43 @@ public class Pendenz<ID : Any> private constructor(
                 callerDefaults = callerDefaults ?: CallerDefaults.NONE,
                 tables =
                     if (this.store == null) {
-                        QueueTables(table, cycleTable, limitTable, blockTable, rateTable, startTable)
+                        QueueTables(table, cycleTable, limitTable, blockTable, rateTable, startTable, recurrenceTable)
                     } else {
                         null
                     },
+                declaredRecurrences = recurrences.values.map { it.second },
             )
+        }
+
+        /** The optional tables belong to the database store, and some of them need another. */
+        private fun requireTablesThatFit() {
+            val optional = listOf(cycleTable, limitTable, blockTable, rateTable, recurrenceTable)
+            require(store == null || optional.all { it == null }) {
+                "enableCycles(), enableResourceLimits(), enableResourceBlocks(), enableResourceRates() and " +
+                    "enableRecurringCycles() configure the tables of the database store; with store() or " +
+                    "inMemory() the store brings its own"
+            }
+            require(recurrenceTable == null || cycleTable != null) {
+                "recurring cycles plan cycles; call enableCycles() as well"
+            }
+            require(rateTable == null || limitTable != null) {
+                "resource rates use the claim lock of the resource limits; call enableResourceLimits() as well, " +
+                    "its table may stay empty"
+            }
+        }
+
+        /** A declared recurrence needs the cycle source of its type, and a store with recurrences (ADR 0059). */
+        private fun requireUsableRecurrences(store: TaskStore<ID>) {
+            recurrences.values.forEach { (type, _) ->
+                require(cycleSources[type.name]?.type === type) {
+                    "the recurrence of task type '${type.name}' needs a cycle source for that type; " +
+                        "register one with cycleSource()"
+                }
+            }
+            require(recurrences.isEmpty() || store.cycleRecurrences != null) {
+                "task types ${recurrences.keys} have a recurrence, but recurring cycles are not enabled; " +
+                    "call enableRecurringCycles()"
+            }
         }
 
         /** A cycle source needs its type registered as the same instance, and a store with cycles (ADR 0057). */
