@@ -1,0 +1,428 @@
+# Recurring cycles
+
+- Status: proposed
+- Date: 2026-12-12
+
+## Context
+
+A cycle is a run of one task type over a stock of rows (ADR 0016). Since
+ADR 0057 a cycle can be planned: a row with the status `PLANNED` that
+the pass for cycles starts when its time has come, with tasks from the
+cycle source that is registered in code for its type. An operator sees
+the planned run in the cycle table and can move it or call it off.
+
+What plans the row is a call: `planCycle` from code, or an `INSERT`.
+Nothing in the library plans the next run when one has ended. An
+application whose runs repeat, the invoices every night, a
+reconciliation two hours after the last one ended, has two ways today:
+
+- **A recurring task that plans the cycle** (ADR 0033 with ADR 0047 or
+  ADR 0057): a schedule in code whose handler calls `ctx.startCycle`
+  or `planCycle`. The schedule is code and changes with a deploy. It
+  fires at fixed times and knows nothing of the end of the last run;
+  "two hours after the end" is arithmetic in the handler. Switching it
+  off at runtime needs a flag that the handler reads.
+- **A tick task of the application**: a schedule with a short interval
+  whose handler reads the application's own settings table and decides
+  whether a run is due. It works, and every application writes it
+  again: the table, the question whether a run is open, the lock
+  against two instances that decide at once, the handler that only
+  ticks.
+
+ADR 0033 left a table for schedules open and named what it would need:
+a payload stored outside a task row, and a meaning for a row whose
+handler no instance has. A planned cycle needs neither. Its tasks come
+from the source in code (ADR 0057), so a row that says *when* carries
+no payload and no SQL, and a row for a type without a source on a
+queue is skipped by that queue, as a planned cycle is.
+
+Read from the code, 2026-12-12:
+
+- `CyclePass.run` finishes the cycles whose tasks are all finished and
+  then starts the planned cycles that are due, each part isolated,
+  every `WorkerOptions.cycleInterval`.
+- A cycle row has `created_by`, `created_at`, `starts_at`,
+  `started_at` and `finished_at`. A planned cycle that is cancelled
+  gets a `finished_at`.
+- The tasks of a planned cycle are inserted with the `created_by` of
+  the cycle row.
+- `planCycle` refuses a `createdBy` that starts with `schedule:`.
+- The cycle table has its primary key and a partial index on the id
+  `WHERE status = 'PLANNED'`, and no other index.
+
+### Measured before the decision
+
+Measured on 2026-12-12 against PostgreSQL 17 through Testcontainers
+with a throwaway test: a cycle table from `PostgresDdl.createCycleTable`
+with finished cycles of ten types, one in five of each type created by
+`recurrence:<type>`. The statement reads the newest cycle of one type
+with that creator (`WHERE task_type = ? AND created_by = ? ORDER BY
+created_at DESC, id DESC LIMIT 1`). One connection, one transaction per
+run, the median of 20 runs after one that is not counted, in
+milliseconds, with the slowest run in brackets.
+
+| Cycle rows | Generated indexes only | With an index on type, creator, creation time |
+|---|---|---|
+| 2 000 | 1.18 (1.47) | 0.68 (0.88) |
+| 20 000 | 2.41 (5.89) | 0.61 (0.96) |
+| 200 000 | 9.98 (14.38) | 0.50 (0.58) |
+
+Without the index the plan is a sequential scan with a sort, parallel
+at 200 000 rows. The decision runs this statement once per recurrence
+and pass, by default once a minute.
+
+Not measured: the transaction that plans a cycle as a whole. It adds
+the lock of one row of the recurrence table and the insert of one
+cycle row, both as `planCycle` and the limits run them today.
+
+## Decision
+
+A table holds one rule per task type by which the cycles of that type
+recur: an interval after the end of the last one, or fixed times as a
+cron expression, with a switch. The pass for cycles keeps one planned
+cycle ahead for every rule that is switched on. The row is data:
+operators change it with SQL or through the API, and a change holds
+from the next cycle that is planned.
+
+```kotlin
+Pendenz.create(table) {
+    dataSource(dataSource)
+    enableCycles(cycleTable)
+    enableRecurringCycles()
+    register(sendInvoice, SendInvoiceHandler(mail))
+    cycleSource(sendInvoice) { CycleTasks.query(UNSENT_INVOICES) }
+}
+
+pendenz.setCycleRecurrence(sendInvoice, CycleRecurrence.afterEnd(Duration.ofHours(2)))
+```
+
+```sql
+UPDATE pendenz_cycle_recurrence SET every = interval '4 hours' WHERE task_type = 'send-invoice';
+UPDATE pendenz_cycle_recurrence SET enabled = false WHERE task_type = 'send-invoice';
+
+SELECT id, status, starts_at FROM billing_cycle WHERE created_by = 'recurrence:send-invoice' ORDER BY created_at DESC;
+--  58 | PLANNED  | 2026-12-12 16:40:00+00
+--  57 | FINISHED | 2026-12-12 12:10:00+00
+```
+
+### The recurrence table
+
+- **`Builder.enableRecurringCycles(table = CycleRecurrenceTable())`**.
+  It requires `enableCycles`; a queue built with the one and without
+  the other fails with a message that says so.
+- One row per task type, `pendenz_cycle_recurrence` by default, the
+  names mapped as for the other tables (principle 2):
+  - `task_type`, `varchar(200)`, the primary key;
+  - `enabled`, `boolean NOT NULL DEFAULT true`;
+  - `every`, nullable `interval`;
+  - `cron`, nullable `varchar(200)`, and `zone`, nullable
+    `varchar(64)`.
+- A check constraint asks for exactly one of `every` and `cron`, an
+  `every` above zero, and a `zone` only beside a `cron`. A `cron`
+  without a `zone` is read in UTC.
+- `PostgresDdl.createCycleRecurrenceTable` generates it.
+  `Pendenz.tables` reports it, so the schema check covers it
+  (ADR 0037, ADR 0051).
+- The primary key makes it **one recurrence per type**. The table has
+  no foreign key and no payload.
+
+### Two rules
+
+- **`every`: so long after the end of the last cycle.** The next
+  cycle's `starts_at` is the `finished_at` of the last one plus
+  `every`. Two cycles of one recurrence never overlap, and a run that
+  takes long moves the next one.
+- **`cron` and `zone`: at fixed times.** The five fields that
+  `Schedule.cron` reads (ADR 0033), with the same rules for daylight
+  saving. "Every day at three" is `0 3 * * *`.
+- In code the two are `CycleRecurrence.afterEnd(Duration)` and
+  `CycleRecurrence.cron(expression, zone)`. The second refuses an
+  expression that `Schedule.cron` refuses.
+
+### One planned cycle ahead
+
+- A cycle that a recurrence plans has **`created_by =
+  'recurrence:<type>'`**. Its tasks get the same creator when it
+  starts (ADR 0057). `enqueue`, `startCycle` and `planCycle` refuse a
+  `createdBy` of a caller that starts with `recurrence:`, as they
+  refuse `schedule:`.
+- For every row that is enabled and whose type has a cycle source on
+  this queue, the pass reads **the newest cycle of the type with that
+  creator**. While that cycle is `PLANNED`, `ACTIVE` or `PAUSED`,
+  nothing is planned. Otherwise the pass inserts one `PLANNED` cycle
+  with a `starts_at`, no predecessor and the creator above:
+  - `every`: the `finished_at` of that cycle plus `every`; the time
+    of the queue's clock when there is no such cycle yet.
+  - `cron`: the first fire time after the later of the queue's clock
+    and that cycle's `starts_at`; after the queue's clock when there
+    is no such cycle yet or its `starts_at` is null.
+- A `starts_at` in the past is due at once. After a downtime one
+  cycle runs, late; the fire times in between are not caught up, as
+  for recurring tasks.
+- **Calling off the planned cycle skips one run.** `cancelCycle` gives
+  it a `finished_at`. With `every` the next cycle is planned `every`
+  after the cancel. With `cron` it is planned for the fire time after
+  the one that was cancelled.
+- A planned cycle that `replanCycle` moved keeps what it was given.
+  The cycle after it is computed from it as above.
+- Cycles of the type that somebody started or planned by hand are not
+  counted: they are not "the last cycle" and they do not hold the
+  recurrence.
+
+### In the pass for cycles
+
+- The pass does three things in this order: it finishes, it **plans
+  for the recurrences**, it starts what is due. A cycle that ends so
+  gets its successor in the same pass, and a successor that is due at
+  once starts in it.
+- The pass reads the enabled rows of the types with a source on this
+  queue in one statement. Then, **for each row in a transaction of
+  its own**: it locks the row with `FOR UPDATE SKIP LOCKED` and reads
+  it again, reads the newest cycle, and inserts the planned cycle.
+- Of two queues that run the pass at once, one holds the row and
+  plans; the other skips the row and finds the planned cycle in its
+  next pass. An `UPDATE` of the row by an operator waits for those
+  two statements.
+- The start of the next cycle is at most one `cycleInterval` later
+  than its `starts_at`, as for every planned cycle. A worker with a
+  `cycleInterval` of zero plans nothing.
+- `runMaintenance` runs the pass and so plans; `runPending` does not.
+- The listener hears `onCycleMoved` with `Action.PLAN_CYCLE` and the
+  actor `recurrence:<type>`, once the insert has committed
+  (ADR 0032).
+
+### Changing a recurrence
+
+- **With SQL**: `INSERT`, `UPDATE` and `DELETE` on the table, read by
+  the next pass.
+- **Through the API**: `setCycleRecurrence(type, recurrence, enabled =
+  true)` writes the row of a type, `removeCycleRecurrence(type)`
+  deletes it and returns whether there was one, `cycleRecurrences()`
+  lists the rows. The first refuses a type that is not registered and
+  a type without a cycle source on this queue. The Java facade has
+  the same three.
+- **Seeded from code**: `Builder.cycleRecurrence(type, recurrence,
+  enabled = true)` inserts the row at startup only where the type has
+  none, as limits and rates are seeded (ADR 0017). After that the
+  table holds what applies.
+- **Switched off, or the row deleted**: nothing further is planned. A
+  cycle that is already planned stays and starts at its time;
+  `cancelCycle` calls it off.
+- **A changed rule** leaves the planned cycle as it is and holds for
+  the cycle after it. `replanCycle` moves the planned one.
+- The core checks no permission (ADR 0052). The three calls record no
+  actor and the listener does not hear them, as for limits and rates.
+  The application decides who may call them.
+
+### When planning fails
+
+- A `cron` or a `zone` in a row that the parser refuses, a row that
+  has both rules or none in a table without the check constraint, and
+  an insert of the planned cycle that the database refuses: that type
+  gets no cycle in this pass. The other rows are planned.
+- **One `ERROR` line per pass** with the number of recurrences that
+  failed, the type of the first and its failure. The next pass tries
+  again, so a row that stays wrong is one line per `cycleInterval`
+  until it is corrected, switched off or deleted.
+- A database that does not answer fails the read of the rows; the
+  pass logs that part and goes on to the next, as today.
+- A worker that is stopped while it plans rolls the transaction back.
+  The next pass of any worker plans the cycle.
+- A row whose type has no source on any queue is read by none of
+  them. Nothing is planned and nothing is logged.
+
+### The in-memory store
+
+- `InMemoryTaskStore` keeps the recurrences in memory, always
+  enabled, like its limits and rates.
+- It plans under the one lock of the store, which stands in for the
+  lock of the row: two threads that run the pass plan one cycle.
+- Nothing of this decision rests on a row lock that is held while
+  code of the application runs; the pass asks no source while it
+  plans.
+
+### What stays as it is
+
+- **Recurring tasks** (ADR 0033) are declared in code and are not in
+  the table. A task needs a payload, which a row would have to hold.
+- **One rule per type.** No end date, no calendar of exceptions, no
+  second rule. An application that needs them plans its cycles with
+  `planCycle`.
+- **Cycles by hand can overlap a recurrence.** A cycle that somebody
+  starts while a planned cycle of the recurrence waits does not hold
+  that cycle back. `starts_after` with `PredecessorEnd.ANY` does
+  that for a cycle that is planned by hand (ADR 0057).
+- **A type needs a cycle source.** A type whose tasks come with the
+  call of `startCycle` cannot recur.
+- **No index is added to the cycle table.** The lookup of the newest
+  cycle takes 10 ms at 200 000 cycle rows (measured above), once per
+  recurrence and pass.
+- **`started_at` and the progress of a cycle** are unchanged. Whether
+  a cycle came from a recurrence is read from its `created_by`.
+- The time is the queue's clock, for `starts_at` as for every other
+  time the queue writes (ADR 0027, ADR 0058).
+- The execution timeout of a task type stays in code (ADR 0039).
+  Changing it at runtime is a decision of its own.
+
+### Tests
+
+- Unit: `CycleRecurrence.cron` refuses what `Schedule.cron` refuses;
+  `afterEnd` refuses zero and a negative interval.
+- Through the public API on the in-memory store, with a `MutableClock`
+  and `runMaintenance`:
+  - a recurrence `afterEnd(2 h)` without a cycle yet plans one that is
+    due at once, with the creator `recurrence:<type>`;
+  - while that cycle is `PLANNED`, `ACTIVE` or `PAUSED`, a pass plans
+    no second one;
+  - after it is `FINISHED` at 12:10, the next has `starts_at` 14:10,
+    is not started at 14:09 and is started at 14:10;
+  - a planned cycle that is cancelled at 13:00 is followed by one for
+    15:00;
+  - `cron` at three: a cycle that ran at three is followed by one for
+    three the next day; one that is cancelled before three is
+    followed by one for three the next day, not the same day; after
+    two days without a pass, one cycle is due;
+  - a `cron` without a zone fires at three in UTC;
+  - a row switched off plans nothing, and its planned cycle still
+    starts; a row deleted the same;
+  - a changed `every` leaves the planned cycle and holds for the next;
+  - a cycle started by hand neither holds the recurrence nor counts
+    as its last cycle;
+  - a type without a source on this queue is not planned;
+  - a row with a `cron` that cannot be parsed plans nothing, and the
+    recurrence of another type is still planned;
+  - a seeded recurrence is inserted once and does not overwrite a row
+    that exists;
+  - `setCycleRecurrence` refuses a type without a source.
+- In the contract test of the stores, against PostgreSQL and the
+  in-memory store: the rows that are enabled for a set of types; the
+  lock of a row that returns nothing for a row that is switched off
+  or gone; the newest cycle by type and creator among cycles of
+  other types and creators; set, remove and list.
+- End-to-end on PostgreSQL: two queues on one table run the pass at
+  the same time and plan one cycle; a worker with a cycle interval of
+  50 ms plans, starts, finishes and plans again; `enabled = false`
+  set with SQL stops the series after the planned cycle; a table
+  without the check constraint and a row with both rules gives the
+  `ERROR` path without stopping the pass.
+- DDL and schema check: the generated table is accepted; a table
+  without one of the columns is reported as an error.
+- In Java: `setCycleRecurrence`, `removeCycleRecurrence`,
+  `cycleRecurrences` and the builder's `cycleRecurrence` through
+  `PendenzJava`.
+- The `ERROR` line is not tested; the tests prove that the other rows
+  are planned.
+
+## Rejected alternatives
+
+- **Leave it to a tick task of the application.** It works today.
+  Every application then writes the settings table, the check for an
+  open run and the lock against two instances, and the planned run is
+  visible only if the application also uses `planCycle`.
+- **A schedule table for tasks**, the alternative ADR 0033 left open.
+  A row needs a payload outside a task row and a rule for a row whose
+  type no instance registers. Cycles avoid both through the source in
+  code.
+- **Plan the next cycle when the last one starts**, with
+  `starts_after` on it. The next run would be visible while the last
+  one runs. "So long after its end" then needs a wait in the row,
+  which the cycle table does not have, or a second write when the
+  predecessor ends.
+- **Count every cycle of the type as the last one.** A cycle that
+  somebody plans by hand for next month would hold the recurrence
+  until then, and a run by hand would move the next automatic one.
+  Whether that is wanted differs by application; see the open
+  decisions.
+- **The rule in code only**, `cycleRecurrence(...)` on the builder
+  without a table. Changing an interval or switching a recurrence off
+  then needs a deploy.
+- **Several named recurrences per type**, as schedules have names.
+  Needs a name in the key and in `created_by`, and a rule for two
+  recurrences of one type that are due together.
+- **The next start time in the recurrence row.** The row would hold
+  a setting and a state, and the planned cycle already is that state,
+  in the table where an operator moves and cancels runs.
+- **Catch up missed fire times.** After a day of downtime an hourly
+  recurrence would run twenty-four cycles in a row over the same
+  stock.
+- **End the series when the planned cycle is cancelled.** One call
+  would then mean both "not this run" and "never again"; the switch
+  says the second.
+- **An index on type, creator and creation time.** Brings the lookup
+  from 10 ms to 0.5 ms at 200 000 rows, for a statement that runs
+  once a minute per recurrence, and costs every deployment with
+  cycles an index to create.
+
+## Consequences
+
+- An application plans recurring runs with a row. An operator sees
+  the next run as a `PLANNED` cycle, moves it, calls it off, changes
+  the interval or switches the recurrence off, each with one
+  statement.
+- A new optional table. A deployment that does not call
+  `enableRecurringCycles` needs nothing and runs no further
+  statement.
+- With the table: one read of the enabled rows per pass, and per
+  enabled row one transaction with the lock, the lookup measured
+  above and, when a cycle is due to be planned, one insert.
+- The start of a recurring cycle is late by up to one
+  `cycleInterval`. A row that stays wrong is one `ERROR` line per
+  `cycleInterval`.
+- `created_by` that starts with `recurrence:` is refused in
+  `enqueue`, `startCycle` and `planCycle`; an application that uses
+  the prefix today breaks. `recurrence:` and the type name have to
+  fit the `created_by` columns of the cycle and the task table; the
+  schema check measures that (ADR 0051).
+- Public API added: `Builder.enableRecurringCycles`,
+  `Builder.cycleRecurrence`, `CycleRecurrence`,
+  `CycleRecurrenceTable` with its columns,
+  `Pendenz.setCycleRecurrence`, `removeCycleRecurrence` and
+  `cycleRecurrences`, `PostgresDdl.createCycleRecurrenceTable`; the
+  same calls on `PendenzJava`.
+- `TaskStore` gains a half for the recurrences that is null unless
+  enabled, and `CycleStore` the lookup of the newest cycle by type
+  and creator, with a default that refuses; `SqlDialect` gains the
+  statements with a default that refuses, as for rates (ADR 0040). A
+  store or a dialect of an application compiles unchanged and cannot
+  enable recurring cycles until it implements them.
+- The Spring Boot starter's schema check covers the table through
+  `Pendenz.tables`. A recurrence as a bean or a property is not part
+  of this decision.
+- Documents: concepts (cycles), the guide (enabling, the table for a
+  deployment that adds it), the SQL recipes (see, change, switch off,
+  skip one run), `docs/java.md`, the changelog; a note in ADR 0033 at
+  the alternative it left open and in ADR 0057.
+
+## Open decisions
+
+Each with the proposal this draft follows.
+
+1. What recurs: cycles of a type with a cycle source (proposed); or
+   also single tasks, with a payload in the row.
+2. One recurrence per type, keyed by the type (proposed); or named
+   recurrences, several per type.
+3. The rules: an interval after the end, or a cron expression with a
+   zone (proposed); or the interval alone; or in addition an anchored
+   interval as `Schedule.every`.
+4. "The last cycle" is the newest one the recurrence planned
+   (proposed); or the newest cycle of the type, whoever started it,
+   so that a run by hand moves the next automatic one and an open one
+   holds it.
+5. The next cycle is planned when the last one has ended (proposed);
+   or when the last one starts, visible earlier, with a wait in the
+   cycle row.
+6. The first cycle of an `every` recurrence, and the one after it was
+   switched off for longer than `every`, is due at once (proposed); or
+   `every` after the recurrence was switched on, which needs that time
+   in the row.
+7. Cancelling the planned cycle skips one run (proposed); or ends the
+   series until the recurrence is switched on again.
+8. Planning runs in the pass for cycles, between finishing and
+   starting (proposed); or in the maintenance sweep, beside the
+   schedule check.
+9. A recurrence declared on the builder is inserted only where the
+   type has no row (proposed); or it overwrites the row at every
+   start; or there is no declaration in code.
+10. The names: the prefix `recurrence:`, the table
+    `pendenz_cycle_recurrence`, `CycleRecurrence.afterEnd` and
+    `cron`, `enableRecurringCycles` (proposed); or others.
