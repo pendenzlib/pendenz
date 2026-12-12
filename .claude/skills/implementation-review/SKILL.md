@@ -171,3 +171,47 @@ when their changes share files, documents in another. The ADR gets a
 section "Noted in the review of the implementation (date)" with what
 was found, what was fixed and what was left. `./gradlew build` is green
 before each commit.
+
+### Sort a finding before proposing its fix
+
+A finding is not yet a task. The report puts each one, from this
+review and from the general review after it, into one of three kinds
+and proposes accordingly:
+
+1. **A fault in what was decided**: the code does not do what the ADR
+   says. It is fixed.
+2. **A gap in the decision**: the ADR does not say what should happen,
+   for example what the in-memory store promises when several threads
+   call it. The maintainer decides first; the fix follows the
+   decision, and the ADR records it.
+3. **Use outside the contract**: code of an application that does
+   what the documentation rules out, or could rule out. The limit is
+   documented, or the call is refused with an error. It is not made to
+   work.
+
+### A fix that adds a mechanism is a decision
+
+A fix that adds state, a mark, a lock or a wait is a change of the
+design, not a repair. Before it is written, it gets the questions of
+`adr-review`, section 3: who else reads and writes this state, on
+which paths, and what happens on each of them when the new mechanism
+is in the way or fails halfway. A fix that closes only the reported
+sequence opens the next one.
+
+Where the database gives a guarantee through a transaction or a row
+lock, the in-memory store gets one lock over the whole operation or a
+documented limit. Single effects of a database lock are not rebuilt
+there one by one.
+
+### When a fix breeds the next finding
+
+A review of the fixes is asked of the general review like the first
+one. When it reports a finding that exists only because of the
+previous fix, the report says so first, and the first proposal is to
+take that fix back and look for a smaller one, or for a limit to
+document. A second patch in the same direction is the last option, not
+the next step.
+
+A review of code that runs concurrently rarely comes back empty. The
+aim is no finding of the first kind; findings of the third kind end as
+documented limits, in the ADR and in the KDoc of what they limit.

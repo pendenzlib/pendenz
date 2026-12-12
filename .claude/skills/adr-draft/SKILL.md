@@ -106,6 +106,12 @@ that answers them in its text needs fewer rounds:
 - What do several workers do that meet the same row?
 - What do `runPending`, the in-memory store and a store or
   `ConnectionProvider` of an application do with it?
+- What does the in-memory store promise for the new behaviour, and
+  what not? Where the decision rests on a transaction or a row lock of
+  the database, the draft says which of its guarantees the in-memory
+  store keeps, by which means, and which limit an application meets
+  there instead. The tests section names the cases that run against
+  both stores in the store's contract test.
 - Does the database check at the statement or at the commit?
 - Which other ADR acts in the same transaction or on the same rows?
 - What does the path without a fault cost that it does not cost today?
