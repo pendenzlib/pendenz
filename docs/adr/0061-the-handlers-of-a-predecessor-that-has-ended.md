@@ -430,3 +430,35 @@ Found and not changed:
 - Not tested: a worker that is being stopped, and retention of a
   locked row. Both are limits the decision names, not rules.
 
+## Noted in the review of the implementation (2026-12-13)
+
+No behaviour differs from the decision.
+
+One suspicion was run and dropped. A worker that is stopped right
+after `cancelCycle`, before its heartbeat has seen the cancel, ends
+the handler through the stop; `release` then changes no row, because
+the task is no longer `RUNNING`. Read from `TaskRunner`, the lock
+seemed to stay until it expired. Run in a throwaway test with a
+heartbeat of 20 s: after the worker had stopped, the row was
+`CANCELLED` with `locked_by` null, and the next pass started the
+successor.
+
+Fixed:
+
+- ADR 0031 describes who reads the lock of a cancelled task; it gets
+  a note that names the third reader.
+- Two contract tests read "not due" in their Arrange and asserted
+  "due" afterwards. Each is now two tests, one per behaviour; the
+  group has 13 cases per store instead of 10, and the change 33
+  instead of 27.
+
+Left as it is:
+
+- The helper of the tests, a queue whose handler goes on after a
+  cancel until a latch opens, exists in three test classes with a few
+  lines each.
+- The in-memory store looks at every task row for each planned cycle
+  whose predecessor has ended, as its other operations on a lane do.
+- Only the final state of the branch was built; the commit with the
+  code holds all code and tests, the other two hold documents.
+
