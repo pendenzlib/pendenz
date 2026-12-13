@@ -67,8 +67,8 @@ there, both in `PendenzJava`. Tests were not counted.
 The operations on cycles and on resources move behind two properties
 of `Pendenz`. The optional attributes of an enqueue, of a cycle and of
 a plan travel in one options type each, declared in the core and used
-from Kotlin and Java alike. One rule orders the parameters of an
-operation.
+from Kotlin and Java alike; a Kotlin caller sets them in a block. One
+rule orders the parameters of an operation.
 
 ### Cycles and resources behind a property
 
@@ -111,15 +111,33 @@ the pattern of `TaskType` and `WorkerOptions`. The three classes of
 `core-java` with these names are removed; Java uses those of the core.
 
 The operations take the options as their last parameter, with a
-default:
+default. Beside each stands an overload for Kotlin that takes a block
+on the builder of the options type in that place, and passes what the
+block built to the first:
 
 ```kotlin
 pendenz.enqueue(sendInvoice, invoice)
-pendenz.enqueue(sendInvoice, invoice, EnqueueOptions(runAt = tomorrow, idempotencyKey = "invoice-42"))
-pendenz.enqueue(connection, sendInvoice, invoice, EnqueueOptions(lane = "tenant-7"))
-pendenz.cycles.start(sendInvoice, CycleTasks.query(sql), CycleOptions(description = "October invoices"))
-pendenz.cycles.plan(sendReminder, PlanOptions(startsAfter = invoices))
+pendenz.enqueue(sendInvoice, invoice) { runAt = tomorrow; idempotencyKey = "invoice-42" }
+pendenz.enqueue(connection, sendInvoice, invoice) { lane = "tenant-7" }
+pendenz.cycles.start(sendInvoice, CycleTasks.query(sql)) { description = "October invoices" }
+pendenz.cycles.plan(sendReminder) { startsAfter = invoices }
+
+val nightly = EnqueueOptions<Long>(lane = "nightly", priority = -1)    // kept and passed as a value
+pendenz.enqueue(sendInvoice, invoice, nightly)
 ```
+
+- The block form is what `Pendenz.create { ... }` is for the queue:
+  the properties of the builder are set by name, and a call with one
+  attribute is as long as with a named parameter today.
+- Only the overload with the options object has a default, so
+  `enqueue(type, payload)` resolves to one function.
+- The block overloads are six: `enqueue` and `enqueue` with a
+  connection, `cycles.start` and `cycles.plan` each with and without
+  one. Each is one expression. They are marked `@JvmSynthetic`;
+  Java passes the object.
+- The builders get properties that can be assigned beside their
+  setter functions, as far as the pattern of `WorkerOptions` does not
+  have them already; that is checked in the implementation.
 
 - `EnqueueRequest`, the element of `enqueueAll`, becomes `type`,
   `payload` and an `EnqueueOptions`. It gains `id` and `createdBy`
@@ -178,12 +196,17 @@ caller, `PendenzJava.cancel`, which changes with it.
 - `cancel` with a reason and no actor, by position: the reason is in
   `status_reason`, the actor is that of `CallerDefaults`;
 - `enqueue` with every attribute set through `EnqueueOptions`: the
-  record has each of them; the same through the builder, from Java;
+  record has each of them; the same through the block, and through the
+  builder from Java;
+- `enqueue(type, payload)` without options compiles and stores the
+  defaults of today;
+- `enqueue` with a connection and a block: the task is in the
+  caller's transaction and has the attributes of the block;
 - `enqueueAll` with an id and a creator in the options of an element:
   the task has both;
 - `cycles.start` and `cycles.plan` with every attribute of their
-  options: the cycle record has each of them; from Java through the
-  builders;
+  options: the cycle record has each of them; the same through the
+  block, and from Java through the builders;
 - an operation of `cycles` on a queue without `enableCycles()`, and
   one of `resources` without the limit table: `IllegalStateException`
   with the message of today;
@@ -206,6 +229,10 @@ caller, `PendenzJava.cancel`, which changes with it.
   in Kotlin stays as it is today. Not taken: the list is still written
   in every signature, the Java facade still needs its own types, and
   `enqueueAll` still has a second shape.
+- **The options object only, without the block.** Six functions
+  fewer. Not taken: `enqueue(t, p, runAt = x)` would become
+  `enqueue(t, p, EnqueueOptions(runAt = x))`, a longer call for the
+  operation that is called most.
 - **Operations on a task behind a property as well**, `tasks.cancel`.
   It is uniform. Not taken: `tasks(query)` is the read of today, and
   the five operations are what most callers of the operator API use.
@@ -224,16 +251,18 @@ caller, `PendenzJava.cancel`, which changes with it.
   to `enqueue`, `startCycle` or `planCycle` wraps it in the options.
   `enqueue(type, payload)` stays.
 - `cancel(id, text)` changes its meaning without a compile error.
-- A call with one attribute gets longer: `enqueue(t, p, runAt = x)`
-  becomes `enqueue(t, p, EnqueueOptions(runAt = x))`.
+- A call with an attribute changes its form and not its length:
+  `enqueue(t, p, runAt = x)` becomes `enqueue(t, p) { runAt = x }`.
+- An operation that takes options exists twice in the core, with the
+  object and with the block. A new operation with options adds both.
 - `Pendenz.kt` loses the 24 functions of cycles and resources; the
   file of the class and its `Builder` stays the largest of the core.
 - `core-java`, the examples and the documentation change where they
   call a moved operation; the main sources of the other modules call
   none. Tests of every module change where they call one.
 - The API dumps of `core` and `core-java` change: 24 functions leave
-  `Pendenz`, two classes and three options types are added to the
-  core, three options types leave `core-java`.
+  `Pendenz`, two classes, three options types and six block overloads
+  are added to the core, three options types leave `core-java`.
 - The schema, the stores and the dialect do not change.
 - This decision does not change how a feature is switched on, what a
   `false` of an operation means, or that the blocking API is the Java
@@ -251,11 +280,13 @@ Each with the proposal this draft follows.
    (proposed); or `cycles.startCycle`, which reads the same when the
    property is not in sight.
 3. **Options types or named parameters.** Options types in the core,
-   shared with Java (proposed); named parameters in one order, with
+   shared with Java, set in a block from Kotlin (proposed); options
+   types without the block; named parameters in one order, with
    Java's types as they are.
 4. **How an options type is built.** A constructor with named
-   parameters and a builder (proposed); a builder only; or the fluent
-   copies `core-java` has today, `defaults().runAt(x)`.
+   parameters, a builder, and the block on that builder (proposed);
+   a builder and the block only, without the public constructor; or
+   the fluent copies `core-java` has today, `defaults().runAt(x)`.
 5. **`EnqueueRequest`.** Type, payload and options (proposed); or its
    own parameters in the order of `EnqueueOptions`.
 6. **The follow-ups of a handler.** `TaskContext.enqueue` and
