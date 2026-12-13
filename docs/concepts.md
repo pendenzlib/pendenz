@@ -148,7 +148,10 @@ running task was cancelled. So:
   takes the predecessor out of the plan;
 - the lock a worker left when it died counts until it has expired and
   the maintenance sweep has cleared it: `lockTimeout` plus one
-  `maintenanceInterval`;
+  `maintenanceInterval`. A queue with cycles therefore needs the
+  sweep: on a queue where every worker has `maintenanceInterval`
+  zero and nothing calls `runMaintenance`, such a lock stays and the
+  cycle behind it stays `PLANNED`;
 - [the recipe for overdue cycles](sql-recipes.md#which-planned-cycles-are-overdue)
   shows a cycle that waits this way;
 - only the cycle named as predecessor counts, not the ones before it.

@@ -133,7 +133,10 @@ changes.
 - The rule therefore **depends on the maintenance sweep** for every
   lock no worker clears: an expired lock counts until
   `unlockExpiredCancelled` has removed it. `restart` depends on the
-  sweep in the same way today.
+  sweep in the same way today. A queue on which no sweep runs, every
+  worker with `maintenanceInterval` zero and no call of
+  `runMaintenance`, never clears such a lock, and the cycle behind
+  stays `PLANNED` (noted in the second general review, see below).
 - A cycle without a predecessor is due as today.
 
 ### Where it is evaluated
@@ -511,4 +514,37 @@ condition that follows the chain through cycles that never started
 is a recursive query in a statement every pass runs. The limit is in
 "What stays as it is", in `docs/concepts.md` and in the KDoc of
 `PredecessorEnd`.
+
+## Noted in the second general review of the diff (2026-12-13)
+
+The review read the branch with the fix above. Two findings, neither
+caused by that fix.
+
+**The second place where a worker gives tasks back had the same
+fault.** `Worker.keepOrGiveBack` releases the tasks of the poll
+during which the worker was stopped. A task cancelled between that
+claim and the release is `CANCELLED` with the lock of the claim;
+`release` changes nothing, and no handler and no heartbeat exist that
+would clear it. Read from the code; the test written for it fails on
+`locked_by` without the fix.
+
+Fixed: in the transaction of the give-back, each task `release` did
+not change gets `unlockCancelled`. `TaskRunner.release` and
+`keepOrGiveBack` are the only callers of `release`.
+
+**Without a maintenance sweep an expired lock stays for good.**
+`WorkerOptions` allows `maintenanceInterval` zero together with a
+pass for cycles. When no worker of the queue sweeps and nothing
+calls `runMaintenance`, the lock of a dead worker is never cleared,
+and the cycle behind it, with a recurrence every cycle after it,
+never starts. Nothing is logged, because nothing fails. Read from
+`WorkerOptions` and the condition, not run.
+
+Left as a requirement, the maintainer's choice: it follows from
+decision 2. It is stated under "The rule", in the KDoc of
+`WorkerOptions.cycleInterval` and in `docs/concepts.md`. A warning
+at the start of a worker with a pass for cycles and no sweep was not
+taken: it would also be written where another worker sweeps.
+Comparing `locked_until` with the time stays rejected for the reason
+given under "Rejected alternatives".
 
