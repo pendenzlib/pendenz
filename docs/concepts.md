@@ -300,8 +300,7 @@ was created last and with that cycle as predecessor under
   that one is not counted. The two then overlap. A source that selects
   what is still to do, `WHERE i.sent_at IS NULL`, also selects the rows
   whose task in the running cycle has not finished, so both cycles get
-  a task for them; a handler that reads the row again and does nothing
-  when the work is done keeps the second task from repeating it;
+  a task for them, and the two tasks can run at the same time;
 - a cycle started or planned by hand is not counted and holds nothing;
 - `replanCycle` moves the planned cycle. It gives the whole plan, so a
   call without the predecessor removes it. A `cron` cycle that is moved
