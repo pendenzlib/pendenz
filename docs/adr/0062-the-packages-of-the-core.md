@@ -51,6 +51,15 @@ Counted on 2026-12-13 on `main` at `60df862`, from
   `TaskType.kt`, holds a `Chain`; the planners of cycles need
   `TaskRegistry`.
 
+- The quick start of the README imports four types: `Pendenz` and
+  `TaskType` from the root package, `PostgresDdl` and `TaskTable`
+  from `schema` (`README.md`, lines 45 to 48).
+- 17 classes of the core name a logger after themselves.
+- `ErrorDescription.DEFAULT` stores `Throwable.toString()` in
+  `last_error`, which begins with the qualified name of the class.
+  `docs/guide.md` quotes `io.github.pendenzlib.LockExpiredException`
+  as such a text.
+
 Read from the sources, not counted: the 63 files of the root package
 fall into nine topics. The largest is the worker with its passes, 17
 files and about 2 900 lines; then the facade, the task model, cycles
@@ -107,16 +116,27 @@ The internal code of a feature moves with it: `CycleLane`,
 `RecurrencePlanning` to `cycle`, `CronSchedule` and `Occurrences` to
 `schedule`, the decisions' internals stay beside their exceptions.
 
+Internal code that several packages use stays in the root package:
+`NewTaskSpec`, `SchemaFacts` and `Seeds`, which are there today, and
+four declarations that leave the files of the worker:
+
+- `TaskRegistry`, which the planners of cycles read, and `Chain` and
+  `Produced`, which `TaskContext` and `TaskInterceptor` hold, each in
+  a file of its own;
+- `rethrowWhenStopped` (`ForeignCancellation.kt`), which the pass for
+  cycles and the planning of recurrences call;
+- `Instant.isDue`, which the in-memory store and `NewTaskSpec` call.
+
+`TaskContext` gets a file of its own beside `TaskType`.
+
 ### The worker
 
 `io.github.pendenzlib.worker` holds what runs a queue and declares
 nothing public: `Worker`, `TaskRunner`, `OutcomeWriter`, `PollClaims`,
 `PolledTimeouts`, `Promotion`, `PromotionPass`, `ExpiredLockPass`,
-`LockExpiry`, `Maintenance`, `ClockComparison` and
-`ForeignCancellation`. `TaskRegistry`, `Produced` and `Chain` leave
-`Worker.kt` for files of their own, and `TaskContext` leaves
-`TaskType.kt`; where they go follows from who uses them and is left
-to the implementation.
+`LockExpiry`, `Maintenance` and `ClockComparison`. What other
+packages need of today's `Worker.kt` and `ForeignCancellation.kt` is
+in the root package, as listed above.
 
 Kotlin's `internal` reaches across the packages of a module, so the
 move changes no visibility and needs no declaration to become public.
@@ -126,13 +146,14 @@ move changes no visibility and needs no declaration to become public.
 | Package | Holds |
 |---|---|
 | `store` | the SPI: `TaskStore`, `CycleStore`, the five stores of the optional tables, `StoreTransaction`, and the ten types they exchange (`NewTask`, `ClaimedTask`, `Outcome`, ...), 18 public types |
-| `store.jdbc` | `JdbcTaskStore`, `SqlDialect`, `PostgresDialect`, the seven `*Sql` classes, 10 public types, and the internal JDBC stores, `Binder` and `PostgresMoves` |
+| `store.jdbc` | `JdbcTaskStore`, `SqlDialect`, `PostgresDialect`, the seven `*Sql` classes, 10 public types, and the internal JDBC stores and `Binder` |
 | `store.memory` | `InMemoryTaskStore` and its internal rows and stores |
 
-`PostgresMoves` moves from `schema` to `store.jdbc`; `schema` then
-imports nothing from an implementation of the store.
-
-`schema` keeps its 22 types and its name.
+`schema` keeps its 22 types, its name and `PostgresMoves`: the
+generated functions of `PostgresOperatorDdl` and the statements of
+`PostgresDialect` share that text, and `store.jdbc` may import from
+`schema`. What `schema` imports from the store today, `OperatorMoves`
+and `CycleStore`, is in `store`, not in an implementation.
 
 ### Directions
 
@@ -150,9 +171,15 @@ mode makes the second a search for a keyword. An exception the
 implementation finds necessary is listed in the test with its reason,
 and in this ADR under "Noted during implementation".
 
-Not checked for this draft: which references of today break a rule.
-The counts above are of imports between the three packages of today,
-not between the packages proposed.
+Tried on 2026-12-13 with a script that assigns each file of today
+to its proposed package and looks for the names it declares in the
+files of the others. With the placement above it found no reference
+against a rule. Before, it had found the four declarations now kept
+in the root package, and `PostgresMoves` used from `schema`. The
+script compares names, so a declaration with a common name
+(`payload`, `query`, `instant`) matches where it is not meant; those
+matches were read one by one. That no further reference exists is
+shown by the test, once the move is made.
 
 ### Tests follow their packages
 
@@ -176,6 +203,9 @@ package are sorted the same way in the same change.
 
 - Every signature, apart from the package of its types. Names of
   types, members and parameters are the subject of another decision.
+- The tables, their columns and the generated SQL. What the default
+  `ErrorDescription` writes into `last_error` changes with the
+  package of an exception, see the consequences.
 - The modules: `core-java` (`javaapi`), `spring`, `spring-boot`
   (`spring.boot`), `mcp`, `micrometer`, `serialization-jackson`
   (`jackson`) and `postgres-notify` (`notify`) keep their packages and
@@ -186,7 +216,6 @@ package are sorted the same way in the same change.
   `ClaimGroup` and `ClaimedTask` from `store`.
 - The core stays one module. A package is no boundary the compiler
   enforces; the test is.
-- The schema, the generated SQL and every table.
 
 ### Tests
 
@@ -232,12 +261,25 @@ package are sorted the same way in the same change.
   strategy, a listener, an interceptor or a connection provider, and
   all that name `JdbcTaskStore`, `InMemoryTaskStore` or a dialect. A
   queue of JSON task types with default settings imports from the
-  root package and from `schema`, as today (derived from the list of
-  the root package, not tried).
+  root package and from `schema`, as the quick start of the README
+  does today.
 - The API dump of the core changes in nearly every line; the dumps of
   the modules change where they name a type of the core.
 - A Java caller changes the same imports. `PendenzJava` keeps its
   package.
+- **The text in `last_error` changes** for the exceptions of the core
+  that move: `io.github.pendenzlib.LockExpiredException: ...` becomes
+  `io.github.pendenzlib.retry.LockExpiredException: ...`, and likewise
+  for `OutcomeNotRecordedException` and
+  `UnsupportedPayloadVersionException`. Rows written before and after
+  the upgrade differ, the view `_failures` groups them apart, and a
+  query that filters `last_error` by the old name finds the old rows
+  only. An application with an `ErrorDescription` of its own decides
+  what it writes. The changelog names the three texts.
+- **Logger names change** with the classes: `io.github.pendenzlib.Worker`
+  becomes `io.github.pendenzlib.worker.Worker`. A logging
+  configuration for the prefix `io.github.pendenzlib` goes on working;
+  one that names a single class does not.
 - `git log --follow` and `git blame -C` are needed to read the history
   of a moved file.
 - A new feature gets a package, and the ADR that adds it says which.
@@ -279,3 +321,8 @@ Each with the proposal this draft follows.
    deprecated `typealias` for one release.
 10. **The modules.** Keep their packages (proposed); or `core-java`
     mirrors the packages of the core.
+11. **Exceptions whose name is stored.** They move with their
+    feature, and the text in `last_error` changes (proposed); or
+    `LockExpiredException`, `OutcomeNotRecordedException` and
+    `UnsupportedPayloadVersionException` stay in the root package, so
+    that no stored text changes.
