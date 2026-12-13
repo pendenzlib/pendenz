@@ -132,12 +132,25 @@ Without a start time and a predecessor a cycle is due at once. Behind
 a cancelled predecessor, a cycle that asks for `FINISHED` stays
 `PLANNED` until an operator cancels it or points it at another cycle.
 
-What counts is the status of the predecessor's row. `cancelCycle` sets
-it at once, together with the rows of the running tasks; their handlers
-go on until the next heartbeat cancels them, or until they return when
-they do not react to the cancellation. A cycle that waits with
-`PredecessorEnd.ANY` can therefore start while handlers of the
-cancelled one still work.
+A predecessor has ended only when its handlers have returned, too
+([ADR 0061](adr/0061-the-handlers-of-a-predecessor-that-has-ended.md)).
+`cancelCycle` sets the status of the cycle and of its running tasks at
+once; their handlers go on until the next heartbeat cancels them, or
+until they return when they do not react to the cancellation, and each
+such task keeps its lock until then. A planned cycle is not due while
+a task of its predecessor is `CANCELLED` and has a lock, behind a
+`CANCELLED` predecessor and behind a `FINISHED` one in which a single
+running task was cancelled. So:
+
+- a handler that never returns keeps every cycle behind its cycle
+  `PLANNED`, the next cycle of a recurrence included. Stopping the
+  worker named in `locked_by` lets the lock expire, or `replanCycle`
+  takes the predecessor out of the plan;
+- the lock a worker left when it died counts until it has expired and
+  the maintenance sweep has cleared it: `lockTimeout` plus one
+  `maintenanceInterval`;
+- [the recipe for overdue cycles](sql-recipes.md#which-planned-cycles-are-overdue)
+  shows a cycle that waits this way.
 
 The tasks come from the **cycle source** of the task type, a function
 from the record of the planned cycle to its tasks, registered on the

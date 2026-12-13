@@ -382,3 +382,51 @@ The maintainer accepted the draft with its proposals.
 7. **The in-memory store.** The same rule.
 8. **A task table without `_held_idx`.** Named in the consequences and
    the changelog; the schema check does not look for the index.
+
+## Noted during implementation
+
+Deviations from the text above:
+
+- **The contract tests are a group of their own**,
+  `HandlersOfAPredecessor` in `TaskStoreContractTest`, next to the
+  group for tasks cancelled while running. The contract has no group
+  for planned cycles on `main` yet.
+- **"Listed, and locked" after `unlockExpiredCancelled`** is tested
+  for `dueCycles` only; `lockDueCycle` is tested from both sides with
+  `unlockCancelled`. Both statements share one expression.
+- **The end-to-end case for a `FINISHED` predecessor** checks that the
+  successor stays `PLANNED`; that it starts after the unlock is in the
+  contract test, for `FINISHED` and for `ANY`.
+- **The in-memory case has a second test**: after the handler has
+  returned, the pass starts the successor.
+
+Decided without asking:
+
+- The condition is written with literals, `'CANCELLED'` and
+  `locked_by IS NOT NULL`, not bound: the planner then sees the
+  predicate of `_held_idx`, as it does for the planned cycles.
+- The plan tests ask for `_held_idx` and for the absence of
+  `_lane_idx`, on 2 000 cancelled tasks of which two have a lock, for
+  both statements. This also answers what the draft left unmeasured
+  for `lockDueCycle`.
+- The handlers of the tests block on a latch for at most ten seconds
+  instead of ignoring the cancellation without a bound, so a failing
+  test ends.
+- The recipe's new column is named `handlers_running`.
+- No test in the repository executes the changed recipe, as none
+  executes any recipe today. It was run once against the default
+  schema in a throwaway test: a planned cycle behind a cancelled one
+  with one locked task is listed with `handlers_running` 1.
+
+Counter-check: with the condition switched off in both stores, 17 of
+the 27 new test cases fail. The ten that pass are the cases in which
+the cycle is due; they hold the rule from its other side.
+
+Found and not changed:
+
+- `docs/guide.md` describes `_held_idx` as serving "resource limits,
+  the sweep of locks left by dead workers"; it now also serves the
+  pass for cycles. The row is updated with the documentation.
+- Not tested: a worker that is being stopped, and retention of a
+  locked row. Both are limits the decision names, not rules.
+

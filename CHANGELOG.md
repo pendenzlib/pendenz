@@ -264,6 +264,22 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Changed
 
+- **A planned cycle waits for the handlers of its predecessor**
+  (ADR 0061). A cycle with a predecessor is due only when, besides the
+  predecessor's status, no task of the predecessor is `CANCELLED` and
+  still has a lock: a task cancelled while it ran keeps its lock until
+  its handler has returned. Before, the cycle started with the next
+  pass after `cancelCycle`, or after the cancel of a single running
+  task had let the cycle finish, beside handlers that were still
+  running. The next cycle of a recurrence waits the same way. A
+  handler that never returns now keeps the cycles behind it `PLANNED`
+  until its worker is stopped or `replanCycle` removes the
+  predecessor; the recipe "Which planned cycles are overdue?" shows
+  them in a new column. `dueCycles` and `lockDueCycle` read the task
+  table through `_held_idx`, which `PostgresDdl.indexes` has generated
+  since 0.5.0; a task table whose indexes were written by hand needs
+  it. A `CycleStore` or `SqlDialect` of an application keeps its own
+  condition and compiles unchanged.
 - **A worker compares the clock of its queue with the time of the
   database** (ADR 0058): at its start, before the first poll, and then
   every `maintenanceInterval`, with one statement in a transaction of
