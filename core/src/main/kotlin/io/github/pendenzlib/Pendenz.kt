@@ -673,7 +673,8 @@ public class Pendenz<ID : Any> private constructor(
     /**
      * Sets how many tasks of [name], an exact resource or a `LIKE` pattern, may run at once. A limit of 0
      * stops the resource: its tasks stay PENDING and running ones finish, until the limit is raised or
-     * removed. See ADR 0017.
+     * removed. Of several rows that match a resource the longest name wins, so a longer row with a limit
+     * above 0 keeps its resources running beside a pattern at 0. See ADR 0017.
      */
     public suspend fun setResourceLimit(
         name: String,
@@ -764,8 +765,8 @@ public class Pendenz<ID : Any> private constructor(
      * planned already stays as it is: a changed rule holds for the cycle after it.
      *
      * The first cycle of a recurrence that counts from an end is due at once, also beside a cycle of the
-     * type that was started by hand and still runs: such a cycle is not counted. A cycle source that
-     * selects only what is still to do keeps two runs side by side from doing work twice.
+     * type that was started by hand and still runs: such a cycle is not counted, and the two overlap. The
+     * source is asked once, at the start, and its rows are inserted without a look at tasks that exist.
      *
      * The core checks no permission and records no actor for this call (ADR 0052).
      *

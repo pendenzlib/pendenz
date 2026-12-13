@@ -1076,16 +1076,20 @@ val sendInvoice = TaskType.json<SendInvoice>(
   with a field the class does not know for example, is a failed
   attempt like any other: the retry policy is asked, and the default
   policy tries again although no retry can fix it. A policy that gives
-  up on the codec's exception ends such a task at once:
+  up on the codec's exception ends such a task at once and leaves
+  every other failure to the policy it wraps:
 
   ```kotlin
+  val backoff = ExponentialBackoff()
   val stopOnUnreadablePayload = RetryPolicy { failure ->
-      if (failure.cause is SerializationException) null else failure.failedAt.plusSeconds(60)
+      if (failure.cause is SerializationException) null else backoff.nextAttemptAt(failure)
   }
   ```
 
   `kotlinx.serialization` throws a `SerializationException` for a JSON
-  type; a codec of the application throws its own.
+  type; a codec of the application throws its own. The policy sees
+  only the exception: a handler that throws the same class itself, when
+  it decodes the answer of a partner for example, is ended as well.
 - [`sql-recipes.md`](sql-recipes.md#which-payload-versions-are-still-in-the-table)
   shows which versions are still in the table; Java uses
   `JacksonPayloadUpgrade`, see [`java.md`](java.md).
@@ -1209,19 +1213,21 @@ status model instead of repeating them:
 
 ```kotlin
 val task = pendenz.find(id) ?: return
-val canRestart = task.status in TaskStatusTransitions.restartable && task.lockedBy == null
+val cycle = cycleOfTheTask?.let { pendenz.findCycle(it) }    // the cycle the screen shows the task under, if any
+val canRestart = task.status in TaskStatusTransitions.restartable &&
+    task.lockedBy == null && cycle?.status != CycleStatus.CANCELLED
 val canComplete = task.status in TaskStatusTransitions.completable
 val canHold = task.status in TaskStatusTransitions.holdable
 val canCancel = task.status in TaskStatusTransitions.cancellable
 
-val cycle = pendenz.findCycle(cycleId) ?: return
-val canPause = CycleStatusTransitions.isAllowed(cycle.status, CycleStatus.PAUSED)
+val canPause = cycle != null && CycleStatusTransitions.isAllowed(cycle.status, CycleStatus.PAUSED)
 ```
 
-`restartable` contains `CANCELLED`; the lock is the one condition the
-set does not carry, hence the second half of `canRestart`. The answer
-holds for the moment of the read, so the call can still return
-`false`.
+`restartable` contains `CANCELLED`. Two conditions the set does not
+carry: the lock of a handler that has not returned, and the cycle of
+the task, which must not be `CANCELLED`. A task of a cycle has the lane
+`cycle:` followed by the cycle's id. The answer holds for the moment
+of the read, so the call can still return `false`.
 
 ### Stop work for a while
 
@@ -1229,14 +1235,17 @@ There is no switch for a whole queue. What stops which work:
 
 | Means | Stops | Does not stop |
 |---|---|---|
-| `setResourceLimit(name, 0)` | the claim of every task whose resource matches, until the limit is raised | running tasks; tasks without a resource |
+| `setResourceLimit(name, 0)` | the claim of every task whose resource matches, until the limit is raised | running tasks; tasks without a resource; a resource for which a longer limit row matches, whose own value counts |
 | `blockResource(name, until)` | the same, until the time has passed | running tasks; tasks without a resource |
 | `pauseCycle(id)` | the waiting tasks of one cycle: they are `ON_HOLD` until `resumeCycle` | running tasks of the cycle; tasks that are held already keep their own reason |
 | `hold(id, reason)` | one task that waits | a running task |
 | `Hold.always(reason)` on the task type | every task of the type from its enqueue on, until someone resumes it | tasks enqueued before the type had the rule |
 | stopping the workers | everything on that queue | nothing; tasks stay as they are and run when a worker starts |
 
-Limits and blocks need their tables
+Of several limit rows that match a resource the longest name wins:
+with `customer:%` at 0 and `customer:42` at 2, the tasks of customer 42
+go on. A block is not overridden that way; every row whose time lies
+ahead blocks. Limits and blocks need their tables
 ([resource limits](concepts.md#resource-limits),
 [blocks](concepts.md#decisions-a-handler-reports)). A task type has no
 pause of its own: a type whose tasks all name one resource is stopped

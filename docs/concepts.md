@@ -297,8 +297,11 @@ was created last and with that cycle as predecessor under
   caught up;
 - the first cycle of an `afterEnd` recurrence is due at once, also
   beside a cycle of the type that was started by hand and still runs:
-  that one is not counted. A source that selects only what is still to
-  do, `WHERE i.sent_at IS NULL`, makes two runs side by side harmless;
+  that one is not counted. The two then overlap. A source that selects
+  what is still to do, `WHERE i.sent_at IS NULL`, also selects the rows
+  whose task in the running cycle has not finished, so both cycles get
+  a task for them; a handler that reads the row again and does nothing
+  when the work is done keeps the second task from repeating it;
 - a cycle started or planned by hand is not counted and holds nothing;
 - `replanCycle` moves the planned cycle. It gives the whole plan, so a
   call without the predecessor removes it. A `cron` cycle that is moved
@@ -619,8 +622,13 @@ register(syncCustomer) { _, sync ->
   ```
 
   The `check` fails the attempt, and the retry policy decides from
-  there. [A recipe](sql-recipes.md#which-tasks-keep-deferring) lists
-  the tasks that have deferred for long.
+  there. The bound counts from the creation of the task, not from its
+  first deferral: the time before the first run is in it, a run time
+  that was set ahead at the enqueue, a backlog, and for a task that
+  was restarted everything since it was first created. A type for
+  which that matters keeps the time of the first deferral in a column
+  of the application. [A recipe](sql-recipes.md#which-tasks-keep-deferring)
+  lists the tasks that have deferred for long.
 - The block names the task's own resource unless the exception names
   another. It lives in a table of its own, enabled with
   `enableResourceBlocks()` on the builder and created with
