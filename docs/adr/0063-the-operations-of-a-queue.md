@@ -60,7 +60,23 @@ Searched in the main sources of the other modules and the examples,
 by the names of the operations: the operations on cycles and resources
 are called in `core-java` (27 lines) and in the examples (6 lines),
 and in no other module. `cancel` and `hold` have one caller each
-there, both in `PendenzJava`. Tests were not counted.
+there, both in `PendenzJava`.
+
+In the tests of the repository, `cancel` is called with a text by
+position four times: twice in Kotlin with one text
+(`HandlerCycleEndToEndTest`), twice in Java, once with one text
+(`RetentionByStatusFromJavaTest`) and once with two
+(`HoldFromJavaTest`). The other callers name `actor` or `reason`.
+
+Tried on 2026-12-13 in a prototype that was compiled, run and
+deleted: an options class with a builder whose properties can be
+assigned and whose setter functions have the same names; an
+operation with the options as last parameter and a default, beside
+an overload that takes a block on the builder. `enqueue(type,
+payload)`, the call with a block, with a kept object and with a
+connection each resolved to the function meant, and a test written in
+Java built the options through the builder. Java also sees a getter
+and a setter for each property of the builder.
 
 ## Decision
 
@@ -135,13 +151,19 @@ pendenz.enqueue(sendInvoice, invoice, nightly)
   connection, `cycles.start` and `cycles.plan` each with and without
   one. Each is one expression. They are marked `@JvmSynthetic`;
   Java passes the object.
-- The builders get properties that can be assigned beside their
-  setter functions, as far as the pattern of `WorkerOptions` does not
-  have them already; that is checked in the implementation.
+- The builders of the three options types get properties that can be
+  assigned, beside setter functions of the same names for Java. The
+  accessors of the properties are marked `@JvmSynthetic`, so that a
+  Java caller has one way to set a value. The builders of `TaskType`
+  and `WorkerOptions` have setter functions only and stay so.
 
 - `EnqueueRequest`, the element of `enqueueAll`, becomes `type`,
   `payload` and an `EnqueueOptions`. It gains `id` and `createdBy`
-  that way; `enqueueAll` stores them as `enqueue` does.
+  that way. `enqueueAll(requests, createdBy)` keeps its own
+  parameter for the whole batch: the creator of an element is the one
+  in its options, else the one of the call, else that of
+  `CallerDefaults`. Each task of a batch is built from a
+  `NewTaskSpec` today, which has both fields (read, not tried).
 - `replan` keeps its three parameters: it gives the whole plan, and a
   parameter that is left out removes the condition (ADR 0057).
 - Inside the core the options are what `NewTaskSpec` and `CycleStart`
@@ -163,10 +185,15 @@ The one signature this changes is `cancel`:
 |---|---|
 | `cancel(id, actor = null, reason = null)` | `cancel(id, reason = null, actor = null)` |
 
-A caller that passes one text by position, `cancel(id, "ops")`, goes
-on compiling and now records the text as the reason. The changelog
-says so in its own entry. The sources of the repository have one such
-caller, `PendenzJava.cancel`, which changes with it.
+`PendenzJava.cancel(id, actor, reason)` changes the same way.
+
+Every caller that passes a text by position goes on compiling and
+means something else: `cancel(id, "ops")` now records the text as the
+reason, and `cancel(id, "ops", "duplicate")` records the two texts
+the other way round. This holds for Kotlin and for Java, and nothing
+of the compiler shows it. The changelog says so in an entry of its
+own. In the repository the four calls in the tests named above change
+with the signature.
 
 ### What stays as it is
 
@@ -189,6 +216,10 @@ caller, `PendenzJava.cancel`, which changes with it.
   `cancel`, not `tasks.cancel`.
 - The generated SQL functions and their parameters (ADR 0056).
 - No operation is added: there is still no list of cycles.
+- Where the new types live: with ADR 0062 accepted, `Cycles`,
+  `CycleOptions` and `PlanOptions` are in `cycle`, `Resources` in
+  `resource` and `EnqueueOptions` in the root package; without it,
+  all five are in the root package.
 - `PendenzJava` stays a mirror written by hand, now of three classes.
 
 ### Tests
@@ -204,6 +235,10 @@ caller, `PendenzJava.cancel`, which changes with it.
   caller's transaction and has the attributes of the block;
 - `enqueueAll` with an id and a creator in the options of an element:
   the task has both;
+- `enqueueAll` with a creator for the call and two elements, one with
+  a creator of its own: each task has the creator that applies to it;
+- `cancel` with reason and actor by position: each is in its column,
+  from Kotlin and from Java;
 - `cycles.start` and `cycles.plan` with every attribute of their
   options: the cycle record has each of them; the same through the
   block, and from Java through the builders;
@@ -250,7 +285,8 @@ caller, `PendenzJava.cancel`, which changes with it.
   Kotlin and in Java; every caller that passes an optional attribute
   to `enqueue`, `startCycle` or `planCycle` wraps it in the options.
   `enqueue(type, payload)` stays.
-- `cancel(id, text)` changes its meaning without a compile error.
+- `cancel` with a text by position changes its meaning without a
+  compile error, in Kotlin and in Java, with one text and with two.
 - A call with an attribute changes its form and not its length:
   `enqueue(t, p, runAt = x)` becomes `enqueue(t, p) { runAt = x }`.
 - An operation that takes options exists twice in the core, with the
@@ -301,3 +337,9 @@ Each with the proposal this draft follows.
    it is null without the feature.
 10. **The Java facade.** Two more classes written by hand (proposed);
     or decided together with the blocking API, and left until then.
+11. **The creator of a batch.** `enqueueAll` keeps `createdBy`, and
+    an element's own creator comes first (proposed); or the parameter
+    is removed and the creator is set per element only.
+12. **The builder as Java sees it.** The accessors of the assignable
+    properties are hidden from Java (proposed); or left visible,
+    with two ways to set a value.
