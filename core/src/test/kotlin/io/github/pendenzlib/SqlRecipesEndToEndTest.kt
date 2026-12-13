@@ -1,0 +1,127 @@
+package io.github.pendenzlib
+
+import io.github.pendenzlib.schema.CycleRecurrenceTable
+import io.github.pendenzlib.schema.CycleTable
+import io.github.pendenzlib.schema.ExecutionTimeoutTable
+import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresOperatorDdl
+import io.github.pendenzlib.schema.ResourceBlockTable
+import io.github.pendenzlib.schema.ResourceLimitTable
+import io.github.pendenzlib.schema.ResourceRateTable
+import io.github.pendenzlib.schema.ResourceStartTable
+import io.github.pendenzlib.schema.TaskTable
+import io.github.pendenzlib.testing.PostgresDatabase
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.MethodSource
+import java.io.File
+import java.sql.Connection
+
+/**
+ * Runs the statements of `docs/sql-recipes.md` as they are written, against
+ * the tables, views and functions the generators create under their default
+ * names. It shows that the database accepts each statement, not what the
+ * statement returns or changes: the tables are empty.
+ */
+class SqlRecipesEndToEndTest {
+    /** One block of the page marked as `sql`, with the line it starts at and the section it is in. */
+    data class Recipe(
+        val line: Int,
+        val section: String,
+        val sql: String,
+    ) {
+        override fun toString(): String = "line $line, $section"
+    }
+
+    companion object {
+        @JvmField
+        @RegisterExtension
+        val db = PostgresDatabase()
+
+        /** The tests run in the module's directory; the page is one level up. */
+        private val page = File("../docs/sql-recipes.md")
+
+        /** A page without a block fails the test: JUnit refuses a parameterised test without arguments. */
+        @JvmStatic
+        fun recipes(): List<Recipe> {
+            val recipes = mutableListOf<Recipe>()
+            var section = ""
+            var start: Int? = null
+            val sql = StringBuilder()
+            page.readLines().forEachIndexed { index, text ->
+                val begun = start
+                when {
+                    begun == null && text.startsWith("## ") -> {
+                        section = text.removePrefix("## ")
+                    }
+
+                    begun == null && text.trim() == "```sql" -> {
+                        start = index + 2
+                    }
+
+                    begun != null && text.trim() == "```" -> {
+                        recipes += Recipe(begun, section, sql.toString())
+                        sql.clear()
+                        start = null
+                    }
+
+                    begun != null -> {
+                        sql.appendLine(text)
+                    }
+                }
+            }
+            return recipes
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("recipes")
+    fun `sql recipe - run as written against the generated default schema - the database accepts it`(recipe: Recipe) {
+        db.dataSource.connection.use { connection ->
+            // Arrange
+            connection.useAFreshDefaultSchema()
+
+            // Act
+            val refusal = runCatching { connection.createStatement().use { it.execute(recipe.sql) } }.exceptionOrNull()
+
+            // Assert
+            assertThat(refusal).describedAs("%s:%d\n%s", page.name, recipe.line, recipe.sql).isNull()
+        }
+    }
+
+    /**
+     * A schema of its own with everything the generators create, under the names the page uses, and what
+     * the page's examples take from an application: two payload columns and the tables a task is made from.
+     */
+    private fun Connection.useAFreshDefaultSchema() {
+        val schema = db.uniqueName("recipes")
+        val task = TaskTable()
+        val cycle = CycleTable()
+        val generated =
+            listOf(
+                PostgresDdl.createTable(task),
+                PostgresDdl.createCycleTable(cycle),
+                PostgresDdl.createCycleRecurrenceTable(CycleRecurrenceTable()),
+                PostgresDdl.createResourceLimitTable(ResourceLimitTable()),
+                PostgresDdl.createResourceBlockTable(ResourceBlockTable()),
+                PostgresDdl.createResourceRateTable(ResourceRateTable()),
+                PostgresDdl.createResourceStartTable(ResourceStartTable()),
+                PostgresDdl.createExecutionTimeoutTable(ExecutionTimeoutTable()),
+                PostgresDdl.cycleProgressView(task, cycle),
+                PostgresOperatorDdl.views(task),
+                PostgresOperatorDdl.functions(task, cycle),
+            )
+        val ofTheApplication =
+            listOf(
+                "ALTER TABLE pendenz_task ADD COLUMN invoice_id bigint, ADD COLUMN customer text",
+                "CREATE TABLE customer (id bigint PRIMARY KEY, name text NOT NULL)",
+                "CREATE TABLE invoice (id bigint PRIMARY KEY, customer_id bigint NOT NULL, sent_at timestamptz)",
+            )
+        createStatement().use { statement ->
+            statement.execute("CREATE SCHEMA $schema")
+            statement.execute("SET search_path = $schema")
+            (generated + ofTheApplication).forEach { statement.execute(it) }
+        }
+    }
+}

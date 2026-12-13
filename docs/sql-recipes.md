@@ -642,7 +642,7 @@ names an error code of class 23. A worker whose write it refuses then
 records the failure after a few hundred milliseconds
 ([ADR 0048](adr/0048-an-outcome-that-cannot-be-written.md)):
 
-```sql
+```plpgsql
 RAISE EXCEPTION 'the invoice of this task is closed' USING ERRCODE = 'check_violation';
 ```
 
