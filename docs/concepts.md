@@ -201,10 +201,11 @@ cycleSource(sendInvoice) { cycle ->
 The id is a number the queue assigned, so it can stand in the text of
 the query; a value that comes from a user cannot.
 
-A chain can be built before any of it runs. The first cycle gets a
-start time far ahead, the others are planned behind it, and
-`replanCycle` without conditions releases the first one for the next
-pass:
+A planned cycle has no switch that holds it. A chain that is to be
+built before any of it runs uses the start time in its place: the
+first cycle gets a start time far ahead, the others are planned behind
+it, and `replanCycle` without conditions releases the first one for
+the next pass:
 
 ```kotlin
 val first = pendenz.planCycle(importOrders, startsAt = Instant.parse("9999-01-01T00:00:00Z"))
@@ -212,6 +213,15 @@ val second = pendenz.planCycle(sendInvoice, startsAfter = first)
 val third = pendenz.planCycle(sendReminder, startsAfter = second)
 pendenz.replanCycle(first)    // no start time, no predecessor: due at once
 ```
+
+The start time is a placeholder here, and the row does not say so:
+
+- a query or a screen that sorts by `starts_at` or shows the next
+  start reads the placeholder as a time;
+- the release gives the whole plan. A chain that is to start at a
+  time of its own is released with that time,
+  `replanCycle(first, startsAt = monday)`; it cannot be stored in the
+  plan beforehand.
 
 Workers start planned cycles in their **pass for cycles**, which runs
 every `WorkerOptions.cycleInterval`, by default the maintenance
