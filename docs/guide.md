@@ -1094,7 +1094,9 @@ val nextPage = pendenz.tasks(query.after(page.last()))
 `TaskQuery` filters by `createdBy`, `types`, `statuses`,
 `correlationId`, `lane` and `parentId`, all optional; `limit` is 50 by
 default and at most 1000. Pages continue with `after`, and neither skip
-nor repeat a task while new ones arrive. A `TaskRecord` has every mapped
+nor repeat a task while new ones arrive. `TaskQuery.builder()` sets the
+same filters one at a time, and its `cycle(id)` asks for the tasks of
+one cycle: `TaskQuery.builder().cycle(october).build()`. A `TaskRecord` has every mapped
 column: status, attempts, `lastError`, `statusReason`, run and creation
 times, lock, creator, who resumed it, lane, resource, correlation and
 result. Its `payload`

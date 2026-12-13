@@ -67,6 +67,12 @@ Before 1.0, a minor version may break the API; every break is named here.
   build a task type one aspect at a time, for Java callers without
   named arguments; `toBuilder()` starts from an existing type
   (ADR 0041).
+- `TaskColumns.builder()`, `CycleColumns.builder()` and
+  `TaskQuery.builder()` build a column mapping and a task query one
+  name at a time, for Java callers without named arguments;
+  `toBuilder()` starts from an existing one. The query builder's
+  `cycle(id)` filters by the lane of a cycle's tasks. The constructors
+  are unchanged.
 - `TaskContext.createdAt`, when the task was enqueued, and
   `TaskContext.deadline`, when the current run's execution timeout
   ends; the deadline is null where no run is going on (ADR 0042).

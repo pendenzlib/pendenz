@@ -85,6 +85,7 @@ val cycle = pendenz.startCycle(
     CycleTasks.query("SELECT i.id, c.name FROM invoice i JOIN customer c ON c.id = i.customer_id WHERE i.sent_at IS NULL"),
     description = "October invoices",
 )
+pendenz.tasks(TaskQuery.builder().cycle(cycle).build())    // the tasks of the cycle, by its lane
 pendenz.pauseCycle(cycle)    // waiting tasks step aside, running ones finish
 pendenz.resumeCycle(cycle)
 pendenz.cancelCycle(cycle)

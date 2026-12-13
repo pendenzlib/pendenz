@@ -36,6 +36,29 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
 
   `toBuilder()` starts from an existing type, for a variant under
   another name with `name(...)`.
+- A table whose columns have other names is mapped with
+  `TaskColumns.builder()` and `CycleColumns.builder()`, which name the
+  columns that differ and leave the rest at the defaults:
+
+  ```java
+  TaskColumns columns = TaskColumns.builder().id("job_id").type("kind").status("state").build();
+  TaskTable<Long> jobs = new TaskTable<>(IdType.BIGINT, "billing_job", columns);
+  ```
+
+  The constructors take every column by position, in the order of the
+  KDoc. `toBuilder()` starts from an existing mapping.
+- `TaskQuery.builder()` names each filter of a task list; the
+  constructor takes them by position, and `createdBy`, `correlationId`
+  and `lane` are all strings there:
+
+  ```java
+  TaskQuery failed = TaskQuery.builder().types("send-invoice").statuses(TaskStatus.FAILED).limit(100).build();
+  TaskQuery ofTheCycle = TaskQuery.builder().cycle(cycleId).build();
+  ```
+
+  `cycle(id)` filters by the lane the cycle's tasks share, so no caller
+  puts `cycle:` and the id together. `toBuilder()` starts from an
+  existing query.
 - `JacksonCodec` comes from `pendenz-serialization-jackson`, for teams
   without kotlinx-serialization; payload upgrades work through it too,
   with `JacksonPayloadUpgrade.json` for objects and `.node` for any
