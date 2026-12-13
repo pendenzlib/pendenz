@@ -1373,50 +1373,85 @@ abstract class TaskStoreContractTest {
                 assertThat(due).containsExactly(successor)
             }
 
+        /**
+         * A planned cycle behind a cycle that was cancelled at [at], after the lock of its one running task
+         * had expired: the worker that ran the task was gone before the cancel. Returns the planned cycle.
+         */
+        private suspend fun plannedBehindACycleCancelledAfterItsLockExpired(at: Instant): Long {
+            val started = NewCycle.started<Long>(null, "invoice-run", null, t0, "ops")
+            val predecessor = store.transaction { cycleStore.insertCycle(it, started) }
+            val lane = CycleLane.of(predecessor)
+            store.transaction { store.insert(it, pending("invoice", "Ada").inLane(lane)) }
+            store.transaction { store.claim(it, "w1", setOf("invoice"), 1, t0, lockedUntil = t1) }
+            store.transaction { tx ->
+                val active = setOf(CycleStatus.ACTIVE)
+                cycleStore.updateCycleStatus(tx, predecessor, active, CycleStatus.CANCELLED, at)
+                cycleStore.cancelLane(tx, lane, at)
+            }
+            return plannedBehind(predecessor, PredecessorEnd.ANY)
+        }
+
         @Test
-        fun `dueCycles - task was running with an expired lock when its cycle was cancelled - due after the sweep`() =
+        fun `dueCycles - task had an expired lock when its cycle was cancelled, sweep not yet run - not due`() =
             runBlocking<Unit> {
                 // Arrange
-                val started = NewCycle.started<Long>(null, "invoice-run", null, t0, "ops")
-                val predecessor = store.transaction { cycleStore.insertCycle(it, started) }
-                val lane = CycleLane.of(predecessor)
-                store.transaction { store.insert(it, pending("invoice", "Ada").inLane(lane)) }
-                store.transaction { store.claim(it, "w1", setOf("invoice"), 1, t0, lockedUntil = t1) }
                 val afterTheLock = t1.plusSeconds(60)
-                store.transaction { tx ->
-                    val active = setOf(CycleStatus.ACTIVE)
-                    cycleStore.updateCycleStatus(tx, predecessor, active, CycleStatus.CANCELLED, afterTheLock)
-                    cycleStore.cancelLane(tx, lane, afterTheLock)
-                }
-                val successor = plannedBehind(predecessor, PredecessorEnd.ANY)
-                val beforeTheSweep = dueIds(afterTheLock)
+                plannedBehindACycleCancelledAfterItsLockExpired(afterTheLock)
 
                 // Act
-                store.transaction { store.unlockExpiredCancelled(it, afterTheLock) }
+                val due = dueIds(afterTheLock)
 
                 // Assert
-                assertThat(beforeTheSweep).isEmpty()
-                assertThat(dueIds(afterTheLock)).containsExactly(successor)
+                assertThat(due).isEmpty()
+            }
+
+        @Test
+        fun `dueCycles - task had an expired lock when its cycle was cancelled, the sweep has run - due`() =
+            runBlocking<Unit> {
+                // Arrange
+                val afterTheLock = t1.plusSeconds(60)
+                val successor = plannedBehindACycleCancelledAfterItsLockExpired(afterTheLock)
+                store.transaction { store.unlockExpiredCancelled(it, afterTheLock) }
+
+                // Act
+                val due = dueIds(afterTheLock)
+
+                // Assert
+                assertThat(due).containsExactly(successor)
             }
 
         @ParameterizedTest
         @EnumSource(PredecessorEnd::class)
-        fun `dueCycles - finished predecessor, a cancelled task of it has a lock - not due until it is cleared`(
-            end: PredecessorEnd,
-        ) = runBlocking<Unit> {
-            // Arrange
-            val predecessor = cycleIn(CycleStatus.FINISHED)
-            val task = cancelledRunningTask(predecessor)
-            val successor = plannedBehind(predecessor, end)
-            val whileLocked = dueIds()
+        fun `dueCycles - finished predecessor, a cancelled task of it has a lock - not due`(end: PredecessorEnd) =
+            runBlocking<Unit> {
+                // Arrange
+                val predecessor = cycleIn(CycleStatus.FINISHED)
+                cancelledRunningTask(predecessor)
+                plannedBehind(predecessor, end)
 
-            // Act
-            store.transaction { store.unlockCancelled(it, task, "w1") }
+                // Act
+                val due = dueIds()
 
-            // Assert
-            assertThat(whileLocked).describedAs("while the lock is held, %s", end).isEmpty()
-            assertThat(dueIds()).describedAs("after the unlock, %s", end).containsExactly(successor)
-        }
+                // Assert
+                assertThat(due).isEmpty()
+            }
+
+        @ParameterizedTest
+        @EnumSource(PredecessorEnd::class)
+        fun `dueCycles - finished predecessor, the worker has cleared the lock - due`(end: PredecessorEnd) =
+            runBlocking<Unit> {
+                // Arrange
+                val predecessor = cycleIn(CycleStatus.FINISHED)
+                val task = cancelledRunningTask(predecessor)
+                val successor = plannedBehind(predecessor, end)
+                store.transaction { store.unlockCancelled(it, task, "w1") }
+
+                // Act
+                val due = dueIds()
+
+                // Assert
+                assertThat(due).containsExactly(successor)
+            }
 
         @Test
         fun `dueCycles - the locked cancelled task belongs to another cycle - due`() =
