@@ -1,0 +1,272 @@
+# The operations of a queue
+
+- Status: proposed
+- Date: 2026-12-13
+
+## Context
+
+`Pendenz` is the one object an application calls. Every feature added
+its operations to it: cycles twelve, recurrences three, limits, rates
+and blocks three each, execution timeouts three. A caller who types
+`pendenz.` gets the operations on a task, on a cycle, on a resource
+and on a setting in one list.
+
+The operations were added one at a time, and their shapes differ:
+
+- **The order of reason and actor.** `hold(id, reason, actor)` and
+  `resumeHeld(cycleId, reason, actor)` name the reason first,
+  `cancel(id, actor, reason)` the actor. `cancel(42, "duplicate
+  order")` compiles, in Kotlin and in Java, and records the text as
+  the actor.
+- **The attributes of a new task** are a parameter list that is
+  written seven times: twice in `Pendenz.enqueue`, in
+  `EnqueueRequest`, `NewTaskSpec`, `NewTask`, `TaskContext.enqueue`
+  and `Chain.followUp`. `Pendenz.enqueue` orders them `runAt`, `id`,
+  `idempotencyKey`, `createdBy`, `lane`, `priority`, `resource`,
+  `correlationId`; `EnqueueRequest` starts with `idempotencyKey`,
+  `runAt` and has neither `id` nor `createdBy`. The attributes of a
+  cycle are written seven times as well.
+- **Java has options types, Kotlin has not.** `core-java` declares
+  `EnqueueOptions`, `CycleOptions` and `PlanOptions`, because a Java
+  caller cannot name a parameter. Each repeats the list once more.
+- **Names.** A task is cancelled with `cancel`, a cycle with
+  `cancelCycle`; a limit is set with `setResourceLimit`, a block with
+  `blockResource`; `resumeHeld` takes the id of a cycle, which its
+  name does not say.
+
+`PendenzJava` repeats every operation by hand, so each of these is
+written twice.
+
+ADR 0062 proposes the packages of the core. It moves types and changes
+no signature. This decision changes signatures and moves no type that
+ADR 0062 places; either can be accepted without the other.
+
+### Measured before the decision
+
+Counted on 2026-12-13 on `main` at `60df862`, in `Pendenz.kt` and
+`PendenzJava.kt`, with `grep`.
+
+- `Pendenz` has 46 public functions, 39 of them suspending, and 2
+  public properties. Its nested `Builder` has 26 public functions.
+  The file has 1 350 lines.
+- By subject: enqueue 4, operations on a task 5, reads 3, schedules 1,
+  cycles 12, recurrences 3, resources 9, execution timeouts 3, workers
+  4, others 2 (`isRegistered`, `clockDifference`).
+- `PendenzJava.kt` has 624 lines and 81 public functions.
+- `Pendenz.enqueue` takes 10 parameters, or 11 with the connection;
+  `startCycle` 8 or 9; `planCycle` 7 or 8.
+
+Searched in the main sources of the other modules and the examples,
+by the names of the operations: the operations on cycles and resources
+are called in `core-java` (27 lines) and in the examples (6 lines),
+and in no other module. `cancel` and `hold` have one caller each
+there, both in `PendenzJava`. Tests were not counted.
+
+## Decision
+
+The operations on cycles and on resources move behind two properties
+of `Pendenz`. The optional attributes of an enqueue, of a cycle and of
+a plan travel in one options type each, declared in the core and used
+from Kotlin and Java alike. One rule orders the parameters of an
+operation.
+
+### Cycles and resources behind a property
+
+| Today | Proposed |
+|---|---|
+| `startCycle`, `planCycle`, `replanCycle` | `cycles.start`, `cycles.plan`, `cycles.replan` |
+| `findCycle`, `cycleProgress` | `cycles.find`, `cycles.progress` |
+| `pauseCycle`, `resumeCycle`, `cancelCycle` | `cycles.pause`, `cycles.resume`, `cycles.cancel` |
+| `resumeHeld` | `cycles.resumeHeld` |
+| `setCycleRecurrence`, `removeCycleRecurrence`, `cycleRecurrences` | `cycles.setRecurrence`, `cycles.removeRecurrence`, `cycles.recurrences` |
+| `setResourceLimit`, `removeResourceLimit`, `resourceLimits` | `resources.setLimit`, `resources.removeLimit`, `resources.limits` |
+| `setResourceRate`, `removeResourceRate`, `resourceRates` | `resources.setRate`, `resources.removeRate`, `resources.rates` |
+| `blockResource`, `unblockResource`, `resourceBlocks` | `resources.block`, `resources.unblock`, `resources.blocks` |
+
+- `Pendenz.cycles` is a `Cycles<ID>`, `Pendenz.resources` a
+  `Resources`. Both are classes of the core with an internal
+  constructor; an application gets them from its queue only.
+- `Pendenz` keeps 22 functions: enqueue, the five operations on a
+  task, `find`, `tasks`, `backlog`, `schedules`, the three for
+  execution timeouts, the four for workers, `isRegistered` and
+  `clockDifference`.
+- The properties are always there. An operation whose table is not
+  enabled throws the `IllegalStateException` it throws today, with the
+  same message, when it is called.
+- `PendenzJava` gets `cycles()` and `resources()`, which return the
+  blocking counterparts `CyclesJava` and `ResourcesJava`.
+
+### One options type for each list of attributes
+
+- `EnqueueOptions<ID>`: `runAt`, `id`, `idempotencyKey`, `createdBy`,
+  `lane`, `priority`, `resource`, `correlationId`.
+- `CycleOptions<ID>`: `description`, `createdBy`, `priority`, `id`,
+  `resource`, `correlationId`.
+- `PlanOptions<ID>`: `startsAt`, `startsAfter`, `startsAfterEnd`,
+  `description`, `createdBy`, `id`.
+
+Each is a class of the core with a constructor of named parameters
+that all have a default, and with `builder()` and `toBuilder()` after
+the pattern of `TaskType` and `WorkerOptions`. The three classes of
+`core-java` with these names are removed; Java uses those of the core.
+
+The operations take the options as their last parameter, with a
+default:
+
+```kotlin
+pendenz.enqueue(sendInvoice, invoice)
+pendenz.enqueue(sendInvoice, invoice, EnqueueOptions(runAt = tomorrow, idempotencyKey = "invoice-42"))
+pendenz.enqueue(connection, sendInvoice, invoice, EnqueueOptions(lane = "tenant-7"))
+pendenz.cycles.start(sendInvoice, CycleTasks.query(sql), CycleOptions(description = "October invoices"))
+pendenz.cycles.plan(sendReminder, PlanOptions(startsAfter = invoices))
+```
+
+- `EnqueueRequest`, the element of `enqueueAll`, becomes `type`,
+  `payload` and an `EnqueueOptions`. It gains `id` and `createdBy`
+  that way; `enqueueAll` stores them as `enqueue` does.
+- `replan` keeps its three parameters: it gives the whole plan, and a
+  parameter that is left out removes the condition (ADR 0057).
+- Inside the core the options are what `NewTaskSpec` and `CycleStart`
+  are built from. A new attribute is then added in the options type,
+  in the internal type and in the store's `NewTask` or `NewCycle`.
+
+### The order of parameters
+
+An operation names, in this order:
+
+1. what it acts on: an id, a task type, the name of a resource;
+2. what the action needs: a reason, a value;
+3. who acts: `actor`, last, and optional wherever an accepted ADR
+   does not require it.
+
+The one signature this changes is `cancel`:
+
+| Today | Proposed |
+|---|---|
+| `cancel(id, actor = null, reason = null)` | `cancel(id, reason = null, actor = null)` |
+
+A caller that passes one text by position, `cancel(id, "ops")`, goes
+on compiling and now records the text as the reason. The changelog
+says so in its own entry. The sources of the repository have one such
+caller, `PendenzJava.cancel`, which changes with it.
+
+### What stays as it is
+
+- `resume(id, actor)` and `resumeHeld(cycleId, reason, actor)` require
+  the actor (ADR 0054).
+- `set...` takes a `TaskType`, which has to be registered, and
+  `remove...` the name of a type: a row can outlive the type it was
+  written for, and an operator has to be able to remove it.
+- What an operation returns: `Boolean` for an operation on a row,
+  `Unit` for `set...` and `block`, `Boolean` for `remove...` and
+  `unblock`, `Int` for `resumeHeld`.
+- `TaskContext.enqueue` and `TaskContext.startCycle` keep their
+  parameters. A follow-up inherits what it does not set, a priority
+  among it, and cannot set an id or a creator; the options types do
+  not say that.
+- The `Builder` with its `enable...`, `register` and `cycleSource`
+  functions, and how a feature is switched on.
+- `callerDefaults`, `tables`, and the listener with its events.
+- The operations on a task stay on `Pendenz` without a prefix:
+  `cancel`, not `tasks.cancel`.
+- The generated SQL functions and their parameters (ADR 0056).
+- No operation is added: there is still no list of cycles.
+- `PendenzJava` stays a mirror written by hand, now of three classes.
+
+### Tests
+
+- `cancel` with a reason and no actor, by position: the reason is in
+  `status_reason`, the actor is that of `CallerDefaults`;
+- `enqueue` with every attribute set through `EnqueueOptions`: the
+  record has each of them; the same through the builder, from Java;
+- `enqueueAll` with an id and a creator in the options of an element:
+  the task has both;
+- `cycles.start` and `cycles.plan` with every attribute of their
+  options: the cycle record has each of them; from Java through the
+  builders;
+- an operation of `cycles` on a queue without `enableCycles()`, and
+  one of `resources` without the limit table: `IllegalStateException`
+  with the message of today;
+- every existing test of an operation that moves passes under its new
+  name with no other change;
+- Java: `cycles()` and `resources()` are called from a test written
+  in Java, each operation once.
+
+## Rejected alternatives
+
+- **Extension functions in files of their own**, `suspend fun
+  Pendenz<ID>.startCycle(...)` in `PendenzCycles.kt`. The file gets
+  shorter and no caller changes. Not taken: the list a caller sees
+  stays as long, the functions need internal access to what they
+  extend, and Java sees them as static functions of a file class.
+- **A facade per subject that the application constructs**,
+  `Cycles(pendenz)`. Not taken: a second object to pass around for
+  what the queue already owns.
+- **Named parameters in one order, without options types.** The call
+  in Kotlin stays as it is today. Not taken: the list is still written
+  in every signature, the Java facade still needs its own types, and
+  `enqueueAll` still has a second shape.
+- **Operations on a task behind a property as well**, `tasks.cancel`.
+  It is uniform. Not taken: `tasks(query)` is the read of today, and
+  the five operations are what most callers of the operator API use.
+- **A reason and an actor that cannot be confused**, as two small
+  types instead of two strings. Not taken: every call gets longer for
+  one signature that is changed once.
+- **Leaving `cancel` and changing `hold` and `resumeHeld`.** The
+  actor would come first everywhere. Not taken: two signatures change
+  instead of one, and the generated functions `_hold` and `_cancel`
+  take the reason in that place, after id and version, and no actor.
+
+## Consequences
+
+- Every caller of a cycle or resource operation changes its call, in
+  Kotlin and in Java; every caller that passes an optional attribute
+  to `enqueue`, `startCycle` or `planCycle` wraps it in the options.
+  `enqueue(type, payload)` stays.
+- `cancel(id, text)` changes its meaning without a compile error.
+- A call with one attribute gets longer: `enqueue(t, p, runAt = x)`
+  becomes `enqueue(t, p, EnqueueOptions(runAt = x))`.
+- `Pendenz.kt` loses the 24 functions of cycles and resources; the
+  file of the class and its `Builder` stays the largest of the core.
+- `core-java`, the examples and the documentation change where they
+  call a moved operation; the main sources of the other modules call
+  none. Tests of every module change where they call one.
+- The API dumps of `core` and `core-java` change: 24 functions leave
+  `Pendenz`, two classes and three options types are added to the
+  core, three options types leave `core-java`.
+- The schema, the stores and the dialect do not change.
+- This decision does not change how a feature is switched on, what a
+  `false` of an operation means, or that the blocking API is the Java
+  facade. The stock-take of 2026-12-13 found each of them; they need
+  decisions of their own.
+
+## Open decisions
+
+Each with the proposal this draft follows.
+
+1. **Which operations move.** Cycles with recurrences, and resources
+   (proposed); also execution timeouts, behind `timeouts`; or nothing,
+   with the file split by extension functions.
+2. **Whether the short names lose their suffix.** `cycles.start`
+   (proposed); or `cycles.startCycle`, which reads the same when the
+   property is not in sight.
+3. **Options types or named parameters.** Options types in the core,
+   shared with Java (proposed); named parameters in one order, with
+   Java's types as they are.
+4. **How an options type is built.** A constructor with named
+   parameters and a builder (proposed); a builder only; or the fluent
+   copies `core-java` has today, `defaults().runAt(x)`.
+5. **`EnqueueRequest`.** Type, payload and options (proposed); or its
+   own parameters in the order of `EnqueueOptions`.
+6. **The follow-ups of a handler.** `TaskContext.enqueue` and
+   `startCycle` keep their parameters (proposed); or they take the
+   options types and refuse an id and a creator.
+7. **The order of reason and actor.** Reason first, `cancel` changes
+   (proposed); actor first, `hold` and `resumeHeld` change; or left.
+8. **`remove...` by name.** Stays a `String` (proposed); or an
+   overload that takes the `TaskType` beside it.
+9. **A property that is always there.** The operation throws when its
+   table is missing (proposed); or the property throws when read; or
+   it is null without the feature.
+10. **The Java facade.** Two more classes written by hand (proposed);
+    or decided together with the blocking API, and left until then.
