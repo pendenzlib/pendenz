@@ -131,6 +131,13 @@ Without a start time and a predecessor a cycle is due at once. Behind
 a cancelled predecessor, a cycle that asks for `FINISHED` stays
 `PLANNED` until an operator cancels it or points it at another cycle.
 
+What counts is the status of the predecessor's row. `cancelCycle` sets
+it at once, together with the rows of the running tasks; their handlers
+go on until the next heartbeat cancels them, or until they return when
+they do not react to the cancellation. A cycle that waits with
+`PredecessorEnd.ANY` can therefore start while handlers of the
+cancelled one still work.
+
 The tasks come from the **cycle source** of the task type, a function
 from the record of the planned cycle to its tasks, registered on the
 builder and asked when the cycle starts. `CyclePlan` adds a priority

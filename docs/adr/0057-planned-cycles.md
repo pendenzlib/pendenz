@@ -996,3 +996,18 @@ A general review of the two sections above reported three findings.
 Note of 2026-12-12: the pass for cycles also plans, between finishing
 and starting, the next cycle of every recurrence
 ([ADR 0059](0059-recurring-cycles.md)).
+
+Note of 2026-12-13: `ANY` compares the status of the predecessor's
+row, and `cancelCycle` sets that status in the transaction that
+cancels the tasks. A task that was `RUNNING` is `CANCELLED` from then
+on and keeps its lock until its handler returns or the lock expires
+(ADR 0031, ADR 0053). The handler is cancelled at its next heartbeat
+and goes on to its end when it does not react. The cycle behind it is
+due with the next pass, so its tasks can run beside those handlers:
+"keeps two runs from overlapping" holds for the rows, not for handlers
+that were running at the cancellation. Seen once with a heartbeat of
+two seconds: the cycle cancelled at 20:25:30.012, a task of the
+successor from 30.861 to 30.920, the cancelled handlers until 31.86.
+The KDoc of `cancelCycle` and of `PredecessorEnd.ANY` and the concepts
+page say so. Whether the successor should wait for those locks is not
+decided here.

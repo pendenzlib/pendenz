@@ -857,6 +857,11 @@ public class Pendenz<ID : Any> private constructor(
     /**
      * Cancels an ACTIVE or PAUSED cycle and every task of it that is not finished, or calls a PLANNED cycle
      * off, which has no tasks (ADR 0057). Returns false otherwise.
+     *
+     * The cycle is CANCELLED at once, and so are the rows of its running tasks. Their handlers go on until the
+     * next heartbeat cancels them, or until they return when they do not react to the cancellation (see
+     * [cancel]). A cycle planned behind this one with [PredecessorEnd.ANY] is due from the next pass for cycles
+     * and can start while those handlers still work.
      */
     public suspend fun cancelCycle(
         id: ID,

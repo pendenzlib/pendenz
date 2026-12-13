@@ -75,6 +75,10 @@ public enum class PredecessorEnd {
     /** The predecessor is FINISHED, with or without failed tasks. Behind a cancelled one the cycle waits. */
     FINISHED,
 
-    /** The predecessor is FINISHED or CANCELLED: the two runs only must not overlap. */
+    /**
+     * The predecessor is FINISHED or CANCELLED: the two runs only must not overlap. What counts is the status
+     * of the predecessor's row. Handlers that were running when it was cancelled go on until their next
+     * heartbeat or until they return, and the planned cycle can start beside them.
+     */
     ANY,
 }
