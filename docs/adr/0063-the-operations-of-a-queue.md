@@ -78,6 +78,20 @@ connection each resolved to the function meant, and a test written in
 Java built the options through the builder. Java also sees a getter
 and a setter for each property of the builder.
 
+A second prototype, the same day and deleted as well, for the
+follow-ups of a handler: a function that takes a block on a builder
+which starts with the lane and the priority of a context, beside an
+overload that takes a `java.util.function.Consumer` of the builder.
+A call without a block kept lane and priority, a block that set
+another attribute kept them too, a block with `lane = null` left the
+lane. The Kotlin calls resolved to the block, and a test written in
+Java passed a lambda, `ctx.enqueue(type, o -> o.runAt(x))`.
+
+Read from the code: `TaskContext.enqueue` has `lane` with the default
+`this.lane` and `priority: Int?` with `null` for the priority of the
+running task; `TaskContext.startCycle` takes `description`,
+`priority`, `id` and `resource`. Both have `@JvmOverloads` for Java.
+
 ## Decision
 
 The operations on cycles and on resources move behind two properties
@@ -170,6 +184,38 @@ pendenz.enqueue(sendInvoice, invoice, nightly)
   are built from. A new attribute is then added in the options type,
   in the internal type and in the store's `NewTask` or `NewCycle`.
 
+### The follow-ups of a handler
+
+`TaskContext.enqueue` and `TaskContext.startCycle` take the same
+builders, in a block:
+
+```kotlin
+ctx.enqueue(sendReminder, reminder)
+ctx.enqueue(sendReminder, reminder) { runAt = inAWeek }
+ctx.enqueue(auditEntry, entry) { lane = null }                 // leaves the lane of this task
+ctx.startCycle(sendInvoice, CycleTasks.query(sql)) { description = "October invoices" }
+```
+
+- **The builder starts with what a follow-up inherits.** For
+  `enqueue` that is the lane and the priority of the running task,
+  for `startCycle` its priority. A block that does not name them
+  keeps them, as a call without those parameters does today; a
+  block reads them and may set another value.
+- **There is no overload that takes a finished options object.** An
+  `EnqueueOptions` built elsewhere has no lane and priority 0, and
+  would drop what the follow-up inherits without a sign of it.
+- **What a handler cannot set is refused.** `id`, `createdBy` and
+  `correlationId` in the block of `enqueue`, `createdBy` and
+  `correlationId` in that of `startCycle`, end the call with an
+  `IllegalArgumentException` that names the attribute. Creator and
+  correlation are inherited (ADR 0019), and a follow-up has no
+  parameter for an id today; this decision adds none. The compiler
+  refuses the three today; that is the price of one form.
+- **Java** passes a lambda: an overload takes a
+  `java.util.function.Consumer` of the builder,
+  `ctx.enqueue(SEND_REMINDER, reminder, o -> o.runAt(inAWeek))`. The
+  overloads `@JvmOverloads` generates today are removed.
+
 ### The order of parameters
 
 An operation names, in this order:
@@ -205,10 +251,8 @@ with the signature.
 - What an operation returns: `Boolean` for an operation on a row,
   `Unit` for `set...` and `block`, `Boolean` for `remove...` and
   `unblock`, `Int` for `resumeHeld`.
-- `TaskContext.enqueue` and `TaskContext.startCycle` keep their
-  parameters. A follow-up inherits what it does not set, a priority
-  among it, and cannot set an id or a creator; the options types do
-  not say that.
+- What a follow-up inherits and when it is written (ADR 0019,
+  ADR 0047). Only the form of the call changes.
 - The `Builder` with its `enable...`, `register` and `cycleSource`
   functions, and how a feature is switched on.
 - `callerDefaults`, `tables`, and the listener with its events.
@@ -239,6 +283,17 @@ with the signature.
   a creator of its own: each task has the creator that applies to it;
 - `cancel` with reason and actor by position: each is in its column,
   from Kotlin and from Java;
+- a follow-up without a block, and with a block that sets only
+  `runAt`: it has the lane and the priority of its parent;
+- a follow-up with `lane = null` in the block: it has no lane;
+- a follow-up whose block sets `id`, `createdBy` or `correlationId`,
+  one case each: the call throws and names the attribute, and no
+  follow-up is written;
+- `startCycle` from a handler with every attribute it may set, and
+  with `createdBy` set: the cycle has the attributes; the second
+  throws;
+- a follow-up and a cycle from a handler written in Java, with a
+  lambda;
 - `cycles.start` and `cycles.plan` with every attribute of their
   options: the cycle record has each of them; the same through the
   block, and from Java through the builders;
@@ -264,6 +319,14 @@ with the signature.
   in Kotlin stays as it is today. Not taken: the list is still written
   in every signature, the Java facade still needs its own types, and
   `enqueueAll` still has a second shape.
+- **The follow-ups keep their parameters.** The compiler goes on
+  refusing an id and a creator in a handler. Not taken: `enqueue`
+  would have two forms, a block at the queue and named parameters in
+  a handler, and the list of attributes would be written twice more.
+- **The follow-ups take a finished options object as well.** Not
+  taken: an object built without the context has no lane and
+  priority 0, so the call would drop both inherited values
+  silently.
 - **The options object only, without the block.** Six functions
   fewer. Not taken: `enqueue(t, p, runAt = x)` would become
   `enqueue(t, p, EnqueueOptions(runAt = x))`, a longer call for the
@@ -289,6 +352,10 @@ with the signature.
   compile error, in Kotlin and in Java, with one text and with two.
 - A call with an attribute changes its form and not its length:
   `enqueue(t, p, runAt = x)` becomes `enqueue(t, p) { runAt = x }`.
+- A handler changes its follow-ups from named parameters to a block,
+  in Kotlin, and from positional parameters to a lambda, in Java.
+  An id, a creator or a correlation id set there is refused when the
+  handler runs, not when it is compiled.
 - An operation that takes options exists twice in the core, with the
   object and with the block. A new operation with options adds both.
 - `Pendenz.kt` loses the 24 functions of cycles and resources; the
@@ -325,9 +392,10 @@ Each with the proposal this draft follows.
    the fluent copies `core-java` has today, `defaults().runAt(x)`.
 5. **`EnqueueRequest`.** Type, payload and options (proposed); or its
    own parameters in the order of `EnqueueOptions`.
-6. **The follow-ups of a handler.** `TaskContext.enqueue` and
-   `startCycle` keep their parameters (proposed); or they take the
-   options types and refuse an id and a creator.
+6. **The follow-ups of a handler.** They take a block on a builder
+   that starts with what is inherited, and refuse at run time what a
+   handler cannot set (proposed); or they keep their parameters,
+   and the compiler refuses an id and a creator.
 7. **The order of reason and actor.** Reason first, `cancel` changes
    (proposed); actor first, `hold` and `resumeHeld` change; or left.
 8. **`remove...` by name.** Stays a `String` (proposed); or an
