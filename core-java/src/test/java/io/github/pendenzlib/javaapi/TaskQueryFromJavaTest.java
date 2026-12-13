@@ -2,6 +2,7 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.pendenzlib.CycleTasks;
 import io.github.pendenzlib.TaskQuery;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
@@ -32,6 +33,49 @@ class TaskQueryFromJavaTest {
 
             // Assert
             assertThat(found).extracting(TaskRecord::getId).containsExactly(own);
+        }
+    }
+
+    @Test
+    void tasks_builderWithTypeStatusAndCreator_returnsOnlyThatCreatorsPendingTasks() {
+        try (PendenzJava<Long> pendenz = PendenzJava.builder()
+                .inMemory()
+                .register(GREET, (ctx, p) -> {})
+                .build()) {
+            // Arrange
+            Long own = pendenz.enqueue(GREET, new Greeting("Ada"), EnqueueOptions.<Long>defaults().createdBy("ticket-agent"));
+            pendenz.enqueue(GREET, new Greeting("Grace"), EnqueueOptions.<Long>defaults().createdBy("billing-clerk"));
+            TaskQuery query = TaskQuery.builder()
+                    .types("greet")
+                    .statuses(TaskStatus.PENDING)
+                    .createdBy("ticket-agent")
+                    .limit(10)
+                    .build();
+
+            // Act
+            List<TaskRecord<Long>> found = pendenz.tasks(query);
+
+            // Assert
+            assertThat(found).extracting(TaskRecord::getId).containsExactly(own);
+        }
+    }
+
+    @Test
+    void tasks_builderWithCycle_returnsOnlyTheTasksOfThatCycle() {
+        try (PendenzJava<Long> pendenz = PendenzJava.builder()
+                .inMemory()
+                .register(GREET, (ctx, p) -> {})
+                .build()) {
+            // Arrange
+            List<Greeting> guests = List.of(new Greeting("Ada"), new Greeting("Bob"));
+            Long welcome = pendenz.startCycle(GREET, CycleTasks.of(guests), CycleOptions.<Long>defaults());
+            pendenz.enqueue(GREET, new Greeting("Grace"));
+
+            // Act
+            List<TaskRecord<Long>> found = pendenz.tasks(TaskQuery.builder().cycle(welcome).build());
+
+            // Assert
+            assertThat(found).hasSize(2).allSatisfy(task -> assertThat(task.getLane()).isEqualTo("cycle:" + welcome));
         }
     }
 
