@@ -32,7 +32,10 @@ import java.time.Duration
  * @property cycleInterval how often the worker runs its pass for cycles beside the claim loop and the
  *   maintenance sweep: it finishes the cycles whose tasks are all finished and starts the planned cycles that
  *   are due. Null, the default, means [maintenanceInterval]; zero means no pass on this worker. The first pass
- *   comes one interval after the start. See ADR 0057.
+ *   comes one interval after the start. See ADR 0057. A planned cycle waits for the locks of cancelled tasks
+ *   of its predecessor (ADR 0061); the lock a dead worker left is cleared only by a maintenance sweep, so a
+ *   queue with cycles needs one: a worker with a [maintenanceInterval] above zero, or calls of
+ *   `runMaintenance`.
  * @property clockTolerance how far the clock of the queue may differ from the time of the database before the
  *   worker logs a warning. Null, the default, means a tenth of [lockTimeout]. The worker compares at its start
  *   and every [maintenanceInterval]. See ADR 0058.

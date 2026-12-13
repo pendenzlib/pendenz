@@ -85,6 +85,7 @@ val cycle = pendenz.startCycle(
     CycleTasks.query("SELECT i.id, c.name FROM invoice i JOIN customer c ON c.id = i.customer_id WHERE i.sent_at IS NULL"),
     description = "October invoices",
 )
+pendenz.tasks(TaskQuery.builder().cycle(cycle).build())    // the tasks of the cycle, by its lane
 pendenz.pauseCycle(cycle)    // waiting tasks step aside, running ones finish
 pendenz.resumeCycle(cycle)
 pendenz.cancelCycle(cycle)
@@ -130,6 +131,33 @@ failed tasks; `PredecessorEnd.ANY` also takes one that was cancelled.
 Without a start time and a predecessor a cycle is due at once. Behind
 a cancelled predecessor, a cycle that asks for `FINISHED` stays
 `PLANNED` until an operator cancels it or points it at another cycle.
+
+A predecessor has ended only when its handlers have returned, too
+([ADR 0061](adr/0061-the-handlers-of-a-predecessor-that-has-ended.md)).
+`cancelCycle` sets the status of the cycle and of its running tasks at
+once; their handlers go on until the next heartbeat cancels them, or
+until they return when they do not react to the cancellation, and each
+such task keeps its lock until then. A planned cycle is not due while
+a task of its predecessor is `CANCELLED` and has a lock, behind a
+`CANCELLED` predecessor and behind a `FINISHED` one in which a single
+running task was cancelled. So:
+
+- a handler that never returns keeps every cycle behind its cycle
+  `PLANNED`, the next cycle of a recurrence included. Stopping the
+  worker named in `locked_by` lets the lock expire, or `replanCycle`
+  takes the predecessor out of the plan;
+- the lock a worker left when it died counts until it has expired and
+  the maintenance sweep has cleared it: `lockTimeout` plus one
+  `maintenanceInterval`. A queue with cycles therefore needs the
+  sweep: on a queue where every worker has `maintenanceInterval`
+  zero and nothing calls `runMaintenance`, such a lock stays and the
+  cycle behind it stays `PLANNED`;
+- [the recipe for overdue cycles](sql-recipes.md#which-planned-cycles-are-overdue)
+  shows a cycle that waits this way;
+- only the cycle named as predecessor counts, not the ones before it.
+  A planned cycle that is called off has no tasks, so a cycle behind
+  it with `PredecessorEnd.ANY` is due at once, whatever still runs
+  further back.
 
 The tasks come from the **cycle source** of the task type, a function
 from the record of the planned cycle to its tasks, registered on the
@@ -205,7 +233,9 @@ was created last and with that cycle as predecessor under
   ended again;
 - cancelling the planned cycle skips one run: with `afterEnd` the next
   is planned `every` after the cancel, with `cron` for the fire time
-  after the cancelled one;
+  after the cancelled one. The next one waits for the cancelled one
+  only, which has no tasks: when a handler of the cycle before still
+  runs at that moment, the next cycle starts beside it;
 - after a downtime one cycle runs, late; fire times in between are not
   caught up;
 - a cycle started or planned by hand is not counted and holds nothing;

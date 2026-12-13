@@ -236,12 +236,21 @@ internal class Worker<ID : Any>(
         return Polled(claimed, timeoutRows?.let { polledTimeouts.usable(it) }.orEmpty())
     }
 
-    /** Releases tasks claimed in the poll during which the worker was cancelled; nobody would run them. */
+    /**
+     * Releases tasks claimed in the poll during which the worker was cancelled; nobody would run them. One
+     * that was cancelled since the claim keeps the lock of the claim (ADR 0031) and has no handler and no
+     * heartbeat that would give it up, so the lock is cleared here; a row in any other state is left alone.
+     */
     private suspend fun keepOrGiveBack(claimed: List<ClaimedTask<ID>>): List<ClaimedTask<ID>> {
         if (claimed.isEmpty() || currentCoroutineContext().isActive) return claimed
         log.info("worker {} stopping, giving back {} task(s) it had just claimed", workerId, claimed.size)
         withContext(NonCancellable) {
-            val released = store.transaction { tx -> claimed.filter { store.release(tx, it.id, it.version) } }
+            val released =
+                store.transaction { tx ->
+                    val (released, changed) = claimed.partition { store.release(tx, it.id, it.version) }
+                    changed.forEach { store.unlockCancelled(tx, it.id, workerId) }
+                    released
+                }
             released.forEach { listener.onReleased(it.context()) }
         }
         return emptyList()

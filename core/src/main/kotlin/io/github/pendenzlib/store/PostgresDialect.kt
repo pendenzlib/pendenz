@@ -295,7 +295,11 @@ public object PostgresDialect : SqlDialect {
         // planned cycles alone and take the partial index on them (ADR 0057)
         private val planned = "'${CycleStatus.PLANNED.name}'"
 
-        /** What makes the planned cycle `cycle` due at the bound time: its start time and its predecessor. */
+        /**
+         * What makes the planned cycle `cycle` due at the bound time: its start time and its predecessor. The
+         * predecessor has ended by its status, and no task of it is cancelled with its handler still running:
+         * the predicate of `_held_idx`, with literals so that the planner sees it (ADR 0061).
+         */
         private val due =
             """
             cycle.${cc.status} = $planned
@@ -306,6 +310,11 @@ public object PostgresDialect : SqlDialect {
                   AND (predecessor.${cc.status} = '${CycleStatus.FINISHED.name}'
                     OR (predecessor.${cc.status} = '${CycleStatus.CANCELLED.name}'
                       AND cycle.${cc.startsAfterEnd} = '${PredecessorEnd.ANY.name}'))
+                  AND NOT EXISTS (
+                    SELECT 1 FROM $t AS task
+                    WHERE task.${c.lane} = ${CycleLane.sql("predecessor.${cc.id}")}
+                      AND task.${c.status} = '${TaskStatus.CANCELLED.name}' AND task.${c.lockedBy} IS NOT NULL
+                  )
               ))
             """.trimIndent()
 

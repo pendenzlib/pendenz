@@ -161,6 +161,59 @@ class IndexUseEndToEndTest {
         assertThat(plan.indexes()).contains("${cycles.name}_planned_idx")
     }
 
+    /**
+     * Twenty planned cycles, each behind a cancelled one with a hundred cancelled tasks, two of which still
+     * have the lock their handler runs under. Returns the id of one of the planned cycles.
+     */
+    private fun plannedBehindCancelledCycles(): Long {
+        val cycles = CycleTable(IdType.BIGINT, name = "${table.name}_cycle")
+        db.sql(PostgresDdl.createCycleTable(cycles))
+        db.sql(
+            """
+            INSERT INTO "${cycles.name}" (id, task_type, status, starts_after, starts_after_end, finished_at)
+            SELECT 1000 + i, 'greet', CASE WHEN i <= 20 THEN 'CANCELLED' ELSE 'PLANNED' END,
+                   CASE WHEN i > 20 THEN 1000 + i - 20 END, CASE WHEN i > 20 THEN 'ANY' END,
+                   CASE WHEN i <= 20 THEN now() END
+            FROM generate_series(1, 40) AS i
+            """.trimIndent(),
+        )
+        db.sql(
+            """
+            INSERT INTO "${table.name}" (task_type, status, run_at, payload, lane, finished_at, locked_by, locked_until)
+            SELECT 'greet', 'CANCELLED', now(), '{}'::jsonb, 'cycle:' || (1001 + i % 20), now(),
+                   CASE WHEN i <= 2 THEN 'worker-1' END, CASE WHEN i <= 2 THEN now() + interval '1 minute' END
+            FROM generate_series(1, 2000) AS i
+            """.trimIndent(),
+        )
+        db.sql("""ANALYZE "${cycles.name}"""")
+        db.sql("""ANALYZE "${table.name}"""")
+        return 1021
+    }
+
+    @Test
+    fun `dueCycles - planned cycles behind cancelled ones with 2000 cancelled tasks - the held index`() {
+        // Arrange
+        plannedBehindCancelledCycles()
+
+        // Act
+        val plan = plan(cycleSql.dueCycles, arrayOf("greet"), now)
+
+        // Assert
+        assertThat(plan.indexes()).contains(index("_held_idx")).doesNotContain(index("_lane_idx"))
+    }
+
+    @Test
+    fun `lockDueCycle - planned cycle behind a cancelled one with 100 cancelled tasks - the held index`() {
+        // Arrange
+        val planned = plannedBehindCancelledCycles()
+
+        // Act
+        val plan = plan(cycleSql.lockDueCycle, planned, now)
+
+        // Assert
+        assertThat(plan.indexes()).contains(index("_held_idx")).doesNotContain(index("_lane_idx"))
+    }
+
     @Test
     fun `deleteFinished - retention pass - the retention index`() {
         // Arrange

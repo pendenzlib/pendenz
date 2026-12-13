@@ -64,6 +64,19 @@ class WorkerResilienceTest {
             return inner.finish(tx, id, expectedVersion, outcome, now)
         }
 
+        /** Runs once before the next release, in its transaction: what an operator did since the claim. */
+        @Volatile
+        var beforeNextRelease: (() -> Unit)? = null
+
+        override fun release(
+            tx: StoreTransaction,
+            id: Long,
+            expectedVersion: Long,
+        ): Boolean {
+            beforeNextRelease?.also { beforeNextRelease = null }?.invoke()
+            return inner.release(tx, id, expectedVersion)
+        }
+
         /** When set, a claim announces itself on [claimStarted] and then blocks until [claimMayFinish]. */
         @Volatile
         var stallClaims: Boolean = false
@@ -430,6 +443,30 @@ class WorkerResilienceTest {
             }
 
         @Test
+        fun `worker stop - task cancelled since the last heartbeat, handler ends with the stop - lock cleared`() =
+            runBlocking<Unit> {
+                // Arrange: the heartbeat is too far away to see the cancel before the worker stops
+                val pendenz = pendenz { _, _ -> delay(10_000) }
+                val id = pendenz.enqueue(greet, Greeting("Bob"))
+                val worker =
+                    startWorker(
+                        pendenz,
+                        heartbeat = Duration.ofSeconds(20),
+                        lockTimeout = Duration.ofSeconds(60),
+                        shutdownTimeout = 50.ms,
+                    )
+                awaitStatus(pendenz, id, TaskStatus.RUNNING)
+                pendenz.cancel(id)
+
+                worker.cancelAndJoin()
+
+                // Assert
+                val record = pendenz.find(id)!!
+                assertThat(record.status).isEqualTo(TaskStatus.CANCELLED)
+                assertThat(record.lockedBy).isNull()
+            }
+
+        @Test
         fun `runPending - handler throws a foreign CancellationException - FAILED with the lock cleared`() =
             runBlocking<Unit> {
                 // Arrange
@@ -477,6 +514,28 @@ class WorkerResilienceTest {
                 assertThat(record.status).isEqualTo(TaskStatus.PENDING)
                 assertThat(record.lockedBy).isNull()
                 assertThat(released).containsExactly(id)
+            }
+
+        @Test
+        fun `worker stop - task cancelled between its claim and the give-back - CANCELLED with the lock cleared`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz { _, _ -> }
+                val id = pendenz.enqueue(greet, Greeting("Finn"))
+                store.beforeNextRelease = { runBlocking { pendenz.cancel(id) } }
+                store.stallClaims = true
+                val worker = startWorker(pendenz)
+                assertThat(store.claimStarted.await(10, TimeUnit.SECONDS)).describedAs("claim started").isTrue()
+
+                // Act: stopped while the claim is in flight, then the claim is let through
+                worker.cancel()
+                store.claimMayFinish.countDown()
+                worker.join()
+
+                // Assert
+                val record = pendenz.find(id)!!
+                assertThat(record.status).isEqualTo(TaskStatus.CANCELLED)
+                assertThat(record.lockedBy).isNull()
             }
 
         @Test

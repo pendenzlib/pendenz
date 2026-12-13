@@ -706,12 +706,20 @@ public class InMemoryTaskStore<ID : Any>(
         require(startsAfter == null || startsAfter in cycleRows) { "there is no cycle $startsAfter to start after" }
     }
 
-    /** Whether this planned cycle may start at [now], as the PostgreSQL dialect decides it (ADR 0057). */
+    /** Whether this planned cycle may start at [now], as the PostgreSQL dialect decides it (ADR 0057, ADR 0061). */
     private fun InMemoryCycleRow<ID>.isDue(now: Instant): Boolean {
         if (status != CycleStatus.PLANNED || startsAt?.isAfter(now) == true) return false
         val after = startsAfter ?: return true
         val ended = cycleRows[after]?.status
-        return ended == CycleStatus.FINISHED || (ended == CycleStatus.CANCELLED && startsAfterEnd == PredecessorEnd.ANY)
+        val asAsked =
+            ended == CycleStatus.FINISHED || (ended == CycleStatus.CANCELLED && startsAfterEnd == PredecessorEnd.ANY)
+        return asAsked && !hasRunningHandler(after)
+    }
+
+    /** Whether a task of the cycle [id] is cancelled and still has the lock its handler runs under (ADR 0061). */
+    private fun hasRunningHandler(id: ID): Boolean {
+        val lane = CycleLane.of(id)
+        return rows.values.any { it.lane == lane && it.status == TaskStatus.CANCELLED && it.lockedBy != null }
     }
 
     override val runsQueries: Boolean

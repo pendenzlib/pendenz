@@ -24,9 +24,11 @@ import io.github.pendenzlib.PayloadColumn
  *   returns the status the row left under [MOVED_FROM], read from the row it locked (ADR 0032).
  * @property dueCycles binds the task types as a string array, then now; returns the id and the type column of
  *   the PLANNED cycles of those types that are due, ordered by id. The statuses it compares with are
- *   literals in the statement, so that an index on the planned cycles can serve it (ADR 0057).
+ *   literals in the statement, so that an index on the planned cycles can serve it (ADR 0057). A cycle
+ *   is not due while a task of its predecessor is CANCELLED and still has a lock (ADR 0061).
  * @property lockDueCycle binds the id, then now; locks the cycle row until the transaction ends if the cycle
- *   is PLANNED and due, skipping a row another transaction holds, and returns all mapped cycle columns.
+ *   is PLANNED and due by the same condition as [dueCycles], skipping a row another transaction holds, and
+ *   returns all mapped cycle columns.
  * @property startPlannedCycle binds startedAt, then the id; moves a PLANNED cycle to ACTIVE.
  * @property replanCycle binds startsAt, startsAfter as the id type's Java object or null, startsAfterEnd, then
  *   the id; changes a cycle that is PLANNED.

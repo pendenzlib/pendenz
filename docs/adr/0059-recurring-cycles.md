@@ -656,3 +656,8 @@ Two findings, both fixed.
 Run against the code before the fixes, three of the new tests failed:
 the case above and the two of `runMaintenance` with a missing table.
 The contract tests of `latestCycleEnd` call what did not exist before.
+
+Note of 2026-12-13: the cycle a recurrence plans names the last one as
+its predecessor, so it also waits for handlers of that cycle that have
+not returned after a cancel
+([ADR 0061](0061-the-handlers-of-a-predecessor-that-has-ended.md)).

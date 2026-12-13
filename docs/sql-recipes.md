@@ -255,8 +255,20 @@ source of their type throws, no worker runs the pass for cycles, or no
 queue has a source for the type. The log of the workers names the
 failure.
 
+A row with `handlers_running` above zero waits for something else:
+tasks of its predecessor were cancelled while they ran, and their
+handlers have not returned
+([ADR 0061](adr/0061-the-handlers-of-a-predecessor-that-has-ended.md)).
+The cycle starts once they have. For a handler that will not return,
+stop its worker, the `locked_by` of the task, or take the predecessor
+out of the plan as shown further down. A lock whose `locked_until` has
+passed is cleared by the next maintenance sweep; when it stays, the
+sweep is failing and the log says why.
+
 ```sql
-SELECT c.id, c.task_type, c.description, c.starts_at, p.finished_at AS predecessor_ended
+SELECT c.id, c.task_type, c.description, c.starts_at, p.finished_at AS predecessor_ended,
+       (SELECT count(*) FROM pendenz_task t
+        WHERE t.lane = 'cycle:' || p.id AND t.status = 'CANCELLED' AND t.locked_by IS NOT NULL) AS handlers_running
 FROM pendenz_cycle c
 LEFT JOIN pendenz_cycle p ON p.id = c.starts_after
 WHERE c.status = 'PLANNED'

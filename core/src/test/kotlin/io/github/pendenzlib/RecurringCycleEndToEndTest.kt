@@ -35,6 +35,7 @@ import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Recurring cycles against PostgreSQL (ADR 0059): the lock of a recurrence's row, the pass of a worker, rows
@@ -465,6 +466,82 @@ class RecurringCycleEndToEndTest {
 
             assertThat(inserted).describedAs(row).isEqualTo(1)
         }
+    }
+
+    /** The next cycle of a recurrence waits for handlers of the last one that go on after a cancel (ADR 0061). */
+    @Nested
+    inner class HandlersOfTheLastCycle {
+        private val running = CountDownLatch(1)
+        private val released = CountDownLatch(1)
+
+        @AfterEach
+        fun letTheHandlerReturn() = released.countDown()
+
+        /**
+         * A recurrence one millisecond after the end whose first cycle was cancelled while its handler, which
+         * ignores the cancellation, was running; the next cycle is planned behind it and its start time has
+         * come. Returns the id of that next cycle.
+         */
+        private suspend fun nextCycleBehindACancelledOneWithARunningHandler(pendenz: Pendenz<Long>): Long {
+            pendenz.setCycleRecurrence(sendInvoice, CycleRecurrence.afterEnd(Duration.ofMillis(1)))
+            val options =
+                WorkerOptions(
+                    pollInterval = Duration.ofMillis(20),
+                    maintenanceInterval = Duration.ofHours(1),
+                    cycleInterval = Duration.ofMillis(50),
+                )
+            workers += pendenz.startWorker(scope, options)
+            check(running.await(10, TimeUnit.SECONDS)) { "the handler did not start" }
+            val first = db.long("""SELECT id FROM "${cycleTable.name}" WHERE status = 'ACTIVE'""")
+            pendenz.cancelCycle(first)
+            val next = """FROM "${cycleTable.name}" WHERE status = 'PLANNED' AND starts_after = $first"""
+            await atMost Duration.ofSeconds(10) untilAsserted {
+                assertThat(db.count("SELECT count(*) $next AND starts_at <= now()")).isEqualTo(1)
+            }
+            return db.long("SELECT id $next")
+        }
+
+        private fun queueWithAHandlerThatGoesOn(): Pendenz<Long> =
+            Pendenz.create(table) {
+                dataSource(db.dataSource)
+                enableCycles(cycleTable)
+                enableRecurringCycles(recurrenceTable)
+                register(sendInvoice) { _, _ ->
+                    running.countDown()
+                    released.await(10, TimeUnit.SECONDS)
+                }
+                cycleSource(sendInvoice) { CycleTasks.of(listOf(Invoice(1))) }
+            }
+
+        @Test
+        fun `pass - cycle of a recurrence cancelled while its handler goes on - the next cycle stays PLANNED`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queueWithAHandlerThatGoesOn()
+                val next = nextCycleBehindACancelledOneWithARunningHandler(pendenz)
+
+                // Act
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(cycles("id = $next AND status = 'PLANNED'")).isEqualTo(1)
+            }
+
+        @Test
+        fun `pass - handler of the cancelled cycle of a recurrence returns - the next cycle starts`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queueWithAHandlerThatGoesOn()
+                val next = nextCycleBehindACancelledOneWithARunningHandler(pendenz)
+
+                // Act
+                released.countDown()
+
+                // Assert
+                await atMost Duration.ofSeconds(10) untilAsserted {
+                    assertThat(cycles("id = $next AND status <> 'PLANNED'")).isEqualTo(1)
+                }
+            }
     }
 
     companion object {

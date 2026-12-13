@@ -240,3 +240,9 @@ Changed with ADR 0055 (2026-12-06): `RETRY_PENDING` is removed. The
 sets that named it name `SCHEDULED`, which they held already; a task
 the pause of a cycle held during its backoff comes back as `SCHEDULED`,
 which is the status it had.
+
+Note of 2026-12-13: the lock of a cancelled task whose handler has not
+returned has a third reader. Besides the running count of a resource
+and `restart` (ADR 0053), a planned cycle is not due while a task of
+its predecessor is `CANCELLED` and has such a lock
+([ADR 0061](0061-the-handlers-of-a-predecessor-that-has-ended.md)).

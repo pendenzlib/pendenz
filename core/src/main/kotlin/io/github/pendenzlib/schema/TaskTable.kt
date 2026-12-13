@@ -141,4 +141,129 @@ public class TaskColumns(
         all.forEach { require(it.isNotBlank()) { "column names must not be blank" } }
         require(all.toSet().size == all.size) { "column names must be distinct, got $all" }
     }
+
+    /** A builder that starts from these names, to change some of them. */
+    public fun toBuilder(): Builder = Builder(this)
+
+    /**
+     * Builds [TaskColumns] one column at a time, for callers without named
+     * arguments; every column not given keeps the name of the mapping it
+     * started from, the defaults for [TaskColumns.builder]. The names are
+     * checked when [build] is called.
+     */
+    @Suppress("TooManyFunctions") // one setter per mapped concept, the concepts dictate the count
+    public class Builder internal constructor(
+        from: TaskColumns,
+    ) {
+        private var id = from.id
+        private var type = from.type
+        private var status = from.status
+        private var runAt = from.runAt
+        private var attempts = from.attempts
+        private var lastError = from.lastError
+        private var lockedBy = from.lockedBy
+        private var lockedUntil = from.lockedUntil
+        private var version = from.version
+        private var createdAt = from.createdAt
+        private var idempotencyKey = from.idempotencyKey
+        private var createdBy = from.createdBy
+        private var payloadVersion = from.payloadVersion
+        private var finishedAt = from.finishedAt
+        private var lane = from.lane
+        private var priority = from.priority
+        private var resource = from.resource
+        private var resumedBy = from.resumedBy
+        private var resumedAt = from.resumedAt
+        private var parentId = from.parentId
+        private var correlationId = from.correlationId
+        private var result = from.result
+        private var provenance = from.provenance
+        private var preview = from.preview
+        private var statusReason = from.statusReason
+
+        public fun id(column: String): Builder = apply { id = column }
+
+        public fun type(column: String): Builder = apply { type = column }
+
+        public fun status(column: String): Builder = apply { status = column }
+
+        public fun runAt(column: String): Builder = apply { runAt = column }
+
+        public fun attempts(column: String): Builder = apply { attempts = column }
+
+        public fun lastError(column: String): Builder = apply { lastError = column }
+
+        public fun lockedBy(column: String): Builder = apply { lockedBy = column }
+
+        public fun lockedUntil(column: String): Builder = apply { lockedUntil = column }
+
+        public fun version(column: String): Builder = apply { version = column }
+
+        public fun createdAt(column: String): Builder = apply { createdAt = column }
+
+        public fun idempotencyKey(column: String): Builder = apply { idempotencyKey = column }
+
+        public fun createdBy(column: String): Builder = apply { createdBy = column }
+
+        public fun payloadVersion(column: String): Builder = apply { payloadVersion = column }
+
+        public fun finishedAt(column: String): Builder = apply { finishedAt = column }
+
+        public fun lane(column: String): Builder = apply { lane = column }
+
+        public fun priority(column: String): Builder = apply { priority = column }
+
+        public fun resource(column: String): Builder = apply { resource = column }
+
+        public fun resumedBy(column: String): Builder = apply { resumedBy = column }
+
+        public fun resumedAt(column: String): Builder = apply { resumedAt = column }
+
+        public fun parentId(column: String): Builder = apply { parentId = column }
+
+        public fun correlationId(column: String): Builder = apply { correlationId = column }
+
+        public fun result(column: String): Builder = apply { result = column }
+
+        public fun provenance(column: String): Builder = apply { provenance = column }
+
+        public fun preview(column: String): Builder = apply { preview = column }
+
+        public fun statusReason(column: String): Builder = apply { statusReason = column }
+
+        public fun build(): TaskColumns =
+            TaskColumns(
+                id = id,
+                type = type,
+                status = status,
+                runAt = runAt,
+                attempts = attempts,
+                lastError = lastError,
+                lockedBy = lockedBy,
+                lockedUntil = lockedUntil,
+                version = version,
+                createdAt = createdAt,
+                idempotencyKey = idempotencyKey,
+                createdBy = createdBy,
+                payloadVersion = payloadVersion,
+                finishedAt = finishedAt,
+                lane = lane,
+                priority = priority,
+                resource = resource,
+                resumedBy = resumedBy,
+                resumedAt = resumedAt,
+                parentId = parentId,
+                correlationId = correlationId,
+                result = result,
+                provenance = provenance,
+                preview = preview,
+                statusReason = statusReason,
+            )
+    }
+
+    public companion object {
+        /** A builder that starts from the default names. */
+        @JvmStatic
+        public fun builder(): Builder = Builder(TaskColumns())
+    }
 }

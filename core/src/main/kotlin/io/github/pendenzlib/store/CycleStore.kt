@@ -96,7 +96,8 @@ public interface CycleStore<ID : Any> {
     /**
      * The PLANNED cycles of [types] that are due at [now], in the order of their ids (ADR 0057): the start
      * time is null or not after [now], and the cycle named as predecessor is null or has ended as the row
-     * asks, FINISHED, or FINISHED or CANCELLED for [PredecessorEnd.ANY]. Locks nothing.
+     * asks, FINISHED, or FINISHED or CANCELLED for [PredecessorEnd.ANY]. A predecessor one of whose tasks is
+     * CANCELLED and still has a lock has not ended: a handler of it has not returned (ADR 0061). Locks nothing.
      */
     public fun dueCycles(
         tx: StoreTransaction,
@@ -107,7 +108,7 @@ public interface CycleStore<ID : Any> {
     /**
      * Locks the row of the cycle [id] until the transaction ends and returns it, when it is still PLANNED
      * and due at [now], read again under the lock; null otherwise, and null without waiting when another
-     * transaction holds the row. The predecessor is read, not locked (ADR 0057).
+     * transaction holds the row. The predecessor and its tasks are read, not locked (ADR 0057, ADR 0061).
      */
     public fun lockDueCycle(
         tx: StoreTransaction,

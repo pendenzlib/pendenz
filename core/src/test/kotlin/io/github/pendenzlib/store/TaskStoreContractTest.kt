@@ -4,6 +4,7 @@ import io.github.pendenzlib.CycleLane
 import io.github.pendenzlib.CycleRecurrenceSetting
 import io.github.pendenzlib.CycleStatus
 import io.github.pendenzlib.Pendenz
+import io.github.pendenzlib.PredecessorEnd
 import io.github.pendenzlib.ResourceLimit
 import io.github.pendenzlib.ResourceRate
 import io.github.pendenzlib.TaskQuery
@@ -1260,6 +1261,242 @@ abstract class TaskStoreContractTest {
                 assertThat(cleared).isEqualTo(1)
                 val owners = store.transaction { tx -> listOf(expired, held).map { store.find(tx, it)!!.lockedBy } }
                 assertThat(owners).containsExactly(null, "w1")
+            }
+    }
+
+    /** A planned cycle waits for the handlers of its predecessor: cancelled tasks that still have a lock (ADR 0061). */
+    @Nested
+    inner class HandlersOfAPredecessor {
+        private val cycleStore get() = store.cycles!!
+        private val types = setOf("reminder-run")
+
+        /** A cycle that was started at [t0] and has left ACTIVE for [status]. */
+        private suspend fun cycleIn(status: CycleStatus): Long =
+            store.transaction { tx ->
+                val id = cycleStore.insertCycle(tx, NewCycle.started(null, "invoice-run", "October", t0, "ops"))
+                cycleStore.updateCycleStatus(tx, id, setOf(CycleStatus.ACTIVE), status, t0)
+                id
+            }
+
+        /** A planned cycle of the other type that starts after [predecessor]. */
+        private suspend fun plannedBehind(
+            predecessor: Long?,
+            end: PredecessorEnd?,
+        ): Long =
+            store.transaction {
+                val planned = CycleStatus.PLANNED
+                cycleStore.insertCycle(
+                    it,
+                    NewCycle(null, "reminder-run", "Reminders", t0, "ops", planned, null, predecessor, end, null),
+                )
+            }
+
+        /** A task of [cycle] that w1 claimed with a lock until [t1] and an operator cancelled while it ran. */
+        private suspend fun cancelledRunningTask(cycle: Long): Long {
+            val id = store.transaction { store.insert(it, pending("invoice", "Ada").inLane(CycleLane.of(cycle))).id }
+            store.transaction { store.claim(it, "w1", setOf("invoice"), 1, t0, lockedUntil = t1) }
+            store.transaction { store.move(it, id, setOf(TaskStatus.RUNNING), TaskStatus.CANCELLED, null, t0) }
+            return id
+        }
+
+        private suspend fun dueIds(now: Instant = t0): List<Long> =
+            store.transaction { tx -> cycleStore.dueCycles(tx, types, now).map { it.id } }
+
+        private suspend fun lockedDue(
+            id: Long,
+            now: Instant = t0,
+        ): Long? = store.transaction { cycleStore.lockDueCycle(it, id, now)?.id }
+
+        @Test
+        fun `dueCycles - cancelled predecessor, a cancelled task of it has a lock - not due, not locked`() =
+            runBlocking<Unit> {
+                // Arrange
+                val predecessor = cycleIn(CycleStatus.CANCELLED)
+                cancelledRunningTask(predecessor)
+                val successor = plannedBehind(predecessor, PredecessorEnd.ANY)
+
+                // Act
+                val due = dueIds()
+
+                // Assert
+                assertThat(due).isEmpty()
+                assertThat(lockedDue(successor)).isNull()
+            }
+
+        @Test
+        fun `dueCycles - cancelled predecessor, the worker has cleared the lock - due and locked`() =
+            runBlocking<Unit> {
+                // Arrange
+                val predecessor = cycleIn(CycleStatus.CANCELLED)
+                val task = cancelledRunningTask(predecessor)
+                val successor = plannedBehind(predecessor, PredecessorEnd.ANY)
+                store.transaction { store.unlockCancelled(it, task, "w1") }
+
+                // Act
+                val due = dueIds()
+
+                // Assert
+                assertThat(due).containsExactly(successor)
+                assertThat(lockedDue(successor)).isEqualTo(successor)
+            }
+
+        @Test
+        fun `dueCycles - lock of the cancelled task expired, sweep not yet run - not due`() =
+            runBlocking<Unit> {
+                // Arrange
+                val predecessor = cycleIn(CycleStatus.CANCELLED)
+                cancelledRunningTask(predecessor)
+                plannedBehind(predecessor, PredecessorEnd.ANY)
+                val afterTheLock = t1.plusSeconds(60)
+
+                // Act
+                val due = dueIds(afterTheLock)
+
+                // Assert
+                assertThat(due).isEmpty()
+            }
+
+        @Test
+        fun `dueCycles - lock of the cancelled task expired and the sweep has cleared it - due`() =
+            runBlocking<Unit> {
+                // Arrange
+                val predecessor = cycleIn(CycleStatus.CANCELLED)
+                cancelledRunningTask(predecessor)
+                val successor = plannedBehind(predecessor, PredecessorEnd.ANY)
+                val afterTheLock = t1.plusSeconds(60)
+                store.transaction { store.unlockExpiredCancelled(it, afterTheLock) }
+
+                // Act
+                val due = dueIds(afterTheLock)
+
+                // Assert
+                assertThat(due).containsExactly(successor)
+            }
+
+        /**
+         * A planned cycle behind a cycle that was cancelled at [at], after the lock of its one running task
+         * had expired: the worker that ran the task was gone before the cancel. Returns the planned cycle.
+         */
+        private suspend fun plannedBehindACycleCancelledAfterItsLockExpired(at: Instant): Long {
+            val started = NewCycle.started<Long>(null, "invoice-run", null, t0, "ops")
+            val predecessor = store.transaction { cycleStore.insertCycle(it, started) }
+            val lane = CycleLane.of(predecessor)
+            store.transaction { store.insert(it, pending("invoice", "Ada").inLane(lane)) }
+            store.transaction { store.claim(it, "w1", setOf("invoice"), 1, t0, lockedUntil = t1) }
+            store.transaction { tx ->
+                val active = setOf(CycleStatus.ACTIVE)
+                cycleStore.updateCycleStatus(tx, predecessor, active, CycleStatus.CANCELLED, at)
+                cycleStore.cancelLane(tx, lane, at)
+            }
+            return plannedBehind(predecessor, PredecessorEnd.ANY)
+        }
+
+        @Test
+        fun `dueCycles - task had an expired lock when its cycle was cancelled, sweep not yet run - not due`() =
+            runBlocking<Unit> {
+                // Arrange
+                val afterTheLock = t1.plusSeconds(60)
+                plannedBehindACycleCancelledAfterItsLockExpired(afterTheLock)
+
+                // Act
+                val due = dueIds(afterTheLock)
+
+                // Assert
+                assertThat(due).isEmpty()
+            }
+
+        @Test
+        fun `dueCycles - task had an expired lock when its cycle was cancelled, the sweep has run - due`() =
+            runBlocking<Unit> {
+                // Arrange
+                val afterTheLock = t1.plusSeconds(60)
+                val successor = plannedBehindACycleCancelledAfterItsLockExpired(afterTheLock)
+                store.transaction { store.unlockExpiredCancelled(it, afterTheLock) }
+
+                // Act
+                val due = dueIds(afterTheLock)
+
+                // Assert
+                assertThat(due).containsExactly(successor)
+            }
+
+        @ParameterizedTest
+        @EnumSource(PredecessorEnd::class)
+        fun `dueCycles - finished predecessor, a cancelled task of it has a lock - not due`(end: PredecessorEnd) =
+            runBlocking<Unit> {
+                // Arrange
+                val predecessor = cycleIn(CycleStatus.FINISHED)
+                cancelledRunningTask(predecessor)
+                plannedBehind(predecessor, end)
+
+                // Act
+                val due = dueIds()
+
+                // Assert
+                assertThat(due).isEmpty()
+            }
+
+        @ParameterizedTest
+        @EnumSource(PredecessorEnd::class)
+        fun `dueCycles - finished predecessor, the worker has cleared the lock - due`(end: PredecessorEnd) =
+            runBlocking<Unit> {
+                // Arrange
+                val predecessor = cycleIn(CycleStatus.FINISHED)
+                val task = cancelledRunningTask(predecessor)
+                val successor = plannedBehind(predecessor, end)
+                store.transaction { store.unlockCancelled(it, task, "w1") }
+
+                // Act
+                val due = dueIds()
+
+                // Assert
+                assertThat(due).containsExactly(successor)
+            }
+
+        @Test
+        fun `dueCycles - the locked cancelled task belongs to another cycle - due`() =
+            runBlocking<Unit> {
+                // Arrange
+                val predecessor = cycleIn(CycleStatus.CANCELLED)
+                cancelledRunningTask(cycleIn(CycleStatus.CANCELLED))
+                val successor = plannedBehind(predecessor, PredecessorEnd.ANY)
+
+                // Act
+                val due = dueIds()
+
+                // Assert
+                assertThat(due).containsExactly(successor)
+            }
+
+        @Test
+        fun `dueCycles - cancelled predecessor whose cancelled tasks never ran - due`() =
+            runBlocking<Unit> {
+                // Arrange
+                val predecessor = cycleIn(CycleStatus.CANCELLED)
+                val lane = CycleLane.of(predecessor)
+                val neverRan = pending("invoice", "Ada", status = TaskStatus.CANCELLED).inLane(lane)
+                store.transaction { store.insert(it, neverRan) }
+                val successor = plannedBehind(predecessor, PredecessorEnd.ANY)
+
+                // Act
+                val due = dueIds()
+
+                // Assert
+                assertThat(due).containsExactly(successor)
+            }
+
+        @Test
+        fun `dueCycles - no predecessor, a cancelled task of some cycle has a lock - due`() =
+            runBlocking<Unit> {
+                // Arrange
+                cancelledRunningTask(cycleIn(CycleStatus.CANCELLED))
+                val alone = plannedBehind(null, null)
+
+                // Act
+                val due = dueIds()
+
+                // Assert
+                assertThat(due).containsExactly(alone)
             }
     }
 

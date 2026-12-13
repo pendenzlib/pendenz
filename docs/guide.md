@@ -138,7 +138,7 @@ suffix, shortened with a hash when they would exceed 63 bytes
 | `_claim_idx` | `(status, task_type, lane, priority, run_at, id)` | every poll: due groups, claims |
 | `_due_idx` | `(run_at) WHERE status IN ('SCHEDULED')` | every poll: promoting due tasks |
 | `_running_idx` | `(resource) WHERE status = 'RUNNING'` | resource limits, expired locks |
-| `_held_idx` | `(resource) WHERE status = 'CANCELLED' AND locked_by IS NOT NULL` | resource limits, the sweep of locks left by dead workers |
+| `_held_idx` | `(resource) WHERE status = 'CANCELLED' AND locked_by IS NOT NULL` | resource limits, the sweep of locks left by dead workers, the pass for cycles (ADR 0061) |
 | `_lane_idx` | `(lane, status) WHERE lane IS NOT NULL` | cycles |
 | `_retention_idx` | `(task_type, finished_at) WHERE status IN ('SUCCEEDED', 'FAILED', 'CANCELLED')` | retention |
 | `_creator_idx` | `(created_by, created_at DESC, id DESC) WHERE created_by IS NOT NULL` | `tasks(TaskQuery)` by creator, the MCP listing |
@@ -1094,7 +1094,9 @@ val nextPage = pendenz.tasks(query.after(page.last()))
 `TaskQuery` filters by `createdBy`, `types`, `statuses`,
 `correlationId`, `lane` and `parentId`, all optional; `limit` is 50 by
 default and at most 1000. Pages continue with `after`, and neither skip
-nor repeat a task while new ones arrive. A `TaskRecord` has every mapped
+nor repeat a task while new ones arrive. `TaskQuery.builder()` sets the
+same filters one at a time, and its `cycle(id)` asks for the tasks of
+one cycle: `TaskQuery.builder().cycle(october).build()`. A `TaskRecord` has every mapped
 column: status, attempts, `lastError`, `statusReason`, run and creation
 times, lock, creator, who resumed it, lane, resource, correlation and
 result. Its `payload`

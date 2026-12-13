@@ -42,7 +42,84 @@ public class TaskQuery
                 TaskCursor(last.createdAt, last.id),
             )
 
+        /** A builder that starts from this query, to change some of its filters. */
+        public fun toBuilder(): Builder = Builder(this)
+
+        /**
+         * Builds a [TaskQuery] one filter at a time, each under its name,
+         * for callers without named arguments; every filter not given
+         * keeps the value of the query the builder started from, no
+         * filter for [TaskQuery.builder]. The limit is checked when
+         * [build] is called.
+         */
+        @Suppress("TooManyFunctions") // one setter per filter, two for the filters that take several values
+        public class Builder internal constructor(
+            from: TaskQuery,
+        ) {
+            private var createdBy = from.createdBy
+            private var types = from.types
+            private var statuses = from.statuses
+            private var correlationId = from.correlationId
+            private var limit = from.limit
+            private var lane = from.lane
+            private var parentId = from.parentId
+            private var olderThan = from.olderThan
+
+            /** Only tasks this actor created; null does not filter. */
+            public fun createdBy(actor: String?): Builder = apply { createdBy = actor }
+
+            /** Only tasks of these types; none does not filter. */
+            public fun types(vararg names: String): Builder = apply { types = names.toSet() }
+
+            /** Only tasks of these types; an empty collection does not filter. */
+            public fun types(names: Collection<String>): Builder = apply { types = names.toSet() }
+
+            /** Only tasks in one of these statuses; none does not filter. */
+            public fun statuses(vararg values: TaskStatus): Builder = apply { statuses = values.toSet() }
+
+            /** Only tasks in one of these statuses; an empty collection does not filter. */
+            public fun statuses(values: Collection<TaskStatus>): Builder = apply { statuses = values.toSet() }
+
+            /** Only tasks with this correlation id; null does not filter. */
+            public fun correlationId(id: String?): Builder = apply { correlationId = id }
+
+            /** At most this many tasks, between 1 and [MAX_LIMIT]. */
+            public fun limit(count: Int): Builder = apply { limit = count }
+
+            /** Only tasks in this lane; null does not filter. Replaces a lane set with [cycle]. */
+            public fun lane(name: String?): Builder = apply { lane = name }
+
+            /**
+             * Only the tasks of the cycle with this id: sets the lane the
+             * cycle's tasks share (ADR 0016). Replaces a lane set with
+             * [lane].
+             */
+            public fun cycle(id: Any): Builder = apply { lane = CycleLane.of(id) }
+
+            /** Only follow-ups of the task with this id; null does not filter. */
+            public fun parentId(id: Any?): Builder = apply { parentId = id }
+
+            /** Only tasks older than this position; [TaskQuery.after] sets it from a task. */
+            public fun olderThan(cursor: TaskCursor?): Builder = apply { olderThan = cursor }
+
+            public fun build(): TaskQuery =
+                TaskQuery(
+                    createdBy = createdBy,
+                    types = types,
+                    statuses = statuses,
+                    correlationId = correlationId,
+                    limit = limit,
+                    lane = lane,
+                    parentId = parentId,
+                    olderThan = olderThan,
+                )
+        }
+
         public companion object {
+            /** A builder that starts from a query without filters and the default limit. */
+            @JvmStatic
+            public fun builder(): Builder = Builder(TaskQuery())
+
             public const val DEFAULT_LIMIT: Int = 50
             public const val MAX_LIMIT: Int = 1000
         }
