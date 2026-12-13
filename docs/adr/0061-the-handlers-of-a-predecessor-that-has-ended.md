@@ -216,6 +216,15 @@ changes.
   predecessor.
 - A cycle with a start time and no predecessor starts at its time,
   whatever runs.
+- Only the tasks of the cycle named in `starts_after` count, not
+  those of cycles further back. A planned cycle that is called off is
+  `CANCELLED` and has no tasks; a cycle planned behind it with `ANY`
+  is due at once, whatever still runs in the cycle before. This is so
+  for the status since ADR 0057 and holds for the handlers as well.
+  It reaches a recurrence when its planned cycle is cancelled while a
+  handler of the cycle before still runs: the next cycle is planned
+  behind the cancelled one and starts beside that handler (noted in
+  the general review of the diff, see below).
 - Tasks outside the predecessor's lane do not count: a follow-up a
   handler enqueued into another lane, or a task of another cycle that
   shares a resource.
@@ -434,14 +443,16 @@ Found and not changed:
 
 No behaviour differs from the decision.
 
-One suspicion was run and dropped. A worker that is stopped right
-after `cancelCycle`, before its heartbeat has seen the cancel, ends
-the handler through the stop; `release` then changes no row, because
-the task is no longer `RUNNING`. Read from `TaskRunner`, the lock
-seemed to stay until it expired. Run in a throwaway test with a
-heartbeat of 20 s: after the worker had stopped, the row was
-`CANCELLED` with `locked_by` null, and the next pass started the
-successor.
+One suspicion was run and dropped, wrongly; the general review
+below found it again and it was confirmed there. A worker that is
+stopped right after `cancelCycle`, before its heartbeat has seen the
+cancel, ends the handler through the stop; `release` then changes no
+row, because the task is no longer `RUNNING`. Read from `TaskRunner`,
+the lock seemed to stay until it expired. The throwaway test used a
+heartbeat of 20 s and the default `shutdownTimeout` of 30 s: the
+worker waited for the handler, the heartbeat saw the cancel within
+that wait and cleared the lock. The test did not reach the path it
+was written for.
 
 Fixed:
 
@@ -461,4 +472,43 @@ Left as it is:
   whose predecessor has ended, as its other operations on a lane do.
 - Only the final state of the branch was built; the commit with the
   code holds all code and tests, the other two hold documents.
+
+## Noted in the general review of the diff (2026-12-13)
+
+Two findings.
+
+**A worker that stops between a cancel and its next heartbeat left
+the lock.** When the stop ends the handler before a heartbeat has
+seen that the task was cancelled, `TaskRunner.release` finds no
+`RUNNING` row, and nothing gave up the lock: the row stayed
+`CANCELLED` with `locked_by` set until the lock expired and the sweep
+of another worker cleared it. Run with a heartbeat of 20 s and a
+`shutdownTimeout` of 200 ms: the stop took 215 ms, the row kept its
+`locked_by`, and the successor was `PLANNED` after a pass. The
+behaviour is that of ADR 0031, where it kept a resource slot taken
+for as long; with this decision it also holds the cycle behind.
+
+Fixed: when `release` has changed no row, the worker gives up the
+lock of a cancelled task of its own, with the statement the heartbeat
+uses for it. A row in any other state is not touched. The test is in
+`WorkerResilienceTest`; without the fix it fails on `locked_by`.
+
+**The wait does not reach past a cycle that was called off.** The
+condition looks at the tasks of the direct predecessor. With A
+cancelled and its handler running, B planned behind A and called
+off, and C planned behind B with `ANY`, C is due: B is `CANCELLED`
+and has no tasks. A recurrence gets there when an operator cancels
+its planned cycle, because the next one names the newest cycle as
+its predecessor. Read from `RecurrencePlanning` and the condition,
+not run.
+
+Left as a limit, the maintainer's choice: it is the meaning
+`starts_after` has had since ADR 0057, where calling B off also
+frees C while A is still `ACTIVE`. The two other ways were not
+taken. A recurrence that names the last cycle with tasks needs a new
+read in `CycleStore`, which breaks the stores of applications. A
+condition that follows the chain through cycles that never started
+is a recursive query in a statement every pass runs. The limit is in
+"What stays as it is", in `docs/concepts.md` and in the KDoc of
+`PredecessorEnd`.
 

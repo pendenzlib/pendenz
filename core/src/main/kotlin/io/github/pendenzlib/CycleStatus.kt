@@ -74,7 +74,9 @@ public object CycleStatusTransitions {
  * For both values the predecessor has ended only when none of its tasks
  * is CANCELLED with a handler that has not returned: a task cancelled
  * while it ran keeps its lock until then, and the planned cycle waits
- * for that lock (ADR 0061).
+ * for that lock (ADR 0061). Only the cycle named as predecessor counts:
+ * behind a planned cycle that was called off, which has no tasks, a
+ * cycle with [ANY] is due whatever still runs in the cycles before it.
  */
 public enum class PredecessorEnd {
     /** The predecessor is FINISHED, with or without failed tasks. Behind a cancelled one the cycle waits. */

@@ -150,7 +150,11 @@ running task was cancelled. So:
   the maintenance sweep has cleared it: `lockTimeout` plus one
   `maintenanceInterval`;
 - [the recipe for overdue cycles](sql-recipes.md#which-planned-cycles-are-overdue)
-  shows a cycle that waits this way.
+  shows a cycle that waits this way;
+- only the cycle named as predecessor counts, not the ones before it.
+  A planned cycle that is called off has no tasks, so a cycle behind
+  it with `PredecessorEnd.ANY` is due at once, whatever still runs
+  further back.
 
 The tasks come from the **cycle source** of the task type, a function
 from the record of the planned cycle to its tasks, registered on the
@@ -226,7 +230,9 @@ was created last and with that cycle as predecessor under
   ended again;
 - cancelling the planned cycle skips one run: with `afterEnd` the next
   is planned `every` after the cancel, with `cron` for the fire time
-  after the cancelled one;
+  after the cancelled one. The next one waits for the cancelled one
+  only, which has no tasks: when a handler of the cycle before still
+  runs at that moment, the next cycle starts beside it;
 - after a downtime one cycle runs, late; fire times in between are not
   caught up;
 - a cycle started or planned by hand is not counted and holds nothing;
