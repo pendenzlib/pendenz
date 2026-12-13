@@ -17,6 +17,7 @@ import org.assertj.core.api.Assertions.catchThrowable
 import org.awaitility.kotlin.atMost
 import org.awaitility.kotlin.await
 import org.awaitility.kotlin.untilAsserted
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import java.time.Duration
@@ -533,6 +534,72 @@ class PlannedCycleTest {
                 pendenz.runMaintenance()
 
                 assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.PLANNED)
+            }
+    }
+
+    /** A planned cycle waits for handlers of its predecessor that go on after a cancel (ADR 0061). */
+    @Nested
+    inner class HandlersOfAPredecessor {
+        private val running = CountDownLatch(1)
+        private val released = CountDownLatch(1)
+
+        @AfterEach
+        fun letTheHandlerReturn() = released.countDown()
+
+        private fun queueWithAHandlerThatGoesOn(): Pendenz<Long> =
+            Pendenz.create {
+                store(store)
+                clock(clock)
+                register(sendInvoice) { _, _ ->
+                    running.countDown()
+                    released.await(10, TimeUnit.SECONDS)
+                }
+                register(sendReminder) { _, invoice -> ran += "reminder ${invoice.number}" }
+                cycleSource(sendReminder) { CycleTasks.of(invoices) }
+            }
+
+        /**
+         * A cycle of one invoice that was cancelled from this thread while `runPending` on [runner] ran its
+         * handler, and a cycle planned behind it. Returns the id of the planned cycle.
+         */
+        private suspend fun Pendenz<Long>.successorOfACycleCancelledWhileItRuns(runner: AtomicReference<Thread>): Long {
+            val predecessor = startCycle(sendInvoice, CycleTasks.of(listOf(Invoice(1))))
+            val successor = planCycle(sendReminder, startsAfter = predecessor, startsAfterEnd = PredecessorEnd.ANY)
+            runner.set(thread { runBlocking<Unit> { runPending() } })
+            check(running.await(10, TimeUnit.SECONDS)) { "the handler did not start" }
+            cancelCycle(predecessor)
+            return successor
+        }
+
+        @Test
+        fun `pass - cancelCycle from another thread while runPending runs the handler - the successor stays PLANNED`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queueWithAHandlerThatGoesOn()
+                val successor = pendenz.successorOfACycleCancelledWhileItRuns(AtomicReference())
+
+                // Act
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(pendenz.statusOf(successor)).isEqualTo(CycleStatus.PLANNED)
+            }
+
+        @Test
+        fun `pass - the handler of the cancelled predecessor has returned - the successor starts`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queueWithAHandlerThatGoesOn()
+                val runner = AtomicReference<Thread>()
+                val successor = pendenz.successorOfACycleCancelledWhileItRuns(runner)
+                released.countDown()
+                runner.get().join(10_000)
+
+                // Act
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(pendenz.statusOf(successor)).isEqualTo(CycleStatus.ACTIVE)
             }
     }
 

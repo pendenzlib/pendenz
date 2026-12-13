@@ -1088,6 +1088,92 @@ class PlannedCycleEndToEndTest {
             }
     }
 
+    /** A planned cycle waits for handlers of its predecessor that go on after a cancel (ADR 0061). */
+    @Nested
+    inner class HandlersOfAPredecessor {
+        private val running = CountDownLatch(1)
+        private val released = CountDownLatch(1)
+
+        @AfterEach
+        fun letTheHandlerReturn() = released.countDown()
+
+        /** A queue whose invoice handler tells that it runs and then ignores a cancellation until it is released. */
+        private fun queueWithAHandlerThatGoesOn(): Pendenz<Long> =
+            Pendenz.create(table) {
+                dataSource(db.dataSource)
+                enableCycles(cycleTable)
+                register(sendInvoice) { _, _ ->
+                    running.countDown()
+                    released.await(10, TimeUnit.SECONDS)
+                }
+                register(sendReminder) { _, _ -> }
+                cycleSource(sendReminder) { CycleTasks.query(openInvoices) }
+            }
+
+        /** A cycle of one invoice whose handler is running, on a worker with a pass for cycles every 50 ms. */
+        private suspend fun Pendenz<Long>.cycleWithARunningHandler(): Long {
+            val id = startCycle(sendInvoice, CycleTasks.of(listOf(Invoice(1, "customer-1"))))
+            startWorker(this, cycleInterval = Duration.ofMillis(50), maintenanceInterval = oneHour)
+            check(running.await(10, TimeUnit.SECONDS)) { "the handler did not start" }
+            return id
+        }
+
+        @Test
+        fun `pass - cancelCycle while a handler of the predecessor goes on - the successor stays PLANNED`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queueWithAHandlerThatGoesOn()
+                val predecessor = pendenz.cycleWithARunningHandler()
+                val successor =
+                    pendenz.planCycle(sendReminder, startsAfter = predecessor, startsAfterEnd = PredecessorEnd.ANY)
+                pendenz.cancelCycle(predecessor)
+
+                // Act
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(pendenz.statusOf(successor)).isEqualTo(CycleStatus.PLANNED)
+                assertThat(tasksOf(successor)).isZero()
+            }
+
+        @Test
+        fun `pass - handler of the cancelled predecessor returns - the successor starts and its tasks run`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queueWithAHandlerThatGoesOn()
+                val predecessor = pendenz.cycleWithARunningHandler()
+                val successor =
+                    pendenz.planCycle(sendReminder, startsAfter = predecessor, startsAfterEnd = PredecessorEnd.ANY)
+                pendenz.cancelCycle(predecessor)
+
+                // Act
+                released.countDown()
+
+                // Assert
+                await atMost Duration.ofSeconds(10) untilAsserted {
+                    val succeeded = """lane = 'cycle:$successor' AND status = 'SUCCEEDED'"""
+                    assertThat(db.count("""SELECT count(*) FROM "${table.name}" WHERE $succeeded""")).isEqualTo(5)
+                }
+            }
+
+        @Test
+        fun `pass - the one running task cancelled, its handler goes on - cycle FINISHED, successor stays PLANNED`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queueWithAHandlerThatGoesOn()
+                val predecessor = pendenz.cycleWithARunningHandler()
+                val successor = pendenz.planCycle(sendReminder, startsAfter = predecessor)
+                pendenz.cancel(db.long("""SELECT id FROM "${table.name}" WHERE lane = 'cycle:$predecessor'"""))
+
+                // Act
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(pendenz.statusOf(predecessor)).isEqualTo(CycleStatus.FINISHED)
+                assertThat(pendenz.statusOf(successor)).isEqualTo(CycleStatus.PLANNED)
+            }
+    }
+
     companion object {
         @JvmField
         @RegisterExtension

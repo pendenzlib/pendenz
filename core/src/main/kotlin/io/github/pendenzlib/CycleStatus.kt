@@ -70,15 +70,16 @@ public object CycleStatusTransitions {
  * How the cycle a planned cycle waits for has to have ended before the
  * planned one starts (ADR 0057). Stored verbatim in the cycle table's
  * `starts_after_end` column; a row without a value reads as [FINISHED].
+ *
+ * For both values the predecessor has ended only when none of its tasks
+ * is CANCELLED with a handler that has not returned: a task cancelled
+ * while it ran keeps its lock until then, and the planned cycle waits
+ * for that lock (ADR 0061).
  */
 public enum class PredecessorEnd {
     /** The predecessor is FINISHED, with or without failed tasks. Behind a cancelled one the cycle waits. */
     FINISHED,
 
-    /**
-     * The predecessor is FINISHED or CANCELLED: the two runs only must not overlap. What counts is the status
-     * of the predecessor's row. Handlers that were running when it was cancelled go on until their next
-     * heartbeat or until they return, and the planned cycle can start beside them.
-     */
+    /** The predecessor is FINISHED or CANCELLED: the two runs only must not overlap. */
     ANY,
 }

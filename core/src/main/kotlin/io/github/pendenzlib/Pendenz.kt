@@ -860,8 +860,9 @@ public class Pendenz<ID : Any> private constructor(
      *
      * The cycle is CANCELLED at once, and so are the rows of its running tasks. Their handlers go on until the
      * next heartbeat cancels them, or until they return when they do not react to the cancellation (see
-     * [cancel]). A cycle planned behind this one with [PredecessorEnd.ANY] is due from the next pass for cycles
-     * and can start while those handlers still work.
+     * [cancel]). A cycle planned behind this one with [PredecessorEnd.ANY] waits until they have returned
+     * (ADR 0061); one whose handler never returns keeps it PLANNED until its worker is stopped or
+     * [replanCycle] takes the predecessor out of the plan.
      */
     public suspend fun cancelCycle(
         id: ID,
