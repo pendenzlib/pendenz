@@ -82,14 +82,19 @@ the public types of the feature and the code behind them sit together.
 
 ### The root package
 
-`io.github.pendenzlib` holds 23 public types:
+`io.github.pendenzlib` holds 30 public types:
 
-- the queue: `Pendenz`, `WorkerOptions`;
+- the queue: `Pendenz`, `WorkerOptions`, and `WakeUp`, which is an
+  option of the worker;
 - a task type and its handler: `TaskType`, `TaskContext`,
   `TaskHandler`, `ResultHandler`, `TaskResult`, `ResultValidator`,
   `Verdict`, `Hold`, `Retention`;
 - what a handler reports: `HandlerDecisionException`,
   `HandOverException`, `RetryLaterException`;
+- what follows a failed attempt: `RetryPolicy`, `ExponentialBackoff`,
+  `NoRetry`, `FailedAttempt`, `LockExpiredException`,
+  `OutcomeNotRecordedException`. A retry policy is set on a task
+  type, and a queue that sets one needs no further import;
 - enqueuing: `EnqueueRequest`, `OnDuplicateKey`;
 - reading and the status model: `TaskStatus`,
   `TaskStatusTransitions`, `TaskRecord`, `TaskQuery`, `TaskCursor`,
@@ -100,12 +105,12 @@ the public types of the feature and the code behind them sit together.
 | Package | Public types | Count |
 |---|---|---|
 | `payload` | `PayloadCodec`, `KotlinxJsonCodec`, `PayloadMapping`, `JsonPayload`, `ColumnsPayload`, `PayloadColumn`, `PayloadValues`, `SqlType`, `PayloadUpgrade`, `UnsupportedPayloadVersionException` | 10 |
-| `retry` | `RetryPolicy`, `ExponentialBackoff`, `NoRetry`, `FailedAttempt`, `LockExpiredException`, `OutcomeNotRecordedException` | 6 |
 | `schedule` | `Schedule`, `ScheduleState` | 2 |
 | `cycle` | `CycleTasks`, `CycleResource`, `CycleSource`, `CyclePlan`, `CycleRecord`, `CycleStatus`, `CycleStatusTransitions`, `PredecessorEnd`, `CycleRecurrence`, `CycleRecurrenceSetting`, `CycleEvent` | 11 |
 | `resource` | `TaskResource`, `ResourceLimit`, `ResourceRate`, `ResourceBlock`, `ResourceUnavailableException` | 5 |
 | `claim` | `ClaimStrategy`, `FairClaim`, `FifoClaim`, `Claims`, `ClaimRequest` | 5 |
-| `hook` | `TaskListener`, `OperatorMove`, `Action`, `TaskInterceptor`, `ErrorDescription`, `CallerDefaults`, `WakeUp`, `ConnectionProvider`, `DataSourceConnectionProvider` | 9 |
+| `listener` | `TaskListener`, `OperatorMove`, `Action`, `TaskInterceptor`, `ErrorDescription`, `CallerDefaults` | 6 |
+| `connection` | `ConnectionProvider`, `DataSourceConnectionProvider` | 2 |
 
 All are below `io.github.pendenzlib`. With the root package that is
 the 71 types of today. `CycleRecord` leaves the root package, which
@@ -257,7 +262,7 @@ package are sorted the same way in the same change.
 ## Consequences
 
 - Every application built against 0.5.0 changes imports: all that use
-  a retry policy, a payload mapping, cycles, resources, a claim
+  a payload mapping, cycles, resources, a claim
   strategy, a listener, an interceptor or a connection provider, and
   all that name `JdbcTaskStore`, `InMemoryTaskStore` or a dialect. A
   queue of JSON task types with default settings imports from the
@@ -267,15 +272,18 @@ package are sorted the same way in the same change.
   the modules change where they name a type of the core.
 - A Java caller changes the same imports. `PendenzJava` keeps its
   package.
-- **The text in `last_error` changes** for the exceptions of the core
-  that move: `io.github.pendenzlib.LockExpiredException: ...` becomes
-  `io.github.pendenzlib.retry.LockExpiredException: ...`, and likewise
-  for `OutcomeNotRecordedException` and
-  `UnsupportedPayloadVersionException`. Rows written before and after
-  the upgrade differ, the view `_failures` groups them apart, and a
-  query that filters `last_error` by the old name finds the old rows
-  only. An application with an `ErrorDescription` of its own decides
-  what it writes. The changelog names the three texts.
+- **The text in `last_error` changes** for the one exception of the
+  core that moves and whose name is stored:
+  `io.github.pendenzlib.UnsupportedPayloadVersionException: ...`
+  becomes
+  `io.github.pendenzlib.payload.UnsupportedPayloadVersionException: ...`.
+  Rows written before and after the upgrade differ, the view
+  `_failures` groups them apart, and a query that filters
+  `last_error` by the old name finds the old rows only. An
+  application with an `ErrorDescription` of its own decides what it
+  writes. The changelog names the text. `LockExpiredException` and
+  `OutcomeNotRecordedException` stay in the root package, and their
+  texts stay as `docs/guide.md` quotes them.
 - **Logger names change** with the classes: `io.github.pendenzlib.Worker`
   becomes `io.github.pendenzlib.worker.Worker`. A logging
   configuration for the prefix `io.github.pendenzlib` goes on working;
@@ -296,14 +304,15 @@ Each with the proposal this draft follows.
 
 1. **The cut.** By feature (proposed); by role; an `internal` tree
    beside an unchanged public layout.
-2. **What the root package keeps.** The 23 types listed (proposed); or
-   also `retry`, so that a first queue with a retry policy needs no
-   further import; or only `Pendenz`, `TaskType` and the handler
-   types, with the status model and the read model in a package of
-   their own.
-3. **The name `hook`** for listener, interceptor, error description,
-   caller defaults, wake-up and connection provider (proposed);
-   `extension`; or two packages, `listener` and `connection`.
+2. **What the root package keeps.** The 30 types listed, the retry
+   policy and `WakeUp` among them (proposed); or a package `retry`
+   for the six types of the retry policy; or only `Pendenz`,
+   `TaskType` and the handler types, with the status model and the
+   read model in a package of their own.
+3. **Listener and connection.** Two packages, `listener` for what
+   is called when something happens to a task and `connection` for
+   the connection provider (proposed); or one package `hook` or
+   `extension` for both.
 4. **A package for two public types.** `schedule` gets one, because
    four files and about 460 lines belong to it (proposed); or it stays
    in the root package, as ADR 0030 argued for the read model.
@@ -321,8 +330,7 @@ Each with the proposal this draft follows.
    deprecated `typealias` for one release.
 10. **The modules.** Keep their packages (proposed); or `core-java`
     mirrors the packages of the core.
-11. **Exceptions whose name is stored.** They move with their
-    feature, and the text in `last_error` changes (proposed); or
-    `LockExpiredException`, `OutcomeNotRecordedException` and
-    `UnsupportedPayloadVersionException` stay in the root package, so
-    that no stored text changes.
+11. **An exception whose name is stored.**
+    `UnsupportedPayloadVersionException` moves to `payload`, and its
+    text in `last_error` changes (proposed); or it stays in the root
+    package, so that no stored text changes.
