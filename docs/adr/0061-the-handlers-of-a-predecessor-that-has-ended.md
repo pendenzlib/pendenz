@@ -130,6 +130,10 @@ changes.
   `restart` leaves a `CANCELLED` row alone (ADR 0053). The lock is
   cleared by the worker when the handler has returned, or by the
   maintenance sweep once it has expired (ADR 0031).
+- The rule therefore **depends on the maintenance sweep** for every
+  lock no worker clears: an expired lock counts until
+  `unlockExpiredCancelled` has removed it. `restart` depends on the
+  sweep in the same way today.
 - A cycle without a predecessor is due as today.
 
 ### Where it is evaluated
@@ -170,11 +174,23 @@ changes.
   expired and the maintenance sweep has cleared it, at most
   `lockTimeout` after the last renewal plus one `maintenanceInterval`,
   then the next pass (derived, not measured).
+- **A task whose worker had died before it was cancelled**: its row
+  was `RUNNING` with an expired lock, and the cancel leaves that lock
+  in place. No handler runs, and the successor still waits for the
+  sweep, up to one `maintenanceInterval`, then the next pass (read
+  from the statements, not reproduced).
+- **A sweep that fails**: `unlockExpiredCancelled` is one statement
+  over all such rows. While the database refuses it, expired locks
+  stay, and every cycle behind a predecessor with one stays `PLANNED`.
+  The sweep logs its failure at ERROR once per `maintenanceInterval`,
+  as today; nothing names the waiting cycles.
 - **A handler that never returns on a worker that lives**: without an
-  end. A recipe lists these cycles; an operator stops the worker, or
-  removes the predecessor from the plan with `replanCycle`.
+  end. An operator stops the worker, after which the lock expires and
+  is cleared, or removes the predecessor from the plan with
+  `replanCycle`.
 - Nothing is logged for a cycle that waits. A pass does not log cycles
-  that are not due today either.
+  that are not due today either. The recipe for overdue cycles shows
+  them, see the consequences.
 
 ### The in-memory store
 
@@ -206,6 +222,17 @@ changes.
 - A lock the worker could not renew expires while the handler runs
   (ADR 0031); the successor then starts beside it. The rule is as
   exact as the lock.
+- A worker that is being stopped waits for the handler of a cancelled
+  task and no longer renews its lock: the renewal runs in a coroutine
+  the stop cancels. A handler that goes on for longer than
+  `lockTimeout` after the stop loses the lock to the sweep of another
+  worker, and the successor starts beside it (read from `TaskRunner`,
+  not reproduced).
+- Retention removes a `CANCELLED` task by its `finished_at`, the time
+  of the cancel, whether or not it has a lock. With a retention for
+  `CANCELLED` shorter than a handler goes on after the cancel, the row
+  and its lock are gone and the successor starts (read from the
+  statement, not reproduced).
 - A `CycleStore` or dialect of an application decides its own
   condition. Without the added part it behaves as today.
 - The schema check does not look for `_held_idx`; it checks no index
@@ -219,8 +246,11 @@ Store contract, against PostgreSQL and the in-memory store:
   successor with `ANY`: `dueCycles` does not list it, `lockDueCycle`
   returns null;
 - the same after `unlockCancelled`: listed, and locked;
-- the same after the lock has expired and `unlockExpiredCancelled` has
-  run: listed;
+- the same with the lock expired and the sweep not yet run: not
+  listed; after `unlockExpiredCancelled` has run: listed;
+- a task that was `RUNNING` with an expired lock when its cycle was
+  cancelled: the successor is not listed before the sweep and listed
+  after it;
 - predecessor `FINISHED` with one such task, successor with
   `FINISHED`: not listed; listed after the unlock;
 - a locked `CANCELLED` task in the lane of another cycle: the
@@ -271,11 +301,16 @@ Java: none; no signature changes.
   leaves the same handler beside the successor of a `FINISHED` cycle
   (measured, third case).
 - **A lock that is alive, `locked_until` in the future**, as the
-  running count has it. The successor of a dead worker's cycle would
-  start up to one `maintenanceInterval` earlier. Not taken: the
-  statements would use the time twice, the condition would no longer
-  be the predicate of `_held_idx` alone, and `restart` already decides
-  the same question with `locked_by`.
+  running count has it. The rule would not depend on the sweep: the
+  successor of a dead worker's cycle would start up to one
+  `maintenanceInterval` earlier, and a sweep that fails would hold
+  nothing back. Not taken: `dueCycles` and `lockDueCycle` would bind
+  the time a second time, which changes what `CycleSql` documents for
+  both statements, and a dialect of an application that returns its
+  statements of today would fail when the store binds one parameter
+  more, at runtime and not when it is compiled. `restart` already
+  decides the same question with `locked_by`, with the same
+  dependency.
 - **A value of `PredecessorEnd` that does not wait for handlers.** Not
   taken: nobody has asked for the overlap; a plan without a
   predecessor and with a start time gives it.
@@ -286,17 +321,37 @@ Java: none; no signature changes.
   after a cancel, by the times under "How long a successor waits". A
   handler that ignores the cancellation and does not return keeps
   every cycle behind its cycle `PLANNED`.
+- **Cancelling no longer gets a run past a handler that hangs.**
+  Today an operator who cancels a cycle because a handler of it does
+  not return gets the next run: the cycle planned behind it, or the
+  next cycle of the recurrence, starts with the next pass. With this
+  decision that cycle waits for the handler. The operator stops the
+  worker that runs it, named in `locked_by`, or removes the
+  predecessor from the plan with `replanCycle`. This is the largest
+  change for an application that works today.
 - **For an operator**: a planned cycle can wait behind a predecessor
-  whose row has ended. A new recipe in `docs/sql-recipes.md` lists
-  these cycles with the tasks that hold a lock and the worker in
-  `locked_by`.
+  whose row has ended. The recipe "Which planned cycles are overdue?"
+  in `docs/sql-recipes.md` repeats the status part of the condition
+  and keeps it; it gains a column with the number of the
+  predecessor's tasks that hold a lock. A cycle that has waited for a
+  handler for five minutes is listed there with that number above
+  zero, and the text of the recipe names the cause and the two
+  remedies. The same recipe shows an expired lock the sweep does not
+  clear.
 - **For a recurrence**: after its cycle was cancelled, the next one
   waits for the handlers as well as for its time.
+- **The sweep**: a failure of `unlockExpiredCancelled`, which so far
+  kept a slot of a resource taken and a task from being restarted,
+  now also keeps cycles from starting.
+- **Limits**: the rule does not see a handler whose lock has expired
+  on a worker that is being stopped, nor one whose row retention has
+  removed.
 - **Cost**: one more index read per planned cycle with a predecessor,
   per pass; not measurable with `_held_idx` (0.16 to 0.31 ms against
-  0.19 to 0.29 ms). A task table without that index, created before
-  ADR 0031 and not migrated, pays a read of every `CANCELLED` row of
-  the predecessor's lane: 5.7 ms for 100 000 rows.
+  0.19 to 0.29 ms). `PostgresDdl.indexes` has generated that index
+  since 0.5.0, and the guide lists it. A task table whose indexes the
+  application wrote without it pays a read of every `CANCELLED` row
+  of the predecessor's lane: 5.7 ms for 100 000 rows.
 - **For a custom store or dialect**: nothing breaks and nothing
   changes until it adds the condition. The KDoc of
   `CycleStore.dueCycles`, `CycleStore.lockDueCycle` and of the two
@@ -305,8 +360,9 @@ Java: none; no signature changes.
   change.
 - **Documents**: the KDoc of `cancelCycle` and `PredecessorEnd`, the
   concepts page and the note of 2026-12-13 in ADR 0057 say today that
-  the successor can start beside the handlers; they are rewritten. A
-  note in ADR 0059. The changelog names the change under "Changed".
+  the successor can start beside the handlers; they are rewritten. The
+  recipe for overdue cycles, a note in ADR 0059. The changelog names
+  the change under "Changed".
 
 ## Open decisions
 
@@ -314,20 +370,26 @@ Each with the proposal this draft follows.
 
 1. **Which ends the rule covers.** Both, `FINISHED` and `CANCELLED`
    (proposed); only `CANCELLED` under `ANY`, the reported case.
-2. **What "has a lock" means.** `locked_by` is set, as for `restart`
-   (proposed); the lock is alive, `locked_until` after the time of the
-   queue's clock, as for the running count.
+2. **What "has a lock" means.** `locked_by` is set, as for `restart`,
+   which makes the rule depend on the maintenance sweep for locks no
+   worker clears (proposed); the lock is alive, `locked_until` after
+   the time of the queue's clock, as for the running count, which
+   needs no sweep and changes the parameters of two statements of
+   `CycleSql`.
 3. **Where the rule is evaluated.** In the store's condition, for both
    statements (proposed); in the pass, as a second read per due cycle,
    which leaves `lockDueCycle` without it.
 4. **Which tasks count.** Those in the predecessor's lane (proposed);
    also follow-ups in other lanes, found through `parent_id`.
-5. **Whether a plan can ask not to wait.** No (proposed); a third
-   value of `PredecessorEnd`.
-6. **How a waiting cycle is seen.** A recipe (proposed); a line in the
-   log per pass; an event of `TaskListener`.
+5. **Whether a plan can ask not to wait.** No, and a cancel then no
+   longer gets the next run past a handler that hangs (proposed); a
+   third value of `PredecessorEnd` that starts beside the handlers.
+6. **How a waiting cycle is seen.** In the recipe for overdue cycles,
+   through a new column (proposed); a recipe of its own; a line in
+   the log per pass; an event of `TaskListener`.
 7. **The in-memory store.** The same rule (proposed); the rule on
    PostgreSQL only, with the limit stated in the KDoc.
-8. **A task table without `_held_idx`.** Named in the consequences and
-   the changelog (proposed); a finding of the schema check, which so
-   far checks no index.
+8. **A task table without `_held_idx`**, which only an application
+   that writes its own indexes has. Named in the consequences and the
+   changelog (proposed); a finding of the schema check, which so far
+   checks no index.
