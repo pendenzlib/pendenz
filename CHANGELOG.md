@@ -617,6 +617,12 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Fixed
 
+- A worker that was stopped after a running task had been cancelled
+  and before its next heartbeat left the lock on the cancelled row
+  when the stop ended the handler. The row kept its resource slot
+  taken (ADR 0031), and since ADR 0061 kept the cycle behind its
+  cycle `PLANNED`, until the lock expired and another worker's sweep
+  cleared it. The stopping worker now gives up that lock.
 - A `CancellationException` that the store throws while a worker is
   still running, a timeout of a connection provider for example, no
   longer ends the worker when it comes from the schedule check of the

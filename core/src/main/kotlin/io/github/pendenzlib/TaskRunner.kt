@@ -260,6 +260,9 @@ internal class TaskRunner<ID : Any>(
             listener.onReleased(task.context())
         } else {
             log.warn("task {} was changed while running, not released", task.id)
+            // Cancelled since the last heartbeat: the handler has ended with the worker, and no heartbeat
+            // will come to give up the lock the row kept for it (ADR 0031). Any other row is left alone.
+            cancelled.letGo(task)
         }
     }
 

@@ -430,6 +430,30 @@ class WorkerResilienceTest {
             }
 
         @Test
+        fun `worker stop - task cancelled since the last heartbeat, handler ends with the stop - lock cleared`() =
+            runBlocking<Unit> {
+                // Arrange: the heartbeat is too far away to see the cancel before the worker stops
+                val pendenz = pendenz { _, _ -> delay(10_000) }
+                val id = pendenz.enqueue(greet, Greeting("Bob"))
+                val worker =
+                    startWorker(
+                        pendenz,
+                        heartbeat = Duration.ofSeconds(20),
+                        lockTimeout = Duration.ofSeconds(60),
+                        shutdownTimeout = 50.ms,
+                    )
+                awaitStatus(pendenz, id, TaskStatus.RUNNING)
+                pendenz.cancel(id)
+
+                worker.cancelAndJoin()
+
+                // Assert
+                val record = pendenz.find(id)!!
+                assertThat(record.status).isEqualTo(TaskStatus.CANCELLED)
+                assertThat(record.lockedBy).isNull()
+            }
+
+        @Test
         fun `runPending - handler throws a foreign CancellationException - FAILED with the lock cleared`() =
             runBlocking<Unit> {
                 // Arrange
