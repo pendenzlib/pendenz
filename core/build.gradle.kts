@@ -31,6 +31,14 @@ dependencies {
     testRuntimeOnly(libs.logback.classic)
 }
 
+// SqlRecipesEndToEndTest runs the statements of this page, so a change to it is a reason to run the tests.
+tasks.withType<Test>().configureEach {
+    inputs
+        .file(rootProject.layout.projectDirectory.file("docs/sql-recipes.md"))
+        .withPropertyName("sqlRecipes")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 // The fixtures are for this repository's tests, not for users.
 val javaComponent = components["java"] as AdhocComponentWithVariants
 javaComponent.withVariantsFromConfiguration(configurations["testFixturesApiElements"]) { skip() }

@@ -313,7 +313,7 @@ public class Pendenz<ID : Any> private constructor(
     /**
      * Resumes a held task: records [actor] and the time, clears the reason
      * of the hold, and lets the task run, now or at its run time when that
-     * lies ahead. Returns false when the task is not ON_HOLD. Nobody is
+     * lies ahead. Returns false when the task is not ON_HOLD or does not exist. Nobody is
      * refused: who may resume, the creator included, is decided by the
      * application before it calls (ADR 0052, ADR 0054).
      */
@@ -338,8 +338,9 @@ public class Pendenz<ID : Any> private constructor(
      * without having been resumed (ADR 0053, ADR 0054). A held task is not
      * restarted but resumed.
      *
-     * Returns false and changes nothing for a task in another status, for a
-     * cancelled task whose handler has not returned, and for a task of a
+     * Returns false and changes nothing for a task in another status, for an
+     * id that does not exist, for a cancelled task whose handler has not
+     * returned, which still has its `lockedBy`, and for a task of a
      * cancelled cycle. A restart in a finished cycle makes the cycle ACTIVE
      * again, in the same transaction.
      */
@@ -366,7 +367,10 @@ public class Pendenz<ID : Any> private constructor(
         }
     }
 
-    /** Marks a failed or held task as SUCCEEDED without running it. Returns whether it changed. */
+    /**
+     * Marks a failed or held task as SUCCEEDED without running it. Returns whether it changed: false for a
+     * task in another status and for an id that does not exist.
+     */
     public suspend fun complete(
         id: ID,
         actor: String? = null,
@@ -374,8 +378,9 @@ public class Pendenz<ID : Any> private constructor(
 
     /**
      * Holds a task that waits to run: ON_HOLD with [reason] until somebody
-     * resumes, completes or cancels it. Returns whether it changed; a task
-     * that is held already keeps its reason (ADR 0054).
+     * resumes, completes or cancels it. Returns whether it changed: false
+     * for a task in another status and for an id that does not exist; a
+     * task that is held already keeps its reason (ADR 0054).
      */
     public suspend fun hold(
         id: ID,
@@ -391,7 +396,8 @@ public class Pendenz<ID : Any> private constructor(
      * the status reason column when one is given; without one the column keeps its
      * text, and a blank one is refused as [hold] refuses it. A running one
      * is cancelled at its next heartbeat and holds its resource slot until
-     * its handler has returned (ADR 0031).
+     * its handler has returned (ADR 0031). Returns false for a task that is
+     * finished and for an id that does not exist.
      */
     public suspend fun cancel(
         id: ID,
@@ -664,7 +670,12 @@ public class Pendenz<ID : Any> private constructor(
                 store.resourceLimits,
             ) { "resource limits are not enabled; call enableResourceLimits() on the builder" }
 
-    /** Sets how many tasks of [name], an exact resource or a `LIKE` pattern, may run at once. See ADR 0017. */
+    /**
+     * Sets how many tasks of [name], an exact resource or a `LIKE` pattern, may run at once. A limit of 0
+     * stops the resource: its tasks stay PENDING and running ones finish, until the limit is raised or
+     * removed. Of several rows that match a resource the longest name wins, so a longer row with a limit
+     * above 0 keeps its resources running beside a pattern at 0. See ADR 0017.
+     */
     public suspend fun setResourceLimit(
         name: String,
         maxRunning: Int,
@@ -753,6 +764,10 @@ public class Pendenz<ID : Any> private constructor(
      * `recurrence:` and the name of the type; switched off, it plans nothing further. A cycle that is
      * planned already stays as it is: a changed rule holds for the cycle after it.
      *
+     * The first cycle of a recurrence that counts from an end is due at once, also beside a cycle of the
+     * type that was started by hand and still runs: such a cycle is not counted, and the two overlap. The
+     * source is asked once, at the start, and its rows are inserted without a look at tasks that exist.
+     *
      * The core checks no permission and records no actor for this call (ADR 0052).
      *
      * @throws IllegalArgumentException when [type] is not registered or has no cycle source on this queue.
@@ -794,7 +809,10 @@ public class Pendenz<ID : Any> private constructor(
     /**
      * Blocks [name], an exact resource or a `LIKE` pattern, until [until]:
      * no task of a matching resource is claimed before then, and running
-     * ones go on. A block of the name that lasts longer stays. See ADR 0035.
+     * ones go on. A block of the name that lasts longer stays. A time that
+     * is not ahead blocks nothing and is not refused, because the clocks
+     * of the caller and of the queue may differ (ADR 0058); the next
+     * maintenance sweep deletes the row. See ADR 0035.
      */
     public suspend fun blockResource(
         name: String,
@@ -831,7 +849,7 @@ public class Pendenz<ID : Any> private constructor(
      * Pauses an ACTIVE cycle: its waiting tasks are ON_HOLD with the reason
      * [CycleStore.PAUSED_REASON], running ones finish, and tasks that are
      * held already keep their reason. Returns false when the cycle is not
-     * ACTIVE.
+     * ACTIVE or does not exist.
      */
     public suspend fun pauseCycle(
         id: ID,
@@ -844,7 +862,7 @@ public class Pendenz<ID : Any> private constructor(
     /**
      * Resumes a PAUSED cycle: the tasks the pause held are PENDING again, or
      * SCHEDULED when their run time lies ahead; tasks held for another
-     * reason stay held. Returns false when it is not PAUSED.
+     * reason stay held. Returns false when it is not PAUSED or does not exist.
      */
     public suspend fun resumeCycle(
         id: ID,
@@ -856,7 +874,7 @@ public class Pendenz<ID : Any> private constructor(
 
     /**
      * Cancels an ACTIVE or PAUSED cycle and every task of it that is not finished, or calls a PLANNED cycle
-     * off, which has no tasks (ADR 0057). Returns false otherwise.
+     * off, which has no tasks (ADR 0057). Returns false otherwise, also for an id that does not exist.
      *
      * The cycle is CANCELLED at once, and so are the rows of its running tasks. Their handlers go on until the
      * next heartbeat cancels them, or until they return when they do not react to the cancellation (see

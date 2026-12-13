@@ -165,6 +165,24 @@ SET status = 'PENDING', run_at = now(), status_reason = NULL, version = version 
 WHERE id = 42 AND status = 'SCHEDULED';
 ```
 
+## Which tasks keep deferring?
+
+A task its handler defers is `SCHEDULED` with the handler's reason in
+`status_reason`, and a deferral does not count as an attempt, so
+nothing ends a task that defers every time. Those that were created
+more than a day ago:
+
+```sql
+SELECT id, task_type, status_reason, created_at, run_at, attempts
+FROM pendenz_task
+WHERE status = 'SCHEDULED' AND status_reason IS NOT NULL
+  AND created_at < now() - interval '1 day'
+ORDER BY created_at;
+```
+
+`created_at` stays when a task is restarted, so a task that was
+restarted long after it was created is listed at its first deferral.
+
 ## What is stuck?
 
 Running tasks whose worker stopped sending heartbeats. Each claim and each
@@ -642,7 +660,7 @@ names an error code of class 23. A worker whose write it refuses then
 records the failure after a few hundred milliseconds
 ([ADR 0048](adr/0048-an-outcome-that-cannot-be-written.md)):
 
-```sql
+```plpgsql
 RAISE EXCEPTION 'the invoice of this task is closed' USING ERRCODE = 'check_violation';
 ```
 
