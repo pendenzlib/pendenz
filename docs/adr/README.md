@@ -66,4 +66,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0058](0058-the-clocks-of-a-worker-and-its-database.md) | The clocks of a worker and its database | accepted |
 | [0059](0059-recurring-cycles.md) | Recurring cycles | accepted |
 | [0060](0060-the-execution-timeout-of-a-task-type-at-runtime.md) | The execution timeout of a task type at runtime | accepted |
-| [0061](0061-the-handlers-of-a-predecessor-that-has-ended.md) | The handlers of a predecessor that has ended | proposed |
+| [0061](0061-the-handlers-of-a-predecessor-that-has-ended.md) | The handlers of a predecessor that has ended | accepted |

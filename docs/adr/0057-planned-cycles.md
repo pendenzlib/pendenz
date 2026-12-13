@@ -1011,3 +1011,9 @@ successor from 30.861 to 30.920, the cancelled handlers until 31.86.
 The KDoc of `cancelCycle` and of `PredecessorEnd.ANY` and the concepts
 page say so. Whether the successor should wait for those locks is not
 decided here.
+
+Note of 2026-12-13, later: [ADR 0061](0061-the-handlers-of-a-predecessor-that-has-ended.md)
+decides the question the note above left open. A predecessor has ended
+for the cycle behind it only when, besides its status, none of its
+tasks is `CANCELLED` and still has a lock. "When a planned cycle is
+due" above describes the status part of the condition.

@@ -1,6 +1,6 @@
 # The handlers of a predecessor that has ended
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-13
 
 ## Context
@@ -364,32 +364,21 @@ Java: none; no signature changes.
   recipe for overdue cycles, a note in ADR 0059. The changelog names
   the change under "Changed".
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-13)
 
-Each with the proposal this draft follows.
+The maintainer accepted the draft with its proposals.
 
-1. **Which ends the rule covers.** Both, `FINISHED` and `CANCELLED`
-   (proposed); only `CANCELLED` under `ANY`, the reported case.
-2. **What "has a lock" means.** `locked_by` is set, as for `restart`,
-   which makes the rule depend on the maintenance sweep for locks no
-   worker clears (proposed); the lock is alive, `locked_until` after
-   the time of the queue's clock, as for the running count, which
-   needs no sweep and changes the parameters of two statements of
-   `CycleSql`.
-3. **Where the rule is evaluated.** In the store's condition, for both
-   statements (proposed); in the pass, as a second read per due cycle,
-   which leaves `lockDueCycle` without it.
-4. **Which tasks count.** Those in the predecessor's lane (proposed);
-   also follow-ups in other lanes, found through `parent_id`.
-5. **Whether a plan can ask not to wait.** No, and a cancel then no
-   longer gets the next run past a handler that hangs (proposed); a
-   third value of `PredecessorEnd` that starts beside the handlers.
+1. **Which ends the rule covers.** Both, `FINISHED` and `CANCELLED`.
+2. **What "has a lock" means.** `locked_by` is set, as for `restart`;
+   the rule depends on the maintenance sweep for locks no worker
+   clears.
+3. **Where the rule is evaluated.** In the store's condition, for
+   `dueCycles` and `lockDueCycle`.
+4. **Which tasks count.** Those in the predecessor's lane.
+5. **Whether a plan can ask not to wait.** No. A cancel no longer gets
+   the next run past a handler that hangs.
 6. **How a waiting cycle is seen.** In the recipe for overdue cycles,
-   through a new column (proposed); a recipe of its own; a line in
-   the log per pass; an event of `TaskListener`.
-7. **The in-memory store.** The same rule (proposed); the rule on
-   PostgreSQL only, with the limit stated in the KDoc.
-8. **A task table without `_held_idx`**, which only an application
-   that writes its own indexes has. Named in the consequences and the
-   changelog (proposed); a finding of the schema check, which so far
-   checks no index.
+   through a new column.
+7. **The in-memory store.** The same rule.
+8. **A task table without `_held_idx`.** Named in the consequences and
+   the changelog; the schema check does not look for the index.
