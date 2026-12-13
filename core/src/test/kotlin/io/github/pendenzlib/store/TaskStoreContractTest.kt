@@ -1,6 +1,7 @@
 package io.github.pendenzlib.store
 
 import io.github.pendenzlib.CycleLane
+import io.github.pendenzlib.CycleRecord
 import io.github.pendenzlib.CycleRecurrenceSetting
 import io.github.pendenzlib.CycleStatus
 import io.github.pendenzlib.Pendenz
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.MethodSource
 import org.junit.jupiter.params.provider.ValueSource
@@ -3446,6 +3448,523 @@ abstract class TaskStoreContractTest {
                 assertThat(deleted).isEqualTo(1)
                 assertThat(store.transaction { cycleStore.findCycle(it, empty) }).isNull()
                 assertThat(store.transaction { cycleStore.findCycle(it, withTask) }).isNotNull()
+            }
+    }
+
+    /** Planned cycles (ADR 0057): what is due, the start as one step, a changed plan, and retention. */
+    @Nested
+    inner class PlannedCycles {
+        private val cycleStore get() = store.cycles!!
+        private val types = setOf("invoice-run")
+
+        private suspend fun plan(
+            startsAt: Instant? = null,
+            startsAfter: Long? = null,
+            startsAfterEnd: PredecessorEnd? = null,
+            type: String = "invoice-run",
+        ): Long =
+            store.transaction {
+                cycleStore.insertCycle(
+                    it,
+                    NewCycle(
+                        null,
+                        type,
+                        "November",
+                        t0,
+                        "ops",
+                        CycleStatus.PLANNED,
+                        startsAt,
+                        startsAfter,
+                        startsAfterEnd,
+                        null,
+                    ),
+                )
+            }
+
+        /** A cycle that was started at [t0] and has left ACTIVE for [status] at [t0]. */
+        private suspend fun cycleIn(status: CycleStatus): Long =
+            store.transaction { tx ->
+                val id = cycleStore.insertCycle(tx, NewCycle.started(null, "invoice-run", "October", t0, "ops"))
+                if (status != CycleStatus.ACTIVE) {
+                    cycleStore.updateCycleStatus(tx, id, setOf(CycleStatus.ACTIVE), status, t0)
+                }
+                id
+            }
+
+        private suspend fun cycle(id: Long): CycleRecord<Long>? = store.transaction { cycleStore.findCycle(it, id) }
+
+        private suspend fun dueIds(now: Instant): List<Long> =
+            store.transaction { tx -> cycleStore.dueCycles(tx, types, now).map { it.id } }
+
+        @Test
+        fun `insertCycle - plan with a start time and a predecessor - findCycle reads it back as PLANNED`() =
+            runBlocking<Unit> {
+                // Arrange
+                val october = cycleIn(CycleStatus.ACTIVE)
+
+                val november = plan(startsAt = t1, startsAfter = october, startsAfterEnd = PredecessorEnd.ANY)
+
+                // Assert
+                val planned = cycle(november)!!
+                assertThat(planned.status).isEqualTo(CycleStatus.PLANNED)
+                assertThat(planned.startsAt).isEqualTo(t1)
+                assertThat(planned.startsAfter).isEqualTo(october)
+                assertThat(planned.startsAfterEnd).isEqualTo(PredecessorEnd.ANY)
+                assertThat(planned.startedAt).isNull()
+            }
+
+        @ParameterizedTest(name = "now {0} microseconds from the start time: due {1}")
+        @CsvSource("-1, false", "0, true", "1, true")
+        fun `dueCycles - now one microsecond around the start time - due from the start time on`(
+            microseconds: Long,
+            due: Boolean,
+        ) = runBlocking<Unit> {
+            // Arrange
+            val november = plan(startsAt = t1)
+            val now = t1.plusNanos(microseconds * 1_000)
+
+            val listed = dueIds(now)
+
+            assertThat(listed).isEqualTo(if (due) listOf(november) else emptyList())
+        }
+
+        @Test
+        fun `dueCycles - plan without a start time and without a predecessor - due`() =
+            runBlocking<Unit> {
+                val november = plan()
+
+                val listed = dueIds(t0)
+
+                assertThat(listed).containsExactly(november)
+            }
+
+        @ParameterizedTest(name = "predecessor {0}, plan asks for {1}: due {2}")
+        @CsvSource(
+            "ACTIVE, FINISHED, false",
+            "ACTIVE, ANY, false",
+            "PAUSED, FINISHED, false",
+            "PAUSED, ANY, false",
+            "FINISHED, FINISHED, true",
+            "FINISHED, ANY, true",
+            "CANCELLED, FINISHED, false",
+            "CANCELLED, ANY, true",
+        )
+        fun `dueCycles - predecessor in a status, plan asks for an end - due once the predecessor ended that way`(
+            predecessor: CycleStatus,
+            end: PredecessorEnd,
+            due: Boolean,
+        ) = runBlocking<Unit> {
+            // Arrange
+            val october = cycleIn(predecessor)
+            val november = plan(startsAfter = october, startsAfterEnd = end)
+
+            val listed = dueIds(t1)
+
+            assertThat(listed).isEqualTo(if (due) listOf(november) else emptyList())
+        }
+
+        @Test
+        fun `dueCycles - predecessor is itself still planned - only the predecessor is due`() =
+            runBlocking<Unit> {
+                // Arrange
+                val november = plan()
+                plan(startsAfter = november, startsAfterEnd = PredecessorEnd.ANY)
+
+                val listed = dueIds(t1)
+
+                assertThat(listed).containsExactly(november)
+            }
+
+        @Test
+        fun `dueCycles - predecessor cancelled, plan names no end - not due`() =
+            runBlocking<Unit> {
+                // Arrange
+                val october = cycleIn(CycleStatus.CANCELLED)
+                plan(startsAfter = october, startsAfterEnd = null)
+
+                val listed = dueIds(t1)
+
+                assertThat(listed).isEmpty()
+            }
+
+        @Test
+        fun `dueCycles - predecessor finished, start time still ahead - not due`() =
+            runBlocking<Unit> {
+                // Arrange
+                val october = cycleIn(CycleStatus.FINISHED)
+                plan(startsAt = t1, startsAfter = october, startsAfterEnd = PredecessorEnd.FINISHED)
+
+                val listed = dueIds(t0)
+
+                assertThat(listed).isEmpty()
+            }
+
+        @Test
+        fun `dueCycles - due plans of two task types, one type asked for - lists that type with its name`() =
+            runBlocking<Unit> {
+                // Arrange
+                val invoices = plan()
+                plan(type = "reminder-run")
+
+                val listed = store.transaction { cycleStore.dueCycles(it, types, t0) }
+
+                // Assert
+                assertThat(listed.map { it.id }).containsExactly(invoices)
+                assertThat(listed.single().type).isEqualTo("invoice-run")
+            }
+
+        @Test
+        fun `dueCycles - three due plans and one ahead between them - the due ones in the order of their ids`() =
+            runBlocking<Unit> {
+                // Arrange
+                val first = plan()
+                val second = plan()
+                plan(startsAt = t1)
+                val fourth = plan()
+
+                val listed = dueIds(t0)
+
+                assertThat(listed).containsExactly(first, second, fourth)
+            }
+
+        @Test
+        fun `dueCycles - cycle that has started - no longer listed`() =
+            runBlocking<Unit> {
+                // Arrange
+                val november = plan()
+                store.transaction { cycleStore.startPlannedCycle(it, november, t0) }
+
+                val listed = dueIds(t1)
+
+                assertThat(listed).isEmpty()
+            }
+
+        @Test
+        fun `lockDueCycle - planned cycle that is due - returns it as findCycle reads it`() =
+            runBlocking<Unit> {
+                // Arrange
+                val october = cycleIn(CycleStatus.FINISHED)
+                val november = plan(startsAt = t0, startsAfter = october, startsAfterEnd = PredecessorEnd.FINISHED)
+
+                val locked = store.transaction { cycleStore.lockDueCycle(it, november, t0) }
+
+                // Assert
+                assertThat(locked).isNotNull()
+                assertThat(locked).usingRecursiveComparison().isEqualTo(cycle(november))
+            }
+
+        @Test
+        fun `lockDueCycle - start time one microsecond ahead - null`() =
+            runBlocking<Unit> {
+                val november = plan(startsAt = t1)
+
+                val locked = store.transaction { cycleStore.lockDueCycle(it, november, t1.minusNanos(1_000)) }
+
+                assertThat(locked).isNull()
+            }
+
+        @Test
+        fun `lockDueCycle - predecessor has not ended - null`() =
+            runBlocking<Unit> {
+                // Arrange
+                val october = cycleIn(CycleStatus.ACTIVE)
+                val november = plan(startsAfter = october, startsAfterEnd = PredecessorEnd.ANY)
+
+                val locked = store.transaction { cycleStore.lockDueCycle(it, november, t1) }
+
+                assertThat(locked).isNull()
+            }
+
+        @Test
+        fun `lockDueCycle - cycle that has started - null`() =
+            runBlocking<Unit> {
+                // Arrange
+                val november = plan()
+                store.transaction { cycleStore.startPlannedCycle(it, november, t0) }
+
+                val locked = store.transaction { cycleStore.lockDueCycle(it, november, t1) }
+
+                assertThat(locked).isNull()
+            }
+
+        @Test
+        fun `lockDueCycle - no cycle with that id - null`() =
+            runBlocking<Unit> {
+                val locked = store.transaction { cycleStore.lockDueCycle(it, 999_999L, t1) }
+
+                assertThat(locked).isNull()
+            }
+
+        @Test
+        fun `startPlannedCycle - planned cycle - true, ACTIVE with the start time, the plan stays readable`() =
+            runBlocking<Unit> {
+                // Arrange
+                val november = plan(startsAt = t0)
+
+                val started = store.transaction { cycleStore.startPlannedCycle(it, november, t1) }
+
+                // Assert
+                assertThat(started).isTrue()
+                val active = cycle(november)!!
+                assertThat(active.status).isEqualTo(CycleStatus.ACTIVE)
+                assertThat(active.startedAt).isEqualTo(t1)
+                assertThat(active.startsAt).isEqualTo(t0)
+                assertThat(active.finishedAt).isNull()
+            }
+
+        @Test
+        fun `startPlannedCycle - cycle that has started already - false, keeps its first start time`() =
+            runBlocking<Unit> {
+                // Arrange
+                val november = plan()
+                store.transaction { cycleStore.startPlannedCycle(it, november, t0) }
+
+                val startedAgain = store.transaction { cycleStore.startPlannedCycle(it, november, t1) }
+
+                // Assert
+                assertThat(startedAgain).isFalse()
+                assertThat(cycle(november)!!.startedAt).isEqualTo(t0)
+            }
+
+        @Test
+        fun `startPlannedCycle - planned cycle that was cancelled - false, stays CANCELLED`() =
+            runBlocking<Unit> {
+                // Arrange
+                val november = plan()
+                store.transaction {
+                    cycleStore.updateCycleStatus(it, november, setOf(CycleStatus.PLANNED), CycleStatus.CANCELLED, t0)
+                }
+
+                val started = store.transaction { cycleStore.startPlannedCycle(it, november, t1) }
+
+                // Assert
+                assertThat(started).isFalse()
+                assertThat(cycle(november)!!.status).isEqualTo(CycleStatus.CANCELLED)
+            }
+
+        @Test
+        fun `startOfPlannedCycle - start that locks, inserts two tasks and starts - ACTIVE with both, returns 2`() =
+            runBlocking<Unit> {
+                // Arrange
+                val november = plan()
+                val lane = CycleLane.of(november)
+
+                val inserted =
+                    store.transaction { tx ->
+                        cycleStore.startOfPlannedCycle(tx, november) {
+                            cycleStore.lockDueCycle(tx, november, t1)
+                            store.insert(tx, pending("invoice", "Ada").inLane(lane))
+                            store.insert(tx, pending("invoice", "Bob").inLane(lane))
+                            cycleStore.startPlannedCycle(tx, november, t1)
+                            2
+                        }
+                    }
+
+                // Assert
+                assertThat(inserted).isEqualTo(2)
+                assertThat(cycle(november)!!.status).isEqualTo(CycleStatus.ACTIVE)
+                assertThat(store.transaction { cycleStore.countLane(it, lane) })
+                    .containsExactlyEntriesOf(mapOf(TaskStatus.PENDING to 2))
+            }
+
+        @Test
+        fun `startOfPlannedCycle - start throws after it inserted a task - no task left, still PLANNED and due`() =
+            runBlocking<Unit> {
+                // Arrange
+                val november = plan()
+                val lane = CycleLane.of(november)
+
+                val failure =
+                    runCatching {
+                        store.transaction { tx ->
+                            cycleStore.startOfPlannedCycle(tx, november) {
+                                cycleStore.lockDueCycle(tx, november, t1)
+                                store.insert(tx, pending("invoice", "Ada").inLane(lane))
+                                error("the source of the invoices is down")
+                            }
+                        }
+                    }.exceptionOrNull()
+
+                // Assert
+                assertThat(failure).isInstanceOf(IllegalStateException::class.java).hasMessageContaining("is down")
+                assertThat(store.transaction { cycleStore.countLane(it, lane) }).isEmpty()
+                assertThat(cycle(november)!!.status).isEqualTo(CycleStatus.PLANNED)
+                assertThat(dueIds(t1)).containsExactly(november)
+            }
+
+        @Test
+        fun `startOfPlannedCycle - start throws, the lane held a task before - that task stays, the new one goes`() =
+            runBlocking<Unit> {
+                // Arrange
+                val november = plan()
+                val lane = CycleLane.of(november)
+                val before = insert(pending("invoice", "Ada").inLane(lane))
+
+                runCatching {
+                    store.transaction { tx ->
+                        cycleStore.startOfPlannedCycle(tx, november) {
+                            store.insert(tx, pending("invoice", "Bob").inLane(lane))
+                            error("the source of the invoices is down")
+                        }
+                    }
+                }
+
+                // Assert
+                val left = store.transaction { store.search(it, TaskQuery(lane = lane)) }
+                assertThat(left.map { it.id }).containsExactly(before)
+            }
+
+        @Test
+        fun `replanCycle - planned cycle, another time, predecessor and end - true, writes all three`() =
+            runBlocking<Unit> {
+                // Arrange
+                val october = cycleIn(CycleStatus.ACTIVE)
+                val november = plan(startsAt = t0)
+
+                val replanned =
+                    store.transaction { cycleStore.replanCycle(it, november, t1, october, PredecessorEnd.ANY) }
+
+                // Assert
+                assertThat(replanned).isTrue()
+                val planned = cycle(november)!!
+                assertThat(planned.startsAt).isEqualTo(t1)
+                assertThat(planned.startsAfter).isEqualTo(october)
+                assertThat(planned.startsAfterEnd).isEqualTo(PredecessorEnd.ANY)
+            }
+
+        @Test
+        fun `replanCycle - every condition given as null - removes them and the cycle is due`() =
+            runBlocking<Unit> {
+                // Arrange
+                val october = cycleIn(CycleStatus.ACTIVE)
+                val november = plan(startsAt = t1, startsAfter = october, startsAfterEnd = PredecessorEnd.FINISHED)
+
+                store.transaction { cycleStore.replanCycle(it, november, null, null, null) }
+
+                // Assert
+                val planned = cycle(november)!!
+                assertThat(listOf(planned.startsAt, planned.startsAfter, planned.startsAfterEnd)).containsOnlyNulls()
+                assertThat(dueIds(t0)).containsExactly(november)
+            }
+
+        @Test
+        fun `replanCycle - cycle that has started - false, keeps the plan it started with`() =
+            runBlocking<Unit> {
+                // Arrange
+                val november = plan(startsAt = t0)
+                store.transaction { cycleStore.startPlannedCycle(it, november, t0) }
+
+                val replanned = store.transaction { cycleStore.replanCycle(it, november, t1, null, null) }
+
+                // Assert
+                assertThat(replanned).isFalse()
+                assertThat(cycle(november)!!.startsAt).isEqualTo(t0)
+            }
+
+        @Test
+        fun `replanCycle - no cycle with that id - false`() =
+            runBlocking<Unit> {
+                val replanned = store.transaction { cycleStore.replanCycle(it, 999_999L, t1, null, null) }
+
+                assertThat(replanned).isFalse()
+            }
+
+        @Test
+        fun `lockPredecessor - cycle that exists - returns it as findCycle reads it`() =
+            runBlocking<Unit> {
+                val october = cycleIn(CycleStatus.FINISHED)
+
+                val locked = store.transaction { cycleStore.lockPredecessor(it, october) }
+
+                // Assert
+                assertThat(locked).isNotNull()
+                assertThat(locked).usingRecursiveComparison().isEqualTo(cycle(october))
+            }
+
+        @Test
+        fun `lockPredecessor - no cycle with that id - null`() =
+            runBlocking<Unit> {
+                val locked = store.transaction { cycleStore.lockPredecessor(it, 999_999L) }
+
+                assertThat(locked).isNull()
+            }
+
+        @Test
+        fun `deleteFinishedCycles - finished cycle that a planned cycle names - keeps it`() =
+            runBlocking<Unit> {
+                // Arrange
+                val october = cycleIn(CycleStatus.FINISHED)
+                plan(startsAfter = october, startsAfterEnd = PredecessorEnd.FINISHED)
+
+                val deleted = store.transaction { cycleStore.deleteFinishedCycles(it, "invoice-run", t1, 10) }
+
+                // Assert
+                assertThat(deleted).isZero()
+                assertThat(cycle(october)).isNotNull()
+            }
+
+        @Test
+        fun `deleteFinishedCycles - the cycle that named it has started - deletes the predecessor`() =
+            runBlocking<Unit> {
+                // Arrange
+                val october = cycleIn(CycleStatus.FINISHED)
+                val november = plan(startsAfter = october, startsAfterEnd = PredecessorEnd.FINISHED)
+                store.transaction { cycleStore.startPlannedCycle(it, november, t1) }
+
+                val deleted = store.transaction { cycleStore.deleteFinishedCycles(it, "invoice-run", t1, 10) }
+
+                // Assert
+                assertThat(deleted).isEqualTo(1)
+                assertThat(cycle(october)).isNull()
+            }
+
+        @Test
+        fun `deleteFinishedCycles - the cycle that named it was cancelled - deletes the predecessor`() =
+            runBlocking<Unit> {
+                // Arrange: the plan is cancelled at t1, so its own row is not yet past the bound of the retention
+                val october = cycleIn(CycleStatus.FINISHED)
+                val november = plan(startsAfter = october, startsAfterEnd = PredecessorEnd.FINISHED)
+                store.transaction {
+                    cycleStore.updateCycleStatus(it, november, setOf(CycleStatus.PLANNED), CycleStatus.CANCELLED, t1)
+                }
+
+                val deleted = store.transaction { cycleStore.deleteFinishedCycles(it, "invoice-run", t1, 10) }
+
+                // Assert
+                assertThat(deleted).isEqualTo(1)
+                assertThat(cycle(october)).isNull()
+                assertThat(cycle(november)).isNotNull()
+            }
+
+        @Test
+        fun `deleteFinishedCycles - the plan was changed to name no predecessor - deletes the former predecessor`() =
+            runBlocking<Unit> {
+                // Arrange
+                val october = cycleIn(CycleStatus.FINISHED)
+                val november = plan(startsAfter = october, startsAfterEnd = PredecessorEnd.FINISHED)
+                store.transaction { cycleStore.replanCycle(it, november, t1, null, null) }
+
+                val deleted = store.transaction { cycleStore.deleteFinishedCycles(it, "invoice-run", t1, 10) }
+
+                // Assert
+                assertThat(deleted).isEqualTo(1)
+                assertThat(cycle(october)).isNull()
+            }
+
+        @Test
+        fun `deleteFinishedCycles - planned cycle created long before the bound - keeps it`() =
+            runBlocking<Unit> {
+                // Arrange
+                val november = plan()
+
+                val deleted =
+                    store.transaction {
+                        cycleStore.deleteFinishedCycles(it, "invoice-run", t1.plus(Duration.ofDays(365)), 10)
+                    }
+
+                // Assert
+                assertThat(deleted).isZero()
+                assertThat(cycle(november)).isNotNull()
             }
     }
 
