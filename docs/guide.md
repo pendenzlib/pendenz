@@ -1072,6 +1072,20 @@ val sendInvoice = TaskType.json<SendInvoice>(
   up, fails at once with `UnsupportedPayloadVersionException`; no retry
   can fix it. Deploy the handler that reads a new version before
   anything enqueues it, and restart such tasks once it is out.
+- A row of the current version that the codec cannot read, a document
+  with a field the class does not know for example, is a failed
+  attempt like any other: the retry policy is asked, and the default
+  policy tries again although no retry can fix it. A policy that gives
+  up on the codec's exception ends such a task at once:
+
+  ```kotlin
+  val stopOnUnreadablePayload = RetryPolicy { failure ->
+      if (failure.cause is SerializationException) null else failure.failedAt.plusSeconds(60)
+  }
+  ```
+
+  `kotlinx.serialization` throws a `SerializationException` for a JSON
+  type; a codec of the application throws its own.
 - [`sql-recipes.md`](sql-recipes.md#which-payload-versions-are-still-in-the-table)
   shows which versions are still in the table; Java uses
   `JacksonPayloadUpgrade`, see [`java.md`](java.md).
@@ -1122,7 +1136,12 @@ A held task has three ways out
 ([ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)):
 
 - `resume` gives it back to the queue with the run time it has, and
-  records the actor and the time in `resumedBy` and `resumedAt`. It
+  records the actor and the time in `resumedBy` and `resumedAt`. The
+  two columns name the latest resume and are not a history: a second
+  resume overwrites them, and they stay through a cancel and a
+  restart until a replacement of the task
+  ([ADR 0044](adr/0044-repeat-enqueue-replaces-a-waiting-task.md))
+  clears them. It
   takes every held task alike: one the rule of its type held at the
   enqueue, one an operator held, one its handler handed over, and a
   single task of a paused cycle. A held task whose run time lies ahead
@@ -1162,6 +1181,67 @@ A restart takes every finished task
   next outcome overwrites them; `status_reason`, the reason of a cancel
   or of a refused result, is cleared by the restart. A task whose attempts were used up has
   one attempt after a restart.
+
+### When a call returns false
+
+Every operator action returns `false` and changes nothing when the row
+is not in a status the action starts from. Nothing is thrown. The
+reasons, per call:
+
+| Call | Returns false when |
+|---|---|
+| every action on a task or a cycle | the id does not exist |
+| every action on a task | the task is in a status that is not in the "From" column above |
+| `restart` | the task is `CANCELLED` and its handler has not returned: `lockedBy` of the record is still set. The same call succeeds once the handler has returned and the worker has cleared the lock; the lock of a worker that died is cleared by a maintenance sweep after it has expired |
+| `restart` | the task belongs to a cycle that is `CANCELLED` |
+| `hold` | the task is held already; the first reason stays |
+| `pauseCycle` | the cycle is not `ACTIVE` |
+| `resumeCycle` | the cycle is not `PAUSED` |
+| `cancelCycle` | the cycle is `FINISHED` or `CANCELLED` |
+| `replanCycle` | the cycle is not `PLANNED` any more |
+
+A second caller that was faster is the usual cause: the row is read,
+shown, and has moved on when the button is pressed. `find` or
+`findCycle` after a `false` shows where it is now.
+
+An interface that offers only what can succeed asks the tables of the
+status model instead of repeating them:
+
+```kotlin
+val task = pendenz.find(id) ?: return
+val canRestart = task.status in TaskStatusTransitions.restartable && task.lockedBy == null
+val canComplete = task.status in TaskStatusTransitions.completable
+val canHold = task.status in TaskStatusTransitions.holdable
+val canCancel = task.status in TaskStatusTransitions.cancellable
+
+val cycle = pendenz.findCycle(cycleId) ?: return
+val canPause = CycleStatusTransitions.isAllowed(cycle.status, CycleStatus.PAUSED)
+```
+
+`restartable` contains `CANCELLED`; the lock is the one condition the
+set does not carry, hence the second half of `canRestart`. The answer
+holds for the moment of the read, so the call can still return
+`false`.
+
+### Stop work for a while
+
+There is no switch for a whole queue. What stops which work:
+
+| Means | Stops | Does not stop |
+|---|---|---|
+| `setResourceLimit(name, 0)` | the claim of every task whose resource matches, until the limit is raised | running tasks; tasks without a resource |
+| `blockResource(name, until)` | the same, until the time has passed | running tasks; tasks without a resource |
+| `pauseCycle(id)` | the waiting tasks of one cycle: they are `ON_HOLD` until `resumeCycle` | running tasks of the cycle; tasks that are held already keep their own reason |
+| `hold(id, reason)` | one task that waits | a running task |
+| `Hold.always(reason)` on the task type | every task of the type from its enqueue on, until someone resumes it | tasks enqueued before the type had the rule |
+| stopping the workers | everything on that queue | nothing; tasks stay as they are and run when a worker starts |
+
+Limits and blocks need their tables
+([resource limits](concepts.md#resource-limits),
+[blocks](concepts.md#decisions-a-handler-reports)). A task type has no
+pause of its own: a type whose tasks all name one resource is stopped
+through that resource, and otherwise by a worker that does not register
+the type.
 
 ### Who may do what
 

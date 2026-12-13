@@ -7,6 +7,10 @@ import java.time.Instant
  * read model of the API, not of the store SPI (ADR 0030).
  *
  * One parameter per mapped column, by design.
+ *
+ * @property resumedBy who resumed the task the last time it was held, and [resumedAt] when. Not a history: a
+ *   later resume overwrites both, and they stay through a cancel and a restart until a repeated enqueue
+ *   that replaces the task clears them (ADR 0044, ADR 0054).
  */
 @Suppress("LongParameterList")
 public class TaskRecord<ID : Any>(
