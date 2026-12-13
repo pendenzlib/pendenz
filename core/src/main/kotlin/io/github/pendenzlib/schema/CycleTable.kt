@@ -84,4 +84,77 @@ public class CycleColumns(
         all.forEach { require(it.isNotBlank()) { "column names must not be blank" } }
         require(all.toSet().size == all.size) { "column names must be distinct, got $all" }
     }
+
+    /** A builder that starts from these names, to change some of them. */
+    public fun toBuilder(): Builder = Builder(this)
+
+    /**
+     * Builds [CycleColumns] one column at a time, for callers without named
+     * arguments; every column not given keeps the name of the mapping it
+     * started from, the defaults for [CycleColumns.builder]. The names are
+     * checked when [build] is called.
+     */
+    @Suppress("TooManyFunctions") // one setter per mapped concept, the concepts dictate the count
+    public class Builder internal constructor(
+        from: CycleColumns,
+    ) {
+        private var id = from.id
+        private var type = from.type
+        private var status = from.status
+        private var description = from.description
+        private var createdAt = from.createdAt
+        private var createdBy = from.createdBy
+        private var finishedAt = from.finishedAt
+        private var version = from.version
+        private var startsAt = from.startsAt
+        private var startsAfter = from.startsAfter
+        private var startsAfterEnd = from.startsAfterEnd
+        private var startedAt = from.startedAt
+
+        public fun id(column: String): Builder = apply { id = column }
+
+        public fun type(column: String): Builder = apply { type = column }
+
+        public fun status(column: String): Builder = apply { status = column }
+
+        public fun description(column: String): Builder = apply { description = column }
+
+        public fun createdAt(column: String): Builder = apply { createdAt = column }
+
+        public fun createdBy(column: String): Builder = apply { createdBy = column }
+
+        public fun finishedAt(column: String): Builder = apply { finishedAt = column }
+
+        public fun version(column: String): Builder = apply { version = column }
+
+        public fun startsAt(column: String): Builder = apply { startsAt = column }
+
+        public fun startsAfter(column: String): Builder = apply { startsAfter = column }
+
+        public fun startsAfterEnd(column: String): Builder = apply { startsAfterEnd = column }
+
+        public fun startedAt(column: String): Builder = apply { startedAt = column }
+
+        public fun build(): CycleColumns =
+            CycleColumns(
+                id = id,
+                type = type,
+                status = status,
+                description = description,
+                createdAt = createdAt,
+                createdBy = createdBy,
+                finishedAt = finishedAt,
+                version = version,
+                startsAt = startsAt,
+                startsAfter = startsAfter,
+                startsAfterEnd = startsAfterEnd,
+                startedAt = startedAt,
+            )
+    }
+
+    public companion object {
+        /** A builder that starts from the default names. */
+        @JvmStatic
+        public fun builder(): Builder = Builder(CycleColumns())
+    }
 }
