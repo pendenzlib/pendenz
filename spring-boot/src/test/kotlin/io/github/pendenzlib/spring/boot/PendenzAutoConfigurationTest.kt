@@ -641,6 +641,19 @@ class PendenzAutoConfigurationTest {
         }
 
         @Test
+        fun `worker - failure log interval above a day - startup fails naming the option`() {
+            // Arrange
+            val app = app.withPropertyValues("pendenz.worker.failure-log-interval=25h")
+
+            // Act
+            app.run { context ->
+                // Assert
+                assertThat(context).hasFailed()
+                assertThat(context.failureChain()).contains("failureLogInterval")
+            }
+        }
+
+        @Test
         fun `worker - promotion batch size of zero - startup fails naming the bound value`() {
             // Arrange
             val app = app.withPropertyValues("pendenz.worker.promotion-batch-size=0")

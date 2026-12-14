@@ -117,6 +117,13 @@
       "description": "How far the clock of the queue may differ from the time of the database before the worker logs a warning. Unset, the default, is a tenth of the lock timeout."
     },
     {
+      "name": "pendenz.worker.failure-log-interval",
+      "type": "java.time.Duration",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "description": "How often a step the worker repeats, such as the poll or a part of the maintenance sweep, writes its log entry while it keeps failing; failures in between are counted and named in the next entry. Zero logs every failure. At most one day.",
+      "defaultValue": "1m"
+    },
+    {
       "name": "pendenz.worker.retention-batch-size",
       "type": "java.lang.Integer",
       "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
