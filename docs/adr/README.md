@@ -69,3 +69,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0061](0061-the-handlers-of-a-predecessor-that-has-ended.md) | The handlers of a predecessor that has ended | accepted |
 | [0062](0062-the-packages-of-the-core.md) | The packages of the core | accepted |
 | [0063](0063-the-operations-of-a-queue.md) | The operations of a queue | accepted |
+| [0064](0064-holding-a-planned-cycle.md) | Holding a planned cycle | proposed |
