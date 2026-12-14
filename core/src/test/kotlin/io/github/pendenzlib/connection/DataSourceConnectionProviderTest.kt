@@ -1,4 +1,4 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.connection
 
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat

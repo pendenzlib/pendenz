@@ -162,7 +162,7 @@ public final class io/github/pendenzlib/javaapi/PendenzJava$Builder {
 	public final fun build ()Lio/github/pendenzlib/javaapi/PendenzJava;
 	public final fun callerDefaults (Lio/github/pendenzlib/listener/CallerDefaults;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun clock (Ljava/time/Clock;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
-	public final fun connectionProvider (Lio/github/pendenzlib/ConnectionProvider;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
+	public final fun connectionProvider (Lio/github/pendenzlib/connection/ConnectionProvider;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun connectionProvider (Lio/github/pendenzlib/javaapi/BlockingConnectionProvider;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun cycleRecurrence (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleRecurrence;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun cycleRecurrence (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleRecurrence;Z)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;

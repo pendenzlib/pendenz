@@ -1,10 +1,10 @@
 package io.github.pendenzlib.spring.boot
 
-import io.github.pendenzlib.ConnectionProvider
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.WakeUp
 import io.github.pendenzlib.claim.ClaimStrategy
 import io.github.pendenzlib.claim.FairClaim
+import io.github.pendenzlib.connection.ConnectionProvider
 import io.github.pendenzlib.javaapi.PendenzJava
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.schema.TaskTable

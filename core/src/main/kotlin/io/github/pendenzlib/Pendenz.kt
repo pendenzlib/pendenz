@@ -1,5 +1,7 @@
 package io.github.pendenzlib
 
+import io.github.pendenzlib.connection.ConnectionProvider
+import io.github.pendenzlib.connection.DataSourceConnectionProvider
 import io.github.pendenzlib.cycle.CycleBeingStarted
 import io.github.pendenzlib.cycle.CycleEvent
 import io.github.pendenzlib.cycle.CycleLane

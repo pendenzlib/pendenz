@@ -45,7 +45,7 @@ public interface TaskStore<ID : Any> {
     /** Runs [block] inside a transaction this store manages and returns its result. */
     public suspend fun <T> transaction(block: (StoreTransaction) -> T): T
 
-    /** Like [transaction] for a [block] that only reads; see [io.github.pendenzlib.ConnectionProvider]. */
+    /** Like [transaction] for a [block] that only reads; see [io.github.pendenzlib.connection.ConnectionProvider]. */
     public suspend fun <T> readTransaction(block: (StoreTransaction) -> T): T = transaction(block)
 
     /**

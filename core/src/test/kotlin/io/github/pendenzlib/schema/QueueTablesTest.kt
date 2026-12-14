@@ -1,7 +1,7 @@
 package io.github.pendenzlib.schema
 
-import io.github.pendenzlib.ConnectionProvider
 import io.github.pendenzlib.Pendenz
+import io.github.pendenzlib.connection.ConnectionProvider
 import io.github.pendenzlib.store.InMemoryTaskStore
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

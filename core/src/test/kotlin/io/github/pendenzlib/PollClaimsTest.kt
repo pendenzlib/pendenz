@@ -1,6 +1,7 @@
 package io.github.pendenzlib
 
 import io.github.pendenzlib.claim.Claims
+import io.github.pendenzlib.connection.DataSourceConnectionProvider
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.resource.ResourceLimit

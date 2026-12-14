@@ -1,7 +1,7 @@
 package io.github.pendenzlib.spring.boot
 
-import io.github.pendenzlib.ConnectionProvider
 import io.github.pendenzlib.Pendenz
+import io.github.pendenzlib.connection.ConnectionProvider
 import io.github.pendenzlib.javaapi.BlockingTaskInterceptor
 import io.github.pendenzlib.listener.CallerDefaults
 import io.github.pendenzlib.listener.ErrorDescription

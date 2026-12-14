@@ -1,7 +1,7 @@
 package io.github.pendenzlib.spring
 
-import io.github.pendenzlib.ConnectionProvider
-import io.github.pendenzlib.DataSourceConnectionProvider
+import io.github.pendenzlib.connection.ConnectionProvider
+import io.github.pendenzlib.connection.DataSourceConnectionProvider
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import org.springframework.jdbc.datasource.DataSourceUtils

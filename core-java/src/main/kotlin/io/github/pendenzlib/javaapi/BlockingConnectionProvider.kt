@@ -1,6 +1,6 @@
 package io.github.pendenzlib.javaapi
 
-import io.github.pendenzlib.ConnectionProvider
+import io.github.pendenzlib.connection.ConnectionProvider
 import java.sql.Connection
 import java.util.function.Function
 

@@ -1,7 +1,6 @@
 package io.github.pendenzlib.javaapi
 
 import io.github.pendenzlib.Backlog
-import io.github.pendenzlib.ConnectionProvider
 import io.github.pendenzlib.EnqueueRequest
 import io.github.pendenzlib.ExecutionTimeoutSetting
 import io.github.pendenzlib.Pendenz
@@ -11,6 +10,7 @@ import io.github.pendenzlib.TaskResult
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.connection.ConnectionProvider
 import io.github.pendenzlib.cycle.CycleRecord
 import io.github.pendenzlib.cycle.CycleRecurrence
 import io.github.pendenzlib.cycle.CycleRecurrenceSetting

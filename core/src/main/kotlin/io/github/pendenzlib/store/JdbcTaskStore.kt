@@ -1,11 +1,11 @@
 package io.github.pendenzlib.store
 
 import io.github.pendenzlib.Backlog
-import io.github.pendenzlib.ConnectionProvider
 import io.github.pendenzlib.FINISHED_STATUSES
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskRecord
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.connection.ConnectionProvider
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
