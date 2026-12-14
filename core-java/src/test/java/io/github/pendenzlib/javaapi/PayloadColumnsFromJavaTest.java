@@ -2,8 +2,8 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.pendenzlib.PayloadColumn;
-import io.github.pendenzlib.SqlType;
+import io.github.pendenzlib.payload.PayloadColumn;
+import io.github.pendenzlib.payload.SqlType;
 import io.github.pendenzlib.TaskType;
 import java.util.List;
 import java.util.Map;

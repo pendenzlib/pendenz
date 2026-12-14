@@ -1,5 +1,8 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.payload
 
+import io.github.pendenzlib.Pendenz
+import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.InMemoryTaskStore
 import kotlinx.coroutines.runBlocking

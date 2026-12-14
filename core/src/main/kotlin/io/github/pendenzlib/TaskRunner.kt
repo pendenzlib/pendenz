@@ -1,5 +1,6 @@
 package io.github.pendenzlib
 
+import io.github.pendenzlib.payload.UnsupportedPayloadVersionException
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.Outcome
 import io.github.pendenzlib.store.TaskStore

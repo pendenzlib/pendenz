@@ -5,10 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 import io.github.pendenzlib.ExponentialBackoff;
-import io.github.pendenzlib.PayloadUpgrade;
+import io.github.pendenzlib.payload.PayloadUpgrade;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
-import io.github.pendenzlib.UnsupportedPayloadVersionException;
+import io.github.pendenzlib.payload.UnsupportedPayloadVersionException;
 import io.github.pendenzlib.javaapi.PendenzJava;
 import java.time.LocalDate;
 import java.util.List;

@@ -427,7 +427,7 @@ public class InsertedTask<ID : Any>
  * @property createdAt the queue's clock at the time of enqueuing.
  * @property idempotencyKey the caller's key, unique per type, or null.
  * @property createdBy who or what enqueued the task, or null.
- * @property payload column values, see [io.github.pendenzlib.PayloadMapping].
+ * @property payload column values, see [io.github.pendenzlib.payload.PayloadMapping].
  * @property payloadVersion the schema version of [payload].
  * @property lane the fairness group within the type, or null for the singles. See ADR 0015.
  * @property priority higher runs first; 0 by default.

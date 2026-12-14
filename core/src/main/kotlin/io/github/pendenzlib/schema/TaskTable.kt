@@ -48,7 +48,7 @@ public class TaskTable<ID : Any>
  * Column names for the concepts Pendenz needs. Every concept must map to a
  * column; the names are the application's choice. Payload columns are not
  * here: each task type declares its own, see
- * [io.github.pendenzlib.PayloadMapping].
+ * [io.github.pendenzlib.payload.PayloadMapping].
  *
  * @property id primary key, see [IdType].
  * @property type the registered task type name.

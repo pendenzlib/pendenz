@@ -1,4 +1,4 @@
-public final class io/github/pendenzlib/jackson/JacksonCodec : io/github/pendenzlib/PayloadCodec {
+public final class io/github/pendenzlib/jackson/JacksonCodec : io/github/pendenzlib/payload/PayloadCodec {
 	public static final field Companion Lio/github/pendenzlib/jackson/JacksonCodec$Companion;
 	public synthetic fun <init> (Ltools/jackson/databind/ObjectMapper;Ltools/jackson/databind/JavaType;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun decode (Ljava/lang/String;)Ljava/lang/Object;
@@ -20,13 +20,13 @@ public final class io/github/pendenzlib/jackson/JacksonCodec$Companion {
 
 public final class io/github/pendenzlib/jackson/JacksonPayloadUpgrade {
 	public static final field INSTANCE Lio/github/pendenzlib/jackson/JacksonPayloadUpgrade;
-	public static final fun json (Ljava/util/function/UnaryOperator;)Lio/github/pendenzlib/PayloadUpgrade;
-	public static final fun json (Ltools/jackson/databind/ObjectMapper;Ljava/lang/String;Ljava/util/function/UnaryOperator;)Lio/github/pendenzlib/PayloadUpgrade;
-	public static final fun json (Ltools/jackson/databind/ObjectMapper;Ljava/util/function/UnaryOperator;)Lio/github/pendenzlib/PayloadUpgrade;
-	public static synthetic fun json$default (Ltools/jackson/databind/ObjectMapper;Ljava/lang/String;Ljava/util/function/UnaryOperator;ILjava/lang/Object;)Lio/github/pendenzlib/PayloadUpgrade;
-	public static final fun node (Ljava/util/function/UnaryOperator;)Lio/github/pendenzlib/PayloadUpgrade;
-	public static final fun node (Ltools/jackson/databind/ObjectMapper;Ljava/lang/String;Ljava/util/function/UnaryOperator;)Lio/github/pendenzlib/PayloadUpgrade;
-	public static final fun node (Ltools/jackson/databind/ObjectMapper;Ljava/util/function/UnaryOperator;)Lio/github/pendenzlib/PayloadUpgrade;
-	public static synthetic fun node$default (Ltools/jackson/databind/ObjectMapper;Ljava/lang/String;Ljava/util/function/UnaryOperator;ILjava/lang/Object;)Lio/github/pendenzlib/PayloadUpgrade;
+	public static final fun json (Ljava/util/function/UnaryOperator;)Lio/github/pendenzlib/payload/PayloadUpgrade;
+	public static final fun json (Ltools/jackson/databind/ObjectMapper;Ljava/lang/String;Ljava/util/function/UnaryOperator;)Lio/github/pendenzlib/payload/PayloadUpgrade;
+	public static final fun json (Ltools/jackson/databind/ObjectMapper;Ljava/util/function/UnaryOperator;)Lio/github/pendenzlib/payload/PayloadUpgrade;
+	public static synthetic fun json$default (Ltools/jackson/databind/ObjectMapper;Ljava/lang/String;Ljava/util/function/UnaryOperator;ILjava/lang/Object;)Lio/github/pendenzlib/payload/PayloadUpgrade;
+	public static final fun node (Ljava/util/function/UnaryOperator;)Lio/github/pendenzlib/payload/PayloadUpgrade;
+	public static final fun node (Ltools/jackson/databind/ObjectMapper;Ljava/lang/String;Ljava/util/function/UnaryOperator;)Lio/github/pendenzlib/payload/PayloadUpgrade;
+	public static final fun node (Ltools/jackson/databind/ObjectMapper;Ljava/util/function/UnaryOperator;)Lio/github/pendenzlib/payload/PayloadUpgrade;
+	public static synthetic fun node$default (Ltools/jackson/databind/ObjectMapper;Ljava/lang/String;Ljava/util/function/UnaryOperator;ILjava/lang/Object;)Lio/github/pendenzlib/payload/PayloadUpgrade;
 }
 

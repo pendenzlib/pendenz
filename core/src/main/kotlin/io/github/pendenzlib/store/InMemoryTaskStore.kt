@@ -6,12 +6,12 @@ import io.github.pendenzlib.CycleRecord
 import io.github.pendenzlib.CycleStatus
 import io.github.pendenzlib.CycleStatusTransitions
 import io.github.pendenzlib.FINISHED_STATUSES
-import io.github.pendenzlib.PayloadColumn
 import io.github.pendenzlib.PredecessorEnd
 import io.github.pendenzlib.ResourceLimit
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskRecord
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.schema.IdType
 import java.sql.Connection
 import java.time.Instant

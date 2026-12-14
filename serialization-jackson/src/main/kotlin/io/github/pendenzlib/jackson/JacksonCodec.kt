@@ -1,6 +1,6 @@
 package io.github.pendenzlib.jackson
 
-import io.github.pendenzlib.PayloadCodec
+import io.github.pendenzlib.payload.PayloadCodec
 import tools.jackson.core.type.TypeReference
 import tools.jackson.databind.JavaType
 import tools.jackson.databind.ObjectMapper

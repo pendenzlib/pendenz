@@ -1,4 +1,4 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.payload
 
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json

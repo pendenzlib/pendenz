@@ -2,9 +2,9 @@ package io.github.pendenzlib.store
 
 import io.github.pendenzlib.CycleLane
 import io.github.pendenzlib.DataSourceConnectionProvider
-import io.github.pendenzlib.PayloadColumn
-import io.github.pendenzlib.SqlType
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.payload.PayloadColumn
+import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ExecutionTimeoutTable

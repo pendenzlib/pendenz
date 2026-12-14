@@ -4,9 +4,9 @@ import io.github.pendenzlib.CycleLane
 import io.github.pendenzlib.CycleRecord
 import io.github.pendenzlib.CycleStatus
 import io.github.pendenzlib.CycleStatusTransitions
-import io.github.pendenzlib.PayloadColumn
 import io.github.pendenzlib.PredecessorEnd
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.schema.CycleColumns
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.schema.TaskColumns

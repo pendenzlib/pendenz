@@ -1,7 +1,7 @@
 package io.github.pendenzlib.store
 
-import io.github.pendenzlib.PayloadColumn
-import io.github.pendenzlib.SqlType
+import io.github.pendenzlib.payload.PayloadColumn
+import io.github.pendenzlib.payload.SqlType
 import java.sql.Connection
 import java.sql.PreparedStatement
 import java.sql.ResultSet

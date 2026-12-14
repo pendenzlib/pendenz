@@ -1,5 +1,6 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.payload
 
+import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.schema.payloadColumnsOf
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy

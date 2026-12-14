@@ -1,4 +1,4 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.payload
 
 import java.math.BigDecimal
 import java.time.Instant

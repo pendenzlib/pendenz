@@ -2,9 +2,9 @@ package io.github.pendenzlib.store
 
 import io.github.pendenzlib.CycleRecord
 import io.github.pendenzlib.CycleStatus
-import io.github.pendenzlib.PayloadColumn
 import io.github.pendenzlib.PredecessorEnd
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.payload.PayloadColumn
 import java.time.Instant
 
 /**

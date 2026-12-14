@@ -2,7 +2,7 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.pendenzlib.PayloadCodec;
+import io.github.pendenzlib.payload.PayloadCodec;
 import io.github.pendenzlib.TaskRecord;
 import io.github.pendenzlib.TaskResult;
 import io.github.pendenzlib.TaskStatus;

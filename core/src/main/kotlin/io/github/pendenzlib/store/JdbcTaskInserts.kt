@@ -1,6 +1,6 @@
 package io.github.pendenzlib.store
 
-import io.github.pendenzlib.PayloadColumn
+import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.schema.TaskColumns
 import java.sql.ResultSet

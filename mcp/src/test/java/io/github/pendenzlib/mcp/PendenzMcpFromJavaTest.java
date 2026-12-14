@@ -3,7 +3,7 @@ package io.github.pendenzlib.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.pendenzlib.Hold;
-import io.github.pendenzlib.PayloadCodec;
+import io.github.pendenzlib.payload.PayloadCodec;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.PendenzJava;

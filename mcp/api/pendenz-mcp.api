@@ -45,8 +45,8 @@ public final class io/github/pendenzlib/mcp/PendenzMcp$Builder {
 	public final fun reasonText (Lio/github/pendenzlib/mcp/ReasonText;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
 	public final fun serverName (Ljava/lang/String;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
 	public final fun tool (Lio/github/pendenzlib/TaskType;Ljava/lang/String;Ljava/lang/String;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
-	public final fun tool (Lio/github/pendenzlib/TaskType;Ljava/lang/String;Ljava/lang/String;Lio/github/pendenzlib/PayloadCodec;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
-	public static synthetic fun tool$default (Lio/github/pendenzlib/mcp/PendenzMcp$Builder;Lio/github/pendenzlib/TaskType;Ljava/lang/String;Ljava/lang/String;Lio/github/pendenzlib/PayloadCodec;ILjava/lang/Object;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
+	public final fun tool (Lio/github/pendenzlib/TaskType;Ljava/lang/String;Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadCodec;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
+	public static synthetic fun tool$default (Lio/github/pendenzlib/mcp/PendenzMcp$Builder;Lio/github/pendenzlib/TaskType;Ljava/lang/String;Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadCodec;ILjava/lang/Object;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
 }
 
 public final class io/github/pendenzlib/mcp/PendenzMcp$Companion {

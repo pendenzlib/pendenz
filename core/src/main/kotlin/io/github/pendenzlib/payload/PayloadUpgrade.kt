@@ -1,5 +1,6 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.payload
 
+import io.github.pendenzlib.TaskType
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 

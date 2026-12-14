@@ -1,12 +1,12 @@
 package io.github.pendenzlib.examples.catalog
 
 import io.github.pendenzlib.ExponentialBackoff
-import io.github.pendenzlib.PayloadColumn
-import io.github.pendenzlib.SqlType
 import io.github.pendenzlib.TaskResource
 import io.github.pendenzlib.TaskResult
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.Verdict
+import io.github.pendenzlib.payload.PayloadColumn
+import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.TaskTable

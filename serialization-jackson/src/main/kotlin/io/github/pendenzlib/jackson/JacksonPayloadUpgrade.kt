@@ -1,7 +1,7 @@
 package io.github.pendenzlib.jackson
 
-import io.github.pendenzlib.JsonPayload
-import io.github.pendenzlib.PayloadUpgrade
+import io.github.pendenzlib.payload.JsonPayload
+import io.github.pendenzlib.payload.PayloadUpgrade
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.databind.json.JsonMapper

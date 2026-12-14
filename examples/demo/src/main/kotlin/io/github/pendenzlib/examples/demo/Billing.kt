@@ -1,10 +1,10 @@
 package io.github.pendenzlib.examples.demo
 
 import io.github.pendenzlib.ExponentialBackoff
-import io.github.pendenzlib.PayloadColumn
 import io.github.pendenzlib.Retention
-import io.github.pendenzlib.SqlType
 import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.payload.PayloadColumn
+import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.schema.TaskTable
 import java.time.Duration
 

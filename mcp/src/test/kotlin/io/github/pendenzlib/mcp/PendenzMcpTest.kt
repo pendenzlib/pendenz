@@ -1,9 +1,9 @@
 package io.github.pendenzlib.mcp
 
-import io.github.pendenzlib.PayloadColumn
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.SqlType
 import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.payload.PayloadColumn
+import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.schema.IdType
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable

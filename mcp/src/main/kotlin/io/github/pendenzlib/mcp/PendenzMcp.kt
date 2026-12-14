@@ -1,10 +1,10 @@
 package io.github.pendenzlib.mcp
 
-import io.github.pendenzlib.JsonPayload
-import io.github.pendenzlib.PayloadCodec
-import io.github.pendenzlib.PayloadValues
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.payload.JsonPayload
+import io.github.pendenzlib.payload.PayloadCodec
+import io.github.pendenzlib.payload.PayloadValues
 import io.github.pendenzlib.schema.IdType
 import io.modelcontextprotocol.json.McpJsonDefaults
 import io.modelcontextprotocol.json.McpJsonMapper

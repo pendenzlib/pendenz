@@ -1,6 +1,6 @@
 package io.github.pendenzlib.javaapi;
 
-import io.github.pendenzlib.PayloadCodec;
+import io.github.pendenzlib.payload.PayloadCodec;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 

@@ -53,13 +53,6 @@ public abstract interface class io/github/pendenzlib/Claims {
 	public abstract fun oldest (I)Ljava/util/List;
 }
 
-public final class io/github/pendenzlib/ColumnsPayload : io/github/pendenzlib/PayloadMapping {
-	public fun <init> (Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
-	public fun getColumns ()Ljava/util/List;
-	public fun read (Lio/github/pendenzlib/PayloadValues;)Ljava/lang/Object;
-	public fun write (Ljava/lang/Object;)Ljava/util/Map;
-}
-
 public abstract interface class io/github/pendenzlib/ConnectionProvider {
 	public fun afterCommit (Lkotlin/jvm/functions/Function0;)V
 	public fun inReadTransaction (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -324,32 +317,6 @@ public final class io/github/pendenzlib/Hold$Companion {
 	public final fun rule (Lio/github/pendenzlib/Hold;)Lio/github/pendenzlib/Hold;
 }
 
-public final class io/github/pendenzlib/JsonPayload : io/github/pendenzlib/PayloadMapping {
-	public static final field Companion Lio/github/pendenzlib/JsonPayload$Companion;
-	public static final field DEFAULT_COLUMN Ljava/lang/String;
-	public fun <init> (Lio/github/pendenzlib/PayloadCodec;)V
-	public fun <init> (Lio/github/pendenzlib/PayloadCodec;Ljava/lang/String;)V
-	public synthetic fun <init> (Lio/github/pendenzlib/PayloadCodec;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getColumn ()Ljava/lang/String;
-	public fun getColumns ()Ljava/util/List;
-	public fun read (Lio/github/pendenzlib/PayloadValues;)Ljava/lang/Object;
-	public fun write (Ljava/lang/Object;)Ljava/util/Map;
-}
-
-public final class io/github/pendenzlib/JsonPayload$Companion {
-}
-
-public final class io/github/pendenzlib/KotlinxJsonCodec : io/github/pendenzlib/PayloadCodec {
-	public static final field Companion Lio/github/pendenzlib/KotlinxJsonCodec$Companion;
-	public fun <init> (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/json/Json;)V
-	public synthetic fun <init> (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/json/Json;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun decode (Ljava/lang/String;)Ljava/lang/Object;
-	public fun encode (Ljava/lang/Object;)Ljava/lang/String;
-}
-
-public final class io/github/pendenzlib/KotlinxJsonCodec$Companion {
-}
-
 public final class io/github/pendenzlib/LockExpiredException : java/lang/RuntimeException {
 	public fun <init> (Ljava/lang/String;Ljava/time/Instant;)V
 	public final fun getLockedBy ()Ljava/lang/String;
@@ -383,65 +350,6 @@ public final class io/github/pendenzlib/OperatorMove {
 public final class io/github/pendenzlib/OutcomeNotRecordedException : java/lang/RuntimeException {
 	public fun <init> (Ljava/lang/String;ZLjava/lang/Throwable;)V
 	public final fun isRefused ()Z
-}
-
-public abstract interface class io/github/pendenzlib/PayloadCodec {
-	public abstract fun decode (Ljava/lang/String;)Ljava/lang/Object;
-	public abstract fun encode (Ljava/lang/Object;)Ljava/lang/String;
-}
-
-public final class io/github/pendenzlib/PayloadColumn {
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/SqlType;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getName ()Ljava/lang/String;
-	public final fun getType ()Lio/github/pendenzlib/SqlType;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class io/github/pendenzlib/PayloadMapping {
-	public abstract fun getColumns ()Ljava/util/List;
-	public abstract fun read (Lio/github/pendenzlib/PayloadValues;)Ljava/lang/Object;
-	public abstract fun write (Ljava/lang/Object;)Ljava/util/Map;
-}
-
-public abstract interface class io/github/pendenzlib/PayloadUpgrade {
-	public static final field Companion Lio/github/pendenzlib/PayloadUpgrade$Companion;
-	public static fun json (Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/PayloadUpgrade;
-	public static fun json (Lkotlinx/serialization/json/Json;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/PayloadUpgrade;
-	public static fun json (Lkotlinx/serialization/json/Json;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/PayloadUpgrade;
-	public abstract fun upgrade (Ljava/util/Map;)Ljava/util/Map;
-}
-
-public final class io/github/pendenzlib/PayloadUpgrade$Companion {
-	public final fun json (Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/PayloadUpgrade;
-	public final fun json (Lkotlinx/serialization/json/Json;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/PayloadUpgrade;
-	public final fun json (Lkotlinx/serialization/json/Json;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/PayloadUpgrade;
-	public static synthetic fun json$default (Lio/github/pendenzlib/PayloadUpgrade$Companion;Lkotlinx/serialization/json/Json;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/github/pendenzlib/PayloadUpgrade;
-}
-
-public final class io/github/pendenzlib/PayloadValues {
-	public fun <init> (Ljava/util/Map;)V
-	public final fun getBoolean (Ljava/lang/String;)Z
-	public final fun getBooleanOrNull (Ljava/lang/String;)Ljava/lang/Boolean;
-	public final fun getDate (Ljava/lang/String;)Ljava/time/LocalDate;
-	public final fun getDateOrNull (Ljava/lang/String;)Ljava/time/LocalDate;
-	public final fun getDecimal (Ljava/lang/String;)Ljava/math/BigDecimal;
-	public final fun getDecimalOrNull (Ljava/lang/String;)Ljava/math/BigDecimal;
-	public final fun getInstant (Ljava/lang/String;)Ljava/time/Instant;
-	public final fun getInstantOrNull (Ljava/lang/String;)Ljava/time/Instant;
-	public final fun getInt (Ljava/lang/String;)I
-	public final fun getIntOrNull (Ljava/lang/String;)Ljava/lang/Integer;
-	public final fun getJson (Ljava/lang/String;)Ljava/lang/String;
-	public final fun getJsonOrNull (Ljava/lang/String;)Ljava/lang/String;
-	public final fun getLong (Ljava/lang/String;)J
-	public final fun getLongOrNull (Ljava/lang/String;)Ljava/lang/Long;
-	public final fun getString (Ljava/lang/String;)Ljava/lang/String;
-	public final fun getStringOrNull (Ljava/lang/String;)Ljava/lang/String;
-	public final fun getUuid (Ljava/lang/String;)Ljava/util/UUID;
-	public final fun getUuidOrNull (Ljava/lang/String;)Ljava/util/UUID;
-	public final fun toMap ()Ljava/util/Map;
-	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/pendenzlib/Pendenz {
@@ -703,23 +611,6 @@ public final class io/github/pendenzlib/ScheduleState {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/github/pendenzlib/SqlType : java/lang/Enum {
-	public static final field BIGINT Lio/github/pendenzlib/SqlType;
-	public static final field BOOLEAN Lio/github/pendenzlib/SqlType;
-	public static final field DATE Lio/github/pendenzlib/SqlType;
-	public static final field INTEGER Lio/github/pendenzlib/SqlType;
-	public static final field JSONB Lio/github/pendenzlib/SqlType;
-	public static final field NUMERIC Lio/github/pendenzlib/SqlType;
-	public static final field TEXT Lio/github/pendenzlib/SqlType;
-	public static final field TIMESTAMPTZ Lio/github/pendenzlib/SqlType;
-	public static final field UUID Lio/github/pendenzlib/SqlType;
-	public final fun getDdl ()Ljava/lang/String;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public final fun getJavaType ()Ljava/lang/Class;
-	public static fun valueOf (Ljava/lang/String;)Lio/github/pendenzlib/SqlType;
-	public static fun values ()[Lio/github/pendenzlib/SqlType;
-}
-
 public final class io/github/pendenzlib/TaskContext {
 	public fun <init> (Ljava/lang/Object;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;ILjava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/time/Instant;Ljava/time/Instant;Ljava/time/Instant;)V
 	public fun <init> (Ljava/lang/Object;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;ILjava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/time/Instant;Ljava/time/Instant;Ljava/time/Instant;Ljava/time/Instant;)V
@@ -929,10 +820,10 @@ public final class io/github/pendenzlib/TaskResource$None : io/github/pendenzlib
 
 public final class io/github/pendenzlib/TaskResult {
 	public static final field Companion Lio/github/pendenzlib/TaskResult$Companion;
-	public fun <init> (Lio/github/pendenzlib/PayloadCodec;)V
-	public fun <init> (Lio/github/pendenzlib/PayloadCodec;Lio/github/pendenzlib/ResultValidator;)V
-	public synthetic fun <init> (Lio/github/pendenzlib/PayloadCodec;Lio/github/pendenzlib/ResultValidator;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getCodec ()Lio/github/pendenzlib/PayloadCodec;
+	public fun <init> (Lio/github/pendenzlib/payload/PayloadCodec;)V
+	public fun <init> (Lio/github/pendenzlib/payload/PayloadCodec;Lio/github/pendenzlib/ResultValidator;)V
+	public synthetic fun <init> (Lio/github/pendenzlib/payload/PayloadCodec;Lio/github/pendenzlib/ResultValidator;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getCodec ()Lio/github/pendenzlib/payload/PayloadCodec;
 	public final fun getValidator ()Lio/github/pendenzlib/ResultValidator;
 }
 
@@ -975,34 +866,34 @@ public final class io/github/pendenzlib/TaskStatusTransitions {
 
 public final class io/github/pendenzlib/TaskType {
 	public static final field Companion Lio/github/pendenzlib/TaskType$Companion;
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadCodec;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;I)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;I)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/OnDuplicateKey;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/OnDuplicateKey;Ljava/time/Duration;)V
-	public synthetic fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/OnDuplicateKey;Ljava/time/Duration;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadMapping;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;I)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;I)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/OnDuplicateKey;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/OnDuplicateKey;Ljava/time/Duration;)V
-	public synthetic fun <init> (Ljava/lang/String;Lio/github/pendenzlib/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/OnDuplicateKey;Ljava/time/Duration;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public static final fun builder (Ljava/lang/String;Lio/github/pendenzlib/PayloadCodec;)Lio/github/pendenzlib/TaskType$Builder;
-	public static final fun builder (Ljava/lang/String;Lio/github/pendenzlib/PayloadMapping;)Lio/github/pendenzlib/TaskType$Builder;
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadCodec;)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;I)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;I)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/OnDuplicateKey;)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/OnDuplicateKey;Ljava/time/Duration;)V
+	public synthetic fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadCodec;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/OnDuplicateKey;Ljava/time/Duration;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadMapping;)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;I)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;I)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/OnDuplicateKey;)V
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/OnDuplicateKey;Ljava/time/Duration;)V
+	public synthetic fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/OnDuplicateKey;Ljava/time/Duration;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public static final fun builder (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadCodec;)Lio/github/pendenzlib/TaskType$Builder;
+	public static final fun builder (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadMapping;)Lio/github/pendenzlib/TaskType$Builder;
 	public static final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/TaskType;
 	public static final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;)Lio/github/pendenzlib/TaskType;
 	public static final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;I)Lio/github/pendenzlib/TaskType;
@@ -1022,7 +913,7 @@ public final class io/github/pendenzlib/TaskType {
 	public final fun getHold ()Lio/github/pendenzlib/Hold;
 	public final fun getName ()Ljava/lang/String;
 	public final fun getOnDuplicateKey ()Lio/github/pendenzlib/OnDuplicateKey;
-	public final fun getPayload ()Lio/github/pendenzlib/PayloadMapping;
+	public final fun getPayload ()Lio/github/pendenzlib/payload/PayloadMapping;
 	public final fun getPreview ()Lkotlin/jvm/functions/Function1;
 	public final fun getRefusedWriteRetry ()Ljava/time/Duration;
 	public final fun getResource ()Lio/github/pendenzlib/TaskResource;
@@ -1046,14 +937,14 @@ public final class io/github/pendenzlib/TaskType$Builder {
 	public final fun resource (Lio/github/pendenzlib/TaskResource;)Lio/github/pendenzlib/TaskType$Builder;
 	public final fun retention (Lio/github/pendenzlib/Retention;)Lio/github/pendenzlib/TaskType$Builder;
 	public final fun retryPolicy (Lio/github/pendenzlib/RetryPolicy;)Lio/github/pendenzlib/TaskType$Builder;
-	public final fun upgrade (ILio/github/pendenzlib/PayloadUpgrade;)Lio/github/pendenzlib/TaskType$Builder;
+	public final fun upgrade (ILio/github/pendenzlib/payload/PayloadUpgrade;)Lio/github/pendenzlib/TaskType$Builder;
 	public final fun upgrades (Ljava/util/Map;)Lio/github/pendenzlib/TaskType$Builder;
 	public final fun version (I)Lio/github/pendenzlib/TaskType$Builder;
 }
 
 public final class io/github/pendenzlib/TaskType$Companion {
-	public final fun builder (Ljava/lang/String;Lio/github/pendenzlib/PayloadCodec;)Lio/github/pendenzlib/TaskType$Builder;
-	public final fun builder (Ljava/lang/String;Lio/github/pendenzlib/PayloadMapping;)Lio/github/pendenzlib/TaskType$Builder;
+	public final fun builder (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadCodec;)Lio/github/pendenzlib/TaskType$Builder;
+	public final fun builder (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadMapping;)Lio/github/pendenzlib/TaskType$Builder;
 	public final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/TaskType;
 	public final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;)Lio/github/pendenzlib/TaskType;
 	public final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;I)Lio/github/pendenzlib/TaskType;
@@ -1067,15 +958,6 @@ public final class io/github/pendenzlib/TaskType$Companion {
 	public final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/OnDuplicateKey;)Lio/github/pendenzlib/TaskType;
 	public final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/OnDuplicateKey;Ljava/time/Duration;)Lio/github/pendenzlib/TaskType;
 	public static synthetic fun columns$default (Lio/github/pendenzlib/TaskType$Companion;Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/TaskResource;ILio/github/pendenzlib/Hold;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/OnDuplicateKey;Ljava/time/Duration;ILjava/lang/Object;)Lio/github/pendenzlib/TaskType;
-}
-
-public final class io/github/pendenzlib/UnsupportedPayloadVersionException : java/lang/RuntimeException {
-	public fun <init> (Ljava/lang/String;II)V
-	public fun <init> (Ljava/lang/String;IILjava/lang/Throwable;)V
-	public synthetic fun <init> (Ljava/lang/String;IILjava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getStoredVersion ()I
-	public final fun getSupportedVersion ()I
-	public final fun getTaskType ()Ljava/lang/String;
 }
 
 public abstract class io/github/pendenzlib/Verdict {
@@ -1161,6 +1043,124 @@ public final class io/github/pendenzlib/WorkerOptions$Builder {
 
 public final class io/github/pendenzlib/WorkerOptions$Companion {
 	public final fun builder ()Lio/github/pendenzlib/WorkerOptions$Builder;
+}
+
+public final class io/github/pendenzlib/payload/ColumnsPayload : io/github/pendenzlib/payload/PayloadMapping {
+	public fun <init> (Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
+	public fun getColumns ()Ljava/util/List;
+	public fun read (Lio/github/pendenzlib/payload/PayloadValues;)Ljava/lang/Object;
+	public fun write (Ljava/lang/Object;)Ljava/util/Map;
+}
+
+public final class io/github/pendenzlib/payload/JsonPayload : io/github/pendenzlib/payload/PayloadMapping {
+	public static final field Companion Lio/github/pendenzlib/payload/JsonPayload$Companion;
+	public static final field DEFAULT_COLUMN Ljava/lang/String;
+	public fun <init> (Lio/github/pendenzlib/payload/PayloadCodec;)V
+	public fun <init> (Lio/github/pendenzlib/payload/PayloadCodec;Ljava/lang/String;)V
+	public synthetic fun <init> (Lio/github/pendenzlib/payload/PayloadCodec;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getColumn ()Ljava/lang/String;
+	public fun getColumns ()Ljava/util/List;
+	public fun read (Lio/github/pendenzlib/payload/PayloadValues;)Ljava/lang/Object;
+	public fun write (Ljava/lang/Object;)Ljava/util/Map;
+}
+
+public final class io/github/pendenzlib/payload/JsonPayload$Companion {
+}
+
+public final class io/github/pendenzlib/payload/KotlinxJsonCodec : io/github/pendenzlib/payload/PayloadCodec {
+	public static final field Companion Lio/github/pendenzlib/payload/KotlinxJsonCodec$Companion;
+	public fun <init> (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/json/Json;)V
+	public synthetic fun <init> (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/json/Json;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun decode (Ljava/lang/String;)Ljava/lang/Object;
+	public fun encode (Ljava/lang/Object;)Ljava/lang/String;
+}
+
+public final class io/github/pendenzlib/payload/KotlinxJsonCodec$Companion {
+}
+
+public abstract interface class io/github/pendenzlib/payload/PayloadCodec {
+	public abstract fun decode (Ljava/lang/String;)Ljava/lang/Object;
+	public abstract fun encode (Ljava/lang/Object;)Ljava/lang/String;
+}
+
+public final class io/github/pendenzlib/payload/PayloadColumn {
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/SqlType;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getType ()Lio/github/pendenzlib/payload/SqlType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class io/github/pendenzlib/payload/PayloadMapping {
+	public abstract fun getColumns ()Ljava/util/List;
+	public abstract fun read (Lio/github/pendenzlib/payload/PayloadValues;)Ljava/lang/Object;
+	public abstract fun write (Ljava/lang/Object;)Ljava/util/Map;
+}
+
+public abstract interface class io/github/pendenzlib/payload/PayloadUpgrade {
+	public static final field Companion Lio/github/pendenzlib/payload/PayloadUpgrade$Companion;
+	public static fun json (Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadUpgrade;
+	public static fun json (Lkotlinx/serialization/json/Json;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadUpgrade;
+	public static fun json (Lkotlinx/serialization/json/Json;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadUpgrade;
+	public abstract fun upgrade (Ljava/util/Map;)Ljava/util/Map;
+}
+
+public final class io/github/pendenzlib/payload/PayloadUpgrade$Companion {
+	public final fun json (Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadUpgrade;
+	public final fun json (Lkotlinx/serialization/json/Json;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadUpgrade;
+	public final fun json (Lkotlinx/serialization/json/Json;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadUpgrade;
+	public static synthetic fun json$default (Lio/github/pendenzlib/payload/PayloadUpgrade$Companion;Lkotlinx/serialization/json/Json;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/github/pendenzlib/payload/PayloadUpgrade;
+}
+
+public final class io/github/pendenzlib/payload/PayloadValues {
+	public fun <init> (Ljava/util/Map;)V
+	public final fun getBoolean (Ljava/lang/String;)Z
+	public final fun getBooleanOrNull (Ljava/lang/String;)Ljava/lang/Boolean;
+	public final fun getDate (Ljava/lang/String;)Ljava/time/LocalDate;
+	public final fun getDateOrNull (Ljava/lang/String;)Ljava/time/LocalDate;
+	public final fun getDecimal (Ljava/lang/String;)Ljava/math/BigDecimal;
+	public final fun getDecimalOrNull (Ljava/lang/String;)Ljava/math/BigDecimal;
+	public final fun getInstant (Ljava/lang/String;)Ljava/time/Instant;
+	public final fun getInstantOrNull (Ljava/lang/String;)Ljava/time/Instant;
+	public final fun getInt (Ljava/lang/String;)I
+	public final fun getIntOrNull (Ljava/lang/String;)Ljava/lang/Integer;
+	public final fun getJson (Ljava/lang/String;)Ljava/lang/String;
+	public final fun getJsonOrNull (Ljava/lang/String;)Ljava/lang/String;
+	public final fun getLong (Ljava/lang/String;)J
+	public final fun getLongOrNull (Ljava/lang/String;)Ljava/lang/Long;
+	public final fun getString (Ljava/lang/String;)Ljava/lang/String;
+	public final fun getStringOrNull (Ljava/lang/String;)Ljava/lang/String;
+	public final fun getUuid (Ljava/lang/String;)Ljava/util/UUID;
+	public final fun getUuidOrNull (Ljava/lang/String;)Ljava/util/UUID;
+	public final fun toMap ()Ljava/util/Map;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/pendenzlib/payload/SqlType : java/lang/Enum {
+	public static final field BIGINT Lio/github/pendenzlib/payload/SqlType;
+	public static final field BOOLEAN Lio/github/pendenzlib/payload/SqlType;
+	public static final field DATE Lio/github/pendenzlib/payload/SqlType;
+	public static final field INTEGER Lio/github/pendenzlib/payload/SqlType;
+	public static final field JSONB Lio/github/pendenzlib/payload/SqlType;
+	public static final field NUMERIC Lio/github/pendenzlib/payload/SqlType;
+	public static final field TEXT Lio/github/pendenzlib/payload/SqlType;
+	public static final field TIMESTAMPTZ Lio/github/pendenzlib/payload/SqlType;
+	public static final field UUID Lio/github/pendenzlib/payload/SqlType;
+	public final fun getDdl ()Ljava/lang/String;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getJavaType ()Ljava/lang/Class;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/pendenzlib/payload/SqlType;
+	public static fun values ()[Lio/github/pendenzlib/payload/SqlType;
+}
+
+public final class io/github/pendenzlib/payload/UnsupportedPayloadVersionException : java/lang/RuntimeException {
+	public fun <init> (Ljava/lang/String;II)V
+	public fun <init> (Ljava/lang/String;IILjava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/lang/String;IILjava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getStoredVersion ()I
+	public final fun getSupportedVersion ()I
+	public final fun getTaskType ()Ljava/lang/String;
 }
 
 public final class io/github/pendenzlib/schema/CycleColumns {
