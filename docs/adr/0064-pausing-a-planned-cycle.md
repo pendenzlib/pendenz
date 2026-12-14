@@ -573,3 +573,33 @@ Found and not changed:
   snapshot and its lock. The second is covered as far as the test
   with an uncommitted pause goes: the pass skips the row and finds
   the mark in its next run.
+
+## Noted in the review of the implementation (2026-12-14)
+
+By the author of the implementation, against the criteria of the
+project's review. A general review of the diff by readers who know
+neither the decision nor the code has not run.
+
+Found and fixed, documents only:
+
+- `docs/metrics.md` did not say under which action a pause of a
+  planned cycle is counted.
+- The KDoc of `CycleEvent.to` did not name the event with `PLANNED`
+  before and after.
+
+Checked and left:
+
+- **Locks.** The statement of a pause changes no key column, so it
+  does not wait for the lock a plan takes on the cycle it names as
+  predecessor, and a plan behind a cycle does not wait for its pause.
+  A pause takes one row lock and no second one: no order of locks
+  that two calls could take the other way round.
+- **Plans.** `dueCycles` and `lockDueCycle` with the added condition
+  keep the partial index on the planned cycles; the plan tests of
+  ADR 0028 for the two statements pass unchanged. The statement of a
+  pause reads one row by its primary key.
+- **Each commit** builds by itself: the two commits after the core
+  add tests only.
+- **Limits that stay**: the guard knows the thread and the store
+  object (ADR 0057); a pause waits as long as a start takes and holds
+  a connection meanwhile.

@@ -95,9 +95,9 @@ public interface CycleStore<ID : Any> {
 
     /**
      * The PLANNED cycles of [types] that are due at [now], in the order of their ids (ADR 0057): the cycle
-     * is not paused (ADR 0064), the start
-     * time is null or not after [now], and the cycle named as predecessor is null or has ended as the row
-     * asks, FINISHED, or FINISHED or CANCELLED for [PredecessorEnd.ANY]. A predecessor one of whose tasks is
+     * is not paused (ADR 0064), the start time is null or not after [now], and the cycle named as
+     * predecessor is null or has ended as the row asks, FINISHED, or FINISHED or CANCELLED for
+     * [PredecessorEnd.ANY]. A predecessor one of whose tasks is
      * CANCELLED and still has a lock has not ended: a handler of it has not returned (ADR 0061). Locks nothing.
      */
     public fun dueCycles(
