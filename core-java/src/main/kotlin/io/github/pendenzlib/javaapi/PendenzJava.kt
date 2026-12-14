@@ -7,16 +7,11 @@ import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskRecord
 import io.github.pendenzlib.TaskResult
-import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.connection.ConnectionProvider
-import io.github.pendenzlib.cycle.CycleRecord
 import io.github.pendenzlib.cycle.CycleRecurrence
-import io.github.pendenzlib.cycle.CycleRecurrenceSetting
 import io.github.pendenzlib.cycle.CycleSource
-import io.github.pendenzlib.cycle.CycleTasks
-import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.listener.CallerDefaults
 import io.github.pendenzlib.listener.ErrorDescription
 import io.github.pendenzlib.listener.TaskInterceptor
@@ -44,7 +39,6 @@ import kotlinx.coroutines.runBlocking
 import java.sql.Connection
 import java.time.Clock
 import java.time.Duration
-import java.time.Instant
 import java.util.Optional
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
@@ -196,111 +190,11 @@ public class PendenzJava<ID : Any> private constructor(
     /** The Kotlin queue behind this facade, for modules such as `pendenz-mcp` that build on it. */
     public fun asKotlin(): Pendenz<ID> = pendenz
 
-    /** Starts a cycle and blocks until its row and tasks are stored. See [Pendenz.startCycle]. */
-    @JvmOverloads
-    public fun <P : Any> startCycle(
-        type: TaskType<P>,
-        tasks: CycleTasks<P>,
-        options: CycleOptions<ID> = CycleOptions.defaults(),
-    ): ID =
-        runBlocking {
-            with(
-                options,
-            ) { pendenz.startCycle(type, tasks, description, createdBy, priority, id, resource, correlationId) }
-        }
-
-    /** Starts a cycle inside the caller's transaction; the caller commits. */
-    @JvmOverloads
-    public fun <P : Any> startCycle(
-        connection: Connection,
-        type: TaskType<P>,
-        tasks: CycleTasks<P>,
-        options: CycleOptions<ID> = CycleOptions.defaults(),
-    ): ID =
-        with(options) {
-            pendenz.startCycle(connection, type, tasks, description, createdBy, priority, id, resource, correlationId)
-        }
-
-    /**
-     * Plans a cycle and blocks until its row is stored; the pass for cycles of a worker starts it. See
-     * [Pendenz.planCycle].
-     */
-    @JvmOverloads
-    public fun planCycle(
-        type: TaskType<*>,
-        options: PlanOptions<ID> = PlanOptions.defaults(),
-    ): ID =
-        runBlocking {
-            with(options) { pendenz.planCycle(type, startsAt, startsAfter, startsAfterEnd, description, createdBy, id) }
-        }
-
-    /** Plans a cycle inside the caller's transaction; the caller commits. */
-    @JvmOverloads
-    public fun planCycle(
-        connection: Connection,
-        type: TaskType<*>,
-        options: PlanOptions<ID> = PlanOptions.defaults(),
-    ): ID =
-        with(options) {
-            pendenz.planCycle(connection, type, startsAt, startsAfter, startsAfterEnd, description, createdBy, id)
-        }
-
-    /**
-     * Changes the plan of a cycle that is PLANNED. The call gives the whole plan: a condition passed as
-     * `null` is removed, and with all three `null` the next pass starts the cycle. Returns false for a
-     * cycle that is not PLANNED any more. See [Pendenz.replanCycle].
-     */
-    public fun replanCycle(
-        id: ID,
-        startsAt: Instant?,
-        startsAfter: ID?,
-        startsAfterEnd: PredecessorEnd?,
-    ): Boolean = runBlocking { pendenz.replanCycle(id, startsAt, startsAfter, startsAfterEnd) }
-
-    /** Changes the plan of a cycle inside the caller's transaction; the caller commits. */
-    public fun replanCycle(
-        connection: Connection,
-        id: ID,
-        startsAt: Instant?,
-        startsAfter: ID?,
-        startsAfterEnd: PredecessorEnd?,
-    ): Boolean = pendenz.replanCycle(connection, id, startsAt, startsAfter, startsAfterEnd)
-
-    public fun findCycle(id: ID): Optional<CycleRecord<ID>> = Optional.ofNullable(runBlocking { pendenz.findCycle(id) })
-
-    /** How many tasks of the cycle are in each status. */
-    public fun cycleProgress(id: ID): Map<TaskStatus, Int> = runBlocking { pendenz.cycleProgress(id) }
-
-    @JvmOverloads
-    public fun pauseCycle(
-        id: ID,
-        actor: String? = null,
-    ): Boolean = runBlocking { pendenz.pauseCycle(id, actor) }
-
-    @JvmOverloads
-    public fun resumeCycle(
-        id: ID,
-        actor: String? = null,
-    ): Boolean = runBlocking { pendenz.resumeCycle(id, actor) }
-
-    @JvmOverloads
-    public fun cancelCycle(
-        id: ID,
-        actor: String? = null,
-    ): Boolean = runBlocking { pendenz.cancelCycle(id, actor) }
-
     /** Resumes a task that is on hold and records who did. See [Pendenz.resume]. */
     public fun resume(
         id: ID,
         actor: String,
     ): Boolean = runBlocking { pendenz.resume(id, actor) }
-
-    /** Resumes every task of an active cycle that is held with exactly [reason]. See [Pendenz.resumeHeld]. */
-    public fun resumeHeld(
-        id: ID,
-        reason: String,
-        actor: String,
-    ): Int = runBlocking { pendenz.resumeHeld(id, reason, actor) }
 
     @JvmOverloads
     public fun restart(
@@ -333,19 +227,11 @@ public class PendenzJava<ID : Any> private constructor(
         actor: String? = null,
     ): Boolean = runBlocking { pendenz.cancel(id, reason, actor) }
 
+    /** The operations on cycles and on the rules by which they recur. See [Pendenz.cycles]. */
+    public fun cycles(): CyclesJava<ID> = CyclesJava(pendenz.cycles)
+
     /** The operations on resources: limits, rates and blocks. See [Pendenz.resources]. */
     public fun resources(): ResourcesJava = ResourcesJava(pendenz.resources)
-
-    /**
-     * Writes the rule by which the cycles of [type] recur, switched on unless [enabled] is false. See
-     * [Pendenz.setCycleRecurrence] and ADR 0059.
-     */
-    @JvmOverloads
-    public fun setCycleRecurrence(
-        type: TaskType<*>,
-        recurrence: CycleRecurrence,
-        enabled: Boolean = true,
-    ): Unit = runBlocking { pendenz.setCycleRecurrence(type, recurrence, enabled) }
 
     /**
      * Sets how long one run of a handler of [type] may take, in place of the timeouts in code; it holds for
@@ -361,12 +247,6 @@ public class PendenzJava<ID : Any> private constructor(
 
     /** Every row of the timeout table as it stands, by type. See [Pendenz.executionTimeouts]. */
     public fun executionTimeouts(): List<ExecutionTimeoutSetting> = runBlocking { pendenz.executionTimeouts() }
-
-    /** Removes the recurrence of the task type named [type]. See [Pendenz.removeCycleRecurrence]. */
-    public fun removeCycleRecurrence(type: String): Boolean = runBlocking { pendenz.removeCycleRecurrence(type) }
-
-    /** Every recurrence as its row stands. See [Pendenz.cycleRecurrences]. */
-    public fun cycleRecurrences(): List<CycleRecurrenceSetting> = runBlocking { pendenz.cycleRecurrences() }
 
     /**
      * Runs every due task and returns how many ran, blocking the calling

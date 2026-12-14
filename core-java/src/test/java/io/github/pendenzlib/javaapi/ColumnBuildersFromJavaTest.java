@@ -41,7 +41,7 @@ class ColumnBuildersFromJavaTest {
                 .enableCycles(cycles)
                 .register(GREET, (context, greeting) -> {})
                 .build()) {
-            Long cycle = pendenz.startCycle(
+            Long cycle = pendenz.cycles().start(
                     GREET, CycleTasks.of(List.of(new Greeting("Ada"))), CycleOptions.<Long>defaults());
 
             // Act

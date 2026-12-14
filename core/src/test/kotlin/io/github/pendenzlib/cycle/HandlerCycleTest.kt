@@ -59,7 +59,7 @@ class HandlerCycleTest {
                 pendenz.runPending()
 
                 // Assert
-                val cycle = pendenz.findCycle(900L)!!
+                val cycle = pendenz.cycles.find(900L)!!
                 assertThat(cycle.type).isEqualTo("send-invoice")
                 assertThat(cycle.description).isEqualTo("October")
                 assertThat(invoiceTasks().map { it.lane }).containsOnly("cycle:900")
@@ -102,13 +102,13 @@ class HandlerCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoice, october, id = 904L) }
-                val outer = pendenz.startCycle(startRun, CycleTasks.of(listOf(InvoiceRun("October"))))
+                val outer = pendenz.cycles.start(startRun, CycleTasks.of(listOf(InvoiceRun("October"))))
 
                 pendenz.runPending()
 
                 // Assert
                 assertThat(invoiceTasks().map { it.lane }).containsOnly("cycle:904")
-                assertThat(pendenz.cycleProgress(outer)).containsExactlyEntriesOf(mapOf(TaskStatus.SUCCEEDED to 1))
+                assertThat(pendenz.cycles.progress(outer)).containsExactlyEntriesOf(mapOf(TaskStatus.SUCCEEDED to 1))
             }
     }
 
@@ -130,7 +130,7 @@ class HandlerCycleTest {
                 pendenz.runPending()
 
                 // Assert
-                assertThat(pendenz.findCycle(910L)!!.createdBy).isEqualTo("billing")
+                assertThat(pendenz.cycles.find(910L)!!.createdBy).isEqualTo("billing")
                 assertThat(invoiceTasks()).allSatisfy { task ->
                     assertThat(task.createdBy).isEqualTo("billing")
                     assertThat(task.correlationId).isEqualTo("run-october")
@@ -191,7 +191,7 @@ class HandlerCycleTest {
                 pendenz.runPending()
 
                 // Assert
-                assertThat(pendenz.findCycle(911L)!!.createdBy).isEqualTo("schedule:weekly-invoices")
+                assertThat(pendenz.cycles.find(911L)!!.createdBy).isEqualTo("schedule:weekly-invoices")
                 assertThat(invoiceTasks().map { it.createdBy }).containsOnly("schedule:weekly-invoices")
             }
 
@@ -244,7 +244,7 @@ class HandlerCycleTest {
 
                 // Assert
                 assertThat(pendenz.find(starting)!!.status).isEqualTo(TaskStatus.FAILED)
-                assertThat(pendenz.findCycle(920L)).isNull()
+                assertThat(pendenz.cycles.find(920L)).isNull()
                 assertThat(invoiceTasks()).isEmpty()
             }
 

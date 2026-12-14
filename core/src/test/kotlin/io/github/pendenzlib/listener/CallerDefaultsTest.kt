@@ -125,14 +125,14 @@ class CallerDefaultsTest {
     @Nested
     inner class StartCycle {
         @Test
-        fun `startCycle - creator and correlation omitted - the cycle and its tasks carry the defaults`() =
+        fun `start - creator and correlation omitted - the cycle and its tasks carry the defaults`() =
             runBlocking<Unit> {
                 val pendenz = pendenz(request)
 
-                val cycle = pendenz.startCycle(place, CycleTasks.of(listOf(Order("A-1001"), Order("A-1002"))))
+                val cycle = pendenz.cycles.start(place, CycleTasks.of(listOf(Order("A-1001"), Order("A-1002"))))
 
                 // Assert
-                assertThat(pendenz.findCycle(cycle)!!.createdBy).isEqualTo("ada@example.com")
+                assertThat(pendenz.cycles.find(cycle)!!.createdBy).isEqualTo("ada@example.com")
                 assertThat(pendenz.tasks()).allSatisfy {
                     assertThat(it.createdBy).isEqualTo("ada@example.com")
                     assertThat(it.correlationId).isEqualTo("trace-4bf92f35")
@@ -195,13 +195,13 @@ class CallerDefaultsTest {
             }
 
         @Test
-        fun `pauseCycle - actor omitted - the cycle move names the default actor`() =
+        fun `pause - actor omitted - the cycle move names the default actor`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz(request)
-                val cycle = pendenz.startCycle(place, CycleTasks.of(listOf(Order("A-1001"))))
+                val cycle = pendenz.cycles.start(place, CycleTasks.of(listOf(Order("A-1001"))))
 
-                pendenz.pauseCycle(cycle)
+                pendenz.cycles.pause(cycle)
 
                 assertThat(moves).containsExactly("PAUSE_CYCLE by ada@example.com")
             }

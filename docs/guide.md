@@ -238,11 +238,11 @@ ALTER TABLE billing_task_archive RENAME COLUMN approved_at TO resumed_at;
 
 Instead of the two renames, `TaskColumns(resumedBy = "approved_by",
 resumedAt = "approved_at")` keeps the columns as they are. The reason
-`awaiting approval` is an example: it is what `resumeHeld` is called
+`awaiting approval` is an example: it is what `cycles.resumeHeld` is called
 with for these rows, and a rule of this version writes the reason it
 returns. Rows that were `QUARANTINED` keep the reason they have, now in
 `status_reason`; those of a paused cycle carry `cycle paused` there and
-are given back by `resumeCycle` as before. The text `quarantined` for a
+are given back by `cycles.resume` as before. The text `quarantined` for a
 row without one is an example as well. A `REJECTED` row that keeps its
 text in `last_error` is `FAILED` with a result and no reason: neither
 the view `_failures` nor `pendenz-mcp` shows it as refused. A task that
@@ -335,7 +335,7 @@ CREATE INDEX billing_cycle_planned_idx ON billing_cycle (id) WHERE status = 'PLA
 ```
 
 Without the four columns every read of a cycle row fails, and with it
-`findCycle` and the pause, the resume and the cancel of a cycle; the
+`cycles.find` and the pause, the resume and the cancel of a cycle; the
 pass for cycles logs the failed read at `ERROR` once per interval, and
 the schema check reports each missing column as an error. A row the
 `UPDATE` is not run for shows no start time. A status check that still
@@ -887,9 +887,9 @@ the same interceptors
 
 ## Who calls
 
-`enqueue`, `startCycle`, `planCycle` and the operator actions take the
+`enqueue`, `cycles.start`, `cycles.plan` and the operator actions take the
 caller's identity as `createdBy` or `actor`, and `enqueue` and
-`startCycle` a `correlationId`. In a web application both are usually known from the
+`cycles.start` a `correlationId`. In a web application both are usually known from the
 request. `CallerDefaults` supplies them where a call leaves them out:
 
 ```kotlin
@@ -910,10 +910,10 @@ val pendenz = Pendenz.create(TaskTable(name = "billing_task")) {
 - The defaults are read on the caller's thread before anything else, so
   thread-local state of the request is visible. What they throw reaches
   the caller, and nothing is written.
-- `resume` and `resumeHeld` always take their actor explicitly, because
+- `resume` and `cycles.resumeHeld` always take their actor explicitly, because
   it is recorded: `resumed_by` of a resumed task always names someone.
-- `replanCycle` takes no actor and writes none: the row of a planned
-  cycle keeps the `created_by` of `planCycle`, and the event a listener
+- `cycles.replan` takes no actor and writes none: the row of a planned
+  cycle keeps the `created_by` of `cycles.plan`, and the event a listener
   gets for the change carries the actor of the defaults, null without
   them. The tasks of a planned cycle get the cycle's `created_by` when
   it starts ([ADR 0057](adr/0057-planned-cycles.md)).
@@ -1178,9 +1178,9 @@ A held task has three ways out
 - `hold` of a task that is held already returns false, and the first
   reason stays. A running task is not held by an operator; its handler
   hands it over.
-- `resumeHeld(cycleId, reason, actor)` resumes every task of an
+- `cycles.resumeHeld(cycleId, reason, actor)` resumes every task of an
   `ACTIVE` cycle that is held with exactly this reason and returns how
-  many; in a paused cycle it returns 0. `resumeCycle` gives back only
+  many; in a paused cycle it returns 0. `cycles.resume` gives back only
   the tasks its pause held.
 
 A restart takes every finished task
@@ -1218,21 +1218,21 @@ reasons, per call:
 | `restart` | the task is `CANCELLED` and its handler has not returned: `lockedBy` of the record is still set. The same call succeeds once the handler has returned and the worker has cleared the lock; the lock of a worker that died is cleared by a maintenance sweep after it has expired |
 | `restart` | the task belongs to a cycle that is `CANCELLED` |
 | `hold` | the task is held already; the first reason stays |
-| `pauseCycle` | the cycle is not `ACTIVE` |
-| `resumeCycle` | the cycle is not `PAUSED` |
-| `cancelCycle` | the cycle is `FINISHED` or `CANCELLED` |
-| `replanCycle` | the cycle is not `PLANNED` any more |
+| `cycles.pause` | the cycle is not `ACTIVE` |
+| `cycles.resume` | the cycle is not `PAUSED` |
+| `cycles.cancel` | the cycle is `FINISHED` or `CANCELLED` |
+| `cycles.replan` | the cycle is not `PLANNED` any more |
 
 A second caller that was faster is the usual cause: the row is read,
 shown, and has moved on when the button is pressed. `find` or
-`findCycle` after a `false` shows where it is now.
+`cycles.find` after a `false` shows where it is now.
 
 An interface that offers only what can succeed asks the tables of the
 status model instead of repeating them:
 
 ```kotlin
 val task = pendenz.find(id) ?: return
-val cycle = cycleOfTheTask?.let { pendenz.findCycle(it) }    // the cycle the screen shows the task under, if any
+val cycle = cycleOfTheTask?.let { pendenz.cycles.find(it) }    // the cycle the screen shows the task under, if any
 val canRestart = task.status in TaskStatusTransitions.restartable &&
     task.lockedBy == null && cycle?.status != CycleStatus.CANCELLED
 val canComplete = task.status in TaskStatusTransitions.completable
@@ -1256,7 +1256,7 @@ There is no switch for a whole queue. What stops which work:
 |---|---|---|
 | `resources.setLimit(name, 0)` | the claim of every task whose resource matches, until the limit is raised | running tasks; tasks without a resource; a resource for which a longer limit row matches, whose own value counts |
 | `resources.block(name, until)` | the same, until the time has passed | running tasks; tasks without a resource |
-| `pauseCycle(id)` | the waiting tasks of one cycle: they are `ON_HOLD` until `resumeCycle` | running tasks of the cycle; tasks that are held already keep their own reason |
+| `cycles.pause(id)` | the waiting tasks of one cycle: they are `ON_HOLD` until `cycles.resume` | running tasks of the cycle; tasks that are held already keep their own reason |
 | `hold(id, reason)` | one task that waits | a running task |
 | `Hold.always(reason)` on the task type | every task of the type from its enqueue on, until someone resumes it | tasks enqueued before the type had the rule |
 | stopping the workers | everything on that queue | nothing; tasks stay as they are and run when a worker starts |
@@ -1298,15 +1298,15 @@ suspend fun resume(taskId: Long, user: User) {
   task.
 - The second check is the four-eyes rule. The queue does not apply it:
   `resume` called with the creator's name releases the task. For a
-  cycle, `findCycle(id)` returns the creator to compare with before
-  `resumeHeld`.
-- `planCycle` and `replanCycle` are checked the same way. A planned
+  cycle, `cycles.find(id)` returns the creator to compare with before
+  `cycles.resumeHeld`.
+- `cycles.plan` and `cycles.replan` are checked the same way. A planned
   cycle becomes tasks without a further call: who may plan a cycle of
   a type decides that the source of the type runs, and who may replan
-  one decides when and behind which cycle. `replanCycle` records
+  one decides when and behind which cycle. `cycles.replan` records
   nobody in the row, so an application that needs to know who moved a
   cycle writes that down itself or takes it from the listener's event.
-- `setCycleRecurrence` and `removeCycleRecurrence` take no actor and
+- `cycles.setRecurrence` and `cycles.removeRecurrence` take no actor and
   the listener does not hear them, as for limits and rates. Who may
   call them decides that cycles of a type start by themselves and when
   ([ADR 0059](adr/0059-recurring-cycles.md)). The cycles a recurrence

@@ -51,7 +51,7 @@ class HandlerCycleFromJavaTest {
             pendenz.runPending();
 
             // Assert
-            assertThat(pendenz.findCycle(4711L).orElseThrow().getDescription()).isEqualTo("autumn mailing");
+            assertThat(pendenz.cycles().find(4711L).orElseThrow().getDescription()).isEqualTo("autumn mailing");
             List<TaskRecord<Long>> greetings = pendenz.tasks(new TaskQuery(null, Set.of("greet")));
             assertThat(greetings).extracting(TaskRecord::getPriority).containsOnly(5);
             assertThat(greetings).extracting(TaskRecord::getResource).containsOnly("mail-server");

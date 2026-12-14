@@ -404,30 +404,30 @@ class PostgresOperatorDdlEndToEndTest {
         fun `cycle cancel - stale version - returns false, cycle and tasks unchanged`() =
             runBlocking<Unit> {
                 // Arrange
-                val cycle = pendenz.startCycle(greet, CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))))
+                val cycle = pendenz.cycles.start(greet, CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))))
 
                 // Act
                 val cancelled = call("${cycleTable.name}_cancel", "$cycle, 7")
 
                 // Assert
                 assertThat(cancelled).isZero()
-                assertThat(pendenz.findCycle(cycle)!!.status).isEqualTo(CycleStatus.ACTIVE)
-                assertThat(pendenz.cycleProgress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.PENDING to 2))
+                assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.ACTIVE)
+                assertThat(pendenz.cycles.progress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.PENDING to 2))
             }
 
         @Test
         fun `cycle cancel - ACTIVE cycle with pending tasks - cycle and tasks CANCELLED`() =
             runBlocking<Unit> {
                 // Arrange
-                val cycle = pendenz.startCycle(greet, CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))))
+                val cycle = pendenz.cycles.start(greet, CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))))
 
                 // Act
                 val cancelled = call("${cycleTable.name}_cancel", "$cycle, 0")
 
                 // Assert
                 assertThat(cancelled).isEqualTo(1)
-                assertThat(pendenz.findCycle(cycle)!!.status).isEqualTo(CycleStatus.CANCELLED)
-                assertThat(pendenz.cycleProgress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.CANCELLED to 2))
+                assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.CANCELLED)
+                assertThat(pendenz.cycles.progress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.CANCELLED to 2))
             }
     }
 

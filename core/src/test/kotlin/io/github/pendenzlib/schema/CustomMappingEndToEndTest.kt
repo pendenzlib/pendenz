@@ -102,7 +102,7 @@ class CustomMappingEndToEndTest {
             db.sql(PostgresOperatorDdl.functions(table, cycles))
             db.sql(PostgresDdl.cycleProgressView(table, cycles))
             val pendenz = queue { register(send) { _, _ -> error("rejected by the mail server") } }
-            val cycle = pendenz.startCycle(send, CycleTasks.of(listOf(Invoice("a"), Invoice("b"))), createdBy = "ops")
+            val cycle = pendenz.cycles.start(send, CycleTasks.of(listOf(Invoice("a"), Invoice("b"))), createdBy = "ops")
 
             // Act
             pendenz.runPending()
@@ -114,7 +114,7 @@ class CustomMappingEndToEndTest {
             val resume = "\"$schema\".\"Invoice Tasks_resume\""
             val first = db.long("""SELECT min("Nr") FROM $t""")
             val version = db.long("""SELECT "Rev" FROM $t WHERE "Nr" = $first""")
-            assertThat(pendenz.cycleProgress(cycle)).containsEntry(TaskStatus.FAILED, 2)
+            assertThat(pendenz.cycles.progress(cycle)).containsEntry(TaskStatus.FAILED, 2)
             assertThat(db.count("""SELECT count(*) FROM "$schema"."Runs_progress"""")).isEqualTo(1)
             assertThat(db.count("""SELECT sum(tasks) FROM "$schema"."Invoice Tasks_failures"""")).isEqualTo(2)
             assertThat(db.long("""SELECT $restart($first, $version)::int""")).isEqualTo(1)
@@ -136,10 +136,10 @@ class CustomMappingEndToEndTest {
                     register(send) { _, _ -> }
                     cycleSource(send) { CycleTasks.of(listOf(Invoice("2026-0101"), Invoice("2026-0102"))) }
                 }
-            val first = pendenz.startCycle(send, CycleTasks.of(listOf(Invoice("2026-0001"))))
-            val second = pendenz.planCycle(send, startsAfter = first)
-            pendenz.replanCycle(second, startsAfter = first, startsAfterEnd = PredecessorEnd.ANY)
-            pendenz.cancelCycle(first)
+            val first = pendenz.cycles.start(send, CycleTasks.of(listOf(Invoice("2026-0001"))))
+            val second = pendenz.cycles.plan(send, startsAfter = first)
+            pendenz.cycles.replan(second, startsAfter = first, startsAfterEnd = PredecessorEnd.ANY)
+            pendenz.cycles.cancel(first)
 
             // Act
             pendenz.runMaintenance()
@@ -147,7 +147,7 @@ class CustomMappingEndToEndTest {
             // Assert
             val runs = "\"$schema\".\"Runs\""
             val view = "\"$schema\".\"Runs_progress\""
-            assertThat(pendenz.findCycle(second)!!.status).isEqualTo(CycleStatus.ACTIVE)
+            assertThat(pendenz.cycles.find(second)!!.status).isEqualTo(CycleStatus.ACTIVE)
             assertThat(db.long("""SELECT "Behind" FROM $runs WHERE "Nr" = $second""")).isEqualTo(first)
             assertThat(db.string("""SELECT "BehindEnd" FROM $runs WHERE "Nr" = $second""")).isEqualTo("ANY")
             assertThat(db.count("""SELECT count(*) FROM $runs WHERE "Begun" IS NOT NULL AND "From" IS NULL"""))
@@ -162,7 +162,7 @@ class CustomMappingEndToEndTest {
             // Arrange: two failed tasks of a finished cycle
             val send = TaskType.json<Invoice>("send", retryPolicy = NoRetry)
             val pendenz = collidingQueue { register(send) { _, _ -> error("rejected by the mail server") } }
-            pendenz.startCycle(send, CycleTasks.of(listOf(Invoice("2026-0101"), Invoice("2026-0102"))))
+            pendenz.cycles.start(send, CycleTasks.of(listOf(Invoice("2026-0101"), Invoice("2026-0102"))))
             pendenz.runPending()
             val t = "\"$schema\".\"Named"
             val first = db.long("""SELECT min(task_id) FROM $t"""")
@@ -194,16 +194,16 @@ class CustomMappingEndToEndTest {
             // Arrange
             val send = TaskType.json<Invoice>("send")
             val pendenz = collidingQueue { register(send) { _, _ -> } }
-            val cycle = pendenz.startCycle(send, CycleTasks.of(listOf(Invoice("2026-0101"), Invoice("2026-0102"))))
-            val version = pendenz.findCycle(cycle)!!.version
+            val cycle = pendenz.cycles.start(send, CycleTasks.of(listOf(Invoice("2026-0101"), Invoice("2026-0102"))))
+            val version = pendenz.cycles.find(cycle)!!.version
 
             // Act
             val changed = db.long("""SELECT "$schema"."NamedRuns_cancel"($cycle, $version)::int""")
 
             // Assert
             assertThat(changed).isEqualTo(1)
-            assertThat(pendenz.findCycle(cycle)!!.status).isEqualTo(CycleStatus.CANCELLED)
-            assertThat(pendenz.cycleProgress(cycle)).containsExactly(entry(TaskStatus.CANCELLED, 2))
+            assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.CANCELLED)
+            assertThat(pendenz.cycles.progress(cycle)).containsExactly(entry(TaskStatus.CANCELLED, 2))
         }
 
     @Test
@@ -228,7 +228,7 @@ class CustomMappingEndToEndTest {
                     enableCycles(runs)
                     register(send) { _, _ -> error("rejected by the mail server") }
                 }
-            val cycle = pendenz.startCycle(send, CycleTasks.of(listOf(Invoice("2026-0101"))))
+            val cycle = pendenz.cycles.start(send, CycleTasks.of(listOf(Invoice("2026-0101"))))
             pendenz.runPending()
             val failed = db.long("SELECT id FROM move_var")
 
@@ -238,7 +238,7 @@ class CustomMappingEndToEndTest {
             // Assert
             assertThat(changed).isEqualTo(1)
             assertThat(pendenz.find(failed)!!.status).isEqualTo(TaskStatus.PENDING)
-            assertThat(pendenz.findCycle(cycle)!!.status).isEqualTo(CycleStatus.ACTIVE)
+            assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.ACTIVE)
         }
 
     @Test

@@ -1,0 +1,390 @@
+package io.github.pendenzlib.cycle
+
+import io.github.pendenzlib.Events
+import io.github.pendenzlib.Reporting
+import io.github.pendenzlib.TaskRegistry
+import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.listener.Action
+import io.github.pendenzlib.listener.CallerDefaults
+import io.github.pendenzlib.schedule.ScheduleMark
+import io.github.pendenzlib.store.CycleRecurrenceStore
+import io.github.pendenzlib.store.CycleStore
+import io.github.pendenzlib.store.StoreTransaction
+import io.github.pendenzlib.store.TaskStore
+import java.sql.Connection
+import java.time.Clock
+import java.time.Instant
+
+/**
+ * The operations on the cycles of a queue: starting, planning, reading, pausing, resuming and cancelling
+ * them, and the rules by which they recur (ADR 0016, ADR 0057, ADR 0059). Read from
+ * [io.github.pendenzlib.Pendenz.cycles]; an operation throws an [IllegalStateException] when it is called on
+ * a queue without `enableCycles()`, or without `enableRecurringCycles()` for a recurrence (ADR 0063).
+ */
+@Suppress("TooManyFunctions") // one function per operation on a cycle
+public class Cycles<ID : Any> internal constructor(
+    private val store: TaskStore<ID>,
+    private val registry: TaskRegistry<ID>,
+    private val clock: Clock,
+    private val reporting: Reporting<ID>,
+) {
+    private val cycleStore: CycleStore<ID>
+        get() = checkNotNull(store.cycles) { "cycles are not enabled; call enableCycles() on the builder" }
+
+    /** Plans cycles and changes plans (ADR 0057); reads the cycle store when it is used, not before. */
+    private val planner = CyclePlanner(registry, clock) { cycleStore }
+
+    /**
+     * Starts a cycle: inserts the cycle row and its tasks in one transaction
+     * of its own. The tasks come from a query or a list, see [CycleTasks];
+     * they share the cycle's id as their lane, [priority] and [resource].
+     * See ADR 0016 and ADR 0017.
+     *
+     * @return the cycle's id.
+     */
+    @Suppress("LongParameterList") // one parameter per aspect of a cycle, by design
+    public suspend fun <P : Any> start(
+        type: TaskType<P>,
+        tasks: CycleTasks<P>,
+        description: String? = null,
+        createdBy: String? = null,
+        priority: Int = 0,
+        id: ID? = null,
+        resource: CycleResource = CycleResource.Default,
+        correlationId: String? = null,
+    ): ID {
+        val start = cycleStart(type, tasks, description, createdBy, priority, id, resource, correlationId)
+        return reporting.reported { tx, events -> started(tx, events, start) }
+    }
+
+    /**
+     * Starts a cycle inside the caller's transaction; the query runs there
+     * too. The listener hears of it when this returns, before the caller's
+     * commit (ADR 0032).
+     */
+    @Suppress("LongParameterList")
+    public fun <P : Any> start(
+        connection: Connection,
+        type: TaskType<P>,
+        tasks: CycleTasks<P>,
+        description: String? = null,
+        createdBy: String? = null,
+        priority: Int = 0,
+        id: ID? = null,
+        resource: CycleResource = CycleResource.Default,
+        correlationId: String? = null,
+    ): ID {
+        val start = cycleStart(type, tasks, description, createdBy, priority, id, resource, correlationId)
+        return reporting.reportedIn(connection) { tx, events -> started(tx, events, start) }
+    }
+
+    /** The cycle start of the two overloads, with the caller's identity read on the caller's thread. */
+    @Suppress("LongParameterList")
+    private fun <P : Any> cycleStart(
+        type: TaskType<P>,
+        tasks: CycleTasks<P>,
+        description: String?,
+        createdBy: String?,
+        priority: Int,
+        id: ID?,
+        resource: CycleResource,
+        correlationId: String?,
+    ): CycleStart<ID, P> {
+        registry.requireRegistered(type)
+        val start =
+            CycleStart(
+                type,
+                tasks,
+                description,
+                reporting.actorOr(createdBy),
+                priority,
+                id,
+                resource,
+                reporting.correlationOr(correlationId),
+            )
+        ScheduleMark.requireNotReserved("createdBy", start.createdBy)
+        RecurrenceMark.requireNotReserved("createdBy", start.createdBy)
+        return start
+    }
+
+    private fun started(
+        tx: StoreTransaction,
+        events: Events<ID>,
+        start: CycleStart<ID, *>,
+    ): ID {
+        val started = CycleStarter(store, cycleStore).start(tx, start, clock.instant())
+        events.add { it.onCycleStarted(started) }
+        return started.id
+    }
+
+    /**
+     * Plans a cycle (ADR 0057): inserts a cycle row as `PLANNED`, without
+     * tasks, in a transaction of its own. The pass for cycles of a worker
+     * starts it once [startsAt] has come and the cycle [startsAfter] has
+     * ended, with the tasks of the source registered for [type] with
+     * [io.github.pendenzlib.Pendenz.Builder.cycleSource]. Without either condition it starts with the
+     * next pass.
+     *
+     * @param startsAt the time before which the cycle does not start.
+     * @param startsAfter the cycle that has to have ended first. It may be planned, running or finished, and
+     *   several cycles may name the same one.
+     * @param startsAfterEnd how that cycle has to have ended; [PredecessorEnd.FINISHED] when omitted. Only
+     *   with a [startsAfter].
+     * @param createdBy who or what plans; [CallerDefaults.actor] when omitted. The tasks get it as their creator.
+     * @param id the id to store the cycle under; generated when omitted.
+     * @return the cycle's id.
+     * @throws IllegalArgumentException for a type that is not registered or has no cycle source on this queue,
+     *   a [startsAfter] that names no cycle or names a cancelled one while [PredecessorEnd.FINISHED] is asked
+     *   for, and a [startsAfterEnd] without a [startsAfter].
+     */
+    @Suppress("LongParameterList") // one parameter per aspect of a plan, by design
+    public suspend fun plan(
+        type: TaskType<*>,
+        startsAt: Instant? = null,
+        startsAfter: ID? = null,
+        startsAfterEnd: PredecessorEnd? = null,
+        description: String? = null,
+        createdBy: String? = null,
+        id: ID? = null,
+    ): ID {
+        CycleBeingStarted.requireNot(store, startsAfter, "cycles.plan behind it")
+        val plan =
+            planner.plan(
+                type,
+                startsAt,
+                startsAfter,
+                startsAfterEnd,
+                description,
+                reporting.actorOr(createdBy),
+                id,
+            )
+        return reporting.reported { tx, events -> planner.insert(tx, plan).also { events.moved(it) }.id }
+    }
+
+    /**
+     * Plans a cycle inside the caller's transaction. The listener hears of
+     * it when this returns, before the caller's commit (ADR 0032).
+     */
+    @Suppress("LongParameterList")
+    public fun plan(
+        connection: Connection,
+        type: TaskType<*>,
+        startsAt: Instant? = null,
+        startsAfter: ID? = null,
+        startsAfterEnd: PredecessorEnd? = null,
+        description: String? = null,
+        createdBy: String? = null,
+        id: ID? = null,
+    ): ID {
+        CycleBeingStarted.requireNot(store, startsAfter, "cycles.plan behind it")
+        val plan =
+            planner.plan(
+                type,
+                startsAt,
+                startsAfter,
+                startsAfterEnd,
+                description,
+                reporting.actorOr(createdBy),
+                id,
+            )
+        return reporting.reportedIn(connection) { tx, events -> planner.insert(tx, plan).also { events.moved(it) }.id }
+    }
+
+    /**
+     * Changes the plan of a cycle that is `PLANNED` (ADR 0057), in a
+     * transaction of its own. The call gives the whole plan: a condition
+     * that is left out is removed, and a call without any makes the cycle
+     * due at once, so that the next pass starts it.
+     *
+     * Returns false and changes nothing for a cycle that is not `PLANNED`
+     * any more or does not exist. The listener hears [Action.REPLAN_CYCLE]
+     * with [CallerDefaults.actor] as the actor.
+     *
+     * @throws IllegalArgumentException for what [plan] refuses about a predecessor, and for a
+     *   [startsAfter] that is the cycle itself or a cycle that waits for it.
+     */
+    public suspend fun replan(
+        id: ID,
+        startsAt: Instant? = null,
+        startsAfter: ID? = null,
+        startsAfterEnd: PredecessorEnd? = null,
+    ): Boolean {
+        CycleBeingStarted.requireNot(store, id, "cycles.replan")
+        CycleBeingStarted.requireNot(store, startsAfter, "cycles.replan of a cycle behind it")
+        val change = planner.change(id, startsAt, startsAfter, startsAfterEnd, reporting.callerDefaults.actor())
+        return reporting.reported { tx, events -> planner.replan(tx, change)?.also { events.moved(it) } != null }
+    }
+
+    /**
+     * Changes the plan of a cycle inside the caller's transaction. The
+     * listener hears of it when this returns, before the caller's commit
+     * (ADR 0032).
+     */
+    public fun replan(
+        connection: Connection,
+        id: ID,
+        startsAt: Instant? = null,
+        startsAfter: ID? = null,
+        startsAfterEnd: PredecessorEnd? = null,
+    ): Boolean {
+        CycleBeingStarted.requireNot(store, id, "cycles.replan")
+        CycleBeingStarted.requireNot(store, startsAfter, "cycles.replan of a cycle behind it")
+        val change = planner.change(id, startsAt, startsAfter, startsAfterEnd, reporting.callerDefaults.actor())
+        return reporting.reportedIn(connection) { tx, events ->
+            planner.replan(tx, change)?.also { events.moved(it) } !=
+                null
+        }
+    }
+
+    private val recurrenceStore: CycleRecurrenceStore
+        get() =
+            checkNotNull(
+                store.cycleRecurrences,
+            ) { "recurring cycles are not enabled; call enableRecurringCycles() on the builder" }
+
+    /**
+     * Writes the rule by which the cycles of [type] recur, replacing the one the type has (ADR 0059). While
+     * the recurrence is [enabled], the pass for cycles keeps one planned cycle ahead for it, created by
+     * `recurrence:` and the name of the type; switched off, it plans nothing further. A cycle that is
+     * planned already stays as it is: a changed rule holds for the cycle after it.
+     *
+     * The first cycle of a recurrence that counts from an end is due at once, also beside a cycle of the
+     * type that was started by hand and still runs: such a cycle is not counted, and the two overlap. The
+     * source is asked once, at the start, and its rows are inserted without a look at tasks that exist.
+     *
+     * The core checks no permission and records no actor for this call (ADR 0052).
+     *
+     * @throws IllegalArgumentException when [type] is not registered or has no cycle source on this queue.
+     */
+    public suspend fun setRecurrence(
+        type: TaskType<*>,
+        recurrence: CycleRecurrence,
+        enabled: Boolean = true,
+    ) {
+        requireCycleSource(type)
+        val setting = CycleRecurrenceSetting.of(type.name, recurrence, enabled)
+        store.transaction { recurrenceStore.setRecurrence(it, setting) }
+    }
+
+    /**
+     * Removes the recurrence of the task type named [type], also that of a type this queue does not know;
+     * returns whether there was one. A cycle that is planned already stays (ADR 0059).
+     */
+    public suspend fun removeRecurrence(type: String): Boolean =
+        store.transaction { recurrenceStore.removeRecurrence(it, type) }
+
+    /** Every recurrence as its row stands, by type, also rows that no rule can be read from (ADR 0059). */
+    public suspend fun recurrences(): List<CycleRecurrenceSetting> =
+        store.readTransaction { recurrenceStore.recurrences(it) }
+
+    private fun requireCycleSource(type: TaskType<*>) {
+        registry.requireRegistered(type)
+        require(type.name in registry.cycleSources) {
+            "task type '${type.name}' has no cycle source on this queue; register one with cycleSource()"
+        }
+    }
+
+    /** Reads a cycle back. */
+    public suspend fun find(id: ID): CycleRecord<ID>? = store.readTransaction { cycleStore.findCycle(it, id) }
+
+    /** How many tasks of the cycle are in each status; statuses without tasks are absent. */
+    public suspend fun progress(id: ID): Map<TaskStatus, Int> =
+        store.readTransaction { cycleStore.countLane(it, CycleLane.of(id)) }
+
+    /**
+     * Pauses an ACTIVE cycle: its waiting tasks are ON_HOLD with the reason
+     * [CycleStore.PAUSED_REASON], running ones finish, and tasks that are
+     * held already keep their reason. Returns false when the cycle is not
+     * ACTIVE or does not exist.
+     */
+    public suspend fun pause(
+        id: ID,
+        actor: String? = null,
+    ): Boolean =
+        move(id, actor, Action.PAUSE_CYCLE, CycleStatus.PAUSED) { tx, now ->
+            cycleStore.holdLane(tx, CycleLane.of(id), CycleStore.PAUSED_REASON, now)
+        }
+
+    /**
+     * Resumes a PAUSED cycle: the tasks the pause held are PENDING again, or
+     * SCHEDULED when their run time lies ahead; tasks held for another
+     * reason stay held. Returns false when it is not PAUSED or does not exist.
+     */
+    public suspend fun resume(
+        id: ID,
+        actor: String? = null,
+    ): Boolean =
+        move(id, actor, Action.RESUME_CYCLE, CycleStatus.ACTIVE, setOf(CycleStatus.PAUSED)) { tx, now ->
+            cycleStore.releaseLane(tx, CycleLane.of(id), CycleStore.PAUSED_REASON, now)
+        }
+
+    /**
+     * Cancels an ACTIVE or PAUSED cycle and every task of it that is not finished, or calls a PLANNED cycle
+     * off, which has no tasks (ADR 0057). Returns false otherwise, also for an id that does not exist.
+     *
+     * The cycle is CANCELLED at once, and so are the rows of its running tasks. Their handlers go on until the
+     * next heartbeat cancels them, or until they return when they do not react to the cancellation (see
+     * [io.github.pendenzlib.Pendenz.cancel]). A cycle planned behind this one with [PredecessorEnd.ANY] waits
+     * until they have returned (ADR 0061); one whose handler never returns keeps it PLANNED until its worker
+     * is stopped or [replan] takes the predecessor out of the plan.
+     */
+    public suspend fun cancel(
+        id: ID,
+        actor: String? = null,
+    ): Boolean {
+        CycleBeingStarted.requireNot(store, id, "cycles.cancel")
+        return move(id, actor, Action.CANCEL_CYCLE, CycleStatus.CANCELLED) { tx, now ->
+            cycleStore.cancelLane(tx, CycleLane.of(id), now)
+        }
+    }
+
+    /**
+     * Resumes every task of an ACTIVE cycle that is held with exactly
+     * [reason], of whatever type, in one statement, records [actor] and
+     * returns how many; a cycle in another status gets 0. Tasks held for
+     * another reason stay held (ADR 0054).
+     */
+    public suspend fun resumeHeld(
+        id: ID,
+        reason: String,
+        actor: String,
+    ): Int =
+        reporting.reported { tx, events ->
+            val cycle = cycleStore.findCycle(tx, id) ?: return@reported 0
+            if (cycle.status != CycleStatus.ACTIVE) return@reported 0
+            val resumed = store.resumeLane(tx, CycleLane.of(id), reason, actor, clock.instant())
+            if (resumed > 0) {
+                val event =
+                    CycleEvent(id, cycle.type, Action.RESUME_HELD, cycle.status, cycle.status, actor, resumed, 0)
+                events.add { it.onCycleMoved(event) }
+            }
+            resumed
+        }
+
+    /**
+     * Moves a cycle to [to] from [from], by default any state the transitions allow it from (ADR 0031),
+     * moves its tasks with [tasks], which returns how many, and reports both once committed (ADR 0032).
+     */
+    @Suppress("LongParameterList") // one parameter per aspect of the move
+    private suspend fun move(
+        id: ID,
+        actor: String?,
+        action: Action,
+        to: CycleStatus,
+        from: Set<CycleStatus> = CycleStatusTransitions.sourcesOf(to),
+        tasks: (StoreTransaction, Instant) -> Int,
+    ): Boolean {
+        val who = reporting.actorOr(actor)
+        return reporting.reported { tx, events ->
+            val cycle = cycleStore.findCycle(tx, id) ?: return@reported false
+            val now = clock.instant()
+            val left =
+                cycleStore.updateCycleStatus(tx, id, from, to, now)
+                    ?: return@reported false
+            val event = CycleEvent(id, cycle.type, action, left, to, who, tasks(tx, now), 0)
+            events.add { it.onCycleMoved(event) }
+            true
+        }
+    }
+}

@@ -113,14 +113,14 @@ class StatusReasonTest {
     @Nested
     inner class Cycles {
         @Test
-        fun `pauseCycle - task waiting for its next attempt - held with the reason of the pause, the error stays`() =
+        fun `pause - task waiting for its next attempt - held with the reason of the pause, the error stays`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val cycle = pendenz.startCycle(post, CycleTasks.of(listOf(Invoice("R-1"))), createdBy = "ada")
+                val cycle = pendenz.cycles.start(post, CycleTasks.of(listOf(Invoice("R-1"))), createdBy = "ada")
                 pendenz.runPending()
 
-                pendenz.pauseCycle(cycle)
+                pendenz.cycles.pause(cycle)
 
                 // Assert
                 val task = store.tasks().single()
@@ -130,15 +130,15 @@ class StatusReasonTest {
             }
 
         @Test
-        fun `resumeCycle - paused task with an error - SCHEDULED without a reason, the error stays`() =
+        fun `resume - paused task with an error - SCHEDULED without a reason, the error stays`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val cycle = pendenz.startCycle(post, CycleTasks.of(listOf(Invoice("R-1"))), createdBy = "ada")
+                val cycle = pendenz.cycles.start(post, CycleTasks.of(listOf(Invoice("R-1"))), createdBy = "ada")
                 pendenz.runPending()
-                pendenz.pauseCycle(cycle)
+                pendenz.cycles.pause(cycle)
 
-                pendenz.resumeCycle(cycle)
+                pendenz.cycles.resume(cycle)
 
                 // Assert
                 val task = store.tasks().single()

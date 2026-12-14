@@ -68,7 +68,7 @@ class TaskQueryFromJavaTest {
                 .build()) {
             // Arrange
             List<Greeting> guests = List.of(new Greeting("Ada"), new Greeting("Bob"));
-            Long welcome = pendenz.startCycle(GREET, CycleTasks.of(guests), CycleOptions.<Long>defaults());
+            Long welcome = pendenz.cycles().start(GREET, CycleTasks.of(guests), CycleOptions.<Long>defaults());
             pendenz.enqueue(GREET, new Greeting("Grace"));
 
             // Act

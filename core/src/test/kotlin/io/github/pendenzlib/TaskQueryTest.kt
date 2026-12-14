@@ -98,8 +98,8 @@ class TaskQueryTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val october = pendenz.startCycle(sendInvoice, CycleTasks.of(listOf(Invoice(1), Invoice(2))))
-                pendenz.startCycle(sendInvoice, CycleTasks.of(listOf(Invoice(3))))
+                val october = pendenz.cycles.start(sendInvoice, CycleTasks.of(listOf(Invoice(1), Invoice(2))))
+                pendenz.cycles.start(sendInvoice, CycleTasks.of(listOf(Invoice(3))))
                 pendenz.enqueue(sendInvoice, Invoice(4))
 
                 // Act
@@ -114,7 +114,7 @@ class TaskQueryTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val october = pendenz.startCycle(sendInvoice, CycleTasks.of(listOf(Invoice(1))))
+                val october = pendenz.cycles.start(sendInvoice, CycleTasks.of(listOf(Invoice(1))))
                 val tenant = pendenz.enqueue(sendInvoice, Invoice(2), lane = "tenant-7")
                 val query =
                     TaskQuery

@@ -8,9 +8,9 @@ import io.github.pendenzlib.Pendenz
  * current request, for example. Registered with
  * [Pendenz.Builder.callerDefaults]. See ADR 0036.
  *
- * [actor] fills `createdBy` of `enqueue` and `startCycle` and `actor` of
+ * [actor] fills `createdBy` of `enqueue` and `cycles.start` and `actor` of
  * the operator moves and cycle moves; [correlationId] fills
- * `correlationId` of `enqueue` and `startCycle`. A value passed in the
+ * `correlationId` of `enqueue` and `cycles.start`. A value passed in the
  * call is never replaced. `resume` and `resumeHeld` require their actor and
  * do not ask. The filled actor is the one stored and
  * reported.

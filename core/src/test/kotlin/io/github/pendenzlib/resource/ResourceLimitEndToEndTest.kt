@@ -241,7 +241,7 @@ class ResourceLimitEndToEndTest {
     @Nested
     inner class Cycles {
         @Test
-        fun `startCycle - resource expression per customer and a pattern limit - one task per customer at a time`() =
+        fun `start - resource expression per customer and a pattern limit - one task per customer at a time`() =
             runBlocking<Unit> {
                 // Arrange
                 val invoices = "invoice_${db.uniqueSuffix()}"
@@ -260,7 +260,7 @@ class ResourceLimitEndToEndTest {
 
                 // Act
                 val cycle =
-                    pendenz.startCycle(
+                    pendenz.cycles.start(
                         mail,
                         CycleTasks.query(
                             """SELECT id, customer FROM "$invoices" ORDER BY id""",
@@ -271,7 +271,7 @@ class ResourceLimitEndToEndTest {
 
                 // Assert
                 await atMost Duration.ofSeconds(10) untilAsserted {
-                    assertThat(runBlocking { pendenz.cycleProgress(cycle) }[TaskStatus.SUCCEEDED] ?: 0).isEqualTo(6)
+                    assertThat(runBlocking { pendenz.cycles.progress(cycle) }[TaskStatus.SUCCEEDED] ?: 0).isEqualTo(6)
                 }
                 assertThat(overlap.get()).isZero()
                 assertThat(db.count("""SELECT count(DISTINCT resource) FROM "${table.name}"""")).isEqualTo(2)

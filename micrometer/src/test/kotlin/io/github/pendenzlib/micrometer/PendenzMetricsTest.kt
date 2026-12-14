@@ -367,7 +367,7 @@ class PendenzMetricsTest {
                 val pendenz = pendenz { register(refund) { _, _ -> } }
                 val payloads = CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
 
-                pendenz.startCycle(refund, payloads, createdBy = "ada")
+                pendenz.cycles.start(refund, payloads, createdBy = "ada")
 
                 // Assert
                 assertThat(count(PendenzMetrics.ENQUEUED, PendenzMetrics.TYPE, "refund")).isEqualTo(3.0)
@@ -382,15 +382,15 @@ class PendenzMetricsTest {
                 val refund = TaskType.json<Greeting>("refund", hold = Hold.always("second pair of eyes"))
                 val pendenz = pendenz { register(refund) { _, _ -> } }
                 val payloads = CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
-                val cycle = pendenz.startCycle(refund, payloads, createdBy = "ada")
+                val cycle = pendenz.cycles.start(refund, payloads, createdBy = "ada")
 
-                pendenz.resumeHeld(cycle, "second pair of eyes", actor = "bob")
+                pendenz.cycles.resumeHeld(cycle, "second pair of eyes", actor = "bob")
 
                 assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.ACTION, "resume_held")).isEqualTo(1.0)
             }
 
         @Test
-        fun `planCycle and replanCycle - one plan, changed once - counts one plan and one replan operation`() =
+        fun `plan and replan - one plan, changed once - counts one plan and one replan operation`() =
             runBlocking<Unit> {
                 // Arrange
                 val greet = TaskType.json<Greeting>("greet")
@@ -399,9 +399,9 @@ class PendenzMetricsTest {
                         register(greet) { _, _ -> }
                         cycleSource(greet) { CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))) }
                     }
-                val cycle = pendenz.planCycle(greet)
+                val cycle = pendenz.cycles.plan(greet)
 
-                pendenz.replanCycle(cycle, startsAt = clock.instant().plusSeconds(3600))
+                pendenz.cycles.replan(cycle, startsAt = clock.instant().plusSeconds(3600))
 
                 // Assert
                 assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.ACTION, "plan")).isEqualTo(1.0)
@@ -418,7 +418,7 @@ class PendenzMetricsTest {
                         register(greet) { _, _ -> }
                         cycleSource(greet) { CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))) }
                     }
-                pendenz.planCycle(greet)
+                pendenz.cycles.plan(greet)
 
                 pendenz.runMaintenance()
 

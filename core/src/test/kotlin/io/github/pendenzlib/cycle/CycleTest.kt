@@ -38,12 +38,12 @@ class CycleTest {
     @Nested
     inner class Start {
         @Test
-        fun `startCycle - five payloads - one task each in the cycle's lane with its priority and creator`() =
+        fun `start - five payloads - one task each in the cycle's lane with its priority and creator`() =
             runBlocking<Unit> {
                 val pendenz = pendenz()
 
                 val id =
-                    pendenz.startCycle(
+                    pendenz.cycles.start(
                         sendInvoice,
                         CycleTasks.of(invoices),
                         "October",
@@ -52,11 +52,11 @@ class CycleTest {
                     )
 
                 // Assert
-                val cycle = pendenz.findCycle(id)!!
+                val cycle = pendenz.cycles.find(id)!!
                 assertThat(cycle.status).isEqualTo(CycleStatus.ACTIVE)
                 assertThat(cycle.description).isEqualTo("October")
                 assertThat(cycle.createdBy).isEqualTo("billing-run")
-                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.PENDING to 5))
+                assertThat(pendenz.cycles.progress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.PENDING to 5))
                 assertThat(store.tasks()).hasSize(5).allSatisfy { task ->
                     assertThat(task.lane).isEqualTo("cycle:$id")
                     assertThat(task.priority).isEqualTo(2)
@@ -65,14 +65,14 @@ class CycleTest {
             }
 
         @Test
-        fun `startCycle - query with a resource per row and a fixed one for the cycle - refused, no cycle stored`() =
+        fun `start - query with a resource per row and a fixed one for the cycle - refused, no cycle stored`() =
             runBlocking<Unit> {
                 val pendenz = pendenz()
 
                 val thrown =
                     catchThrowable {
                         runBlocking {
-                            pendenz.startCycle(
+                            pendenz.cycles.start(
                                 sendInvoice,
                                 CycleTasks.query("SELECT 1", resource = "'customer:' || q.customer"),
                                 resource = CycleResource.fixed("mail-server"),
@@ -82,24 +82,24 @@ class CycleTest {
 
                 // Assert
                 assertThat(thrown).isInstanceOf(IllegalArgumentException::class.java)
-                assertThat(pendenz.findCycle(1L)).isNull()
+                assertThat(pendenz.cycles.find(1L)).isNull()
             }
 
         @Test
-        fun `startCycle - query source without a database - throws UnsupportedOperationException`() =
+        fun `start - query source without a database - throws UnsupportedOperationException`() =
             runBlocking<Unit> {
                 val pendenz = pendenz()
 
                 val attempt =
                     ThrowingCallable {
-                        runBlocking { pendenz.startCycle(sendInvoice, CycleTasks.query("SELECT 1")) }
+                        runBlocking { pendenz.cycles.start(sendInvoice, CycleTasks.query("SELECT 1")) }
                     }
 
                 assertThatThrownBy(attempt).isInstanceOf(UnsupportedOperationException::class.java)
             }
 
         @Test
-        fun `startCycle - store without a cycle half - throws IllegalStateException`() {
+        fun `start - store without a cycle half - throws IllegalStateException`() {
             // Arrange: a builder with a store that has no cycle table, built without a database
             val noCycles =
                 object : io.github.pendenzlib.store.TaskStore<Long> by store {
@@ -111,7 +111,8 @@ class CycleTest {
                     register(sendInvoice) { _, _ -> }
                 }
 
-            val attempt = ThrowingCallable { runBlocking { pendenz.startCycle(sendInvoice, CycleTasks.of(invoices)) } }
+            val attempt =
+                ThrowingCallable { runBlocking { pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices)) } }
 
             assertThatThrownBy(attempt).isInstanceOf(IllegalStateException::class.java).hasMessageContaining("cycles")
         }
@@ -124,15 +125,15 @@ class CycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.startCycle(sendInvoice, CycleTasks.of(invoices))
+                val id = pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices))
                 pendenz.runPending()
 
                 pendenz.runMaintenance()
 
                 // Assert
                 assertThat(sent).containsExactlyInAnyOrder(1, 2, 3, 4, 5)
-                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.SUCCEEDED to 5))
-                val cycle = pendenz.findCycle(id)!!
+                assertThat(pendenz.cycles.progress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.SUCCEEDED to 5))
+                val cycle = pendenz.cycles.find(id)!!
                 assertThat(cycle.status).isEqualTo(CycleStatus.FINISHED)
                 assertThat(cycle.finishedAt).isEqualTo(clock.now)
             }
@@ -152,7 +153,7 @@ class CycleTest {
                         clock(clock)
                         register(fleeting) { _, _ -> }
                     }
-                val id = pendenz.startCycle(fleeting, CycleTasks.of(invoices))
+                val id = pendenz.cycles.start(fleeting, CycleTasks.of(invoices))
                 pendenz.runPending()
                 pendenz.runMaintenance() // finishes the cycle; its tasks and its row are now eight days from expiring
                 clock.advance(java.time.Duration.ofDays(8))
@@ -161,7 +162,7 @@ class CycleTest {
 
                 // Assert
                 assertThat(store.tasks()).isEmpty()
-                assertThat(pendenz.findCycle(id)).isNull()
+                assertThat(pendenz.cycles.find(id)).isNull()
             }
 
         @Test
@@ -169,14 +170,14 @@ class CycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.startCycle(sendInvoice, CycleTasks.of(invoices))
+                val id = pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices))
                 pendenz.runPending()
                 pendenz.runMaintenance()
                 clock.advance(java.time.Duration.ofDays(400))
 
                 pendenz.runMaintenance()
 
-                assertThat(pendenz.findCycle(id)).isNotNull()
+                assertThat(pendenz.cycles.find(id)).isNotNull()
             }
 
         @Test
@@ -193,15 +194,15 @@ class CycleTest {
                         }
                         register(remind) { _, _ -> }
                     }
-                val id = pendenz.startCycle(sendInvoice, CycleTasks.of(invoices))
+                val id = pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices))
                 pendenz.runPending()
 
                 pendenz.runMaintenance()
 
                 // Assert
-                assertThat(pendenz.cycleProgress(id))
+                assertThat(pendenz.cycles.progress(id))
                     .containsExactlyInAnyOrderEntriesOf(mapOf(TaskStatus.SUCCEEDED to 5, TaskStatus.SCHEDULED to 5))
-                assertThat(pendenz.findCycle(id)!!.status).isEqualTo(CycleStatus.ACTIVE)
+                assertThat(pendenz.cycles.find(id)!!.status).isEqualTo(CycleStatus.ACTIVE)
             }
 
         @Test
@@ -215,14 +216,14 @@ class CycleTest {
                         clock(clock)
                         register(fragile) { _, invoice -> check(invoice.number != 3) { "printer jam" } }
                     }
-                val id = pendenz.startCycle(fragile, CycleTasks.of(invoices))
+                val id = pendenz.cycles.start(fragile, CycleTasks.of(invoices))
                 pendenz.runPending()
 
                 pendenz.runMaintenance()
 
                 // Assert
-                assertThat(pendenz.cycleProgress(id)).containsEntry(TaskStatus.FAILED, 1)
-                assertThat(pendenz.findCycle(id)!!.status).isEqualTo(CycleStatus.FINISHED)
+                assertThat(pendenz.cycles.progress(id)).containsEntry(TaskStatus.FAILED, 1)
+                assertThat(pendenz.cycles.find(id)!!.status).isEqualTo(CycleStatus.FINISHED)
             }
     }
 
@@ -239,7 +240,7 @@ class CycleTest {
                         check(invoice.number != 3 || !printerJammed.get()) { "printer jam" }
                     }
                 }
-            val id = pendenz.startCycle(fragile, CycleTasks.of(invoices))
+            val id = pendenz.cycles.start(fragile, CycleTasks.of(invoices))
             pendenz.runPending()
             pendenz.runMaintenance()
             return pendenz to id
@@ -252,13 +253,13 @@ class CycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val (pendenz, id) = finishedWithOneFailure(AtomicBoolean(true))
-                val finished = pendenz.findCycle(id)!!
+                val finished = pendenz.cycles.find(id)!!
 
                 val restarted = pendenz.restart(failedTask())
 
                 // Assert
                 assertThat(restarted).isTrue()
-                val cycle = pendenz.findCycle(id)!!
+                val cycle = pendenz.cycles.find(id)!!
                 assertThat(finished.status).isEqualTo(CycleStatus.FINISHED)
                 assertThat(cycle.status).isEqualTo(CycleStatus.ACTIVE)
                 assertThat(cycle.finishedAt).isNull()
@@ -278,8 +279,8 @@ class CycleTest {
                 pendenz.runMaintenance()
 
                 // Assert
-                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.SUCCEEDED to 5))
-                assertThat(pendenz.findCycle(id)!!.status).isEqualTo(CycleStatus.FINISHED)
+                assertThat(pendenz.cycles.progress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.SUCCEEDED to 5))
+                assertThat(pendenz.cycles.find(id)!!.status).isEqualTo(CycleStatus.FINISHED)
             }
 
         @Test
@@ -291,7 +292,7 @@ class CycleTest {
 
                 pendenz.runMaintenance()
 
-                assertThat(pendenz.findCycle(id)!!.status).isEqualTo(CycleStatus.ACTIVE)
+                assertThat(pendenz.cycles.find(id)!!.status).isEqualTo(CycleStatus.ACTIVE)
             }
 
         @Test
@@ -305,10 +306,10 @@ class CycleTest {
                         clock(clock)
                         register(fragile) { _, invoice -> check(invoice.number != 3) { "printer jam" } }
                     }
-                val id = pendenz.startCycle(fragile, CycleTasks.of(invoices))
+                val id = pendenz.cycles.start(fragile, CycleTasks.of(invoices))
                 pendenz.runPending()
-                pendenz.cancelCycle(id)
-                val cancelled = pendenz.findCycle(id)!!
+                pendenz.cycles.cancel(id)
+                val cancelled = pendenz.cycles.find(id)!!
                 val failed = pendenz.find(failedTask())!!
 
                 val restarted = pendenz.restart(failed.id)
@@ -316,7 +317,7 @@ class CycleTest {
                 // Assert
                 assertThat(restarted).isFalse()
                 assertThat(pendenz.find(failed.id)).usingRecursiveComparison().isEqualTo(failed)
-                assertThat(pendenz.findCycle(id)).usingRecursiveComparison().isEqualTo(cancelled)
+                assertThat(pendenz.cycles.find(id)).usingRecursiveComparison().isEqualTo(cancelled)
             }
 
         @Test
@@ -333,9 +334,9 @@ class CycleTest {
                             check(invoice.number != 3 || !printerJammed.get()) { "printer jam" }
                         }
                     }
-                val id = pendenz.startCycle(fragile, CycleTasks.of(invoices))
+                val id = pendenz.cycles.start(fragile, CycleTasks.of(invoices))
                 pendenz.runPending()
-                pendenz.pauseCycle(id)
+                pendenz.cycles.pause(id)
                 printerJammed.set(false)
 
                 // Act
@@ -344,61 +345,61 @@ class CycleTest {
 
                 // Assert
                 assertThat(restarted).isTrue()
-                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.SUCCEEDED to 5))
-                assertThat(pendenz.findCycle(id)!!.status).isEqualTo(CycleStatus.PAUSED)
+                assertThat(pendenz.cycles.progress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.SUCCEEDED to 5))
+                assertThat(pendenz.cycles.find(id)!!.status).isEqualTo(CycleStatus.PAUSED)
             }
 
         @Test
-        fun `resumeCycle - FINISHED cycle - returns false and the cycle stays FINISHED`() =
+        fun `resume - FINISHED cycle - returns false and the cycle stays FINISHED`() =
             runBlocking<Unit> {
                 // Arrange
                 val (pendenz, id) = finishedWithOneFailure(AtomicBoolean(true))
 
-                val resumed = pendenz.resumeCycle(id)
+                val resumed = pendenz.cycles.resume(id)
 
                 // Assert
                 assertThat(resumed).isFalse()
-                assertThat(pendenz.findCycle(id)!!.status).isEqualTo(CycleStatus.FINISHED)
+                assertThat(pendenz.cycles.find(id)!!.status).isEqualTo(CycleStatus.FINISHED)
             }
     }
 
     @Nested
     inner class PauseAndResume {
         @Test
-        fun `pauseCycle - ACTIVE cycle - waiting tasks are ON_HOLD with the reason and do not run`() =
+        fun `pause - ACTIVE cycle - waiting tasks are ON_HOLD with the reason and do not run`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.startCycle(sendInvoice, CycleTasks.of(invoices))
+                val id = pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices))
 
-                val paused = pendenz.pauseCycle(id)
+                val paused = pendenz.cycles.pause(id)
 
                 // Assert
                 assertThat(paused).isTrue()
-                assertThat(pendenz.findCycle(id)!!.status).isEqualTo(CycleStatus.PAUSED)
-                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 5))
+                assertThat(pendenz.cycles.find(id)!!.status).isEqualTo(CycleStatus.PAUSED)
+                assertThat(pendenz.cycles.progress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 5))
                 assertThat(store.tasks().map { it.statusReason }).containsOnly(CycleStore.PAUSED_REASON)
                 assertThat(pendenz.runPending()).isZero()
             }
 
         @Test
-        fun `resumeCycle - PAUSED cycle - its tasks wait again and run`() =
+        fun `resume - PAUSED cycle - its tasks wait again and run`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.startCycle(sendInvoice, CycleTasks.of(invoices))
-                pendenz.pauseCycle(id)
+                val id = pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices))
+                pendenz.cycles.pause(id)
 
-                val resumed = pendenz.resumeCycle(id)
+                val resumed = pendenz.cycles.resume(id)
 
                 // Assert
                 assertThat(resumed).isTrue()
-                assertThat(pendenz.findCycle(id)!!.status).isEqualTo(CycleStatus.ACTIVE)
+                assertThat(pendenz.cycles.find(id)!!.status).isEqualTo(CycleStatus.ACTIVE)
                 assertThat(pendenz.runPending()).isEqualTo(5)
             }
 
         @Test
-        fun `pauseCycle - a task waits for its retry - it is ON_HOLD too and does not run`() =
+        fun `pause - a task waits for its retry - it is ON_HOLD too and does not run`() =
             runBlocking<Unit> {
                 // Arrange: the first invoice fails once and waits five minutes for its retry
                 val flaky =
@@ -412,21 +413,21 @@ class CycleTest {
                         clock(clock)
                         register(flaky) { ctx, _ -> check(ctx.attempt > 1) { "mail server down" } }
                     }
-                val id = pendenz.startCycle(flaky, CycleTasks.of(listOf(Invoice(1))))
+                val id = pendenz.cycles.start(flaky, CycleTasks.of(listOf(Invoice(1))))
                 pendenz.runPending()
-                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.SCHEDULED to 1))
+                assertThat(pendenz.cycles.progress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.SCHEDULED to 1))
 
                 // Act
-                pendenz.pauseCycle(id)
+                pendenz.cycles.pause(id)
 
                 // Assert
                 clock.advance(Duration.ofMinutes(10))
-                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 1))
+                assertThat(pendenz.cycles.progress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 1))
                 assertThat(pendenz.runPending()).isZero()
             }
 
         @Test
-        fun `resumeCycle - a task paused during its backoff - SCHEDULED for its retry time and run only then`() =
+        fun `resume - a task paused during its backoff - SCHEDULED for its retry time and run only then`() =
             runBlocking<Unit> {
                 // Arrange: the invoice fails once and waits five minutes for its retry, then the cycle is paused
                 val flaky =
@@ -440,13 +441,13 @@ class CycleTest {
                         clock(clock)
                         register(flaky) { ctx, _ -> check(ctx.attempt > 1) { "mail server down" } }
                     }
-                val id = pendenz.startCycle(flaky, CycleTasks.of(listOf(Invoice(1))))
+                val id = pendenz.cycles.start(flaky, CycleTasks.of(listOf(Invoice(1))))
                 pendenz.runPending()
                 val retryAt = store.tasks().single().runAt
-                pendenz.pauseCycle(id)
+                pendenz.cycles.pause(id)
 
                 // Act
-                pendenz.resumeCycle(id)
+                pendenz.cycles.resume(id)
 
                 // Assert
                 assertThat(store.tasks().single().status).isEqualTo(TaskStatus.SCHEDULED)
@@ -457,77 +458,77 @@ class CycleTest {
             }
 
         @Test
-        fun `resumeCycle - ACTIVE cycle - returns false`() =
+        fun `resume - ACTIVE cycle - returns false`() =
             runBlocking<Unit> {
                 val pendenz = pendenz()
-                val id = pendenz.startCycle(sendInvoice, CycleTasks.of(invoices))
+                val id = pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices))
 
-                val resumed = pendenz.resumeCycle(id)
+                val resumed = pendenz.cycles.resume(id)
 
                 assertThat(resumed).isFalse()
             }
 
         @Test
-        fun `pauseCycle - cycle not ACTIVE - returns false and changes nothing`() =
+        fun `pause - cycle not ACTIVE - returns false and changes nothing`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.startCycle(sendInvoice, CycleTasks.of(invoices))
-                pendenz.pauseCycle(id)
+                val id = pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices))
+                pendenz.cycles.pause(id)
 
-                val pausedAgain = pendenz.pauseCycle(id)
+                val pausedAgain = pendenz.cycles.pause(id)
 
                 // Assert
                 assertThat(pausedAgain).isFalse()
-                assertThat(pendenz.findCycle(id)!!.status).isEqualTo(CycleStatus.PAUSED)
-                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 5))
+                assertThat(pendenz.cycles.find(id)!!.status).isEqualTo(CycleStatus.PAUSED)
+                assertThat(pendenz.cycles.progress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 5))
             }
     }
 
     @Nested
     inner class Cancel {
         @Test
-        fun `cancelCycle - ACTIVE cycle with waiting tasks - cycle and tasks are CANCELLED with a finish time`() =
+        fun `cancel - ACTIVE cycle with waiting tasks - cycle and tasks are CANCELLED with a finish time`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.startCycle(sendInvoice, CycleTasks.of(invoices))
+                val id = pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices))
 
-                val cancelled = pendenz.cancelCycle(id)
+                val cancelled = pendenz.cycles.cancel(id)
 
                 // Assert
                 assertThat(cancelled).isTrue()
-                val cycle = pendenz.findCycle(id)!!
+                val cycle = pendenz.cycles.find(id)!!
                 assertThat(cycle.status).isEqualTo(CycleStatus.CANCELLED)
                 assertThat(cycle.finishedAt).isEqualTo(clock.now)
-                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.CANCELLED to 5))
+                assertThat(pendenz.cycles.progress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.CANCELLED to 5))
                 assertThat(store.tasks().map { it.finishedAt }).containsOnly(clock.now)
             }
 
         @Test
-        fun `cancelCycle - PAUSED cycle - is cancelled too`() =
+        fun `cancel - PAUSED cycle - is cancelled too`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.startCycle(sendInvoice, CycleTasks.of(invoices))
-                pendenz.pauseCycle(id)
+                val id = pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices))
+                pendenz.cycles.pause(id)
 
-                val cancelled = pendenz.cancelCycle(id)
+                val cancelled = pendenz.cycles.cancel(id)
 
                 assertThat(cancelled).isTrue()
-                assertThat(pendenz.findCycle(id)!!.status).isEqualTo(CycleStatus.CANCELLED)
+                assertThat(pendenz.cycles.find(id)!!.status).isEqualTo(CycleStatus.CANCELLED)
             }
 
         @Test
-        fun `cancelCycle - FINISHED cycle - returns false`() =
+        fun `cancel - FINISHED cycle - returns false`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.startCycle(sendInvoice, CycleTasks.of(invoices))
+                val id = pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices))
                 pendenz.runPending()
                 pendenz.runMaintenance()
 
-                val cancelled = pendenz.cancelCycle(id)
+                val cancelled = pendenz.cycles.cancel(id)
 
                 assertThat(cancelled).isFalse()
             }

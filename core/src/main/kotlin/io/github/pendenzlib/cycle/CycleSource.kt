@@ -14,8 +14,8 @@ import io.github.pendenzlib.TaskType
  *
  * The start holds the row of the cycle while the function runs. A call
  * that needs that row would wait for the start, which waits for the
- * function. `replanCycle` and `cancelCycle` for the cycle the function is
- * asked about, and `planCycle` or `replanCycle` of another cycle behind it,
+ * function. `cycles.replan` and `cycles.cancel` for the cycle the function is
+ * asked about, and `cycles.plan` or `cycles.replan` of another cycle behind it,
  * therefore throw `IllegalStateException` when the function makes them on
  * its thread, and the start fails. A cycle behind this one is planned
  * before the start or after it, from `TaskListener.onCycleStarted` for
@@ -33,7 +33,7 @@ public fun interface CycleSource<ID : Any, P : Any> {
 
 /**
  * What a [CycleSource] answers: the tasks of the cycle, with the priority
- * and the resource `Pendenz.startCycle` takes as arguments.
+ * and the resource `Cycles.start` takes as arguments.
  *
  * @property tasks a query or a list of payloads.
  * @property priority the priority of every task; 0 by default.

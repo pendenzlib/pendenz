@@ -32,39 +32,39 @@ class PlannedCyclesFromJavaTest {
     }
 
     @Test
-    void planCycle_noConditions_thePassStartsItWithTheTasksOfTheLambda() {
+    void plan_noConditions_thePassStartsItWithTheTasksOfTheLambda() {
         try (PendenzJava<Long> pendenz = queue()) {
             // Arrange
-            Long id = pendenz.planCycle(GREET, PlanOptions.<Long>defaults().description("welcome mails"));
-            CycleRecord<Long> planned = pendenz.findCycle(id).orElseThrow();
+            Long id = pendenz.cycles().plan(GREET, PlanOptions.<Long>defaults().description("welcome mails"));
+            CycleRecord<Long> planned = pendenz.cycles().find(id).orElseThrow();
 
             // Act
             pendenz.runMaintenance();
 
             // Assert
-            CycleRecord<Long> started = pendenz.findCycle(id).orElseThrow();
+            CycleRecord<Long> started = pendenz.cycles().find(id).orElseThrow();
             assertThat(planned.getStatus()).isEqualTo(CycleStatus.PLANNED);
             assertThat(planned.getStartedAt()).isNull();
             assertThat(started.getStatus()).isEqualTo(CycleStatus.ACTIVE);
             assertThat(started.getStartedAt()).isNotNull();
-            assertThat(pendenz.cycleProgress(id)).containsEntry(TaskStatus.PENDING, 2);
+            assertThat(pendenz.cycles().progress(id)).containsEntry(TaskStatus.PENDING, 2);
         }
     }
 
     @Test
-    void planCycle_afterACancelledCycleWithFinished_staysPlanned() {
+    void plan_afterACancelledCycleWithFinished_staysPlanned() {
         try (PendenzJava<Long> pendenz = queue()) {
             // Arrange
-            Long first = pendenz.startCycle(GREET, CycleTasks.of(GUESTS));
-            Long second = pendenz.planCycle(
+            Long first = pendenz.cycles().start(GREET, CycleTasks.of(GUESTS));
+            Long second = pendenz.cycles().plan(
                     GREET, PlanOptions.<Long>defaults().startsAfter(first, PredecessorEnd.FINISHED));
-            pendenz.cancelCycle(first);
+            pendenz.cycles().cancel(first);
 
             // Act
             pendenz.runMaintenance();
 
             // Assert
-            CycleRecord<Long> cycle = pendenz.findCycle(second).orElseThrow();
+            CycleRecord<Long> cycle = pendenz.cycles().find(second).orElseThrow();
             assertThat(cycle.getStatus()).isEqualTo(CycleStatus.PLANNED);
             assertThat(cycle.getStartsAfter()).isEqualTo(first);
             assertThat(cycle.getStartsAfterEnd()).isEqualTo(PredecessorEnd.FINISHED);
@@ -72,35 +72,35 @@ class PlannedCyclesFromJavaTest {
     }
 
     @Test
-    void planCycle_afterACancelledCycleWithAny_starts() {
+    void plan_afterACancelledCycleWithAny_starts() {
         try (PendenzJava<Long> pendenz = queue()) {
             // Arrange
-            Long first = pendenz.startCycle(GREET, CycleTasks.of(GUESTS));
+            Long first = pendenz.cycles().start(GREET, CycleTasks.of(GUESTS));
             Long second =
-                    pendenz.planCycle(GREET, PlanOptions.<Long>defaults().startsAfter(first, PredecessorEnd.ANY));
-            pendenz.cancelCycle(first);
+                    pendenz.cycles().plan(GREET, PlanOptions.<Long>defaults().startsAfter(first, PredecessorEnd.ANY));
+            pendenz.cycles().cancel(first);
 
             // Act
             pendenz.runMaintenance();
 
             // Assert
-            assertThat(pendenz.findCycle(second).orElseThrow().getStatus()).isEqualTo(CycleStatus.ACTIVE);
+            assertThat(pendenz.cycles().find(second).orElseThrow().getStatus()).isEqualTo(CycleStatus.ACTIVE);
         }
     }
 
     @Test
-    void replanCycle_startTimeAnHourAhead_theCycleStaysPlannedWithThatTime() {
+    void replan_startTimeAnHourAhead_theCycleStaysPlannedWithThatTime() {
         try (PendenzJava<Long> pendenz = queue()) {
             // Arrange
-            Long id = pendenz.planCycle(GREET);
+            Long id = pendenz.cycles().plan(GREET);
             Instant later = Instant.now().plus(Duration.ofHours(1));
 
             // Act
-            boolean changed = pendenz.replanCycle(id, later, null, null);
+            boolean changed = pendenz.cycles().replan(id, later, null, null);
 
             // Assert
             pendenz.runMaintenance();
-            CycleRecord<Long> cycle = pendenz.findCycle(id).orElseThrow();
+            CycleRecord<Long> cycle = pendenz.cycles().find(id).orElseThrow();
             assertThat(changed).isTrue();
             assertThat(cycle.getStatus()).isEqualTo(CycleStatus.PLANNED);
             assertThat(cycle.getStartsAt()).isEqualTo(later);
@@ -108,18 +108,18 @@ class PlannedCyclesFromJavaTest {
     }
 
     @Test
-    void replanCycle_noConditionsForACycleThatWaits_thePassStartsIt() {
+    void replan_noConditionsForACycleThatWaits_thePassStartsIt() {
         try (PendenzJava<Long> pendenz = queue()) {
             // Arrange
             Instant later = Instant.now().plus(Duration.ofHours(1));
-            Long id = pendenz.planCycle(GREET, PlanOptions.<Long>defaults().startsAt(later));
+            Long id = pendenz.cycles().plan(GREET, PlanOptions.<Long>defaults().startsAt(later));
 
             // Act
-            pendenz.replanCycle(id, null, null, null);
+            pendenz.cycles().replan(id, null, null, null);
 
             // Assert
             pendenz.runMaintenance();
-            assertThat(pendenz.findCycle(id).orElseThrow().getStatus()).isEqualTo(CycleStatus.ACTIVE);
+            assertThat(pendenz.cycles().find(id).orElseThrow().getStatus()).isEqualTo(CycleStatus.ACTIVE);
         }
     }
 
@@ -127,7 +127,7 @@ class PlannedCyclesFromJavaTest {
     void startWorker_cycleIntervalOf50MsAndNoMaintenance_startsAPlannedCycle() {
         try (PendenzJava<Long> pendenz = queue()) {
             // Arrange
-            Long id = pendenz.planCycle(GREET);
+            Long id = pendenz.cycles().plan(GREET);
             WorkerOptions options = WorkerOptions.builder()
                     .pollInterval(Duration.ofMillis(20))
                     .maintenanceInterval(Duration.ZERO)
@@ -139,7 +139,7 @@ class PlannedCyclesFromJavaTest {
 
             // Assert
             await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
-                    assertThat(pendenz.findCycle(id).orElseThrow().getStartedAt()).isNotNull());
+                    assertThat(pendenz.cycles().find(id).orElseThrow().getStartedAt()).isNotNull());
         }
     }
 }

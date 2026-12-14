@@ -249,7 +249,7 @@ ORDER BY c.starts_at NULLS FIRST, c.id;
 
 A row with `starts_after` set and `predecessor` null waits for a cycle
 whose row is gone. Retention keeps a cycle that a planned cycle names,
-and `planCycle` and `replanCycle` lock the cycle they name against a
+and `cycles.plan` and `cycles.replan` lock the cycle they name against a
 delete until they are committed; no foreign key does, so only a
 `DELETE` with SQL leaves such a row.
 It is never due and is in neither of the two lists below; it is
@@ -262,7 +262,7 @@ WHERE c.status = 'PLANNED' AND c.starts_after IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM pendenz_cycle p WHERE p.id = c.starts_after);
 ```
 
-Two planned cycles that wait for each other, which two `replanCycle`
+Two planned cycles that wait for each other, which two `cycles.replan`
 calls at the same moment can leave, show here as rows whose predecessor
 is `PLANNED` and names them in turn.
 
@@ -334,7 +334,7 @@ Recurrences that are switched on and have no cycle that is planned or
 running: the type name is misspelt, no queue has a cycle source for the
 type, the row cannot be read, or no worker runs the pass for cycles.
 A pass that finishes a cycle plans the next one at once; after
-`cancelCycle` the recurrence is listed until the next pass.
+`cycles.cancel` the recurrence is listed until the next pass.
 
 ```sql
 SELECT r.task_type, r.every, r.cron, r.zone
@@ -363,7 +363,7 @@ WHERE c.status = 'PLANNED' AND p.status = 'CANCELLED'
 
 ## Move a planned cycle
 
-`replanCycle` of the API checks the new predecessor and refuses a
+`cycles.replan` of the API checks the new predecessor and refuses a
 circle; the `UPDATE` checks nothing, and the listener does not hear it.
 The guard on the status leaves a cycle alone that a worker has started.
 With all three columns null the next pass starts the cycle.

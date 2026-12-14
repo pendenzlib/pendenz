@@ -85,20 +85,20 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   enqueue and of a cycle. Each setter returns new options, so a shared
   base can be refined per call: `base.lane("tenant-a")` leaves `base` as
   it was.
-- A cycle is planned with `planCycle(type, PlanOptions)`, whose options
+- A cycle is planned with `cycles().plan(type, PlanOptions)`, whose options
   carry the start time, the predecessor with its `PredecessorEnd`, the
-  description, the creator and the id. `replanCycle(id, startsAt,
+  description, the creator and the id. `cycles().replan(id, startsAt,
   startsAfter, startsAfterEnd)` gives the whole plan, with `null` for a
   condition that is removed. The tasks of planned cycles come from a
   lambda on the builder:
   `cycleSource(SEND_INVOICE, cycle -> CyclePlan.of(CycleTasks.query(UNSENT)))`
   ([ADR 0057](adr/0057-planned-cycles.md)).
-- Cycles of a type recur with `setCycleRecurrence(IMPORT_ORDERS,
+- Cycles of a type recur with `cycles().setRecurrence(IMPORT_ORDERS,
   CycleRecurrence.afterEnd(Duration.ofHours(2)))` or
   `CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin"))`; a
   third argument `false` writes the rule switched off.
-  `removeCycleRecurrence("import-orders")` deletes the row,
-  `cycleRecurrences()` lists the rows. The builder has
+  `cycles().removeRecurrence("import-orders")` deletes the row,
+  `cycles().recurrences()` lists the rows. The builder has
   `enableRecurringCycles()` and `cycleRecurrence(type, recurrence)`,
   which inserts a row where the type has none
   ([ADR 0059](adr/0059-recurring-cycles.md)).

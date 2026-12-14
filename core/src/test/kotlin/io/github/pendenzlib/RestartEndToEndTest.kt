@@ -124,7 +124,7 @@ class RestartEndToEndTest {
                 // Arrange
                 val cycle = cycleWithAFailure()
                 val failed = failedTaskOf(cycle)
-                val version = pendenz.findCycle(cycle)!!.version
+                val version = pendenz.cycles.find(cycle)!!.version
                 val cancel = holding("""SELECT "${cycleTable.name}_cancel"($cycle, $version)""")
                 val restart = async(Dispatchers.IO) { pendenz.restart(failed) }
                 awaitWaitingForALock()
@@ -134,18 +134,18 @@ class RestartEndToEndTest {
 
                 // Assert
                 assertThat(restart.await()).isFalse()
-                assertThat(pendenz.findCycle(cycle)!!.status).isEqualTo(CycleStatus.CANCELLED)
-                assertThat(pendenz.cycleProgress(cycle))
+                assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.CANCELLED)
+                assertThat(pendenz.cycles.progress(cycle))
                     .containsExactlyInAnyOrderEntriesOf(mapOf(TaskStatus.SUCCEEDED to 2, TaskStatus.FAILED to 1))
             }
 
         @Test
-        fun `cancelCycle - a restart holds the cycle row - waits, then cancels the restarted task too`() =
+        fun `cancel - a restart holds the cycle row - waits, then cancels the restarted task too`() =
             runBlocking<Unit> {
                 // Arrange
                 val cycle = cycleWithAFailure()
                 val restart = holding(restartBySql(table, failedTaskOf(cycle)))
-                val cancel = async(Dispatchers.IO) { pendenz.cancelCycle(cycle) }
+                val cancel = async(Dispatchers.IO) { pendenz.cycles.cancel(cycle) }
                 awaitWaitingForALock()
 
                 // Act
@@ -153,8 +153,8 @@ class RestartEndToEndTest {
 
                 // Assert
                 assertThat(cancel.await()).isTrue()
-                assertThat(pendenz.findCycle(cycle)!!.status).isEqualTo(CycleStatus.CANCELLED)
-                assertThat(pendenz.cycleProgress(cycle))
+                assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.CANCELLED)
+                assertThat(pendenz.cycles.progress(cycle))
                     .containsExactlyInAnyOrderEntriesOf(mapOf(TaskStatus.SUCCEEDED to 2, TaskStatus.CANCELLED to 1))
             }
     }
@@ -173,8 +173,8 @@ class RestartEndToEndTest {
 
                 // Assert
                 restart.commit()
-                assertThat(pendenz.findCycle(cycle)!!.status).isEqualTo(CycleStatus.ACTIVE)
-                assertThat(pendenz.cycleProgress(cycle)).containsEntry(TaskStatus.PENDING, 1)
+                assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.ACTIVE)
+                assertThat(pendenz.cycles.progress(cycle)).containsEntry(TaskStatus.PENDING, 1)
             }
 
         @Test
@@ -198,7 +198,7 @@ class RestartEndToEndTest {
 
                 // Assert
                 assertThat(restart.await()).isTrue()
-                val reopened = pendenz.findCycle(cycle)!!
+                val reopened = pendenz.cycles.find(cycle)!!
                 assertThat(reopened.status).isEqualTo(CycleStatus.ACTIVE)
                 assertThat(reopened.finishedAt).isNull()
                 assertThat(pendenz.find(failed)!!.status).isEqualTo(TaskStatus.PENDING)
@@ -211,7 +211,7 @@ class RestartEndToEndTest {
                 val cycle = cycleWithAFailure()
                 val other = holding("""SELECT id FROM "${cycleTable.name}" WHERE id = $cycle FOR UPDATE""")
                 pendenz.runMaintenance()
-                val whileHeld = pendenz.findCycle(cycle)!!.status
+                val whileHeld = pendenz.cycles.find(cycle)!!.status
                 other.commit()
 
                 // Act
@@ -219,7 +219,7 @@ class RestartEndToEndTest {
 
                 // Assert
                 assertThat(whileHeld).isEqualTo(CycleStatus.ACTIVE)
-                assertThat(pendenz.findCycle(cycle)!!.status).isEqualTo(CycleStatus.FINISHED)
+                assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.FINISHED)
             }
 
         @Test
@@ -228,7 +228,7 @@ class RestartEndToEndTest {
                 // Arrange
                 val cycle = cycleWithAFailure()
                 pendenz.runMaintenance()
-                val finished = pendenz.findCycle(cycle)!!.status
+                val finished = pendenz.cycles.find(cycle)!!.status
                 db.sql("""UPDATE "${table.name}" SET payload = '{"number":4}' WHERE id = ${failedTaskOf(cycle)}""")
 
                 // Act
@@ -236,11 +236,11 @@ class RestartEndToEndTest {
 
                 // Assert
                 assertThat(finished).isEqualTo(CycleStatus.FINISHED)
-                assertThat(pendenz.findCycle(cycle)!!.status).isEqualTo(CycleStatus.ACTIVE)
+                assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.ACTIVE)
                 pendenz.runPending()
                 pendenz.runMaintenance()
-                assertThat(pendenz.findCycle(cycle)!!.status).isEqualTo(CycleStatus.FINISHED)
-                assertThat(pendenz.cycleProgress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.SUCCEEDED to 3))
+                assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.FINISHED)
+                assertThat(pendenz.cycles.progress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.SUCCEEDED to 3))
             }
     }
 
@@ -357,7 +357,7 @@ class RestartEndToEndTest {
         }
 
         private suspend fun cycleRow(id: Long): List<Any?> {
-            val cycle = pendenz.findCycle(id)!!
+            val cycle = pendenz.cycles.find(id)!!
             return listOf(cycle.status, cycle.finishedAt != null, cycle.version)
         }
 
@@ -404,7 +404,7 @@ class RestartEndToEndTest {
                 // Arrange
                 val cycle = cycleWithAFailure()
                 val failed = failedTaskOf(cycle)
-                pendenz.cancelCycle(cycle)
+                pendenz.cycles.cancel(cycle)
                 val task = written(pendenz, failed)
                 val cancelled = cycleRow(cycle)
 
@@ -481,15 +481,15 @@ class RestartEndToEndTest {
             cycleStatus: CycleStatus,
         ): Pair<Long, Long> {
             val invoice = Invoice(if (status == TaskStatus.FAILED) 3 else 1)
-            val cycle = pendenz.startCycle(send, CycleTasks.of(listOf(invoice)))
+            val cycle = pendenz.cycles.start(send, CycleTasks.of(listOf(invoice)))
             val id = pendenz.tasks(TaskQuery(lane = "cycle:$cycle")).single().id
             if (status == TaskStatus.CANCELLED) pendenz.cancel(id) else pendenz.runPending()
             when (cycleStatus) {
                 CycleStatus.FINISHED -> pendenz.runMaintenance()
-                CycleStatus.PAUSED -> pendenz.pauseCycle(cycle)
+                CycleStatus.PAUSED -> pendenz.cycles.pause(cycle)
                 else -> Unit
             }
-            check(pendenz.findCycle(cycle)!!.status == cycleStatus)
+            check(pendenz.cycles.find(cycle)!!.status == cycleStatus)
             return cycle to id
         }
     }
@@ -507,7 +507,7 @@ class RestartEndToEndTest {
 
     /** A cycle of three invoices that ran: two SUCCEEDED, the third FAILED, the cycle not yet swept. */
     private suspend fun cycleWithAFailure(): Long {
-        val cycle = pendenz.startCycle(send, CycleTasks.of((1..3).map { Invoice(it) }))
+        val cycle = pendenz.cycles.start(send, CycleTasks.of((1..3).map { Invoice(it) }))
         pendenz.runPending()
         return cycle
     }

@@ -10,7 +10,7 @@ import io.github.pendenzlib.store.StoreTransaction
 import java.time.Clock
 import java.time.Instant
 
-/** The new plan of a planned cycle: the whole of it, as `Pendenz.replanCycle` takes it, and who changes it. */
+/** The new plan of a planned cycle: the whole of it, as `Cycles.replan` takes it, and who changes it. */
 internal class PlanChange<ID : Any>(
     val id: ID,
     val startsAt: Instant?,
@@ -21,7 +21,7 @@ internal class PlanChange<ID : Any>(
 
 /**
  * Plans cycles and changes their plans (ADR 0057): the checks of
- * `Pendenz.planCycle` and `Pendenz.replanCycle` and their writes, inside
+ * `Cycles.plan` and `Cycles.replan` and their writes, inside
  * the transaction of the caller. The caller reports the returned event
  * as `onCycleMoved` (ADR 0032).
  */

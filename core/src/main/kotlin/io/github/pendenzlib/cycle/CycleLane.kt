@@ -8,7 +8,7 @@ package io.github.pendenzlib.cycle
 internal object CycleLane {
     const val PREFIX: String = "cycle:"
 
-    /** Whether [lane] is a cycle's lane; only `startCycle` and follow-ups inside a cycle use those (ADR 0018). */
+    /** Whether [lane] is a cycle's lane; only `cycles.start` and follow-ups inside a cycle use those (ADR 0018). */
     internal fun isCycleLane(lane: String?): Boolean = lane?.startsWith(PREFIX) == true
 
     /** The lane of the cycle with [id]. */
