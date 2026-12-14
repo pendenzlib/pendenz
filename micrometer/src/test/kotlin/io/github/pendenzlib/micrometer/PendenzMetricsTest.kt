@@ -409,6 +409,27 @@ class PendenzMetricsTest {
             }
 
         @Test
+        fun `pause and resume - planned cycle paused and resumed - counts one pause and one resume operation`() =
+            runBlocking<Unit> {
+                // Arrange
+                val greet = TaskType.json<Greeting>("greet")
+                val pendenz =
+                    pendenz {
+                        register(greet) { _, _ -> }
+                        cycleSource(greet) { CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))) }
+                    }
+                val cycle = pendenz.cycles.plan(greet) { startsAt = clock.instant().plusSeconds(3600) }
+
+                // Act
+                pendenz.cycles.pause(cycle)
+                pendenz.cycles.resume(cycle)
+
+                // Assert
+                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.ACTION, "pause")).isEqualTo(1.0)
+                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.ACTION, "resume")).isEqualTo(1.0)
+            }
+
+        @Test
         fun `pass for cycles - planned cycle with a source of two tasks - counts one start and 2 enqueued`() =
             runBlocking<Unit> {
                 // Arrange
