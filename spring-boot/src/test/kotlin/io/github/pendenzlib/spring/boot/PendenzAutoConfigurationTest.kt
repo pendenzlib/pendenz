@@ -1,11 +1,7 @@
 package io.github.pendenzlib.spring.boot
 
 import io.github.pendenzlib.CallerDefaults
-import io.github.pendenzlib.ClaimRequest
-import io.github.pendenzlib.ClaimStrategy
-import io.github.pendenzlib.Claims
 import io.github.pendenzlib.ErrorDescription
-import io.github.pendenzlib.FairClaim
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.ResultHandler
 import io.github.pendenzlib.TaskContext
@@ -13,6 +9,10 @@ import io.github.pendenzlib.TaskHandler
 import io.github.pendenzlib.TaskInterceptor
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.claim.ClaimRequest
+import io.github.pendenzlib.claim.ClaimStrategy
+import io.github.pendenzlib.claim.Claims
+import io.github.pendenzlib.claim.FairClaim
 import io.github.pendenzlib.javaapi.BlockingTaskInterceptor
 import io.github.pendenzlib.javaapi.EnqueueOptions
 import io.github.pendenzlib.javaapi.PendenzJava

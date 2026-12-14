@@ -1,5 +1,12 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.claim
 
+import io.github.pendenzlib.Pendenz
+import io.github.pendenzlib.PollClaims
+import io.github.pendenzlib.PollResources
+import io.github.pendenzlib.TaskContext
+import io.github.pendenzlib.TaskListener
+import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.ClaimGroup
 import io.github.pendenzlib.store.ClaimedTask

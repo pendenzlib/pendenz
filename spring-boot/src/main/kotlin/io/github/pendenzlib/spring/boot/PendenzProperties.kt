@@ -1,8 +1,8 @@
 package io.github.pendenzlib.spring.boot
 
-import io.github.pendenzlib.ClaimStrategy
 import io.github.pendenzlib.WakeUp
 import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.claim.ClaimStrategy
 import io.github.pendenzlib.schema.TaskTable
 import org.springframework.boot.context.properties.ConfigurationProperties
 import java.time.Duration

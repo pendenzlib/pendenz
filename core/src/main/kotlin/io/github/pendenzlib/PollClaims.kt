@@ -1,5 +1,6 @@
 package io.github.pendenzlib
 
+import io.github.pendenzlib.claim.Claims
 import io.github.pendenzlib.resource.ResourceLimit
 import io.github.pendenzlib.resource.ResourceRate
 import io.github.pendenzlib.store.ClaimGroup

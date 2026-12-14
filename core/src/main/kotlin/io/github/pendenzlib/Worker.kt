@@ -1,5 +1,6 @@
 package io.github.pendenzlib
 
+import io.github.pendenzlib.claim.ClaimRequest
 import io.github.pendenzlib.cycle.CycleLane
 import io.github.pendenzlib.cycle.CyclePass
 import io.github.pendenzlib.cycle.CycleResource

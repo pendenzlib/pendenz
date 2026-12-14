@@ -1,4 +1,4 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.claim
 
 import io.github.pendenzlib.store.ClaimGroup
 import io.github.pendenzlib.store.ClaimedTask

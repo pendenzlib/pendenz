@@ -1,5 +1,7 @@
 package io.github.pendenzlib
 
+import io.github.pendenzlib.claim.ClaimStrategy
+import io.github.pendenzlib.claim.FairClaim
 import java.time.Duration
 
 /**
