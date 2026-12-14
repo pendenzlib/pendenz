@@ -47,11 +47,11 @@ and the parts an application replaces have a package each below it
 
 | Package | Holds |
 |---|---|
-| root | `Pendenz`, `WorkerOptions`, `TaskType`, the handler and its context, results, `Hold`, `Retention`, the retry policy, the exceptions a handler throws, `EnqueueRequest`, the status model and the read model |
+| root | `Pendenz`, `WorkerOptions`, `TaskType`, the handler and its context, results, `Hold`, `Retention`, the retry policy, the exceptions a handler throws, `EnqueueOptions`, `EnqueueRequest`, the status model and the read model |
 | `payload` | `PayloadCodec`, `PayloadMapping` and its columns, `PayloadUpgrade` |
 | `schedule` | `Schedule`, `ScheduleState` |
-| `cycle` | `CycleTasks`, `CycleSource`, `CycleRecurrence`, `CycleRecord`, `CycleStatus` and the other types of cycles |
-| `resource` | `TaskResource`, `ResourceLimit`, `ResourceRate`, `ResourceBlock` |
+| `cycle` | `Cycles`, `CycleOptions`, `PlanOptions`, `CycleTasks`, `CycleSource`, `CycleRecurrence`, `CycleRecord`, `CycleStatus` and the other types of cycles |
+| `resource` | `Resources`, `TaskResource`, `ResourceLimit`, `ResourceRate`, `ResourceBlock` |
 | `claim` | `ClaimStrategy`, `FairClaim`, `FifoClaim` |
 | `listener` | `TaskListener`, `TaskInterceptor`, `ErrorDescription`, `CallerDefaults`, `OperatorMove`, `Action` |
 | `connection` | `ConnectionProvider` |
@@ -937,6 +937,53 @@ Without a connection, `enqueue` uses a transaction of its own. With
 Spring, an enqueue inside a `@Transactional` method joins that
 transaction, see [`spring.md`](spring.md).
 
+### The optional attributes of an enqueue
+
+Beside the type and the payload an enqueue takes eight optional
+attributes. A Kotlin caller sets them in a block, or passes an
+`EnqueueOptions` that is kept as a value
+([ADR 0063](adr/0063-the-operations-of-a-queue.md)):
+
+```kotlin
+pendenz.enqueue(sendInvoice, invoice)
+pendenz.enqueue(sendInvoice, invoice) { runAt = tomorrow; idempotencyKey = "invoice-42" }
+pendenz.enqueue(connection, sendInvoice, invoice) { lane = "tenant-7" }
+
+val nightly = EnqueueOptions<Long>(lane = "nightly", priority = -1)
+pendenz.enqueue(sendInvoice, invoice, nightly)
+pendenz.enqueue(sendInvoice, invoice, nightly.toBuilder().apply { priority = 9 }.build())
+```
+
+| Attribute | Default | Meaning |
+|---|---|---|
+| `runAt` | now | when the task is due |
+| `id` | generated | the id to store the task under |
+| `idempotencyKey` | none | a key unique per task type, see [Idempotency](#idempotency) |
+| `createdBy` | `CallerDefaults.actor()` | who or what enqueues, see [Who calls](#who-calls) |
+| `lane` | none | the fairness group within the type, for example a tenant |
+| `priority` | 0 | higher runs first, strictly |
+| `resource` | the type's choice | what the task runs against, for limits and rates |
+| `correlationId` | `CallerDefaults.correlationId()` | ties the task and its follow-ups together |
+
+- Inside the block the names of the attributes are those of the
+  builder, and a value with the same name needs care. With a parameter
+  or a local `val lane`, `{ lane = lane }` does not compile, because the
+  local name comes first; `{ this.lane = lane }` sets the attribute.
+  With a property `lane` of the surrounding class, `{ lane = lane }`
+  compiles without a warning, assigns the builder's property to itself
+  and sets nothing; `{ lane = this@Billing.lane }` sets it. In both
+  cases the options object, `EnqueueOptions(lane = lane)`, reads the
+  value outside the builder.
+- `cycles.start` and `cycles.plan` take a `CycleOptions` and a
+  `PlanOptions` the same way, as an object or in a block.
+- A follow-up, `ctx.enqueue(type, payload) { ... }`, takes the block
+  only. Its builder starts with the lane and the priority of the running
+  task; `lane = null` leaves the lane. `id`, `createdBy` and
+  `correlationId` cannot be set there: the call throws an
+  `IllegalArgumentException` that names the attribute, and the attempt
+  fails. `ctx.startCycle(type, tasks) { ... }` starts with the priority
+  of the running task and refuses `createdBy` and `correlationId`.
+
 ## Enqueue many tasks at once
 
 `enqueueAll` takes a list of `EnqueueRequest`s and enqueues them in one
@@ -946,14 +993,18 @@ of the list. The database store writes them as one JDBC batch:
 ```kotlin
 val ids =
     pendenz.enqueueAll(
-        orders.map { EnqueueRequest(importOrder, it, idempotencyKey = "order-${it.number}") },
+        orders.map { EnqueueRequest(importOrder, it, EnqueueOptions(idempotencyKey = "order-${it.number}")) },
         createdBy = "order-import",
     )
 ```
 
-A request carries what `enqueue` takes per task: payload, idempotency
-key, run time, lane, priority, resource and correlation id; requests of
-different types may share a list. The creator is one per call. The
+A request is a type, a payload and the `EnqueueOptions` of a single
+enqueue; requests of different types may share a list. `EnqueueRequest`
+has the id type of the queue as its first type parameter. Kotlin infers
+it where the request is built in the call of `enqueueAll`; a list that
+is built before names it, `listOf<EnqueueRequest<Long, *>>(...)`. The
+creator of a task is the one in the options of its request, else the
+`createdBy` of the call, else that of `CallerDefaults`. The
 result is that of calling `enqueue` for each request in order: a taken
 key returns the existing task's id, or replaces a waiting task when the
 type says so, also when the key appears twice in the list. Every
@@ -968,7 +1019,7 @@ Callers that retry pass an idempotency key. A repeat with the same key for
 the same task type inserts nothing and returns the existing task's id:
 
 ```kotlin
-pendenz.enqueue(sendInvoice, SendInvoice(invoiceId, customer), idempotencyKey = "invoice-$invoiceId")
+pendenz.enqueue(sendInvoice, SendInvoice(invoiceId, customer)) { idempotencyKey = "invoice-$invoiceId" }
 ```
 
 The key stays taken as long as the row exists, also after the task
@@ -988,12 +1039,10 @@ or finished stays as it is ([ADR 0044](adr/0044-repeat-enqueue-replaces-a-waitin
 // and runs 30 seconds after the last change
 val reindex = TaskType.json<Reindex>("reindex-product", onDuplicateKey = OnDuplicateKey.REPLACE)
 
-pendenz.enqueue(
-    reindex,
-    Reindex(product.id, changedFields),
-    runAt = Instant.now().plusSeconds(30),
-    idempotencyKey = "product-${product.id}",
-)
+pendenz.enqueue(reindex, Reindex(product.id, changedFields)) {
+    runAt = Instant.now().plusSeconds(30)
+    idempotencyKey = "product-${product.id}"
+}
 ```
 
 A replacement keeps the task's id, creation time, creator and

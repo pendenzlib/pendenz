@@ -396,3 +396,86 @@ block form of 3 and the proposal of 6 (2026-12-13).
 11. `enqueueAll` keeps `createdBy`, and an element's own creator comes
     first.
 12. The accessors of the assignable properties are hidden from Java.
+
+## Noted during implementation
+
+Deviations from the text above, and what was decided without asking.
+
+- **`EnqueueRequest` has the id type as a type parameter**:
+  `EnqueueRequest<ID, P>`, and `enqueueAll` takes a
+  `List<EnqueueRequest<ID, *>>`. The decision gives a request an
+  `EnqueueOptions`, which carries an id, and does not name what that
+  does to the type. ADR 0046 had rejected an id per request for this
+  reason. Kotlin infers the id type where the request is built in the
+  call of `enqueueAll`, also inside `map { ... }`; a list that is built
+  before the call names it. In the repository three lists of the tests
+  changed to `listOf<EnqueueRequest<Long, *>>(...)`, and the one of the
+  Java test names it in its declaration. Not taken: an
+  `EnqueueOptions<*>` in the request, which would let a request carry
+  an id of another type than the table's.
+- **The six block overloads are `inline`.** The block is then part of
+  the calling function, and a value in it may come from a suspending
+  call: two calls in the tests read
+  `plan(type) { startsAfter = pendenz.finishedCycle() }`. Each calls
+  only public API. The block of a follow-up is not inline; its
+  function calls a private one.
+- **A name of the caller with the name of an attribute.** Inside the
+  block the attributes are properties of the builder. With a parameter
+  or a local `val lane`, `{ lane = lane }` does not compile: the local
+  name comes first and cannot be assigned; `{ this.lane = lane }` is
+  the form. With a property `lane` of the surrounding class,
+  `{ lane = lane }` compiles without a warning, assigns the builder's
+  property to itself and sets nothing (tried with a probe that was not
+  kept). The guide and the changelog say so. The rewrite of the call
+  sites passed the options object in the ten calls where a value named
+  an attribute.
+- **The builders start from an instance.** `builder()` is
+  `Builder(Options())`, the block overloads use
+  `Options().toBuilder()`, and a follow-up starts from
+  `EnqueueOptions(lane = lane, priority = priority)` of its context.
+- **The setter functions take nullable values**, so that Java can
+  write `o -> o.lane(null)` in a follow-up. The two-argument
+  `PlanOptions.startsAfter(cycle, end)` of `core-java` has no
+  counterpart: the builder has `startsAfter` and `startsAfterEnd`.
+- **The options have a `toString` and no `equals`**, as
+  `WorkerOptions` has neither; two instances with the same values are
+  not equal.
+- **What a handler cannot set is refused in `Chain`**, the internal
+  class that builds follow-ups, with the messages
+  `a follow-up cannot set <attribute>: ...; remove it from the call`
+  and `a cycle started by a handler cannot set <attribute>: ...`. The
+  exception is thrown by the call in the handler; a handler that does
+  not catch it fails its attempt, and nothing of the attempt is
+  written.
+- **A follow-up and a cycle of a handler have three functions each**:
+  without options, with the block, hidden from Java, and with a
+  `Consumer` of the builder. A Kotlin lambda resolves to the block.
+- **`Reporting` is a new internal class** of the root package. It
+  holds what `Pendenz` had as private functions: running an operation
+  in a transaction of the store or of the caller, delivering its
+  events, and filling the caller's identity. `Pendenz` and `Cycles`
+  share one instance.
+- **`Resources` gets a function for the event of a block** instead of
+  the listener, so that the package `resource` does not import from
+  `listener`.
+- **The guard against a call from a cycle's own source** names the
+  operations `cycles.plan`, `cycles.replan` and `cycles.cancel` in its
+  message; three tests assert that part of the text and changed with
+  it.
+- **Existing tests changed more than their names.** The calls with
+  optional attributes took the block or the object, 306 calls in
+  Kotlin, and the names of tests that began with an old operation name
+  follow the new one. No assertion changed apart from the three above.
+- **`enqueueAll` checks the creator of each request** against the
+  marks reserved for schedules and recurrences, as it checks the one
+  of the call.
+- **Counter-check.** With the refusal switched off, the builders of
+  the follow-ups started from the defaults, the id of a request
+  dropped and the order of the creators reversed, twelve tests failed:
+  the ten new ones for these rules and two that existed. The two tests
+  for `cancel` by position failed against the old order.
+- **Not changed.** Older ADRs keep the names of their time,
+  `startCycle` and `setResourceLimit` among them; ADR 0046 has a note
+  about the request. `PendenzJava` still has no `enqueueAllAsync`, and
+  `CyclesJava` and `ResourcesJava` have no `*Async` methods, as the
+  operations they mirror had none.

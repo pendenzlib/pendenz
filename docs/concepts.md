@@ -83,8 +83,9 @@ cycle's id:
 val cycle = pendenz.cycles.start(
     sendInvoice,
     CycleTasks.query("SELECT i.id, c.name FROM invoice i JOIN customer c ON c.id = i.customer_id WHERE i.sent_at IS NULL"),
-    description = "October invoices",
-)
+) {
+    description = "October invoices"
+}
 pendenz.tasks(TaskQuery.builder().cycle(cycle).build())    // the tasks of the cycle, by its lane
 pendenz.cycles.pause(cycle)    // waiting tasks step aside, running ones finish
 pendenz.cycles.resume(cycle)
@@ -131,8 +132,11 @@ val pendenz = Pendenz.create(table) {
     cycleSource(sendReminder) { cycle -> CycleTasks.query("SELECT i.id FROM invoice i WHERE i.paid_at IS NULL") }
 }
 
-val invoices = pendenz.cycles.plan(sendInvoice, startsAt = firstOfJanuary, description = "January invoices")
-val reminders = pendenz.cycles.plan(sendReminder, startsAfter = invoices)
+val invoices = pendenz.cycles.plan(sendInvoice) {
+    startsAt = firstOfJanuary
+    description = "January invoices"
+}
+val reminders = pendenz.cycles.plan(sendReminder) { startsAfter = invoices }
 pendenz.cycles.replan(invoices, startsAt = secondOfJanuary)   // the whole plan: what is left out is removed
 pendenz.cycles.cancel(reminders)                              // calls a planned cycle off
 ```
@@ -187,7 +191,10 @@ query.
 
 ```kotlin
 // invoice_run (cycle_id bigint primary key, period date): one row per planned run
-val january = pendenz.cycles.plan(sendInvoice, startsAt = firstOfFebruary, description = "January invoices")
+val january = pendenz.cycles.plan(sendInvoice) {
+    startsAt = firstOfFebruary
+    description = "January invoices"
+}
 jdbc.update("INSERT INTO invoice_run (cycle_id, period) VALUES (?, ?)", january, LocalDate.of(2027, 1, 1))
 
 cycleSource(sendInvoice) { cycle ->
@@ -208,9 +215,9 @@ it, and `cycles.replan` without conditions releases the first one for
 the next pass:
 
 ```kotlin
-val first = pendenz.cycles.plan(importOrders, startsAt = Instant.parse("9999-01-01T00:00:00Z"))
-val second = pendenz.cycles.plan(sendInvoice, startsAfter = first)
-val third = pendenz.cycles.plan(sendReminder, startsAfter = second)
+val first = pendenz.cycles.plan(importOrders) { startsAt = Instant.parse("9999-01-01T00:00:00Z") }
+val second = pendenz.cycles.plan(sendInvoice) { startsAfter = first }
+val third = pendenz.cycles.plan(sendReminder) { startsAfter = second }
 pendenz.cycles.replan(first)    // no start time, no predecessor: due at once
 ```
 
@@ -357,7 +364,7 @@ Pendenz.create(table) {
     enableCycles()
     register(sendInvoice, SendInvoiceHandler(invoices))
     register(startInvoiceRun) { ctx, run ->
-        ctx.startCycle(sendInvoice, CycleTasks.query(UNSENT_INVOICES), description = run.description)
+        ctx.startCycle(sendInvoice, CycleTasks.query(UNSENT_INVOICES)) { description = run.description }
     }
     schedule(
         "weekly-invoices",
@@ -404,9 +411,15 @@ correlation id, so a crash can neither lose them nor double them:
 ```kotlin
 register(sendInvoice) { ctx, invoice ->
     mail.send(invoice)
-    ctx.enqueue(remind, Reminder(invoice.id), runAt = Instant.now().plus(Duration.ofDays(14)))
+    ctx.enqueue(remind, Reminder(invoice.id)) { runAt = Instant.now().plus(Duration.ofDays(14)) }
 }
 ```
+
+The block sets the attributes of the follow-up on a builder that starts
+with the lane and the priority of the running task. Creator and
+correlation id are inherited and cannot be set, nor can an id; a block
+that sets one fails the attempt with a message that names the attribute
+([ADR 0063](adr/0063-the-operations-of-a-queue.md)).
 
 ## Recurring tasks
 

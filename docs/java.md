@@ -72,9 +72,10 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   connections from a transaction manager, such as Spring's, see
   [`spring.md`](spring.md).
 - `enqueueAll(requests, createdBy)` enqueues a list in one transaction
-  and returns the ids in order. A request is built by position, with
-  the idempotency key third:
-  `new EnqueueRequest<>(sendInvoice, invoice, "invoice-42")`.
+  and returns the ids in order. A request is a type, a payload and
+  optionally the options of a single enqueue:
+  `new EnqueueRequest<>(sendInvoice, invoice, options)`. A creator in
+  the options of a request comes before the one of the call.
 - `PendenzJava.wrap(pendenz)` puts the facade in front of a queue built
   with the Kotlin builder; `asKotlin()` goes the other way.
 - `*Async` methods return a `CompletableFuture` and run on another
@@ -82,12 +83,16 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   stops its workers and lets `*Async` calls already under way finish;
   afterwards it refuses new ones.
 - `EnqueueOptions` and `CycleOptions` carry the optional parts of an
-  enqueue and of a cycle. Each setter returns new options, so a shared
-  base can be refined per call: `base.lane("tenant-a")` leaves `base` as
-  it was.
-- A cycle is planned with `cycles().plan(type, PlanOptions)`, whose options
-  carry the start time, the predecessor with its `PredecessorEnd`, the
-  description, the creator and the id. `cycles().replan(id, startsAt,
+  enqueue and of a cycle. They are the classes of the core, in
+  `io.github.pendenzlib` and `io.github.pendenzlib.cycle`, built with
+  `EnqueueOptions.<Long>builder().lane("tenant-a").priority(3).build()`.
+  Options are immutable, so a shared base can be refined per call:
+  `base.toBuilder().lane("tenant-a").build()` leaves `base` as it was
+  ([ADR 0063](adr/0063-the-operations-of-a-queue.md)).
+- A cycle is planned with `cycles().plan(type, options)`, whose
+  `PlanOptions` carry the start time, the predecessor and its
+  `PredecessorEnd`, the description, the creator and the id:
+  `PlanOptions.<Long>builder().startsAfter(invoices).startsAfterEnd(PredecessorEnd.ANY).build()`. `cycles().replan(id, startsAt,
   startsAfter, startsAfterEnd)` gives the whole plan, with `null` for a
   condition that is removed. The tasks of planned cycles come from a
   lambda on the builder:
@@ -109,10 +114,16 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   `enableExecutionTimeouts()`
   ([ADR 0060](adr/0060-the-execution-timeout-of-a-task-type-at-runtime.md)).
 - A handler enqueues follow-ups with `ctx.enqueue(type, payload)`; the
-  follow-up inherits the handler's lane, creator and correlation.
+  follow-up inherits the handler's lane, priority, creator and
+  correlation. A lambda on the builder of the options sets what
+  differs: `ctx.enqueue(REMIND, reminder, o -> o.runAt(inAWeek))`. The
+  builder starts with the inherited lane and priority; `o.lane(null)`
+  leaves the lane. Setting `id`, `createdBy` or `correlationId` there
+  throws an `IllegalArgumentException`.
 - A handler starts a cycle with `ctx.startCycle(type, tasks)`, written
-  with the task's outcome; description, priority, id and resource
-  follow by position.
+  with the task's outcome; description, priority, id and resource are
+  set in a lambda:
+  `ctx.startCycle(SEND_INVOICE, tasks, o -> o.description("October"))`.
 - A handler defers its task, blocks its resource or hands the task to a
   person by throwing `RetryLaterException`, `ResourceUnavailableException`
   or `HandOverException`, unchecked like any other exception; see
