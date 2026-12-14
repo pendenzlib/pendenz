@@ -137,3 +137,8 @@ resolves each table once instead of matching its name in every schema
 of the search path, reports all missing tables and columns in one
 message, and also reports columns too narrow for values the queue
 writes. The property and the bean are unchanged.
+
+Note of 2026-12-14: the entry "could not poll" is written at most once
+per `WorkerOptions.failureLogInterval` while the poll keeps failing,
+with the number of failures left out
+([ADR 0065](0065-the-log-of-a-step-that-keeps-failing.md)).

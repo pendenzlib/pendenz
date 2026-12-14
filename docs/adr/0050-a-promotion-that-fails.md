@@ -683,3 +683,9 @@ rule is tested by a worker on the store of the test now, where every
 other one of 300 rows refuses; with the rule switched off that test
 fails. On PostgreSQL the unique index with 101 customers is still run
 through `runPending`, which waits for nothing.
+
+Note of 2026-12-14: the entry of a poll that gives up is written at
+most once per `WorkerOptions.failureLogInterval`
+([ADR 0065](0065-the-log-of-a-step-that-keeps-failing.md)). The
+entries of this ADR, `could not promote due tasks in its poll` and
+those of a row that is set aside, are not limited by that decision.

@@ -341,3 +341,44 @@ The maintainer took the proposals; each is the first choice named.
    tests of the core, for this decision; only the class
    that decides is tested, as ADR 0059 left its `ERROR` line
    untested.
+
+## Noted during implementation (2026-12-14)
+
+Deviations from the text:
+
+- **The texts of the lines.** The entry of a failure ends with `; N
+  more failure(s) since the entry before were not logged`, and the
+  line of a run without a failure with `N failure(s) since the last
+  entry were not logged`, after `worker w1 polls again`, `worker w1
+  waits for work again`, `maintenance runs again at <part>`, `the
+  pass for cycles runs again at <part>`, `no start of a planned cycle
+  failed in this pass` and `no recurrence of cycles failed in this
+  pass`. The example in the decision shows the first two without
+  "(s)".
+- **The tests of a worker use a store, not a data source**: the
+  in-memory store behind one whose transactions throw an
+  `SQLException` while a switch is set. The switch lets the same
+  store answer again, which a data source that refuses cannot.
+
+Decided without asking:
+
+- The class is `RepeatedFailures`, internal, in the root package,
+  since the worker and the pass for cycles both use it. One object
+  each for the claim loop, the maintenance and the pass for cycles of
+  a worker; its two methods are synchronized.
+- The bound of a day is a private constant of `WorkerOptions`;
+  `DEFAULT_FAILURE_LOG_INTERVAL` is public like the other defaults.
+- The state of a step is kept after it has run again: the time of
+  its last entry bounds the next one.
+- Logback moved from `testRuntimeOnly` to `testImplementation` in
+  the core.
+
+Counter-check, the tests of a worker with the interval fixed at zero
+in the three places that build the class: six of eight failed. The
+two that passed state today's behaviour: the interval zero, and
+`runMaintenance` called twice.
+
+Not written: a test of two workers, each with its own state, and one
+of a wait for work that a handler's end cancels. Not measured: a
+database that refuses writes while rows are due, and a connection
+pool in front of a database that restarts.

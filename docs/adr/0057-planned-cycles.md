@@ -1026,3 +1026,9 @@ four columns" holds for the status transitions only, and a `replan`
 without conditions makes a cycle due at once only when it is not
 paused. The guard for
 calls from a cycle source covers `pause` of the cycle as well.
+
+Note of 2026-12-14, later: the entry for the starts that failed in a
+pass, and those of a part of the pass that fails, are written at most
+once per `WorkerOptions.failureLogInterval`
+([ADR 0065](0065-the-log-of-a-step-that-keeps-failing.md)). With the
+default intervals that is once per pass, as decided here.

@@ -10,6 +10,11 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Added
 
+- **`WorkerOptions.failureLogInterval`** (ADR 0065), one minute by
+  default, with its builder method and the starter's property
+  `pendenz.worker.failure-log-interval`: how often a step that keeps
+  failing writes its log entry. A line at `INFO` says when a step runs
+  again after failures that were not logged.
 - **A planned cycle can be paused** (ADR 0064). `cycles.plan(type) {
   paused = true }` plans a cycle that the pass does not start until
   `cycles.resume(id)`; `cycles.pause(id)` does the same for a cycle that
@@ -278,6 +283,16 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Changed
 
+- **A step of a worker that keeps failing logs once per minute**
+  (ADR 0065), where it logged every failure: the poll, the wait for
+  work, each part of the maintenance sweep and of the pass for cycles.
+  The entries keep their level, their text and the stack trace, and
+  end with the number of failures left out. An alert that counts
+  `ERROR` entries per time sees at most one per step and interval,
+  where a failing poll gave 120 a minute;
+  `WorkerOptions(failureLogInterval = Duration.ZERO)` restores the old
+  log. The constructor of `WorkerOptions` has a parameter more, at its
+  end.
 - **The cycle table needs the column `paused`** (ADR 0064), also in an
   application that pauses nothing: `ALTER TABLE billing_cycle ADD COLUMN
   paused boolean NOT NULL DEFAULT false`, and the progress view is

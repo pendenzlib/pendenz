@@ -302,8 +302,9 @@ from code. The user of the queue needs `SELECT` on it, and `INSERT`,
 `UPDATE` and `DELETE` when the application calls `setExecutionTimeout`
 or `removeExecutionTimeout`. The schema check reports a missing table
 or column at startup, and it does not see a missing privilege: a
-worker that may not read the table claims nothing and logs every poll
-at `ERROR` (see [When a handler fails](#when-a-handler-fails)). A queue
+worker that may not read the table claims nothing and logs the poll
+that failed at `ERROR`, once per `failureLogInterval` while it lasts
+(see [When a step of the worker keeps failing](#when-a-step-of-the-worker-keeps-failing)). A queue
 that does not call `enableExecutionTimeouts()` needs no such table and
 runs as before.
 
@@ -813,6 +814,7 @@ pendenz.startWorker(applicationScope, WorkerOptions(parallelism = 8, executionTi
 | `maintenanceInterval` | 1 min | how often the sweep runs: schedules, retention; zero turns it off on this worker, any other value is at least 1 ms |
 | `cycleInterval` | `maintenanceInterval` | how often the pass for cycles runs: it finishes the cycles whose tasks are all finished, plans the next cycle of every recurrence ([ADR 0059](adr/0059-recurring-cycles.md)) and starts the planned cycles that are due; zero turns it off on this worker, any other value is at least 1 ms ([ADR 0057](adr/0057-planned-cycles.md)) |
 | `clockTolerance` | a tenth of `lockTimeout` | how far the clock of the queue may differ from the time of the database before the worker logs a warning; compared at the start of the worker and every `maintenanceInterval` ([ADR 0058](adr/0058-the-clocks-of-a-worker-and-its-database.md)) |
+| `failureLogInterval` | 1 min | how often a step the worker repeats writes its log entry while it keeps failing; zero logs every failure, the most is a day ([ADR 0065](adr/0065-the-log-of-a-step-that-keeps-failing.md)) |
 | `retentionBatchSize` | 1000 | rows one retention statement removes at most |
 | `promotionBatchSize` | 10 000 | due tasks one poll moves to `PENDING` at most, the longest due first; a full batch is followed by the next poll at once ([ADR 0050](adr/0050-a-promotion-that-fails.md)) |
 | `wakeUp` | `WakeUp.POLLING` | how the worker waits; `PostgresNotify` wakes it on commit ([ADR 0014](adr/0014-wait-instead-of-poll.md)) |
@@ -874,6 +876,44 @@ where it wants the value.
 - The generated SQL functions and the `_stuck` view use the database's
   `now()`. After `_restart`, a worker whose clock is behind the
   database claims the task later by the difference.
+
+### When a step of the worker keeps failing
+
+A worker repeats its steps whatever they throw: the poll, the wait for
+work, each part of the maintenance sweep and each part of the pass for
+cycles. A fault that lasts, a database that restarts or a privilege
+that is missing, would fill the log at the pace of the step, two
+entries a second for a poll. Each step therefore writes its entry at
+most once per `failureLogInterval`
+([ADR 0065](adr/0065-the-log-of-a-step-that-keeps-failing.md)):
+
+```text
+09:00:00.0 ERROR worker w1 could not poll, retrying after PT0.5S
+           org.postgresql.util.PSQLException: the database system is starting up
+09:01:00.0 ERROR worker w1 could not poll, retrying after PT0.5S; 119 more failure(s) since the entry before were not logged
+           org.postgresql.util.PSQLException: the database system is starting up
+09:01:05.5 INFO  worker w1 polls again; 10 failure(s) since the last entry were not logged
+```
+
+- Every entry is at `ERROR`, has today's text and carries the
+  exception of that failure with its stack trace. Nothing about the
+  failures is compared: a fault that turns into another shows with the
+  next entry, at most one interval later.
+- The line at `INFO` says that the step ran without a failure, not
+  that the fault is over; for the starts of planned cycles it is a
+  pass in which no start failed. It is written only when failures were
+  left out.
+- The pace of the steps does not change, and the interval is elapsed
+  time, not the clock of the queue.
+- An alert that counts `ERROR` entries sees at most one per step and
+  interval. `failureLogInterval` zero logs every failure.
+- Not limited: what a worker logs about one task or one row, and the
+  two `WARN` entries of a poll that repairs itself, `could not promote
+  due tasks in its poll` and `could not record expired locks in its
+  poll`, which a database that refuses writes causes at every poll
+  while rows are due.
+- `runPending` and `runMaintenance` keep nothing between calls and log
+  every failure.
 
 ## Around every handler
 
