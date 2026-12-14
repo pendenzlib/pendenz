@@ -1,6 +1,6 @@
 # The packages of the core
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-13
 
 ## Context
@@ -298,39 +298,22 @@ package are sorted the same way in the same change.
   new optional table touches. The stock-take of 2026-12-13 found
   those to weigh more; they need decisions of their own.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-14)
 
-Each with the proposal this draft follows.
+All as proposed. Before the acceptance the maintainer had chosen the
+proposals of 2, 3 and 11 one by one (2026-12-13).
 
-1. **The cut.** By feature (proposed); by role; an `internal` tree
-   beside an unchanged public layout.
-2. **What the root package keeps.** The 30 types listed, the retry
-   policy and `WakeUp` among them (proposed); or a package `retry`
-   for the six types of the retry policy; or only `Pendenz`,
-   `TaskType` and the handler types, with the status model and the
-   read model in a package of their own.
-3. **Listener and connection.** Two packages, `listener` for what
-   is called when something happens to a task and `connection` for
-   the connection provider (proposed); or one package `hook` or
-   `extension` for both.
-4. **A package for two public types.** `schedule` gets one, because
-   four files and about 460 lines belong to it (proposed); or it stays
-   in the root package, as ADR 0030 argued for the read model.
-5. **Where internal code lives.** Beside the public types of its
-   feature, with the worker in a package without public types
-   (proposed); or everything internal in one tree.
-6. **The store.** `store`, `store.jdbc` and `store.memory` (proposed);
-   or `store` as it is, with only `PostgresMoves` moved.
-7. **Enforcing the directions.** A test of the core that reads the
-   sources (proposed); a library for architecture tests, which is a
-   new test dependency; or no check.
-8. **The tests.** Moved in the same change (proposed); or left flat
-   and moved later.
-9. **The old names.** Removed at once (proposed); or kept as
-   deprecated `typealias` for one release.
-10. **The modules.** Keep their packages (proposed); or `core-java`
-    mirrors the packages of the core.
-11. **An exception whose name is stored.**
-    `UnsupportedPayloadVersionException` moves to `payload`, and its
-    text in `last_error` changes (proposed); or it stays in the root
-    package, so that no stored text changes.
+1. The cut is by feature.
+2. The root package keeps the 30 types listed, the retry policy and
+   `WakeUp` among them.
+3. `listener` and `connection` are two packages.
+4. `schedule` gets a package for its two public types.
+5. Internal code lives beside the public types of its feature; the
+   worker has a package without public types.
+6. The store is `store`, `store.jdbc` and `store.memory`.
+7. A test of the core that reads the sources enforces the directions.
+8. The tests move in the same change.
+9. The old names are removed at once.
+10. The modules keep their packages.
+11. `UnsupportedPayloadVersionException` moves to `payload`, and its
+    text in `last_error` changes.

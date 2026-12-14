@@ -36,3 +36,7 @@ package for those who implement a store or a dialect.
   and Java (API change before 1.0).
 - The approval in the review's list of medium findings is this ADR's
   acceptance.
+
+Changed with ADR 0062 (2026-12-14): `CycleRecord` moves to the package
+`io.github.pendenzlib.cycle` with the other types of cycles.
+`TaskRecord` stays in the root package.
