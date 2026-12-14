@@ -68,4 +68,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0060](0060-the-execution-timeout-of-a-task-type-at-runtime.md) | The execution timeout of a task type at runtime | accepted |
 | [0061](0061-the-handlers-of-a-predecessor-that-has-ended.md) | The handlers of a predecessor that has ended | accepted |
 | [0062](0062-the-packages-of-the-core.md) | The packages of the core | accepted |
-| [0063](0063-the-operations-of-a-queue.md) | The operations of a queue | proposed |
+| [0063](0063-the-operations-of-a-queue.md) | The operations of a queue | accepted |

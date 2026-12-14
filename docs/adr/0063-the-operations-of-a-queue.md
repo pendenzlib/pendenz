@@ -1,6 +1,6 @@
 # The operations of a queue
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-13
 
 ## Context
@@ -372,42 +372,27 @@ with the signature.
   facade. The stock-take of 2026-12-13 found each of them; they need
   decisions of their own.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-14)
 
-Each with the proposal this draft follows.
+All as proposed. Before the acceptance the maintainer had chosen the
+block form of 3 and the proposal of 6 (2026-12-13).
 
-1. **Which operations move.** Cycles with recurrences, and resources
-   (proposed); also execution timeouts, behind `timeouts`; or nothing,
-   with the file split by extension functions.
-2. **Whether the short names lose their suffix.** `cycles.start`
-   (proposed); or `cycles.startCycle`, which reads the same when the
-   property is not in sight.
-3. **Options types or named parameters.** Options types in the core,
-   shared with Java, set in a block from Kotlin (proposed); options
-   types without the block; named parameters in one order, with
-   Java's types as they are.
-4. **How an options type is built.** A constructor with named
-   parameters, a builder, and the block on that builder (proposed);
-   a builder and the block only, without the public constructor; or
-   the fluent copies `core-java` has today, `defaults().runAt(x)`.
-5. **`EnqueueRequest`.** Type, payload and options (proposed); or its
-   own parameters in the order of `EnqueueOptions`.
-6. **The follow-ups of a handler.** They take a block on a builder
-   that starts with what is inherited, and refuse at run time what a
-   handler cannot set (proposed); or they keep their parameters,
-   and the compiler refuses an id and a creator.
-7. **The order of reason and actor.** Reason first, `cancel` changes
-   (proposed); actor first, `hold` and `resumeHeld` change; or left.
-8. **`remove...` by name.** Stays a `String` (proposed); or an
-   overload that takes the `TaskType` beside it.
-9. **A property that is always there.** The operation throws when its
-   table is missing (proposed); or the property throws when read; or
-   it is null without the feature.
-10. **The Java facade.** Two more classes written by hand (proposed);
-    or decided together with the blocking API, and left until then.
-11. **The creator of a batch.** `enqueueAll` keeps `createdBy`, and
-    an element's own creator comes first (proposed); or the parameter
-    is removed and the creator is set per element only.
-12. **The builder as Java sees it.** The accessors of the assignable
-    properties are hidden from Java (proposed); or left visible,
-    with two ways to set a value.
+1. The operations on cycles, with recurrences, and on resources move;
+   those for execution timeouts stay on `Pendenz`.
+2. The short names lose their suffix: `cycles.start`.
+3. Options types in the core, shared with Java, set in a block from
+   Kotlin.
+4. An options type has a constructor with named parameters, a builder,
+   and the block on that builder.
+5. `EnqueueRequest` is type, payload and options.
+6. The follow-ups of a handler take a block on a builder that starts
+   with what is inherited, and refuse at run time what a handler
+   cannot set.
+7. Reason first: `cancel` changes.
+8. `remove...` takes the name, a `String`.
+9. The properties are always there; the operation throws when its
+   table is missing.
+10. The Java facade gets two more classes written by hand.
+11. `enqueueAll` keeps `createdBy`, and an element's own creator comes
+    first.
+12. The accessors of the assignable properties are hidden from Java.
