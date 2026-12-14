@@ -28,11 +28,12 @@ class ColumnBuildersFromJavaTest {
     static final PostgresDatabase db = new PostgresDatabase();
 
     @Test
-    void builders_threeTaskAndTwoCycleColumnsRenamed_cycleRunsOnTheRenamedColumns() {
+    void builders_threeTaskAndThreeCycleColumnsRenamed_cycleRunsOnTheRenamedColumns() {
         // Arrange
         TaskColumns taskColumns =
                 TaskColumns.builder().id("job_id").type("kind").status("state").build();
-        CycleColumns cycleColumns = CycleColumns.builder().id("run_id").status("state").build();
+        CycleColumns cycleColumns =
+                CycleColumns.builder().id("run_id").status("state").paused("not_yet").build();
         TaskTable<Long> tasks = new TaskTable<>(IdType.BIGINT, db.uniqueName("job"), taskColumns);
         CycleTable<Long> cycles = new CycleTable<>(IdType.BIGINT, db.uniqueName("run"), cycleColumns);
         db.sql(PostgresDdl.createTable(tasks));

@@ -91,6 +91,43 @@ class PlannedCyclesFromJavaTest {
     }
 
     @Test
+    void plan_pausedThroughTheBuilder_thePassLeavesItUntilItIsResumed() {
+        try (PendenzJava<Long> pendenz = queue()) {
+            // Arrange
+            Long id = pendenz.cycles().plan(GREET, PlanOptions.<Long>builder().paused(true).build());
+            pendenz.runMaintenance();
+            CycleRecord<Long> paused = pendenz.cycles().find(id).orElseThrow();
+
+            // Act
+            boolean resumed = pendenz.cycles().resume(id);
+            pendenz.runMaintenance();
+
+            // Assert
+            assertThat(paused.getStatus()).isEqualTo(CycleStatus.PLANNED);
+            assertThat(paused.getPaused()).isTrue();
+            assertThat(resumed).isTrue();
+            assertThat(pendenz.cycles().find(id).orElseThrow().getStatus()).isEqualTo(CycleStatus.ACTIVE);
+        }
+    }
+
+    @Test
+    void pause_plannedCycle_staysPlannedWithTheMark() {
+        try (PendenzJava<Long> pendenz = queue()) {
+            // Arrange
+            Instant later = Instant.now().plus(1, ChronoUnit.HOURS);
+            Long id = pendenz.cycles().plan(GREET, PlanOptions.<Long>builder().startsAt(later).build());
+
+            boolean paused = pendenz.cycles().pause(id, "ada");
+
+            // Assert
+            CycleRecord<Long> cycle = pendenz.cycles().find(id).orElseThrow();
+            assertThat(paused).isTrue();
+            assertThat(cycle.getStatus()).isEqualTo(CycleStatus.PLANNED);
+            assertThat(cycle.getPaused()).isTrue();
+        }
+    }
+
+    @Test
     void replan_startTimeAnHourAhead_theCycleStaysPlannedWithThatTime() {
         try (PendenzJava<Long> pendenz = queue()) {
             // Arrange
