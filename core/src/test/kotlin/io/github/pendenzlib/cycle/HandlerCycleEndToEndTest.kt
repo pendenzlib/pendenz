@@ -198,7 +198,7 @@ class HandlerCycleEndToEndTest {
                 pendenz =
                     pendenz { ctx, _ ->
                         ctx.startCycle(sendInvoice, CycleTasks.query(unsentInvoices))
-                        pendenz.cancel(ctx.id, "operator")
+                        pendenz.cancel(ctx.id, actor = "operator")
                     }
                 val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
 
@@ -286,7 +286,7 @@ class HandlerCycleEndToEndTest {
                 workers += pendenz.startWorker(scope, options)
                 auditRunning.await()
                 val next = pendenz.tasks(TaskQuery(types = setOf("start-invoice-run"))).first()
-                pendenz.cancel(next.id, "operator")
+                pendenz.cancel(next.id, actor = "operator")
                 clock.now = Instant.parse("2026-10-19T11:30:00Z")
 
                 // Act

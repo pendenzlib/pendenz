@@ -441,8 +441,8 @@ public class Pendenz<ID : Any> private constructor(
      */
     public suspend fun cancel(
         id: ID,
-        actor: String? = null,
         reason: String? = null,
+        actor: String? = null,
     ): Boolean {
         require(reason == null || reason.isNotBlank()) { "the reason to cancel a task must not be blank" }
         return operate(id, actor, Action.CANCEL, TaskStatusTransitions.cancellable, TaskStatus.CANCELLED, reason)

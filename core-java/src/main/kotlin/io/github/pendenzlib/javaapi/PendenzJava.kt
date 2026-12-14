@@ -332,9 +332,9 @@ public class PendenzJava<ID : Any> private constructor(
     @JvmOverloads
     public fun cancel(
         id: ID,
-        actor: String? = null,
         reason: String? = null,
-    ): Boolean = runBlocking { pendenz.cancel(id, actor, reason) }
+        actor: String? = null,
+    ): Boolean = runBlocking { pendenz.cancel(id, reason, actor) }
 
     /** Sets how many tasks of a resource, or of a `LIKE` pattern, may run at once. See [Pendenz.setResourceLimit]. */
     public fun setResourceLimit(

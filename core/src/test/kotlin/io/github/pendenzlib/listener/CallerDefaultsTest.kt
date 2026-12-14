@@ -167,6 +167,34 @@ class CallerDefaultsTest {
             }
 
         @Test
+        fun `cancel - one text by position - the text is the reason, the move names the default actor`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz(request)
+                val id = pendenz.enqueue(place, Order("A-1001"), createdBy = "shop")
+
+                pendenz.cancel(id, "customer withdrew")
+
+                // Assert
+                assertThat(pendenz.find(id)!!.statusReason).isEqualTo("customer withdrew")
+                assertThat(moves).containsExactly("CANCEL by ada@example.com")
+            }
+
+        @Test
+        fun `cancel - two texts by position - the first is the reason, the second the actor`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz(request)
+                val id = pendenz.enqueue(place, Order("A-1001"), createdBy = "shop")
+
+                pendenz.cancel(id, "customer withdrew", "ops-oncall")
+
+                // Assert
+                assertThat(pendenz.find(id)!!.statusReason).isEqualTo("customer withdrew")
+                assertThat(moves).containsExactly("CANCEL by ops-oncall")
+            }
+
+        @Test
         fun `pauseCycle - actor omitted - the cycle move names the default actor`() =
             runBlocking<Unit> {
                 // Arrange

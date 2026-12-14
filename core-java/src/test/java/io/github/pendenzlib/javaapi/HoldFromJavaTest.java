@@ -104,7 +104,7 @@ class HoldFromJavaTest {
         try (PendenzJava<Long> pendenz = pendenz()) {
             Long id = pendenz.enqueue(VETTED, new Greeting("Mallory"));
 
-            boolean cancelled = pendenz.cancel(id, "manager", "duplicate greeting");
+            boolean cancelled = pendenz.cancel(id, "duplicate greeting", "manager");
 
             // Assert
             assertThat(cancelled).isTrue();
