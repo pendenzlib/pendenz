@@ -264,6 +264,38 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Changed
 
+- **The types of the core are sorted into packages by feature**
+  (ADR 0062). Every import of a moved type changes, in Kotlin and in
+  Java; no name, member or signature changes, and no old name is kept
+  as an alias. The root package `io.github.pendenzlib` keeps `Pendenz`,
+  `WorkerOptions`, `WakeUp`, `TaskType`, the handler types, results,
+  `Hold`, `Retention`, the retry policy, the exceptions a handler
+  throws, `EnqueueRequest`, `OnDuplicateKey`, the status model and the
+  read model of tasks. Moved, each below `io.github.pendenzlib`:
+
+  | From | To | Types |
+  |---|---|---|
+  | root | `payload` | `PayloadCodec`, `KotlinxJsonCodec`, `PayloadMapping`, `JsonPayload`, `ColumnsPayload`, `PayloadColumn`, `PayloadValues`, `SqlType`, `PayloadUpgrade`, `UnsupportedPayloadVersionException` |
+  | root | `schedule` | `Schedule`, `ScheduleState` |
+  | root | `cycle` | `CycleTasks`, `CycleResource`, `CycleSource`, `CyclePlan`, `CycleRecord`, `CycleStatus`, `CycleStatusTransitions`, `PredecessorEnd`, `CycleRecurrence`, `CycleRecurrenceSetting`, `CycleEvent` |
+  | root | `resource` | `TaskResource`, `ResourceLimit`, `ResourceRate`, `ResourceBlock` |
+  | root | `claim` | `ClaimStrategy`, `FairClaim`, `FifoClaim`, `Claims`, `ClaimRequest` |
+  | root | `listener` | `TaskListener`, `OperatorMove`, `Action`, `TaskInterceptor`, `ErrorDescription`, `CallerDefaults` |
+  | root | `connection` | `ConnectionProvider`, `DataSourceConnectionProvider` |
+  | `store` | `store.jdbc` | `JdbcTaskStore`, `SqlDialect`, `PostgresDialect`, `TaskSql`, `CycleSql`, `CycleRecurrenceSql`, `ExecutionTimeoutSql`, `ResourceLimitSql`, `ResourceRateSql`, `ResourceBlockSql` |
+  | `store` | `store.memory` | `InMemoryTaskStore` |
+
+  Two texts change with the packages. The default `ErrorDescription`
+  writes the qualified class name into `last_error`, so a row that
+  failed on a payload version now begins with
+  `io.github.pendenzlib.payload.UnsupportedPayloadVersionException`
+  where it began with
+  `io.github.pendenzlib.UnsupportedPayloadVersionException`; a query
+  that filters `last_error` by the old name finds the old rows only.
+  And the loggers of the classes that run a queue are named after
+  their new packages, for example `io.github.pendenzlib.worker.Worker`;
+  a logging configuration for the prefix `io.github.pendenzlib` is not
+  affected, one that names a single class is.
 - **A planned cycle waits for the handlers of its predecessor**
   (ADR 0061). A cycle with a predecessor is due only when, besides the
   predecessor's status, no task of the predecessor is `CANCELLED` and

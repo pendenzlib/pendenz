@@ -39,8 +39,27 @@ println(PostgresDdl.createTable(TaskTable(name = "billing_task"), sendInvoice))
 The id column is `bigint` by default; `TaskTable(IdType.UUID, "billing_task")`
 gives you UUIDs instead, and `enqueue` accepts an id of your own either way.
 The table and its DDL, `TaskTable`, `IdType`, `PostgresDdl` and
-`PostgresOperatorDdl`, are in the package `io.github.pendenzlib.schema`;
-the other types on this page are in `io.github.pendenzlib`.
+`PostgresOperatorDdl`, are in the package `io.github.pendenzlib.schema`.
+A queue of JSON task types with default settings needs nothing else
+beside the root package `io.github.pendenzlib`; the types of a feature
+and the parts an application replaces have a package each below it
+([ADR 0062](adr/0062-the-packages-of-the-core.md)):
+
+| Package | Holds |
+|---|---|
+| root | `Pendenz`, `WorkerOptions`, `TaskType`, the handler and its context, results, `Hold`, `Retention`, the retry policy, the exceptions a handler throws, `EnqueueRequest`, the status model and the read model |
+| `payload` | `PayloadCodec`, `PayloadMapping` and its columns, `PayloadUpgrade` |
+| `schedule` | `Schedule`, `ScheduleState` |
+| `cycle` | `CycleTasks`, `CycleSource`, `CycleRecurrence`, `CycleRecord`, `CycleStatus` and the other types of cycles |
+| `resource` | `TaskResource`, `ResourceLimit`, `ResourceRate`, `ResourceBlock` |
+| `claim` | `ClaimStrategy`, `FairClaim`, `FifoClaim` |
+| `listener` | `TaskListener`, `TaskInterceptor`, `ErrorDescription`, `CallerDefaults`, `OperatorMove`, `Action` |
+| `connection` | `ConnectionProvider` |
+| `schema` | the table mappings, the DDL generators, the schema check |
+| `store` | the store SPI: `TaskStore`, `CycleStore` and the types they exchange |
+| `store.jdbc` | `JdbcTaskStore`, `SqlDialect`, `PostgresDialect` |
+| `store.memory` | `InMemoryTaskStore` |
+
 `PostgresOperatorDdl` generates views and functions for operators, see
 [`concepts.md`](concepts.md#operating-with-sql). The optional tables for
 cycles, resource limits, resource blocks and resource rates come from

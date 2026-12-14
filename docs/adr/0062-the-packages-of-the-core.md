@@ -317,3 +317,62 @@ proposals of 2, 3 and 11 one by one (2026-12-13).
 10. The modules keep their packages.
 11. `UnsupportedPayloadVersionException` moves to `payload`, and its
     text in `last_error` changes.
+
+## Noted during implementation
+
+Deviations from the text above, and what was decided without asking.
+
+- **`ResourceUnavailableException` stays in the root package.** It
+  extends `HandlerDecisionException`, which is sealed, and Kotlin
+  wants the subclasses of a sealed class in its package. Opening the
+  class would let an application declare decisions of its own and is a
+  change of a signature, which this decision excludes. The root
+  package so holds 31 public types and `resource` four.
+- **`ClaimedTask.context()` sits in `TaskContext.kt`**, in the root
+  package. The text names `TaskRegistry`, `Chain`, `Produced`,
+  `rethrowWhenStopped` and `Instant.isDue` as what leaves the files of
+  the worker; the registry calls this factory too.
+- **`Instant.isDue` has the file `Due.kt`.**
+- **`LikePattern.kt` and `OperatorMoves.kt` stay in `store`**: the
+  in-memory store and the poll use the first, `schema` the second.
+  `ProvenanceJson` went to `store.jdbc` with its one user.
+- **The test knows two rules more than the four listed**: `store.jdbc`
+  and `store.memory` import nothing from `worker`, which follows from
+  "nothing imports from `worker` except the root package". It lists
+  no exception; none was needed.
+- **The root package imports from `store.jdbc` in two files**:
+  `Pendenz.kt` for the default store, and `ExecutionTimeoutSetting`
+  for the largest timeout a row can hold, a constant of
+  `ExecutionTimeoutSql`. No rule is against it.
+- **The rules are text rules**: `PackageRules`, a helper in the test
+  sources, reads `package` and `import` lines and the keyword `public`
+  at the start of a line in `worker`. A qualified name written out in
+  code would pass; the core has none.
+- **Where the tests went.** A test went with the class it names, and
+  an end-to-end test with the feature it runs: `PollClaimsTest`, the
+  tests of promotion, expired locks, the outcome write, the clock
+  comparison and the three worker tests to `worker`;
+  `TaskStoreContractTest` stays in `store` and its two subclasses went
+  to `store.jdbc` and `store.memory`. Tests of what the root package
+  declares stay there, also where a worker runs in them: retention,
+  hold, results, the handler decisions, restart, the execution timeout.
+- **One commit per package**, in the order `payload`, `schedule`,
+  `cycle`, `resource`, `claim`, `listener`, `connection`, the split of
+  `Worker.kt` and `TaskType.kt`, `worker`, `store.jdbc`,
+  `store.memory`, then the test of the structure and the documents.
+- **Compared after the move**: the API dumps of all eight modules,
+  with the package names removed and the lines sorted, are the same as
+  on `main` at `60df862`.
+- **The documentation showed two imports**, both in the quick start of
+  the README and both unchanged. `docs/guide.md` gets a table of the
+  packages where it said that all other types are in the root package.
+
+Found and not changed:
+
+- Links in KDoc to a type of another package got an import where the
+  type had been in the same package before; a link in a comment that
+  is not KDoc was treated the same way.
+- A test added on another branch in the meantime,
+  `DatabasePrivilegesEndToEndTest`, sits in the root test package and
+  uses types of four feature packages; whichever branch is merged
+  second gives it its imports.
