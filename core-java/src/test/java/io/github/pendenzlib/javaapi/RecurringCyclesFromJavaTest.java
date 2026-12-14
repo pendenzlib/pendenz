@@ -2,12 +2,12 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.pendenzlib.CyclePlan;
-import io.github.pendenzlib.CycleRecord;
-import io.github.pendenzlib.CycleRecurrence;
-import io.github.pendenzlib.CycleRecurrenceSetting;
-import io.github.pendenzlib.CycleStatus;
-import io.github.pendenzlib.CycleTasks;
+import io.github.pendenzlib.cycle.CyclePlan;
+import io.github.pendenzlib.cycle.CycleRecord;
+import io.github.pendenzlib.cycle.CycleRecurrence;
+import io.github.pendenzlib.cycle.CycleRecurrenceSetting;
+import io.github.pendenzlib.cycle.CycleStatus;
+import io.github.pendenzlib.cycle.CycleTasks;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
 import java.time.Duration;

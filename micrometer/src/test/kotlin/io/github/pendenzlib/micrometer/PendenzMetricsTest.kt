@@ -1,6 +1,5 @@
 package io.github.pendenzlib.micrometer
 
-import io.github.pendenzlib.CycleTasks
 import io.github.pendenzlib.ExponentialBackoff
 import io.github.pendenzlib.HandOverException
 import io.github.pendenzlib.Hold
@@ -14,6 +13,7 @@ import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.Verdict
 import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.cycle.CycleTasks
 import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.ClaimTerms

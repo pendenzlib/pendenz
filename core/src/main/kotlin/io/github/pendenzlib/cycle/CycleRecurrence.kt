@@ -1,4 +1,4 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.cycle
 
 import io.github.pendenzlib.schedule.Schedule
 import java.time.DateTimeException

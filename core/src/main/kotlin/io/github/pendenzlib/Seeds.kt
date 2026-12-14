@@ -1,5 +1,6 @@
 package io.github.pendenzlib
 
+import io.github.pendenzlib.cycle.CycleRecurrenceSetting
 import io.github.pendenzlib.store.TaskStore
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

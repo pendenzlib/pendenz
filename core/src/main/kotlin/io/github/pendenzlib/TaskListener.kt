@@ -1,5 +1,6 @@
 package io.github.pendenzlib
 
+import io.github.pendenzlib.cycle.CycleEvent
 import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.time.Instant

@@ -1,9 +1,9 @@
 package io.github.pendenzlib.store
 
-import io.github.pendenzlib.CycleRecord
-import io.github.pendenzlib.CycleStatus
-import io.github.pendenzlib.PredecessorEnd
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.cycle.CycleRecord
+import io.github.pendenzlib.cycle.CycleStatus
+import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.payload.PayloadColumn
 import java.time.Instant
 
@@ -189,7 +189,7 @@ public interface CycleStore<ID : Any> {
 
     /**
      * Marks cycles FINISHED whose tasks are all finished, from the states
-     * [io.github.pendenzlib.CycleStatusTransitions] allows it; returns how
+     * [io.github.pendenzlib.cycle.CycleStatusTransitions] allows it; returns how
      * many. The store locks the rows of the cycles that look finished
      * and then reads their tasks again, and leaves a cycle whose row
      * another transaction holds to the next call: a restart that holds

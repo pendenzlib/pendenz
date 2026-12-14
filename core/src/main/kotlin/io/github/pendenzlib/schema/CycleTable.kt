@@ -38,7 +38,7 @@ public class CycleTable<ID : Any>
  *
  * @property id primary key.
  * @property type the task type of the cycle's tasks.
- * @property status one of the [io.github.pendenzlib.CycleStatus] names.
+ * @property status one of the [io.github.pendenzlib.cycle.CycleStatus] names.
  * @property description what the run is, for operators.
  * @property createdAt when the cycle was started, or planned.
  * @property createdBy who or what started it.
@@ -46,7 +46,8 @@ public class CycleTable<ID : Any>
  * @property version optimistic lock, incremented on every write.
  * @property startsAt the time before which a planned cycle does not start (ADR 0057).
  * @property startsAfter the id of the cycle a planned cycle waits for.
- * @property startsAfterEnd one of the [io.github.pendenzlib.PredecessorEnd] names: how that cycle has to have ended.
+ * @property startsAfterEnd one of the [io.github.pendenzlib.cycle.PredecessorEnd] names: how that cycle has to have
+ *   ended.
  * @property startedAt when the cycle got its tasks.
  */
 @Suppress("LongParameterList") // one parameter per mapped concept, by design

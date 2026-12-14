@@ -1,5 +1,7 @@
 package io.github.pendenzlib
 
+import io.github.pendenzlib.cycle.CycleStatus
+import io.github.pendenzlib.cycle.CycleTasks
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.PostgresDdl
 import io.github.pendenzlib.schema.PostgresOperatorDdl

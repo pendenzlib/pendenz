@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
-import io.github.pendenzlib.CycleTasks;
+import io.github.pendenzlib.cycle.CycleTasks;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.WorkerOptions;

@@ -1,10 +1,10 @@
 package io.github.pendenzlib.schema
 
-import io.github.pendenzlib.CycleLane
-import io.github.pendenzlib.CycleStatus
 import io.github.pendenzlib.FINISHED_STATUSES
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.cycle.CycleLane
+import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.payload.JsonPayload
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType

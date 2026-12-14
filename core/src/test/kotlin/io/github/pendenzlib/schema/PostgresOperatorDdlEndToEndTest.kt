@@ -1,7 +1,5 @@
 package io.github.pendenzlib.schema
 
-import io.github.pendenzlib.CycleStatus
-import io.github.pendenzlib.CycleTasks
 import io.github.pendenzlib.Hold
 import io.github.pendenzlib.NoRetry
 import io.github.pendenzlib.Pendenz
@@ -9,6 +7,8 @@ import io.github.pendenzlib.TaskResult
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.Verdict
+import io.github.pendenzlib.cycle.CycleStatus
+import io.github.pendenzlib.cycle.CycleTasks
 import io.github.pendenzlib.testing.PostgresDatabase
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable

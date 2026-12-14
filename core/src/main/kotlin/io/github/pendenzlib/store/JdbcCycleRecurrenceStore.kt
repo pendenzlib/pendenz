@@ -1,6 +1,6 @@
 package io.github.pendenzlib.store
 
-import io.github.pendenzlib.CycleRecurrenceSetting
+import io.github.pendenzlib.cycle.CycleRecurrenceSetting
 import io.github.pendenzlib.schema.CycleRecurrenceColumns
 import java.sql.ResultSet
 import java.time.Duration

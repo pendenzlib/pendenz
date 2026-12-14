@@ -1,5 +1,8 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.cycle
 
+import io.github.pendenzlib.Action
+import io.github.pendenzlib.TaskRegistry
+import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.schedule.ScheduleMark
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.NewCycle

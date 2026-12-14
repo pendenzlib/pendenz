@@ -1,12 +1,12 @@
 package io.github.pendenzlib.schema
 
-import io.github.pendenzlib.CycleLane
-import io.github.pendenzlib.CycleStatus
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.PredecessorEnd
-import io.github.pendenzlib.RecurrenceMark
 import io.github.pendenzlib.SchemaFacts
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.cycle.CycleLane
+import io.github.pendenzlib.cycle.CycleStatus
+import io.github.pendenzlib.cycle.PredecessorEnd
+import io.github.pendenzlib.cycle.RecurrenceMark
 import io.github.pendenzlib.schema.SchemaFinding.Severity
 import io.github.pendenzlib.store.CycleStore
 import java.sql.Connection

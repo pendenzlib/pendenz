@@ -1,4 +1,4 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.cycle
 
 /**
  * The planned cycles whose source the current thread is asking (ADR 0057).

@@ -1,4 +1,4 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.cycle
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

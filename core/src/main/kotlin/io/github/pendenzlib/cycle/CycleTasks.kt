@@ -1,4 +1,4 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.cycle
 
 /**
  * The resource of a cycle's tasks (ADR 0017): the type's choice or one

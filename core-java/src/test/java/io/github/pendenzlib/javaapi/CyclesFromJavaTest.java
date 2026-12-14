@@ -2,9 +2,9 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.pendenzlib.CycleResource;
-import io.github.pendenzlib.CycleStatus;
-import io.github.pendenzlib.CycleTasks;
+import io.github.pendenzlib.cycle.CycleResource;
+import io.github.pendenzlib.cycle.CycleStatus;
+import io.github.pendenzlib.cycle.CycleTasks;
 import io.github.pendenzlib.TaskQuery;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;

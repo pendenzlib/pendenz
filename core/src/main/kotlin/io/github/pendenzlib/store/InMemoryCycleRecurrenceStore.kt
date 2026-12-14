@@ -1,6 +1,6 @@
 package io.github.pendenzlib.store
 
-import io.github.pendenzlib.CycleRecurrenceSetting
+import io.github.pendenzlib.cycle.CycleRecurrenceSetting
 import java.util.TreeMap
 
 /**

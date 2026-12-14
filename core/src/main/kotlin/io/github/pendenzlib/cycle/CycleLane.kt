@@ -1,4 +1,4 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.cycle
 
 /**
  * The lane a cycle's tasks share: `cycle:` and the cycle's id, so that a

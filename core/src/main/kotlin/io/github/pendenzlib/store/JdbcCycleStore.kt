@@ -1,11 +1,11 @@
 package io.github.pendenzlib.store
 
-import io.github.pendenzlib.CycleLane
-import io.github.pendenzlib.CycleRecord
-import io.github.pendenzlib.CycleStatus
-import io.github.pendenzlib.CycleStatusTransitions
-import io.github.pendenzlib.PredecessorEnd
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.cycle.CycleLane
+import io.github.pendenzlib.cycle.CycleRecord
+import io.github.pendenzlib.cycle.CycleStatus
+import io.github.pendenzlib.cycle.CycleStatusTransitions
+import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.schema.CycleColumns
 import io.github.pendenzlib.schema.IdType

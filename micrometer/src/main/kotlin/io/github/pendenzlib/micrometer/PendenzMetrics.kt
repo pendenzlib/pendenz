@@ -1,10 +1,10 @@
 package io.github.pendenzlib.micrometer
 
-import io.github.pendenzlib.CycleEvent
 import io.github.pendenzlib.OperatorMove
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskListener
+import io.github.pendenzlib.cycle.CycleEvent
 import io.micrometer.core.instrument.Counter
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.Tag

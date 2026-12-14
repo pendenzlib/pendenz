@@ -1,5 +1,6 @@
 package io.github.pendenzlib
 
+import io.github.pendenzlib.cycle.CycleLane
 import java.time.Instant
 
 /**

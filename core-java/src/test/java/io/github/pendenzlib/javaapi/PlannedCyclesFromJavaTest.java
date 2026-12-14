@@ -3,11 +3,11 @@ package io.github.pendenzlib.javaapi;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import io.github.pendenzlib.CyclePlan;
-import io.github.pendenzlib.CycleRecord;
-import io.github.pendenzlib.CycleStatus;
-import io.github.pendenzlib.CycleTasks;
-import io.github.pendenzlib.PredecessorEnd;
+import io.github.pendenzlib.cycle.CyclePlan;
+import io.github.pendenzlib.cycle.CycleRecord;
+import io.github.pendenzlib.cycle.CycleStatus;
+import io.github.pendenzlib.cycle.CycleTasks;
+import io.github.pendenzlib.cycle.PredecessorEnd;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.WorkerOptions;

@@ -1,5 +1,7 @@
 package io.github.pendenzlib
 
+import io.github.pendenzlib.cycle.CycleEvent
+
 /**
  * The operations on a task or a cycle that are reported with their actor:
  * [OperatorMove.action] and [CycleEvent.action] name one of them. Who may

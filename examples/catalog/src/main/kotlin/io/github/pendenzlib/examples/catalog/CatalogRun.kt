@@ -1,9 +1,9 @@
 package io.github.pendenzlib.examples.catalog
 
-import io.github.pendenzlib.CycleTasks
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.cycle.CycleTasks
 import io.github.pendenzlib.examples.support.DatabaseAccess
 import io.github.pendenzlib.micrometer.PendenzMetrics
 import io.micrometer.core.instrument.Tags

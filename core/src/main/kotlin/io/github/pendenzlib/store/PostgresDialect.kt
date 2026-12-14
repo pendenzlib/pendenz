@@ -1,10 +1,10 @@
 package io.github.pendenzlib.store
 
-import io.github.pendenzlib.CycleLane
-import io.github.pendenzlib.CycleStatus
-import io.github.pendenzlib.PredecessorEnd
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.cycle.CycleLane
+import io.github.pendenzlib.cycle.CycleStatus
+import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.schema.CycleRecurrenceTable

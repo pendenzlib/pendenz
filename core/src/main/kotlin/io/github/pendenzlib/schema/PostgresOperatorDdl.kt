@@ -1,10 +1,10 @@
 package io.github.pendenzlib.schema
 
-import io.github.pendenzlib.CycleLane
-import io.github.pendenzlib.CycleStatus
-import io.github.pendenzlib.CycleStatusTransitions
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskStatusTransitions
+import io.github.pendenzlib.cycle.CycleLane
+import io.github.pendenzlib.cycle.CycleStatus
+import io.github.pendenzlib.cycle.CycleStatusTransitions
 import java.time.Duration
 
 /**

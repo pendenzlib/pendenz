@@ -25,8 +25,8 @@ public final class io/github/pendenzlib/micrometer/PendenzMetrics : io/github/pe
 	public fun <init> (Lio/micrometer/core/instrument/MeterRegistry;Ljava/lang/Iterable;Ljava/time/Clock;)V
 	public synthetic fun <init> (Lio/micrometer/core/instrument/MeterRegistry;Ljava/lang/Iterable;Ljava/time/Clock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun onClaimed (Lio/github/pendenzlib/TaskContext;)V
-	public fun onCycleMoved (Lio/github/pendenzlib/CycleEvent;)V
-	public fun onCycleStarted (Lio/github/pendenzlib/CycleEvent;)V
+	public fun onCycleMoved (Lio/github/pendenzlib/cycle/CycleEvent;)V
+	public fun onCycleStarted (Lio/github/pendenzlib/cycle/CycleEvent;)V
 	public fun onDeferred (Lio/github/pendenzlib/TaskContext;Ljava/time/Instant;Ljava/lang/String;)V
 	public fun onEnqueued (Ljava/lang/Object;Ljava/lang/String;)V
 	public fun onExpiredLockNotRecorded (Lio/github/pendenzlib/TaskContext;Ljava/lang/Throwable;)V

@@ -1,6 +1,6 @@
 package io.github.pendenzlib.javaapi
 
-import io.github.pendenzlib.PredecessorEnd
+import io.github.pendenzlib.cycle.PredecessorEnd
 import java.time.Instant
 
 /**

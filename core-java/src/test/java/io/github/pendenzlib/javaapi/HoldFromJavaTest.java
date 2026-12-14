@@ -2,7 +2,7 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.pendenzlib.CycleTasks;
+import io.github.pendenzlib.cycle.CycleTasks;
 import io.github.pendenzlib.ExponentialBackoff;
 import io.github.pendenzlib.Hold;
 import io.github.pendenzlib.Retention;

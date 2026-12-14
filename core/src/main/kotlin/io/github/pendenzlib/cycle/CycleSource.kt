@@ -1,4 +1,6 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.cycle
+
+import io.github.pendenzlib.TaskType
 
 /**
  * Where the tasks of a planned cycle come from (ADR 0057): registered per

@@ -1,6 +1,6 @@
 package io.github.pendenzlib.javaapi
 
-import io.github.pendenzlib.CycleResource
+import io.github.pendenzlib.cycle.CycleResource
 
 /**
  * The optional parts of starting a cycle, for callers without named
