@@ -73,16 +73,16 @@ class OperatorsFromJavaTest {
     }
 
     @Test
-    void setResourceLimit_setThenRemoved_limitsListTheChange() {
+    void setLimit_setThenRemoved_limitsListTheChange() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build()) {
-            pendenz.setResourceLimit("mail-server", 2);
+            pendenz.resources().setLimit("mail-server", 2);
 
             // Act
-            boolean removed = pendenz.removeResourceLimit("mail-server");
+            boolean removed = pendenz.resources().removeLimit("mail-server");
 
             // Assert
             assertThat(removed).isTrue();
-            assertThat(pendenz.resourceLimits()).doesNotContain(new ResourceLimit("mail-server", 2));
+            assertThat(pendenz.resources().limits()).doesNotContain(new ResourceLimit("mail-server", 2));
         }
     }
 }

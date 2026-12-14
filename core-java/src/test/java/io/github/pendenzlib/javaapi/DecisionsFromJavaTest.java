@@ -54,7 +54,7 @@ class DecisionsFromJavaTest {
             pendenz.runPending();
 
             // Assert
-            List<ResourceBlock> blocks = pendenz.resourceBlocks();
+            List<ResourceBlock> blocks = pendenz.resources().blocks();
             assertThat(blocks).extracting(ResourceBlock::getName).containsExactly("mail-server");
             assertThat(blocks).extracting(ResourceBlock::getBlockedUntil).containsExactly(inAnHour);
         }
@@ -78,13 +78,13 @@ class DecisionsFromJavaTest {
     }
 
     @Test
-    void blockResource_thenUnblock_theResourcesTaskRunsAtTheNextPoll() {
+    void block_thenUnblock_theResourcesTaskRunsAtTheNextPoll() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().clock(clock).register(GREET, (ctx, p) -> {
                 }).build()) {
-            pendenz.blockResource("mail-server", inAnHour, "maintenance window");
+            pendenz.resources().block("mail-server", inAnHour, "maintenance window");
             Long id = pendenz.enqueue(GREET, new Greeting("Ada"), EnqueueOptions.<Long>defaults().resource("mail-server"));
             pendenz.runPending();
-            pendenz.unblockResource("mail-server");
+            pendenz.resources().unblock("mail-server");
 
             // Act
             pendenz.runPending();

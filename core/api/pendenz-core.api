@@ -113,7 +113,6 @@ public final class io/github/pendenzlib/Pendenz {
 	public static final field Companion Lio/github/pendenzlib/Pendenz$Companion;
 	public synthetic fun <init> (Lio/github/pendenzlib/store/TaskStore;Lio/github/pendenzlib/TaskRegistry;Ljava/time/Clock;Ljava/lang/String;Lio/github/pendenzlib/listener/TaskListener;Lio/github/pendenzlib/listener/CallerDefaults;Lio/github/pendenzlib/schema/QueueTables;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun backlog (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun blockResource (Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun builder (Lio/github/pendenzlib/schema/TaskTable;)Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun cancel (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun cancel$default (Lio/github/pendenzlib/Pendenz;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -138,6 +137,7 @@ public final class io/github/pendenzlib/Pendenz {
 	public final fun find (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun findCycle (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getCallerDefaults ()Lio/github/pendenzlib/listener/CallerDefaults;
+	public final fun getResources ()Lio/github/pendenzlib/resource/Resources;
 	public final fun getTables ()Lio/github/pendenzlib/schema/QueueTables;
 	public final fun hold (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun hold$default (Lio/github/pendenzlib/Pendenz;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -150,15 +150,10 @@ public final class io/github/pendenzlib/Pendenz {
 	public static synthetic fun planCycle$default (Lio/github/pendenzlib/Pendenz;Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/PredecessorEnd;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun removeCycleRecurrence (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun removeExecutionTimeout (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun removeResourceLimit (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun removeResourceRate (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun replanCycle (Ljava/lang/Object;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/PredecessorEnd;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun replanCycle (Ljava/sql/Connection;Ljava/lang/Object;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/PredecessorEnd;)Z
 	public static synthetic fun replanCycle$default (Lio/github/pendenzlib/Pendenz;Ljava/lang/Object;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/PredecessorEnd;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun replanCycle$default (Lio/github/pendenzlib/Pendenz;Ljava/sql/Connection;Ljava/lang/Object;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/PredecessorEnd;ILjava/lang/Object;)Z
-	public final fun resourceBlocks (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun resourceLimits (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun resourceRates (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun restart (Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun restart$default (Lio/github/pendenzlib/Pendenz;Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun resume (Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -175,8 +170,6 @@ public final class io/github/pendenzlib/Pendenz {
 	public final fun setCycleRecurrence (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleRecurrence;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun setCycleRecurrence$default (Lio/github/pendenzlib/Pendenz;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleRecurrence;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun setExecutionTimeout (Lio/github/pendenzlib/TaskType;Ljava/time/Duration;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun setResourceLimit (Ljava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun setResourceRate (Ljava/lang/String;ILjava/time/Duration;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun startCycle (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTasks;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;Lio/github/pendenzlib/cycle/CycleResource;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun startCycle (Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTasks;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;Lio/github/pendenzlib/cycle/CycleResource;Ljava/lang/String;)Ljava/lang/Object;
 	public static synthetic fun startCycle$default (Lio/github/pendenzlib/Pendenz;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTasks;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;Lio/github/pendenzlib/cycle/CycleResource;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -185,7 +178,6 @@ public final class io/github/pendenzlib/Pendenz {
 	public static synthetic fun startWorker$default (Lio/github/pendenzlib/Pendenz;Lkotlinx/coroutines/CoroutineScope;Lio/github/pendenzlib/WorkerOptions;ILjava/lang/Object;)Lkotlinx/coroutines/Job;
 	public final fun tasks (Lio/github/pendenzlib/TaskQuery;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun tasks$default (Lio/github/pendenzlib/Pendenz;Lio/github/pendenzlib/TaskQuery;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun unblockResource (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/github/pendenzlib/Pendenz$Builder {
@@ -1073,6 +1065,18 @@ public final class io/github/pendenzlib/resource/ResourceRate {
 	public final fun getPer ()Ljava/time/Duration;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/pendenzlib/resource/Resources {
+	public final fun block (Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun blocks (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun limits (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun rates (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun removeLimit (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun removeRate (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun setLimit (Ljava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun setRate (Ljava/lang/String;ILjava/time/Duration;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun unblock (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract class io/github/pendenzlib/resource/TaskResource {

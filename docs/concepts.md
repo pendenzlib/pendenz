@@ -527,11 +527,11 @@ A limit row names an exact resource or a `LIKE` pattern such as
 `customer:%`; when several match, the longest name wins, and a resource
 without a matching row is unlimited. A limit a task type declares is
 inserted when a worker starts, and only where no row exists, so an
-operator's change survives a restart. From code, `setResourceLimit(name, maxRunning)`,
-`removeResourceLimit(name)` and `resourceLimits()` do what the SQL does.
+operator's change survives a restart. From code, `resources.setLimit(name, maxRunning)`,
+`resources.removeLimit(name)` and `resources.limits()` do what the SQL does.
 
 A limit of 0 pauses a resource: its tasks stay `PENDING`, running ones
-finish. `setResourceLimit("customer:%", 0)` pauses every customer, and
+finish. `resources.setLimit("customer:%", 0)` pauses every customer, and
 a longer row such as `customer:acme` with a limit above 0 lets that one
 through. Unlike a block ([below](#decisions-a-handler-reports)), a pause
 has no end time; it lasts until the limit is raised.
@@ -571,8 +571,8 @@ the tables with `PostgresDdl.createResourceRateTable` and
 - The maintenance sweep deletes start rows older than the longest
   window.
 - A rate a task type declares is inserted where no row exists, as for
-  limits. From code, `setResourceRate(name, maxStarts, per)`,
-  `removeResourceRate(name)` and `resourceRates()` do what the SQL does.
+  limits. From code, `resources.setRate(name, maxStarts, per)`,
+  `resources.removeRate(name)` and `resources.rates()` do what the SQL does.
 
 A rate keeps a quota; a block ([below](#decisions-a-handler-reports))
 reacts when the partner refuses anyway.
@@ -641,7 +641,7 @@ register(syncCustomer) { _, sync ->
 - Without the block table, `ResourceUnavailableException` defers the task
   only and logs a warning once per resource.
 - Operators lift a block with `DELETE`, set one with an `INSERT`, or use
-  `blockResource`, `unblockResource` and `resourceBlocks` on the queue.
+  `block`, `unblock` and `blocks` of `pendenz.resources`.
 - A deferral drops the handler's follow-ups and keeps a schedule waiting
   for the deferred occurrence; a hand-over lets the next occurrence come.
   The listener hears `onDeferred`, `onHandedOver` and `onResourceBlocked`.

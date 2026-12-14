@@ -164,12 +164,12 @@ class HandlerDecisionEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> }
-                pendenz.blockResource("partner-api", Instant.parse("2026-11-04T12:00:00Z"), "daily quota")
+                pendenz.resources.block("partner-api", Instant.parse("2026-11-04T12:00:00Z"), "daily quota")
 
-                pendenz.blockResource("partner-api", inAnHour, "hourly quota")
+                pendenz.resources.block("partner-api", inAnHour, "hourly quota")
 
                 // Assert
-                val block = pendenz.resourceBlocks().single()
+                val block = pendenz.resources.blocks().single()
                 assertThat(block.blockedUntil).isEqualTo(Instant.parse("2026-11-04T12:00:00Z"))
                 assertThat(block.reason).isEqualTo("daily quota")
             }
@@ -179,12 +179,16 @@ class HandlerDecisionEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> }
-                pendenz.blockResource("partner-api", inAnHour, "hourly quota")
+                pendenz.resources.block("partner-api", inAnHour, "hourly quota")
 
-                pendenz.blockResource("partner-api", Instant.parse("2026-11-04T12:00:00Z"), "daily quota")
+                pendenz.resources.block("partner-api", Instant.parse("2026-11-04T12:00:00Z"), "daily quota")
 
-                assertThat(pendenz.resourceBlocks().single().blockedUntil)
-                    .isEqualTo(Instant.parse("2026-11-04T12:00:00Z"))
+                assertThat(
+                    pendenz.resources
+                        .blocks()
+                        .single()
+                        .blockedUntil,
+                ).isEqualTo(Instant.parse("2026-11-04T12:00:00Z"))
             }
 
         @Test
@@ -192,7 +196,7 @@ class HandlerDecisionEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, s -> ran += s.customer }
-                pendenz.blockResource("partner-api", inAnHour, "quota used up")
+                pendenz.resources.block("partner-api", inAnHour, "quota used up")
                 pendenz.enqueue(sync, Sync("acme"), resource = "partner-api")
                 pendenz.runPending()
                 db.sql("DELETE FROM ${blockTable.name} WHERE name = 'partner-api'")
@@ -207,7 +211,7 @@ class HandlerDecisionEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> }
-                pendenz.blockResource("partner-api", inAnHour, "quota used up")
+                pendenz.resources.block("partner-api", inAnHour, "quota used up")
                 clock.now = inAnHour
 
                 pendenz.runMaintenance()
@@ -256,8 +260,8 @@ class HandlerDecisionEndToEndTest {
                 val limitTable = ResourceLimitTable(db.uniqueName("limit"))
                 db.sql(PostgresDdl.createResourceLimitTable(limitTable))
                 val pendenz = pendenz(limitTable) { _, s -> ran += s.customer }
-                pendenz.setResourceLimit("ledger", 1)
-                pendenz.blockResource("partner-api", inAnHour, "quota used up")
+                pendenz.resources.setLimit("ledger", 1)
+                pendenz.resources.block("partner-api", inAnHour, "quota used up")
                 pendenz.enqueue(sync, Sync("acme"), resource = "partner-api")
                 pendenz.enqueue(sync, Sync("globex"), resource = "ledger")
 

@@ -77,7 +77,7 @@ class ResourceRateEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.setResourceRate("partner-api", 3, Duration.ofHours(1))
+                pendenz.resources.setRate("partner-api", 3, Duration.ofHours(1))
                 repeat(10) { pendenz.enqueue(callPartner, Call("partner-api")) }
 
                 // Act
@@ -118,15 +118,15 @@ class ResourceRateEndToEndTest {
     @Nested
     inner class Operating {
         @Test
-        fun `setResourceRate - window of ninety seconds - stored as an interval and listed as the same duration`() =
+        fun `setRate - window of ninety seconds - stored as an interval and listed as the same duration`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
 
-                pendenz.setResourceRate("partner-api", 100, Duration.ofSeconds(90))
+                pendenz.resources.setRate("partner-api", 100, Duration.ofSeconds(90))
 
                 // Assert
-                val listed = pendenz.resourceRates()
+                val listed = pendenz.resources.rates()
                 assertThat(listed).containsExactly(ResourceRate("partner-api", 100, Duration.ofSeconds(90)))
                 assertThat(db.string("""SELECT per::text FROM "${rateTable.name}"""")).isEqualTo("00:01:30")
             }
@@ -137,8 +137,8 @@ class ResourceRateEndToEndTest {
                 // Arrange
                 val clock = MutableClock(Instant.parse("2026-11-08T09:00:00Z"))
                 val pendenz = pendenz(clock)
-                pendenz.setResourceRate("partner-api", 10, Duration.ofMinutes(1))
-                pendenz.setResourceRate("mail-server", 10, Duration.ofMinutes(10))
+                pendenz.resources.setRate("partner-api", 10, Duration.ofMinutes(1))
+                pendenz.resources.setRate("mail-server", 10, Duration.ofMinutes(10))
                 listOf("08:45:00", "08:55:00", "08:59:30").forEach { time ->
                     db.sql(
                         """INSERT INTO "${startTable.name}" (resource, started_at)

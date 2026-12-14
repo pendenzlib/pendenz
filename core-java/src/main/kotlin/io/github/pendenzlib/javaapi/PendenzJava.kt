@@ -21,9 +21,6 @@ import io.github.pendenzlib.listener.CallerDefaults
 import io.github.pendenzlib.listener.ErrorDescription
 import io.github.pendenzlib.listener.TaskInterceptor
 import io.github.pendenzlib.listener.TaskListener
-import io.github.pendenzlib.resource.ResourceBlock
-import io.github.pendenzlib.resource.ResourceLimit
-import io.github.pendenzlib.resource.ResourceRate
 import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schedule.ScheduleState
 import io.github.pendenzlib.schema.CycleRecurrenceTable
@@ -336,31 +333,8 @@ public class PendenzJava<ID : Any> private constructor(
         actor: String? = null,
     ): Boolean = runBlocking { pendenz.cancel(id, reason, actor) }
 
-    /** Sets how many tasks of a resource, or of a `LIKE` pattern, may run at once. See [Pendenz.setResourceLimit]. */
-    public fun setResourceLimit(
-        name: String,
-        maxRunning: Int,
-    ): Unit = runBlocking { pendenz.setResourceLimit(name, maxRunning) }
-
-    public fun removeResourceLimit(name: String): Boolean = runBlocking { pendenz.removeResourceLimit(name) }
-
-    public fun resourceLimits(): List<ResourceLimit> = runBlocking { pendenz.resourceLimits() }
-
-    /**
-     * Sets how many tasks of a resource, or of a `LIKE` pattern, may be claimed within any window of length
-     * [per]. See [Pendenz.setResourceRate].
-     */
-    public fun setResourceRate(
-        name: String,
-        maxStarts: Int,
-        per: Duration,
-    ): Unit = runBlocking { pendenz.setResourceRate(name, maxStarts, per) }
-
-    /** Removes the rate for [name]. See [Pendenz.removeResourceRate]. */
-    public fun removeResourceRate(name: String): Boolean = runBlocking { pendenz.removeResourceRate(name) }
-
-    /** Every resource rate. See [Pendenz.resourceRates]. */
-    public fun resourceRates(): List<ResourceRate> = runBlocking { pendenz.resourceRates() }
+    /** The operations on resources: limits, rates and blocks. See [Pendenz.resources]. */
+    public fun resources(): ResourcesJava = ResourcesJava(pendenz.resources)
 
     /**
      * Writes the rule by which the cycles of [type] recur, switched on unless [enabled] is false. See
@@ -393,19 +367,6 @@ public class PendenzJava<ID : Any> private constructor(
 
     /** Every recurrence as its row stands. See [Pendenz.cycleRecurrences]. */
     public fun cycleRecurrences(): List<CycleRecurrenceSetting> = runBlocking { pendenz.cycleRecurrences() }
-
-    /** Blocks a resource, or a `LIKE` pattern, until [until]. See [Pendenz.blockResource]. */
-    public fun blockResource(
-        name: String,
-        until: Instant,
-        reason: String,
-    ): Unit = runBlocking { pendenz.blockResource(name, until, reason) }
-
-    /** Lifts the block of [name]. See [Pendenz.unblockResource]. */
-    public fun unblockResource(name: String): Boolean = runBlocking { pendenz.unblockResource(name) }
-
-    /** Every resource block. See [Pendenz.resourceBlocks]. */
-    public fun resourceBlocks(): List<ResourceBlock> = runBlocking { pendenz.resourceBlocks() }
 
     /**
      * Runs every due task and returns how many ran, blocking the calling

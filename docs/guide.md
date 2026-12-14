@@ -1254,8 +1254,8 @@ There is no switch for a whole queue. What stops which work:
 
 | Means | Stops | Does not stop |
 |---|---|---|
-| `setResourceLimit(name, 0)` | the claim of every task whose resource matches, until the limit is raised | running tasks; tasks without a resource; a resource for which a longer limit row matches, whose own value counts |
-| `blockResource(name, until)` | the same, until the time has passed | running tasks; tasks without a resource |
+| `resources.setLimit(name, 0)` | the claim of every task whose resource matches, until the limit is raised | running tasks; tasks without a resource; a resource for which a longer limit row matches, whose own value counts |
+| `resources.block(name, until)` | the same, until the time has passed | running tasks; tasks without a resource |
 | `pauseCycle(id)` | the waiting tasks of one cycle: they are `ON_HOLD` until `resumeCycle` | running tasks of the cycle; tasks that are held already keep their own reason |
 | `hold(id, reason)` | one task that waits | a running task |
 | `Hold.always(reason)` on the task type | every task of the type from its enqueue on, until someone resumes it | tasks enqueued before the type had the rule |
@@ -1326,11 +1326,11 @@ suspend fun resume(taskId: Long, user: User) {
   the call in a function of its own.
 
 Resource limits, rates and blocks have their calls too, beside the SQL:
-`setResourceLimit(name, maxRunning)`, `removeResourceLimit(name)` and
-`resourceLimits()`; `setResourceRate(name, maxStarts, per)`,
-`removeResourceRate(name)` and `resourceRates()`;
-`blockResource(name, until, reason)`, `unblockResource(name)` and
-`resourceBlocks()`. `backlog()` counts what
+`resources.setLimit(name, maxRunning)`, `resources.removeLimit(name)` and
+`resources.limits()`; `resources.setRate(name, maxStarts, per)`,
+`resources.removeRate(name)` and `resources.rates()`;
+`resources.block(name, until, reason)`, `resources.unblock(name)` and
+`resources.blocks()`. `backlog()` counts what
 waits per type and status, `schedules()` says where every schedule
 stands.
 

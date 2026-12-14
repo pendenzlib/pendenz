@@ -86,7 +86,7 @@ A handler's decisions ([ADR 0035](adr/0035-decisions-a-handler-reports.md)) are 
 `outcome=deferred` for `RetryLaterException` and
 `ResourceUnavailableException`, `outcome=handed_over` for
 `HandOverException`. Every resource block, whether a handler reported it
-or an operator set it with `blockResource`, adds one to the counter
+or an operator set it with `resources.block`, adds one to the counter
 `pendenz.resources.blocked`. It has no `resource` tag, since resource
 names grow with the data; the block table names the resource.
 

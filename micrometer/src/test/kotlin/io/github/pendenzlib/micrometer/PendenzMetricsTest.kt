@@ -270,7 +270,7 @@ class PendenzMetricsTest {
                 val pendenz = pendenz {}
 
                 // Act
-                pendenz.blockResource("mail-server", clock.now.plus(Duration.ofHours(1)), "maintenance window")
+                pendenz.resources.block("mail-server", clock.now.plus(Duration.ofHours(1)), "maintenance window")
 
                 // Assert
                 val blocks = registry.find(PendenzMetrics.RESOURCE_BLOCKS).counter()!!

@@ -28,9 +28,7 @@ import io.github.pendenzlib.listener.Listeners
 import io.github.pendenzlib.listener.OperatorMove
 import io.github.pendenzlib.listener.TaskInterceptor
 import io.github.pendenzlib.listener.TaskListener
-import io.github.pendenzlib.resource.ResourceBlock
-import io.github.pendenzlib.resource.ResourceLimit
-import io.github.pendenzlib.resource.ResourceRate
+import io.github.pendenzlib.resource.Resources
 import io.github.pendenzlib.resource.TaskResource
 import io.github.pendenzlib.schedule.Occurrences
 import io.github.pendenzlib.schedule.Schedule
@@ -52,9 +50,6 @@ import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.ExecutionTimeoutStore
 import io.github.pendenzlib.store.NewTask
 import io.github.pendenzlib.store.OperatorMoves
-import io.github.pendenzlib.store.ResourceBlockStore
-import io.github.pendenzlib.store.ResourceLimitStore
-import io.github.pendenzlib.store.ResourceRateStore
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.jdbc.JdbcTaskStore
@@ -704,53 +699,12 @@ public class Pendenz<ID : Any> private constructor(
         return reportedIn(connection) { tx, events -> planner.replan(tx, change)?.also { events.moved(it) } != null }
     }
 
-    private val limits: ResourceLimitStore
-        get() =
-            checkNotNull(
-                store.resourceLimits,
-            ) { "resource limits are not enabled; call enableResourceLimits() on the builder" }
-
     /**
-     * Sets how many tasks of [name], an exact resource or a `LIKE` pattern, may run at once. A limit of 0
-     * stops the resource: its tasks stay PENDING and running ones finish, until the limit is raised or
-     * removed. Of several rows that match a resource the longest name wins, so a longer row with a limit
-     * above 0 keeps its resources running beside a pattern at 0. See ADR 0017.
+     * The operations on resources: limits, rates and blocks (ADR 0063). An operation whose table is not
+     * enabled on the builder throws an [IllegalStateException] when it is called.
      */
-    public suspend fun setResourceLimit(
-        name: String,
-        maxRunning: Int,
-    ): Unit = store.transaction { limits.setLimit(it, ResourceLimit(name, maxRunning)) }
-
-    /** Removes the limit for [name]; returns whether there was one. */
-    public suspend fun removeResourceLimit(name: String): Boolean = store.transaction { limits.removeLimit(it, name) }
-
-    /** Every resource limit, by name. */
-    public suspend fun resourceLimits(): List<ResourceLimit> = store.readTransaction { limits.limits(it) }
-
-    private val rates: ResourceRateStore
-        get() =
-            checkNotNull(
-                store.resourceRates,
-            ) { "resource rates are not enabled; call enableResourceRates() on the builder" }
-
-    /**
-     * Sets how many tasks of [name], an exact resource or a `LIKE` pattern, may be claimed within any window of
-     * length [per]. See ADR 0040.
-     */
-    public suspend fun setResourceRate(
-        name: String,
-        maxStarts: Int,
-        per: Duration,
-    ) {
-        val rate = ResourceRate(name, maxStarts, per)
-        store.transaction { rates.setRate(it, rate) }
-    }
-
-    /** Removes the rate for [name]; returns whether there was one. */
-    public suspend fun removeResourceRate(name: String): Boolean = store.transaction { rates.removeRate(it, name) }
-
-    /** Every resource rate, by name. */
-    public suspend fun resourceRates(): List<ResourceRate> = store.readTransaction { rates.rates(it) }
+    public val resources: Resources =
+        Resources(store, clock) { name, until, reason -> listener.onResourceBlocked(name, until, reason) }
 
     private val timeouts: ExecutionTimeoutStore
         get() =
@@ -839,38 +793,6 @@ public class Pendenz<ID : Any> private constructor(
             "task type '${type.name}' has no cycle source on this queue; register one with cycleSource()"
         }
     }
-
-    private val blocks: ResourceBlockStore
-        get() =
-            checkNotNull(
-                store.resourceBlocks,
-            ) { "resource blocks are not enabled; call enableResourceBlocks() on the builder" }
-
-    /**
-     * Blocks [name], an exact resource or a `LIKE` pattern, until [until]:
-     * no task of a matching resource is claimed before then, and running
-     * ones go on. A block of the name that lasts longer stays. A time that
-     * is not ahead blocks nothing and is not refused, because the clocks
-     * of the caller and of the queue may differ (ADR 0058); the next
-     * maintenance sweep deletes the row. See ADR 0035.
-     */
-    public suspend fun blockResource(
-        name: String,
-        until: Instant,
-        reason: String,
-    ) {
-        require(name.isNotBlank()) { "resource name must not be blank" }
-        reported { tx, events ->
-            blocks.block(tx, name, until, reason, clock.instant())
-            events.add { it.onResourceBlocked(name, until, reason) }
-        }
-    }
-
-    /** Lifts the block of [name]; its tasks are claimed again from the next poll on. Returns whether there was one. */
-    public suspend fun unblockResource(name: String): Boolean = store.transaction { blocks.unblock(it, name) }
-
-    /** Every resource block, by name, including expired ones the maintenance sweep has not deleted yet. */
-    public suspend fun resourceBlocks(): List<ResourceBlock> = store.readTransaction { blocks.blocks(it) }
 
     /** Inserts what the task types and the builder declare where the tables have no row yet. */
     private val seeds = Seeds(store, registry, declaredRecurrences)
@@ -1099,7 +1021,7 @@ public class Pendenz<ID : Any> private constructor(
 
         /**
          * Enable resource blocks, kept in [blockTable]; `pendenz_resource_block` by default. Handlers block
-         * a resource by throwing [ResourceUnavailableException], operators with SQL or [blockResource]. See
+         * a resource by throwing [ResourceUnavailableException], operators with SQL or [Resources.block]. See
          * ADR 0035.
          */
         @JvmOverloads
