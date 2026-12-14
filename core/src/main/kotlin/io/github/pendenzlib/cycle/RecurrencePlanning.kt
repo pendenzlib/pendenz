@@ -1,5 +1,6 @@
 package io.github.pendenzlib.cycle
 
+import io.github.pendenzlib.RepeatedFailures
 import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.listener.Action
 import io.github.pendenzlib.listener.TaskListener
@@ -29,6 +30,7 @@ internal class RecurrencePlanning<ID : Any>(
     private val registry: TaskRegistry<ID>,
     private val clock: Clock,
     private val listener: TaskListener<ID>,
+    private val failures: RepeatedFailures,
 ) {
     private val log = LoggerFactory.getLogger(RecurrencePlanning::class.java)
 
@@ -55,13 +57,21 @@ internal class RecurrencePlanning<ID : Any>(
                 if (first == null) first = type to e
             }
         }
-        first?.let { (type, failure) ->
+        val failure = first
+        if (failure == null) {
+            failures.ran(PLANS)?.let { leftOut ->
+                log.info("no recurrence of cycles failed in this pass; ${RepeatedFailures.RUNS_AGAIN}", leftOut)
+            }
+            return
+        }
+        failures.failed(PLANS)?.let { leftOut ->
             log.error(
                 "{} recurrence(s) of cycles could not be planned for, the first is that of type {}; " +
-                    "the next pass tries again",
+                    "the next pass tries again{}",
                 failed,
-                type,
-                failure,
+                failure.first,
+                RepeatedFailures.leftOut(leftOut),
+                failure.second,
             )
         }
     }
@@ -124,5 +134,9 @@ internal class RecurrencePlanning<ID : Any>(
             )
         val id = cycles.insertCycle(tx, plan)
         return CycleEvent(id, type, Action.PLAN_CYCLE, null, CycleStatus.PLANNED, creator, 0, 0)
+    }
+
+    private companion object {
+        const val PLANS = "the plans for recurrences"
     }
 }

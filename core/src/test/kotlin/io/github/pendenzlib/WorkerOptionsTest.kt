@@ -240,4 +240,39 @@ class WorkerOptionsTest {
     data class Report(
         val month: String,
     )
+
+    @Nested
+    inner class FailureLogInterval {
+        @ParameterizedTest
+        @ValueSource(strings = ["PT-0.001S", "PT24H0.001S"])
+        fun `failureLogInterval - below zero or above a day - throws IllegalArgumentException naming it`(
+            given: String,
+        ) {
+            assertThatThrownBy { WorkerOptions(failureLogInterval = Duration.parse(given)) }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageContaining("failureLogInterval")
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = ["PT0S", "PT24H"])
+        fun `failureLogInterval - zero and a day - the options carry it`(given: String) {
+            val options = WorkerOptions(failureLogInterval = Duration.parse(given))
+
+            assertThat(options.failureLogInterval).isEqualTo(Duration.parse(given))
+        }
+
+        @Test
+        fun `failureLogInterval - not set - one minute`() {
+            assertThat(WorkerOptions().failureLogInterval).isEqualTo(Duration.ofMinutes(1))
+        }
+
+        @Test
+        fun `toBuilder - options with a failure log interval of 5 s - the built options keep it`() {
+            val options = WorkerOptions(failureLogInterval = Duration.ofSeconds(5))
+
+            val built = options.toBuilder().pollInterval(Duration.ofMillis(100)).build()
+
+            assertThat(built.failureLogInterval).isEqualTo(Duration.ofSeconds(5))
+        }
+    }
 }
