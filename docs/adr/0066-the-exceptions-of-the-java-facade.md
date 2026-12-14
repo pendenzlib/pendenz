@@ -1,6 +1,6 @@
 # The exceptions of the Java facade
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-14
 
 ## Context
@@ -284,9 +284,9 @@ Written in Java, against PostgreSQL:
   methods. No other signature of the facade changes.
 - Documents: `docs/java.md`, `docs/spring.md`, the changelog.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-14)
 
-Each with the proposal this draft follows.
+The maintainer took the proposals; each is marked `(proposed)`.
 
 1. **How a checked exception leaves a blocking method.** Wrapped in
    an unchecked one (proposed); declared with `@Throws`; as today,
