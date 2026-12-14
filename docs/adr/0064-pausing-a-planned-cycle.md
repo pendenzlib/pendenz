@@ -1,6 +1,6 @@
 # Pausing a planned cycle
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-14
 
 ## Context
@@ -485,38 +485,38 @@ builder of `CycleColumns`.
   `Cycles.replan`, `CycleStore.dueCycles`, `lockDueCycle` and
   `CycleSql`.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-14)
 
-Each with the proposal this draft follows.
+The maintainer took the proposals; each is the first choice named.
 
-1. **Where the pause is stored.** A column beside the status
-   (proposed); the status `PAUSED` with `started_at` null; a sixth
+1. **Where the pause is stored.** A column beside the status;
+   the status `PAUSED` with `started_at` null; a sixth
    status; no storage, the placeholder stays.
-2. **The column.** A boolean named `paused`, NULL read as false
-   (proposed); the name `held` or `on_hold`; a time `paused_at`; a
+2. **The column.** A boolean named `paused`, NULL read as false;
+   the name `held` or `on_hold`; a time `paused_at`; a
    reason as text, as a task has (ADR 0056).
 3. **The operations.** `cycles.pause` and `cycles.resume` accept a
-   planned cycle (proposed); `cycles.hold` and `cycles.release` for
+   planned cycle; `cycles.hold` and `cycles.release` for
    planned cycles only.
 4. **A pause that meets the start.** It waits and pauses the started
-   cycle, by two attempts in a fixed order (proposed); it returns
+   cycle, by two attempts in a fixed order; it returns
    false when the cycle is no longer `PLANNED`.
 5. **A pause from the cycle's own source.** `pause` throws, `resume`
-   returns false (proposed); both throw; neither, with the outcomes
+   returns false; both throw; neither, with the outcomes
    named above.
-6. **Planning paused.** `PlanOptions.paused` (proposed); two calls.
-7. **`replan` and the mark.** It leaves the mark (proposed); a
+6. **Planning paused.** `PlanOptions.paused`; two calls.
+7. **`replan` and the mark.** It leaves the mark; a
    `replan` resumes the cycle, as the placeholder does today.
-8. **The planned cycle of a recurrence.** Pausing it holds the series
-   (proposed); the recurrence does not count a paused cycle and plans
+8. **The planned cycle of a recurrence.** Pausing it holds the series;
+   the recurrence does not count a paused cycle and plans
    the next one beside it.
-9. **The column in the mapping.** Required (proposed); optional, with
+9. **The column in the mapping.** Required; optional, with
    the operations refused on a table without it.
-10. **Stores and dialects.** They break until they have the mark
-    (proposed); defaults that throw when the mark is used.
+10. **Stores and dialects.** They break until they have the mark;
+    defaults that throw when the mark is used.
 11. **The events.** `PAUSE_CYCLE` and `RESUME_CYCLE` with `PLANNED`
     before and after, and a `PLAN_CYCLE` that does not say the cycle
-    is paused (proposed); two new actions; a field on the event.
+    is paused; two new actions; a field on the event.
 12. **What is not added.** No option on `cycles.start` and no
-    generated function for the cycle table (proposed); either of
+    generated function for the cycle table; either of
     them.
