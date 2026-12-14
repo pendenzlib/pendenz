@@ -1,4 +1,6 @@
-package io.github.pendenzlib.store
+package io.github.pendenzlib.store.jdbc
+
+import io.github.pendenzlib.store.ResourceLimitStore
 
 /**
  * The statements behind [ResourceLimitStore], with `?` placeholders in the

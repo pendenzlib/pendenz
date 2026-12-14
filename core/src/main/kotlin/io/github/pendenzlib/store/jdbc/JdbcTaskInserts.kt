@@ -1,8 +1,11 @@
-package io.github.pendenzlib.store
+package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.schema.TaskColumns
+import io.github.pendenzlib.store.InsertedTask
+import io.github.pendenzlib.store.NewTask
+import io.github.pendenzlib.store.StoreTransaction
 import java.sql.ResultSet
 import java.sql.Statement
 

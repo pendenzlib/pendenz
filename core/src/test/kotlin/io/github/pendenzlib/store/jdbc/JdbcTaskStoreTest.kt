@@ -1,4 +1,4 @@
-package io.github.pendenzlib.store
+package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.connection.DataSourceConnectionProvider
@@ -15,6 +15,10 @@ import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.ResourceRateTable
 import io.github.pendenzlib.schema.ResourceStartTable
 import io.github.pendenzlib.schema.TaskTable
+import io.github.pendenzlib.store.NewCycle
+import io.github.pendenzlib.store.NewTask
+import io.github.pendenzlib.store.TaskStore
+import io.github.pendenzlib.store.TaskStoreContractTest
 import io.github.pendenzlib.testing.PostgresDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async

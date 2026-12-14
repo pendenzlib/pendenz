@@ -1,4 +1,4 @@
-package io.github.pendenzlib.store
+package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
@@ -11,6 +11,7 @@ import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.ResourceRateTable
 import io.github.pendenzlib.schema.ResourceStartTable
 import io.github.pendenzlib.schema.TaskTable
+import io.github.pendenzlib.store.TaskStore
 
 /**
  * Produces the SQL that [JdbcTaskStore] runs. The store binds parameters in

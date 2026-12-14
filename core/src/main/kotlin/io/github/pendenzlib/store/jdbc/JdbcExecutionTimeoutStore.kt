@@ -1,7 +1,9 @@
-package io.github.pendenzlib.store
+package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.ExecutionTimeoutSetting
 import io.github.pendenzlib.schema.ExecutionTimeoutColumns
+import io.github.pendenzlib.store.ExecutionTimeoutStore
+import io.github.pendenzlib.store.StoreTransaction
 import java.time.Duration
 import java.time.temporal.ChronoUnit
 

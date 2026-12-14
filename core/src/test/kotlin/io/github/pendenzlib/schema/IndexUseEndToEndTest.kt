@@ -2,9 +2,9 @@ package io.github.pendenzlib.schema
 
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
-import io.github.pendenzlib.store.CycleSql
-import io.github.pendenzlib.store.PostgresDialect
-import io.github.pendenzlib.store.TaskSql
+import io.github.pendenzlib.store.jdbc.CycleSql
+import io.github.pendenzlib.store.jdbc.PostgresDialect
+import io.github.pendenzlib.store.jdbc.TaskSql
 import io.github.pendenzlib.testing.PostgresDatabase
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach

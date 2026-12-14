@@ -1,7 +1,9 @@
-package io.github.pendenzlib.store
+package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.resource.ResourceLimit
 import io.github.pendenzlib.schema.ResourceLimitColumns
+import io.github.pendenzlib.store.ResourceLimitStore
+import io.github.pendenzlib.store.StoreTransaction
 
 /** The [ResourceLimitStore] half of [JdbcTaskStore]. */
 internal class JdbcResourceLimitStore(

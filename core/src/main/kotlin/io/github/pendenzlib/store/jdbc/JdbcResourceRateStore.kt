@@ -1,8 +1,10 @@
-package io.github.pendenzlib.store
+package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.resource.ResourceRate
 import io.github.pendenzlib.schema.ResourceRateColumns
 import io.github.pendenzlib.schema.ResourceStartColumns
+import io.github.pendenzlib.store.ResourceRateStore
+import io.github.pendenzlib.store.StoreTransaction
 import java.time.Duration
 import java.time.Instant
 

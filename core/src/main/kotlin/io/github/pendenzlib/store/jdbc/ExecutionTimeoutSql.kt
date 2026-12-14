@@ -1,4 +1,6 @@
-package io.github.pendenzlib.store
+package io.github.pendenzlib.store.jdbc
+
+import io.github.pendenzlib.store.ExecutionTimeoutStore
 
 /**
  * The statements behind [ExecutionTimeoutStore], with `?` placeholders in

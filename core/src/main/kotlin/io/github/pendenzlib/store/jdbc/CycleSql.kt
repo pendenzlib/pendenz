@@ -1,6 +1,7 @@
-package io.github.pendenzlib.store
+package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.payload.PayloadColumn
+import io.github.pendenzlib.store.CycleStore
 
 /**
  * The statements behind [CycleStore], with `?` placeholders in the order

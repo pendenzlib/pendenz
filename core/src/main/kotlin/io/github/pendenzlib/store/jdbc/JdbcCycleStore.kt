@@ -1,4 +1,4 @@
-package io.github.pendenzlib.store
+package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.cycle.CycleLane
@@ -10,6 +10,12 @@ import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.schema.CycleColumns
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.schema.TaskColumns
+import io.github.pendenzlib.store.CycleStore
+import io.github.pendenzlib.store.DueCycle
+import io.github.pendenzlib.store.NewCycle
+import io.github.pendenzlib.store.NewTask
+import io.github.pendenzlib.store.OperatorMoves
+import io.github.pendenzlib.store.StoreTransaction
 import java.sql.ResultSet
 import java.time.Instant
 

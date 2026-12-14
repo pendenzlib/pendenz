@@ -1,4 +1,6 @@
-package io.github.pendenzlib.store
+package io.github.pendenzlib.store.jdbc
+
+import io.github.pendenzlib.store.ResourceRateStore
 
 /**
  * The statements behind [ResourceRateStore], with `?` placeholders in the

@@ -1,6 +1,6 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.store.ExecutionTimeoutSql
+import io.github.pendenzlib.store.jdbc.ExecutionTimeoutSql
 import java.time.Duration
 
 /**

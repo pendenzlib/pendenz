@@ -10,10 +10,10 @@ import io.github.pendenzlib.schema.PostgresDdl
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.store.ClaimGroup
-import io.github.pendenzlib.store.JdbcTaskStore
 import io.github.pendenzlib.store.NewTask
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
+import io.github.pendenzlib.store.jdbc.JdbcTaskStore
 import io.github.pendenzlib.testing.PostgresDatabase
 import io.github.pendenzlib.testing.dueGroups
 import kotlinx.coroutines.runBlocking

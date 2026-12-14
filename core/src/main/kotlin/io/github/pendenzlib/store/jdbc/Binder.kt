@@ -1,7 +1,8 @@
-package io.github.pendenzlib.store
+package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
+import io.github.pendenzlib.store.StoreTransaction
 import java.sql.Connection
 import java.sql.PreparedStatement
 import java.sql.ResultSet

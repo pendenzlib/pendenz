@@ -1,4 +1,4 @@
-package io.github.pendenzlib.store
+package io.github.pendenzlib.store.jdbc
 
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer

@@ -1,4 +1,4 @@
-package io.github.pendenzlib.store
+package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.Backlog
 import io.github.pendenzlib.FINISHED_STATUSES
@@ -18,6 +18,22 @@ import io.github.pendenzlib.schema.ResourceStartTable
 import io.github.pendenzlib.schema.TaskColumns
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.schema.requireApartFromQueueColumns
+import io.github.pendenzlib.store.ClaimGroup
+import io.github.pendenzlib.store.ClaimTerms
+import io.github.pendenzlib.store.ClaimedTask
+import io.github.pendenzlib.store.CycleRecurrenceStore
+import io.github.pendenzlib.store.CycleStore
+import io.github.pendenzlib.store.ExecutionTimeoutStore
+import io.github.pendenzlib.store.ExpiredLock
+import io.github.pendenzlib.store.InsertedTask
+import io.github.pendenzlib.store.NewTask
+import io.github.pendenzlib.store.Outcome
+import io.github.pendenzlib.store.ResourceBlockStore
+import io.github.pendenzlib.store.ResourceFilter
+import io.github.pendenzlib.store.ResourceLimitStore
+import io.github.pendenzlib.store.ResourceRateStore
+import io.github.pendenzlib.store.StoreTransaction
+import io.github.pendenzlib.store.TaskStore
 import java.sql.Connection
 import java.sql.ResultSet
 import java.time.Instant

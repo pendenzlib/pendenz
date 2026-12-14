@@ -51,7 +51,6 @@ import io.github.pendenzlib.store.CycleRecurrenceStore
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.ExecutionTimeoutStore
 import io.github.pendenzlib.store.InMemoryTaskStore
-import io.github.pendenzlib.store.JdbcTaskStore
 import io.github.pendenzlib.store.NewTask
 import io.github.pendenzlib.store.OperatorMoves
 import io.github.pendenzlib.store.ResourceBlockStore
@@ -59,6 +58,7 @@ import io.github.pendenzlib.store.ResourceLimitStore
 import io.github.pendenzlib.store.ResourceRateStore
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
+import io.github.pendenzlib.store.jdbc.JdbcTaskStore
 import io.github.pendenzlib.worker.ClockComparison
 import io.github.pendenzlib.worker.Maintenance
 import io.github.pendenzlib.worker.Worker

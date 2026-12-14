@@ -1,7 +1,9 @@
-package io.github.pendenzlib.store
+package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.resource.ResourceBlock
 import io.github.pendenzlib.schema.ResourceBlockColumns
+import io.github.pendenzlib.store.ResourceBlockStore
+import io.github.pendenzlib.store.StoreTransaction
 import java.time.Instant
 
 /** The [ResourceBlockStore] half of [JdbcTaskStore] (ADR 0035). */

@@ -1,7 +1,9 @@
-package io.github.pendenzlib.store
+package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.cycle.CycleRecurrenceSetting
 import io.github.pendenzlib.schema.CycleRecurrenceColumns
+import io.github.pendenzlib.store.CycleRecurrenceStore
+import io.github.pendenzlib.store.StoreTransaction
 import java.sql.ResultSet
 import java.time.Duration
 
