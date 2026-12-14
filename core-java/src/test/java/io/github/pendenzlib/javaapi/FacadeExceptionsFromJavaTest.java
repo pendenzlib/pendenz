@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 
 import io.github.pendenzlib.EnqueueRequest;
 import io.github.pendenzlib.TaskType;
+import io.github.pendenzlib.WorkerOptions;
 import io.github.pendenzlib.cycle.CycleTasks;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
 import io.github.pendenzlib.schema.IdType;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -267,6 +269,32 @@ class FacadeExceptionsFromJavaTest {
                 assertThat(thrown).isInstanceOf(UndeclaredThrowableException.class);
                 assertThat(stillInterrupted).isTrue();
                 await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(worker.isRunning()).isFalse());
+            }
+        }
+    }
+
+    @Nested
+    class InsideAHandler {
+        @Test
+        void runPending_handlerTimesOutInsideACallOfTheFacade_taskRecordsTheTimeout() {
+            // Arrange
+            AtomicReference<PendenzJava<Long>> queue = new AtomicReference<>();
+            try (PendenzJava<Long> pendenz = PendenzJava.builder(db.createTable("handler_calls_facade"))
+                    .dataSource(db.getDataSource())
+                    .register(GREET, (ctx, greeting) -> {
+                        while (true) {
+                            queue.get().find(4711L);
+                        }
+                    })
+                    .build()) {
+                queue.set(pendenz);
+                Long id = pendenz.enqueue(GREET, new Greeting("Ada"));
+
+                // Act
+                pendenz.runPending(WorkerOptions.builder().executionTimeout(Duration.ofMillis(300)).build());
+
+                // Assert
+                assertThat(pendenz.find(id).orElseThrow().getLastError()).contains("Timed out");
             }
         }
     }

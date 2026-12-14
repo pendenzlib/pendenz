@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runInterruptible
+import java.lang.reflect.UndeclaredThrowableException
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicReference
 
@@ -59,7 +60,8 @@ public fun <ID : Any, P : Any> JavaTaskHandler<ID, P>.asTaskHandler(executor: Ex
  * Runs [block] on [dispatcher] with the thread interrupted on cancellation.
  * A block that ignores the interruption and completes anyway has done its
  * work; its value is returned instead of the cancellation, so the outcome
- * is recorded rather than thrown away (ADR 0005).
+ * is recorded rather than thrown away (ADR 0005). An interrupt that a call of
+ * the blocking facade inside the block has wrapped counts as the interrupt.
  */
 internal suspend fun <R> blocking(
     dispatcher: CoroutineDispatcher,
@@ -67,11 +69,23 @@ internal suspend fun <R> blocking(
 ): R {
     val completed = AtomicReference<Completed<R>?>(null)
     try {
-        return runInterruptible(dispatcher) { block().also { completed.set(Completed(it)) } }
+        return runInterruptible(dispatcher) { interruptedAsThrown(block).also { completed.set(Completed(it)) } }
     } catch (e: CancellationException) {
         return completed.get()?.value ?: throw e
     }
 }
+
+/**
+ * Runs [block], which may call the blocking facade: an interrupt that met such a call arrives wrapped in an
+ * [UndeclaredThrowableException] (ADR 0066) and is thrown here as the [InterruptedException] itself, so that
+ * the cancellation of the handler is seen as one, a timeout as a timeout.
+ */
+private fun <R> interruptedAsThrown(block: () -> R): R =
+    try {
+        block()
+    } catch (e: UndeclaredThrowableException) {
+        throw e.cause as? InterruptedException ?: e
+    }
 
 /** Holds a value so that a completed block returning `Unit` is told apart from one that never completed. */
 internal class Completed<R>(
