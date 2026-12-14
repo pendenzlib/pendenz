@@ -1,6 +1,10 @@
-package io.github.pendenzlib.store
+package io.github.pendenzlib.store.memory
 
 import io.github.pendenzlib.resource.ResourceRate
+import io.github.pendenzlib.store.ResourceFilter
+import io.github.pendenzlib.store.ResourceRateStore
+import io.github.pendenzlib.store.StoreTransaction
+import io.github.pendenzlib.store.likeRegex
 import java.time.Instant
 import java.util.TreeMap
 

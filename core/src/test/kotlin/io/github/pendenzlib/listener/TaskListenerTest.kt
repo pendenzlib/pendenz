@@ -12,9 +12,9 @@ import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.cycle.CycleEvent
 import io.github.pendenzlib.cycle.CycleTasks
 import io.github.pendenzlib.schema.IdType
-import io.github.pendenzlib.store.InMemoryTaskStore
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
+import io.github.pendenzlib.store.memory.InMemoryTaskStore
 import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.claim
 import kotlinx.coroutines.CompletableDeferred

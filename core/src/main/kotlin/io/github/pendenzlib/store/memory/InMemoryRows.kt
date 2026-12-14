@@ -1,10 +1,11 @@
-package io.github.pendenzlib.store
+package io.github.pendenzlib.store.memory
 
 import io.github.pendenzlib.TaskRecord
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.cycle.CycleRecord
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.PredecessorEnd
+import io.github.pendenzlib.store.NewTask
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicLong
 

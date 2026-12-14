@@ -8,7 +8,7 @@ import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.CycleStore
-import io.github.pendenzlib.store.InMemoryTaskStore
+import io.github.pendenzlib.store.memory.InMemoryTaskStore
 import io.github.pendenzlib.testing.MutableClock
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable

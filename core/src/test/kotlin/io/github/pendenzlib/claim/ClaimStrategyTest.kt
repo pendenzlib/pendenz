@@ -8,7 +8,7 @@ import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.ClaimGroup
 import io.github.pendenzlib.store.ClaimedTask
-import io.github.pendenzlib.store.InMemoryTaskStore
+import io.github.pendenzlib.store.memory.InMemoryTaskStore
 import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.worker.PollClaims
 import io.github.pendenzlib.worker.PollResources

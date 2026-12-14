@@ -3,7 +3,7 @@ package io.github.pendenzlib
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.resource.TaskResource
 import io.github.pendenzlib.schema.IdType
-import io.github.pendenzlib.store.InMemoryTaskStore
+import io.github.pendenzlib.store.memory.InMemoryTaskStore
 import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.claim
 import kotlinx.coroutines.runBlocking

@@ -1,7 +1,10 @@
-package io.github.pendenzlib.store
+package io.github.pendenzlib.store.memory
 
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.schema.IdType
+import io.github.pendenzlib.store.NewTask
+import io.github.pendenzlib.store.TaskStore
+import io.github.pendenzlib.store.TaskStoreContractTest
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

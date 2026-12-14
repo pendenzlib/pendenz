@@ -1,6 +1,8 @@
-package io.github.pendenzlib.store
+package io.github.pendenzlib.store.memory
 
 import io.github.pendenzlib.cycle.CycleRecurrenceSetting
+import io.github.pendenzlib.store.CycleRecurrenceStore
+import io.github.pendenzlib.store.StoreTransaction
 import java.util.TreeMap
 
 /**

@@ -1,6 +1,9 @@
-package io.github.pendenzlib.store
+package io.github.pendenzlib.store.memory
 
 import io.github.pendenzlib.resource.ResourceBlock
+import io.github.pendenzlib.store.ResourceBlockStore
+import io.github.pendenzlib.store.ResourceFilter
+import io.github.pendenzlib.store.StoreTransaction
 import java.time.Instant
 import java.util.TreeMap
 

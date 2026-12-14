@@ -2,10 +2,10 @@ package io.github.pendenzlib.javaapi.testing
 
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.ClaimTerms
-import io.github.pendenzlib.store.InMemoryTaskStore
 import io.github.pendenzlib.store.Outcome
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
+import io.github.pendenzlib.store.memory.InMemoryTaskStore
 import kotlinx.coroutines.runBlocking
 import java.sql.SQLException
 import java.time.Instant

@@ -9,10 +9,10 @@ import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.CycleStore
-import io.github.pendenzlib.store.InMemoryTaskStore
 import io.github.pendenzlib.store.NewCycle
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
+import io.github.pendenzlib.store.memory.InMemoryTaskStore
 import io.github.pendenzlib.testing.MutableClock
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job

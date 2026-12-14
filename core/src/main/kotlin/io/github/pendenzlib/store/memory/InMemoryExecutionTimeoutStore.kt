@@ -1,6 +1,8 @@
-package io.github.pendenzlib.store
+package io.github.pendenzlib.store.memory
 
 import io.github.pendenzlib.ExecutionTimeoutSetting
+import io.github.pendenzlib.store.ExecutionTimeoutStore
+import io.github.pendenzlib.store.StoreTransaction
 import java.time.Duration
 import java.util.TreeMap
 
