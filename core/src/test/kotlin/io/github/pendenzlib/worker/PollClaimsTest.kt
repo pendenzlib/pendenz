@@ -1,5 +1,6 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.worker
 
+import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.claim.Claims
 import io.github.pendenzlib.connection.DataSourceConnectionProvider
 import io.github.pendenzlib.payload.PayloadColumn

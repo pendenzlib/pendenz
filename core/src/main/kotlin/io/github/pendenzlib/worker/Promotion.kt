@@ -1,5 +1,6 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.worker
 
+import io.github.pendenzlib.RefusedWrite
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
 import kotlinx.coroutines.CancellationException

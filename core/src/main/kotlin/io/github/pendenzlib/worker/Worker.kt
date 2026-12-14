@@ -1,6 +1,12 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.worker
 
+import io.github.pendenzlib.ExecutionTimeoutSetting
+import io.github.pendenzlib.RefusedWrite
+import io.github.pendenzlib.TaskRegistry
+import io.github.pendenzlib.WakeUp
+import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.claim.ClaimRequest
+import io.github.pendenzlib.context
 import io.github.pendenzlib.cycle.CyclePass
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.store.ClaimedTask

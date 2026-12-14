@@ -59,6 +59,9 @@ import io.github.pendenzlib.store.ResourceLimitStore
 import io.github.pendenzlib.store.ResourceRateStore
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
+import io.github.pendenzlib.worker.ClockComparison
+import io.github.pendenzlib.worker.Maintenance
+import io.github.pendenzlib.worker.Worker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch

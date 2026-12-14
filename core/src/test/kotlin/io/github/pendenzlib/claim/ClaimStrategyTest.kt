@@ -1,8 +1,6 @@
 package io.github.pendenzlib.claim
 
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.PollClaims
-import io.github.pendenzlib.PollResources
 import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
@@ -12,6 +10,8 @@ import io.github.pendenzlib.store.ClaimGroup
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.InMemoryTaskStore
 import io.github.pendenzlib.testing.MutableClock
+import io.github.pendenzlib.worker.PollClaims
+import io.github.pendenzlib.worker.PollResources
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.plus

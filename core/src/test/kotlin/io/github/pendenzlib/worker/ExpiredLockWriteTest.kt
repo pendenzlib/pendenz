@@ -1,5 +1,11 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.worker
 
+import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.Pendenz
+import io.github.pendenzlib.TaskContext
+import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.InMemoryTaskStore

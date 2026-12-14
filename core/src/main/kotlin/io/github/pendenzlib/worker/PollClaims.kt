@@ -1,4 +1,4 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.worker
 
 import io.github.pendenzlib.claim.Claims
 import io.github.pendenzlib.resource.ResourceLimit

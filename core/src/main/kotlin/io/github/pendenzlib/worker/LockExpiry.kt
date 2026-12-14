@@ -1,5 +1,8 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.worker
 
+import io.github.pendenzlib.LockExpiredException
+import io.github.pendenzlib.TaskRegistry
+import io.github.pendenzlib.context
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.ExpiredLock

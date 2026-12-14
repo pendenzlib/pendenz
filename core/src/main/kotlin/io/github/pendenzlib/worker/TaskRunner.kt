@@ -1,5 +1,14 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.worker
 
+import io.github.pendenzlib.Chain
+import io.github.pendenzlib.Decisions
+import io.github.pendenzlib.Pendenz
+import io.github.pendenzlib.Produced
+import io.github.pendenzlib.TaskContext
+import io.github.pendenzlib.TaskRegistry
+import io.github.pendenzlib.Verdict
+import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.context
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.payload.UnsupportedPayloadVersionException
 import io.github.pendenzlib.store.ClaimedTask

@@ -1,5 +1,7 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.worker
 
+import io.github.pendenzlib.ExecutionTimeoutSetting
+import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
