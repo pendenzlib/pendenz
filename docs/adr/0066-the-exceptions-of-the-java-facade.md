@@ -310,3 +310,49 @@ The maintainer took the proposals; each is marked `(proposed)`.
    afterwards; returns without waiting and without an exception.
 9. **`PostgresSchemaCheck.check`.** Left as it is, a change of its
    own (proposed); `@Throws(SQLException::class)` with this ADR.
+
+## Noted during implementation (2026-12-14)
+
+Deviations from the text:
+
+- **A thread whose flag is set fails at its next call only when that
+  call has to wait.** The decision says "from its next call". A call
+  on the in-memory store returns its result on an interrupted thread,
+  since nothing in it waits; `find` on PostgreSQL throws. The test of
+  the interrupt therefore runs on PostgreSQL.
+- **The tests use a `BlockingConnectionProvider` where the text names
+  a store**: for the `IOException`, the `SQLTransientException`
+  without a state and the `SQLException` wrapped in an unchecked
+  exception. A store cannot be written in Java, its methods suspend,
+  and the provider is code of the application inside the same call.
+- **`cycles().start(connection, ...)` stands for the methods of
+  `cycles()`** in the test of a closed connection, where the text
+  names `plan`: `plan` asks for a cycle source before it reaches the
+  connection. All three carry the declaration.
+- `WorkerHandle.stop` on an interrupted thread has a test of its own.
+
+Decided without asking:
+
+- The translation is in `Blocking.kt`: `blocking { }` in place of
+  `runBlocking { }` for every method that blocks, `jdbc { }` for the
+  five with a connection, and `unchecked(e)` for the rule itself.
+- `getSQLState()` is the Kotlin property `sqlState` with a getter
+  named for Java.
+- The `throws` clause does not show in the API file; the test that
+  catches `SQLException` around a single call is what fails to
+  compile when it is lost.
+
+Counter-check, the new tests with `blocking` reduced to
+`runBlocking`: 7 of 13 failed. Of the six that passed, three state
+what is unchanged by design (an unchecked exception passes, twice,
+and the `*Async` variants), and the three of the caller's connection
+prove the declaration by compiling. Cancelling before the wait in
+`close` and `stop` has no test that fails without it: the measurement
+before the decision shows the workers stopping today as well.
+
+Found and not changed: `PostgresSchemaCheck.check` throws its
+`SQLException` undeclared, as decided. Not written: a test of a Java
+handler that calls the facade and lets the `PendenzSqlException`
+pass, and one through a `@Transactional` method of Spring; the
+measurement of the commit is in the context, and no test of the
+starter states the rollback.
