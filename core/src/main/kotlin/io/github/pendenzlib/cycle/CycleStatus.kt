@@ -9,7 +9,7 @@ import java.util.Collections
 public enum class CycleStatus {
     /**
      * It has no tasks yet. The pass for cycles starts it when its start time has come and the cycle it was
-     * planned after has ended (ADR 0057). It cannot be paused and is never finished.
+     * planned after has ended (ADR 0057). A pause leaves it PLANNED and marks it (ADR 0064); it is never finished.
      */
     PLANNED,
 

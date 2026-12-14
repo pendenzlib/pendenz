@@ -462,6 +462,7 @@ class PlannedCycleTest {
                         startsAfter = after,
                         startsAfterEnd = null,
                         startedAt = null,
+                        paused = false,
                     )
                 store.insertCycle(tx, row)
             }
@@ -664,20 +665,6 @@ class PlannedCycleTest {
                 assertThat(cycle.status).isEqualTo(CycleStatus.CANCELLED)
                 assertThat(cycle.finishedAt).isEqualTo(clock.now)
                 assertThat(store.tasks()).isEmpty()
-            }
-
-        @Test
-        fun `pause - PLANNED cycle - returns false and the cycle stays PLANNED`() =
-            runBlocking<Unit> {
-                // Arrange
-                val pendenz = pendenz()
-                val id = pendenz.cycles.plan(sendInvoice) { startsAt = clock.now.plus(oneHour) }
-
-                val paused = pendenz.cycles.pause(id)
-
-                // Assert
-                assertThat(paused).isFalse()
-                assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.PLANNED)
             }
 
         @Test

@@ -15,6 +15,8 @@ import java.time.Instant
  * @property description a text for operators, stored with the cycle.
  * @property createdBy who or what plans the cycle. [CallerDefaults.actor] when null.
  * @property id the id to store the cycle under; generated when null.
+ * @property paused whether the cycle is planned paused: the pass does not start it until [Cycles.resume]
+ *   (ADR 0064). The mark is written with the row, so no pass sees the cycle without it.
  */
 @Suppress("LongParameterList") // one property per aspect of a plan, by design
 public class PlanOptions<ID : Any>(
@@ -24,13 +26,14 @@ public class PlanOptions<ID : Any>(
     public val description: String? = null,
     public val createdBy: String? = null,
     public val id: ID? = null,
+    public val paused: Boolean = false,
 ) {
     /** A builder that starts with the values of these options. */
     public fun toBuilder(): Builder<ID> = Builder(this)
 
     override fun toString(): String =
         "PlanOptions(startsAt=$startsAt, startsAfter=$startsAfter, startsAfterEnd=$startsAfterEnd, " +
-            "description=$description, createdBy=$createdBy, id=$id)"
+            "description=$description, createdBy=$createdBy, id=$id, paused=$paused)"
 
     /**
      * Collects the attributes of a plan. In Kotlin the properties are assigned, usually in the block of
@@ -69,6 +72,11 @@ public class PlanOptions<ID : Any>(
         @set:JvmSynthetic
         public var id: ID? = from.id
 
+        /** See [PlanOptions.paused]. */
+        @get:JvmSynthetic
+        @set:JvmSynthetic
+        public var paused: Boolean = from.paused
+
         /** Sets [PlanOptions.startsAt]. */
         public fun startsAt(startsAt: Instant?): Builder<ID> = apply { this.startsAt = startsAt }
 
@@ -91,8 +99,11 @@ public class PlanOptions<ID : Any>(
         /** Sets [PlanOptions.id]. */
         public fun id(id: ID?): Builder<ID> = apply { this.id = id }
 
+        /** Sets [PlanOptions.paused]. */
+        public fun paused(paused: Boolean): Builder<ID> = apply { this.paused = paused }
+
         public fun build(): PlanOptions<ID> =
-            PlanOptions(startsAt, startsAfter, startsAfterEnd, description, createdBy, id)
+            PlanOptions(startsAt, startsAfter, startsAfterEnd, description, createdBy, id, paused)
     }
 
     public companion object {

@@ -612,6 +612,7 @@ public class InMemoryTaskStore<ID : Any>(
                     cycle.startsAfter,
                     cycle.startsAfterEnd,
                     cycle.startedAt,
+                    cycle.paused,
                 )
             id
         }
@@ -701,6 +702,18 @@ public class InMemoryTaskStore<ID : Any>(
             true
         }
 
+    override fun pausePlannedCycle(
+        tx: StoreTransaction,
+        id: ID,
+        paused: Boolean,
+    ): Boolean =
+        locked(tx) {
+            val row = cycleRows[id]?.takeIf { it.status == CycleStatus.PLANNED && it.paused != paused } ?: return false
+            row.paused = paused
+            row.version++
+            true
+        }
+
     override fun replanCycle(
         tx: StoreTransaction,
         id: ID,
@@ -728,7 +741,7 @@ public class InMemoryTaskStore<ID : Any>(
 
     /** Whether this planned cycle may start at [now], as the PostgreSQL dialect decides it (ADR 0057, ADR 0061). */
     private fun InMemoryCycleRow<ID>.isDue(now: Instant): Boolean {
-        if (status != CycleStatus.PLANNED || startsAt?.isAfter(now) == true) return false
+        if (status != CycleStatus.PLANNED || paused || startsAt?.isAfter(now) == true) return false
         val after = startsAfter ?: return true
         val ended = cycleRows[after]?.status
         val asAsked =

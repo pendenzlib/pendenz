@@ -140,6 +140,7 @@ internal class InMemoryCycleRow<ID : Any>(
     var startsAfter: ID?,
     var startsAfterEnd: PredecessorEnd?,
     var startedAt: Instant?,
+    var paused: Boolean,
 ) {
     var finishedAt: Instant? = null
     var version: Long = 0
@@ -158,6 +159,7 @@ internal class InMemoryCycleRow<ID : Any>(
             startsAfter,
             startsAfterEnd,
             startedAt,
+            paused,
         )
 }
 

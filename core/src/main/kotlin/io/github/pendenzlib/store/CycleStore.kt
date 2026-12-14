@@ -94,7 +94,8 @@ public interface CycleStore<ID : Any> {
     ): CycleStatus?
 
     /**
-     * The PLANNED cycles of [types] that are due at [now], in the order of their ids (ADR 0057): the start
+     * The PLANNED cycles of [types] that are due at [now], in the order of their ids (ADR 0057): the cycle
+     * is not paused (ADR 0064), the start
      * time is null or not after [now], and the cycle named as predecessor is null or has ended as the row
      * asks, FINISHED, or FINISHED or CANCELLED for [PredecessorEnd.ANY]. A predecessor one of whose tasks is
      * CANCELLED and still has a lock has not ended: a handler of it has not returned (ADR 0061). Locks nothing.
@@ -115,6 +116,21 @@ public interface CycleStore<ID : Any> {
         id: ID,
         now: Instant,
     ): CycleRecord<ID>?
+
+    /**
+     * Writes the mark of the cycle [id] that keeps a planned cycle from starting (ADR 0064): [paused] for a
+     * cycle that is PLANNED and has the other value. Returns whether a row changed; false for a cycle that
+     * is not PLANNED, has the value already or does not exist. The version of the row is incremented.
+     *
+     * A store on a database waits here for a transaction that holds the row, the start of the cycle for one,
+     * and decides on the row as it is after it. `Cycles.pause` relies on that: when this returns false it
+     * pauses the started cycle.
+     */
+    public fun pausePlannedCycle(
+        tx: StoreTransaction,
+        id: ID,
+        paused: Boolean,
+    ): Boolean
 
     /**
      * Runs [start], the whole start of the planned cycle [id], as one step: [lockDueCycle], the call of the
@@ -247,7 +263,8 @@ public interface CycleStore<ID : Any> {
 
 /**
  * A cycle about to be inserted: ACTIVE with the time it started for a start, PLANNED with its conditions
- * and no start time for a plan (ADR 0057).
+ * and no start time for a plan (ADR 0057). [paused] is the mark of a planned cycle that the pass does not
+ * start (ADR 0064); false for a start.
  */
 @Suppress("LongParameterList") // one parameter per column that an insert writes, by design
 public class NewCycle<ID : Any>(
@@ -261,6 +278,7 @@ public class NewCycle<ID : Any>(
     public val startsAfter: ID?,
     public val startsAfterEnd: PredecessorEnd?,
     public val startedAt: Instant?,
+    public val paused: Boolean,
 ) {
     public companion object {
         /** A cycle that starts with its row: ACTIVE, without a plan, started at [at]. */
@@ -271,7 +289,8 @@ public class NewCycle<ID : Any>(
             description: String?,
             at: Instant,
             createdBy: String?,
-        ): NewCycle<ID> = NewCycle(id, type, description, at, createdBy, CycleStatus.ACTIVE, null, null, null, at)
+        ): NewCycle<ID> =
+            NewCycle(id, type, description, at, createdBy, CycleStatus.ACTIVE, null, null, null, at, false)
     }
 }
 

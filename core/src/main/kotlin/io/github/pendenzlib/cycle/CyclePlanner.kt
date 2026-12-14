@@ -40,6 +40,7 @@ internal class CyclePlanner<ID : Any>(
         description: String?,
         createdBy: String?,
         id: ID?,
+        paused: Boolean,
     ): NewCycle<ID> {
         registry.requireRegistered(type)
         require(type.name in registry.cycleSources) {
@@ -58,6 +59,7 @@ internal class CyclePlanner<ID : Any>(
             startsAfter = startsAfter,
             startsAfterEnd = predecessorEnd(startsAfter, startsAfterEnd),
             startedAt = null,
+            paused = paused,
         )
     }
 

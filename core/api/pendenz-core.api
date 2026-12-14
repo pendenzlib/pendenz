@@ -766,12 +766,13 @@ public final class io/github/pendenzlib/cycle/CyclePlan$Companion {
 }
 
 public final class io/github/pendenzlib/cycle/CycleRecord {
-	public fun <init> (Ljava/lang/Object;Ljava/lang/String;Lio/github/pendenzlib/cycle/CycleStatus;Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ljava/time/Instant;JLjava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/PredecessorEnd;Ljava/time/Instant;)V
+	public fun <init> (Ljava/lang/Object;Ljava/lang/String;Lio/github/pendenzlib/cycle/CycleStatus;Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ljava/time/Instant;JLjava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/PredecessorEnd;Ljava/time/Instant;Z)V
 	public final fun getCreatedAt ()Ljava/time/Instant;
 	public final fun getCreatedBy ()Ljava/lang/String;
 	public final fun getDescription ()Ljava/lang/String;
 	public final fun getFinishedAt ()Ljava/time/Instant;
 	public final fun getId ()Ljava/lang/Object;
+	public final fun getPaused ()Z
 	public final fun getStartedAt ()Ljava/time/Instant;
 	public final fun getStartsAfter ()Ljava/lang/Object;
 	public final fun getStartsAfterEnd ()Lio/github/pendenzlib/cycle/PredecessorEnd;
@@ -927,12 +928,13 @@ public final class io/github/pendenzlib/cycle/Cycles {
 public final class io/github/pendenzlib/cycle/PlanOptions {
 	public static final field Companion Lio/github/pendenzlib/cycle/PlanOptions$Companion;
 	public fun <init> ()V
-	public fun <init> (Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/PredecessorEnd;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)V
-	public synthetic fun <init> (Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/PredecessorEnd;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/PredecessorEnd;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Z)V
+	public synthetic fun <init> (Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/PredecessorEnd;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public static final fun builder ()Lio/github/pendenzlib/cycle/PlanOptions$Builder;
 	public final fun getCreatedBy ()Ljava/lang/String;
 	public final fun getDescription ()Ljava/lang/String;
 	public final fun getId ()Ljava/lang/Object;
+	public final fun getPaused ()Z
 	public final fun getStartsAfter ()Ljava/lang/Object;
 	public final fun getStartsAfterEnd ()Lio/github/pendenzlib/cycle/PredecessorEnd;
 	public final fun getStartsAt ()Ljava/time/Instant;
@@ -947,13 +949,16 @@ public final class io/github/pendenzlib/cycle/PlanOptions$Builder {
 	public final synthetic fun getCreatedBy ()Ljava/lang/String;
 	public final synthetic fun getDescription ()Ljava/lang/String;
 	public final synthetic fun getId ()Ljava/lang/Object;
+	public final synthetic fun getPaused ()Z
 	public final synthetic fun getStartsAfter ()Ljava/lang/Object;
 	public final synthetic fun getStartsAfterEnd ()Lio/github/pendenzlib/cycle/PredecessorEnd;
 	public final synthetic fun getStartsAt ()Ljava/time/Instant;
 	public final fun id (Ljava/lang/Object;)Lio/github/pendenzlib/cycle/PlanOptions$Builder;
+	public final fun paused (Z)Lio/github/pendenzlib/cycle/PlanOptions$Builder;
 	public final synthetic fun setCreatedBy (Ljava/lang/String;)V
 	public final synthetic fun setDescription (Ljava/lang/String;)V
 	public final synthetic fun setId (Ljava/lang/Object;)V
+	public final synthetic fun setPaused (Z)V
 	public final synthetic fun setStartsAfter (Ljava/lang/Object;)V
 	public final synthetic fun setStartsAfterEnd (Lio/github/pendenzlib/cycle/PredecessorEnd;)V
 	public final synthetic fun setStartsAt (Ljava/time/Instant;)V
@@ -1297,8 +1302,8 @@ public final class io/github/pendenzlib/schedule/ScheduleState {
 public final class io/github/pendenzlib/schema/CycleColumns {
 	public static final field Companion Lio/github/pendenzlib/schema/CycleColumns$Companion;
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public static final fun builder ()Lio/github/pendenzlib/schema/CycleColumns$Builder;
 	public final fun getAll ()Ljava/util/List;
 	public final fun getCreatedAt ()Ljava/lang/String;
@@ -1306,6 +1311,7 @@ public final class io/github/pendenzlib/schema/CycleColumns {
 	public final fun getDescription ()Ljava/lang/String;
 	public final fun getFinishedAt ()Ljava/lang/String;
 	public final fun getId ()Ljava/lang/String;
+	public final fun getPaused ()Ljava/lang/String;
 	public final fun getStartedAt ()Ljava/lang/String;
 	public final fun getStartsAfter ()Ljava/lang/String;
 	public final fun getStartsAfterEnd ()Ljava/lang/String;
@@ -1323,6 +1329,7 @@ public final class io/github/pendenzlib/schema/CycleColumns$Builder {
 	public final fun description (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumns$Builder;
 	public final fun finishedAt (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumns$Builder;
 	public final fun id (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumns$Builder;
+	public final fun paused (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumns$Builder;
 	public final fun startedAt (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumns$Builder;
 	public final fun startsAfter (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumns$Builder;
 	public final fun startsAfterEnd (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumns$Builder;
@@ -1745,6 +1752,7 @@ public abstract interface class io/github/pendenzlib/store/CycleStore {
 	public abstract fun lockDueCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/time/Instant;)Lio/github/pendenzlib/cycle/CycleRecord;
 	public abstract fun lockPredecessor (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;)Lio/github/pendenzlib/cycle/CycleRecord;
 	public fun newestCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/lang/String;)Lio/github/pendenzlib/cycle/CycleRecord;
+	public abstract fun pausePlannedCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Z)Z
 	public abstract fun releaseLane (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;)I
 	public abstract fun replanCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/PredecessorEnd;)Z
 	public fun startOfPlannedCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
@@ -1787,11 +1795,12 @@ public final class io/github/pendenzlib/store/InsertedTask {
 
 public final class io/github/pendenzlib/store/NewCycle {
 	public static final field Companion Lio/github/pendenzlib/store/NewCycle$Companion;
-	public fun <init> (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Lio/github/pendenzlib/cycle/CycleStatus;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/PredecessorEnd;Ljava/time/Instant;)V
+	public fun <init> (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Lio/github/pendenzlib/cycle/CycleStatus;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/PredecessorEnd;Ljava/time/Instant;Z)V
 	public final fun getCreatedAt ()Ljava/time/Instant;
 	public final fun getCreatedBy ()Ljava/lang/String;
 	public final fun getDescription ()Ljava/lang/String;
 	public final fun getId ()Ljava/lang/Object;
+	public final fun getPaused ()Z
 	public final fun getStartedAt ()Ljava/time/Instant;
 	public final fun getStartsAfter ()Ljava/lang/Object;
 	public final fun getStartsAfterEnd ()Lio/github/pendenzlib/cycle/PredecessorEnd;
@@ -1987,8 +1996,8 @@ public final class io/github/pendenzlib/store/jdbc/CycleSql {
 	public static final field Companion Lio/github/pendenzlib/store/jdbc/CycleSql$Companion;
 	public static final field LATEST_END Ljava/lang/String;
 	public static final field MOVED_FROM Ljava/lang/String;
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function3;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function3;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function3;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function3;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public final fun getCancelLane ()Ljava/lang/String;
 	public final fun getCountLane ()Ljava/lang/String;
 	public final fun getDeleteFinishedCycles ()Ljava/lang/String;
@@ -2006,6 +2015,7 @@ public final class io/github/pendenzlib/store/jdbc/CycleSql {
 	public final fun getLockFinishableCycles ()Ljava/lang/String;
 	public final fun getLockPredecessor ()Ljava/lang/String;
 	public final fun getNewestCycle ()Ljava/lang/String;
+	public final fun getPausePlannedCycle ()Ljava/lang/String;
 	public final fun getReleaseLane ()Ljava/lang/String;
 	public final fun getReplanCycle ()Ljava/lang/String;
 	public final fun getStartPlannedCycle ()Ljava/lang/String;
@@ -2223,6 +2233,7 @@ public final class io/github/pendenzlib/store/memory/InMemoryTaskStore : io/gith
 	public fun lockPredecessor (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;)Lio/github/pendenzlib/cycle/CycleRecord;
 	public fun move (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/util/Collection;Lio/github/pendenzlib/TaskStatus;Ljava/lang/String;Ljava/time/Instant;)Lio/github/pendenzlib/TaskStatus;
 	public fun newestCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/lang/String;)Lio/github/pendenzlib/cycle/CycleRecord;
+	public fun pausePlannedCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Z)Z
 	public fun promote (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Ljava/time/Instant;)I
 	public fun release (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;J)Z
 	public fun releaseLane (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;)I
