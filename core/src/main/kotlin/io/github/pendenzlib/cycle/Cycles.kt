@@ -10,6 +10,7 @@ import io.github.pendenzlib.listener.CallerDefaults
 import io.github.pendenzlib.schedule.ScheduleMark
 import io.github.pendenzlib.store.CycleRecurrenceStore
 import io.github.pendenzlib.store.CycleStore
+import io.github.pendenzlib.store.NewCycle
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
 import java.sql.Connection
@@ -38,70 +39,73 @@ public class Cycles<ID : Any> internal constructor(
     /**
      * Starts a cycle: inserts the cycle row and its tasks in one transaction
      * of its own. The tasks come from a query or a list, see [CycleTasks];
-     * they share the cycle's id as their lane, [priority] and [resource].
-     * See ADR 0016 and ADR 0017.
+     * they share the cycle's id as their lane, and the priority and the
+     * resource of [options]. See ADR 0016 and ADR 0017.
      *
+     * @param options the optional attributes of the cycle; see [CycleOptions].
      * @return the cycle's id.
      */
-    @Suppress("LongParameterList") // one parameter per aspect of a cycle, by design
     public suspend fun <P : Any> start(
         type: TaskType<P>,
         tasks: CycleTasks<P>,
-        description: String? = null,
-        createdBy: String? = null,
-        priority: Int = 0,
-        id: ID? = null,
-        resource: CycleResource = CycleResource.Default,
-        correlationId: String? = null,
+        options: CycleOptions<ID> = CycleOptions(),
     ): ID {
-        val start = cycleStart(type, tasks, description, createdBy, priority, id, resource, correlationId)
+        val start = cycleStart(type, tasks, options)
         return reporting.reported { tx, events -> started(tx, events, start) }
     }
+
+    /** Starts a cycle with the attributes [block] sets on the builder of [CycleOptions]. */
+    @JvmSynthetic
+    public suspend inline fun <P : Any> start(
+        type: TaskType<P>,
+        tasks: CycleTasks<P>,
+        block: CycleOptions.Builder<ID>.() -> Unit,
+    ): ID = start(type, tasks, CycleOptions<ID>().toBuilder().apply(block).build())
 
     /**
      * Starts a cycle inside the caller's transaction; the query runs there
      * too. The listener hears of it when this returns, before the caller's
      * commit (ADR 0032).
      */
-    @Suppress("LongParameterList")
     public fun <P : Any> start(
         connection: Connection,
         type: TaskType<P>,
         tasks: CycleTasks<P>,
-        description: String? = null,
-        createdBy: String? = null,
-        priority: Int = 0,
-        id: ID? = null,
-        resource: CycleResource = CycleResource.Default,
-        correlationId: String? = null,
+        options: CycleOptions<ID> = CycleOptions(),
     ): ID {
-        val start = cycleStart(type, tasks, description, createdBy, priority, id, resource, correlationId)
+        val start = cycleStart(type, tasks, options)
         return reporting.reportedIn(connection) { tx, events -> started(tx, events, start) }
     }
 
-    /** The cycle start of the two overloads, with the caller's identity read on the caller's thread. */
-    @Suppress("LongParameterList")
+    /**
+     * Starts a cycle inside the caller's transaction, with the attributes [block] sets on the builder of
+     * [CycleOptions].
+     */
+    @JvmSynthetic
+    public inline fun <P : Any> start(
+        connection: Connection,
+        type: TaskType<P>,
+        tasks: CycleTasks<P>,
+        block: CycleOptions.Builder<ID>.() -> Unit,
+    ): ID = start(connection, type, tasks, CycleOptions<ID>().toBuilder().apply(block).build())
+
+    /** The cycle start of the overloads, with the caller's identity read on the caller's thread. */
     private fun <P : Any> cycleStart(
         type: TaskType<P>,
         tasks: CycleTasks<P>,
-        description: String?,
-        createdBy: String?,
-        priority: Int,
-        id: ID?,
-        resource: CycleResource,
-        correlationId: String?,
+        options: CycleOptions<ID>,
     ): CycleStart<ID, P> {
         registry.requireRegistered(type)
         val start =
             CycleStart(
                 type,
                 tasks,
-                description,
-                reporting.actorOr(createdBy),
-                priority,
-                id,
-                resource,
-                reporting.correlationOr(correlationId),
+                options.description,
+                reporting.actorOr(options.createdBy),
+                options.priority,
+                options.id,
+                options.resource,
+                reporting.correlationOr(options.correlationId),
             )
         ScheduleMark.requireNotReserved("createdBy", start.createdBy)
         RecurrenceMark.requireNotReserved("createdBy", start.createdBy)
@@ -121,74 +125,76 @@ public class Cycles<ID : Any> internal constructor(
     /**
      * Plans a cycle (ADR 0057): inserts a cycle row as `PLANNED`, without
      * tasks, in a transaction of its own. The pass for cycles of a worker
-     * starts it once [startsAt] has come and the cycle [startsAfter] has
-     * ended, with the tasks of the source registered for [type] with
-     * [io.github.pendenzlib.Pendenz.Builder.cycleSource]. Without either condition it starts with the
-     * next pass.
+     * starts it once [PlanOptions.startsAt] has come and the cycle
+     * [PlanOptions.startsAfter] has ended, with the tasks of the source
+     * registered for [type] with
+     * [io.github.pendenzlib.Pendenz.Builder.cycleSource]. Without either
+     * condition it starts with the next pass.
      *
-     * @param startsAt the time before which the cycle does not start.
-     * @param startsAfter the cycle that has to have ended first. It may be planned, running or finished, and
-     *   several cycles may name the same one.
-     * @param startsAfterEnd how that cycle has to have ended; [PredecessorEnd.FINISHED] when omitted. Only
-     *   with a [startsAfter].
-     * @param createdBy who or what plans; [CallerDefaults.actor] when omitted. The tasks get it as their creator.
-     * @param id the id to store the cycle under; generated when omitted.
+     * The predecessor may be planned, running or finished, and several
+     * cycles may name the same one. The tasks get the creator of the plan
+     * as theirs.
+     *
+     * @param options the optional attributes of the plan; see [PlanOptions].
      * @return the cycle's id.
      * @throws IllegalArgumentException for a type that is not registered or has no cycle source on this queue,
-     *   a [startsAfter] that names no cycle or names a cancelled one while [PredecessorEnd.FINISHED] is asked
-     *   for, and a [startsAfterEnd] without a [startsAfter].
+     *   a predecessor that names no cycle or names a cancelled one while [PredecessorEnd.FINISHED] is asked
+     *   for, and a [PlanOptions.startsAfterEnd] without a [PlanOptions.startsAfter].
      */
-    @Suppress("LongParameterList") // one parameter per aspect of a plan, by design
     public suspend fun plan(
         type: TaskType<*>,
-        startsAt: Instant? = null,
-        startsAfter: ID? = null,
-        startsAfterEnd: PredecessorEnd? = null,
-        description: String? = null,
-        createdBy: String? = null,
-        id: ID? = null,
+        options: PlanOptions<ID> = PlanOptions(),
     ): ID {
-        CycleBeingStarted.requireNot(store, startsAfter, "cycles.plan behind it")
-        val plan =
-            planner.plan(
-                type,
-                startsAt,
-                startsAfter,
-                startsAfterEnd,
-                description,
-                reporting.actorOr(createdBy),
-                id,
-            )
+        val plan = newPlan(type, options)
         return reporting.reported { tx, events -> planner.insert(tx, plan).also { events.moved(it) }.id }
     }
+
+    /** Plans a cycle with the attributes [block] sets on the builder of [PlanOptions]. */
+    @JvmSynthetic
+    public suspend inline fun plan(
+        type: TaskType<*>,
+        block: PlanOptions.Builder<ID>.() -> Unit,
+    ): ID = plan(type, PlanOptions<ID>().toBuilder().apply(block).build())
 
     /**
      * Plans a cycle inside the caller's transaction. The listener hears of
      * it when this returns, before the caller's commit (ADR 0032).
      */
-    @Suppress("LongParameterList")
     public fun plan(
         connection: Connection,
         type: TaskType<*>,
-        startsAt: Instant? = null,
-        startsAfter: ID? = null,
-        startsAfterEnd: PredecessorEnd? = null,
-        description: String? = null,
-        createdBy: String? = null,
-        id: ID? = null,
+        options: PlanOptions<ID> = PlanOptions(),
     ): ID {
-        CycleBeingStarted.requireNot(store, startsAfter, "cycles.plan behind it")
-        val plan =
-            planner.plan(
-                type,
-                startsAt,
-                startsAfter,
-                startsAfterEnd,
-                description,
-                reporting.actorOr(createdBy),
-                id,
-            )
+        val plan = newPlan(type, options)
         return reporting.reportedIn(connection) { tx, events -> planner.insert(tx, plan).also { events.moved(it) }.id }
+    }
+
+    /**
+     * Plans a cycle inside the caller's transaction, with the attributes [block] sets on the builder of
+     * [PlanOptions].
+     */
+    @JvmSynthetic
+    public inline fun plan(
+        connection: Connection,
+        type: TaskType<*>,
+        block: PlanOptions.Builder<ID>.() -> Unit,
+    ): ID = plan(connection, type, PlanOptions<ID>().toBuilder().apply(block).build())
+
+    /** The plan of the overloads, checked, with the caller's identity read on the caller's thread. */
+    private fun newPlan(
+        type: TaskType<*>,
+        options: PlanOptions<ID>,
+    ): NewCycle<ID> {
+        CycleBeingStarted.requireNot(store, options.startsAfter, "cycles.plan behind it")
+        return planner.plan(
+            type,
+            options.startsAt,
+            options.startsAfter,
+            options.startsAfterEnd,
+            options.description,
+            reporting.actorOr(options.createdBy),
+            options.id,
+        )
     }
 
     /**

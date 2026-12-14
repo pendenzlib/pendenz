@@ -1,0 +1,103 @@
+package io.github.pendenzlib.cycle
+
+import io.github.pendenzlib.listener.CallerDefaults
+import java.time.Instant
+
+/**
+ * The optional attributes of a cycle that is planned: what [Cycles.plan] takes beside the type (ADR 0057,
+ * ADR 0063). An instance is a value: it can be kept and passed to many calls. Kotlin callers usually set the
+ * attributes in a block on the [Builder] instead; Java callers build one with [builder].
+ *
+ * @property startsAt the cycle starts no earlier than this; no such condition when null.
+ * @property startsAfter the cycle starts after this cycle has ended; no predecessor when null.
+ * @property startsAfterEnd which end of the predecessor counts; [PredecessorEnd.FINISHED] when null and
+ *   [startsAfter] is set.
+ * @property description a text for operators, stored with the cycle.
+ * @property createdBy who or what plans the cycle. [CallerDefaults.actor] when null.
+ * @property id the id to store the cycle under; generated when null.
+ */
+@Suppress("LongParameterList") // one property per aspect of a plan, by design
+public class PlanOptions<ID : Any>(
+    public val startsAt: Instant? = null,
+    public val startsAfter: ID? = null,
+    public val startsAfterEnd: PredecessorEnd? = null,
+    public val description: String? = null,
+    public val createdBy: String? = null,
+    public val id: ID? = null,
+) {
+    /** A builder that starts with the values of these options. */
+    public fun toBuilder(): Builder<ID> = Builder(this)
+
+    override fun toString(): String =
+        "PlanOptions(startsAt=$startsAt, startsAfter=$startsAfter, startsAfterEnd=$startsAfterEnd, " +
+            "description=$description, createdBy=$createdBy, id=$id)"
+
+    /**
+     * Collects the attributes of a plan. In Kotlin the properties are assigned, usually in the block of
+     * `cycles.plan(type) { ... }`; in Java the functions of the same names are chained.
+     */
+    public class Builder<ID : Any> internal constructor(
+        from: PlanOptions<ID>,
+    ) {
+        /** The cycle starts no earlier than this; no such condition when null. */
+        @get:JvmSynthetic
+        @set:JvmSynthetic
+        public var startsAt: Instant? = from.startsAt
+
+        /** The cycle starts after this cycle has ended; no predecessor when null. */
+        @get:JvmSynthetic
+        @set:JvmSynthetic
+        public var startsAfter: ID? = from.startsAfter
+
+        /** See [PlanOptions.startsAfterEnd]. */
+        @get:JvmSynthetic
+        @set:JvmSynthetic
+        public var startsAfterEnd: PredecessorEnd? = from.startsAfterEnd
+
+        /** A text for operators, stored with the cycle. */
+        @get:JvmSynthetic
+        @set:JvmSynthetic
+        public var description: String? = from.description
+
+        /** Who or what plans the cycle. [CallerDefaults.actor] when null. */
+        @get:JvmSynthetic
+        @set:JvmSynthetic
+        public var createdBy: String? = from.createdBy
+
+        /** The id to store the cycle under; generated when null. */
+        @get:JvmSynthetic
+        @set:JvmSynthetic
+        public var id: ID? = from.id
+
+        /** Sets [PlanOptions.startsAt]. */
+        public fun startsAt(startsAt: Instant?): Builder<ID> = apply { this.startsAt = startsAt }
+
+        /** Sets [PlanOptions.startsAfter]. */
+        public fun startsAfter(startsAfter: ID?): Builder<ID> = apply { this.startsAfter = startsAfter }
+
+        /** Sets [PlanOptions.startsAfterEnd]. */
+        public fun startsAfterEnd(startsAfterEnd: PredecessorEnd?): Builder<ID> =
+            apply {
+                this.startsAfterEnd =
+                    startsAfterEnd
+            }
+
+        /** Sets [PlanOptions.description]. */
+        public fun description(description: String?): Builder<ID> = apply { this.description = description }
+
+        /** Sets [PlanOptions.createdBy]. */
+        public fun createdBy(createdBy: String?): Builder<ID> = apply { this.createdBy = createdBy }
+
+        /** Sets [PlanOptions.id]. */
+        public fun id(id: ID?): Builder<ID> = apply { this.id = id }
+
+        public fun build(): PlanOptions<ID> =
+            PlanOptions(startsAt, startsAfter, startsAfterEnd, description, createdBy, id)
+    }
+
+    public companion object {
+        /** A builder that starts with the defaults. */
+        @JvmStatic
+        public fun <ID : Any> builder(): Builder<ID> = Builder(PlanOptions())
+    }
+}

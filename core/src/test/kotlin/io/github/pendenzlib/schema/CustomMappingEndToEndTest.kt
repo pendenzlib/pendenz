@@ -76,7 +76,7 @@ class CustomMappingEndToEndTest {
                 queue {
                     register(send) { _, _ -> check(attempts.incrementAndGet() > 1) { "mail server down" } }
                 }
-            val id = pendenz.enqueue(send, Invoice("2026-0101"), createdBy = "clerk")
+            val id = pendenz.enqueue(send, Invoice("2026-0101")) { createdBy = "clerk" }
 
             // Act
             pendenz.runPending()
@@ -102,7 +102,10 @@ class CustomMappingEndToEndTest {
             db.sql(PostgresOperatorDdl.functions(table, cycles))
             db.sql(PostgresDdl.cycleProgressView(table, cycles))
             val pendenz = queue { register(send) { _, _ -> error("rejected by the mail server") } }
-            val cycle = pendenz.cycles.start(send, CycleTasks.of(listOf(Invoice("a"), Invoice("b"))), createdBy = "ops")
+            val cycle =
+                pendenz.cycles.start(send, CycleTasks.of(listOf(Invoice("a"), Invoice("b")))) {
+                    createdBy = "ops"
+                }
 
             // Act
             pendenz.runPending()
@@ -137,7 +140,7 @@ class CustomMappingEndToEndTest {
                     cycleSource(send) { CycleTasks.of(listOf(Invoice("2026-0101"), Invoice("2026-0102"))) }
                 }
             val first = pendenz.cycles.start(send, CycleTasks.of(listOf(Invoice("2026-0001"))))
-            val second = pendenz.cycles.plan(send, startsAfter = first)
+            val second = pendenz.cycles.plan(send) { startsAfter = first }
             pendenz.cycles.replan(second, startsAfter = first, startsAfterEnd = PredecessorEnd.ANY)
             pendenz.cycles.cancel(first)
 

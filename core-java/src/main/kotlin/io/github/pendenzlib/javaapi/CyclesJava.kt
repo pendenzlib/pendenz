@@ -2,11 +2,13 @@ package io.github.pendenzlib.javaapi
 
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.cycle.CycleOptions
 import io.github.pendenzlib.cycle.CycleRecord
 import io.github.pendenzlib.cycle.CycleRecurrence
 import io.github.pendenzlib.cycle.CycleRecurrenceSetting
 import io.github.pendenzlib.cycle.CycleTasks
 import io.github.pendenzlib.cycle.Cycles
+import io.github.pendenzlib.cycle.PlanOptions
 import io.github.pendenzlib.cycle.PredecessorEnd
 import kotlinx.coroutines.runBlocking
 import java.sql.Connection
@@ -26,11 +28,8 @@ public class CyclesJava<ID : Any> internal constructor(
     public fun <P : Any> start(
         type: TaskType<P>,
         tasks: CycleTasks<P>,
-        options: CycleOptions<ID> = CycleOptions.defaults(),
-    ): ID =
-        runBlocking {
-            with(options) { cycles.start(type, tasks, description, createdBy, priority, id, resource, correlationId) }
-        }
+        options: CycleOptions<ID> = CycleOptions(),
+    ): ID = runBlocking { cycles.start(type, tasks, options) }
 
     /** Starts a cycle inside the caller's transaction; the caller commits. */
     @JvmOverloads
@@ -38,11 +37,8 @@ public class CyclesJava<ID : Any> internal constructor(
         connection: Connection,
         type: TaskType<P>,
         tasks: CycleTasks<P>,
-        options: CycleOptions<ID> = CycleOptions.defaults(),
-    ): ID =
-        with(options) {
-            cycles.start(connection, type, tasks, description, createdBy, priority, id, resource, correlationId)
-        }
+        options: CycleOptions<ID> = CycleOptions(),
+    ): ID = cycles.start(connection, type, tasks, options)
 
     /**
      * Plans a cycle and blocks until its row is stored; the pass for cycles of a worker starts it. See
@@ -51,22 +47,16 @@ public class CyclesJava<ID : Any> internal constructor(
     @JvmOverloads
     public fun plan(
         type: TaskType<*>,
-        options: PlanOptions<ID> = PlanOptions.defaults(),
-    ): ID =
-        runBlocking {
-            with(options) { cycles.plan(type, startsAt, startsAfter, startsAfterEnd, description, createdBy, id) }
-        }
+        options: PlanOptions<ID> = PlanOptions(),
+    ): ID = runBlocking { cycles.plan(type, options) }
 
     /** Plans a cycle inside the caller's transaction; the caller commits. */
     @JvmOverloads
     public fun plan(
         connection: Connection,
         type: TaskType<*>,
-        options: PlanOptions<ID> = PlanOptions.defaults(),
-    ): ID =
-        with(options) {
-            cycles.plan(connection, type, startsAt, startsAfter, startsAfterEnd, description, createdBy, id)
-        }
+        options: PlanOptions<ID> = PlanOptions(),
+    ): ID = cycles.plan(connection, type, options)
 
     /**
      * Changes the plan of a cycle that is PLANNED. The call gives the whole plan: a condition passed as

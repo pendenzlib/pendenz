@@ -128,8 +128,8 @@ class HandlerDecisionEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = quotaUntil(inAnHour)
-                pendenz.enqueue(sync, Sync("acme"), resource = "partner-api")
-                pendenz.enqueue(sync, Sync("globex"), resource = "partner-api")
+                pendenz.enqueue(sync, Sync("acme")) { resource = "partner-api" }
+                pendenz.enqueue(sync, Sync("globex")) { resource = "partner-api" }
                 pendenz.runPending()
                 assertThat(ran).containsExactly("acme")
                 clock.now = inAnHour
@@ -150,9 +150,9 @@ class HandlerDecisionEndToEndTest {
                     "INSERT INTO ${blockTable.name} (name, blocked_until, reason) " +
                         "VALUES ('customer:%', '$inAnHour', 'maintenance window')",
                 )
-                pendenz.enqueue(sync, Sync("acme"), resource = "customer:acme")
-                pendenz.enqueue(sync, Sync("globex"), resource = "customer:globex")
-                pendenz.enqueue(sync, Sync("ledger"), resource = "ledger")
+                pendenz.enqueue(sync, Sync("acme")) { resource = "customer:acme" }
+                pendenz.enqueue(sync, Sync("globex")) { resource = "customer:globex" }
+                pendenz.enqueue(sync, Sync("ledger")) { resource = "ledger" }
 
                 pendenz.runPending()
 
@@ -197,7 +197,7 @@ class HandlerDecisionEndToEndTest {
                 // Arrange
                 val pendenz = pendenz { _, s -> ran += s.customer }
                 pendenz.resources.block("partner-api", inAnHour, "quota used up")
-                pendenz.enqueue(sync, Sync("acme"), resource = "partner-api")
+                pendenz.enqueue(sync, Sync("acme")) { resource = "partner-api" }
                 pendenz.runPending()
                 db.sql("DELETE FROM ${blockTable.name} WHERE name = 'partner-api'")
 
@@ -230,7 +230,7 @@ class HandlerDecisionEndToEndTest {
                         )
                         throw ResourceUnavailableException(inAnHour, "quota used up")
                     }
-                pendenz.enqueue(sync, Sync("acme"), resource = "partner-api")
+                pendenz.enqueue(sync, Sync("acme")) { resource = "partner-api" }
 
                 pendenz.runPending()
 
@@ -242,9 +242,9 @@ class HandlerDecisionEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = quotaUntil(inAnHour, blocks = false)
-                val first = pendenz.enqueue(sync, Sync("acme"), resource = "partner-api")
+                val first = pendenz.enqueue(sync, Sync("acme")) { resource = "partner-api" }
                 pendenz.runPending()
-                pendenz.enqueue(sync, Sync("globex"), resource = "partner-api")
+                pendenz.enqueue(sync, Sync("globex")) { resource = "partner-api" }
 
                 pendenz.runPending()
 
@@ -262,8 +262,8 @@ class HandlerDecisionEndToEndTest {
                 val pendenz = pendenz(limitTable) { _, s -> ran += s.customer }
                 pendenz.resources.setLimit("ledger", 1)
                 pendenz.resources.block("partner-api", inAnHour, "quota used up")
-                pendenz.enqueue(sync, Sync("acme"), resource = "partner-api")
-                pendenz.enqueue(sync, Sync("globex"), resource = "ledger")
+                pendenz.enqueue(sync, Sync("acme")) { resource = "partner-api" }
+                pendenz.enqueue(sync, Sync("globex")) { resource = "ledger" }
 
                 pendenz.runPending()
 

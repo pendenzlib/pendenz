@@ -96,49 +96,29 @@ public class Pendenz<ID : Any> private constructor(
     /**
      * Enqueues a task in its own transaction.
      *
-     * @param runAt when the task is due; now when omitted.
-     * @param id the id to store the task under; generated when omitted.
-     * @param idempotencyKey a key unique per task type. A repeat enqueue with the same key inserts nothing
-     *   and returns the existing task's id; see ADR 0009.
-     * @param createdBy who or what enqueues: a user, a system, an agent. Stored for operators and handlers.
-     *   [CallerDefaults.actor] when omitted.
-     * @param lane the fairness group within the type, for example a tenant; single tasks leave it null.
-     *   Lanes starting with `cycle:` belong to cycles and are refused.
-     *   Lanes take turns at the workers, see ADR 0015.
-     * @param priority higher runs first, strictly; 0 by default.
-     * @param resource what the task runs against, for concurrency limits; the type's choice when omitted.
-     *   See ADR 0017.
-     * @param correlationId ties the task and its follow-ups together; see ADR 0019.
-     *   [CallerDefaults.correlationId] when omitted.
+     * @param options the optional attributes of the task: run time, id, idempotency key, creator, lane,
+     *   priority, resource and correlation id; see [EnqueueOptions].
      * @return the task's id.
      */
-    @Suppress("LongParameterList") // one parameter per concept the caller may set, by design
     public suspend fun <P : Any> enqueue(
         type: TaskType<P>,
         payload: P,
-        runAt: Instant? = null,
-        id: ID? = null,
-        idempotencyKey: String? = null,
-        createdBy: String? = null,
-        lane: String? = null,
-        priority: Int = 0,
-        resource: String? = null,
-        correlationId: String? = null,
+        options: EnqueueOptions<ID> = EnqueueOptions(),
     ): ID {
-        val spec =
-            NewTaskSpec(
-                runAt,
-                id,
-                idempotencyKey,
-                actorOr(createdBy),
-                lane,
-                priority,
-                resource,
-                null,
-                correlationOr(correlationId),
-            )
+        val spec = spec(options)
         return reported { tx, events -> insert(tx, events, type, payload, spec) }
     }
+
+    /**
+     * Enqueues a task in its own transaction, with the attributes [block] sets on the builder of
+     * [EnqueueOptions]: `enqueue(type, payload) { runAt = tomorrow }` (ADR 0063).
+     */
+    @JvmSynthetic
+    public suspend inline fun <P : Any> enqueue(
+        type: TaskType<P>,
+        payload: P,
+        block: EnqueueOptions.Builder<ID>.() -> Unit,
+    ): ID = enqueue(type, payload, EnqueueOptions<ID>().toBuilder().apply(block).build())
 
     /**
      * Enqueues a task inside the caller's transaction. The task becomes
@@ -147,34 +127,41 @@ public class Pendenz<ID : Any> private constructor(
      * The listener hears of it when this returns, before the caller's
      * commit (ADR 0032).
      */
-    @Suppress("LongParameterList") // the connection plus what the suspend overload takes
     public fun <P : Any> enqueue(
         connection: Connection,
         type: TaskType<P>,
         payload: P,
-        runAt: Instant? = null,
-        id: ID? = null,
-        idempotencyKey: String? = null,
-        createdBy: String? = null,
-        lane: String? = null,
-        priority: Int = 0,
-        resource: String? = null,
-        correlationId: String? = null,
+        options: EnqueueOptions<ID> = EnqueueOptions(),
     ): ID {
-        val spec =
-            NewTaskSpec(
-                runAt,
-                id,
-                idempotencyKey,
-                actorOr(createdBy),
-                lane,
-                priority,
-                resource,
-                null,
-                correlationOr(correlationId),
-            )
+        val spec = spec(options)
         return reportedIn(connection) { tx, events -> insert(tx, events, type, payload, spec) }
     }
+
+    /**
+     * Enqueues a task inside the caller's transaction, with the attributes [block] sets on the builder of
+     * [EnqueueOptions].
+     */
+    @JvmSynthetic
+    public inline fun <P : Any> enqueue(
+        connection: Connection,
+        type: TaskType<P>,
+        payload: P,
+        block: EnqueueOptions.Builder<ID>.() -> Unit,
+    ): ID = enqueue(connection, type, payload, EnqueueOptions<ID>().toBuilder().apply(block).build())
+
+    /** What [options] ask for, with the caller's identity where they leave it out; read on the caller's thread. */
+    private fun spec(options: EnqueueOptions<ID>): NewTaskSpec<ID> =
+        NewTaskSpec(
+            options.runAt,
+            options.id,
+            options.idempotencyKey,
+            actorOr(options.createdBy),
+            options.lane,
+            options.priority,
+            options.resource,
+            null,
+            correlationOr(options.correlationId),
+        )
 
     /**
      * Enqueues [requests] in one transaction of its own, with the result of
@@ -183,11 +170,12 @@ public class Pendenz<ID : Any> private constructor(
      * Every request is checked before the first row is written; when one
      * fails, nothing is stored. See ADR 0046.
      *
-     * @param createdBy who or what enqueues the whole list; [CallerDefaults.actor] when omitted.
+     * @param createdBy who or what enqueues the list, for every request whose options name no creator;
+     *   [CallerDefaults.actor] when omitted.
      * @return the tasks' ids, in the order of [requests].
      */
     public suspend fun enqueueAll(
-        requests: List<EnqueueRequest<*>>,
+        requests: List<EnqueueRequest<ID, *>>,
         createdBy: String? = null,
     ): List<ID> {
         if (requests.isEmpty()) return emptyList()
@@ -204,7 +192,7 @@ public class Pendenz<ID : Any> private constructor(
      */
     public fun enqueueAll(
         connection: Connection,
-        requests: List<EnqueueRequest<*>>,
+        requests: List<EnqueueRequest<ID, *>>,
         createdBy: String? = null,
     ): List<ID> {
         if (requests.isEmpty()) return emptyList()
@@ -216,7 +204,7 @@ public class Pendenz<ID : Any> private constructor(
     private fun insertAll(
         tx: StoreTransaction,
         events: Events<ID>,
-        requests: List<EnqueueRequest<*>>,
+        requests: List<EnqueueRequest<ID, *>>,
         createdBy: String?,
         defaultCorrelation: String?,
     ): List<ID> {
@@ -235,26 +223,32 @@ public class Pendenz<ID : Any> private constructor(
         return stored.map { it.id }
     }
 
-    /** The row for one request of [enqueueAll], checked as [insert] checks a single task. */
-    private fun <P : Any> EnqueueRequest<P>.newTask(
+    /**
+     * The row for one request of [enqueueAll], checked as [insert] checks a single task. The creator is the
+     * one of the request, else [createdBy], which is the one of the call or of the caller's defaults.
+     */
+    private fun <P : Any> EnqueueRequest<ID, P>.newTask(
         createdBy: String?,
         defaultCorrelation: String?,
         now: Instant,
     ): NewTask<ID> {
         requireRegistered(type)
+        val lane = options.lane
         require(!CycleLane.isCycleLane(lane)) { "lane '$lane' belongs to a cycle; start a cycle instead" }
-        ScheduleMark.requireNotReserved("idempotencyKey", idempotencyKey)
+        ScheduleMark.requireNotReserved("createdBy", options.createdBy)
+        RecurrenceMark.requireNotReserved("createdBy", options.createdBy)
+        ScheduleMark.requireNotReserved("idempotencyKey", options.idempotencyKey)
         val spec =
-            NewTaskSpec<ID>(
-                runAt,
-                null,
-                idempotencyKey,
-                createdBy,
+            NewTaskSpec(
+                options.runAt,
+                options.id,
+                options.idempotencyKey,
+                options.createdBy ?: createdBy,
                 lane,
-                priority,
-                resource,
+                options.priority,
+                options.resource,
                 null,
-                correlationId ?: defaultCorrelation,
+                options.correlationId ?: defaultCorrelation,
             )
         return type.newTask(payload, spec, now)
     }

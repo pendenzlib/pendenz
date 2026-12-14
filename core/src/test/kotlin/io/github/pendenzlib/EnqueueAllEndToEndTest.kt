@@ -53,7 +53,15 @@ class EnqueueAllEndToEndTest {
                 val numbers = (1001..1050).map { "A-$it" }
 
                 // Act
-                pendenz.enqueueAll(numbers.map { EnqueueRequest(importOrder, Order(it), idempotencyKey = it) })
+                pendenz.enqueueAll(
+                    numbers.map {
+                        EnqueueRequest(
+                            importOrder,
+                            Order(it),
+                            EnqueueOptions(idempotencyKey = it),
+                        )
+                    },
+                )
 
                 // Assert
                 await atMost Duration.ofSeconds(10) untilAsserted { assertThat(imported).hasSize(numbers.size) }
@@ -95,7 +103,13 @@ class EnqueueAllEndToEndTest {
                 // Act
                 val ids =
                     pendenz.enqueueAll(
-                        numbers.map { EnqueueRequest(importOrder, Order(it), idempotencyKey = it) },
+                        numbers.map {
+                            EnqueueRequest(
+                                importOrder,
+                                Order(it),
+                                EnqueueOptions(idempotencyKey = it),
+                            )
+                        },
                     )
 
                 // Assert
@@ -119,7 +133,7 @@ class EnqueueAllEndToEndTest {
                     pendenz(table) {
                         register(importOrder) { ctx, _ ->
                             listOf("A-1001", "A-1002", "A-1001").forEach {
-                                ctx.enqueue(confirmOrder, Order(it), idempotencyKey = it)
+                                ctx.enqueue(confirmOrder, Order(it)) { idempotencyKey = it }
                             }
                         }
                         register(confirmOrder) { _, _ -> }

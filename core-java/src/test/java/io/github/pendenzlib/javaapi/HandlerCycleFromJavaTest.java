@@ -41,8 +41,11 @@ class HandlerCycleFromJavaTest {
     void startCycle_onTheContextWithDescriptionPriorityIdAndResource_cycleAndTasksCarryThem() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(START_MAILING, (ctx, p) -> ctx.startCycle(
-                        GREET, CycleTasks.of(GUESTS), "autumn mailing", 5, 4711L, CycleResource.fixed("mail-server")))
+                .register(START_MAILING, (ctx, p) -> ctx.startCycle(GREET, CycleTasks.of(GUESTS), o -> o
+                        .description("autumn mailing")
+                        .priority(5)
+                        .id(4711L)
+                        .resource(CycleResource.fixed("mail-server"))))
                 .register(GREET, (ctx, p) -> {})
                 .build()) {
             pendenz.enqueue(START_MAILING, new Greeting("autumn"));

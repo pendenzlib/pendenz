@@ -2,6 +2,7 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.pendenzlib.EnqueueOptions;
 import io.github.pendenzlib.listener.CallerDefaults;
 import io.github.pendenzlib.NoRetry;
 import io.github.pendenzlib.TaskRecord;
@@ -39,7 +40,7 @@ class InterceptorsFromJavaTest {
                 .interceptor(tenant)
                 .register(GREET, (ctx, greeting) -> calls.add(greeting.name() + " for " + TENANT.get()))
                 .build()) {
-            pendenz.enqueue(GREET, new Greeting("Ada"), EnqueueOptions.<Long>defaults().createdBy("acme"));
+            pendenz.enqueue(GREET, new Greeting("Ada"), EnqueueOptions.<Long>builder().createdBy("acme").build());
 
             // Act
             pendenz.runPending();
@@ -96,7 +97,7 @@ class InterceptorsFromJavaTest {
                 .interceptor(KotlinInterceptors.creatorInto(TENANT))
                 .register(GREET, (ctx, greeting) -> calls.add(greeting.name() + " for " + TENANT.get()))
                 .build()) {
-            pendenz.enqueue(GREET, new Greeting("Ada"), EnqueueOptions.<Long>defaults().createdBy("acme"));
+            pendenz.enqueue(GREET, new Greeting("Ada"), EnqueueOptions.<Long>builder().createdBy("acme").build());
 
             // Act
             pendenz.runPending();

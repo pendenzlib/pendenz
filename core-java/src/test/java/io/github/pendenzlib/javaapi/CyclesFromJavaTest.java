@@ -2,6 +2,7 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.pendenzlib.cycle.CycleOptions;
 import io.github.pendenzlib.cycle.CycleResource;
 import io.github.pendenzlib.cycle.CycleStatus;
 import io.github.pendenzlib.cycle.CycleTasks;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
+import io.github.pendenzlib.cycle.CycleRecord;
 
 /** A cycle from Java: start from a list, run, pause, resume, finish. */
 class CyclesFromJavaTest {
@@ -29,7 +31,7 @@ class CyclesFromJavaTest {
                 .register(GREET, (ctx, p) -> greeted.add(p.name()))
                 .build()) {
             List<Greeting> guests = List.of(new Greeting("Ada"), new Greeting("Bob"));
-            Long id = pendenz.cycles().start(GREET, CycleTasks.of(guests), CycleOptions.<Long>defaults().description("welcome mails"));
+            Long id = pendenz.cycles().start(GREET, CycleTasks.of(guests), CycleOptions.<Long>builder().description("welcome mails").build());
 
             // Act
             pendenz.runPending();
@@ -45,10 +47,10 @@ class CyclesFromJavaTest {
     @Test
     void start_withIdResourceAndCorrelation_cycleAndTasksCarryThem() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build()) {
-            CycleOptions<Long> options = CycleOptions.<Long>defaults()
+            CycleOptions<Long> options = CycleOptions.<Long>builder()
                     .id(4711L)
                     .resource(CycleResource.fixed("mail-server"))
-                    .correlationId("autumn-mailing");
+                    .correlationId("autumn-mailing").build();
 
             // Act
             Long id = pendenz.cycles().start(GREET, CycleTasks.of(List.of(new Greeting("Dan"))), options);
@@ -99,6 +101,34 @@ class CyclesFromJavaTest {
             // Assert
             assertThat(resumed).isTrue();
             assertThat(pendenz.cycles().progress(id)).containsEntry(TaskStatus.PENDING, 1);
+        }
+    }
+
+    @Test
+    void start_everyAttributeThroughTheBuilder_cycleAndTasksHaveEachOfThem() {
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build()) {
+            // Arrange
+            CycleOptions<Long> options = CycleOptions.<Long>builder()
+                    .description("autumn mailing")
+                    .createdBy("marketing")
+                    .priority(2)
+                    .id(900L)
+                    .resource(CycleResource.fixed("mail-server"))
+                    .correlationId("autumn-2026")
+                    .build();
+
+            // Act
+            Long id = pendenz.cycles().start(GREET, CycleTasks.of(List.of(new Greeting("Eve"))), options);
+
+            // Assert
+            CycleRecord<Long> cycle = pendenz.cycles().find(id).orElseThrow();
+            assertThat(cycle.getId()).isEqualTo(900L);
+            assertThat(cycle.getDescription()).isEqualTo("autumn mailing");
+            assertThat(cycle.getCreatedBy()).isEqualTo("marketing");
+            TaskRecord<Long> task = pendenz.tasks().get(0);
+            assertThat(task.getPriority()).isEqualTo(2);
+            assertThat(task.getResource()).isEqualTo("mail-server");
+            assertThat(task.getCorrelationId()).isEqualTo("autumn-2026");
         }
     }
 }

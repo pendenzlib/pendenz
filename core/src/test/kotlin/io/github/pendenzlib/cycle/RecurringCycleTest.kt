@@ -497,7 +497,7 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices), createdBy = "billing-run")
+                pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices)) { createdBy = "billing-run" }
                 pendenz.cycles.setRecurrence(sendInvoice, twoHours)
 
                 pendenz.runMaintenance()
@@ -517,7 +517,7 @@ class RecurringCycleTest {
                 pendenz.cycles.setRecurrence(sendInvoice, twoHours, enabled = false)
                 pendenz.runMaintenance()
                 at("2026-10-19T12:40:00Z")
-                pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices), createdBy = "billing-run")
+                pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices)) { createdBy = "billing-run" }
                 pendenz.runAndPass()
                 pendenz.cycles.setRecurrence(sendInvoice, twoHours)
 
@@ -783,7 +783,7 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 val pendenz = pendenz()
 
-                val refused = runCatching { pendenz.enqueue(sendInvoice, Invoice(1), createdBy = byRecurrence) }
+                val refused = runCatching { pendenz.enqueue(sendInvoice, Invoice(1)) { createdBy = byRecurrence } }
 
                 assertThat(refused.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)
             }
@@ -794,7 +794,11 @@ class RecurringCycleTest {
                 val pendenz = pendenz()
 
                 val refused =
-                    runCatching { pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices), createdBy = byRecurrence) }
+                    runCatching {
+                        pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices)) {
+                            createdBy = byRecurrence
+                        }
+                    }
 
                 assertThat(refused.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)
             }
@@ -804,7 +808,7 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 val pendenz = pendenz()
 
-                val refused = runCatching { pendenz.cycles.plan(sendInvoice, createdBy = byRecurrence) }
+                val refused = runCatching { pendenz.cycles.plan(sendInvoice) { createdBy = byRecurrence } }
 
                 assertThat(refused.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)
             }

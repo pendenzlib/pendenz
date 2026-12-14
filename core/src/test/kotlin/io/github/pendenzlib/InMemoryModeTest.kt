@@ -128,7 +128,7 @@ class InMemoryModeTest {
                 // Arrange
                 val greet = TaskType.json<Greeting>("greet")
                 val pendenz = pendenz { register(greet) { _, _ -> } }
-                val id = pendenz.enqueue(greet, Greeting("Dan"), runAt = clock.now.plus(Duration.ofHours(1)))
+                val id = pendenz.enqueue(greet, Greeting("Dan")) { runAt = clock.now.plus(Duration.ofHours(1)) }
 
                 val ran = pendenz.runPending()
 
@@ -143,7 +143,7 @@ class InMemoryModeTest {
                 // Arrange
                 val greet = TaskType.json<Greeting>("greet")
                 val pendenz = pendenz { register(greet) { _, _ -> } }
-                val id = pendenz.enqueue(greet, Greeting("Dan"), runAt = clock.now.plus(Duration.ofHours(1)))
+                val id = pendenz.enqueue(greet, Greeting("Dan")) { runAt = clock.now.plus(Duration.ofHours(1)) }
                 clock.advance(Duration.ofHours(1))
 
                 val ran = pendenz.runPending()
@@ -191,7 +191,7 @@ class InMemoryModeTest {
                 val greet = TaskType.json<Greeting>("greet")
                 val pendenz = pendenz { register(greet) { ctx, _ -> seen += ctx.dueAt to ctx.claimedAt } }
                 val dueAt = clock.now.plus(Duration.ofHours(1))
-                pendenz.enqueue(greet, Greeting("Ada"), runAt = dueAt)
+                pendenz.enqueue(greet, Greeting("Ada")) { runAt = dueAt }
                 clock.advance(Duration.ofHours(2))
 
                 pendenz.runPending()

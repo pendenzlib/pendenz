@@ -301,8 +301,8 @@ class HandlerDecisionTest {
                         ran += sync.customer
                         if (clock.now.isBefore(inAnHour)) throw ResourceUnavailableException(inAnHour, "quota used up")
                     }
-                pendenz.enqueue(sync, Sync("acme"), resource = "partner-api")
-                pendenz.enqueue(sync, Sync("globex"), resource = "partner-api")
+                pendenz.enqueue(sync, Sync("acme")) { resource = "partner-api" }
+                pendenz.enqueue(sync, Sync("globex")) { resource = "partner-api" }
                 pendenz.runPending()
                 assertThat(ran).containsExactly("acme")
                 clock.now = inAnHour
@@ -326,10 +326,10 @@ class HandlerDecisionTest {
                             throw ResourceUnavailableException(inAnHour, "quota", "partner-api")
                         }
                     }
-                pendenz.enqueue(sync, Sync("acme"), resource = "customer:acme")
+                pendenz.enqueue(sync, Sync("acme")) { resource = "customer:acme" }
                 pendenz.runPending()
-                val other = pendenz.enqueue(sync, Sync("globex"), resource = "customer:acme")
-                val partner = pendenz.enqueue(sync, Sync("initech"), resource = "partner-api")
+                val other = pendenz.enqueue(sync, Sync("globex")) { resource = "customer:acme" }
+                val partner = pendenz.enqueue(sync, Sync("initech")) { resource = "partner-api" }
 
                 pendenz.runPending()
 
@@ -358,7 +358,7 @@ class HandlerDecisionTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> throw ResourceUnavailableException(inAnHour, "quota used up") }
-                pendenz.enqueue(sync, Sync("acme"), resource = "partner-api")
+                pendenz.enqueue(sync, Sync("acme")) { resource = "partner-api" }
 
                 pendenz.runPending()
 
@@ -374,8 +374,8 @@ class HandlerDecisionTest {
                 // Arrange
                 val pendenz = pendenz { _, _ -> }
                 pendenz.resources.block("customer:%", inAnHour, "maintenance window")
-                val blocked = pendenz.enqueue(sync, Sync("acme"), resource = "customer:acme")
-                val free = pendenz.enqueue(sync, Sync("ledger"), resource = "ledger")
+                val blocked = pendenz.enqueue(sync, Sync("acme")) { resource = "customer:acme" }
+                val free = pendenz.enqueue(sync, Sync("ledger")) { resource = "ledger" }
 
                 pendenz.runPending()
 
@@ -405,7 +405,7 @@ class HandlerDecisionTest {
                 // Arrange
                 val pendenz = pendenz { _, _ -> }
                 pendenz.resources.block("partner-api", inAnHour, "quota used up")
-                val id = pendenz.enqueue(sync, Sync("acme"), resource = "partner-api")
+                val id = pendenz.enqueue(sync, Sync("acme")) { resource = "partner-api" }
                 pendenz.runPending()
                 pendenz.resources.unblock("partner-api")
 

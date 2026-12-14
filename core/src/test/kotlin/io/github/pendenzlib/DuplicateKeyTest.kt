@@ -42,9 +42,12 @@ class DuplicateKeyTest {
                 // Arrange
                 val kept = TaskType.json<Reindex>("reindex-product")
                 val pendenz = pendenz { register(kept) { _, _ -> } }
-                val id = pendenz.enqueue(kept, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
+                val id = pendenz.enqueue(kept, Reindex("P-42", listOf("price"))) { idempotencyKey = "P-42" }
 
-                pendenz.enqueue(kept, Reindex("P-42", listOf("title")), runAt = later(), idempotencyKey = "P-42")
+                pendenz.enqueue(kept, Reindex("P-42", listOf("title"))) {
+                    runAt = later()
+                    idempotencyKey = "P-42"
+                }
 
                 // Assert
                 val task = pendenz.find(id)!!
@@ -58,11 +61,14 @@ class DuplicateKeyTest {
                 // Arrange
                 val kept = TaskType.json<Reindex>("reindex-product", retryPolicy = oneRetryAfterAMinute)
                 val pendenz = pendenz { register(kept) { _, _ -> error("index unreachable") } }
-                val id = pendenz.enqueue(kept, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
+                val id = pendenz.enqueue(kept, Reindex("P-42", listOf("price"))) { idempotencyKey = "P-42" }
                 pendenz.runPending()
                 val retryAt = pendenz.find(id)!!.runAt
 
-                pendenz.enqueue(kept, Reindex("P-42", listOf("title")), runAt = later(), idempotencyKey = "P-42")
+                pendenz.enqueue(kept, Reindex("P-42", listOf("title"))) {
+                    runAt = later()
+                    idempotencyKey = "P-42"
+                }
 
                 // Assert
                 val task = pendenz.find(id)!!
@@ -79,15 +85,13 @@ class DuplicateKeyTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { register(reindex) { _, _ -> } }
-                val id = pendenz.enqueue(reindex, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
+                val id = pendenz.enqueue(reindex, Reindex("P-42", listOf("price"))) { idempotencyKey = "P-42" }
 
                 val repeat =
-                    pendenz.enqueue(
-                        reindex,
-                        Reindex("P-42", listOf("price", "title")),
-                        later(),
-                        idempotencyKey = "P-42",
-                    )
+                    pendenz.enqueue(reindex, Reindex("P-42", listOf("price", "title"))) {
+                        runAt = later()
+                        idempotencyKey = "P-42"
+                    }
 
                 // Assert
                 val task = pendenz.find(id)!!
@@ -104,10 +108,17 @@ class DuplicateKeyTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { register(reindex) { _, _ -> } }
-                val id = pendenz.enqueue(reindex, Reindex("P-42", listOf("price")), later(), idempotencyKey = "P-42")
+                val id =
+                    pendenz.enqueue(reindex, Reindex("P-42", listOf("price"))) {
+                        runAt = later()
+                        idempotencyKey = "P-42"
+                    }
                 clock.advance(Duration.ofSeconds(20))
 
-                pendenz.enqueue(reindex, Reindex("P-42", listOf("price")), later(), idempotencyKey = "P-42")
+                pendenz.enqueue(reindex, Reindex("P-42", listOf("price"))) {
+                    runAt = later()
+                    idempotencyKey = "P-42"
+                }
 
                 // Assert
                 assertThat(pendenz.tasks()).hasSize(1)
@@ -120,10 +131,13 @@ class DuplicateKeyTest {
                 // Arrange
                 val retried = reindex.toBuilder().retryPolicy(oneRetryAfterAMinute).build()
                 val pendenz = pendenz { register(retried) { _, _ -> error("index unreachable") } }
-                val id = pendenz.enqueue(retried, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
+                val id = pendenz.enqueue(retried, Reindex("P-42", listOf("price"))) { idempotencyKey = "P-42" }
                 pendenz.runPending()
 
-                pendenz.enqueue(retried, Reindex("P-42", listOf("title")), later(), idempotencyKey = "P-42")
+                pendenz.enqueue(retried, Reindex("P-42", listOf("title"))) {
+                    runAt = later()
+                    idempotencyKey = "P-42"
+                }
 
                 // Assert
                 val task = pendenz.find(id)!!
@@ -140,9 +154,12 @@ class DuplicateKeyTest {
                 // Arrange
                 val retried = reindex.toBuilder().retryPolicy(oneRetryAfterAMinute).build()
                 val pendenz = pendenz { register(retried) { _, _ -> error("index unreachable") } }
-                val id = pendenz.enqueue(retried, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
+                val id = pendenz.enqueue(retried, Reindex("P-42", listOf("price"))) { idempotencyKey = "P-42" }
                 pendenz.runPending()
-                pendenz.enqueue(retried, Reindex("P-42", listOf("title")), later(), idempotencyKey = "P-42")
+                pendenz.enqueue(retried, Reindex("P-42", listOf("title"))) {
+                    runAt = later()
+                    idempotencyKey = "P-42"
+                }
                 clock.advance(Duration.ofSeconds(30))
 
                 pendenz.runPending()
@@ -158,10 +175,10 @@ class DuplicateKeyTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { register(reindex) { _, _ -> } }
-                val id = pendenz.enqueue(reindex, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
+                val id = pendenz.enqueue(reindex, Reindex("P-42", listOf("price"))) { idempotencyKey = "P-42" }
                 store.transaction { store.claim(it, "worker-1", setOf("reindex-product"), 1, clock.now) }
 
-                pendenz.enqueue(reindex, Reindex("P-42", listOf("title")), idempotencyKey = "P-42")
+                pendenz.enqueue(reindex, Reindex("P-42", listOf("title"))) { idempotencyKey = "P-42" }
 
                 // Assert
                 val task = pendenz.find(id)!!
@@ -174,9 +191,9 @@ class DuplicateKeyTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { register(reindex) { _, _ -> } }
-                pendenz.enqueue(reindex, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
+                pendenz.enqueue(reindex, Reindex("P-42", listOf("price"))) { idempotencyKey = "P-42" }
 
-                pendenz.enqueue(reindex, Reindex("P-42", listOf("title")), idempotencyKey = "P-42")
+                pendenz.enqueue(reindex, Reindex("P-42", listOf("title"))) { idempotencyKey = "P-42" }
 
                 assertThat(events).containsExactly("enqueued reindex-product")
             }
@@ -192,11 +209,11 @@ class DuplicateKeyTest {
                         onDuplicateKey = OnDuplicateKey.REPLACE,
                     )
                 val pendenz = pendenz { register(held) { _, _ -> } }
-                val id = pendenz.enqueue(held, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
+                val id = pendenz.enqueue(held, Reindex("P-42", listOf("price"))) { idempotencyKey = "P-42" }
                 pendenz.resume(id, "ops@example.com")
                 events.clear()
 
-                pendenz.enqueue(held, Reindex("P-42", listOf("title")), idempotencyKey = "P-42")
+                pendenz.enqueue(held, Reindex("P-42", listOf("title"))) { idempotencyKey = "P-42" }
 
                 // Assert
                 val task = pendenz.find(id)!!
@@ -218,11 +235,11 @@ class DuplicateKeyTest {
                         retryPolicy = NoRetry,
                     )
                 val pendenz = pendenz { register(guarded) { _, _ -> error("index unreachable") } }
-                val id = pendenz.enqueue(guarded, Reindex("P-42", listOf("title")), idempotencyKey = "P-42")
+                val id = pendenz.enqueue(guarded, Reindex("P-42", listOf("title"))) { idempotencyKey = "P-42" }
                 pendenz.runPending()
                 pendenz.restart(id)
 
-                pendenz.enqueue(guarded, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
+                pendenz.enqueue(guarded, Reindex("P-42", listOf("price"))) { idempotencyKey = "P-42" }
 
                 // Assert
                 val task = pendenz.find(id)!!
@@ -242,10 +259,17 @@ class DuplicateKeyTest {
                         onDuplicateKey = OnDuplicateKey.REPLACE,
                     )
                 val pendenz = pendenz { register(guarded) { _, _ -> } }
-                val id = pendenz.enqueue(guarded, Reindex("P-42", listOf("price")), later(), idempotencyKey = "P-42")
+                val id =
+                    pendenz.enqueue(guarded, Reindex("P-42", listOf("price"))) {
+                        runAt = later()
+                        idempotencyKey = "P-42"
+                    }
                 pendenz.resume(id, "ops@example.com")
 
-                pendenz.enqueue(guarded, Reindex("P-42", listOf("title")), later(), idempotencyKey = "P-42")
+                pendenz.enqueue(guarded, Reindex("P-42", listOf("title"))) {
+                    runAt = later()
+                    idempotencyKey = "P-42"
+                }
 
                 // Assert
                 val task = pendenz.find(id)!!
@@ -264,10 +288,10 @@ class DuplicateKeyTest {
                         onDuplicateKey = OnDuplicateKey.REPLACE,
                     )
                 val pendenz = pendenz { register(held) { _, _ -> } }
-                val id = pendenz.enqueue(held, Reindex("P-42", listOf("price")), idempotencyKey = "P-42")
+                val id = pendenz.enqueue(held, Reindex("P-42", listOf("price"))) { idempotencyKey = "P-42" }
                 events.clear()
 
-                pendenz.enqueue(held, Reindex("P-42", listOf("title")), idempotencyKey = "P-42")
+                pendenz.enqueue(held, Reindex("P-42", listOf("title"))) { idempotencyKey = "P-42" }
 
                 // Assert
                 val task = pendenz.find(id)!!
@@ -285,16 +309,17 @@ class DuplicateKeyTest {
                     pendenz {
                         register(reindex) { _, _ -> }
                         register(import) { context, payload ->
-                            context.enqueue(reindex, payload, later(), idempotencyKey = payload.product)
+                            context.enqueue(reindex, payload) {
+                                runAt = later()
+                                idempotencyKey = payload.product
+                            }
                         }
                     }
                 val waiting =
-                    pendenz.enqueue(
-                        reindex,
-                        Reindex("P-42", listOf("price")),
-                        later(),
-                        idempotencyKey = "P-42",
-                    )
+                    pendenz.enqueue(reindex, Reindex("P-42", listOf("price"))) {
+                        runAt = later()
+                        idempotencyKey = "P-42"
+                    }
                 pendenz.enqueue(import, Reindex("P-42", listOf("stock")))
 
                 pendenz.runPending()

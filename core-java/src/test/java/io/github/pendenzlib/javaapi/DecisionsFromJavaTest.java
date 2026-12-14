@@ -2,6 +2,7 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.pendenzlib.EnqueueOptions;
 import io.github.pendenzlib.HandOverException;
 import io.github.pendenzlib.NoRetry;
 import io.github.pendenzlib.resource.ResourceBlock;
@@ -82,7 +83,7 @@ class DecisionsFromJavaTest {
         try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().clock(clock).register(GREET, (ctx, p) -> {
                 }).build()) {
             pendenz.resources().block("mail-server", inAnHour, "maintenance window");
-            Long id = pendenz.enqueue(GREET, new Greeting("Ada"), EnqueueOptions.<Long>defaults().resource("mail-server"));
+            Long id = pendenz.enqueue(GREET, new Greeting("Ada"), EnqueueOptions.<Long>builder().resource("mail-server").build());
             pendenz.runPending();
             pendenz.resources().unblock("mail-server");
 

@@ -22,6 +22,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
@@ -38,6 +40,15 @@ class HandlerCycleTest {
         val number: Int,
     )
 
+    /** What the block of a cycle started by a handler may not set (ADR 0063). */
+    enum class NotForAHandlersCycle(
+        val attribute: String,
+        val set: CycleOptions.Builder<Long>.() -> Unit,
+    ) {
+        CREATED_BY("createdBy", { createdBy = "someone-else" }),
+        CORRELATION_ID("correlationId", { correlationId = "another-chain" }),
+    }
+
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val events = CopyOnWriteArrayList<String>()
@@ -53,7 +64,13 @@ class HandlerCycleTest {
         fun `context startCycle - handler succeeds - the cycle exists with one task per payload in its lane`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { ctx, run -> ctx.startCycle(sendInvoice, october, run.month, id = 900L) }
+                val pendenz =
+                    pendenz { ctx, run ->
+                        ctx.startCycle(sendInvoice, october) {
+                            description = run.month
+                            id = 900L
+                        }
+                    }
                 pendenz.enqueue(startRun, InvoiceRun("October"))
 
                 pendenz.runPending()
@@ -70,7 +87,7 @@ class HandlerCycleTest {
         fun `context startCycle - handler succeeds - the listener hears one cycle start and no enqueue per task`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoice, october, id = 901L) }
+                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoice, october) { id = 901L } }
                 pendenz.enqueue(startRun, InvoiceRun("October"))
                 events.clear()
 
@@ -87,8 +104,8 @@ class HandlerCycleTest {
                 // Arrange
                 val pendenz =
                     pendenz { ctx, _ ->
-                        ctx.startCycle(sendInvoice, CycleTasks.of(listOf(Invoice(41))), id = 902L)
-                        ctx.startCycle(sendInvoice, CycleTasks.of(listOf(Invoice(42))), id = 903L)
+                        ctx.startCycle(sendInvoice, CycleTasks.of(listOf(Invoice(41)))) { id = 902L }
+                        ctx.startCycle(sendInvoice, CycleTasks.of(listOf(Invoice(42)))) { id = 903L }
                     }
                 pendenz.enqueue(startRun, InvoiceRun("October"))
 
@@ -101,7 +118,7 @@ class HandlerCycleTest {
         fun `context startCycle - the starting task is itself in a cycle - the new cycle has a lane of its own`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoice, october, id = 904L) }
+                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoice, october) { id = 904L } }
                 val outer = pendenz.cycles.start(startRun, CycleTasks.of(listOf(InvoiceRun("October"))))
 
                 pendenz.runPending()
@@ -118,14 +135,12 @@ class HandlerCycleTest {
         fun `context startCycle - task with creator, correlation and priority - cycle and tasks inherit them`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoice, october, id = 910L) }
-                pendenz.enqueue(
-                    startRun,
-                    InvoiceRun("October"),
-                    createdBy = "billing",
-                    priority = 3,
-                    correlationId = "run-october",
-                )
+                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoice, october) { id = 910L } }
+                pendenz.enqueue(startRun, InvoiceRun("October")) {
+                    createdBy = "billing"
+                    priority = 3
+                    correlationId = "run-october"
+                }
 
                 pendenz.runPending()
 
@@ -156,14 +171,12 @@ class HandlerCycleTest {
                 // Arrange
                 val pendenz =
                     pendenz { ctx, _ ->
-                        ctx.startCycle(
-                            sendInvoice,
-                            october,
-                            priority = 7,
-                            resource = CycleResource.fixed("mail-server"),
-                        )
+                        ctx.startCycle(sendInvoice, october) {
+                            priority = 7
+                            resource = CycleResource.fixed("mail-server")
+                        }
                     }
-                pendenz.enqueue(startRun, InvoiceRun("October"), priority = 3)
+                pendenz.enqueue(startRun, InvoiceRun("October")) { priority = 3 }
 
                 pendenz.runPending()
 
@@ -181,7 +194,7 @@ class HandlerCycleTest {
                     Pendenz.create {
                         store(store)
                         clock(clock)
-                        register(startRun) { ctx, _ -> ctx.startCycle(sendInvoice, october, id = 911L) }
+                        register(startRun) { ctx, _ -> ctx.startCycle(sendInvoice, october) { id = 911L } }
                         register(sendInvoice) { _, _ -> }
                         schedule("weekly-invoices", startRun, InvoiceRun("weekly"), Schedule.every(Duration.ofHours(1)))
                     }
@@ -217,7 +230,7 @@ class HandlerCycleTest {
                         register(startRun) { ctx, _ -> ctx.startCycle(payOut, october) }
                         register(payOut) { _, _ -> }
                     }
-                pendenz.enqueue(startRun, InvoiceRun("October"), createdBy = "billing")
+                pendenz.enqueue(startRun, InvoiceRun("October")) { createdBy = "billing" }
 
                 pendenz.runPending()
 
@@ -235,7 +248,7 @@ class HandlerCycleTest {
                 // Arrange
                 val pendenz =
                     pendenz { ctx, _ ->
-                        ctx.startCycle(sendInvoice, october, id = 920L)
+                        ctx.startCycle(sendInvoice, october) { id = 920L }
                         error("ledger closed")
                     }
                 val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
@@ -358,7 +371,7 @@ class HandlerCycleTest {
                         ctx,
                         _,
                         ->
-                        ctx.startCycle(sendInvoice, perRow, resource = CycleResource.fixed("mail-server"))
+                        ctx.startCycle(sendInvoice, perRow) { resource = CycleResource.fixed("mail-server") }
                     }
                 val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
 
@@ -380,6 +393,24 @@ class HandlerCycleTest {
                     .isInstanceOf(IllegalStateException::class.java)
                     .hasMessageContaining("running handler")
             }
+
+        @ParameterizedTest
+        @EnumSource(NotForAHandlersCycle::class)
+        fun `context startCycle - block sets what a handler cannot set - the attempt fails naming it, no cycle`(
+            case: NotForAHandlersCycle,
+        ) = runBlocking<Unit> {
+            // Arrange
+            val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoice, october, case.set) }
+            val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
+
+            pendenz.runPending()
+
+            // Assert
+            val record = pendenz.find(starting)!!
+            assertThat(record.status).isEqualTo(TaskStatus.FAILED)
+            assertThat(record.lastError).contains("a cycle started by a handler cannot set ${case.attribute}")
+            assertThat(invoiceTasks()).isEmpty()
+        }
     }
 
     private fun invoiceTasks(): List<TaskRecord<Long>> = store.tasks().filter { it.type == "send-invoice" }

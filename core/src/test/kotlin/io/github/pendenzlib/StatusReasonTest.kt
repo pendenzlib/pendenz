@@ -117,7 +117,7 @@ class StatusReasonTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val cycle = pendenz.cycles.start(post, CycleTasks.of(listOf(Invoice("R-1"))), createdBy = "ada")
+                val cycle = pendenz.cycles.start(post, CycleTasks.of(listOf(Invoice("R-1")))) { createdBy = "ada" }
                 pendenz.runPending()
 
                 pendenz.cycles.pause(cycle)
@@ -134,7 +134,7 @@ class StatusReasonTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val cycle = pendenz.cycles.start(post, CycleTasks.of(listOf(Invoice("R-1"))), createdBy = "ada")
+                val cycle = pendenz.cycles.start(post, CycleTasks.of(listOf(Invoice("R-1")))) { createdBy = "ada" }
                 pendenz.runPending()
                 pendenz.cycles.pause(cycle)
 

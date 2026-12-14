@@ -320,7 +320,7 @@ class RestartEndToEndTest {
         fun `restart - held task that was cancelled - returns true and the task runs without a resume`() =
             runBlocking<Unit> {
                 // Arrange
-                val id = pendenz.enqueue(vetted, Invoice(1), createdBy = "ada")
+                val id = pendenz.enqueue(vetted, Invoice(1)) { createdBy = "ada" }
                 pendenz.cancel(id, actor = "bob", reason = "not this month")
 
                 // Act

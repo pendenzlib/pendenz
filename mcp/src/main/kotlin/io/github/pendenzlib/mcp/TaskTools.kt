@@ -84,14 +84,12 @@ internal class TaskTools<ID : Any>(
                 val id =
                     refusable {
                         runBlocking {
-                            pendenz.enqueue(
-                                exposed.type,
-                                payload,
-                                runAt = args.string("runAt")?.let(::instant),
-                                idempotencyKey = args.string("idempotencyKey")?.let { ownKey(it.limitedTo(keyLength)) },
-                                createdBy = actor,
-                                correlationId = args.string("correlationId")?.limitedTo(COLUMN_LENGTH),
-                            )
+                            pendenz.enqueue(exposed.type, payload) {
+                                runAt = args.string("runAt")?.let(::instant)
+                                idempotencyKey = args.string("idempotencyKey")?.let { ownKey(it.limitedTo(keyLength)) }
+                                createdBy = actor
+                                correlationId = args.string("correlationId")?.limitedTo(COLUMN_LENGTH)
+                            }
                         }
                     }
                 // A key someone else used under the agent's prefix still names a task the agent may not see

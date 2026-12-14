@@ -7,6 +7,7 @@ import io.github.pendenzlib.cycle.CyclePlan;
 import io.github.pendenzlib.cycle.CycleRecord;
 import io.github.pendenzlib.cycle.CycleStatus;
 import io.github.pendenzlib.cycle.CycleTasks;
+import io.github.pendenzlib.cycle.PlanOptions;
 import io.github.pendenzlib.cycle.PredecessorEnd;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
@@ -16,6 +17,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import java.time.temporal.ChronoUnit;
 
 /** Planned cycles from Java (ADR 0057): a source as a lambda, a plan, its change, the pass of a worker. */
 class PlannedCyclesFromJavaTest {
@@ -35,7 +37,7 @@ class PlannedCyclesFromJavaTest {
     void plan_noConditions_thePassStartsItWithTheTasksOfTheLambda() {
         try (PendenzJava<Long> pendenz = queue()) {
             // Arrange
-            Long id = pendenz.cycles().plan(GREET, PlanOptions.<Long>defaults().description("welcome mails"));
+            Long id = pendenz.cycles().plan(GREET, PlanOptions.<Long>builder().description("welcome mails").build());
             CycleRecord<Long> planned = pendenz.cycles().find(id).orElseThrow();
 
             // Act
@@ -57,7 +59,7 @@ class PlannedCyclesFromJavaTest {
             // Arrange
             Long first = pendenz.cycles().start(GREET, CycleTasks.of(GUESTS));
             Long second = pendenz.cycles().plan(
-                    GREET, PlanOptions.<Long>defaults().startsAfter(first, PredecessorEnd.FINISHED));
+                    GREET, PlanOptions.<Long>builder().startsAfter(first).startsAfterEnd(PredecessorEnd.FINISHED).build());
             pendenz.cycles().cancel(first);
 
             // Act
@@ -77,7 +79,7 @@ class PlannedCyclesFromJavaTest {
             // Arrange
             Long first = pendenz.cycles().start(GREET, CycleTasks.of(GUESTS));
             Long second =
-                    pendenz.cycles().plan(GREET, PlanOptions.<Long>defaults().startsAfter(first, PredecessorEnd.ANY));
+                    pendenz.cycles().plan(GREET, PlanOptions.<Long>builder().startsAfter(first).startsAfterEnd(PredecessorEnd.ANY).build());
             pendenz.cycles().cancel(first);
 
             // Act
@@ -112,7 +114,7 @@ class PlannedCyclesFromJavaTest {
         try (PendenzJava<Long> pendenz = queue()) {
             // Arrange
             Instant later = Instant.now().plus(Duration.ofHours(1));
-            Long id = pendenz.cycles().plan(GREET, PlanOptions.<Long>defaults().startsAt(later));
+            Long id = pendenz.cycles().plan(GREET, PlanOptions.<Long>builder().startsAt(later).build());
 
             // Act
             pendenz.cycles().replan(id, null, null, null);
@@ -140,6 +142,35 @@ class PlannedCyclesFromJavaTest {
             // Assert
             await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
                     assertThat(pendenz.cycles().find(id).orElseThrow().getStartedAt()).isNotNull());
+        }
+    }
+
+    @Test
+    void plan_everyAttributeThroughTheBuilder_theCycleRecordHasEachOfThem() {
+        try (PendenzJava<Long> pendenz = queue()) {
+            // Arrange
+            Long first = pendenz.cycles().start(GREET, CycleTasks.of(GUESTS));
+            Instant nextWeek = Instant.now().plus(Duration.ofDays(7)).truncatedTo(ChronoUnit.MILLIS);
+            PlanOptions<Long> options = PlanOptions.<Long>builder()
+                    .startsAt(nextWeek)
+                    .startsAfter(first)
+                    .startsAfterEnd(PredecessorEnd.ANY)
+                    .description("reminders")
+                    .createdBy("marketing")
+                    .id(901L)
+                    .build();
+
+            // Act
+            Long id = pendenz.cycles().plan(GREET, options);
+
+            // Assert
+            CycleRecord<Long> cycle = pendenz.cycles().find(id).orElseThrow();
+            assertThat(cycle.getId()).isEqualTo(901L);
+            assertThat(cycle.getStartsAt()).isEqualTo(nextWeek);
+            assertThat(cycle.getStartsAfter()).isEqualTo(first);
+            assertThat(cycle.getStartsAfterEnd()).isEqualTo(PredecessorEnd.ANY);
+            assertThat(cycle.getDescription()).isEqualTo("reminders");
+            assertThat(cycle.getCreatedBy()).isEqualTo("marketing");
         }
     }
 }

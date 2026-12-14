@@ -3,6 +3,7 @@ package io.github.pendenzlib.javaapi;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import io.github.pendenzlib.EnqueueOptions;
 import io.github.pendenzlib.ExponentialBackoff;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
 import io.github.pendenzlib.javaapi.testing.DeadWorkerStore;
@@ -56,7 +57,7 @@ class PendenzJavaTest {
             UUID chosen = UUID.fromString("7d3f0a5e-2c1b-4e8a-9f6d-0b1c2d3e4f50");
             try (PendenzJava<UUID> pendenz = PendenzJava.builder(table).inMemory().register(GREET, (ctx, p) -> {}).build()) {
                 EnqueueOptions<UUID> options =
-                        EnqueueOptions.<UUID>defaults().id(chosen).idempotencyKey("ticket-4711").createdBy("ada");
+                        EnqueueOptions.<UUID>builder().id(chosen).idempotencyKey("ticket-4711").createdBy("ada").build();
 
                 UUID id = pendenz.enqueue(GREET, new Greeting("Bob"), options);
 
@@ -72,7 +73,7 @@ class PendenzJavaTest {
         void enqueue_optionsWithResourceAndCorrelation_storesBoth() {
             try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build()) {
                 EnqueueOptions<Long> options =
-                        EnqueueOptions.<Long>defaults().resource("mail-server").correlationId("order-77");
+                        EnqueueOptions.<Long>builder().resource("mail-server").correlationId("order-77").build();
 
                 Long id = pendenz.enqueue(GREET, new Greeting("Dan"), options);
 

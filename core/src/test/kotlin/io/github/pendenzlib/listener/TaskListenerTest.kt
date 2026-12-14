@@ -274,9 +274,9 @@ class TaskListenerTest {
                 // Arrange
                 val type = TaskType.json<Greeting>("greet")
                 val pendenz = pendenz { register(type) { _, _ -> } }
-                val id = pendenz.enqueue(type, Greeting("Ada"), idempotencyKey = "welcome-ada")
+                val id = pendenz.enqueue(type, Greeting("Ada")) { idempotencyKey = "welcome-ada" }
 
-                pendenz.enqueue(type, Greeting("Ada"), idempotencyKey = "welcome-ada")
+                pendenz.enqueue(type, Greeting("Ada")) { idempotencyKey = "welcome-ada" }
 
                 assertThat(recording.events).containsExactly("enqueued greet #$id")
             }
@@ -287,10 +287,17 @@ class TaskListenerTest {
                 // Arrange
                 val refund = TaskType.json<Greeting>("refund", hold = Hold.always("second pair of eyes"))
                 val pendenz = pendenz { register(refund) { _, _ -> } }
-                val id = pendenz.enqueue(refund, Greeting("Ada"), idempotencyKey = "order-7", createdBy = "agent")
+                val id =
+                    pendenz.enqueue(refund, Greeting("Ada")) {
+                        idempotencyKey = "order-7"
+                        createdBy = "agent"
+                    }
                 pendenz.resume(id, actor = "clerk")
 
-                pendenz.enqueue(refund, Greeting("Ada"), idempotencyKey = "order-7", createdBy = "agent")
+                pendenz.enqueue(refund, Greeting("Ada")) {
+                    idempotencyKey = "order-7"
+                    createdBy = "agent"
+                }
 
                 assertThat(recording.events).containsExactly(
                     "enqueued refund #$id",
@@ -365,7 +372,7 @@ class TaskListenerTest {
                 // Arrange
                 val pendenz = pendenz { register(refund) { _, _ -> } }
 
-                val id = pendenz.cycles.start(refund, payloads, createdBy = "billing-run")
+                val id = pendenz.cycles.start(refund, payloads) { createdBy = "billing-run" }
 
                 assertThat(recording.events).containsExactly("cycle started refund #$id: 3 tasks, 3 held")
             }
@@ -375,7 +382,7 @@ class TaskListenerTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { register(refund) { _, _ -> } }
-                val id = pendenz.cycles.start(refund, payloads, createdBy = "billing-run")
+                val id = pendenz.cycles.start(refund, payloads) { createdBy = "billing-run" }
 
                 pendenz.cycles.resumeHeld(id, "second pair of eyes", actor = "clerk")
 

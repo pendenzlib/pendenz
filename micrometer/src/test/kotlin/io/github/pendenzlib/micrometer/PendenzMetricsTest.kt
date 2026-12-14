@@ -255,7 +255,7 @@ class PendenzMetricsTest {
                     }
 
                 // Act
-                pendenz.enqueue(greet, Greeting("Cleo"), resource = "mail-server")
+                pendenz.enqueue(greet, Greeting("Cleo")) { resource = "mail-server" }
                 pendenz.runPending()
 
                 // Assert
@@ -325,7 +325,7 @@ class PendenzMetricsTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { register(greet) { _, _ -> } }
-                pendenz.enqueue(greet, Greeting("Eve"), runAt = clock.now.plus(Duration.ofMinutes(1)))
+                pendenz.enqueue(greet, Greeting("Eve")) { runAt = clock.now.plus(Duration.ofMinutes(1)) }
                 clock.advance(Duration.ofSeconds(150))
 
                 pendenz.runPending()
@@ -346,8 +346,8 @@ class PendenzMetricsTest {
                 val pendenz = pendenz { register(greet) { _, _ -> } }
 
                 // Act
-                pendenz.enqueue(greet, Greeting("Ada"), idempotencyKey = "ada")
-                pendenz.enqueue(greet, Greeting("Ada"), idempotencyKey = "ada")
+                pendenz.enqueue(greet, Greeting("Ada")) { idempotencyKey = "ada" }
+                pendenz.enqueue(greet, Greeting("Ada")) { idempotencyKey = "ada" }
                 pendenz.enqueue(greet, Greeting("Bob"))
 
                 assertThat(
@@ -367,7 +367,7 @@ class PendenzMetricsTest {
                 val pendenz = pendenz { register(refund) { _, _ -> } }
                 val payloads = CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
 
-                pendenz.cycles.start(refund, payloads, createdBy = "ada")
+                pendenz.cycles.start(refund, payloads) { createdBy = "ada" }
 
                 // Assert
                 assertThat(count(PendenzMetrics.ENQUEUED, PendenzMetrics.TYPE, "refund")).isEqualTo(3.0)
@@ -382,7 +382,7 @@ class PendenzMetricsTest {
                 val refund = TaskType.json<Greeting>("refund", hold = Hold.always("second pair of eyes"))
                 val pendenz = pendenz { register(refund) { _, _ -> } }
                 val payloads = CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
-                val cycle = pendenz.cycles.start(refund, payloads, createdBy = "ada")
+                val cycle = pendenz.cycles.start(refund, payloads) { createdBy = "ada" }
 
                 pendenz.cycles.resumeHeld(cycle, "second pair of eyes", actor = "bob")
 
@@ -457,8 +457,8 @@ class PendenzMetricsTest {
                     }
 
                 // Act
-                pendenz.enqueue(refund, Greeting("Ada"), createdBy = "ada")
-                pendenz.enqueue(refund, Greeting("Bob"), createdBy = "ada")
+                pendenz.enqueue(refund, Greeting("Ada")) { createdBy = "ada" }
+                pendenz.enqueue(refund, Greeting("Bob")) { createdBy = "ada" }
                 pendenz.enqueue(greet, Greeting("Cleo"))
 
                 // Assert
@@ -476,8 +476,8 @@ class PendenzMetricsTest {
                         register(refund) { _, _ -> }
                         register(greet) { _, _ -> }
                     }
-                val first = pendenz.enqueue(refund, Greeting("Ada"), createdBy = "ada")
-                val second = pendenz.enqueue(refund, Greeting("Bob"), createdBy = "ada")
+                val first = pendenz.enqueue(refund, Greeting("Ada")) { createdBy = "ada" }
+                val second = pendenz.enqueue(refund, Greeting("Bob")) { createdBy = "ada" }
                 val third = pendenz.enqueue(greet, Greeting("Cleo"))
 
                 // Act

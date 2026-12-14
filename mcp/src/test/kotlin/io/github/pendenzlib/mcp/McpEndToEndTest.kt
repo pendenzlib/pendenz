@@ -225,7 +225,10 @@ class McpEndToEndTest {
                 // Arrange
                 val pendenz = pendenz()
                 val client = client(pendenz)
-                val clerks = pendenz.enqueue(reply, Reply(4711, "Refund of 950 EUR"), idempotencyKey = "reply-4711")
+                val clerks =
+                    pendenz.enqueue(reply, Reply(4711, "Refund of 950 EUR")) {
+                        idempotencyKey = "reply-4711"
+                    }
                 val payload = """{"ticketId": 4711, "text": "We are on it."}"""
                 val call = """{"payload": $payload, "idempotencyKey": "reply-4711"}"""
 
@@ -249,7 +252,7 @@ class McpEndToEndTest {
                 val agents = client.call("reply-to-ticket", call).text("id")
 
                 // Act
-                val business = pendenz.enqueue(reply, Reply(4711, "We are on it."), idempotencyKey = "reply-4711")
+                val business = pendenz.enqueue(reply, Reply(4711, "We are on it.")) { idempotencyKey = "reply-4711" }
 
                 // Assert
                 assertThat(business.toString()).isNotEqualTo(agents)
@@ -450,7 +453,7 @@ class McpEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(reply, Reply(1, "Hi"), createdBy = AGENT)
+                val id = pendenz.enqueue(reply, Reply(1, "Hi")) { createdBy = AGENT }
                 val client = client(pendenz) { false }
 
                 // Act
@@ -551,7 +554,7 @@ class McpEndToEndTest {
                 // Arrange
                 val pendenz = pendenz()
                 val client = client(pendenz)
-                val clerks = pendenz.enqueue(reply, Reply(1, "Hi"), createdBy = "billing-clerk")
+                val clerks = pendenz.enqueue(reply, Reply(1, "Hi")) { createdBy = "billing-clerk" }
 
                 // Act
                 val answer = client.call("get_task", """{"id": "$clerks"}""")
@@ -761,7 +764,7 @@ class McpEndToEndTest {
         reason: String? = null,
         result: String? = null,
     ): Long {
-        val id = pendenz.enqueue(reply, Reply(9, "Hi"), createdBy = AGENT)
+        val id = pendenz.enqueue(reply, Reply(9, "Hi")) { createdBy = AGENT }
         val text = { value: String? -> value?.let { "'$it'" } ?: "NULL" }
         val stored = result?.let { "'$it'::jsonb" } ?: "NULL"
         val row = "status = '$status', last_error = ${text(error)}, status_reason = ${text(reason)}, result = $stored"
@@ -790,7 +793,7 @@ class McpEndToEndTest {
                 val pendenz = pendenz()
                 startWorker(pendenz)
                 val client = client(pendenz)
-                pendenz.enqueue(reply, Reply(2, "Not mine."), createdBy = "billing-clerk")
+                pendenz.enqueue(reply, Reply(2, "Not mine.")) { createdBy = "billing-clerk" }
                 val own =
                     client
                         .call(

@@ -2,6 +2,7 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.pendenzlib.EnqueueOptions;
 import io.github.pendenzlib.TaskQuery;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
@@ -23,7 +24,7 @@ class FollowUpsFromJavaTest {
                 .register(WELCOME, (ctx, p) -> ctx.enqueue(REMIND, new Greeting(p.name())))
                 .register(REMIND, (ctx, p) -> {})
                 .build()) {
-            pendenz.enqueue(WELCOME, new Greeting("Ada"), EnqueueOptions.<Long>defaults().lane("tenant-a"));
+            pendenz.enqueue(WELCOME, new Greeting("Ada"), EnqueueOptions.<Long>builder().lane("tenant-a").build());
 
             // Act
             pendenz.runPending();
@@ -31,6 +32,25 @@ class FollowUpsFromJavaTest {
             // Assert
             List<TaskRecord<Long>> reminders = pendenz.tasks(new TaskQuery(null, Set.of("remind")));
             assertThat(reminders).singleElement().extracting(TaskRecord::getLane).isEqualTo("tenant-a");
+        }
+    }
+
+    @Test
+    void enqueue_onTheContextWithALambda_followUpHasWhatTheLambdaSetsAndInheritsTheRest() {
+        try (PendenzJava<Long> pendenz = PendenzJava.builder()
+                .inMemory()
+                .register(WELCOME, (ctx, p) -> ctx.enqueue(REMIND, new Greeting(p.name()), o -> o.priority(4)))
+                .register(REMIND, (ctx, p) -> {})
+                .build()) {
+            pendenz.enqueue(WELCOME, new Greeting("Ada"), EnqueueOptions.<Long>builder().lane("tenant-a").build());
+
+            // Act
+            pendenz.runPending();
+
+            // Assert
+            TaskRecord<Long> reminder = pendenz.tasks(new TaskQuery(null, Set.of("remind"))).get(0);
+            assertThat(reminder.getPriority()).isEqualTo(4);
+            assertThat(reminder.getLane()).isEqualTo("tenant-a");
         }
     }
 }

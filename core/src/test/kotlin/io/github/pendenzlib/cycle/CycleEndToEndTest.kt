@@ -101,7 +101,11 @@ class CycleEndToEndTest {
                 val pendenz = pendenz { _, _ -> }
 
                 // Act
-                val id = pendenz.cycles.start(sendInvoice, CycleTasks.query(unsentInvoices), "October", "billing-run")
+                val id =
+                    pendenz.cycles.start(sendInvoice, CycleTasks.query(unsentInvoices)) {
+                        description = "October"
+                        createdBy = "billing-run"
+                    }
 
                 // Assert
                 assertThat(pendenz.cycles.progress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.PENDING to 15))
@@ -196,7 +200,7 @@ class CycleEndToEndTest {
                     }
 
                 // Act
-                val id = pendenz.cycles.start(held, CycleTasks.query(unsentInvoices), createdBy = "billing-run")
+                val id = pendenz.cycles.start(held, CycleTasks.query(unsentInvoices)) { createdBy = "billing-run" }
 
                 // Assert
                 assertThat(started).singleElement().satisfies({ event ->

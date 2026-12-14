@@ -101,7 +101,9 @@ class HandlerCycleEndToEndTest {
                         ctx,
                         run,
                         ->
-                        ctx.startCycle(sendInvoice, CycleTasks.query(unsentInvoices), run.description)
+                        ctx.startCycle(sendInvoice, CycleTasks.query(unsentInvoices)) {
+                            description = run.description
+                        }
                     }
                 pendenz.enqueue(startRun, InvoiceRun("October"))
 
@@ -120,13 +122,11 @@ class HandlerCycleEndToEndTest {
                 // Arrange
                 val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoice, CycleTasks.query(unsentInvoices)) }
                 val starting =
-                    pendenz.enqueue(
-                        startRun,
-                        InvoiceRun("October"),
-                        createdBy = "billing",
-                        priority = 3,
-                        correlationId = "run-october",
-                    )
+                    pendenz.enqueue(startRun, InvoiceRun("October")) {
+                        createdBy = "billing"
+                        priority = 3
+                        correlationId = "run-october"
+                    }
 
                 pendenz.runPending()
 
@@ -149,7 +149,9 @@ class HandlerCycleEndToEndTest {
                         enableCycles(cycleTable)
                         register(sendInvoice) { _, _ -> }
                         register(startRun) { ctx, run ->
-                            ctx.startCycle(sendInvoice, CycleTasks.query(unsentInvoices), run.description)
+                            ctx.startCycle(sendInvoice, CycleTasks.query(unsentInvoices)) {
+                                description = run.description
+                            }
                         }
                         schedule("weekly-invoices", startRun, InvoiceRun("weekly"), Schedule.every(Duration.ofHours(1)))
                     }

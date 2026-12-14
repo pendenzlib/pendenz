@@ -59,7 +59,11 @@ class CallerDefaultsTest {
             runBlocking<Unit> {
                 val pendenz = pendenz(request)
 
-                val id = pendenz.enqueue(place, Order("A-1001"), createdBy = "import-job", correlationId = "batch-7")
+                val id =
+                    pendenz.enqueue(place, Order("A-1001")) {
+                        createdBy = "import-job"
+                        correlationId = "batch-7"
+                    }
 
                 // Assert
                 val task = pendenz.find(id)!!
@@ -111,7 +115,10 @@ class CallerDefaultsTest {
                     }
                 val pendenz =
                     pendenz(later) { context, order -> context.enqueue(confirm, order) }
-                pendenz.enqueue(place, Order("A-1001"), createdBy = "ada@example.com", correlationId = "trace-4bf92f35")
+                pendenz.enqueue(place, Order("A-1001")) {
+                    createdBy = "ada@example.com"
+                    correlationId = "trace-4bf92f35"
+                }
 
                 pendenz.runPending()
 
@@ -147,7 +154,7 @@ class CallerDefaultsTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz(request)
-                val id = pendenz.enqueue(place, Order("A-1001"), createdBy = "shop")
+                val id = pendenz.enqueue(place, Order("A-1001")) { createdBy = "shop" }
 
                 pendenz.cancel(id)
 
@@ -159,7 +166,7 @@ class CallerDefaultsTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz(request)
-                val id = pendenz.enqueue(place, Order("A-1001"), createdBy = "shop")
+                val id = pendenz.enqueue(place, Order("A-1001")) { createdBy = "shop" }
 
                 pendenz.cancel(id, actor = "ops-oncall")
 
@@ -171,7 +178,7 @@ class CallerDefaultsTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz(request)
-                val id = pendenz.enqueue(place, Order("A-1001"), createdBy = "shop")
+                val id = pendenz.enqueue(place, Order("A-1001")) { createdBy = "shop" }
 
                 pendenz.cancel(id, "customer withdrew")
 
@@ -185,7 +192,7 @@ class CallerDefaultsTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz(request)
-                val id = pendenz.enqueue(place, Order("A-1001"), createdBy = "shop")
+                val id = pendenz.enqueue(place, Order("A-1001")) { createdBy = "shop" }
 
                 pendenz.cancel(id, "customer withdrew", "ops-oncall")
 

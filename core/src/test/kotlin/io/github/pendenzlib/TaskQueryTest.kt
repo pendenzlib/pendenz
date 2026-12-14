@@ -48,11 +48,28 @@ class TaskQueryTest {
                 // Arrange
                 val pendenz = pendenz()
                 val clerk = "billing-clerk"
-                val wanted = pendenz.enqueue(sendInvoice, Invoice(1), createdBy = clerk, correlationId = "october")
-                pendenz.enqueue(sendReminder, Invoice(1), createdBy = clerk, correlationId = "october")
-                pendenz.enqueue(sendInvoice, Invoice(2), createdBy = "agent", correlationId = "october")
-                pendenz.enqueue(sendInvoice, Invoice(3), createdBy = clerk, correlationId = "november")
-                val held = pendenz.enqueue(sendInvoice, Invoice(4), createdBy = clerk, correlationId = "october")
+                val wanted =
+                    pendenz.enqueue(sendInvoice, Invoice(1)) {
+                        createdBy = clerk
+                        correlationId = "october"
+                    }
+                pendenz.enqueue(sendReminder, Invoice(1)) {
+                    createdBy = clerk
+                    correlationId = "october"
+                }
+                pendenz.enqueue(sendInvoice, Invoice(2)) {
+                    createdBy = "agent"
+                    correlationId = "october"
+                }
+                pendenz.enqueue(sendInvoice, Invoice(3)) {
+                    createdBy = clerk
+                    correlationId = "november"
+                }
+                val held =
+                    pendenz.enqueue(sendInvoice, Invoice(4)) {
+                        createdBy = clerk
+                        correlationId = "october"
+                    }
                 pendenz.hold(held, "address unclear")
                 val query =
                     TaskQuery
@@ -115,7 +132,7 @@ class TaskQueryTest {
                 // Arrange
                 val pendenz = pendenz()
                 val october = pendenz.cycles.start(sendInvoice, CycleTasks.of(listOf(Invoice(1))))
-                val tenant = pendenz.enqueue(sendInvoice, Invoice(2), lane = "tenant-7")
+                val tenant = pendenz.enqueue(sendInvoice, Invoice(2)) { lane = "tenant-7" }
                 val query =
                     TaskQuery
                         .builder()
@@ -188,9 +205,9 @@ class TaskQueryTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val first = pendenz.enqueue(sendInvoice, Invoice(1), createdBy = "billing-clerk")
-                val second = pendenz.enqueue(sendInvoice, Invoice(2), createdBy = "billing-clerk")
-                pendenz.enqueue(sendInvoice, Invoice(3), createdBy = "ticket-agent")
+                val first = pendenz.enqueue(sendInvoice, Invoice(1)) { createdBy = "billing-clerk" }
+                val second = pendenz.enqueue(sendInvoice, Invoice(2)) { createdBy = "billing-clerk" }
+                pendenz.enqueue(sendInvoice, Invoice(3)) { createdBy = "ticket-agent" }
                 val byClerk = TaskQuery(createdBy = "billing-clerk", limit = 1)
 
                 // Act

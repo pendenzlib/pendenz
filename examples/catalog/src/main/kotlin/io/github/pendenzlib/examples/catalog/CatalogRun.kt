@@ -102,12 +102,10 @@ private class Run(
 
     suspend fun play(): CatalogReport {
         val cycle =
-            pendenz.cycles.start(
-                Catalog.CLASSIFY,
-                CycleTasks.query("SELECT id FROM product ORDER BY id"),
-                description = "Categorise the catalogue",
-                createdBy = "catalog-run",
-            )
+            pendenz.cycles.start(Catalog.CLASSIFY, CycleTasks.query("SELECT id FROM product ORDER BY id")) {
+                description = "Categorise the catalogue"
+                createdBy = "catalog-run"
+            }
         val tasks = progress(cycle).values.sum()
         log.info(
             "cycle {} started with {} tasks; limits in {}: {}",

@@ -73,7 +73,7 @@ class HoldEndToEndTest {
                 startWorker(pendenz)
 
                 // Act
-                val id = pendenz.enqueue(refund, Refund("acme", 50), createdBy = "ada")
+                val id = pendenz.enqueue(refund, Refund("acme", 50)) { createdBy = "ada" }
 
                 // Assert
                 delay(500) // fixed wait on purpose: the worker polls meanwhile and must leave the task alone
@@ -90,7 +90,7 @@ class HoldEndToEndTest {
                 // Arrange
                 val pendenz = pendenz()
                 startWorker(pendenz)
-                val id = pendenz.enqueue(refund, Refund("acme", 50), createdBy = "ada")
+                val id = pendenz.enqueue(refund, Refund("acme", 50)) { createdBy = "ada" }
 
                 // Act
                 val resumed = pendenz.resume(id, actor = "bob")
@@ -112,7 +112,10 @@ class HoldEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(refund, Refund("acme", 50), runAt = Instant.now().plus(Duration.ofHours(1)))
+                val id =
+                    pendenz.enqueue(refund, Refund("acme", 50)) {
+                        runAt = Instant.now().plus(Duration.ofHours(1))
+                    }
                 val runAt = pendenz.find(id)!!.runAt
 
                 // Act
@@ -130,7 +133,7 @@ class HoldEndToEndTest {
                 // Arrange
                 val pendenz = pendenz()
                 startWorker(pendenz)
-                val id = pendenz.enqueue(refund, Refund("acme", 50), createdBy = "ada")
+                val id = pendenz.enqueue(refund, Refund("acme", 50)) { createdBy = "ada" }
 
                 // Act
                 val cancelled = pendenz.cancel(id, actor = "bob", reason = "duplicate claim")
@@ -234,7 +237,7 @@ class HoldEndToEndTest {
                 val pendenz = pendenz()
                 startWorker(pendenz)
                 val payloads = List(5) { Refund("customer-$it", 10) }
-                val cycle = pendenz.cycles.start(refund, CycleTasks.of(payloads), createdBy = "ada")
+                val cycle = pendenz.cycles.start(refund, CycleTasks.of(payloads)) { createdBy = "ada" }
 
                 // Act
                 val resumed = pendenz.cycles.resumeHeld(cycle, SECOND_PAIR_OF_EYES, actor = "bob")

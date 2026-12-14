@@ -62,7 +62,7 @@ class ResourceLimitTest {
                 val pendenz = pendenz { register(perCustomer) { _, _ -> } }
 
                 val derived = pendenz.enqueue(perCustomer, Mail("acme"))
-                val overridden = pendenz.enqueue(perCustomer, Mail("acme"), resource = "customer:globex")
+                val overridden = pendenz.enqueue(perCustomer, Mail("acme")) { resource = "customer:globex" }
 
                 // Assert
                 assertThat(pendenz.find(derived)!!.resource).isEqualTo("customer:acme")
@@ -173,7 +173,7 @@ class ResourceLimitTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { register(mail) { _, _ -> } }
-                repeat(3) { pendenz.enqueue(mail, Mail(guest(it)), lane = "batch") }
+                repeat(3) { pendenz.enqueue(mail, Mail(guest(it))) { lane = "batch" } }
                 pendenz.resources.setLimit("mail-server", 1)
                 store.transaction { store.claimFromGroup(it, "w1", ClaimGroup(0, "mail", "batch"), 1, clock.now) }
 

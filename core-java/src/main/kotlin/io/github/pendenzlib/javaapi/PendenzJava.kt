@@ -1,6 +1,7 @@
 package io.github.pendenzlib.javaapi
 
 import io.github.pendenzlib.Backlog
+import io.github.pendenzlib.EnqueueOptions
 import io.github.pendenzlib.EnqueueRequest
 import io.github.pendenzlib.ExecutionTimeoutSetting
 import io.github.pendenzlib.Pendenz
@@ -78,22 +79,8 @@ public class PendenzJava<ID : Any> private constructor(
     public fun <P : Any> enqueue(
         type: TaskType<P>,
         payload: P,
-        options: EnqueueOptions<ID> = EnqueueOptions.defaults(),
-    ): ID =
-        runBlocking {
-            pendenz.enqueue(
-                type,
-                payload,
-                options.runAt,
-                options.id,
-                options.idempotencyKey,
-                options.createdBy,
-                options.lane,
-                options.priority,
-                options.resource,
-                options.correlationId,
-            )
-        }
+        options: EnqueueOptions<ID> = EnqueueOptions(),
+    ): ID = runBlocking { pendenz.enqueue(type, payload, options) }
 
     /** Enqueues inside the caller's transaction; the caller commits. */
     @JvmOverloads
@@ -101,32 +88,20 @@ public class PendenzJava<ID : Any> private constructor(
         connection: Connection,
         type: TaskType<P>,
         payload: P,
-        options: EnqueueOptions<ID> = EnqueueOptions.defaults(),
-    ): ID =
-        pendenz.enqueue(
-            connection,
-            type,
-            payload,
-            options.runAt,
-            options.id,
-            options.idempotencyKey,
-            options.createdBy,
-            options.lane,
-            options.priority,
-            options.resource,
-            options.correlationId,
-        )
+        options: EnqueueOptions<ID> = EnqueueOptions(),
+    ): ID = pendenz.enqueue(connection, type, payload, options)
 
     /**
      * Enqueues [requests] in one transaction and blocks until they are
      * stored, joining the caller's transaction as [enqueue] does. The ids
      * come back in the order of the requests. See ADR 0046.
      *
-     * @param createdBy who or what enqueues the whole list; the caller defaults' actor when null.
+     * @param createdBy who or what enqueues the list, for every request whose options name no creator; the
+     *   caller defaults' actor when null.
      */
     @JvmOverloads
     public fun enqueueAll(
-        requests: List<EnqueueRequest<*>>,
+        requests: List<EnqueueRequest<ID, *>>,
         createdBy: String? = null,
     ): List<ID> = runBlocking { pendenz.enqueueAll(requests, createdBy) }
 
@@ -134,7 +109,7 @@ public class PendenzJava<ID : Any> private constructor(
     @JvmOverloads
     public fun enqueueAll(
         connection: Connection,
-        requests: List<EnqueueRequest<*>>,
+        requests: List<EnqueueRequest<ID, *>>,
         createdBy: String? = null,
     ): List<ID> = pendenz.enqueueAll(connection, requests, createdBy)
 
@@ -148,25 +123,16 @@ public class PendenzJava<ID : Any> private constructor(
     public fun <P : Any> enqueueAsync(
         type: TaskType<P>,
         payload: P,
-        options: EnqueueOptions<ID> = EnqueueOptions.defaults(),
+        options: EnqueueOptions<ID> = EnqueueOptions(),
     ): CompletableFuture<ID> {
         checkOpen()
-        val createdBy = options.createdBy ?: pendenz.callerDefaults.actor()
-        val correlationId = options.correlationId ?: pendenz.callerDefaults.correlationId()
-        return calls.future {
-            pendenz.enqueue(
-                type,
-                payload,
-                options.runAt,
-                options.id,
-                options.idempotencyKey,
-                createdBy,
-                options.lane,
-                options.priority,
-                options.resource,
-                correlationId,
-            )
-        }
+        val identified =
+            options
+                .toBuilder()
+                .createdBy(options.createdBy ?: pendenz.callerDefaults.actor())
+                .correlationId(options.correlationId ?: pendenz.callerDefaults.correlationId())
+                .build()
+        return calls.future { pendenz.enqueue(type, payload, identified) }
     }
 
     /** Reads a task back, empty when there is none. */

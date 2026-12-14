@@ -92,7 +92,7 @@ class TaskInterceptorTest {
                         proceed()
                     }
                 val pendenz = pendenz(handler = { _, _ -> }, reading)
-                pendenz.enqueue(send, Invoice("2026-0042"), createdBy = "billing-run")
+                pendenz.enqueue(send, Invoice("2026-0042")) { createdBy = "billing-run" }
 
                 pendenz.runPending()
 

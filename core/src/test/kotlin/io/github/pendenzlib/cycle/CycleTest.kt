@@ -43,13 +43,11 @@ class CycleTest {
                 val pendenz = pendenz()
 
                 val id =
-                    pendenz.cycles.start(
-                        sendInvoice,
-                        CycleTasks.of(invoices),
-                        "October",
-                        "billing-run",
-                        priority = 2,
-                    )
+                    pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices)) {
+                        description = "October"
+                        createdBy = "billing-run"
+                        priority = 2
+                    }
 
                 // Assert
                 val cycle = pendenz.cycles.find(id)!!
@@ -75,8 +73,9 @@ class CycleTest {
                             pendenz.cycles.start(
                                 sendInvoice,
                                 CycleTasks.query("SELECT 1", resource = "'customer:' || q.customer"),
-                                resource = CycleResource.fixed("mail-server"),
-                            )
+                            ) {
+                                resource = CycleResource.fixed("mail-server")
+                            }
                         }
                     }
 
@@ -190,7 +189,7 @@ class CycleTest {
                         store(store)
                         clock(clock)
                         register(sendInvoice) { ctx, invoice ->
-                            ctx.enqueue(remind, invoice, runAt = clock.now.plus(java.time.Duration.ofDays(14)))
+                            ctx.enqueue(remind, invoice) { runAt = clock.now.plus(java.time.Duration.ofDays(14)) }
                         }
                         register(remind) { _, _ -> }
                     }

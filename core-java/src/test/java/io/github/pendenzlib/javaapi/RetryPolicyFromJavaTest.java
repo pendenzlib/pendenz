@@ -2,6 +2,7 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.pendenzlib.EnqueueOptions;
 import io.github.pendenzlib.FailedAttempt;
 import io.github.pendenzlib.OutcomeNotRecordedException;
 import io.github.pendenzlib.RetryPolicy;
@@ -35,7 +36,7 @@ class RetryPolicyFromJavaTest {
                 .build()) {
             // Arrange
             Long mailed = pendenz.enqueue(
-                    greet, new Greeting("Ada"), EnqueueOptions.<Long>defaults().resource("mail-server"));
+                    greet, new Greeting("Ada"), EnqueueOptions.<Long>builder().resource("mail-server").build());
             Long other = pendenz.enqueue(greet, new Greeting("Bob"));
 
             // Act

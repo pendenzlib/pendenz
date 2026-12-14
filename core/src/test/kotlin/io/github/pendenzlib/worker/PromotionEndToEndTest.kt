@@ -94,7 +94,7 @@ class PromotionEndToEndTest {
         fun `worker - three batches of another type's tasks are due, poll interval of a minute - all become PENDING`() =
             runBlocking<Unit> {
                 // Arrange: the worker of the reminders claims none of them, so only full batches make it poll again
-                repeat(12) { billing.enqueue(closeInvoice, CloseInvoice(4700L + it), runAt = inAnHour()) }
+                repeat(12) { billing.enqueue(closeInvoice, CloseInvoice(4700L + it)) { runAt = inAnHour() } }
                 makeDue("task_type = 'close-invoice'")
 
                 // Act
@@ -290,7 +290,11 @@ class PromotionEndToEndTest {
     private suspend fun scheduleInvoice(
         invoiceId: Long,
         customer: String? = null,
-    ): Long = billing.enqueue(closeInvoice, CloseInvoice(invoiceId), runAt = inAnHour(), correlationId = customer)
+    ): Long =
+        billing.enqueue(closeInvoice, CloseInvoice(invoiceId)) {
+            runAt = inAnHour()
+            correlationId = customer
+        }
 
     /** The rule of an application: at most one task per customer waits for a worker. */
     private fun oneWaitingTaskPerCustomer() {
@@ -326,7 +330,7 @@ class PromotionEndToEndTest {
     private fun inAnHour(): Instant = Instant.now().plusSeconds(3600)
 
     private suspend fun scheduleReminder(customer: String): Long =
-        reminders.enqueue(sendReminder, Reminder(customer), runAt = inAnHour())
+        reminders.enqueue(sendReminder, Reminder(customer)) { runAt = inAnHour() }
 
     /** Moves the run time of the rows [where] names into the past; they stay SCHEDULED. */
     private fun makeDue(

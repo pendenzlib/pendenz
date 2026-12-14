@@ -2,6 +2,7 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.pendenzlib.EnqueueOptions;
 import io.github.pendenzlib.cycle.CycleTasks;
 import io.github.pendenzlib.ExponentialBackoff;
 import io.github.pendenzlib.Hold;
@@ -46,7 +47,7 @@ class HoldFromJavaTest {
     @Test
     void enqueue_ruleFromALambdaHoldsThePayload_taskIsOnHoldWithTheReason() {
         try (PendenzJava<Long> pendenz = pendenz()) {
-            Long id = pendenz.enqueue(VETTED, new Greeting("Mallory"), EnqueueOptions.<Long>defaults().createdBy("clerk"));
+            Long id = pendenz.enqueue(VETTED, new Greeting("Mallory"), EnqueueOptions.<Long>builder().createdBy("clerk").build());
 
             // Assert
             TaskRecord<Long> task = pendenz.find(id).orElseThrow();
@@ -68,7 +69,7 @@ class HoldFromJavaTest {
     void resume_heldTask_becomesPendingAndNamesWhoResumed() {
         // Arrange
         try (PendenzJava<Long> pendenz = pendenz()) {
-            Long id = pendenz.enqueue(VETTED, new Greeting("Mallory"), EnqueueOptions.<Long>defaults().createdBy("clerk"));
+            Long id = pendenz.enqueue(VETTED, new Greeting("Mallory"), EnqueueOptions.<Long>builder().createdBy("clerk").build());
 
             boolean resumed = pendenz.resume(id, "manager");
 

@@ -2,6 +2,8 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.pendenzlib.EnqueueOptions;
+import io.github.pendenzlib.cycle.CycleOptions;
 import io.github.pendenzlib.cycle.CycleTasks;
 import io.github.pendenzlib.TaskQuery;
 import io.github.pendenzlib.TaskStatus;
@@ -24,8 +26,8 @@ class TaskQueryFromJavaTest {
                 .register(GREET, (ctx, p) -> {})
                 .build()) {
             // Arrange
-            Long own = pendenz.enqueue(GREET, new Greeting("Ada"), EnqueueOptions.<Long>defaults().createdBy("ticket-agent"));
-            pendenz.enqueue(GREET, new Greeting("Grace"), EnqueueOptions.<Long>defaults().createdBy("billing-clerk"));
+            Long own = pendenz.enqueue(GREET, new Greeting("Ada"), EnqueueOptions.<Long>builder().createdBy("ticket-agent").build());
+            pendenz.enqueue(GREET, new Greeting("Grace"), EnqueueOptions.<Long>builder().createdBy("billing-clerk").build());
             TaskQuery query = new TaskQuery("ticket-agent", Set.of(), Set.of(TaskStatus.PENDING));
 
             // Act
@@ -43,8 +45,8 @@ class TaskQueryFromJavaTest {
                 .register(GREET, (ctx, p) -> {})
                 .build()) {
             // Arrange
-            Long own = pendenz.enqueue(GREET, new Greeting("Ada"), EnqueueOptions.<Long>defaults().createdBy("ticket-agent"));
-            pendenz.enqueue(GREET, new Greeting("Grace"), EnqueueOptions.<Long>defaults().createdBy("billing-clerk"));
+            Long own = pendenz.enqueue(GREET, new Greeting("Ada"), EnqueueOptions.<Long>builder().createdBy("ticket-agent").build());
+            pendenz.enqueue(GREET, new Greeting("Grace"), EnqueueOptions.<Long>builder().createdBy("billing-clerk").build());
             TaskQuery query = TaskQuery.builder()
                     .types("greet")
                     .statuses(TaskStatus.PENDING)
@@ -68,7 +70,7 @@ class TaskQueryFromJavaTest {
                 .build()) {
             // Arrange
             List<Greeting> guests = List.of(new Greeting("Ada"), new Greeting("Bob"));
-            Long welcome = pendenz.cycles().start(GREET, CycleTasks.of(guests), CycleOptions.<Long>defaults());
+            Long welcome = pendenz.cycles().start(GREET, CycleTasks.of(guests), new CycleOptions<>());
             pendenz.enqueue(GREET, new Greeting("Grace"));
 
             // Act
