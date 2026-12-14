@@ -520,3 +520,56 @@ The maintainer took the proposals; each is the first choice named.
 12. **What is not added.** No option on `cycles.start` and no
     generated function for the cycle table; either of
     them.
+
+## Noted during implementation (2026-12-14)
+
+Deviations from the text: none.
+
+Decided without asking:
+
+- **Two transactions.** `cycles.pause` and `cycles.resume` run the
+  statement for the planned cycle in one transaction and, when it
+  changed no row, the move of the status in a second one, each with
+  its own report to the listener. With a `ConnectionProvider` that
+  joins a transaction of the caller both run in that one.
+- **One statement for both directions.**
+  `CycleSql.pausePlannedCycle` binds the mark, the id and the mark
+  again: `SET paused = ? ... WHERE id = ? AND status = 'PLANNED' AND
+  (paused IS TRUE) <> ?`.
+- **The event of a pause of a planned cycle** takes the task type
+  from a read of the row after the update, in the same transaction.
+- **Where the parameters stand.** `paused` is the last parameter of
+  the constructors of `CycleColumns`, `CycleRecord`, `NewCycle` and
+  `PlanOptions`, with a default only where the others have one
+  (`CycleColumns`, `PlanOptions`). In `CycleSql` the statement stands
+  after `replanCycle`, in both constructors; the insert binds the
+  mark after the start time.
+- **The mark outside `PLANNED`** is written by nothing: a start and a
+  cancel leave the column as it is.
+- The tests of the API are in a class of their own,
+  `PlannedCyclePauseTest`; those on PostgreSQL are the group `Pause`
+  of `PlannedCycleEndToEndTest`.
+- The test `pause - PLANNED cycle - returns false and the cycle stays
+  PLANNED` of `PlannedCycleTest` stated the behaviour this ADR
+  changes and was removed.
+
+Counter-check, the new tests against the mechanism switched off (the
+pass asks no mark on either store, the statement for the planned
+cycle is not run, no guard for `pause`): 24 of the new tests failed
+in a first run, and the two that meet a start on PostgreSQL in a
+second one, in which the statement was skipped and not only its
+result. The tests that passed in both runs call the store method or
+read the column and do not depend on what was switched off.
+
+Found and not changed:
+
+- The schema check compares the name of the column. It does not
+  report a `paused` that is not a boolean or allows NULL; the second
+  is read as false by decision.
+- `PendenzMetrics` counts a pause of a planned cycle and one of a
+  started cycle under the same action, as decided.
+- Not tried: a pause in a joined transaction under `REPEATABLE READ`,
+  and `lockDueCycle` against a pause that commits between its
+  snapshot and its lock. The second is covered as far as the test
+  with an uncommitted pause goes: the pass skips the row and finds
+  the mark in its next run.

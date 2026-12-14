@@ -239,13 +239,20 @@ end of the predecessor counts; null, and a value that is neither
 `FINISHED` nor `ANY`, reads as `FINISHED`.
 
 ```sql
-SELECT c.id, c.task_type, c.description, c.starts_at, c.starts_after, c.starts_after_end,
+SELECT c.id, c.task_type, c.description, c.paused, c.starts_at, c.starts_after, c.starts_after_end,
        p.status AS predecessor
 FROM pendenz_cycle c
 LEFT JOIN pendenz_cycle p ON p.id = c.starts_after
 WHERE c.status = 'PLANNED'
 ORDER BY c.starts_at NULLS FIRST, c.id;
 ```
+
+A row with `paused` true is not started, whatever its conditions,
+until it is [resumed](#pause-a-planned-cycle)
+([ADR 0064](adr/0064-pausing-a-planned-cycle.md)); the cycles planned
+behind it wait with it. Nothing ends a pause by itself, and neither of
+the two lists below shows a cycle that has been paused for long: this
+one does.
 
 A row with `starts_after` set and `predecessor` null waits for a cycle
 whose row is gone. Retention keeps a cycle that a planned cycle names,
@@ -283,6 +290,12 @@ out of the plan as shown further down. A lock whose `locked_until` has
 passed is cleared by the next maintenance sweep; when it stays, the
 sweep is failing and the log says why.
 
+A paused cycle is not late and is left out. Lateness is counted from
+the start time, the end of the predecessor and the creation of the
+row, none of which a resume changes: a cycle that was paused past its
+time is listed from its resume until the next pass starts it, at most
+one `cycleInterval`.
+
 ```sql
 SELECT c.id, c.task_type, c.description, c.starts_at, p.finished_at AS predecessor_ended,
        (SELECT count(*) FROM pendenz_task t
@@ -290,6 +303,7 @@ SELECT c.id, c.task_type, c.description, c.starts_at, p.finished_at AS predecess
 FROM pendenz_cycle c
 LEFT JOIN pendenz_cycle p ON p.id = c.starts_after
 WHERE c.status = 'PLANNED'
+  AND c.paused IS NOT TRUE
   AND (c.starts_at IS NULL OR c.starts_at <= now())
   AND (c.starts_after IS NULL
        OR p.status = 'FINISHED'
@@ -334,7 +348,9 @@ Recurrences that are switched on and have no cycle that is planned or
 running: the type name is misspelt, no queue has a cycle source for the
 type, the row cannot be read, or no worker runs the pass for cycles.
 A pass that finishes a cycle plans the next one at once; after
-`cycles.cancel` the recurrence is listed until the next pass.
+`cycles.cancel` the recurrence is listed until the next pass. A planned
+cycle that is paused counts as a cycle ahead: a series that waits for
+a resume is not listed here.
 
 ```sql
 SELECT r.task_type, r.every, r.cron, r.zone
@@ -366,7 +382,8 @@ WHERE c.status = 'PLANNED' AND p.status = 'CANCELLED'
 `cycles.replan` of the API checks the new predecessor and refuses a
 circle; the `UPDATE` checks nothing, and the listener does not hear it.
 The guard on the status leaves a cycle alone that a worker has started.
-With all three columns null the next pass starts the cycle.
+With all three columns null the next pass starts the cycle, unless it
+is paused.
 
 ```sql
 -- another start time
@@ -388,6 +405,29 @@ needs a cycle source for the type:
 ```sql
 INSERT INTO pendenz_cycle (task_type, status, description, starts_at)
 VALUES ('send-invoice', 'PLANNED', 'February invoices', '2027-02-01 06:00+01');
+```
+
+## Pause a planned cycle
+
+The mark keeps a planned cycle, and every cycle planned behind it,
+from starting; the conditions of the plan stay
+([ADR 0064](adr/0064-pausing-a-planned-cycle.md)). The guard on the
+status leaves a cycle alone that a worker has started: an `UPDATE` that
+changes no row means the cycle runs, and it is paused as shown in the
+next section. The listener does not hear these statements.
+
+```sql
+-- pause
+UPDATE pendenz_cycle SET paused = true, version = version + 1
+WHERE id = 9 AND status = 'PLANNED';
+
+-- resume: due when its conditions hold, at the next pass at the earliest
+UPDATE pendenz_cycle SET paused = false, version = version + 1
+WHERE id = 9 AND status = 'PLANNED';
+
+-- plan a cycle that waits for a resume
+INSERT INTO pendenz_cycle (task_type, status, description, paused)
+VALUES ('send-invoice', 'PLANNED', 'February invoices', true);
 ```
 
 ## Pause a cycle

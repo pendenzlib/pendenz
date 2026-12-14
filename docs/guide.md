@@ -342,6 +342,24 @@ the schema check reports each missing column as an error. A row the
 has four values refuses the insert of a planned cycle and nothing else;
 without the index the pass reads the whole cycle table.
 
+A cycle table of a version before
+[ADR 0064](adr/0064-pausing-a-planned-cycle.md) needs one column more,
+again also in an application that pauses no planned cycle. Workers of
+the earlier version are stopped first: one that still runs does not
+know the column and starts a paused cycle, without an error.
+
+```sql
+ALTER TABLE billing_cycle ADD COLUMN paused boolean NOT NULL DEFAULT false;
+
+-- The progress view shows the column at its end: drop it, then run the generated DDL again
+DROP VIEW billing_cycle_progress;
+```
+
+Without the column every statement that names it fails: the insert of
+`cycles.start` and `cycles.plan`, every read of a cycle row, and the
+pass for cycles, which logs it at `ERROR` once per interval. The
+schema check reports the missing column as an error.
+
 `PostgresDdl.indexes(table)`, `PostgresDdl.cycleProgressView(table,
 cycleTable)`, `PostgresOperatorDdl.views(table)` and
 `PostgresOperatorDdl.functions(table, cycleTable)` print the current
@@ -1267,8 +1285,8 @@ reasons, per call:
 | `restart` | the task is `CANCELLED` and its handler has not returned: `lockedBy` of the record is still set. The same call succeeds once the handler has returned and the worker has cleared the lock; the lock of a worker that died is cleared by a maintenance sweep after it has expired |
 | `restart` | the task belongs to a cycle that is `CANCELLED` |
 | `hold` | the task is held already; the first reason stays |
-| `cycles.pause` | the cycle is not `ACTIVE` |
-| `cycles.resume` | the cycle is not `PAUSED` |
+| `cycles.pause` | the cycle is `PAUSED`, a `PLANNED` cycle that is paused already, or has ended |
+| `cycles.resume` | the cycle is neither `PAUSED` nor a `PLANNED` cycle that is paused |
 | `cycles.cancel` | the cycle is `FINISHED` or `CANCELLED` |
 | `cycles.replan` | the cycle is not `PLANNED` any more |
 
@@ -1306,6 +1324,7 @@ There is no switch for a whole queue. What stops which work:
 | `resources.setLimit(name, 0)` | the claim of every task whose resource matches, until the limit is raised | running tasks; tasks without a resource; a resource for which a longer limit row matches, whose own value counts |
 | `resources.block(name, until)` | the same, until the time has passed | running tasks; tasks without a resource |
 | `cycles.pause(id)` | the waiting tasks of one cycle: they are `ON_HOLD` until `cycles.resume` | running tasks of the cycle; tasks that are held already keep their own reason |
+| `cycles.pause(id)` on a planned cycle | its start, and with it the start of every cycle planned behind it, until `cycles.resume` ([ADR 0064](adr/0064-pausing-a-planned-cycle.md)) | a start that is running: the pause waits for it and pauses the started cycle |
 | `hold(id, reason)` | one task that waits | a running task |
 | `Hold.always(reason)` on the task type | every task of the type from its enqueue on, until someone resumes it | tasks enqueued before the type had the rule |
 | stopping the workers | everything on that queue | nothing; tasks stay as they are and run when a worker starts |

@@ -10,6 +10,13 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Added
 
+- **A planned cycle can be paused** (ADR 0064). `cycles.plan(type) {
+  paused = true }` plans a cycle that the pass does not start until
+  `cycles.resume(id)`; `cycles.pause(id)` does the same for a cycle that
+  is planned already. The cycle stays `PLANNED` and keeps its start
+  time and its predecessor, and the cycles planned behind it wait with
+  it. New: `PlanOptions.paused`, `CycleRecord.paused`,
+  `CycleColumns.paused`, the column in the progress view.
 - **`EnqueueOptions`, `CycleOptions` and `PlanOptions` in the core**
   (ADR 0063): the optional attributes of an enqueue, of a cycle and of
   a plan as values with a constructor of named parameters, `builder()`
@@ -271,6 +278,25 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Changed
 
+- **The cycle table needs the column `paused`** (ADR 0064), also in an
+  application that pauses nothing: `ALTER TABLE billing_cycle ADD COLUMN
+  paused boolean NOT NULL DEFAULT false`, and the progress view is
+  created again. Workers of the earlier version are stopped first; one
+  that still runs starts paused cycles. The guide has the statements
+  under "A table created by an earlier version".
+- **`cycles.pause` and `cycles.resume` take a planned cycle**
+  (ADR 0064), for which they returned false. A `cycles.pause` that meets
+  the start of the cycle waits for it and pauses the started cycle. A
+  cycle source that calls `cycles.pause` for the cycle it is asked about
+  gets an `IllegalStateException` where it got false; the start of that
+  cycle then fails at every pass.
+- **`cycles.replan` without conditions does not start a paused cycle**
+  (ADR 0064): the mark stays until `cycles.resume`.
+- **Stores and dialects** (ADR 0064): `CycleStore.pausePlannedCycle` is
+  abstract and `CycleSql` takes its statement, the insert of a cycle
+  binds the mark after the start time, and the statements for the due
+  cycles ask it. The constructors of `CycleColumns`, `CycleRecord`,
+  `PlanOptions`, `NewCycle` and `CycleSql` have a parameter more.
 - **`cancel` takes the reason before the actor** (ADR 0063):
   `cancel(id, reason = null, actor = null)`, and
   `PendenzJava.cancel(id, reason, actor)`. A call that passes a text by

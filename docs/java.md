@@ -94,7 +94,10 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   `PredecessorEnd`, the description, the creator and the id:
   `PlanOptions.<Long>builder().startsAfter(invoices).startsAfterEnd(PredecessorEnd.ANY).build()`. `cycles().replan(id, startsAt,
   startsAfter, startsAfterEnd)` gives the whole plan, with `null` for a
-  condition that is removed. The tasks of planned cycles come from a
+  condition that is removed. `PlanOptions.<Long>builder().paused(true)`
+  plans a cycle that no pass starts until `cycles().resume(id)`, and
+  `cycles().pause(id)` does the same for a cycle that is planned already
+  ([ADR 0064](adr/0064-pausing-a-planned-cycle.md)). The tasks of planned cycles come from a
   lambda on the builder:
   `cycleSource(SEND_INVOICE, cycle -> CyclePlan.of(CycleTasks.query(UNSENT)))`
   ([ADR 0057](adr/0057-planned-cycles.md)).

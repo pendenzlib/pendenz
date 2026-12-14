@@ -208,27 +208,46 @@ cycleSource(sendInvoice) { cycle ->
 The id is a number the queue assigned, so it can stand in the text of
 the query; a value that comes from a user cannot.
 
-A planned cycle has no switch that holds it. A chain that is to be
-built before any of it runs uses the start time in its place: the
-first cycle gets a start time far ahead, the others are planned behind
-it, and `cycles.replan` without conditions releases the first one for
-the next pass:
+A planned cycle can be **paused**
+([ADR 0064](adr/0064-pausing-a-planned-cycle.md)). It stays `PLANNED`,
+keeps its conditions and carries a mark, the column `paused`; the pass
+does not start it until `cycles.resume`. A chain that is to be built
+before any of it runs is planned with its first cycle paused, since a
+cycle behind a planned cycle waits for it:
 
 ```kotlin
-val first = pendenz.cycles.plan(importOrders) { startsAt = Instant.parse("9999-01-01T00:00:00Z") }
+val first = pendenz.cycles.plan(importOrders) { paused = true; startsAt = monday }
 val second = pendenz.cycles.plan(sendInvoice) { startsAfter = first }
 val third = pendenz.cycles.plan(sendReminder) { startsAfter = second }
-pendenz.cycles.replan(first)    // no start time, no predecessor: due at once
+pendenz.cycles.resume(first)    // due when Monday has come
 ```
 
-The start time is a placeholder here, and the row does not say so:
-
-- a query or a screen that sorts by `starts_at` or shows the next
-  start reads the placeholder as a time;
-- the release gives the whole plan. A chain that is to start at a
-  time of its own is released with that time,
-  `cycles.replan(first, startsAt = monday)`; it cannot be stored in the
-  plan beforehand.
+- `paused = true` is written with the row, so no pass sees the cycle
+  without the mark. `cycles.pause(id)` sets it on a cycle that is
+  planned already and `cycles.resume(id)` removes it; each returns
+  false when nothing changed.
+- `cycles.replan` leaves the mark: a paused chain is put in order and
+  given its start time, and a `replan` without conditions does not
+  start a paused cycle. `cycles.cancel` calls it off like any planned
+  cycle.
+- `cycles.pause` asks nothing about the status. A cycle that has
+  started becomes `PAUSED` and its waiting tasks `ON_HOLD`; a pause
+  that meets the start of a planned cycle waits for it, as long as the
+  cycle's source takes, and then pauses the started cycle. The
+  listener's event says which it was: its status before is `PLANNED`
+  or `ACTIVE`.
+- The mark is read only while the cycle is `PLANNED`, and `NULL` in a
+  table whose column allows it reads as not paused.
+- A cycle source must not pause the cycle it is asked about; the call
+  throws, like `replan` and `cancel` from there.
+- The planned cycle of a [recurrence](#recurring-cycles) can be paused
+  as well. Nothing further is planned for the series while it waits,
+  and the fire times in between are not caught up; `enabled = false`
+  on the recurrence is the other switch, which lets the planned cycle
+  run and plans none after it.
+- A paused cycle waits without a bound, and nothing reports it. The
+  [list of planned cycles](sql-recipes.md#which-cycles-are-planned)
+  shows the mark.
 
 Workers start planned cycles in their **pass for cycles**, which runs
 every `WorkerOptions.cycleInterval`, by default the maintenance

@@ -1021,7 +1021,8 @@ due" above describes the status part of the condition.
 Note of 2026-12-14: [ADR 0064](0064-pausing-a-planned-cycle.md) lets
 `cycles.pause` and `cycles.resume` take a planned cycle. It stays
 `PLANNED` and carries a mark, `paused`, that the pass asks besides the
-two conditions above. "Cannot be paused" in "A fifth cycle status and four columns" holds
-for the status transitions only, and a `replan` without conditions
-makes a cycle due at once only when it is not paused. The guard for
+two conditions above. "Cannot be paused" in "A fifth cycle status and
+four columns" holds for the status transitions only, and a `replan`
+without conditions makes a cycle due at once only when it is not
+paused. The guard for
 calls from a cycle source covers `pause` of the cycle as well.
