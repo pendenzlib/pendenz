@@ -140,7 +140,9 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   thread that is interrupted while a call waits gets that exception
   with an `InterruptedException` as the cause and stays interrupted;
   `close()` on such a thread tells the workers to stop and throws
-  without waiting for them.
+  without waiting for them. Inside a handler, an interrupt that meets
+  a call of the facade ends the handler as any interrupt does: a
+  timeout is recorded as a timeout.
 - The methods that take the caller's `Connection`, `enqueue`,
   `enqueueAll` and those of `cycles()`, declare `throws SQLException`
   and throw it as it is, like the JDBC calls around them.

@@ -356,3 +356,42 @@ handler that calls the facade and lets the `PendenzSqlException`
 pass, and one through a `@Transactional` method of Spring; the
 measurement of the commit is in the context, and no test of the
 starter states the rollback.
+
+## Noted in the review of the implementation (2026-12-14)
+
+By the author of the implementation, against the criteria of the
+project's review. A general review of the diff by readers who know
+neither the decision nor the code has not run.
+
+Found and fixed:
+
+- **A handler that is interrupted inside a call of the facade.** The
+  decision wraps the interrupt, and the adapter that runs blocking
+  handlers knew the cancellation of a handler by its
+  `InterruptedException`. Measured with a handler that calls `find`
+  in a loop under an execution timeout of 300 ms: the task recorded
+  `UndeclaredThrowableException: java.lang.InterruptedException`
+  where it recorded `Timed out waiting for 300 ms` before. The
+  adapter now throws the wrapped `InterruptedException` itself; a
+  test states the recorded timeout. This is a rule the decision did
+  not have: the facade wraps an interrupt for its caller, and the
+  worker reads it as the interrupt when that caller is a handler.
+
+Checked and left:
+
+- **The review of the draft said that `runBlocking` refuses a thread
+  that is already interrupted before it runs anything.** With the
+  coroutines version of the project it does not: a call that never
+  waits returns its result, see "Noted during implementation".
+- **Two helpers named `blocking`** in the module, one for a method of
+  the facade and one for a handler on a dispatcher. They differ in
+  their parameters and were not renamed.
+- **Commits in the middle** build alone: the exception and the
+  translation arrive in one commit with their tests.
+- Performance, resources, security: one `try` around each call; the
+  message of `PendenzSqlException` is that of the driver and can
+  quote values of a row, which its KDoc says.
+
+Nothing found under concurrency beyond the interrupt, and nothing
+under the Spring adapters: neither module catches an `SQLException`
+of the facade.

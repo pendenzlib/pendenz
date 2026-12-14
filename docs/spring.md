@@ -38,7 +38,10 @@ pendenz.worker.parallelism=8
 ```
 
 - The service uses the blocking `PendenzJava`: a Kotlin `suspend` function
-  cannot be `@Transactional` with JDBC's transaction manager.
+  cannot be `@Transactional` with JDBC's transaction manager. Its
+  blocking methods throw unchecked exceptions only, a failure of the
+  database as `PendenzSqlException`, so the method rolls back by
+  Spring's default rule ([Java](java.md)).
 - From Java, `TaskRegistration.blocking(sendInvoice, (ctx, payload) -> ...)`
   registers a blocking handler.
 - `PendenzCustomizer` beans receive the builder for anything else: a
