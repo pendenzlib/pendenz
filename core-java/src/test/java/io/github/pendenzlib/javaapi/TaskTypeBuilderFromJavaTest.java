@@ -76,4 +76,11 @@ class TaskTypeBuilderFromJavaTest {
 
         assertThat(options.getPromotionBatchSize()).isEqualTo(500);
     }
+
+    @Test
+    void workerOptionsBuilder_failureLogIntervalOfZero_optionsCarryIt() {
+        WorkerOptions options = WorkerOptions.builder().failureLogInterval(Duration.ZERO).build();
+
+        assertThat(options.getFailureLogInterval()).isEqualTo(Duration.ZERO);
+    }
 }
