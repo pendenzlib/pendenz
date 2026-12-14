@@ -1,6 +1,6 @@
 # The log of a step that keeps failing
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-14
 
 ## Context
@@ -315,29 +315,29 @@ the setter of the builder.
   ADR 0050, ADR 0057 and ADR 0059, which describe an entry per poll
   or per pass.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-14)
 
-Each with the proposal this draft follows.
+The maintainer took the proposals; each is the first choice named.
 
 1. **The rule.** At most one entry per step and interval, with the
-   number left out (proposed); a full entry per kind of failure and
+   number left out; a full entry per kind of failure and
    short lines in between; the stack trace once and a line per
    failure.
 2. **Which steps.** The poll, the wait for work, the parts of
-   maintenance and of the pass for cycles (proposed); the poll
+   maintenance and of the pass for cycles; the poll
    alone; also the two `WARN` entries of a poll that repairs itself.
-3. **The time.** Elapsed time (proposed); the queue's `Clock`.
-4. **The default.** One minute (proposed); zero, so that the rule is
+3. **The time.** Elapsed time; the queue's `Clock`.
+4. **The default.** One minute; zero, so that the rule is
    switched on by the application.
 5. **The line when a step runs again.** At `INFO`, when failures were
-   left out (proposed); always after a failure; none.
+   left out; always after a failure; none.
 6. **The option.** `WorkerOptions.failureLogInterval` from zero to a
-   day (proposed); a constant.
-7. **The pace of a failing poll.** Unchanged (proposed); slowed
+   day; a constant.
+7. **The pace of a failing poll.** Unchanged; slowed
    down, as its own ADR.
 8. **`runPending` and `runMaintenance`.** No state, every failure
-   logged (proposed); state on the queue object.
+   logged; state on the queue object.
 9. **Tests that read the log.** A list appender of Logback in the
-   tests of the core, for this decision (proposed); only the class
+   tests of the core, for this decision; only the class
    that decides is tested, as ADR 0059 left its `ERROR` line
    untested.

@@ -70,4 +70,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0062](0062-the-packages-of-the-core.md) | The packages of the core | accepted |
 | [0063](0063-the-operations-of-a-queue.md) | The operations of a queue | accepted |
 | [0064](0064-pausing-a-planned-cycle.md) | Pausing a planned cycle | accepted |
-| [0065](0065-the-log-of-a-step-that-keeps-failing.md) | The log of a step that keeps failing | proposed |
+| [0065](0065-the-log-of-a-step-that-keeps-failing.md) | The log of a step that keeps failing | accepted |
