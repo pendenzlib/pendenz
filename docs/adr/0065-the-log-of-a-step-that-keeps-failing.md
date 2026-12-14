@@ -382,3 +382,26 @@ Not written: a test of two workers, each with its own state, and one
 of a wait for work that a handler's end cancels. Not measured: a
 database that refuses writes while rows are due, and a connection
 pool in front of a database that restarts.
+
+## Noted in the review of the implementation (2026-12-14)
+
+By the author of the implementation, against the criteria of the
+project's review. A general review of the diff by readers who know
+neither the decision nor the code has not run.
+
+Nothing was found that differs from the decision. Checked and left:
+
+- **Who reads and writes the state.** The claim loop and its wait
+  share one object and run one after the other; the maintenance and
+  the pass for cycles have one each. `runPending` and
+  `runMaintenance` build their own.
+- **The path without a fault**: one lookup under a lock per run of a
+  step, in a map that is empty until a step has failed.
+- **A part of a pass that sums up failures**, the starts and the
+  plans for recurrences, reports them without throwing, so the part
+  around it counts as run. Its own failures have their own step.
+- **A commit in the middle** builds alone: the option has a default,
+  and the starter passes it from the commit that adds the property.
+- During the documentation commit a script emptied five older ADRs
+  before appending their notes. They were restored from the commit
+  before and the notes appended again; their diff is additions only.
