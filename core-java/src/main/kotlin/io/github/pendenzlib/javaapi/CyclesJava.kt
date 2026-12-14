@@ -10,8 +10,8 @@ import io.github.pendenzlib.cycle.CycleTasks
 import io.github.pendenzlib.cycle.Cycles
 import io.github.pendenzlib.cycle.PlanOptions
 import io.github.pendenzlib.cycle.PredecessorEnd
-import kotlinx.coroutines.runBlocking
 import java.sql.Connection
+import java.sql.SQLException
 import java.time.Instant
 import java.util.Optional
 
@@ -29,16 +29,17 @@ public class CyclesJava<ID : Any> internal constructor(
         type: TaskType<P>,
         tasks: CycleTasks<P>,
         options: CycleOptions<ID> = CycleOptions(),
-    ): ID = runBlocking { cycles.start(type, tasks, options) }
+    ): ID = blocking { cycles.start(type, tasks, options) }
 
     /** Starts a cycle inside the caller's transaction; the caller commits. */
     @JvmOverloads
+    @Throws(SQLException::class)
     public fun <P : Any> start(
         connection: Connection,
         type: TaskType<P>,
         tasks: CycleTasks<P>,
         options: CycleOptions<ID> = CycleOptions(),
-    ): ID = cycles.start(connection, type, tasks, options)
+    ): ID = jdbc { cycles.start(connection, type, tasks, options) }
 
     /**
      * Plans a cycle and blocks until its row is stored; the pass for cycles of a worker starts it. See
@@ -48,15 +49,16 @@ public class CyclesJava<ID : Any> internal constructor(
     public fun plan(
         type: TaskType<*>,
         options: PlanOptions<ID> = PlanOptions(),
-    ): ID = runBlocking { cycles.plan(type, options) }
+    ): ID = blocking { cycles.plan(type, options) }
 
     /** Plans a cycle inside the caller's transaction; the caller commits. */
     @JvmOverloads
+    @Throws(SQLException::class)
     public fun plan(
         connection: Connection,
         type: TaskType<*>,
         options: PlanOptions<ID> = PlanOptions(),
-    ): ID = cycles.plan(connection, type, options)
+    ): ID = jdbc { cycles.plan(connection, type, options) }
 
     /**
      * Changes the plan of a cycle that is PLANNED. The call gives the whole plan: a condition passed as
@@ -68,50 +70,51 @@ public class CyclesJava<ID : Any> internal constructor(
         startsAt: Instant?,
         startsAfter: ID?,
         startsAfterEnd: PredecessorEnd?,
-    ): Boolean = runBlocking { cycles.replan(id, startsAt, startsAfter, startsAfterEnd) }
+    ): Boolean = blocking { cycles.replan(id, startsAt, startsAfter, startsAfterEnd) }
 
     /** Changes the plan of a cycle inside the caller's transaction; the caller commits. */
+    @Throws(SQLException::class)
     public fun replan(
         connection: Connection,
         id: ID,
         startsAt: Instant?,
         startsAfter: ID?,
         startsAfterEnd: PredecessorEnd?,
-    ): Boolean = cycles.replan(connection, id, startsAt, startsAfter, startsAfterEnd)
+    ): Boolean = jdbc { cycles.replan(connection, id, startsAt, startsAfter, startsAfterEnd) }
 
     /** Reads a cycle back, empty when there is none. */
-    public fun find(id: ID): Optional<CycleRecord<ID>> = Optional.ofNullable(runBlocking { cycles.find(id) })
+    public fun find(id: ID): Optional<CycleRecord<ID>> = Optional.ofNullable(blocking { cycles.find(id) })
 
     /** How many tasks of the cycle are in each status. */
-    public fun progress(id: ID): Map<TaskStatus, Int> = runBlocking { cycles.progress(id) }
+    public fun progress(id: ID): Map<TaskStatus, Int> = blocking { cycles.progress(id) }
 
     /** Pauses a cycle that runs, or keeps a planned one from starting (ADR 0064). See [Cycles.pause]. */
     @JvmOverloads
     public fun pause(
         id: ID,
         actor: String? = null,
-    ): Boolean = runBlocking { cycles.pause(id, actor) }
+    ): Boolean = blocking { cycles.pause(id, actor) }
 
     /** Resumes a paused cycle, also a planned one that was paused (ADR 0064). See [Cycles.resume]. */
     @JvmOverloads
     public fun resume(
         id: ID,
         actor: String? = null,
-    ): Boolean = runBlocking { cycles.resume(id, actor) }
+    ): Boolean = blocking { cycles.resume(id, actor) }
 
     /** Cancels a cycle. See [Cycles.cancel]. */
     @JvmOverloads
     public fun cancel(
         id: ID,
         actor: String? = null,
-    ): Boolean = runBlocking { cycles.cancel(id, actor) }
+    ): Boolean = blocking { cycles.cancel(id, actor) }
 
     /** Resumes every task of an active cycle that is held with exactly [reason]. See [Cycles.resumeHeld]. */
     public fun resumeHeld(
         id: ID,
         reason: String,
         actor: String,
-    ): Int = runBlocking { cycles.resumeHeld(id, reason, actor) }
+    ): Int = blocking { cycles.resumeHeld(id, reason, actor) }
 
     /**
      * Writes the rule by which the cycles of [type] recur, switched on unless [enabled] is false. See
@@ -122,11 +125,11 @@ public class CyclesJava<ID : Any> internal constructor(
         type: TaskType<*>,
         recurrence: CycleRecurrence,
         enabled: Boolean = true,
-    ): Unit = runBlocking { cycles.setRecurrence(type, recurrence, enabled) }
+    ): Unit = blocking { cycles.setRecurrence(type, recurrence, enabled) }
 
     /** Removes the recurrence of the task type named [type]. See [Cycles.removeRecurrence]. */
-    public fun removeRecurrence(type: String): Boolean = runBlocking { cycles.removeRecurrence(type) }
+    public fun removeRecurrence(type: String): Boolean = blocking { cycles.removeRecurrence(type) }
 
     /** Every recurrence as its row stands. See [Cycles.recurrences]. */
-    public fun recurrences(): List<CycleRecurrenceSetting> = runBlocking { cycles.recurrences() }
+    public fun recurrences(): List<CycleRecurrenceSetting> = blocking { cycles.recurrences() }
 }

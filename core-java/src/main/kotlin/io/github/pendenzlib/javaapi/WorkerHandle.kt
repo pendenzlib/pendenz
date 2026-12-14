@@ -1,8 +1,6 @@
 package io.github.pendenzlib.javaapi
 
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.runBlocking
 
 /**
  * A running worker. [close] stops it the graceful way (ADR 0005): no new
@@ -15,9 +13,14 @@ public class WorkerHandle internal constructor(
     public val isRunning: Boolean
         get() = job.isActive
 
-    /** Stops the worker and waits until it has stopped. Same as [close]. */
+    /**
+     * Stops the worker and waits until it has stopped. Same as [close]. On a thread that is interrupted the
+     * worker is told to stop and the call throws without waiting for it.
+     */
     public fun stop() {
-        runBlocking { job.cancelAndJoin() }
+        // Cancelled before the wait, so that the worker stops also when the wait is cut off by an interrupt.
+        job.cancel()
+        blocking { job.join() }
     }
 
     override fun close(): Unit = stop()
