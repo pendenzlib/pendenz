@@ -2,6 +2,7 @@ package io.github.pendenzlib
 
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
+import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.PostgresDdl
 import io.github.pendenzlib.schema.TaskTable

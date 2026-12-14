@@ -1,5 +1,7 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.schedule
 
+import io.github.pendenzlib.Pendenz
+import io.github.pendenzlib.TaskRecord
 import java.time.Instant
 
 /**

@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import io.github.pendenzlib.payload.PayloadCodec;
-import io.github.pendenzlib.Schedule;
+import io.github.pendenzlib.schedule.Schedule;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.PendenzJava;
 import io.github.pendenzlib.testing.MutableClock;

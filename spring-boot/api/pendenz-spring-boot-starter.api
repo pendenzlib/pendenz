@@ -87,16 +87,16 @@ public final class io/github/pendenzlib/spring/boot/PendenzProperties$Worker {
 
 public final class io/github/pendenzlib/spring/boot/ScheduleRegistration {
 	public static final field Companion Lio/github/pendenzlib/spring/boot/ScheduleRegistration$Companion;
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/github/pendenzlib/Schedule;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/github/pendenzlib/schedule/Schedule;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getName ()Ljava/lang/String;
-	public final fun getSchedule ()Lio/github/pendenzlib/Schedule;
+	public final fun getSchedule ()Lio/github/pendenzlib/schedule/Schedule;
 	public final fun getTypeName ()Ljava/lang/String;
-	public static final fun of (Ljava/lang/String;Lio/github/pendenzlib/TaskType;Ljava/lang/Object;Lio/github/pendenzlib/Schedule;)Lio/github/pendenzlib/spring/boot/ScheduleRegistration;
+	public static final fun of (Ljava/lang/String;Lio/github/pendenzlib/TaskType;Ljava/lang/Object;Lio/github/pendenzlib/schedule/Schedule;)Lio/github/pendenzlib/spring/boot/ScheduleRegistration;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/pendenzlib/spring/boot/ScheduleRegistration$Companion {
-	public final fun of (Ljava/lang/String;Lio/github/pendenzlib/TaskType;Ljava/lang/Object;Lio/github/pendenzlib/Schedule;)Lio/github/pendenzlib/spring/boot/ScheduleRegistration;
+	public final fun of (Ljava/lang/String;Lio/github/pendenzlib/TaskType;Ljava/lang/Object;Lio/github/pendenzlib/schedule/Schedule;)Lio/github/pendenzlib/spring/boot/ScheduleRegistration;
 }
 
 public final class io/github/pendenzlib/spring/boot/TaskRegistration {

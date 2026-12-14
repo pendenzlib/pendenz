@@ -1,5 +1,12 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.schedule
 
+import io.github.pendenzlib.NewTaskSpec
+import io.github.pendenzlib.OnDuplicateKey
+import io.github.pendenzlib.TaskListener
+import io.github.pendenzlib.TaskQuery
+import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.newTask
 import io.github.pendenzlib.store.NewTask
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore

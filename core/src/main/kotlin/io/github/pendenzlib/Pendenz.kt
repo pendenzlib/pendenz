@@ -1,5 +1,10 @@
 package io.github.pendenzlib
 
+import io.github.pendenzlib.schedule.Occurrences
+import io.github.pendenzlib.schedule.Schedule
+import io.github.pendenzlib.schedule.ScheduleMark
+import io.github.pendenzlib.schedule.ScheduleState
+import io.github.pendenzlib.schedule.ScheduledTask
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ExecutionTimeoutTable

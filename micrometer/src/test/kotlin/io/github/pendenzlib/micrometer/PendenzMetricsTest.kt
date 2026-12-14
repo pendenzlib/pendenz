@@ -9,12 +9,12 @@ import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.ResourceUnavailableException
 import io.github.pendenzlib.Retention
 import io.github.pendenzlib.RetryLaterException
-import io.github.pendenzlib.Schedule
 import io.github.pendenzlib.TaskResult
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.Verdict
 import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.ClaimTerms
 import io.github.pendenzlib.store.InMemoryTaskStore

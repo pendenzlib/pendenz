@@ -1,4 +1,4 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.schedule
 
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy

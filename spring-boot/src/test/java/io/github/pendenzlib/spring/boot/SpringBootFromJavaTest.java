@@ -3,8 +3,8 @@ package io.github.pendenzlib.spring.boot;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
-import io.github.pendenzlib.Schedule;
-import io.github.pendenzlib.ScheduleState;
+import io.github.pendenzlib.schedule.Schedule;
+import io.github.pendenzlib.schedule.ScheduleState;
 import io.github.pendenzlib.TaskContext;
 import io.github.pendenzlib.javaapi.JavaTaskHandler;
 import io.github.pendenzlib.javaapi.PendenzJava;

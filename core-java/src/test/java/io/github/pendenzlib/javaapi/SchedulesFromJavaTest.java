@@ -2,8 +2,8 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.pendenzlib.Schedule;
-import io.github.pendenzlib.ScheduleState;
+import io.github.pendenzlib.schedule.Schedule;
+import io.github.pendenzlib.schedule.ScheduleState;
 import io.github.pendenzlib.TaskRecord;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;

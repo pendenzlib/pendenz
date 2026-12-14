@@ -16,8 +16,6 @@ import io.github.pendenzlib.PredecessorEnd
 import io.github.pendenzlib.ResourceBlock
 import io.github.pendenzlib.ResourceLimit
 import io.github.pendenzlib.ResourceRate
-import io.github.pendenzlib.Schedule
-import io.github.pendenzlib.ScheduleState
 import io.github.pendenzlib.TaskInterceptor
 import io.github.pendenzlib.TaskListener
 import io.github.pendenzlib.TaskQuery
@@ -26,6 +24,8 @@ import io.github.pendenzlib.TaskResult
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.schedule.Schedule
+import io.github.pendenzlib.schedule.ScheduleState
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ExecutionTimeoutTable

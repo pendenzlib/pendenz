@@ -8,7 +8,6 @@ import io.github.pendenzlib.ErrorDescription
 import io.github.pendenzlib.FairClaim
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.ResultHandler
-import io.github.pendenzlib.Schedule
 import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskHandler
 import io.github.pendenzlib.TaskInterceptor
@@ -19,6 +18,7 @@ import io.github.pendenzlib.javaapi.EnqueueOptions
 import io.github.pendenzlib.javaapi.PendenzJava
 import io.github.pendenzlib.micrometer.PendenzMetrics
 import io.github.pendenzlib.notify.PostgresNotify
+import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.schema.PostgresDdl

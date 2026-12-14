@@ -1,8 +1,8 @@
 package io.github.pendenzlib.spring.boot
 
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.Schedule
 import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.schedule.Schedule
 
 /**
  * A recurring task, declared as a bean; the starter registers every such

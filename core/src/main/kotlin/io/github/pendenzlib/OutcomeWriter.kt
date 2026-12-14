@@ -1,5 +1,7 @@
 package io.github.pendenzlib
 
+import io.github.pendenzlib.schedule.Occurrence
+import io.github.pendenzlib.schedule.Occurrences
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.InsertedTask
 import io.github.pendenzlib.store.NewTask

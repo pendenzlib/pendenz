@@ -1,10 +1,10 @@
 package io.github.pendenzlib.micrometer
 
-import io.github.pendenzlib.ScheduleState
 import io.github.pendenzlib.micrometer.PendenzMetrics.Companion.SCHEDULE
 import io.github.pendenzlib.micrometer.PendenzMetrics.Companion.SCHEDULE_LAST_SUCCESS
 import io.github.pendenzlib.micrometer.PendenzMetrics.Companion.SCHEDULE_NEXT
 import io.github.pendenzlib.micrometer.PendenzMetrics.Companion.TYPE
+import io.github.pendenzlib.schedule.ScheduleState
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.Tags
 import io.micrometer.core.instrument.TimeGauge

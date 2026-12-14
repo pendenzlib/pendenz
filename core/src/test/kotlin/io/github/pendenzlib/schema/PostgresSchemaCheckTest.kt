@@ -4,9 +4,9 @@ import io.github.pendenzlib.CycleRecurrence
 import io.github.pendenzlib.CycleTasks
 import io.github.pendenzlib.ErrorDescription
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.Schedule
 import io.github.pendenzlib.TaskResource
 import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.SchemaFinding.Severity
 import io.github.pendenzlib.testing.PostgresDatabase
 import kotlinx.serialization.Serializable

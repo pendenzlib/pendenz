@@ -1,6 +1,7 @@
 package io.github.pendenzlib
 
 import io.github.pendenzlib.payload.PayloadCodec
+import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.ClaimGroup
 import io.github.pendenzlib.store.ClaimTerms

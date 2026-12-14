@@ -1,5 +1,7 @@
 package io.github.pendenzlib
 
+import io.github.pendenzlib.schedule.ScheduleMark
+import io.github.pendenzlib.schedule.ScheduledTask
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.NewTask

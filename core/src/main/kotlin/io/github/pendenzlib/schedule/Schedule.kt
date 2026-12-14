@@ -1,4 +1,4 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.schedule
 
 import java.time.Duration
 import java.time.Instant

@@ -1,7 +1,7 @@
 package io.github.pendenzlib.spring.boot
 
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.Schedule
+import io.github.pendenzlib.schedule.Schedule
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ListableBeanFactory
 import java.time.DateTimeException
