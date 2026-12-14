@@ -2,7 +2,7 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.pendenzlib.CallerDefaults;
+import io.github.pendenzlib.listener.CallerDefaults;
 import io.github.pendenzlib.NoRetry;
 import io.github.pendenzlib.TaskRecord;
 import io.github.pendenzlib.TaskStatus;

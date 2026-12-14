@@ -1,5 +1,6 @@
 package io.github.pendenzlib
 
+import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.schedule.Schedule

@@ -9,11 +9,11 @@ import io.github.pendenzlib.TaskContext
  * [PendenzJava.Builder.interceptor]; the first registered is the
  * outermost. It encloses the handlers registered through the facade, and
  * those the Spring starter registers with `TaskRegistration.blocking`; a
- * Kotlin [io.github.pendenzlib.TaskInterceptor], registered on the same
+ * Kotlin [io.github.pendenzlib.listener.TaskInterceptor], registered on the same
  * builder, encloses every handler and the blocking interceptors.
  * See ADR 0036.
  *
- * The rules of [io.github.pendenzlib.TaskInterceptor] apply: what it
+ * The rules of [io.github.pendenzlib.listener.TaskInterceptor] apply: what it
  * throws counts as the handler's exception, and it must call
  * [Proceed.proceed] exactly once, or the attempt fails with an
  * [IllegalStateException].

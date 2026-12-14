@@ -1,14 +1,10 @@
 package io.github.pendenzlib.javaapi
 
 import io.github.pendenzlib.Backlog
-import io.github.pendenzlib.CallerDefaults
 import io.github.pendenzlib.ConnectionProvider
 import io.github.pendenzlib.EnqueueRequest
-import io.github.pendenzlib.ErrorDescription
 import io.github.pendenzlib.ExecutionTimeoutSetting
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.TaskInterceptor
-import io.github.pendenzlib.TaskListener
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskRecord
 import io.github.pendenzlib.TaskResult
@@ -21,6 +17,10 @@ import io.github.pendenzlib.cycle.CycleRecurrenceSetting
 import io.github.pendenzlib.cycle.CycleSource
 import io.github.pendenzlib.cycle.CycleTasks
 import io.github.pendenzlib.cycle.PredecessorEnd
+import io.github.pendenzlib.listener.CallerDefaults
+import io.github.pendenzlib.listener.ErrorDescription
+import io.github.pendenzlib.listener.TaskInterceptor
+import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.resource.ResourceBlock
 import io.github.pendenzlib.resource.ResourceLimit
 import io.github.pendenzlib.resource.ResourceRate

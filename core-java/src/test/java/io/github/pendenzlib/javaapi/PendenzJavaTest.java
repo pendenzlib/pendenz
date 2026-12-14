@@ -8,7 +8,7 @@ import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
 import io.github.pendenzlib.javaapi.testing.DeadWorkerStore;
 import io.github.pendenzlib.Retention;
 import io.github.pendenzlib.TaskContext;
-import io.github.pendenzlib.TaskListener;
+import io.github.pendenzlib.listener.TaskListener;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.WorkerOptions;

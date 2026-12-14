@@ -1,9 +1,9 @@
 package io.github.pendenzlib.cycle
 
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.TaskListener
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.PostgresDdl

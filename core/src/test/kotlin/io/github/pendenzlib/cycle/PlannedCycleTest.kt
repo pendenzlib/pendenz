@@ -4,9 +4,9 @@ import io.github.pendenzlib.Hold
 import io.github.pendenzlib.NoRetry
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.Retention
-import io.github.pendenzlib.TaskListener
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.InMemoryTaskStore

@@ -1,7 +1,7 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.Action
-import io.github.pendenzlib.TaskListener
+import io.github.pendenzlib.listener.Action
+import io.github.pendenzlib.listener.TaskListener
 
 /**
  * One operation on a cycle, as the cycle events of [TaskListener] report

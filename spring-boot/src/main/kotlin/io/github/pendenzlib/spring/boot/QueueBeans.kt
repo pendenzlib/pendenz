@@ -1,12 +1,12 @@
 package io.github.pendenzlib.spring.boot
 
-import io.github.pendenzlib.CallerDefaults
 import io.github.pendenzlib.ConnectionProvider
-import io.github.pendenzlib.ErrorDescription
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.TaskInterceptor
-import io.github.pendenzlib.TaskListener
 import io.github.pendenzlib.javaapi.BlockingTaskInterceptor
+import io.github.pendenzlib.listener.CallerDefaults
+import io.github.pendenzlib.listener.ErrorDescription
+import io.github.pendenzlib.listener.TaskInterceptor
+import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.schema.TaskTable
 import org.springframework.beans.BeansException

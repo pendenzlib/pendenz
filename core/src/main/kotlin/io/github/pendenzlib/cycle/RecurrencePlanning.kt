@@ -1,8 +1,8 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.Action
-import io.github.pendenzlib.TaskListener
 import io.github.pendenzlib.TaskRegistry
+import io.github.pendenzlib.listener.Action
+import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.rethrowWhenStopped
 import io.github.pendenzlib.store.CycleRecurrenceStore
 import io.github.pendenzlib.store.CycleStore

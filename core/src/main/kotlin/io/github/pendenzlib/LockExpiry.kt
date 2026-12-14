@@ -1,5 +1,6 @@
 package io.github.pendenzlib
 
+import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.ExpiredLock
 import io.github.pendenzlib.store.Outcome

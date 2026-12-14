@@ -3,6 +3,9 @@ package io.github.pendenzlib
 import io.github.pendenzlib.cycle.CycleEvent
 import io.github.pendenzlib.cycle.CycleLane
 import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.listener.Action
+import io.github.pendenzlib.listener.OperatorMove
+import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.InMemoryTaskStore

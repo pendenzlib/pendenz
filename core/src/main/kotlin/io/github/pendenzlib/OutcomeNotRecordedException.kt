@@ -1,5 +1,6 @@
 package io.github.pendenzlib
 
+import io.github.pendenzlib.listener.ErrorDescription
 import io.github.pendenzlib.store.Outcome
 import java.sql.SQLException
 

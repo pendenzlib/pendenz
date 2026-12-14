@@ -1,10 +1,10 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.Action
 import io.github.pendenzlib.NewTaskSpec
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.checkedReason
+import io.github.pendenzlib.listener.Action
 import io.github.pendenzlib.newTask
 import io.github.pendenzlib.resource.TaskResource
 import io.github.pendenzlib.store.CycleStore

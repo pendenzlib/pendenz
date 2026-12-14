@@ -1,10 +1,10 @@
 package io.github.pendenzlib.schema
 
-import io.github.pendenzlib.ErrorDescription
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.cycle.CycleRecurrence
 import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.listener.ErrorDescription
 import io.github.pendenzlib.resource.TaskResource
 import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.SchemaFinding.Severity

@@ -6,12 +6,12 @@ import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.RetryPolicy
 import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskHandler
-import io.github.pendenzlib.TaskListener
 import io.github.pendenzlib.TaskRecord
 import io.github.pendenzlib.TaskResult
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.Verdict
+import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.InMemoryTaskStore

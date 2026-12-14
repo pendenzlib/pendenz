@@ -2,8 +2,8 @@ package io.github.pendenzlib.cycle
 
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.Retention
-import io.github.pendenzlib.TaskListener
 import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.InMemoryTaskStore
 import io.github.pendenzlib.testing.MutableClock

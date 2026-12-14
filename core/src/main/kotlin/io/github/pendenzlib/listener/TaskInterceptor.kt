@@ -1,4 +1,9 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.listener
+
+import io.github.pendenzlib.Pendenz
+import io.github.pendenzlib.Produced
+import io.github.pendenzlib.RetryLaterException
+import io.github.pendenzlib.TaskContext
 
 /**
  * Code that encloses every handler run: a logging context, a span, an

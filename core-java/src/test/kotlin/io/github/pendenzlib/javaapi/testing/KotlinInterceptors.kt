@@ -1,6 +1,6 @@
 package io.github.pendenzlib.javaapi.testing
 
-import io.github.pendenzlib.TaskInterceptor
+import io.github.pendenzlib.listener.TaskInterceptor
 import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.withContext
 

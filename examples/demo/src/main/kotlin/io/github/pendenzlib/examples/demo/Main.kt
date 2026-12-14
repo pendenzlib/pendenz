@@ -3,10 +3,10 @@ package io.github.pendenzlib.examples.demo
 import com.zaxxer.hikari.HikariDataSource
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskContext
-import io.github.pendenzlib.TaskListener
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.examples.demo.Billing.SendInvoice
 import io.github.pendenzlib.examples.support.DatabaseAccess
+import io.github.pendenzlib.listener.TaskListener
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.plus

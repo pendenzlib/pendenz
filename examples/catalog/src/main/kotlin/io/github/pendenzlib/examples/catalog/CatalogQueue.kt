@@ -1,8 +1,8 @@
 package io.github.pendenzlib.examples.catalog
 
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.TaskListener
 import io.github.pendenzlib.examples.catalog.Catalog.Classification
+import io.github.pendenzlib.listener.TaskListener
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.sql.DataSource

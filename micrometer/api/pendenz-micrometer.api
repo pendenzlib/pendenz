@@ -1,4 +1,4 @@
-public final class io/github/pendenzlib/micrometer/PendenzMetrics : io/github/pendenzlib/TaskListener {
+public final class io/github/pendenzlib/micrometer/PendenzMetrics : io/github/pendenzlib/listener/TaskListener {
 	public static final field ACTION Ljava/lang/String;
 	public static final field BACKLOG Ljava/lang/String;
 	public static final field BACKLOG_OLDEST Ljava/lang/String;
@@ -33,7 +33,7 @@ public final class io/github/pendenzlib/micrometer/PendenzMetrics : io/github/pe
 	public fun onFailed (Lio/github/pendenzlib/TaskContext;Ljava/lang/Throwable;)V
 	public fun onHandedOver (Lio/github/pendenzlib/TaskContext;Ljava/lang/String;)V
 	public fun onHeld (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)V
-	public fun onOperatorMove (Lio/github/pendenzlib/OperatorMove;)V
+	public fun onOperatorMove (Lio/github/pendenzlib/listener/OperatorMove;)V
 	public fun onOutcomeDropped (Lio/github/pendenzlib/TaskContext;)V
 	public fun onRejected (Lio/github/pendenzlib/TaskContext;Ljava/lang/String;)V
 	public fun onReleased (Lio/github/pendenzlib/TaskContext;)V

@@ -1,6 +1,7 @@
 package io.github.pendenzlib
 
 import io.github.pendenzlib.cycle.CyclePass
+import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schedule.Occurrences
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore

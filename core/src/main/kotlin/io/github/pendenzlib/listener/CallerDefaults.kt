@@ -1,4 +1,6 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.listener
+
+import io.github.pendenzlib.Pendenz
 
 /**
  * Where the queue finds the caller's identity and correlation id when a

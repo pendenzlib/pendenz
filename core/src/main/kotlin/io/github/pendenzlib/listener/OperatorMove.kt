@@ -1,4 +1,6 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.listener
+
+import io.github.pendenzlib.TaskStatus
 
 /**
  * An operator's move of one task, as [TaskListener.onOperatorMove] reports

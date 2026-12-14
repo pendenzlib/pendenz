@@ -1,10 +1,10 @@
 package io.github.pendenzlib.spring
 
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.TaskListener
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.spring.testing.Billing.Invoice
 import io.github.pendenzlib.spring.testing.Billing.SEND_INVOICE

@@ -1,4 +1,4 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.listener
 
 import io.github.pendenzlib.cycle.CycleEvent
 

@@ -1,4 +1,9 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.listener
+
+import io.github.pendenzlib.LockExpiredException
+import io.github.pendenzlib.OutcomeNotRecordedException
+import io.github.pendenzlib.Pendenz
+import io.github.pendenzlib.TaskContext
 
 /**
  * The text stored in `last_error` when an attempt fails: on a retry and
