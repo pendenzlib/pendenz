@@ -1,8 +1,6 @@
 package io.github.pendenzlib.store
 
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.ResourceLimit
-import io.github.pendenzlib.ResourceRate
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskStatusTransitions
@@ -11,6 +9,8 @@ import io.github.pendenzlib.cycle.CycleRecord
 import io.github.pendenzlib.cycle.CycleRecurrenceSetting
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.PredecessorEnd
+import io.github.pendenzlib.resource.ResourceLimit
+import io.github.pendenzlib.resource.ResourceRate
 import io.github.pendenzlib.testing.claim
 import io.github.pendenzlib.testing.claimFromGroup
 import io.github.pendenzlib.testing.dueGroups

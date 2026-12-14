@@ -1,5 +1,10 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.resource
 
+import io.github.pendenzlib.Pendenz
+import io.github.pendenzlib.TaskHandler
+import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.cycle.CycleTasks
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType

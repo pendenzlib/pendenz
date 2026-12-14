@@ -1,6 +1,6 @@
 package io.github.pendenzlib.store
 
-import io.github.pendenzlib.ResourceLimit
+import io.github.pendenzlib.resource.ResourceLimit
 
 /**
  * The resource limit table (ADR 0017) and the lock that makes limits exact

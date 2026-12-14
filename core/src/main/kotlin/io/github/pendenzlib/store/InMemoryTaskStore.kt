@@ -2,7 +2,6 @@ package io.github.pendenzlib.store
 
 import io.github.pendenzlib.Backlog
 import io.github.pendenzlib.FINISHED_STATUSES
-import io.github.pendenzlib.ResourceLimit
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskRecord
 import io.github.pendenzlib.TaskStatus
@@ -12,6 +11,7 @@ import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.CycleStatusTransitions
 import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.payload.PayloadColumn
+import io.github.pendenzlib.resource.ResourceLimit
 import io.github.pendenzlib.schema.IdType
 import java.sql.Connection
 import java.time.Instant

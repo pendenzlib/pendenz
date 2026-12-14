@@ -1,5 +1,9 @@
-package io.github.pendenzlib
+package io.github.pendenzlib.resource
 
+import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.Pendenz
+import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.schema.PostgresDdl
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.ResourceRateTable

@@ -3,7 +3,7 @@ package io.github.pendenzlib.javaapi;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.pendenzlib.NoRetry;
-import io.github.pendenzlib.ResourceLimit;
+import io.github.pendenzlib.resource.ResourceLimit;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;

@@ -1,5 +1,6 @@
 package io.github.pendenzlib
 
+import io.github.pendenzlib.resource.TaskResource
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.InMemoryTaskStore
 import io.github.pendenzlib.testing.MutableClock

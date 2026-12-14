@@ -1,6 +1,6 @@
 package io.github.pendenzlib.store
 
-import io.github.pendenzlib.ResourceLimit
+import io.github.pendenzlib.resource.ResourceLimit
 import io.github.pendenzlib.schema.ResourceLimitColumns
 
 /** The [ResourceLimitStore] half of [JdbcTaskStore]. */

@@ -5,12 +5,12 @@ import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.Retention
 import io.github.pendenzlib.TaskHandler
 import io.github.pendenzlib.TaskListener
-import io.github.pendenzlib.TaskResource
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
+import io.github.pendenzlib.resource.TaskResource
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.PostgresDdl
 import io.github.pendenzlib.schema.TaskTable

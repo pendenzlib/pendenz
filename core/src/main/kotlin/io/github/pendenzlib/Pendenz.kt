@@ -19,6 +19,10 @@ import io.github.pendenzlib.cycle.CycleTasks
 import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.cycle.RecurrenceMark
 import io.github.pendenzlib.cycle.RegisteredCycleSource
+import io.github.pendenzlib.resource.ResourceBlock
+import io.github.pendenzlib.resource.ResourceLimit
+import io.github.pendenzlib.resource.ResourceRate
+import io.github.pendenzlib.resource.TaskResource
 import io.github.pendenzlib.schedule.Occurrences
 import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schedule.ScheduleMark

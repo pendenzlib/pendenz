@@ -3,12 +3,12 @@ package io.github.pendenzlib.schema
 import io.github.pendenzlib.ExponentialBackoff
 import io.github.pendenzlib.NoRetry
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.TaskResource
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.CycleTasks
 import io.github.pendenzlib.cycle.PredecessorEnd
+import io.github.pendenzlib.resource.TaskResource
 import io.github.pendenzlib.testing.PostgresDatabase
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable

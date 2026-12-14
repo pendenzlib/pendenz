@@ -1,6 +1,6 @@
 package io.github.pendenzlib.store
 
-import io.github.pendenzlib.ResourceRate
+import io.github.pendenzlib.resource.ResourceRate
 import io.github.pendenzlib.schema.ResourceRateColumns
 import io.github.pendenzlib.schema.ResourceStartColumns
 import java.time.Duration

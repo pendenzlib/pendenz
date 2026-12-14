@@ -1,6 +1,6 @@
 package io.github.pendenzlib.store
 
-import io.github.pendenzlib.ResourceBlock
+import io.github.pendenzlib.resource.ResourceBlock
 import io.github.pendenzlib.schema.ResourceBlockColumns
 import java.time.Instant
 

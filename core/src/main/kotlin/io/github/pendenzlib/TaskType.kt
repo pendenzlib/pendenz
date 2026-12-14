@@ -12,6 +12,7 @@ import io.github.pendenzlib.payload.PayloadMapping
 import io.github.pendenzlib.payload.PayloadUpgrade
 import io.github.pendenzlib.payload.PayloadValues
 import io.github.pendenzlib.payload.UnsupportedPayloadVersionException
+import io.github.pendenzlib.resource.TaskResource
 import io.github.pendenzlib.store.NewTask
 import kotlinx.serialization.json.Json
 import java.time.Duration

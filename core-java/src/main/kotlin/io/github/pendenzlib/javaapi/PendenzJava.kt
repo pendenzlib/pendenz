@@ -7,9 +7,6 @@ import io.github.pendenzlib.EnqueueRequest
 import io.github.pendenzlib.ErrorDescription
 import io.github.pendenzlib.ExecutionTimeoutSetting
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.ResourceBlock
-import io.github.pendenzlib.ResourceLimit
-import io.github.pendenzlib.ResourceRate
 import io.github.pendenzlib.TaskInterceptor
 import io.github.pendenzlib.TaskListener
 import io.github.pendenzlib.TaskQuery
@@ -24,6 +21,9 @@ import io.github.pendenzlib.cycle.CycleRecurrenceSetting
 import io.github.pendenzlib.cycle.CycleSource
 import io.github.pendenzlib.cycle.CycleTasks
 import io.github.pendenzlib.cycle.PredecessorEnd
+import io.github.pendenzlib.resource.ResourceBlock
+import io.github.pendenzlib.resource.ResourceLimit
+import io.github.pendenzlib.resource.ResourceRate
 import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schedule.ScheduleState
 import io.github.pendenzlib.schema.CycleRecurrenceTable

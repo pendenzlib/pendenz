@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.pendenzlib.HandOverException;
 import io.github.pendenzlib.NoRetry;
-import io.github.pendenzlib.ResourceBlock;
+import io.github.pendenzlib.resource.ResourceBlock;
 import io.github.pendenzlib.ResourceUnavailableException;
 import io.github.pendenzlib.RetryLaterException;
 import io.github.pendenzlib.TaskRecord;

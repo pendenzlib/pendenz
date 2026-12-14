@@ -7,7 +7,7 @@ import io.github.pendenzlib.ExponentialBackoff;
 import io.github.pendenzlib.Hold;
 import io.github.pendenzlib.Retention;
 import io.github.pendenzlib.TaskRecord;
-import io.github.pendenzlib.TaskResource;
+import io.github.pendenzlib.resource.TaskResource;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
