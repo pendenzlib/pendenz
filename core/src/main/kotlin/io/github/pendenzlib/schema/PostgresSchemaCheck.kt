@@ -10,6 +10,7 @@ import io.github.pendenzlib.cycle.RecurrenceMark
 import io.github.pendenzlib.schema.SchemaFinding.Severity
 import io.github.pendenzlib.store.CycleStore
 import java.sql.Connection
+import java.sql.SQLException
 import javax.sql.DataSource
 
 /**
@@ -38,9 +39,10 @@ public object PostgresSchemaCheck {
      * connection has no privilege on is reported as missing, because the
      * catalog does not show it.
      *
-     * @throws java.sql.SQLException when the catalog cannot be read.
+     * @throws java.sql.SQLException when the catalog cannot be read; declared for Java callers.
      */
     @JvmStatic
+    @Throws(SQLException::class)
     public fun check(
         dataSource: DataSource,
         pendenz: Pendenz<*>,
