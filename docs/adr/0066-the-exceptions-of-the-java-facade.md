@@ -431,3 +431,11 @@ fails without the fix.
 The rule the first review added, that the adapter unwraps the
 interrupt, stays; the second finding is that rule followed on the
 path of an interrupt that is not the handler's cancellation.
+
+## Changed afterwards (2026-12-15)
+
+`PostgresSchemaCheck.check` declares its `SQLException` with
+`@Throws`, the change of its own that decision 9 left open. A Java
+caller catches the exception or declares it, as with the methods of
+the facade that take a `Connection`; a test written in Java catches it
+by its type. Nothing changes for a Kotlin caller.

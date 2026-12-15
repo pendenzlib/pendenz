@@ -4,11 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
+import io.github.pendenzlib.javaapi.testing.RefusingDataSource;
 import io.github.pendenzlib.schema.PostgresSchemaCheck;
 import io.github.pendenzlib.schema.SchemaFinding;
 import io.github.pendenzlib.schema.TaskTable;
 import io.github.pendenzlib.testing.PostgresDatabase;
+import java.sql.SQLException;
 import java.util.List;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -21,7 +24,7 @@ class SchemaCheckFromJavaTest {
     static final PostgresDatabase db = new PostgresDatabase();
 
     @Test
-    void check_lockedByNarrowerThanTheWorkerId_returnsAnErrorNamingTheColumn() {
+    void check_lockedByNarrowerThanTheWorkerId_returnsAnErrorNamingTheColumn() throws SQLException {
         // Arrange
         TaskTable<Long> table = db.createTable();
         db.sql("ALTER TABLE \"" + table.getName() + "\" ALTER COLUMN locked_by TYPE varchar(8)");
@@ -41,6 +44,28 @@ class SchemaCheckFromJavaTest {
             assertThat(finding.getTable()).isEqualTo(table.getName());
             assertThat(finding.getColumn()).isEqualTo("locked_by");
             assertThat(finding.getMessage()).contains("billing-1");
+        }
+    }
+
+    @Test
+    void check_dataSourceGivesNoConnection_sqlExceptionCaughtByItsType() {
+        // Arrange
+        DataSource refusing = new RefusingDataSource(db.getDataSource());
+        SQLException caught = null;
+        try (PendenzJava<Long> pendenz = PendenzJava.builder(db.createTable())
+                .dataSource(db.getDataSource())
+                .register(GREET, (context, greeting) -> {})
+                .build()) {
+
+            // Act
+            try {
+                PostgresSchemaCheck.check(refusing, pendenz.asKotlin());
+            } catch (SQLException e) {
+                caught = e;
+            }
+
+            // Assert
+            assertThat((Throwable) caught).hasMessageContaining("refused");
         }
     }
 }
