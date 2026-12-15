@@ -593,6 +593,17 @@ When this second write fails as well, the row stays `RUNNING` until its
 lock expires, and when an operator changed the row meanwhile, it stays
 as the operator left it.
 
+A failover of the database is such a failure for its whole length:
+the connection is gone, or the database takes no write yet and answers
+with SQL state 25006, read-only. Both writes fail when it lasts longer
+than half the lock timeout, counted from the first try of the write.
+The lock then expires, the attempt is recorded as one whose lock
+expired, and the handler runs again where the retry policy allows
+another attempt, although its work was done. `lockTimeout` of the
+worker is the setting: 60 s by default, which covers 30 s. A longer
+lock timeout covers a longer failover, and the tasks of a worker that
+died wait as much longer before another worker takes them.
+
 The retry policy and the listener receive an
 `OutcomeNotRecordedException`. Its `refused` tells a refusal from any
 other failure, and its `cause` is the exception of the write.
