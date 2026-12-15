@@ -4,7 +4,6 @@ import io.github.pendenzlib.resource.ResourceBlock
 import io.github.pendenzlib.resource.ResourceLimit
 import io.github.pendenzlib.resource.ResourceRate
 import io.github.pendenzlib.resource.Resources
-import kotlinx.coroutines.runBlocking
 import java.time.Duration
 import java.time.Instant
 
@@ -19,13 +18,13 @@ public class ResourcesJava internal constructor(
     public fun setLimit(
         name: String,
         maxRunning: Int,
-    ): Unit = runBlocking { resources.setLimit(name, maxRunning) }
+    ): Unit = blocking { resources.setLimit(name, maxRunning) }
 
     /** Removes the limit for [name]. See [Resources.removeLimit]. */
-    public fun removeLimit(name: String): Boolean = runBlocking { resources.removeLimit(name) }
+    public fun removeLimit(name: String): Boolean = blocking { resources.removeLimit(name) }
 
     /** Every resource limit. See [Resources.limits]. */
-    public fun limits(): List<ResourceLimit> = runBlocking { resources.limits() }
+    public fun limits(): List<ResourceLimit> = blocking { resources.limits() }
 
     /**
      * Sets how many tasks of a resource, or of a `LIKE` pattern, may be claimed within any window of length
@@ -35,24 +34,24 @@ public class ResourcesJava internal constructor(
         name: String,
         maxStarts: Int,
         per: Duration,
-    ): Unit = runBlocking { resources.setRate(name, maxStarts, per) }
+    ): Unit = blocking { resources.setRate(name, maxStarts, per) }
 
     /** Removes the rate for [name]. See [Resources.removeRate]. */
-    public fun removeRate(name: String): Boolean = runBlocking { resources.removeRate(name) }
+    public fun removeRate(name: String): Boolean = blocking { resources.removeRate(name) }
 
     /** Every resource rate. See [Resources.rates]. */
-    public fun rates(): List<ResourceRate> = runBlocking { resources.rates() }
+    public fun rates(): List<ResourceRate> = blocking { resources.rates() }
 
     /** Blocks a resource, or a `LIKE` pattern, until [until]. See [Resources.block]. */
     public fun block(
         name: String,
         until: Instant,
         reason: String,
-    ): Unit = runBlocking { resources.block(name, until, reason) }
+    ): Unit = blocking { resources.block(name, until, reason) }
 
     /** Lifts the block of [name]. See [Resources.unblock]. */
-    public fun unblock(name: String): Boolean = runBlocking { resources.unblock(name) }
+    public fun unblock(name: String): Boolean = blocking { resources.unblock(name) }
 
     /** Every resource block. See [Resources.blocks]. */
-    public fun blocks(): List<ResourceBlock> = runBlocking { resources.blocks() }
+    public fun blocks(): List<ResourceBlock> = blocking { resources.blocks() }
 }

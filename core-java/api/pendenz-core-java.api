@@ -164,6 +164,12 @@ public final class io/github/pendenzlib/javaapi/PendenzJava$Companion {
 	public final fun wrap (Lio/github/pendenzlib/Pendenz;)Lio/github/pendenzlib/javaapi/PendenzJava;
 }
 
+public final class io/github/pendenzlib/javaapi/PendenzSqlException : java/lang/RuntimeException {
+	public synthetic fun getCause ()Ljava/lang/Throwable;
+	public fun getCause ()Ljava/sql/SQLException;
+	public final fun getSQLState ()Ljava/lang/String;
+}
+
 public abstract interface class io/github/pendenzlib/javaapi/Proceed {
 	public abstract fun proceed ()V
 }

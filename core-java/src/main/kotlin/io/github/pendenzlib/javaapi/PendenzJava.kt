@@ -33,11 +33,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.future.future
 import kotlinx.coroutines.job
-import kotlinx.coroutines.runBlocking
 import java.sql.Connection
+import java.sql.SQLException
 import java.time.Clock
 import java.time.Duration
 import java.util.Optional
@@ -53,6 +52,16 @@ import javax.sql.DataSource
  * Build one with [PendenzJava.builder], or put it in front of a queue
  * built elsewhere with [PendenzJava.wrap]. Close it to stop every worker it
  * started.
+ *
+ * No undeclared checked exception leaves a method of this class, of
+ * [CyclesJava], [ResourcesJava] or [WorkerHandle] (ADR 0066). A blocking
+ * method throws a failure of the database as [PendenzSqlException], whose
+ * cause is the `SQLException`, and any other checked exception as
+ * `UndeclaredThrowableException`; a thread that was interrupted while
+ * it waited is interrupted again when the method throws. The methods
+ * that take the caller's `Connection` declare `SQLException` and throw
+ * it as it is. The futures of the `*Async` methods fail with the
+ * exception as the core threw it.
  */
 @Suppress("TooManyFunctions") // one blocking method per queue operation, the queue dictates the count
 public class PendenzJava<ID : Any> private constructor(
@@ -80,16 +89,17 @@ public class PendenzJava<ID : Any> private constructor(
         type: TaskType<P>,
         payload: P,
         options: EnqueueOptions<ID> = EnqueueOptions(),
-    ): ID = runBlocking { pendenz.enqueue(type, payload, options) }
+    ): ID = blocking { pendenz.enqueue(type, payload, options) }
 
     /** Enqueues inside the caller's transaction; the caller commits. */
     @JvmOverloads
+    @Throws(SQLException::class)
     public fun <P : Any> enqueue(
         connection: Connection,
         type: TaskType<P>,
         payload: P,
         options: EnqueueOptions<ID> = EnqueueOptions(),
-    ): ID = pendenz.enqueue(connection, type, payload, options)
+    ): ID = jdbc { pendenz.enqueue(connection, type, payload, options) }
 
     /**
      * Enqueues [requests] in one transaction and blocks until they are
@@ -103,15 +113,16 @@ public class PendenzJava<ID : Any> private constructor(
     public fun enqueueAll(
         requests: List<EnqueueRequest<ID, *>>,
         createdBy: String? = null,
-    ): List<ID> = runBlocking { pendenz.enqueueAll(requests, createdBy) }
+    ): List<ID> = blocking { pendenz.enqueueAll(requests, createdBy) }
 
     /** Enqueues [requests] inside the caller's transaction; the caller commits. */
     @JvmOverloads
+    @Throws(SQLException::class)
     public fun enqueueAll(
         connection: Connection,
         requests: List<EnqueueRequest<ID, *>>,
         createdBy: String? = null,
-    ): List<ID> = pendenz.enqueueAll(connection, requests, createdBy)
+    ): List<ID> = jdbc { pendenz.enqueueAll(connection, requests, createdBy) }
 
     /**
      * Enqueues without blocking the caller. The write runs on another thread,
@@ -136,7 +147,7 @@ public class PendenzJava<ID : Any> private constructor(
     }
 
     /** Reads a task back, empty when there is none. */
-    public fun find(id: ID): Optional<TaskRecord<ID>> = Optional.ofNullable(runBlocking { pendenz.find(id) })
+    public fun find(id: ID): Optional<TaskRecord<ID>> = Optional.ofNullable(blocking { pendenz.find(id) })
 
     public fun findAsync(id: ID): CompletableFuture<Optional<TaskRecord<ID>>> {
         checkOpen()
@@ -145,13 +156,13 @@ public class PendenzJava<ID : Any> private constructor(
 
     /** The tasks matching [query], newest first. See [Pendenz.tasks]. */
     @JvmOverloads
-    public fun tasks(query: TaskQuery = TaskQuery()): List<TaskRecord<ID>> = runBlocking { pendenz.tasks(query) }
+    public fun tasks(query: TaskQuery = TaskQuery()): List<TaskRecord<ID>> = blocking { pendenz.tasks(query) }
 
     /** What waits in the table, per task type. See [Pendenz.backlog]. */
-    public fun backlog(): List<Backlog> = runBlocking { pendenz.backlog() }
+    public fun backlog(): List<Backlog> = blocking { pendenz.backlog() }
 
     /** Where every schedule of this queue stands. See [Pendenz.schedules]. */
-    public fun schedules(): List<ScheduleState<ID>> = runBlocking { pendenz.schedules() }
+    public fun schedules(): List<ScheduleState<ID>> = blocking { pendenz.schedules() }
 
     /** The Kotlin queue behind this facade, for modules such as `pendenz-mcp` that build on it. */
     public fun asKotlin(): Pendenz<ID> = pendenz
@@ -160,19 +171,19 @@ public class PendenzJava<ID : Any> private constructor(
     public fun resume(
         id: ID,
         actor: String,
-    ): Boolean = runBlocking { pendenz.resume(id, actor) }
+    ): Boolean = blocking { pendenz.resume(id, actor) }
 
     @JvmOverloads
     public fun restart(
         id: ID,
         actor: String? = null,
-    ): Boolean = runBlocking { pendenz.restart(id, actor) }
+    ): Boolean = blocking { pendenz.restart(id, actor) }
 
     @JvmOverloads
     public fun complete(
         id: ID,
         actor: String? = null,
-    ): Boolean = runBlocking { pendenz.complete(id, actor) }
+    ): Boolean = blocking { pendenz.complete(id, actor) }
 
     /** Holds a task that waits to run, with the reason. See [Pendenz.hold]. */
     @JvmOverloads
@@ -180,7 +191,7 @@ public class PendenzJava<ID : Any> private constructor(
         id: ID,
         reason: String,
         actor: String? = null,
-    ): Boolean = runBlocking { pendenz.hold(id, reason, actor) }
+    ): Boolean = blocking { pendenz.hold(id, reason, actor) }
 
     /**
      * Cancels a task that is not finished; a [reason] is written to its status reason column. See
@@ -191,7 +202,7 @@ public class PendenzJava<ID : Any> private constructor(
         id: ID,
         reason: String? = null,
         actor: String? = null,
-    ): Boolean = runBlocking { pendenz.cancel(id, reason, actor) }
+    ): Boolean = blocking { pendenz.cancel(id, reason, actor) }
 
     /** The operations on cycles and on the rules by which they recur. See [Pendenz.cycles]. */
     public fun cycles(): CyclesJava<ID> = CyclesJava(pendenz.cycles)
@@ -206,13 +217,13 @@ public class PendenzJava<ID : Any> private constructor(
     public fun setExecutionTimeout(
         type: TaskType<*>,
         timeout: Duration,
-    ): Unit = runBlocking { pendenz.setExecutionTimeout(type, timeout) }
+    ): Unit = blocking { pendenz.setExecutionTimeout(type, timeout) }
 
     /** Removes the timeout of the task type named [type] from the table. See [Pendenz.removeExecutionTimeout]. */
-    public fun removeExecutionTimeout(type: String): Boolean = runBlocking { pendenz.removeExecutionTimeout(type) }
+    public fun removeExecutionTimeout(type: String): Boolean = blocking { pendenz.removeExecutionTimeout(type) }
 
     /** Every row of the timeout table as it stands, by type. See [Pendenz.executionTimeouts]. */
-    public fun executionTimeouts(): List<ExecutionTimeoutSetting> = runBlocking { pendenz.executionTimeouts() }
+    public fun executionTimeouts(): List<ExecutionTimeoutSetting> = blocking { pendenz.executionTimeouts() }
 
     /**
      * Runs every due task and returns how many ran, blocking the calling
@@ -220,19 +231,19 @@ public class PendenzJava<ID : Any> private constructor(
      * pool by default. See [Pendenz.runPending].
      */
     @JvmOverloads
-    public fun runPending(options: WorkerOptions = WorkerOptions()): Int = runBlocking { pendenz.runPending(options) }
+    public fun runPending(options: WorkerOptions = WorkerOptions()): Int = blocking { pendenz.runPending(options) }
 
     /** Applies retention once and returns how many rows went. See [Pendenz.runMaintenance]. */
     @JvmOverloads
     public fun runMaintenance(options: WorkerOptions = WorkerOptions()): Int =
-        runBlocking { pendenz.runMaintenance(options) }
+        blocking { pendenz.runMaintenance(options) }
 
     /**
      * How far the clock of this queue is from the time of its database: positive when the clock is ahead,
      * negative when it is behind, empty when the store gives no time, as the in-memory store does. See
      * [Pendenz.clockDifference] and ADR 0058.
      */
-    public fun clockDifference(): Optional<Duration> = Optional.ofNullable(runBlocking { pendenz.clockDifference() })
+    public fun clockDifference(): Optional<Duration> = Optional.ofNullable(blocking { pendenz.clockDifference() })
 
     /** Starts a worker on this queue's own threads. Close the handle, or this queue, to stop it. */
     @JvmOverloads
@@ -244,11 +255,16 @@ public class PendenzJava<ID : Any> private constructor(
     /**
      * Stops every worker started here, waiting for the graceful shutdown of
      * each. `*Async` calls already under way finish; new ones and new
-     * workers are refused with [IllegalStateException].
+     * workers are refused with [IllegalStateException]. On a thread that
+     * is interrupted the workers are told to stop and the call throws
+     * without waiting for them.
      */
     override fun close() {
         closed = true
-        runBlocking { scope.coroutineContext.job.cancelAndJoin() }
+        // Cancelled before the wait, so that the workers stop also when the wait is cut off by an interrupt.
+        val workers = scope.coroutineContext.job
+        workers.cancel()
+        blocking { workers.join() }
     }
 
     /** Collects what a [PendenzJava] needs; obtain one through [PendenzJava.builder]. */

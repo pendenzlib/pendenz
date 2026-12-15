@@ -131,9 +131,29 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   person by throwing `RetryLaterException`, `ResourceUnavailableException`
   or `HandOverException`, unchecked like any other exception; see
   [`concepts.md`](concepts.md#decisions-a-handler-reports).
+- The blocking methods of the facade throw no checked exception
+  ([ADR 0066](adr/0066-the-exceptions-of-the-java-facade.md)). A
+  failure of the database arrives as `PendenzSqlException`, unchecked:
+  `getCause()` returns the `SQLException` of the driver and
+  `getSQLState()` its SQL state. Any other checked exception arrives as
+  `UndeclaredThrowableException` with the original as its cause. A
+  thread that is interrupted while a call waits gets that exception
+  with an `InterruptedException` as the cause and stays interrupted;
+  `close()` on such a thread tells the workers to stop and throws
+  without waiting for them. Inside a handler, an interrupt that meets
+  a call of the facade ends the handler as any interrupt does: a
+  timeout is recorded as a timeout.
+- The methods that take the caller's `Connection`, `enqueue`,
+  `enqueueAll` and those of `cycles()`, declare `throws SQLException`
+  and throw it as it is, like the JDBC calls around them.
+- The future of an `*Async` method fails with the exception as the
+  core threw it: `join()` throws `CompletionException` and `get()`
+  `ExecutionException`, each with the `SQLException` as its cause.
 - A transaction manager written in Java implements
   `BlockingConnectionProvider` and goes to the builder's
   `connectionProvider(...)`; the queue calls it on the caller's thread.
+  A checked exception it throws reaches the caller of the facade as
+  described above.
 - `handlerExecutor(...)` on the builder takes an `Executor` and applies to every handler,
   whether registered before or after it.
 - `interceptor(BlockingTaskInterceptor)` on the builder encloses every

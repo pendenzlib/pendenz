@@ -10,6 +10,10 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Added
 
+- **`PendenzSqlException`** in `pendenz-core-java` (ADR 0066): the
+  unchecked exception the blocking methods of the Java facade throw
+  for a failure of the database, with the `SQLException` as its
+  typed cause and `getSQLState()`.
 - **`WorkerOptions.failureLogInterval`** (ADR 0065), one minute by
   default, with its builder method and the starter's property
   `pendenz.worker.failure-log-interval`: how often a step that keeps
@@ -283,6 +287,23 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Changed
 
+- **The blocking methods of the Java facade throw no checked
+  exception** (ADR 0066), where they threw the `SQLException` of the
+  driver and an `InterruptedException` without declaring them. A
+  failure of the database is a `PendenzSqlException` with the
+  `SQLException` as its cause; any other checked exception is an
+  `UndeclaredThrowableException`, and an interrupted thread stays
+  interrupted. Code that catches `Exception` around such a call and
+  tests for `SQLException`, Kotlin code that catches `SQLException`
+  around the facade, and a retry or rollback rule keyed on
+  `SQLException` read the cause instead; the compiler reports none of
+  them. A `@Transactional` method of Spring that ends with such a
+  failure now rolls back; it committed for the checked exception.
+- **The methods of the Java facade that take the caller's
+  `Connection` declare `throws SQLException`**: `enqueue` and
+  `enqueueAll` of `PendenzJava`, `start`, `plan` and `replan` of
+  `CyclesJava`. Java code that calls them outside a `try` or a method
+  declaring the exception no longer compiles.
 - **A step of a worker that keeps failing logs once per minute**
   (ADR 0065), where it logged every failure: the poll, the wait for
   work, each part of the maintenance sweep and of the pass for cycles.
