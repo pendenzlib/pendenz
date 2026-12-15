@@ -36,7 +36,10 @@ public fun <ID : Any, P : Any, R : Any> JavaResultHandler<ID, P, R>.asResultHand
             BlockingRun(interceptors, context) {
                 // Java can return null where Kotlin promises a value; fail the attempt here, naming the type
                 val result: R? = handle(context, payload)
-                checkNotNull(result) { "the result handler of task type '${context.type}' returned null" }
+                checkNotNull(result) {
+                    "the result handler of task type '${context.type}' returned null; " +
+                        "return a result, or register the type with a handler that returns none"
+                }
             }.run()
         }
     }

@@ -305,7 +305,9 @@ class SpringConnectionProviderTest {
                 }.exceptionOrNull()
 
             // Assert
-            assertThat(thrown).isInstanceOf(IllegalStateException::class.java).hasMessageContaining("read-only")
+            assertThat(
+                thrown,
+            ).isInstanceOf(IllegalStateException::class.java).hasMessageContaining("that is not read-only")
             assertThat(tasks()).isZero()
         }
 
@@ -322,7 +324,10 @@ class SpringConnectionProviderTest {
                 }.exceptionOrNull()
 
             // Assert
-            assertThat(thrown).isInstanceOf(IllegalStateException::class.java).hasMessageContaining("another")
+            assertThat(thrown)
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessageContaining("another")
+                .hasMessageContaining("enqueue outside this transaction")
             assertThat(tasks()).isZero()
         }
     }

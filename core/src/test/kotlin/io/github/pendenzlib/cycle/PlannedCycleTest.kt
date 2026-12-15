@@ -816,7 +816,10 @@ class PlannedCycleTest {
                     }
                 }
 
-            assertThat(building).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("send-invoice")
+            assertThat(building)
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageContaining("send-invoice")
+                .hasMessageContaining("register the instance the source was given for")
         }
     }
 

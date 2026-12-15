@@ -88,7 +88,9 @@ public class JdbcTaskStore<ID : Any>
             require(rateTable == null || limitTable != null) {
                 "rate limits use the claim lock of the resource limits; give a limitTable with the rateTable"
             }
-            require(startTable == null || rateTable != null) { "a startTable belongs to a rateTable" }
+            require(startTable == null || rateTable != null) {
+                "a startTable belongs to a rateTable; give a rateTable with the startTable"
+            }
             require(recurrenceTable == null || cycleTable != null) {
                 "recurring cycles need cycles; give a cycleTable with the recurrenceTable"
             }

@@ -354,7 +354,9 @@ class HandlerCycleTest {
 
                 pendenz.runPending()
 
-                assertThat(pendenz.find(starting)!!.lastError).contains("task type 'archive-invoice' is not registered")
+                assertThat(
+                    pendenz.find(starting)!!.lastError,
+                ).contains("task type 'archive-invoice' is not registered; register it")
             }
 
         @Test
@@ -392,6 +394,7 @@ class HandlerCycleTest {
                 assertThatThrownBy { atTheClaim.startCycle(sendInvoice, october) }
                     .isInstanceOf(IllegalStateException::class.java)
                     .hasMessageContaining("running handler")
+                    .hasMessageContaining("call cycles.start on the queue")
             }
 
         @ParameterizedTest

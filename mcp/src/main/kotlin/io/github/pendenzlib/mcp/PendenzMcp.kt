@@ -174,7 +174,8 @@ public class PendenzMcp<ID : Any> internal constructor(
                 require(exposed.none { it.type.name == type.name }) { "task type '${type.name}' is exposed twice" }
                 val tool = ExposedType(type, description, schemaObject(type, inputSchema), decoder(type, arguments))
                 require(pendenz.isRegistered(type)) {
-                    "task type '${type.name}' is not registered at the queue, or as another instance"
+                    "task type '${type.name}' is not registered at the queue, or as another instance; " +
+                        "register it on the queue's builder and expose the same instance"
                 }
                 exposed += tool
             }

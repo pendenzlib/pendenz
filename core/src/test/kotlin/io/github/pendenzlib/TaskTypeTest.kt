@@ -1,6 +1,7 @@
 package io.github.pendenzlib
 
 import io.github.pendenzlib.payload.KotlinxJsonCodec
+import io.github.pendenzlib.payload.PayloadUpgrade
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
@@ -27,6 +28,18 @@ class TaskTypeTest {
         assertThatThrownBy { TaskType.json<Greeting>("greet", refusedWriteRetry = Duration.ofMillis(-1)) }
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessageContaining("refusedWriteRetry")
+    }
+
+    @Test
+    fun `task type - upgrade from its own version - throws IllegalArgumentException naming the versions that fit`() {
+        assertThatThrownBy {
+            TaskType.json<Greeting>(
+                "greet",
+                version = 3,
+                upgrades = mapOf(3 to PayloadUpgrade { it }),
+            )
+        }.isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("an upgrade starts at a version from 1 to 2")
     }
 
     @Nested

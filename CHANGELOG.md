@@ -301,6 +301,19 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Changed
 
+- **Nineteen error messages name the next step.** The text that says
+  what is wrong stays and the step follows it: a task type that is not
+  registered names `register()`, a builder without a data source the
+  four calls that give one, a follow-up or a cycle outside a running
+  handler the call on the queue, an enqueue in a read-only Spring
+  transaction or beside the transaction of another data source what
+  to do instead, a dialect without rates, recurring cycles or
+  execution timeouts the function to override. The others are about
+  payload columns, an upgrade, the zone of a recurrence, the start
+  table of the rates, a schedule or a cycle source of another
+  instance, a result handler in Java that returns null and a task
+  type exposed with `pendenz-mcp`. A test or an alert that compares a
+  whole message changes with it.
 - **The blocking methods of the Java facade throw no checked
   exception** (ADR 0066), where they threw the `SQLException` of the
   driver and an `InterruptedException` without declaring them. A

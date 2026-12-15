@@ -354,7 +354,8 @@ internal fun payloadColumnsOf(types: Collection<TaskType<*>>): List<PayloadColum
     types.flatMap { it.payload.columns }.forEach { column ->
         val known = byName.putIfAbsent(column.name, column)
         require(known == null || known.type == column.type) {
-            "payload column '${column.name}' is declared as ${known?.type} and as ${column.type}"
+            "payload column '${column.name}' is declared as ${known?.type} and as ${column.type}; " +
+                "task types that share a table declare a column of one name with one type"
         }
     }
     return byName.values.toList()
@@ -366,7 +367,10 @@ internal fun requireApartFromQueueColumns(
     payloadColumns: Collection<PayloadColumn>,
 ) {
     val clashes = payloadColumns.map { it.name }.filter { it in table.columns.all }
-    require(clashes.isEmpty()) { "payload columns $clashes are also columns of the queue in table ${table.name}" }
+    require(clashes.isEmpty()) {
+        "payload columns $clashes are also columns of the queue in table ${table.name}; " +
+            "rename the payload columns, or give the queue's columns other names in the table mapping"
+    }
 }
 
 /** Quotes identifiers so that mixed case and reserved words survive. */

@@ -48,7 +48,10 @@ public interface SqlDialect {
     public fun resourceRateStatements(
         rateTable: ResourceRateTable,
         startTable: ResourceStartTable,
-    ): ResourceRateSql = throw UnsupportedOperationException("${this::class.simpleName} does not support rate limits")
+    ): ResourceRateSql =
+        throw UnsupportedOperationException(
+            "${this::class.simpleName} does not support rate limits; override resourceRateStatements in the dialect",
+        )
 
     /**
      * The statements for the recurrence table of the cycles (ADR 0059). The
@@ -58,14 +61,20 @@ public interface SqlDialect {
         recurrenceTable: CycleRecurrenceTable,
         cycleTable: CycleTable<*>,
     ): CycleRecurrenceSql =
-        throw UnsupportedOperationException("${this::class.simpleName} does not support recurring cycles")
+        throw UnsupportedOperationException(
+            "${this::class.simpleName} does not support recurring cycles; " +
+                "override cycleRecurrenceStatements in the dialect",
+        )
 
     /**
      * The statements for the execution timeout table (ADR 0060). The default
      * refuses: a dialect written before execution timeouts has none.
      */
     public fun executionTimeoutStatements(timeoutTable: ExecutionTimeoutTable): ExecutionTimeoutSql =
-        throw UnsupportedOperationException("${this::class.simpleName} does not support execution timeouts")
+        throw UnsupportedOperationException(
+            "${this::class.simpleName} does not support execution timeouts; " +
+                "override executionTimeoutStatements in the dialect",
+        )
 
     /** The statements for cycles over [table], kept in [cycleTable]. See ADR 0016. */
     public fun cycleStatements(
