@@ -405,3 +405,8 @@ Nothing was found that differs from the decision. Checked and left:
 - During the documentation commit a script emptied five older ADRs
   before appending their notes. They were restored from the commit
   before and the notes appended again; their diff is additions only.
+
+## Noted in the general review (2026-12-15)
+
+The general review of the diff, by a reader who knows neither the
+decision nor the code, found nothing in this change.

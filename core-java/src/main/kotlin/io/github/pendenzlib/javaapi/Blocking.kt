@@ -1,6 +1,7 @@
 package io.github.pendenzlib.javaapi
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import java.lang.reflect.UndeclaredThrowableException
 import java.sql.SQLException
@@ -16,6 +17,18 @@ internal fun <T> blocking(block: suspend CoroutineScope.() -> T): T =
     } catch (e: Exception) {
         throw unchecked(e)
     }
+
+/**
+ * Tells [job] to stop and waits until it has: what `close` and `stop` do (ADR 0066). The job is cancelled
+ * before the wait, so that it stops also when the wait is cut off. On an interrupted thread the call throws
+ * before it waits. The flag is read here because `runBlocking` reads it only when it has to park: a job that
+ * has ended by then would let the call return, and whether it throws would depend on the timing.
+ */
+internal fun stopAndJoin(job: Job) {
+    job.cancel()
+    if (Thread.currentThread().isInterrupted) throw unchecked(InterruptedException())
+    blocking { job.join() }
+}
 
 /**
  * Calls the core for a method that takes the caller's connection and

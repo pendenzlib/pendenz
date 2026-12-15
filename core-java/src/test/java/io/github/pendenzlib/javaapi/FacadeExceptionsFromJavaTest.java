@@ -5,10 +5,12 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.awaitility.Awaitility.await;
 
 import io.github.pendenzlib.EnqueueRequest;
+import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.WorkerOptions;
 import io.github.pendenzlib.cycle.CycleTasks;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
+import io.github.pendenzlib.javaapi.testing.SpinningExecutor;
 import io.github.pendenzlib.schema.IdType;
 import io.github.pendenzlib.schema.TaskTable;
 import io.github.pendenzlib.testing.PostgresDatabase;
@@ -22,6 +24,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import org.junit.jupiter.api.Nested;
@@ -271,6 +274,42 @@ class FacadeExceptionsFromJavaTest {
                 await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(worker.isRunning()).isFalse());
             }
         }
+
+        @Test
+        void stop_workerHasStoppedAndThreadIsInterrupted_throwsAndTheThreadStaysInterrupted() {
+            // Arrange
+            try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGINT)).inMemory().build()) {
+                WorkerHandle worker = pendenz.startWorker();
+                worker.stop();
+                Thread.currentThread().interrupt();
+
+                // Act
+                Throwable thrown = catchThrowable(worker::stop);
+                boolean stillInterrupted = Thread.interrupted();
+
+                // Assert
+                assertThat(thrown).isInstanceOf(UndeclaredThrowableException.class);
+                assertThat(thrown.getCause()).isInstanceOf(InterruptedException.class);
+                assertThat(stillInterrupted).isTrue();
+            }
+        }
+
+        @Test
+        void close_workersHaveStoppedAndThreadIsInterrupted_throwsAndTheThreadStaysInterrupted() {
+            // Arrange
+            PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGINT)).inMemory().build();
+            pendenz.startWorker().stop();
+            Thread.currentThread().interrupt();
+
+            // Act
+            Throwable thrown = catchThrowable(pendenz::close);
+            boolean stillInterrupted = Thread.interrupted();
+
+            // Assert
+            assertThat(thrown).isInstanceOf(UndeclaredThrowableException.class);
+            assertThat(thrown.getCause()).isInstanceOf(InterruptedException.class);
+            assertThat(stillInterrupted).isTrue();
+        }
     }
 
     @Nested
@@ -295,6 +334,39 @@ class FacadeExceptionsFromJavaTest {
 
                 // Assert
                 assertThat(pendenz.find(id).orElseThrow().getLastError()).contains("Timed out");
+            }
+        }
+
+        @Test
+        void runPending_threadInterruptedFromElsewhereInsideACallOfTheFacade_nextHandlerOnItIsNotInterrupted() {
+            // Arrange
+            AtomicReference<PendenzJava<Long>> queue = new AtomicReference<>();
+            AtomicBoolean interruptedAtStart = new AtomicBoolean(true);
+            try (SpinningExecutor oneThread = new SpinningExecutor();
+                    PendenzJava<Long> pendenz = PendenzJava.builder(db.createTable("handler_interrupted_elsewhere"))
+                    .dataSource(db.getDataSource())
+                    .handlerExecutor(oneThread)
+                    .register(GREET, (ctx, greeting) -> {
+                        if (greeting.name().equals("Ada")) {
+                            // Not the cancellation of the handler: an interrupt the worker knows nothing of
+                            Thread.currentThread().interrupt();
+                            queue.get().find(4711L);
+                        } else {
+                            interruptedAtStart.set(Thread.currentThread().isInterrupted());
+                        }
+                    })
+                    .build()) {
+                queue.set(pendenz);
+                pendenz.enqueue(GREET, new Greeting("Ada"));
+                pendenz.runPending();
+                Long next = pendenz.enqueue(GREET, new Greeting("Grace"));
+
+                // Act
+                pendenz.runPending();
+
+                // Assert
+                assertThat(pendenz.find(next).orElseThrow().getStatus()).isEqualTo(TaskStatus.SUCCEEDED);
+                assertThat(interruptedAtStart).isFalse();
             }
         }
     }

@@ -102,7 +102,7 @@ WHERE id = 42 AND status NOT IN ('SUCCEEDED', 'FAILED', 'CANCELLED');
 ```
 
 To record why, add `status_reason = 'not this month'` to the `SET` list,
-as `cancel(id, actor, reason)` and `pendenz_task_cancel(id, version,
+as `cancel(id, reason, actor)` and `pendenz_task_cancel(id, version,
 reason)` do. Without it the column keeps what it holds: the reason a
 held task was held for, the reason of a deferral, or nothing.
 

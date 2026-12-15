@@ -30,6 +30,9 @@ object PackageRules {
                 "store.memory" to listOf("worker"),
             )
 
+    /** Every package the rules cover: the root package, the worker, and those with a list in [forbidden]. */
+    private val known: Set<String> = forbidden.keys + "worker" + ""
+
     /** The main sources of the core, read from the directory the tests of the module run in. */
     fun coreSources(): List<SourceFile> {
         val root = Path.of("src/main/kotlin")
@@ -52,10 +55,21 @@ object PackageRules {
                 ?.trim()
         val below = declared?.removePrefix(ROOT)?.removePrefix(".") ?: return emptyList()
         return source.lines.withIndex().mapNotNull { (index, line) ->
-            val reason = importAgainstRule(below, line) ?: publicInWorker(below, line)
+            val reason = withoutRules(below, line) ?: importAgainstRule(below, line) ?: publicInWorker(below, line)
             reason?.let { "${source.path}:${index + 1}: $it" }
         }
     }
+
+    /** A package the rules do not name would be checked against none of them, so its declaration is a finding. */
+    private fun withoutRules(
+        below: String,
+        line: String,
+    ): String? =
+        if (line.startsWith("package ") && below !in known) {
+            "the package $below has no rules; name it in PackageRules with the packages it must not import from"
+        } else {
+            null
+        }
 
     private fun importAgainstRule(
         below: String,

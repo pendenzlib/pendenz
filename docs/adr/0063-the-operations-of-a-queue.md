@@ -479,3 +479,43 @@ Deviations from the text above, and what was decided without asking.
   about the request. `PendenzJava` still has no `enqueueAllAsync`, and
   `CyclesJava` and `ResourcesJava` have no `*Async` methods, as the
   operations they mirror had none.
+
+## Noted in the review of the implementation (2026-12-15)
+
+Read against the decision: the functions of `Cycles` and `Resources`
+are the ones `Pendenz` had, line by line, with `reported`,
+`reportedIn` and the caller's identity taken from `Reporting`; the
+event of a block is delivered after the commit as before. The options
+reach `NewTaskSpec` and `CycleStart` in the order of their fields. A
+follow-up and a cycle of a handler get the priority of the running
+task from the builder where they got it from `priority ?:
+parent.priority`. Each of the five commits with code compiles every
+source set and passes `apiCheck` alone. Every test the decision lists
+exists; the Java tests call each operation of `cycles()` and
+`resources()`, the variants of `plan` and `replan` with a connection
+excepted, which `start` with a connection stands for.
+
+Found and fixed, in documents only:
+
+- the roadmap of the README named `planCycle`, now `cycles.plan`;
+- `docs/sql-recipes.md` named `cancel(id, actor, reason)`, now
+  `cancel(id, reason, actor)`.
+
+Found and not changed:
+
+- **The changelog names operations by a name no release had.** The
+  entries under "Added" of the unreleased version say `planCycle`,
+  `replanCycle`, `setCycleRecurrence`, `setResourceRate`,
+  `blockResource` and their companions, which were added after 0.5.0
+  and renamed by this decision before a release. The table under
+  "Changed" lists them as "Before". Of the renamed operations 0.5.0
+  had `startCycle`, `setResourceLimit` and the others of ADR 0016 and
+  ADR 0017. Whether the entries take the new names is the
+  maintainer's choice.
+- A Java caller writes the id type at the builder of an options type,
+  `EnqueueOptions.<Long>builder()`, as the changelog says.
+- `PendenzJava.cycles()` and `resources()` return a new object at
+  every call; each holds one reference.
+
+The general review of the diff (2026-12-15) found nothing in this
+change.

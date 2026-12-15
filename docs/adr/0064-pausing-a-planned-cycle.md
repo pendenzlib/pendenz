@@ -603,3 +603,8 @@ Checked and left:
 - **Limits that stay**: the guard knows the thread and the store
   object (ADR 0057); a pause waits as long as a start takes and holds
   a connection meanwhile.
+
+## Noted in the general review (2026-12-15)
+
+The general review of the diff, by a reader who knows neither the
+decision nor the code, found nothing in this change.

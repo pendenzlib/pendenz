@@ -95,6 +95,19 @@ class PackageStructureTest {
     }
 
     @Test
+    fun `package rules - a package the rules do not name - a finding at its declaration`() {
+        // Arrange
+        val sample = source("archive", "import io.github.pendenzlib.worker.Worker")
+
+        // Act
+        val findings = PackageRules.violations(listOf(sample))
+
+        // Assert
+        assertThat(findings).hasSize(1)
+        assertThat(findings.single()).startsWith("archive/Sample.kt:1: the package archive has no rules")
+    }
+
+    @Test
     fun `package rules - a public declaration in the worker - a finding with the file and the line`() {
         // Arrange
         val sample = source("worker", "internal class Poll {", "    public fun once() {}", "}")

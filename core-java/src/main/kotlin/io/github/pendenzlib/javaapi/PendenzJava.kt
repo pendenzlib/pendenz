@@ -261,10 +261,7 @@ public class PendenzJava<ID : Any> private constructor(
      */
     override fun close() {
         closed = true
-        // Cancelled before the wait, so that the workers stop also when the wait is cut off by an interrupt.
-        val workers = scope.coroutineContext.job
-        workers.cancel()
-        blocking { workers.join() }
+        stopAndJoin(scope.coroutineContext.job)
     }
 
     /** Collects what a [PendenzJava] needs; obtain one through [PendenzJava.builder]. */
