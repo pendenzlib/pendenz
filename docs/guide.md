@@ -169,6 +169,64 @@ run_at, id)`; to list tasks without a creator filter on a large table,
 add `(created_at DESC, id DESC)`. `locked_until` has no index on
 purpose, so the heartbeat stays a cheap update.
 
+### Privileges of the queue's user
+
+The queue runs no DDL, so the user of its connections does not have to
+own a table. It needs `USAGE` on the schema and the privileges below,
+each on the whole table. The first line of a table is what a worker
+needs as soon as the table is enabled; the lines after it come with
+what the application uses.
+
+| Table | Privileges | Needed for |
+|---|---|---|
+| task table | `SELECT`, `INSERT`, `UPDATE` | enqueue, claim, heartbeat, outcome, every call that reads or moves a task |
+| | `DELETE` | a task type with a retention rule that deletes or archives |
+| archive table of a retention rule | `INSERT` | moving finished tasks into it |
+| cycle table (`enableCycles`) | `SELECT`, `INSERT`, `UPDATE` | starting, planning, pausing, finishing and cancelling cycles; the pass for cycles locks rows with `FOR UPDATE` |
+| | `DELETE` | a task type with a retention rule, whose finished cycles go with their tasks |
+| recurrence table (`enableRecurringCycles`) | `SELECT`, `UPDATE` | the pass for cycles, which locks the row with `FOR UPDATE` while it plans; it writes nothing into it |
+| | `INSERT` | a recurrence declared on the builder; `cycles.setRecurrence` |
+| | `DELETE` | `cycles.removeRecurrence` |
+| limit table (`enableResourceLimits`) | `SELECT` | every poll |
+| | `INSERT` | a limit declared on a task type; with `UPDATE`, `resources.setLimit` |
+| | `DELETE` | `resources.removeLimit` |
+| rate table (`enableResourceRates`) | `SELECT` | every poll |
+| | `INSERT` | a rate declared on a task type; with `UPDATE`, `resources.setRate` |
+| | `DELETE` | `resources.removeRate` |
+| start table (`enableResourceRates`) | `SELECT`, `INSERT`, `DELETE` | every poll counts and records starts, the maintenance sweep deletes old ones |
+| block table (`enableResourceBlocks`) | `SELECT`, `DELETE` | every poll reads the blocks, the maintenance sweep deletes expired ones; `resources.unblock` |
+| | `INSERT`, `UPDATE` | a handler that throws `ResourceUnavailableException`; `resources.block` |
+| timeout table (`enableExecutionTimeouts`) | `SELECT` | every poll that claimed a task |
+| | `INSERT`, `UPDATE` | `setExecutionTimeout` |
+| | `DELETE` | `removeExecutionTimeout` |
+
+The ids of the generated tables are identity columns or
+`gen_random_uuid()`; neither needs a privilege on a sequence. A table
+written with `bigserial` needs `USAGE` on its sequence for the user
+that inserts.
+
+Three things run with privileges this list does not name:
+
+- A cycle started from a query (`CycleTasks.query`) reads the tables
+  of the application in the queue's statement; its user needs `SELECT`
+  on them.
+- The calls that take a `Connection` of the application, such as
+  `enqueue` in its transaction, run as the user of that connection.
+- The generated views and functions of `PostgresOperatorDdl` run with
+  the privileges of whoever calls them: an operator who calls
+  `_restart` needs `UPDATE` on the task table.
+
+The schema check does not compare privileges. A table or column the
+user may not use at all is reported as missing; a table it may read
+and not write gives no finding. What a missing privilege does depends
+on where it is missing: a call of the application throws the
+`SQLException` of the database, a poll that fails claims nothing and
+is logged at `ERROR` every poll interval, and a part of the
+maintenance sweep or of the pass for cycles that fails is logged at
+`ERROR` while the other parts run. A limit, rate or recurrence
+declared in code that cannot be inserted ends `runWorker` with the
+exception of the database before the first poll.
+
 ### A table created by an earlier version
 
 The status model changed after 0.5
