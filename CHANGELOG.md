@@ -48,7 +48,8 @@ Before 1.0, a minor version may break the API; every break is named here.
   time, `HandOverException` quarantines the task for a person. Resource
   blocks live in an optional table (`enableResourceBlocks()`,
   `PostgresDdl.createResourceBlockTable`) and are operated with SQL or
-  `blockResource`, `unblockResource` and `resourceBlocks`. The listener
+  `resources.block`, `resources.unblock` and `resources.blocks`. The
+  listener
   gains `onDeferred`, `onHandedOver` and `onResourceBlocked`.
 - `TaskInterceptor`, registered with `Pendenz.Builder.interceptor`,
   encloses every handler run inside the execution timeout; in
@@ -56,8 +57,9 @@ Before 1.0, a minor version may break the API; every break is named here.
   handler's thread for handlers registered through the facade
   (ADR 0036).
 - `CallerDefaults`, registered with `callerDefaults` on either builder,
-  supplies the actor and correlation id of `enqueue`, `startCycle` and
-  the operator and cycle actions when a call leaves them out (ADR 0036).
+  supplies the actor and correlation id of `enqueue`, `cycles.start`
+  and the operator and cycle actions when a call leaves them out
+  (ADR 0036).
 - `pendenz-spring-boot-starter`: `TaskInterceptor`,
   `BlockingTaskInterceptor` and `CallerDefaults` beans (ADR 0036).
 - `Pendenz.tables` reports the task table and the optional cycle,
@@ -79,8 +81,8 @@ Before 1.0, a minor version may break the API; every break is named here.
   up. Enabled with `enableResourceRates()` beside
   `enableResourceLimits()`, created with
   `PostgresDdl.createResourceRateTable` and `createResourceStartTable`,
-  operated with SQL or `setResourceRate`, `removeResourceRate` and
-  `resourceRates` on both facades; `TaskResource.fixed` and
+  operated with SQL or `resources.setRate`, `resources.removeRate` and
+  `resources.rates` on both facades; `TaskResource.fixed` and
   `fromPayload` seed a rate with `maxStarts` and `per`.
   `Pendenz.tables` reports both tables, and the Spring starter's schema
   check covers them. `TaskStore.resourceRates` and
@@ -169,7 +171,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   `Hold.NEVER`; `TaskType.hold` on the constructor, the factories and
   the builder (ADR 0054).
 - `Pendenz.hold(id, reason)`, `resume(id, actor)` and
-  `resumeHeld(cycleId, reason, actor)`, and a `reason` for `cancel`;
+  `cycles.resumeHeld(id, reason, actor)`, and a `reason` for `cancel`;
   the same on `PendenzJava` (ADR 0054).
 - `TaskListener.onHeld(id, type, reason)`, `Action.HOLD`, `RESUME` and
   `RESUME_HELD`, `CycleEvent.held`, `TaskRecord.resumedBy` and
@@ -194,16 +196,16 @@ Before 1.0, a minor version may break the API; every break is named here.
 - The schema check reports a task table without the status reason
   column as an error and, with a cycle table, a column that cannot
   take `cycle paused` as a warning (ADR 0056).
-- Planned cycles (ADR 0057): `Pendenz.planCycle` stores a cycle as
+- Planned cycles (ADR 0057): `Pendenz.cycles.plan` stores a cycle as
   `CycleStatus.PLANNED`, a row without tasks, with a start time, a
   predecessor (`startsAfter`, with `PredecessorEnd.FINISHED` or `ANY`),
-  or both; `Pendenz.replanCycle` changes the plan, `cancelCycle` and the
+  or both; `cycles.replan` changes the plan, `cycles.cancel` and the
   generated cancel function call it off. The tasks come from
   `Pendenz.Builder.cycleSource(type, source)`, a `CycleSource` from the
   record of the planned cycle to a `CyclePlan` or, as a lambda, to
   `CycleTasks`. `CycleRecord` gains `startsAt`, `startsAfter`,
-  `startsAfterEnd` and `startedAt`; `startCycle` writes `startedAt` as
-  well. The listener hears `onCycleMoved` with `Action.PLAN_CYCLE` and
+  `startsAfterEnd` and `startedAt`; `cycles.start` writes `startedAt`
+  as well. The listener hears `onCycleMoved` with `Action.PLAN_CYCLE` and
   `Action.REPLAN_CYCLE` and `onCycleStarted` for the start.
 - `WorkerOptions.cycleInterval`, with its builder method: how often a
   worker runs its pass for cycles, which finishes cycles and starts the
@@ -214,8 +216,8 @@ Before 1.0, a minor version may break the API; every break is named here.
   `<table>_planned_idx`; the progress view shows the four columns at
   its end; the schema check reports a cycle table without them as
   errors (ADR 0057).
-- `pendenz-core-java`: `PendenzJava.planCycle` with `PlanOptions`,
-  `PendenzJava.replanCycle` and `PendenzJava.Builder.cycleSource`
+- `pendenz-core-java`: `cycles().plan` with `PlanOptions`,
+  `cycles().replan` and `PendenzJava.Builder.cycleSource`
   (ADR 0057).
 - `pendenz-micrometer`: `pendenz.cycles.operations` counts
   `action=plan` and `action=replan` (ADR 0057).
@@ -242,8 +244,8 @@ Before 1.0, a minor version may break the API; every break is named here.
   `pendenz_cycle_recurrence`. The rule of a row is
   `CycleRecurrence.afterEnd(every)`, so long after the end of the last
   cycle, or `CycleRecurrence.cron(expression, zone)`.
-  `Pendenz.setCycleRecurrence`, `removeCycleRecurrence` and
-  `cycleRecurrences` write and read the rows, as SQL does;
+  `Pendenz.cycles.setRecurrence`, `removeRecurrence` and
+  `recurrences` write and read the rows, as SQL does;
   `Builder.cycleRecurrence` declares a row that is inserted where the
   type has none. The cycles carry `recurrence:<type>` as creator and
   wait for the last one with `PredecessorEnd.ANY`; the listener hears
@@ -260,8 +262,8 @@ Before 1.0, a minor version may break the API; every break is named here.
   `latestCycleEnd`, all with defaults: a store or a dialect of an
   application compiles unchanged and refuses recurring cycles until it
   has them (ADR 0059).
-- `pendenz-core-java`: `PendenzJava.setCycleRecurrence`,
-  `removeCycleRecurrence`, `cycleRecurrences`, and
+- `pendenz-core-java`: `cycles().setRecurrence`,
+  `removeRecurrence`, `recurrences`, and
   `PendenzJava.Builder.enableRecurringCycles` and `cycleRecurrence`
   (ADR 0059).
 - The execution timeout of a task type at runtime (ADR 0060): a queue
@@ -352,14 +354,10 @@ Before 1.0, a minor version may break the API; every break is named here.
 
   | Before | Now |
   |---|---|
-  | `startCycle`, `planCycle`, `replanCycle` | `cycles.start`, `cycles.plan`, `cycles.replan` |
+  | `startCycle` | `cycles.start` |
   | `findCycle`, `cycleProgress` | `cycles.find`, `cycles.progress` |
   | `pauseCycle`, `resumeCycle`, `cancelCycle` | `cycles.pause`, `cycles.resume`, `cycles.cancel` |
-  | `resumeHeld` | `cycles.resumeHeld` |
-  | `setCycleRecurrence`, `removeCycleRecurrence`, `cycleRecurrences` | `cycles.setRecurrence`, `cycles.removeRecurrence`, `cycles.recurrences` |
   | `setResourceLimit`, `removeResourceLimit`, `resourceLimits` | `resources.setLimit`, `resources.removeLimit`, `resources.limits` |
-  | `setResourceRate`, `removeResourceRate`, `resourceRates` | `resources.setRate`, `resources.removeRate`, `resources.rates` |
-  | `blockResource`, `unblockResource`, `resourceBlocks` | `resources.block`, `resources.unblock`, `resources.blocks` |
 
   `TaskContext.startCycle` keeps its name. An operation whose table is
   not enabled throws the `IllegalStateException` it threw before. The
@@ -443,11 +441,11 @@ Before 1.0, a minor version may break the API; every break is named here.
   predecessor's status, no task of the predecessor is `CANCELLED` and
   still has a lock: a task cancelled while it ran keeps its lock until
   its handler has returned. Before, the cycle started with the next
-  pass after `cancelCycle`, or after the cancel of a single running
+  pass after `cycles.cancel`, or after the cancel of a single running
   task had let the cycle finish, beside handlers that were still
   running. The next cycle of a recurrence waits the same way. A
   handler that never returns now keeps the cycles behind it `PLANNED`
-  until its worker is stopped or `replanCycle` removes the
+  until its worker is stopped or `cycles.replan` removes the
   predecessor; the recipe "Which planned cycles are overdue?" shows
   them in a new column. `dueCycles` and `lockDueCycle` read the task
   table through `_held_idx`, which `PostgresDdl.indexes` has generated
@@ -491,7 +489,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   `CycleRecord`, `CycleColumns`, `CycleSql` and `WorkerOptions` gain
   parameters, appended after the existing ones. `NewCycle` gains
   `status`, `startsAt`, `startsAfter`, `startsAfterEnd` and
-  `startedAt`; `NewCycle.started(...)` builds what `startCycle`
+  `startedAt`; `NewCycle.started(...)` builds what `cycles.start`
   inserts. `CycleStore` gains `dueCycles`, `lockDueCycle`,
   `startPlannedCycle`, `replanCycle` and `lockPredecessor`, with the
   new class `DueCycle`, and `CycleSql` their five statements and `lockExpiredCycles`, whose
@@ -525,7 +523,7 @@ Before 1.0, a minor version may break the API; every break is named here.
 - A `CANCELLED` task whose handler has not returned is not moved by an
   operator: `restart` returns false while the row has its lock
   (ADR 0053).
-- `cancelCycle` leaves failed tasks of the cycle `FAILED`, where it
+- `cycles.cancel` leaves failed tasks of the cycle `FAILED`, where it
   cancelled them before (ADR 0053).
 - `pendenz-micrometer`: the gauge `pendenz.tasks.backlog` has no series
   with the status `FAILED` (ADR 0053).
@@ -649,7 +647,7 @@ Before 1.0, a minor version may break the API; every break is named here.
     place of `true`; `TaskType.approval` is `TaskType.hold`.
   - `approve` is `resume`, `quarantine` is `hold`, `decline` is
     `cancel` with a reason, `approveCycle` is
-    `resumeHeld(cycleId, reason, actor)`, on `Pendenz` and
+    `cycles.resumeHeld(id, reason, actor)`, on `Pendenz` and
     `PendenzJava`.
   - `TaskListener.onAwaitingApproval`, `onApproved`, `onDeclined` and
     `onCycleApproved` are removed; `onHeld` reports a task held at the
@@ -728,7 +726,8 @@ Before 1.0, a minor version may break the API; every break is named here.
   - A deferral stores the handler's reason alone; the text
     `deferred until <time>:` is no longer written, and `run_at` holds
     the time.
-  - `resume`, `resumeHeld`, `resumeCycle`, `complete`, `restart`, the
+  - `resume`, `cycles.resumeHeld`, `cycles.resume`, `complete`,
+    `restart`, the
     promotion of a due task and every outcome of a run that is not a
     deferral, a hand-over or a refused result clear `status_reason`.
     `cancel` without a reason leaves it as it is.
@@ -764,8 +763,8 @@ Before 1.0, a minor version may break the API; every break is named here.
   task. The reason of a deferral is shown as well. An application that
   hid the reason of a hold with an `ErrorText` of its own sets a
   `ReasonText`.
-- **`enqueue`, `startCycle` and `planCycle` refuse a `createdBy` that
-  starts with `recurrence:`** with an `IllegalArgumentException`, as
+- **`enqueue`, `cycles.start` and `cycles.plan` refuse a `createdBy`
+  that starts with `recurrence:`** with an `IllegalArgumentException`, as
   they refuse `schedule:`; the prefix marks the cycles of a recurrence
   (ADR 0059).
 - The pass for cycles runs one read more per pass on a queue with
