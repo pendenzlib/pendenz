@@ -501,17 +501,24 @@ Found and fixed, in documents only:
 - `docs/sql-recipes.md` named `cancel(id, actor, reason)`, now
   `cancel(id, reason, actor)`.
 
-Found and not changed:
+Found and not changed, the first excepted:
 
-- **The changelog names operations by a name no release had.** The
-  entries under "Added" of the unreleased version say `planCycle`,
+- **The changelog named operations by a name no release had.** The
+  entries under "Added" of the unreleased version said `planCycle`,
   `replanCycle`, `setCycleRecurrence`, `setResourceRate`,
   `blockResource` and their companions, which were added after 0.5.0
   and renamed by this decision before a release. The table under
-  "Changed" lists them as "Before". Of the renamed operations 0.5.0
+  "Changed" listed them as "Before". Of the renamed operations 0.5.0
   had `startCycle`, `setResourceLimit` and the others of ADR 0016 and
-  ADR 0017. Whether the entries take the new names is the
-  maintainer's choice.
+  ADR 0017. Changed the same day on the maintainer's word: the
+  entries of the unreleased version name the operations as 0.6.0 has
+  them, and the table keeps the rows whose old name 0.5.0 had, each
+  checked against the tag `v0.5.0`. The entries for `cancel`, for the
+  request of `enqueueAll`, for the options types of Java and for the
+  follow-ups were rewritten the same way: 0.5.0 had
+  `cancel(id, actor)`, no `EnqueueRequest`, no `PlanOptions` and no
+  `TaskContext.startCycle`, so what this decision did to them is part
+  of what the release adds, not a change.
 - A Java caller writes the id type at the builder of an options type,
   `EnqueueOptions.<Long>builder()`, as the changelog says.
 - `PendenzJava.cycles()` and `resources()` return a new object at
