@@ -18,9 +18,7 @@ public class WorkerHandle internal constructor(
      * worker is told to stop and the call throws without waiting for it.
      */
     public fun stop() {
-        // Cancelled before the wait, so that the worker stops also when the wait is cut off by an interrupt.
-        job.cancel()
-        blocking { job.join() }
+        stopAndJoin(job)
     }
 
     override fun close(): Unit = stop()

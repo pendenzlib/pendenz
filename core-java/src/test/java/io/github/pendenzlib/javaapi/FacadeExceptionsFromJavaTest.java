@@ -271,6 +271,42 @@ class FacadeExceptionsFromJavaTest {
                 await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(worker.isRunning()).isFalse());
             }
         }
+
+        @Test
+        void stop_workerHasStoppedAndThreadIsInterrupted_throwsAndTheThreadStaysInterrupted() {
+            // Arrange
+            try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGINT)).inMemory().build()) {
+                WorkerHandle worker = pendenz.startWorker();
+                worker.stop();
+                Thread.currentThread().interrupt();
+
+                // Act
+                Throwable thrown = catchThrowable(worker::stop);
+                boolean stillInterrupted = Thread.interrupted();
+
+                // Assert
+                assertThat(thrown).isInstanceOf(UndeclaredThrowableException.class);
+                assertThat(thrown.getCause()).isInstanceOf(InterruptedException.class);
+                assertThat(stillInterrupted).isTrue();
+            }
+        }
+
+        @Test
+        void close_workersHaveStoppedAndThreadIsInterrupted_throwsAndTheThreadStaysInterrupted() {
+            // Arrange
+            PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGINT)).inMemory().build();
+            pendenz.startWorker().stop();
+            Thread.currentThread().interrupt();
+
+            // Act
+            Throwable thrown = catchThrowable(pendenz::close);
+            boolean stillInterrupted = Thread.interrupted();
+
+            // Assert
+            assertThat(thrown).isInstanceOf(UndeclaredThrowableException.class);
+            assertThat(thrown.getCause()).isInstanceOf(InterruptedException.class);
+            assertThat(stillInterrupted).isTrue();
+        }
     }
 
     @Nested
