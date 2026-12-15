@@ -1,5 +1,6 @@
 package io.github.pendenzlib.claim
 
+import io.github.pendenzlib.EnqueueOptions
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskType
@@ -46,7 +47,7 @@ class ClaimStrategyTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                repeat(50) { pendenz.enqueue(work, Item("cycle-$it"), lane = "cycle-1") }
+                repeat(50) { pendenz.enqueue(work, Item("cycle-$it")) { lane = "cycle-1" } }
                 pendenz.enqueue(work, Item("single"))
 
                 pendenz.runPending(WorkerOptions(parallelism = 1, claimStrategy = FairClaim()))
@@ -61,7 +62,7 @@ class ClaimStrategyTest {
                 val strategy = FairClaim()
                 val pendenz = pendenz()
                 listOf("a", "b", "c").forEach { lane ->
-                    repeat(2) { pendenz.enqueue(work, Item("$lane$it"), lane = lane) }
+                    repeat(2) { pendenz.enqueue(work, Item("$lane$it"), EnqueueOptions(lane = lane)) }
                 }
 
                 pendenz.runPending(WorkerOptions(parallelism = 1, claimStrategy = strategy))
@@ -75,7 +76,7 @@ class ClaimStrategyTest {
                 // Arrange: b has a single task, so the cursor points at a lane that is gone after its turn
                 val pendenz = pendenz()
                 listOf("a" to 2, "b" to 1, "c" to 2).forEach { (lane, count) ->
-                    repeat(count) { pendenz.enqueue(work, Item("$lane$it"), lane = lane) }
+                    repeat(count) { pendenz.enqueue(work, Item("$lane$it"), EnqueueOptions(lane = lane)) }
                 }
 
                 pendenz.runPending(WorkerOptions(parallelism = 1, claimStrategy = FairClaim()))
@@ -88,9 +89,14 @@ class ClaimStrategyTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                repeat(2) { pendenz.enqueue(work, Item("normal-$it"), lane = "cycle-1") }
+                repeat(2) { pendenz.enqueue(work, Item("normal-$it")) { lane = "cycle-1" } }
                 pendenz.enqueue(work, Item("single"))
-                repeat(2) { pendenz.enqueue(work, Item("urgent-$it"), lane = "payroll", priority = 5) }
+                repeat(2) {
+                    pendenz.enqueue(work, Item("urgent-$it")) {
+                        lane = "payroll"
+                        priority = 5
+                    }
+                }
 
                 pendenz.runPending(WorkerOptions(parallelism = 1, claimStrategy = FairClaim()))
 
@@ -103,8 +109,8 @@ class ClaimStrategyTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                repeat(3) { pendenz.enqueue(work, Item("a$it"), lane = "a") }
-                pendenz.enqueue(work, Item("b0"), lane = "b")
+                repeat(3) { pendenz.enqueue(work, Item("a$it")) { lane = "a" } }
+                pendenz.enqueue(work, Item("b0")) { lane = "b" }
 
                 pendenz.runPending(WorkerOptions(parallelism = 4, claimStrategy = FairClaim()))
 
@@ -173,7 +179,15 @@ class ClaimStrategyTest {
                     }
                 val names = mutableMapOf<Long, String>()
                 listOf("a", "b").forEach { lane ->
-                    repeat(3) { names[pendenz.enqueue(bulk, Item("$lane$it"), lane = lane)] = "$lane$it" }
+                    repeat(3) {
+                        names[
+                            pendenz.enqueue(
+                                bulk,
+                                Item("$lane$it"),
+                                EnqueueOptions(lane = lane),
+                            ),
+                        ] = "$lane$it"
+                    }
                 }
 
                 // Act
@@ -192,7 +206,15 @@ class ClaimStrategyTest {
                 // Arrange
                 val bulk = TaskType.json<Item>("bulk", claimBatchSize = 3)
                 val pendenz = bulkPendenz(bulk)
-                listOf("a", "b").forEach { lane -> repeat(4) { pendenz.enqueue(bulk, Item("$lane$it"), lane = lane) } }
+                listOf("a", "b").forEach { lane ->
+                    repeat(4) {
+                        pendenz.enqueue(
+                            bulk,
+                            Item("$lane$it"),
+                            EnqueueOptions(lane = lane),
+                        )
+                    }
+                }
 
                 val claimed = claim(FairClaim(), mapOf("bulk" to 3), limit = 8)
 
@@ -205,8 +227,8 @@ class ClaimStrategyTest {
                 // Arrange
                 val bulk = TaskType.json<Item>("bulk", claimBatchSize = 10)
                 val pendenz = bulkPendenz(bulk)
-                repeat(3) { pendenz.enqueue(bulk, Item("a$it"), lane = "a") }
-                repeat(3) { pendenz.enqueue(bulk, Item("b$it"), lane = "b") }
+                repeat(3) { pendenz.enqueue(bulk, Item("a$it")) { lane = "a" } }
+                repeat(3) { pendenz.enqueue(bulk, Item("b$it")) { lane = "b" } }
                 val strategy = FairClaim()
 
                 // Act
@@ -255,7 +277,7 @@ class ClaimStrategyTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                repeat(50) { pendenz.enqueue(work, Item("cycle-$it"), lane = "cycle-1") }
+                repeat(50) { pendenz.enqueue(work, Item("cycle-$it")) { lane = "cycle-1" } }
                 pendenz.enqueue(work, Item("single"))
 
                 pendenz.runPending(WorkerOptions(parallelism = 1, claimStrategy = FifoClaim))
@@ -269,7 +291,7 @@ class ClaimStrategyTest {
                 // Arrange
                 val pendenz = pendenz()
                 pendenz.enqueue(work, Item("normal"))
-                pendenz.enqueue(work, Item("urgent"), priority = 1)
+                pendenz.enqueue(work, Item("urgent")) { priority = 1 }
 
                 pendenz.runPending(WorkerOptions(parallelism = 1, claimStrategy = FifoClaim))
 

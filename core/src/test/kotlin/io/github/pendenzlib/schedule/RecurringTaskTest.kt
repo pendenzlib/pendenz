@@ -505,7 +505,7 @@ class RecurringTaskTest {
             val pendenz = pendenz()
 
             assertThatThrownBy {
-                runBlocking { pendenz.enqueue(digest, Digest("team"), createdBy = "schedule:hourly-digest") }
+                runBlocking { pendenz.enqueue(digest, Digest("team")) { createdBy = "schedule:hourly-digest" } }
             }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("reserve")
         }
 
@@ -514,7 +514,11 @@ class RecurringTaskTest {
             val pendenz = pendenz()
 
             assertThatThrownBy {
-                runBlocking { pendenz.enqueue(digest, Digest("team"), idempotencyKey = "schedule:hourly-digest@noon") }
+                runBlocking {
+                    pendenz.enqueue(digest, Digest("team")) {
+                        idempotencyKey = "schedule:hourly-digest@noon"
+                    }
+                }
             }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("reserve")
         }
     }

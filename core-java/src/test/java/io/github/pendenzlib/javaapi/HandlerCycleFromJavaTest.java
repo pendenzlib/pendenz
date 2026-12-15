@@ -41,8 +41,11 @@ class HandlerCycleFromJavaTest {
     void startCycle_onTheContextWithDescriptionPriorityIdAndResource_cycleAndTasksCarryThem() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(START_MAILING, (ctx, p) -> ctx.startCycle(
-                        GREET, CycleTasks.of(GUESTS), "autumn mailing", 5, 4711L, CycleResource.fixed("mail-server")))
+                .register(START_MAILING, (ctx, p) -> ctx.startCycle(GREET, CycleTasks.of(GUESTS), o -> o
+                        .description("autumn mailing")
+                        .priority(5)
+                        .id(4711L)
+                        .resource(CycleResource.fixed("mail-server"))))
                 .register(GREET, (ctx, p) -> {})
                 .build()) {
             pendenz.enqueue(START_MAILING, new Greeting("autumn"));
@@ -51,7 +54,7 @@ class HandlerCycleFromJavaTest {
             pendenz.runPending();
 
             // Assert
-            assertThat(pendenz.findCycle(4711L).orElseThrow().getDescription()).isEqualTo("autumn mailing");
+            assertThat(pendenz.cycles().find(4711L).orElseThrow().getDescription()).isEqualTo("autumn mailing");
             List<TaskRecord<Long>> greetings = pendenz.tasks(new TaskQuery(null, Set.of("greet")));
             assertThat(greetings).extracting(TaskRecord::getPriority).containsOnly(5);
             assertThat(greetings).extracting(TaskRecord::getResource).containsOnly("mail-server");

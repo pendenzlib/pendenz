@@ -2,6 +2,7 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.pendenzlib.EnqueueOptions;
 import io.github.pendenzlib.OnDuplicateKey;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
@@ -18,7 +19,7 @@ class DuplicateKeyFromJavaTest {
         try (PendenzJava<Long> pendenz =
                 PendenzJava.builder().inMemory().register(greet, (ctx, p) -> {}).build()) {
             // Arrange
-            EnqueueOptions<Long> keyed = EnqueueOptions.<Long>defaults().idempotencyKey("welcome-42");
+            EnqueueOptions<Long> keyed = EnqueueOptions.<Long>builder().idempotencyKey("welcome-42").build();
             Long first = pendenz.enqueue(greet, new Greeting("Ada"), keyed);
 
             // Act

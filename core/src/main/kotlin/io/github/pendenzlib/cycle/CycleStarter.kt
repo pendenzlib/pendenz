@@ -15,7 +15,7 @@ import io.github.pendenzlib.store.TaskStore
 import java.time.Instant
 
 /**
- * A cycle about to be started: what `Pendenz.startCycle` takes, or what a
+ * A cycle about to be started: what `Cycles.start` takes, or what a
  * handler collected on its context (ADR 0047). [parentId] is the task whose
  * handler started the cycle, null for a start from outside a handler.
  */

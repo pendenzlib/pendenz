@@ -73,7 +73,7 @@ class HoldEndToEndTest {
                 startWorker(pendenz)
 
                 // Act
-                val id = pendenz.enqueue(refund, Refund("acme", 50), createdBy = "ada")
+                val id = pendenz.enqueue(refund, Refund("acme", 50)) { createdBy = "ada" }
 
                 // Assert
                 delay(500) // fixed wait on purpose: the worker polls meanwhile and must leave the task alone
@@ -90,7 +90,7 @@ class HoldEndToEndTest {
                 // Arrange
                 val pendenz = pendenz()
                 startWorker(pendenz)
-                val id = pendenz.enqueue(refund, Refund("acme", 50), createdBy = "ada")
+                val id = pendenz.enqueue(refund, Refund("acme", 50)) { createdBy = "ada" }
 
                 // Act
                 val resumed = pendenz.resume(id, actor = "bob")
@@ -112,7 +112,10 @@ class HoldEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(refund, Refund("acme", 50), runAt = Instant.now().plus(Duration.ofHours(1)))
+                val id =
+                    pendenz.enqueue(refund, Refund("acme", 50)) {
+                        runAt = Instant.now().plus(Duration.ofHours(1))
+                    }
                 val runAt = pendenz.find(id)!!.runAt
 
                 // Act
@@ -130,7 +133,7 @@ class HoldEndToEndTest {
                 // Arrange
                 val pendenz = pendenz()
                 startWorker(pendenz)
-                val id = pendenz.enqueue(refund, Refund("acme", 50), createdBy = "ada")
+                val id = pendenz.enqueue(refund, Refund("acme", 50)) { createdBy = "ada" }
 
                 // Act
                 val cancelled = pendenz.cancel(id, actor = "bob", reason = "duplicate claim")
@@ -234,15 +237,15 @@ class HoldEndToEndTest {
                 val pendenz = pendenz()
                 startWorker(pendenz)
                 val payloads = List(5) { Refund("customer-$it", 10) }
-                val cycle = pendenz.startCycle(refund, CycleTasks.of(payloads), createdBy = "ada")
+                val cycle = pendenz.cycles.start(refund, CycleTasks.of(payloads)) { createdBy = "ada" }
 
                 // Act
-                val resumed = pendenz.resumeHeld(cycle, SECOND_PAIR_OF_EYES, actor = "bob")
+                val resumed = pendenz.cycles.resumeHeld(cycle, SECOND_PAIR_OF_EYES, actor = "bob")
 
                 // Assert
                 assertThat(resumed).isEqualTo(5)
                 await atMost Duration.ofSeconds(10) untilAsserted {
-                    val progress = runBlocking { pendenz.cycleProgress(cycle) }
+                    val progress = runBlocking { pendenz.cycles.progress(cycle) }
                     assertThat(progress).containsExactlyEntriesOf(mapOf(TaskStatus.SUCCEEDED to 5))
                 }
                 assertThat(
@@ -255,26 +258,26 @@ class HoldEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val cycle = pendenz.startCycle(refund, CycleTasks.of(List(3) { Refund("customer-$it", 10) }))
+                val cycle = pendenz.cycles.start(refund, CycleTasks.of(List(3) { Refund("customer-$it", 10) }))
 
                 // Act
-                val resumed = pendenz.resumeHeld(cycle, "address unclear", actor = "bob")
+                val resumed = pendenz.cycles.resumeHeld(cycle, "address unclear", actor = "bob")
 
                 // Assert
                 assertThat(resumed).isZero()
-                assertThat(pendenz.cycleProgress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 3))
+                assertThat(pendenz.cycles.progress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 3))
             }
 
         @Test
-        fun `resumeCycle - type that holds, paused and resumed - the rows keep the reason of the rule`() =
+        fun `resume - type that holds, paused and resumed - the rows keep the reason of the rule`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val cycle = pendenz.startCycle(refund, CycleTasks.of(List(3) { Refund("customer-$it", 10) }))
-                pendenz.pauseCycle(cycle)
+                val cycle = pendenz.cycles.start(refund, CycleTasks.of(List(3) { Refund("customer-$it", 10) }))
+                pendenz.cycles.pause(cycle)
 
                 // Act
-                pendenz.resumeCycle(cycle)
+                pendenz.cycles.resume(cycle)
 
                 // Assert
                 assertThat(
@@ -292,7 +295,7 @@ class HoldEndToEndTest {
                 val pendenz = pendenz()
 
                 // Act
-                val cycle = pendenz.startCycle(refund, CycleTasks.of(List(3) { Refund("customer-$it", 10) }))
+                val cycle = pendenz.cycles.start(refund, CycleTasks.of(List(3) { Refund("customer-$it", 10) }))
 
                 // Assert
                 assertThat(

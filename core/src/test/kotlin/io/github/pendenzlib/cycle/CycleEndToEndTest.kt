@@ -23,6 +23,8 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable
 import org.awaitility.kotlin.atMost
 import org.awaitility.kotlin.await
 import org.awaitility.kotlin.untilAsserted
@@ -93,16 +95,20 @@ class CycleEndToEndTest {
     @Nested
     inner class Start {
         @Test
-        fun `startCycle - query over the invoice table - one task per unsent invoice, with its columns, in the lane`() =
+        fun `start - query over the invoice table - one task per unsent invoice, with its columns, in the lane`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> }
 
                 // Act
-                val id = pendenz.startCycle(sendInvoice, CycleTasks.query(unsentInvoices), "October", "billing-run")
+                val id =
+                    pendenz.cycles.start(sendInvoice, CycleTasks.query(unsentInvoices)) {
+                        description = "October"
+                        createdBy = "billing-run"
+                    }
 
                 // Assert
-                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.PENDING to 15))
+                assertThat(pendenz.cycles.progress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.PENDING to 15))
                 val customers =
                     db.count(
                         """SELECT count(DISTINCT customer) FROM "${table.name}" WHERE lane = 'cycle:$id'""",
@@ -117,7 +123,7 @@ class CycleEndToEndTest {
             }
 
         @Test
-        fun `startCycle - another type with other columns on the same table - the query fills this type's columns`() =
+        fun `start - another type with other columns on the same table - the query fills this type's columns`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz =
@@ -129,17 +135,17 @@ class CycleEndToEndTest {
                     }
 
                 // Act
-                val id = pendenz.startCycle(sendInvoice, CycleTasks.query(unsentInvoices))
+                val id = pendenz.cycles.start(sendInvoice, CycleTasks.query(unsentInvoices))
 
                 // Assert
-                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.PENDING to 15))
+                assertThat(pendenz.cycles.progress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.PENDING to 15))
                 assertThat(
                     db.count("""SELECT count(*) FROM "${table.name}" WHERE reminder_text IS NULL"""),
                 ).isEqualTo(15)
             }
 
         @Test
-        fun `startCycle - query and a type with a fixed resource - every task carries the type's resource`() =
+        fun `start - query and a type with a fixed resource - every task carries the type's resource`() =
             runBlocking<Unit> {
                 // Arrange
                 val throttled =
@@ -158,7 +164,7 @@ class CycleEndToEndTest {
                     }
 
                 // Act
-                pendenz.startCycle(throttled, CycleTasks.query(unsentInvoices))
+                pendenz.cycles.start(throttled, CycleTasks.query(unsentInvoices))
 
                 // Assert
                 assertThat(
@@ -167,7 +173,7 @@ class CycleEndToEndTest {
             }
 
         @Test
-        fun `startCycle - query for a type that holds - the listener hears one start, 15 tasks, all held`() =
+        fun `start - query for a type that holds - the listener hears one start, 15 tasks, all held`() =
             runBlocking<Unit> {
                 // Arrange
                 val held =
@@ -194,7 +200,7 @@ class CycleEndToEndTest {
                     }
 
                 // Act
-                val id = pendenz.startCycle(held, CycleTasks.query(unsentInvoices), createdBy = "billing-run")
+                val id = pendenz.cycles.start(held, CycleTasks.query(unsentInvoices)) { createdBy = "billing-run" }
 
                 // Assert
                 assertThat(started).singleElement().satisfies({ event ->
@@ -206,7 +212,7 @@ class CycleEndToEndTest {
             }
 
         @Test
-        fun `startCycle - query for a type that holds - every row is ON_HOLD with the reason of the rule`() =
+        fun `start - query for a type that holds - every row is ON_HOLD with the reason of the rule`() =
             runBlocking<Unit> {
                 // Arrange
                 val held =
@@ -225,10 +231,10 @@ class CycleEndToEndTest {
                     }
 
                 // Act
-                val id = pendenz.startCycle(held, CycleTasks.query(unsentInvoices))
+                val id = pendenz.cycles.start(held, CycleTasks.query(unsentInvoices))
 
                 // Assert
-                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 15))
+                assertThat(pendenz.cycles.progress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 15))
                 assertThat(
                     db.count(
                         """SELECT count(*) FROM "${table.name}"
@@ -238,7 +244,7 @@ class CycleEndToEndTest {
             }
 
         @Test
-        fun `startCycle - inside the caller's transaction, rolled back - neither cycle nor tasks exist`() =
+        fun `start - inside the caller's transaction, rolled back - neither cycle nor tasks exist`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> }
@@ -247,13 +253,13 @@ class CycleEndToEndTest {
                 val id =
                     db.dataSource.connection.use { connection ->
                         connection.autoCommit = false
-                        val id = pendenz.startCycle(connection, sendInvoice, CycleTasks.query(unsentInvoices))
+                        val id = pendenz.cycles.start(connection, sendInvoice, CycleTasks.query(unsentInvoices))
                         connection.rollback()
                         id
                     }
 
                 // Assert
-                assertThat(pendenz.findCycle(id)).isNull()
+                assertThat(pendenz.cycles.find(id)).isNull()
                 assertThat(db.count("""SELECT count(*) FROM "${table.name}"""")).isZero()
             }
     }
@@ -266,14 +272,14 @@ class CycleEndToEndTest {
                 // Arrange
                 val sent = CopyOnWriteArrayList<SendInvoice>()
                 val pendenz = pendenz { _, invoice -> sent += invoice }
-                val id = pendenz.startCycle(sendInvoice, CycleTasks.query(unsentInvoices))
+                val id = pendenz.cycles.start(sendInvoice, CycleTasks.query(unsentInvoices))
 
                 // Act
                 startWorker(pendenz, parallelism = 4)
 
                 // Assert
                 await atMost Duration.ofSeconds(10) untilAsserted {
-                    assertThat(runBlocking { pendenz.findCycle(id)!!.status }).isEqualTo(CycleStatus.FINISHED)
+                    assertThat(runBlocking { pendenz.cycles.find(id)!!.status }).isEqualTo(CycleStatus.FINISHED)
                 }
                 assertThat(sent.map { it.invoiceId }).containsExactlyInAnyOrderElementsOf((1L..15L).toList())
                 val view = "${cycleTable.name}_progress"
@@ -320,14 +326,14 @@ class CycleEndToEndTest {
                         enableCycles(cycleTable)
                         register(fleeting) { _, _ -> }
                     }
-                val id = pendenz.startCycle(fleeting, CycleTasks.query(unsentInvoices))
+                val id = pendenz.cycles.start(fleeting, CycleTasks.query(unsentInvoices))
 
                 // Act
                 startWorker(pendenz, parallelism = 4)
 
                 // Assert
                 await atMost Duration.ofSeconds(10) untilAsserted {
-                    assertThat(runBlocking { pendenz.findCycle(id) }).isNull()
+                    assertThat(runBlocking { pendenz.cycles.find(id) }).isNull()
                 }
                 assertThat(db.count("""SELECT count(*) FROM "${table.name}"""")).isZero()
             }
@@ -336,100 +342,125 @@ class CycleEndToEndTest {
     @Nested
     inner class PauseResumeCancel {
         @Test
-        fun `pauseCycle - worker running one task at a time - the rest are ON_HOLD and none runs`() =
+        fun `pause - worker running one task at a time - the rest are ON_HOLD and none runs`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> delay(50) }
-                val id = pendenz.startCycle(sendInvoice, CycleTasks.query(unsentInvoices))
+                val id = pendenz.cycles.start(sendInvoice, CycleTasks.query(unsentInvoices))
                 startWorker(pendenz, parallelism = 1)
                 await atMost Duration.ofSeconds(10) untilAsserted {
                     assertThat(
-                        runBlocking { pendenz.cycleProgress(id) }[TaskStatus.SUCCEEDED] ?: 0,
+                        runBlocking { pendenz.cycles.progress(id) }[TaskStatus.SUCCEEDED] ?: 0,
                     ).isGreaterThanOrEqualTo(1)
                 }
 
                 // Act
-                val paused = pendenz.pauseCycle(id)
+                val paused = pendenz.cycles.pause(id)
 
                 // Assert
                 assertThat(paused).isTrue()
                 await atMost Duration.ofSeconds(10) untilAsserted {
-                    val progress = runBlocking { pendenz.cycleProgress(id) }
+                    val progress = runBlocking { pendenz.cycles.progress(id) }
                     assertThat(progress[TaskStatus.RUNNING] ?: 0).isZero()
                     assertThat(progress[TaskStatus.ON_HOLD] ?: 0).isGreaterThanOrEqualTo(1)
                 }
-                val whilePaused = pendenz.cycleProgress(id)
+                val whilePaused = pendenz.cycles.progress(id)
                 delay(300) // fixed wait on purpose: nothing of a paused cycle may run meanwhile
-                assertThat(pendenz.cycleProgress(id)).isEqualTo(whilePaused)
+                assertThat(pendenz.cycles.progress(id)).isEqualTo(whilePaused)
             }
 
         @Test
-        fun `resumeCycle - paused while a worker runs - the worker runs every task of the cycle`() =
+        fun `resume - paused while a worker runs - the worker runs every task of the cycle`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> delay(50) }
-                val id = pendenz.startCycle(sendInvoice, CycleTasks.query(unsentInvoices))
+                val id = pendenz.cycles.start(sendInvoice, CycleTasks.query(unsentInvoices))
                 startWorker(pendenz, parallelism = 1)
                 await atMost Duration.ofSeconds(10) untilAsserted {
                     assertThat(
-                        runBlocking { pendenz.cycleProgress(id) }[TaskStatus.SUCCEEDED] ?: 0,
+                        runBlocking { pendenz.cycles.progress(id) }[TaskStatus.SUCCEEDED] ?: 0,
                     ).isGreaterThanOrEqualTo(1)
                 }
-                pendenz.pauseCycle(id)
+                pendenz.cycles.pause(id)
 
                 // Act
-                val resumed = pendenz.resumeCycle(id)
+                val resumed = pendenz.cycles.resume(id)
 
                 // Assert
                 assertThat(resumed).isTrue()
                 await atMost Duration.ofSeconds(10) untilAsserted {
-                    assertThat(runBlocking { pendenz.cycleProgress(id) }).containsExactlyEntriesOf(
+                    assertThat(runBlocking { pendenz.cycles.progress(id) }).containsExactlyEntriesOf(
                         mapOf(TaskStatus.SUCCEEDED to 15),
                     )
                 }
             }
 
         @Test
-        fun `resumeCycle - a task the operator holds for another reason - stays ON_HOLD`() =
+        fun `resume - a task the operator holds for another reason - stays ON_HOLD`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> }
-                val id = pendenz.startCycle(sendInvoice, CycleTasks.query(unsentInvoices))
-                pendenz.pauseCycle(id)
+                val id = pendenz.cycles.start(sendInvoice, CycleTasks.query(unsentInvoices))
+                pendenz.cycles.pause(id)
                 val held = """UPDATE "${table.name}" SET status_reason = 'held by operator', version = version + 1"""
                 db.sql("$held WHERE invoice_id = 7")
 
                 // Act
-                pendenz.resumeCycle(id)
+                pendenz.cycles.resume(id)
 
                 // Assert
-                assertThat(pendenz.cycleProgress(id)).containsExactlyInAnyOrderEntriesOf(
+                assertThat(pendenz.cycles.progress(id)).containsExactlyInAnyOrderEntriesOf(
                     mapOf(TaskStatus.PENDING to 14, TaskStatus.ON_HOLD to 1),
                 )
             }
 
         @Test
-        fun `cancelCycle - a task of it is RUNNING - that task is cancelled too and the worker drops its outcome`() =
+        fun `cancel - a task of it is RUNNING - that task is cancelled too and the worker drops its outcome`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> delay(3_000) }
-                val id = pendenz.startCycle(sendInvoice, CycleTasks.query(unsentInvoices))
+                val id = pendenz.cycles.start(sendInvoice, CycleTasks.query(unsentInvoices))
                 startWorker(pendenz, parallelism = 1)
                 await atMost Duration.ofSeconds(10) untilAsserted {
-                    assertThat(runBlocking { pendenz.cycleProgress(id) }[TaskStatus.RUNNING] ?: 0).isEqualTo(1)
+                    assertThat(runBlocking { pendenz.cycles.progress(id) }[TaskStatus.RUNNING] ?: 0).isEqualTo(1)
                 }
 
                 // Act
-                val cancelled = pendenz.cancelCycle(id)
+                val cancelled = pendenz.cycles.cancel(id)
 
                 // Assert
                 assertThat(cancelled).isTrue()
-                assertThat(pendenz.findCycle(id)!!.status).isEqualTo(CycleStatus.CANCELLED)
-                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.CANCELLED to 15))
+                assertThat(pendenz.cycles.find(id)!!.status).isEqualTo(CycleStatus.CANCELLED)
+                assertThat(pendenz.cycles.progress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.CANCELLED to 15))
                 // fixed wait on purpose: the running handler ends meanwhile and must not overwrite CANCELLED
                 delay(3_500)
-                assertThat(pendenz.cycleProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.CANCELLED to 15))
+                assertThat(pendenz.cycles.progress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.CANCELLED to 15))
             }
+    }
+
+    @Nested
+    inner class NotEnabled {
+        private val withoutCycles by lazy {
+            Pendenz.create(table) {
+                dataSource(db.dataSource)
+                register(sendInvoice) { _, _ -> }
+            }
+        }
+        private val message = "cycles are not enabled; call enableCycles() on the builder"
+
+        @Test
+        fun `find - queue without enableCycles - throws IllegalStateException naming the builder call`() {
+            val attempt = ThrowingCallable { runBlocking { withoutCycles.cycles.find(1) } }
+
+            assertThatThrownBy(attempt).isInstanceOf(IllegalStateException::class.java).hasMessage(message)
+        }
+
+        @Test
+        fun `pause - queue without enableCycles - throws IllegalStateException naming the builder call`() {
+            val attempt = ThrowingCallable { runBlocking { withoutCycles.cycles.pause(1) } }
+
+            assertThatThrownBy(attempt).isInstanceOf(IllegalStateException::class.java).hasMessage(message)
+        }
     }
 
     private fun pendenz(handler: TaskHandler<Long, SendInvoice>): Pendenz<Long> =

@@ -70,7 +70,7 @@ class RecurringCycleTest {
     }
 
     /** Every cycle of the store, in the order of their ids; the in-memory store counts them from 1. */
-    private suspend fun Pendenz<Long>.allCycles(): List<CycleRecord<Long>> = (1L..20L).mapNotNull { findCycle(it) }
+    private suspend fun Pendenz<Long>.allCycles(): List<CycleRecord<Long>> = (1L..20L).mapNotNull { cycles.find(it) }
 
     /** Runs the tasks that are due, then one pass: a cycle whose tasks have all run is finished by it. */
     private suspend fun Pendenz<Long>.runAndPass() {
@@ -84,7 +84,7 @@ class RecurringCycleTest {
      */
     private suspend fun afterTheFirstCycle(): Pendenz<Long> {
         val pendenz = pendenz()
-        pendenz.setCycleRecurrence(sendInvoice, twoHours)
+        pendenz.cycles.setRecurrence(sendInvoice, twoHours)
         pendenz.runMaintenance()
         at("2026-10-19T12:10:00Z")
         pendenz.runAndPass()
@@ -114,7 +114,7 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.setCycleRecurrence(sendInvoice, twoHours)
+                pendenz.cycles.setRecurrence(sendInvoice, twoHours)
 
                 pendenz.runMaintenance()
 
@@ -131,7 +131,7 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.setCycleRecurrence(sendInvoice, twoHours)
+                pendenz.cycles.setRecurrence(sendInvoice, twoHours)
 
                 pendenz.runMaintenance()
 
@@ -143,7 +143,7 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.setCycleRecurrence(sendInvoice, twoHours)
+                pendenz.cycles.setRecurrence(sendInvoice, twoHours)
                 pendenz.runMaintenance()
                 clock.advance(Duration.ofHours(5))
 
@@ -157,9 +157,9 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.setCycleRecurrence(sendInvoice, twoHours)
+                pendenz.cycles.setRecurrence(sendInvoice, twoHours)
                 pendenz.runMaintenance()
-                pendenz.pauseCycle(1)
+                pendenz.cycles.pause(1)
                 clock.advance(Duration.ofHours(5))
 
                 pendenz.runMaintenance()
@@ -202,7 +202,7 @@ class RecurringCycleTest {
 
                 pendenz.runMaintenance()
 
-                assertThat(pendenz.findCycle(2)!!.status).isEqualTo(CycleStatus.PLANNED)
+                assertThat(pendenz.cycles.find(2)!!.status).isEqualTo(CycleStatus.PLANNED)
             }
 
         @Test
@@ -214,7 +214,7 @@ class RecurringCycleTest {
 
                 pendenz.runMaintenance()
 
-                assertThat(pendenz.findCycle(2)!!.status).isEqualTo(CycleStatus.ACTIVE)
+                assertThat(pendenz.cycles.find(2)!!.status).isEqualTo(CycleStatus.ACTIVE)
             }
 
         @Test
@@ -223,12 +223,12 @@ class RecurringCycleTest {
                 // Arrange
                 val pendenz = afterTheFirstCycle()
                 at("2026-10-19T13:00:00Z")
-                pendenz.cancelCycle(2)
+                pendenz.cycles.cancel(2)
 
                 pendenz.runMaintenance()
 
                 // Assert
-                val third = pendenz.findCycle(3)!!
+                val third = pendenz.cycles.find(3)!!
                 assertThat(third.status).isEqualTo(CycleStatus.PLANNED)
                 assertThat(third.startsAt).isEqualTo(Instant.parse("2026-10-19T15:00:00Z"))
                 assertThat(third.startsAfter).isEqualTo(2L)
@@ -239,15 +239,15 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = afterTheFirstCycle()
-                pendenz.setCycleRecurrence(sendInvoice, CycleRecurrence.afterEnd(Duration.ofHours(1)))
+                pendenz.cycles.setRecurrence(sendInvoice, CycleRecurrence.afterEnd(Duration.ofHours(1)))
                 at("2026-10-19T14:10:00Z")
                 pendenz.runMaintenance()
 
                 pendenz.runAndPass()
 
                 // Assert
-                assertThat(pendenz.findCycle(2)!!.startsAt).isEqualTo(Instant.parse("2026-10-19T14:10:00Z"))
-                assertThat(pendenz.findCycle(3)!!.startsAt).isEqualTo(Instant.parse("2026-10-19T15:10:00Z"))
+                assertThat(pendenz.cycles.find(2)!!.startsAt).isEqualTo(Instant.parse("2026-10-19T14:10:00Z"))
+                assertThat(pendenz.cycles.find(3)!!.startsAt).isEqualTo(Instant.parse("2026-10-19T15:10:00Z"))
             }
     }
 
@@ -264,8 +264,8 @@ class RecurringCycleTest {
                 pendenz.runMaintenance()
 
                 // Assert
-                assertThat(pendenz.findCycle(1)!!.status).isEqualTo(CycleStatus.ACTIVE)
-                val planned = pendenz.findCycle(2)!!
+                assertThat(pendenz.cycles.find(1)!!.status).isEqualTo(CycleStatus.ACTIVE)
+                val planned = pendenz.cycles.find(2)!!
                 assertThat(planned.status).isEqualTo(CycleStatus.PLANNED)
                 assertThat(planned.startsAt).isEqualTo(Instant.parse("2026-10-19T14:10:00Z"))
             }
@@ -282,8 +282,8 @@ class RecurringCycleTest {
                 pendenz.runAndPass()
 
                 // Assert
-                assertThat(pendenz.findCycle(1)!!.status).isEqualTo(CycleStatus.FINISHED)
-                assertThat(pendenz.findCycle(2)!!.status).isEqualTo(CycleStatus.ACTIVE)
+                assertThat(pendenz.cycles.find(1)!!.status).isEqualTo(CycleStatus.FINISHED)
+                assertThat(pendenz.cycles.find(2)!!.status).isEqualTo(CycleStatus.ACTIVE)
             }
 
         @Test
@@ -293,13 +293,13 @@ class RecurringCycleTest {
                 val pendenz = afterTheFirstCycle()
                 pendenz.restart(store.tasks().first().id)
                 at("2026-10-19T13:00:00Z")
-                pendenz.cancelCycle(2)
+                pendenz.cycles.cancel(2)
                 at("2026-10-19T16:00:00Z")
 
                 pendenz.runAndPass()
 
                 // Assert
-                val next = pendenz.findCycle(3)!!
+                val next = pendenz.cycles.find(3)!!
                 assertThat(next.status).isEqualTo(CycleStatus.PLANNED)
                 assertThat(next.startsAt).isEqualTo(Instant.parse("2026-10-19T18:00:00Z"))
                 assertThat(next.startsAfter).isEqualTo(2L)
@@ -310,26 +310,26 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.setCycleRecurrence(sendInvoice, atThree)
+                pendenz.cycles.setRecurrence(sendInvoice, atThree)
                 pendenz.runMaintenance()
                 at("2026-10-20T03:00:00Z")
                 pendenz.runMaintenance()
                 pendenz.runAndPass()
                 pendenz.restart(store.tasks().first().id)
-                pendenz.cancelCycle(2)
+                pendenz.cycles.cancel(2)
                 at("2026-10-20T09:00:00Z")
 
                 pendenz.runAndPass()
 
-                assertThat(pendenz.findCycle(3)!!.startsAt).isEqualTo(Instant.parse("2026-10-22T03:00:00Z"))
+                assertThat(pendenz.cycles.find(3)!!.startsAt).isEqualTo(Instant.parse("2026-10-22T03:00:00Z"))
             }
 
         @Test
-        fun `pass - replanCycle removed the predecessor, last cycle restarted - the planned one starts beside it`() =
+        fun `pass - replan removed the predecessor, last cycle restarted - the planned one starts beside it`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = afterTheFirstCycle()
-                pendenz.replanCycle(2, startsAt = Instant.parse("2026-10-19T14:10:00Z"))
+                pendenz.cycles.replan(2, startsAt = Instant.parse("2026-10-19T14:10:00Z"))
                 pendenz.restart(store.tasks().first().id)
                 at("2026-10-19T14:10:00Z")
 
@@ -345,7 +345,7 @@ class RecurringCycleTest {
         /** A queue whose recurrence at three has planned its first cycle, for the night of 20 October. */
         private suspend fun plannedForTheNight(): Pendenz<Long> {
             val pendenz = pendenz()
-            pendenz.setCycleRecurrence(sendInvoice, atThree)
+            pendenz.cycles.setRecurrence(sendInvoice, atThree)
             pendenz.runMaintenance()
             return pendenz
         }
@@ -366,11 +366,11 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.setCycleRecurrence(sendInvoice, CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin")))
+                pendenz.cycles.setRecurrence(sendInvoice, CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin")))
 
                 pendenz.runMaintenance()
 
-                assertThat(pendenz.findCycle(1)!!.startsAt).isEqualTo(Instant.parse("2026-10-20T01:00:00Z"))
+                assertThat(pendenz.cycles.find(1)!!.startsAt).isEqualTo(Instant.parse("2026-10-20T01:00:00Z"))
             }
 
         @Test
@@ -384,8 +384,8 @@ class RecurringCycleTest {
                 pendenz.runAndPass()
 
                 // Assert
-                assertThat(pendenz.findCycle(1)!!.status).isEqualTo(CycleStatus.FINISHED)
-                assertThat(pendenz.findCycle(2)!!.startsAt).isEqualTo(Instant.parse("2026-10-21T03:00:00Z"))
+                assertThat(pendenz.cycles.find(1)!!.status).isEqualTo(CycleStatus.FINISHED)
+                assertThat(pendenz.cycles.find(2)!!.startsAt).isEqualTo(Instant.parse("2026-10-21T03:00:00Z"))
             }
 
         @Test
@@ -393,11 +393,11 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = plannedForTheNight()
-                pendenz.cancelCycle(1)
+                pendenz.cycles.cancel(1)
 
                 pendenz.runMaintenance()
 
-                assertThat(pendenz.findCycle(2)!!.startsAt).isEqualTo(Instant.parse("2026-10-21T03:00:00Z"))
+                assertThat(pendenz.cycles.find(2)!!.startsAt).isEqualTo(Instant.parse("2026-10-21T03:00:00Z"))
             }
 
         @Test
@@ -422,14 +422,14 @@ class RecurringCycleTest {
                 // Arrange
                 val pendenz = plannedForTheNight()
                 at("2026-10-19T22:00:00Z")
-                pendenz.replanCycle(1, startsAt = clock.now)
+                pendenz.cycles.replan(1, startsAt = clock.now)
                 pendenz.runMaintenance()
 
                 pendenz.runAndPass()
 
                 // Assert
-                assertThat(pendenz.findCycle(1)!!.status).isEqualTo(CycleStatus.FINISHED)
-                assertThat(pendenz.findCycle(2)!!.startsAt).isEqualTo(Instant.parse("2026-10-20T03:00:00Z"))
+                assertThat(pendenz.cycles.find(1)!!.status).isEqualTo(CycleStatus.FINISHED)
+                assertThat(pendenz.cycles.find(2)!!.startsAt).isEqualTo(Instant.parse("2026-10-20T03:00:00Z"))
             }
     }
 
@@ -440,7 +440,7 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = afterTheFirstCycle()
-                pendenz.setCycleRecurrence(sendInvoice, twoHours, enabled = false)
+                pendenz.cycles.setRecurrence(sendInvoice, twoHours, enabled = false)
                 at("2026-10-19T14:10:00Z")
                 pendenz.runMaintenance()
 
@@ -455,7 +455,7 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = afterTheFirstCycle()
-                pendenz.removeCycleRecurrence("send-invoice")
+                pendenz.cycles.removeRecurrence("send-invoice")
                 at("2026-10-19T14:10:00Z")
                 pendenz.runMaintenance()
 
@@ -470,7 +470,7 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.setCycleRecurrence(sendInvoice, twoHours, enabled = false)
+                pendenz.cycles.setRecurrence(sendInvoice, twoHours, enabled = false)
 
                 pendenz.runMaintenance()
 
@@ -482,7 +482,7 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.setCycleRecurrence(sendInvoice, twoHours)
+                pendenz.cycles.setRecurrence(sendInvoice, twoHours)
 
                 pendenz.runPending()
 
@@ -497,8 +497,8 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.startCycle(sendInvoice, CycleTasks.of(invoices), createdBy = "billing-run")
-                pendenz.setCycleRecurrence(sendInvoice, twoHours)
+                pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices)) { createdBy = "billing-run" }
+                pendenz.cycles.setRecurrence(sendInvoice, twoHours)
 
                 pendenz.runMaintenance()
 
@@ -510,21 +510,21 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.setCycleRecurrence(sendInvoice, twoHours)
+                pendenz.cycles.setRecurrence(sendInvoice, twoHours)
                 pendenz.runMaintenance()
                 at("2026-10-19T12:10:00Z")
                 pendenz.runPending()
-                pendenz.setCycleRecurrence(sendInvoice, twoHours, enabled = false)
+                pendenz.cycles.setRecurrence(sendInvoice, twoHours, enabled = false)
                 pendenz.runMaintenance()
                 at("2026-10-19T12:40:00Z")
-                pendenz.startCycle(sendInvoice, CycleTasks.of(invoices), createdBy = "billing-run")
+                pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices)) { createdBy = "billing-run" }
                 pendenz.runAndPass()
-                pendenz.setCycleRecurrence(sendInvoice, twoHours)
+                pendenz.cycles.setRecurrence(sendInvoice, twoHours)
 
                 pendenz.runMaintenance()
 
                 // Assert
-                val planned = pendenz.findCycle(3)!!
+                val planned = pendenz.cycles.find(3)!!
                 assertThat(planned.startsAt).isEqualTo(Instant.parse("2026-10-19T14:10:00Z"))
                 assertThat(planned.startsAfter).isEqualTo(1L)
             }
@@ -534,7 +534,7 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val queues = listOf(pendenz(), pendenz())
-                queues.first().setCycleRecurrence(sendInvoice, atThree)
+                queues.first().cycles.setRecurrence(sendInvoice, atThree)
 
                 // Act
                 (1..16).map { run -> async(Dispatchers.Default) { queues[run % 2].runMaintenance() } }.awaitAll()
@@ -547,9 +547,9 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val ahead = pendenz()
-                ahead.setCycleRecurrence(sendInvoice, atThree)
+                ahead.cycles.setRecurrence(sendInvoice, atThree)
                 ahead.runMaintenance()
-                ahead.cancelCycle(1)
+                ahead.cycles.cancel(1)
                 clock.advance(Duration.ofSeconds(-10))
                 val behind = pendenz()
                 behind.runMaintenance()
@@ -565,7 +565,7 @@ class RecurringCycleTest {
         fun `pass - recurrence of a type without a source on this queue - plans nothing`() =
             runBlocking<Unit> {
                 // Arrange
-                pendenz().setCycleRecurrence(sendInvoice, twoHours)
+                pendenz().cycles.setRecurrence(sendInvoice, twoHours)
                 val withoutSource =
                     Pendenz.create {
                         store(store)
@@ -575,7 +575,7 @@ class RecurringCycleTest {
 
                 withoutSource.runMaintenance()
 
-                assertThat(withoutSource.findCycle(1)).isNull()
+                assertThat(withoutSource.cycles.find(1)).isNull()
             }
 
         @Test
@@ -584,15 +584,15 @@ class RecurringCycleTest {
                 // Arrange
                 val weekly = TaskType.json<Invoice>("send-invoice", retention = Retention.delete(Duration.ofDays(7)))
                 val pendenz = pendenz(weekly)
-                pendenz.setCycleRecurrence(weekly, twoHours)
+                pendenz.cycles.setRecurrence(weekly, twoHours)
                 pendenz.runMaintenance()
                 pendenz.runAndPass()
-                pendenz.cancelCycle(2)
-                pendenz.setCycleRecurrence(weekly, twoHours, enabled = false)
+                pendenz.cycles.cancel(2)
+                pendenz.cycles.setRecurrence(weekly, twoHours, enabled = false)
                 clock.advance(Duration.ofDays(8))
                 pendenz.runMaintenance()
                 pendenz.runMaintenance()
-                pendenz.setCycleRecurrence(weekly, twoHours)
+                pendenz.cycles.setRecurrence(weekly, twoHours)
 
                 pendenz.runMaintenance()
 
@@ -611,7 +611,7 @@ class RecurringCycleTest {
 
         private suspend fun plannedTypes(setting: CycleRecurrenceSetting): List<String> {
             val pendenz = pendenz()
-            pendenz.setCycleRecurrence(sendReminder, twoHours)
+            pendenz.cycles.setRecurrence(sendReminder, twoHours)
             row(setting)
             pendenz.runMaintenance()
             return pendenz.allCycles().map { it.type }
@@ -654,13 +654,13 @@ class RecurringCycleTest {
             }
 
         @Test
-        fun `cycleRecurrences - row that no rule can be read from - is listed as it stands`() =
+        fun `recurrences - row that no rule can be read from - is listed as it stands`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
                 row(CycleRecurrenceSetting("send-invoice", true, null, "every night", null))
 
-                val listed = pendenz.cycleRecurrences()
+                val listed = pendenz.cycles.recurrences()
 
                 // Assert
                 assertThat(listed.map { it.cron }).containsExactly("every night")
@@ -671,13 +671,13 @@ class RecurringCycleTest {
     @Nested
     inner class Changing {
         @Test
-        fun `setCycleRecurrence - type without a cycle source - IllegalArgumentException`() =
+        fun `setRecurrence - type without a cycle source - IllegalArgumentException`() =
             runBlocking<Unit> {
                 // Arrange
                 val archive = TaskType.json<Invoice>("archive")
                 val pendenz = pendenz { register(archive) { _, _ -> } }
 
-                val refused = runCatching { pendenz.setCycleRecurrence(archive, twoHours) }
+                val refused = runCatching { pendenz.cycles.setRecurrence(archive, twoHours) }
 
                 assertThat(refused.exceptionOrNull())
                     .isInstanceOf(IllegalArgumentException::class.java)
@@ -685,11 +685,11 @@ class RecurringCycleTest {
             }
 
         @Test
-        fun `setCycleRecurrence - type that is not registered - IllegalArgumentException`() =
+        fun `setRecurrence - type that is not registered - IllegalArgumentException`() =
             runBlocking<Unit> {
                 val pendenz = pendenz()
 
-                val refused = runCatching { pendenz.setCycleRecurrence(TaskType.json<Invoice>("archive"), twoHours) }
+                val refused = runCatching { pendenz.cycles.setRecurrence(TaskType.json<Invoice>("archive"), twoHours) }
 
                 assertThat(refused.exceptionOrNull())
                     .isInstanceOf(IllegalArgumentException::class.java)
@@ -697,14 +697,17 @@ class RecurringCycleTest {
             }
 
         @Test
-        fun `cycleRecurrences - one by interval, one by cron with a zone - lists both by type`() =
+        fun `recurrences - one by interval, one by cron with a zone - lists both by type`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.setCycleRecurrence(sendReminder, CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin")))
-                pendenz.setCycleRecurrence(sendInvoice, twoHours, enabled = false)
+                pendenz.cycles.setRecurrence(
+                    sendReminder,
+                    CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin")),
+                )
+                pendenz.cycles.setRecurrence(sendInvoice, twoHours, enabled = false)
 
-                val listed = pendenz.cycleRecurrences()
+                val listed = pendenz.cycles.recurrences()
 
                 // Assert
                 assertThat(listed.map { it.type }).containsExactly("send-invoice", "send-reminder")
@@ -714,17 +717,17 @@ class RecurringCycleTest {
             }
 
         @Test
-        fun `removeCycleRecurrence - type with and without a row - true, then false`() =
+        fun `removeRecurrence - type with and without a row - true, then false`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.setCycleRecurrence(sendInvoice, twoHours)
+                pendenz.cycles.setRecurrence(sendInvoice, twoHours)
 
-                val removed = listOf("send-invoice", "send-reminder").map { pendenz.removeCycleRecurrence(it) }
+                val removed = listOf("send-invoice", "send-reminder").map { pendenz.cycles.removeRecurrence(it) }
 
                 // Assert
                 assertThat(removed).containsExactly(true, false)
-                assertThat(pendenz.cycleRecurrences()).isEmpty()
+                assertThat(pendenz.cycles.recurrences()).isEmpty()
             }
 
         @Test
@@ -735,7 +738,7 @@ class RecurringCycleTest {
                 pendenz.runMaintenance()
 
                 // Assert
-                assertThat(pendenz.cycleRecurrences().map { it.recurrence() }).containsExactly(twoHours)
+                assertThat(pendenz.cycles.recurrences().map { it.recurrence() }).containsExactly(twoHours)
                 assertThat(pendenz.allCycles()).hasSize(1)
             }
 
@@ -743,13 +746,13 @@ class RecurringCycleTest {
         fun `builder - recurrence declared, row exists switched off - the row stays as it is`() =
             runBlocking<Unit> {
                 // Arrange
-                pendenz().setCycleRecurrence(sendInvoice, atThree, enabled = false)
+                pendenz().cycles.setRecurrence(sendInvoice, atThree, enabled = false)
                 val pendenz = pendenz { cycleRecurrence(sendInvoice, twoHours) }
 
                 pendenz.runPending()
 
                 // Assert
-                val row = pendenz.cycleRecurrences().single()
+                val row = pendenz.cycles.recurrences().single()
                 assertThat(row.enabled).isFalse()
                 assertThat(row.recurrence()).isEqualTo(atThree)
             }
@@ -780,28 +783,32 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 val pendenz = pendenz()
 
-                val refused = runCatching { pendenz.enqueue(sendInvoice, Invoice(1), createdBy = byRecurrence) }
+                val refused = runCatching { pendenz.enqueue(sendInvoice, Invoice(1)) { createdBy = byRecurrence } }
 
                 assertThat(refused.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)
             }
 
         @Test
-        fun `startCycle - createdBy with the prefix of a recurrence - IllegalArgumentException`() =
+        fun `start - createdBy with the prefix of a recurrence - IllegalArgumentException`() =
             runBlocking<Unit> {
                 val pendenz = pendenz()
 
                 val refused =
-                    runCatching { pendenz.startCycle(sendInvoice, CycleTasks.of(invoices), createdBy = byRecurrence) }
+                    runCatching {
+                        pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices)) {
+                            createdBy = byRecurrence
+                        }
+                    }
 
                 assertThat(refused.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)
             }
 
         @Test
-        fun `planCycle - createdBy with the prefix of a recurrence - IllegalArgumentException`() =
+        fun `plan - createdBy with the prefix of a recurrence - IllegalArgumentException`() =
             runBlocking<Unit> {
                 val pendenz = pendenz()
 
-                val refused = runCatching { pendenz.planCycle(sendInvoice, createdBy = byRecurrence) }
+                val refused = runCatching { pendenz.cycles.plan(sendInvoice) { createdBy = byRecurrence } }
 
                 assertThat(refused.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)
             }

@@ -2,23 +2,16 @@ package io.github.pendenzlib
 
 import io.github.pendenzlib.connection.ConnectionProvider
 import io.github.pendenzlib.connection.DataSourceConnectionProvider
-import io.github.pendenzlib.cycle.CycleBeingStarted
-import io.github.pendenzlib.cycle.CycleEvent
 import io.github.pendenzlib.cycle.CycleLane
 import io.github.pendenzlib.cycle.CyclePass
 import io.github.pendenzlib.cycle.CyclePlan
-import io.github.pendenzlib.cycle.CyclePlanner
 import io.github.pendenzlib.cycle.CycleRecord
 import io.github.pendenzlib.cycle.CycleRecurrence
 import io.github.pendenzlib.cycle.CycleRecurrenceSetting
-import io.github.pendenzlib.cycle.CycleResource
 import io.github.pendenzlib.cycle.CycleSource
-import io.github.pendenzlib.cycle.CycleStart
-import io.github.pendenzlib.cycle.CycleStarter
 import io.github.pendenzlib.cycle.CycleStatus
-import io.github.pendenzlib.cycle.CycleStatusTransitions
 import io.github.pendenzlib.cycle.CycleTasks
-import io.github.pendenzlib.cycle.PredecessorEnd
+import io.github.pendenzlib.cycle.Cycles
 import io.github.pendenzlib.cycle.RecurrenceMark
 import io.github.pendenzlib.cycle.RegisteredCycleSource
 import io.github.pendenzlib.listener.Action
@@ -28,9 +21,7 @@ import io.github.pendenzlib.listener.Listeners
 import io.github.pendenzlib.listener.OperatorMove
 import io.github.pendenzlib.listener.TaskInterceptor
 import io.github.pendenzlib.listener.TaskListener
-import io.github.pendenzlib.resource.ResourceBlock
-import io.github.pendenzlib.resource.ResourceLimit
-import io.github.pendenzlib.resource.ResourceRate
+import io.github.pendenzlib.resource.Resources
 import io.github.pendenzlib.resource.TaskResource
 import io.github.pendenzlib.schedule.Occurrences
 import io.github.pendenzlib.schedule.Schedule
@@ -47,14 +38,10 @@ import io.github.pendenzlib.schema.ResourceRateTable
 import io.github.pendenzlib.schema.ResourceStartTable
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.schema.payloadColumnsOf
-import io.github.pendenzlib.store.CycleRecurrenceStore
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.ExecutionTimeoutStore
 import io.github.pendenzlib.store.NewTask
 import io.github.pendenzlib.store.OperatorMoves
-import io.github.pendenzlib.store.ResourceBlockStore
-import io.github.pendenzlib.store.ResourceLimitStore
-import io.github.pendenzlib.store.ResourceRateStore
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.jdbc.JdbcTaskStore
@@ -109,49 +96,29 @@ public class Pendenz<ID : Any> private constructor(
     /**
      * Enqueues a task in its own transaction.
      *
-     * @param runAt when the task is due; now when omitted.
-     * @param id the id to store the task under; generated when omitted.
-     * @param idempotencyKey a key unique per task type. A repeat enqueue with the same key inserts nothing
-     *   and returns the existing task's id; see ADR 0009.
-     * @param createdBy who or what enqueues: a user, a system, an agent. Stored for operators and handlers.
-     *   [CallerDefaults.actor] when omitted.
-     * @param lane the fairness group within the type, for example a tenant; single tasks leave it null.
-     *   Lanes starting with `cycle:` belong to cycles and are refused.
-     *   Lanes take turns at the workers, see ADR 0015.
-     * @param priority higher runs first, strictly; 0 by default.
-     * @param resource what the task runs against, for concurrency limits; the type's choice when omitted.
-     *   See ADR 0017.
-     * @param correlationId ties the task and its follow-ups together; see ADR 0019.
-     *   [CallerDefaults.correlationId] when omitted.
+     * @param options the optional attributes of the task: run time, id, idempotency key, creator, lane,
+     *   priority, resource and correlation id; see [EnqueueOptions].
      * @return the task's id.
      */
-    @Suppress("LongParameterList") // one parameter per concept the caller may set, by design
     public suspend fun <P : Any> enqueue(
         type: TaskType<P>,
         payload: P,
-        runAt: Instant? = null,
-        id: ID? = null,
-        idempotencyKey: String? = null,
-        createdBy: String? = null,
-        lane: String? = null,
-        priority: Int = 0,
-        resource: String? = null,
-        correlationId: String? = null,
+        options: EnqueueOptions<ID> = EnqueueOptions(),
     ): ID {
-        val spec =
-            NewTaskSpec(
-                runAt,
-                id,
-                idempotencyKey,
-                actorOr(createdBy),
-                lane,
-                priority,
-                resource,
-                null,
-                correlationOr(correlationId),
-            )
+        val spec = spec(options)
         return reported { tx, events -> insert(tx, events, type, payload, spec) }
     }
+
+    /**
+     * Enqueues a task in its own transaction, with the attributes [block] sets on the builder of
+     * [EnqueueOptions]: `enqueue(type, payload) { runAt = tomorrow }` (ADR 0063).
+     */
+    @JvmSynthetic
+    public suspend inline fun <P : Any> enqueue(
+        type: TaskType<P>,
+        payload: P,
+        block: EnqueueOptions.Builder<ID>.() -> Unit,
+    ): ID = enqueue(type, payload, EnqueueOptions<ID>().toBuilder().apply(block).build())
 
     /**
      * Enqueues a task inside the caller's transaction. The task becomes
@@ -160,34 +127,41 @@ public class Pendenz<ID : Any> private constructor(
      * The listener hears of it when this returns, before the caller's
      * commit (ADR 0032).
      */
-    @Suppress("LongParameterList") // the connection plus what the suspend overload takes
     public fun <P : Any> enqueue(
         connection: Connection,
         type: TaskType<P>,
         payload: P,
-        runAt: Instant? = null,
-        id: ID? = null,
-        idempotencyKey: String? = null,
-        createdBy: String? = null,
-        lane: String? = null,
-        priority: Int = 0,
-        resource: String? = null,
-        correlationId: String? = null,
+        options: EnqueueOptions<ID> = EnqueueOptions(),
     ): ID {
-        val spec =
-            NewTaskSpec(
-                runAt,
-                id,
-                idempotencyKey,
-                actorOr(createdBy),
-                lane,
-                priority,
-                resource,
-                null,
-                correlationOr(correlationId),
-            )
+        val spec = spec(options)
         return reportedIn(connection) { tx, events -> insert(tx, events, type, payload, spec) }
     }
+
+    /**
+     * Enqueues a task inside the caller's transaction, with the attributes [block] sets on the builder of
+     * [EnqueueOptions].
+     */
+    @JvmSynthetic
+    public inline fun <P : Any> enqueue(
+        connection: Connection,
+        type: TaskType<P>,
+        payload: P,
+        block: EnqueueOptions.Builder<ID>.() -> Unit,
+    ): ID = enqueue(connection, type, payload, EnqueueOptions<ID>().toBuilder().apply(block).build())
+
+    /** What [options] ask for, with the caller's identity where they leave it out; read on the caller's thread. */
+    private fun spec(options: EnqueueOptions<ID>): NewTaskSpec<ID> =
+        NewTaskSpec(
+            options.runAt,
+            options.id,
+            options.idempotencyKey,
+            actorOr(options.createdBy),
+            options.lane,
+            options.priority,
+            options.resource,
+            null,
+            correlationOr(options.correlationId),
+        )
 
     /**
      * Enqueues [requests] in one transaction of its own, with the result of
@@ -196,11 +170,12 @@ public class Pendenz<ID : Any> private constructor(
      * Every request is checked before the first row is written; when one
      * fails, nothing is stored. See ADR 0046.
      *
-     * @param createdBy who or what enqueues the whole list; [CallerDefaults.actor] when omitted.
+     * @param createdBy who or what enqueues the list, for every request whose options name no creator;
+     *   [CallerDefaults.actor] when omitted.
      * @return the tasks' ids, in the order of [requests].
      */
     public suspend fun enqueueAll(
-        requests: List<EnqueueRequest<*>>,
+        requests: List<EnqueueRequest<ID, *>>,
         createdBy: String? = null,
     ): List<ID> {
         if (requests.isEmpty()) return emptyList()
@@ -217,7 +192,7 @@ public class Pendenz<ID : Any> private constructor(
      */
     public fun enqueueAll(
         connection: Connection,
-        requests: List<EnqueueRequest<*>>,
+        requests: List<EnqueueRequest<ID, *>>,
         createdBy: String? = null,
     ): List<ID> {
         if (requests.isEmpty()) return emptyList()
@@ -229,7 +204,7 @@ public class Pendenz<ID : Any> private constructor(
     private fun insertAll(
         tx: StoreTransaction,
         events: Events<ID>,
-        requests: List<EnqueueRequest<*>>,
+        requests: List<EnqueueRequest<ID, *>>,
         createdBy: String?,
         defaultCorrelation: String?,
     ): List<ID> {
@@ -248,26 +223,32 @@ public class Pendenz<ID : Any> private constructor(
         return stored.map { it.id }
     }
 
-    /** The row for one request of [enqueueAll], checked as [insert] checks a single task. */
-    private fun <P : Any> EnqueueRequest<P>.newTask(
+    /**
+     * The row for one request of [enqueueAll], checked as [insert] checks a single task. The creator is the
+     * one of the request, else [createdBy], which is the one of the call or of the caller's defaults.
+     */
+    private fun <P : Any> EnqueueRequest<ID, P>.newTask(
         createdBy: String?,
         defaultCorrelation: String?,
         now: Instant,
     ): NewTask<ID> {
         requireRegistered(type)
+        val lane = options.lane
         require(!CycleLane.isCycleLane(lane)) { "lane '$lane' belongs to a cycle; start a cycle instead" }
-        ScheduleMark.requireNotReserved("idempotencyKey", idempotencyKey)
+        ScheduleMark.requireNotReserved("createdBy", options.createdBy)
+        RecurrenceMark.requireNotReserved("createdBy", options.createdBy)
+        ScheduleMark.requireNotReserved("idempotencyKey", options.idempotencyKey)
         val spec =
-            NewTaskSpec<ID>(
-                runAt,
-                null,
-                idempotencyKey,
-                createdBy,
+            NewTaskSpec(
+                options.runAt,
+                options.id,
+                options.idempotencyKey,
+                options.createdBy ?: createdBy,
                 lane,
-                priority,
-                resource,
+                options.priority,
+                options.resource,
                 null,
-                correlationId ?: defaultCorrelation,
+                options.correlationId ?: defaultCorrelation,
             )
         return type.newTask(payload, spec, now)
     }
@@ -314,41 +295,6 @@ public class Pendenz<ID : Any> private constructor(
         val inserted = store.insert(tx, task)
         return Stored(inserted.id, inserted.isNew, inserted.replaced, task.statusReason)
     }
-
-    /** The events of one operation, held until its transaction has committed (ADR 0032). */
-    private class Events<ID : Any> {
-        private val pending = ArrayList<(TaskListener<ID>) -> Unit>()
-
-        fun add(event: (TaskListener<ID>) -> Unit) {
-            pending += event
-        }
-
-        /** A cycle operation other than a start, reported as `onCycleMoved`. */
-        fun moved(event: CycleEvent<ID>) = add { it.onCycleMoved(event) }
-
-        fun deliver(listener: TaskListener<ID>) = pending.forEach { it(listener) }
-    }
-
-    /** Runs [block] in a transaction of the store and reports its events once that has committed. */
-    private suspend fun <T> reported(block: (StoreTransaction, Events<ID>) -> T): T {
-        val (result, events) = store.transaction { tx -> Events<ID>().let { block(tx, it) to it } }
-        store.afterCommit { events.deliver(listener) }
-        return result
-    }
-
-    /** Runs [block] in the caller's transaction and reports its events on return; the caller commits later. */
-    private fun <T> reportedIn(
-        connection: Connection,
-        block: (StoreTransaction, Events<ID>) -> T,
-    ): T {
-        val events = Events<ID>()
-        return block(store.adopt(connection), events).also { events.deliver(listener) }
-    }
-
-    /** [given], or the caller's identity from the defaults when it is null; read on the caller's thread. */
-    private fun actorOr(given: String?): String? = given ?: callerDefaults.actor()
-
-    private fun correlationOr(given: String?): String? = given ?: callerDefaults.correlationId()
 
     /**
      * Resumes a held task: records [actor] and the time, clears the reason
@@ -399,7 +345,7 @@ public class Pendenz<ID : Any> private constructor(
                 store.move(tx, id, TaskStatusTransitions.restartable, TaskStatus.PENDING, null, now)
                     ?: return@reported false
             if (cycle?.status == CycleStatus.FINISHED) {
-                cycles.updateCycleStatus(tx, cycle.id, setOf(CycleStatus.FINISHED), CycleStatus.ACTIVE, now)
+                cycleStore.updateCycleStatus(tx, cycle.id, setOf(CycleStatus.FINISHED), CycleStatus.ACTIVE, now)
             }
             val move = OperatorMove(id, task.type, Action.RESTART, left, TaskStatus.PENDING, who, null)
             events.add { it.onOperatorMove(move) }
@@ -441,8 +387,8 @@ public class Pendenz<ID : Any> private constructor(
      */
     public suspend fun cancel(
         id: ID,
-        actor: String? = null,
         reason: String? = null,
+        actor: String? = null,
     ): Boolean {
         require(reason == null || reason.isNotBlank()) { "the reason to cancel a task must not be blank" }
         return operate(id, actor, Action.CANCEL, TaskStatusTransitions.cancellable, TaskStatus.CANCELLED, reason)
@@ -493,11 +439,27 @@ public class Pendenz<ID : Any> private constructor(
         return store.readTransaction { tx -> registry.schedules.map { occurrences.state(tx, it) } }
     }
 
-    private val cycles: CycleStore<ID>
-        get() = checkNotNull(store.cycles) { "cycles are not enabled; call enableCycles() on the builder" }
+    private val reporting = Reporting(store, listener, callerDefaults)
 
-    /** Plans cycles and changes plans (ADR 0057); reads the cycle store when it is used, not before. */
-    private val planner = CyclePlanner(registry, clock) { cycles }
+    private suspend fun <T> reported(block: (StoreTransaction, Events<ID>) -> T): T = reporting.reported(block)
+
+    private fun <T> reportedIn(
+        connection: Connection,
+        block: (StoreTransaction, Events<ID>) -> T,
+    ): T = reporting.reportedIn(connection, block)
+
+    private fun actorOr(given: String?): String? = reporting.actorOr(given)
+
+    private fun correlationOr(given: String?): String? = reporting.correlationOr(given)
+
+    /**
+     * The operations on cycles and on the rules by which they recur (ADR 0063). An operation throws an
+     * [IllegalStateException] when it is called on a queue without `enableCycles()`.
+     */
+    public val cycles: Cycles<ID> = Cycles(store, registry, clock, reporting)
+
+    private val cycleStore: CycleStore<ID>
+        get() = checkNotNull(store.cycles) { "cycles are not enabled; call enableCycles() on the builder" }
 
     /** What this queue will write into its tables, for `PostgresSchemaCheck` (ADR 0051). */
     internal val schemaFacts: SchemaFacts
@@ -524,233 +486,11 @@ public class Pendenz<ID : Any> private constructor(
             )
 
     /**
-     * Starts a cycle: inserts the cycle row and its tasks in one transaction
-     * of its own. The tasks come from a query or a list, see [CycleTasks];
-     * they share the cycle's id as their lane, [priority] and [resource].
-     * See ADR 0016 and ADR 0017.
-     *
-     * @return the cycle's id.
+     * The operations on resources: limits, rates and blocks (ADR 0063). An operation whose table is not
+     * enabled on the builder throws an [IllegalStateException] when it is called.
      */
-    @Suppress("LongParameterList") // one parameter per aspect of a cycle, by design
-    public suspend fun <P : Any> startCycle(
-        type: TaskType<P>,
-        tasks: CycleTasks<P>,
-        description: String? = null,
-        createdBy: String? = null,
-        priority: Int = 0,
-        id: ID? = null,
-        resource: CycleResource = CycleResource.Default,
-        correlationId: String? = null,
-    ): ID {
-        val start = cycleStart(type, tasks, description, createdBy, priority, id, resource, correlationId)
-        return reported { tx, events -> startCycle(tx, events, start) }
-    }
-
-    /**
-     * Starts a cycle inside the caller's transaction; the query runs there
-     * too. The listener hears of it when this returns, before the caller's
-     * commit (ADR 0032).
-     */
-    @Suppress("LongParameterList")
-    public fun <P : Any> startCycle(
-        connection: Connection,
-        type: TaskType<P>,
-        tasks: CycleTasks<P>,
-        description: String? = null,
-        createdBy: String? = null,
-        priority: Int = 0,
-        id: ID? = null,
-        resource: CycleResource = CycleResource.Default,
-        correlationId: String? = null,
-    ): ID {
-        val start = cycleStart(type, tasks, description, createdBy, priority, id, resource, correlationId)
-        return reportedIn(connection) { tx, events -> startCycle(tx, events, start) }
-    }
-
-    /** The cycle start of the two overloads, with the caller's identity read on the caller's thread. */
-    @Suppress("LongParameterList")
-    private fun <P : Any> cycleStart(
-        type: TaskType<P>,
-        tasks: CycleTasks<P>,
-        description: String?,
-        createdBy: String?,
-        priority: Int,
-        id: ID?,
-        resource: CycleResource,
-        correlationId: String?,
-    ): CycleStart<ID, P> {
-        requireRegistered(type)
-        val start =
-            CycleStart(
-                type,
-                tasks,
-                description,
-                actorOr(createdBy),
-                priority,
-                id,
-                resource,
-                correlationOr(correlationId),
-            )
-        ScheduleMark.requireNotReserved("createdBy", start.createdBy)
-        RecurrenceMark.requireNotReserved("createdBy", start.createdBy)
-        return start
-    }
-
-    private fun startCycle(
-        tx: StoreTransaction,
-        events: Events<ID>,
-        start: CycleStart<ID, *>,
-    ): ID {
-        val started = CycleStarter(store, cycles).start(tx, start, clock.instant())
-        events.add { it.onCycleStarted(started) }
-        return started.id
-    }
-
-    /**
-     * Plans a cycle (ADR 0057): inserts a cycle row as `PLANNED`, without
-     * tasks, in a transaction of its own. The pass for cycles of a worker
-     * starts it once [startsAt] has come and the cycle [startsAfter] has
-     * ended, with the tasks of the source registered for [type] with
-     * [Builder.cycleSource]. Without either condition it starts with the
-     * next pass.
-     *
-     * @param startsAt the time before which the cycle does not start.
-     * @param startsAfter the cycle that has to have ended first. It may be planned, running or finished, and
-     *   several cycles may name the same one.
-     * @param startsAfterEnd how that cycle has to have ended; [PredecessorEnd.FINISHED] when omitted. Only
-     *   with a [startsAfter].
-     * @param createdBy who or what plans; [CallerDefaults.actor] when omitted. The tasks get it as their creator.
-     * @param id the id to store the cycle under; generated when omitted.
-     * @return the cycle's id.
-     * @throws IllegalArgumentException for a type that is not registered or has no cycle source on this queue,
-     *   a [startsAfter] that names no cycle or names a cancelled one while [PredecessorEnd.FINISHED] is asked
-     *   for, and a [startsAfterEnd] without a [startsAfter].
-     */
-    @Suppress("LongParameterList") // one parameter per aspect of a plan, by design
-    public suspend fun planCycle(
-        type: TaskType<*>,
-        startsAt: Instant? = null,
-        startsAfter: ID? = null,
-        startsAfterEnd: PredecessorEnd? = null,
-        description: String? = null,
-        createdBy: String? = null,
-        id: ID? = null,
-    ): ID {
-        CycleBeingStarted.requireNot(store, startsAfter, "planCycle behind it")
-        val plan = planner.plan(type, startsAt, startsAfter, startsAfterEnd, description, actorOr(createdBy), id)
-        return reported { tx, events -> planner.insert(tx, plan).also { events.moved(it) }.id }
-    }
-
-    /**
-     * Plans a cycle inside the caller's transaction. The listener hears of
-     * it when this returns, before the caller's commit (ADR 0032).
-     */
-    @Suppress("LongParameterList")
-    public fun planCycle(
-        connection: Connection,
-        type: TaskType<*>,
-        startsAt: Instant? = null,
-        startsAfter: ID? = null,
-        startsAfterEnd: PredecessorEnd? = null,
-        description: String? = null,
-        createdBy: String? = null,
-        id: ID? = null,
-    ): ID {
-        CycleBeingStarted.requireNot(store, startsAfter, "planCycle behind it")
-        val plan = planner.plan(type, startsAt, startsAfter, startsAfterEnd, description, actorOr(createdBy), id)
-        return reportedIn(connection) { tx, events -> planner.insert(tx, plan).also { events.moved(it) }.id }
-    }
-
-    /**
-     * Changes the plan of a cycle that is `PLANNED` (ADR 0057), in a
-     * transaction of its own. The call gives the whole plan: a condition
-     * that is left out is removed, and a call without any makes the cycle
-     * due at once, so that the next pass starts it.
-     *
-     * Returns false and changes nothing for a cycle that is not `PLANNED`
-     * any more or does not exist. The listener hears [Action.REPLAN_CYCLE]
-     * with [CallerDefaults.actor] as the actor.
-     *
-     * @throws IllegalArgumentException for what [planCycle] refuses about a predecessor, and for a
-     *   [startsAfter] that is the cycle itself or a cycle that waits for it.
-     */
-    public suspend fun replanCycle(
-        id: ID,
-        startsAt: Instant? = null,
-        startsAfter: ID? = null,
-        startsAfterEnd: PredecessorEnd? = null,
-    ): Boolean {
-        CycleBeingStarted.requireNot(store, id, "replanCycle")
-        CycleBeingStarted.requireNot(store, startsAfter, "replanCycle of a cycle behind it")
-        val change = planner.change(id, startsAt, startsAfter, startsAfterEnd, callerDefaults.actor())
-        return reported { tx, events -> planner.replan(tx, change)?.also { events.moved(it) } != null }
-    }
-
-    /**
-     * Changes the plan of a cycle inside the caller's transaction. The
-     * listener hears of it when this returns, before the caller's commit
-     * (ADR 0032).
-     */
-    public fun replanCycle(
-        connection: Connection,
-        id: ID,
-        startsAt: Instant? = null,
-        startsAfter: ID? = null,
-        startsAfterEnd: PredecessorEnd? = null,
-    ): Boolean {
-        CycleBeingStarted.requireNot(store, id, "replanCycle")
-        CycleBeingStarted.requireNot(store, startsAfter, "replanCycle of a cycle behind it")
-        val change = planner.change(id, startsAt, startsAfter, startsAfterEnd, callerDefaults.actor())
-        return reportedIn(connection) { tx, events -> planner.replan(tx, change)?.also { events.moved(it) } != null }
-    }
-
-    private val limits: ResourceLimitStore
-        get() =
-            checkNotNull(
-                store.resourceLimits,
-            ) { "resource limits are not enabled; call enableResourceLimits() on the builder" }
-
-    /**
-     * Sets how many tasks of [name], an exact resource or a `LIKE` pattern, may run at once. A limit of 0
-     * stops the resource: its tasks stay PENDING and running ones finish, until the limit is raised or
-     * removed. Of several rows that match a resource the longest name wins, so a longer row with a limit
-     * above 0 keeps its resources running beside a pattern at 0. See ADR 0017.
-     */
-    public suspend fun setResourceLimit(
-        name: String,
-        maxRunning: Int,
-    ): Unit = store.transaction { limits.setLimit(it, ResourceLimit(name, maxRunning)) }
-
-    /** Removes the limit for [name]; returns whether there was one. */
-    public suspend fun removeResourceLimit(name: String): Boolean = store.transaction { limits.removeLimit(it, name) }
-
-    /** Every resource limit, by name. */
-    public suspend fun resourceLimits(): List<ResourceLimit> = store.readTransaction { limits.limits(it) }
-
-    private val rates: ResourceRateStore
-        get() =
-            checkNotNull(
-                store.resourceRates,
-            ) { "resource rates are not enabled; call enableResourceRates() on the builder" }
-
-    /**
-     * Sets how many tasks of [name], an exact resource or a `LIKE` pattern, may be claimed within any window of
-     * length [per]. See ADR 0040.
-     */
-    public suspend fun setResourceRate(
-        name: String,
-        maxStarts: Int,
-        per: Duration,
-    ) {
-        val rate = ResourceRate(name, maxStarts, per)
-        store.transaction { rates.setRate(it, rate) }
-    }
-
-    /** Removes the rate for [name]; returns whether there was one. */
-    public suspend fun removeResourceRate(name: String): Boolean = store.transaction { rates.removeRate(it, name) }
-
-    /** Every resource rate, by name. */
-    public suspend fun resourceRates(): List<ResourceRate> = store.readTransaction { rates.rates(it) }
+    public val resources: Resources =
+        Resources(store, clock) { name, until, reason -> listener.onResourceBlocked(name, until, reason) }
 
     private val timeouts: ExecutionTimeoutStore
         get() =
@@ -792,194 +532,11 @@ public class Pendenz<ID : Any> private constructor(
     public suspend fun executionTimeouts(): List<ExecutionTimeoutSetting> =
         store.readTransaction { timeouts.timeouts(it) }
 
-    private val recurrences: CycleRecurrenceStore
-        get() =
-            checkNotNull(
-                store.cycleRecurrences,
-            ) { "recurring cycles are not enabled; call enableRecurringCycles() on the builder" }
-
-    /**
-     * Writes the rule by which the cycles of [type] recur, replacing the one the type has (ADR 0059). While
-     * the recurrence is [enabled], the pass for cycles keeps one planned cycle ahead for it, created by
-     * `recurrence:` and the name of the type; switched off, it plans nothing further. A cycle that is
-     * planned already stays as it is: a changed rule holds for the cycle after it.
-     *
-     * The first cycle of a recurrence that counts from an end is due at once, also beside a cycle of the
-     * type that was started by hand and still runs: such a cycle is not counted, and the two overlap. The
-     * source is asked once, at the start, and its rows are inserted without a look at tasks that exist.
-     *
-     * The core checks no permission and records no actor for this call (ADR 0052).
-     *
-     * @throws IllegalArgumentException when [type] is not registered or has no cycle source on this queue.
-     */
-    public suspend fun setCycleRecurrence(
-        type: TaskType<*>,
-        recurrence: CycleRecurrence,
-        enabled: Boolean = true,
-    ) {
-        requireCycleSource(type)
-        val setting = CycleRecurrenceSetting.of(type.name, recurrence, enabled)
-        store.transaction { recurrences.setRecurrence(it, setting) }
-    }
-
-    /**
-     * Removes the recurrence of the task type named [type], also that of a type this queue does not know;
-     * returns whether there was one. A cycle that is planned already stays (ADR 0059).
-     */
-    public suspend fun removeCycleRecurrence(type: String): Boolean =
-        store.transaction { recurrences.removeRecurrence(it, type) }
-
-    /** Every recurrence as its row stands, by type, also rows that no rule can be read from (ADR 0059). */
-    public suspend fun cycleRecurrences(): List<CycleRecurrenceSetting> =
-        store.readTransaction { recurrences.recurrences(it) }
-
-    private fun requireCycleSource(type: TaskType<*>) {
-        registry.requireRegistered(type)
-        require(type.name in registry.cycleSources) {
-            "task type '${type.name}' has no cycle source on this queue; register one with cycleSource()"
-        }
-    }
-
-    private val blocks: ResourceBlockStore
-        get() =
-            checkNotNull(
-                store.resourceBlocks,
-            ) { "resource blocks are not enabled; call enableResourceBlocks() on the builder" }
-
-    /**
-     * Blocks [name], an exact resource or a `LIKE` pattern, until [until]:
-     * no task of a matching resource is claimed before then, and running
-     * ones go on. A block of the name that lasts longer stays. A time that
-     * is not ahead blocks nothing and is not refused, because the clocks
-     * of the caller and of the queue may differ (ADR 0058); the next
-     * maintenance sweep deletes the row. See ADR 0035.
-     */
-    public suspend fun blockResource(
-        name: String,
-        until: Instant,
-        reason: String,
-    ) {
-        require(name.isNotBlank()) { "resource name must not be blank" }
-        reported { tx, events ->
-            blocks.block(tx, name, until, reason, clock.instant())
-            events.add { it.onResourceBlocked(name, until, reason) }
-        }
-    }
-
-    /** Lifts the block of [name]; its tasks are claimed again from the next poll on. Returns whether there was one. */
-    public suspend fun unblockResource(name: String): Boolean = store.transaction { blocks.unblock(it, name) }
-
-    /** Every resource block, by name, including expired ones the maintenance sweep has not deleted yet. */
-    public suspend fun resourceBlocks(): List<ResourceBlock> = store.readTransaction { blocks.blocks(it) }
-
     /** Inserts what the task types and the builder declare where the tables have no row yet. */
     private val seeds = Seeds(store, registry, declaredRecurrences)
 
     /** Whether [type] is the very instance registered under its name; only that one may enqueue (ADR 0018). */
     public fun isRegistered(type: TaskType<*>): Boolean = registry.isRegistered(type)
-
-    /** Reads a cycle back. */
-    public suspend fun findCycle(id: ID): CycleRecord<ID>? = store.readTransaction { cycles.findCycle(it, id) }
-
-    /** How many tasks of the cycle are in each status; statuses without tasks are absent. */
-    public suspend fun cycleProgress(id: ID): Map<TaskStatus, Int> =
-        store.readTransaction { cycles.countLane(it, CycleLane.of(id)) }
-
-    /**
-     * Pauses an ACTIVE cycle: its waiting tasks are ON_HOLD with the reason
-     * [CycleStore.PAUSED_REASON], running ones finish, and tasks that are
-     * held already keep their reason. Returns false when the cycle is not
-     * ACTIVE or does not exist.
-     */
-    public suspend fun pauseCycle(
-        id: ID,
-        actor: String? = null,
-    ): Boolean =
-        moveCycle(id, actor, Action.PAUSE_CYCLE, CycleStatus.PAUSED) { tx, now ->
-            cycles.holdLane(tx, CycleLane.of(id), CycleStore.PAUSED_REASON, now)
-        }
-
-    /**
-     * Resumes a PAUSED cycle: the tasks the pause held are PENDING again, or
-     * SCHEDULED when their run time lies ahead; tasks held for another
-     * reason stay held. Returns false when it is not PAUSED or does not exist.
-     */
-    public suspend fun resumeCycle(
-        id: ID,
-        actor: String? = null,
-    ): Boolean =
-        moveCycle(id, actor, Action.RESUME_CYCLE, CycleStatus.ACTIVE, setOf(CycleStatus.PAUSED)) { tx, now ->
-            cycles.releaseLane(tx, CycleLane.of(id), CycleStore.PAUSED_REASON, now)
-        }
-
-    /**
-     * Cancels an ACTIVE or PAUSED cycle and every task of it that is not finished, or calls a PLANNED cycle
-     * off, which has no tasks (ADR 0057). Returns false otherwise, also for an id that does not exist.
-     *
-     * The cycle is CANCELLED at once, and so are the rows of its running tasks. Their handlers go on until the
-     * next heartbeat cancels them, or until they return when they do not react to the cancellation (see
-     * [cancel]). A cycle planned behind this one with [PredecessorEnd.ANY] waits until they have returned
-     * (ADR 0061); one whose handler never returns keeps it PLANNED until its worker is stopped or
-     * [replanCycle] takes the predecessor out of the plan.
-     */
-    public suspend fun cancelCycle(
-        id: ID,
-        actor: String? = null,
-    ): Boolean {
-        CycleBeingStarted.requireNot(store, id, "cancelCycle")
-        return moveCycle(id, actor, Action.CANCEL_CYCLE, CycleStatus.CANCELLED) { tx, now ->
-            cycles.cancelLane(tx, CycleLane.of(id), now)
-        }
-    }
-
-    /**
-     * Resumes every task of an ACTIVE cycle that is held with exactly
-     * [reason], of whatever type, in one statement, records [actor] and
-     * returns how many; a cycle in another status gets 0. Tasks held for
-     * another reason stay held (ADR 0054).
-     */
-    public suspend fun resumeHeld(
-        id: ID,
-        reason: String,
-        actor: String,
-    ): Int =
-        reported { tx, events ->
-            val cycle = cycles.findCycle(tx, id) ?: return@reported 0
-            if (cycle.status != CycleStatus.ACTIVE) return@reported 0
-            val resumed = store.resumeLane(tx, CycleLane.of(id), reason, actor, clock.instant())
-            if (resumed > 0) {
-                val event =
-                    CycleEvent(id, cycle.type, Action.RESUME_HELD, cycle.status, cycle.status, actor, resumed, 0)
-                events.add { it.onCycleMoved(event) }
-            }
-            resumed
-        }
-
-    /**
-     * Moves a cycle to [to] from [from], by default any state the transitions allow it from (ADR 0031),
-     * moves its tasks with [tasks], which returns how many, and reports both once committed (ADR 0032).
-     */
-    @Suppress("LongParameterList") // one parameter per aspect of the move
-    private suspend fun moveCycle(
-        id: ID,
-        actor: String?,
-        action: Action,
-        to: CycleStatus,
-        from: Set<CycleStatus> = CycleStatusTransitions.sourcesOf(to),
-        tasks: (StoreTransaction, Instant) -> Int,
-    ): Boolean {
-        val who = actorOr(actor)
-        return reported { tx, events ->
-            val cycle = cycles.findCycle(tx, id) ?: return@reported false
-            val now = clock.instant()
-            val left =
-                cycles.updateCycleStatus(tx, id, from, to, now)
-                    ?: return@reported false
-            val event = CycleEvent(id, cycle.type, action, left, to, who, tasks(tx, now), 0)
-            events.add { it.onCycleMoved(event) }
-            true
-        }
-    }
 
     /**
      * How far the clock of this queue is from the time of its database, by two readings of the clock around
@@ -1099,7 +656,7 @@ public class Pendenz<ID : Any> private constructor(
 
         /**
          * Enable resource blocks, kept in [blockTable]; `pendenz_resource_block` by default. Handlers block
-         * a resource by throwing [ResourceUnavailableException], operators with SQL or [blockResource]. See
+         * a resource by throwing [ResourceUnavailableException], operators with SQL or [Resources.block]. See
          * ADR 0035.
          */
         @JvmOverloads
@@ -1228,7 +785,7 @@ public class Pendenz<ID : Any> private constructor(
         /**
          * Take the tasks of every planned cycle of [type] from [source], asked when the cycle starts
          * (ADR 0057). One source per type; needs cycles, and [type] registered on this builder, before or
-         * after this call. `startCycle` needs no source.
+         * after this call. `cycles.start` needs no source.
          */
         public fun <P : Any> cycleSource(
             type: TaskType<P>,

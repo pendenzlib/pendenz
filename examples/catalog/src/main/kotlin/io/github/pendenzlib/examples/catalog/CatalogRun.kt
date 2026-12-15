@@ -102,29 +102,27 @@ private class Run(
 
     suspend fun play(): CatalogReport {
         val cycle =
-            pendenz.startCycle(
-                Catalog.CLASSIFY,
-                CycleTasks.query("SELECT id FROM product ORDER BY id"),
-                description = "Categorise the catalogue",
-                createdBy = "catalog-run",
-            )
+            pendenz.cycles.start(Catalog.CLASSIFY, CycleTasks.query("SELECT id FROM product ORDER BY id")) {
+                description = "Categorise the catalogue"
+                createdBy = "catalog-run"
+            }
         val tasks = progress(cycle).values.sum()
         log.info(
             "cycle {} started with {} tasks; limits in {}: {}",
             cycle,
             tasks,
             Catalog.LIMITS.name,
-            pendenz.resourceLimits(),
+            pendenz.resources.limits(),
         )
 
         val pauseAt = (tasks * settings.pauseAt).toInt()
         waitUntil(cycle, "pausing at $pauseAt") { done(it) >= pauseAt }
-        check(pendenz.pauseCycle(cycle, actor = OPERATOR)) { "cycle $cycle could not be paused" }
+        check(pendenz.cycles.pause(cycle, actor = OPERATOR)) { "cycle $cycle could not be paused" }
         val setAside = progress(cycle)[TaskStatus.ON_HOLD] ?: 0
         log.info("operator paused the cycle: {} waiting tasks set aside, the running one finishes", setAside)
         delay(settings.pauseFor.toMillis())
         logProgress(cycle, "while paused")
-        check(pendenz.resumeCycle(cycle, actor = OPERATOR)) { "cycle $cycle could not be resumed" }
+        check(pendenz.cycles.resume(cycle, actor = OPERATOR)) { "cycle $cycle could not be resumed" }
         log.info("operator resumed the cycle")
 
         waitUntil(cycle, "waiting for the rest") { active(it) == 0 }
@@ -147,7 +145,7 @@ private class Run(
         )
     }
 
-    private suspend fun progress(cycle: Long): Map<TaskStatus, Int> = pendenz.cycleProgress(cycle)
+    private suspend fun progress(cycle: Long): Map<TaskStatus, Int> = pendenz.cycles.progress(cycle)
 
     private fun done(progress: Map<TaskStatus, Int>): Int =
         progress.filterKeys { it !in ACTIVE && it != TaskStatus.ON_HOLD }.values.sum()

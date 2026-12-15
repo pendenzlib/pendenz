@@ -54,17 +54,17 @@ is held right now. The counter `pendenz.tasks.held`, tagged with the
 task type, counts the tasks the rule of their type put on hold, at an
 enqueue, a replacement or the start of a cycle. Holds, resumes and
 cancels by an operator are in `pendenz.tasks.operator` with
-`action=hold`, `resume` and `cancel`, and `resumeHeld` of a cycle in
+`action=hold`, `resume` and `cancel`, and `cycles.resumeHeld` of a cycle in
 `pendenz.cycles.operations` with `action=resume_held`
 ([ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)). The
 reason of a hold is no tag: a rule may compute it from the payload.
 
-`pendenz.cycles.operations` also counts `planCycle` and `replanCycle`,
+`pendenz.cycles.operations` also counts `cycles.plan` and `cycles.replan`,
 with `action=plan` and `replan`, and a planned cycle that the pass for
-cycles starts with `action=start`, as it counts `startCycle`
+cycles starts with `action=start`, as it counts `cycles.start`
 ([ADR 0057](adr/0057-planned-cycles.md)). A start that fails is not
 counted; it is in the log of the worker. A cycle that a recurrence
-plans is counted with `action=plan` like one of `planCycle`
+plans is counted with `action=plan` like one of `cycles.plan`
 ([ADR 0059](adr/0059-recurring-cycles.md)).
 
 The same refresh reads the state of every schedule ([ADR 0033](adr/0033-recurring-tasks.md)) and keeps
@@ -86,7 +86,7 @@ A handler's decisions ([ADR 0035](adr/0035-decisions-a-handler-reports.md)) are 
 `outcome=deferred` for `RetryLaterException` and
 `ResourceUnavailableException`, `outcome=handed_over` for
 `HandOverException`. Every resource block, whether a handler reported it
-or an operator set it with `blockResource`, adds one to the counter
+or an operator set it with `resources.block`, adds one to the counter
 `pendenz.resources.blocked`. It has no `resource` tag, since resource
 names grow with the data; the block table names the resource.
 

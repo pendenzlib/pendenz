@@ -31,43 +31,43 @@ class RecurringCyclesFromJavaTest {
     }
 
     @Test
-    void setCycleRecurrence_afterEndOfTwoHours_thePassPlansAndStartsACycleOfTheRecurrence() {
+    void setRecurrence_afterEndOfTwoHours_thePassPlansAndStartsACycleOfTheRecurrence() {
         try (PendenzJava<Long> pendenz = builder().build()) {
             // Arrange
-            pendenz.setCycleRecurrence(GREET, EVERY_TWO_HOURS);
+            pendenz.cycles().setRecurrence(GREET, EVERY_TWO_HOURS);
 
             // Act
             pendenz.runMaintenance();
 
             // Assert
-            CycleRecord<Long> cycle = pendenz.findCycle(1L).orElseThrow();
+            CycleRecord<Long> cycle = pendenz.cycles().find(1L).orElseThrow();
             assertThat(cycle.getStatus()).isEqualTo(CycleStatus.ACTIVE);
             assertThat(cycle.getCreatedBy()).isEqualTo("recurrence:greet");
         }
     }
 
     @Test
-    void setCycleRecurrence_cronWithAZoneSwitchedOff_thePassPlansNothing() {
+    void setRecurrence_cronWithAZoneSwitchedOff_thePassPlansNothing() {
         try (PendenzJava<Long> pendenz = builder().build()) {
             // Arrange
-            pendenz.setCycleRecurrence(GREET, CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin")), false);
+            pendenz.cycles().setRecurrence(GREET, CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin")), false);
 
             // Act
             pendenz.runMaintenance();
 
             // Assert
-            assertThat(pendenz.findCycle(1L)).isEmpty();
+            assertThat(pendenz.cycles().find(1L)).isEmpty();
         }
     }
 
     @Test
-    void cycleRecurrences_cronWithoutAZone_listsTheRowWithItsRuleInUtc() {
+    void recurrences_cronWithoutAZone_listsTheRowWithItsRuleInUtc() {
         try (PendenzJava<Long> pendenz = builder().build()) {
             // Arrange
-            pendenz.setCycleRecurrence(GREET, CycleRecurrence.cron("0 3 * * *"));
+            pendenz.cycles().setRecurrence(GREET, CycleRecurrence.cron("0 3 * * *"));
 
             // Act
-            List<CycleRecurrenceSetting> listed = pendenz.cycleRecurrences();
+            List<CycleRecurrenceSetting> listed = pendenz.cycles().recurrences();
 
             // Assert
             assertThat(listed).hasSize(1);
@@ -77,17 +77,17 @@ class RecurringCyclesFromJavaTest {
     }
 
     @Test
-    void removeCycleRecurrence_typeWithARow_trueAndTheRowIsGone() {
+    void removeRecurrence_typeWithARow_trueAndTheRowIsGone() {
         try (PendenzJava<Long> pendenz = builder().build()) {
             // Arrange
-            pendenz.setCycleRecurrence(GREET, EVERY_TWO_HOURS);
+            pendenz.cycles().setRecurrence(GREET, EVERY_TWO_HOURS);
 
             // Act
-            boolean removed = pendenz.removeCycleRecurrence("greet");
+            boolean removed = pendenz.cycles().removeRecurrence("greet");
 
             // Assert
             assertThat(removed).isTrue();
-            assertThat(pendenz.cycleRecurrences()).isEmpty();
+            assertThat(pendenz.cycles().recurrences()).isEmpty();
         }
     }
 
@@ -99,8 +99,8 @@ class RecurringCyclesFromJavaTest {
             pendenz.runMaintenance();
 
             // Assert
-            assertThat(pendenz.cycleRecurrences()).hasSize(1);
-            assertThat(pendenz.findCycle(1L)).isPresent();
+            assertThat(pendenz.cycles().recurrences()).hasSize(1);
+            assertThat(pendenz.cycles().find(1L)).isPresent();
         }
     }
 
@@ -112,8 +112,8 @@ class RecurringCyclesFromJavaTest {
             pendenz.runMaintenance();
 
             // Assert
-            assertThat(pendenz.cycleRecurrences().get(0).getEnabled()).isFalse();
-            assertThat(pendenz.findCycle(1L)).isEmpty();
+            assertThat(pendenz.cycles().recurrences().get(0).getEnabled()).isFalse();
+            assertThat(pendenz.cycles().find(1L)).isEmpty();
         }
     }
 }

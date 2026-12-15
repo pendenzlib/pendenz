@@ -1,14 +1,13 @@
 package io.github.pendenzlib
 
 import io.github.pendenzlib.cycle.CycleLane
-import io.github.pendenzlib.cycle.CycleResource
+import io.github.pendenzlib.cycle.CycleOptions
 import io.github.pendenzlib.cycle.CycleStart
 import io.github.pendenzlib.cycle.CycleTasks
 import io.github.pendenzlib.schedule.ScheduleMark
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.NewTask
 import java.time.Clock
-import java.time.Instant
 
 /** Builds the follow-ups a handler enqueues on its context (ADR 0019). */
 internal class Chain<ID : Any>(
@@ -21,27 +20,25 @@ internal class Chain<ID : Any>(
      * that a mistake fails the attempt with its own message and not the
      * write of the outcome.
      */
-    @Suppress("LongParameterList") // the context plus what the handler may set, by design
     fun <P : Any> cycleStart(
         parent: TaskContext<ID>,
         type: TaskType<P>,
         tasks: CycleTasks<P>,
-        description: String?,
-        priority: Int?,
-        id: ID?,
-        resource: CycleResource,
+        options: CycleOptions<ID>,
     ): CycleStart<ID, P> {
         val cycles = checkNotNull(cycles) { "cycles are not enabled; call enableCycles() on the builder" }
         registry.requireRegistered(type)
+        requireNotSet("a cycle started by a handler", "createdBy", options.createdBy, INHERITED)
+        requireNotSet("a cycle started by a handler", "correlationId", options.correlationId, INHERITED)
         val start =
             CycleStart(
                 type,
                 tasks,
-                description,
+                options.description,
                 parent.createdBy,
-                priority ?: parent.priority,
-                id,
-                resource,
+                options.priority,
+                options.id,
+                options.resource,
                 parent.correlationId,
                 parent.id,
             )
@@ -65,33 +62,46 @@ internal class Chain<ID : Any>(
         return start
     }
 
-    @Suppress("LongParameterList") // the context plus what the handler may set, by design
     fun <P : Any> followUp(
         parent: TaskContext<ID>,
         type: TaskType<P>,
         payload: P,
-        runAt: Instant?,
-        idempotencyKey: String?,
-        lane: String?,
-        priority: Int?,
-        resource: String?,
+        options: EnqueueOptions<ID>,
     ): NewTask<ID> {
         registry.requireRegistered(type)
-        ScheduleMark.requireNotReserved("idempotencyKey", idempotencyKey)
+        requireNotSet("a follow-up", "id", options.id, "its id is generated")
+        requireNotSet("a follow-up", "createdBy", options.createdBy, INHERITED)
+        requireNotSet("a follow-up", "correlationId", options.correlationId, INHERITED)
+        ScheduleMark.requireNotReserved("idempotencyKey", options.idempotencyKey)
+        val lane = options.lane
         require(!CycleLane.isCycleLane(lane) || lane == parent.lane) {
             "lane '$lane' belongs to another cycle; a follow-up may only keep its parent's cycle lane"
         }
         val spec =
             NewTaskSpec(
-                runAt = runAt,
-                idempotencyKey = idempotencyKey,
+                runAt = options.runAt,
+                idempotencyKey = options.idempotencyKey,
                 createdBy = parent.createdBy,
                 lane = lane,
-                priority = priority ?: parent.priority,
-                resource = resource,
+                priority = options.priority,
+                resource = options.resource,
                 parentId = parent.id,
                 correlationId = parent.correlationId,
             )
         return type.newTask(payload, spec, clock.instant())
+    }
+
+    /** A handler cannot set what its follow-ups and cycles inherit, nor the id of a follow-up (ADR 0063). */
+    private fun requireNotSet(
+        what: String,
+        attribute: String,
+        value: Any?,
+        why: String,
+    ) {
+        require(value == null) { "$what cannot set $attribute: $why; remove it from the call" }
+    }
+
+    private companion object {
+        const val INHERITED = "it is inherited from the running task (ADR 0019)"
     }
 }

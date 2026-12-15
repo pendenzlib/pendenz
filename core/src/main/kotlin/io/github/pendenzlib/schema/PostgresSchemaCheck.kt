@@ -231,7 +231,7 @@ internal object ExpectedTables {
                 ExpectedTable("execution timeout table", it.name, ddl, it.columns.all, widths, intervals = intervals)
             },
             tables.cycleRecurrences?.let {
-                // setCycleRecurrence can write a row for every type with a cycle source; it may never be called
+                // cycles.setRecurrence can write a row for every type with a cycle source; it may never be called
                 val settable =
                     facts.recurringTypes.maxByOrNull { name -> name.length }?.let { name ->
                         val what = "the task type $name, which has a cycle source,"

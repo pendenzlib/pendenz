@@ -134,7 +134,7 @@ public interface TaskListener<ID : Any> {
 
     /**
      * A cycle was started with [CycleEvent.tasks] tasks, [CycleEvent.held] of them held by the rule of their type:
-     * by `startCycle`, or by the pass for cycles, which reports PLANNED as the status the cycle left (ADR 0057).
+     * by `cycles.start`, or by the pass for cycles, which reports PLANNED as the status the cycle left (ADR 0057).
      */
     public fun onCycleStarted(cycle: CycleEvent<ID>) {}
 

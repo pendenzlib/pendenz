@@ -2,6 +2,7 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.pendenzlib.EnqueueOptions;
 import io.github.pendenzlib.cycle.CycleTasks;
 import io.github.pendenzlib.ExponentialBackoff;
 import io.github.pendenzlib.Hold;
@@ -46,7 +47,7 @@ class HoldFromJavaTest {
     @Test
     void enqueue_ruleFromALambdaHoldsThePayload_taskIsOnHoldWithTheReason() {
         try (PendenzJava<Long> pendenz = pendenz()) {
-            Long id = pendenz.enqueue(VETTED, new Greeting("Mallory"), EnqueueOptions.<Long>defaults().createdBy("clerk"));
+            Long id = pendenz.enqueue(VETTED, new Greeting("Mallory"), EnqueueOptions.<Long>builder().createdBy("clerk").build());
 
             // Assert
             TaskRecord<Long> task = pendenz.find(id).orElseThrow();
@@ -68,7 +69,7 @@ class HoldFromJavaTest {
     void resume_heldTask_becomesPendingAndNamesWhoResumed() {
         // Arrange
         try (PendenzJava<Long> pendenz = pendenz()) {
-            Long id = pendenz.enqueue(VETTED, new Greeting("Mallory"), EnqueueOptions.<Long>defaults().createdBy("clerk"));
+            Long id = pendenz.enqueue(VETTED, new Greeting("Mallory"), EnqueueOptions.<Long>builder().createdBy("clerk").build());
 
             boolean resumed = pendenz.resume(id, "manager");
 
@@ -104,7 +105,7 @@ class HoldFromJavaTest {
         try (PendenzJava<Long> pendenz = pendenz()) {
             Long id = pendenz.enqueue(VETTED, new Greeting("Mallory"));
 
-            boolean cancelled = pendenz.cancel(id, "manager", "duplicate greeting");
+            boolean cancelled = pendenz.cancel(id, "duplicate greeting", "manager");
 
             // Assert
             assertThat(cancelled).isTrue();
@@ -118,14 +119,14 @@ class HoldFromJavaTest {
     void resumeHeld_cycleOfHeldTasksAndTheirReason_resumesAllOfThem() {
         // Arrange
         try (PendenzJava<Long> pendenz = pendenz()) {
-            Long cycle = pendenz.startCycle(
+            Long cycle = pendenz.cycles().start(
                     VETTED, CycleTasks.of(List.of(new Greeting("Mallory"), new Greeting("Mike"))));
 
-            int resumed = pendenz.resumeHeld(cycle, UNKNOWN_SENDER, "manager");
+            int resumed = pendenz.cycles().resumeHeld(cycle, UNKNOWN_SENDER, "manager");
 
             // Assert
             assertThat(resumed).isEqualTo(2);
-            assertThat(pendenz.cycleProgress(cycle)).containsEntry(TaskStatus.PENDING, 2);
+            assertThat(pendenz.cycles().progress(cycle)).containsEntry(TaskStatus.PENDING, 2);
         }
     }
 
@@ -133,13 +134,13 @@ class HoldFromJavaTest {
     void resumeHeld_anotherReason_resumesNothing() {
         // Arrange
         try (PendenzJava<Long> pendenz = pendenz()) {
-            Long cycle = pendenz.startCycle(VETTED, CycleTasks.of(List.of(new Greeting("Mallory"))));
+            Long cycle = pendenz.cycles().start(VETTED, CycleTasks.of(List.of(new Greeting("Mallory"))));
 
-            int resumed = pendenz.resumeHeld(cycle, "address unclear", "manager");
+            int resumed = pendenz.cycles().resumeHeld(cycle, "address unclear", "manager");
 
             // Assert
             assertThat(resumed).isZero();
-            assertThat(pendenz.cycleProgress(cycle)).containsEntry(TaskStatus.ON_HOLD, 1);
+            assertThat(pendenz.cycles().progress(cycle)).containsEntry(TaskStatus.ON_HOLD, 1);
         }
     }
 }

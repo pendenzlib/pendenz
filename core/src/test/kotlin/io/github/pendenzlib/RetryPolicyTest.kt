@@ -38,13 +38,11 @@ class RetryPolicyTest {
                 val callPartner = TaskType.json<Call>("call-partner", retryPolicy = watching)
                 val pendenz = pendenz { register(callPartner) { _, _ -> error("partner down") } }
                 val id =
-                    pendenz.enqueue(
-                        callPartner,
-                        Call("acme"),
-                        createdBy = "agent:helpdesk",
-                        lane = "night-run",
-                        resource = "partner-api:acme",
-                    )
+                    pendenz.enqueue(callPartner, Call("acme")) {
+                        createdBy = "agent:helpdesk"
+                        lane = "night-run"
+                        resource = "partner-api:acme"
+                    }
 
                 pendenz.runPending()
 
@@ -70,8 +68,8 @@ class RetryPolicyTest {
                     }
                 val callPartner = TaskType.json<Call>("call-partner", retryPolicy = byResource)
                 val pendenz = pendenz { register(callPartner) { _, _ -> error("partner down") } }
-                val slow = pendenz.enqueue(callPartner, Call("slow"), resource = "partner-api:slow")
-                val quick = pendenz.enqueue(callPartner, Call("quick"), resource = "partner-api:quick")
+                val slow = pendenz.enqueue(callPartner, Call("slow")) { resource = "partner-api:slow" }
+                val quick = pendenz.enqueue(callPartner, Call("quick")) { resource = "partner-api:quick" }
 
                 pendenz.runPending()
 

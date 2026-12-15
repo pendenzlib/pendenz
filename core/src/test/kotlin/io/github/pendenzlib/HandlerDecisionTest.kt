@@ -301,8 +301,8 @@ class HandlerDecisionTest {
                         ran += sync.customer
                         if (clock.now.isBefore(inAnHour)) throw ResourceUnavailableException(inAnHour, "quota used up")
                     }
-                pendenz.enqueue(sync, Sync("acme"), resource = "partner-api")
-                pendenz.enqueue(sync, Sync("globex"), resource = "partner-api")
+                pendenz.enqueue(sync, Sync("acme")) { resource = "partner-api" }
+                pendenz.enqueue(sync, Sync("globex")) { resource = "partner-api" }
                 pendenz.runPending()
                 assertThat(ran).containsExactly("acme")
                 clock.now = inAnHour
@@ -326,15 +326,15 @@ class HandlerDecisionTest {
                             throw ResourceUnavailableException(inAnHour, "quota", "partner-api")
                         }
                     }
-                pendenz.enqueue(sync, Sync("acme"), resource = "customer:acme")
+                pendenz.enqueue(sync, Sync("acme")) { resource = "customer:acme" }
                 pendenz.runPending()
-                val other = pendenz.enqueue(sync, Sync("globex"), resource = "customer:acme")
-                val partner = pendenz.enqueue(sync, Sync("initech"), resource = "partner-api")
+                val other = pendenz.enqueue(sync, Sync("globex")) { resource = "customer:acme" }
+                val partner = pendenz.enqueue(sync, Sync("initech")) { resource = "partner-api" }
 
                 pendenz.runPending()
 
                 // Assert
-                assertThat(pendenz.resourceBlocks().map { it.name }).containsExactly("partner-api")
+                assertThat(pendenz.resources.blocks().map { it.name }).containsExactly("partner-api")
                 assertThat(pendenz.find(other)!!.status).isEqualTo(TaskStatus.SUCCEEDED)
                 assertThat(pendenz.find(partner)!!.status).isEqualTo(TaskStatus.PENDING)
             }
@@ -350,7 +350,7 @@ class HandlerDecisionTest {
 
                 // Assert
                 assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.SCHEDULED)
-                assertThat(pendenz.resourceBlocks()).isEmpty()
+                assertThat(pendenz.resources.blocks()).isEmpty()
             }
 
         @Test
@@ -358,7 +358,7 @@ class HandlerDecisionTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> throw ResourceUnavailableException(inAnHour, "quota used up") }
-                pendenz.enqueue(sync, Sync("acme"), resource = "partner-api")
+                pendenz.enqueue(sync, Sync("acme")) { resource = "partner-api" }
 
                 pendenz.runPending()
 
@@ -369,13 +369,13 @@ class HandlerDecisionTest {
             }
 
         @Test
-        fun `blockResource - LIKE pattern - every matching resource waits, others run`() =
+        fun `block - LIKE pattern - every matching resource waits, others run`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> }
-                pendenz.blockResource("customer:%", inAnHour, "maintenance window")
-                val blocked = pendenz.enqueue(sync, Sync("acme"), resource = "customer:acme")
-                val free = pendenz.enqueue(sync, Sync("ledger"), resource = "ledger")
+                pendenz.resources.block("customer:%", inAnHour, "maintenance window")
+                val blocked = pendenz.enqueue(sync, Sync("acme")) { resource = "customer:acme" }
+                val free = pendenz.enqueue(sync, Sync("ledger")) { resource = "ledger" }
 
                 pendenz.runPending()
 
@@ -385,29 +385,29 @@ class HandlerDecisionTest {
             }
 
         @Test
-        fun `blockResource - later block, then an earlier one - the later time and its reason stay`() =
+        fun `block - later block, then an earlier one - the later time and its reason stay`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> }
-                pendenz.blockResource("partner-api", Instant.parse("2026-11-04T12:00:00Z"), "daily quota")
+                pendenz.resources.block("partner-api", Instant.parse("2026-11-04T12:00:00Z"), "daily quota")
 
-                pendenz.blockResource("partner-api", inAnHour, "hourly quota")
+                pendenz.resources.block("partner-api", inAnHour, "hourly quota")
 
                 // Assert
-                val block = pendenz.resourceBlocks().single()
+                val block = pendenz.resources.blocks().single()
                 assertThat(block.blockedUntil).isEqualTo(Instant.parse("2026-11-04T12:00:00Z"))
                 assertThat(block.reason).isEqualTo("daily quota")
             }
 
         @Test
-        fun `unblockResource - block lifted before its time - the resource's tasks run at the next poll`() =
+        fun `unblock - block lifted before its time - the resource's tasks run at the next poll`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> }
-                pendenz.blockResource("partner-api", inAnHour, "quota used up")
-                val id = pendenz.enqueue(sync, Sync("acme"), resource = "partner-api")
+                pendenz.resources.block("partner-api", inAnHour, "quota used up")
+                val id = pendenz.enqueue(sync, Sync("acme")) { resource = "partner-api" }
                 pendenz.runPending()
-                pendenz.unblockResource("partner-api")
+                pendenz.resources.unblock("partner-api")
 
                 pendenz.runPending()
 
@@ -419,13 +419,13 @@ class HandlerDecisionTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> }
-                pendenz.blockResource("partner-api", Instant.parse("2026-11-04T09:30:00Z"), "hourly quota")
-                pendenz.blockResource("ledger", Instant.parse("2026-11-04T12:00:00Z"), "closing")
+                pendenz.resources.block("partner-api", Instant.parse("2026-11-04T09:30:00Z"), "hourly quota")
+                pendenz.resources.block("ledger", Instant.parse("2026-11-04T12:00:00Z"), "closing")
                 clock.now = Instant.parse("2026-11-04T09:30:00Z")
 
                 pendenz.runMaintenance()
 
-                assertThat(pendenz.resourceBlocks().map { it.name }).containsExactly("ledger")
+                assertThat(pendenz.resources.blocks().map { it.name }).containsExactly("ledger")
             }
     }
 

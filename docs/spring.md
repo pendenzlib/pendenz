@@ -60,7 +60,7 @@ pendenz.worker.parallelism=8
   ([ADR 0060](adr/0060-the-execution-timeout-of-a-task-type-at-runtime.md)).
 
   The source of a planned cycle is registered the same way; no bean
-  type is picked up for it, and `planCycle` refuses a type without a
+  type is picked up for it, and `cycles.plan` refuses a type without a
   source ([concepts](concepts.md#planned-cycles)):
 
   ```kotlin

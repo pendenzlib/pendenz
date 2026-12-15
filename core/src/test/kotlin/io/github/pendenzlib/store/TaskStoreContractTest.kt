@@ -108,11 +108,11 @@ abstract class TaskStoreContractTest {
             Operation.HOLD -> hold(id, "held for ticket #123")
             Operation.CANCEL -> cancel(id)
             Operation.RESUME -> resume(id, "grace")
-            Operation.CANCEL_WITH_REASON -> cancel(id, "grace", "not this month")
-            Operation.PAUSE_CYCLE -> pauseCycle(cycle)
-            Operation.RESUME_CYCLE -> resumeCycle(cycle)
-            Operation.CANCEL_CYCLE -> cancelCycle(cycle)
-            Operation.RESUME_HELD -> resumeHeld(cycle, HELD_REASON, "grace")
+            Operation.CANCEL_WITH_REASON -> cancel(id, "not this month", "grace")
+            Operation.PAUSE_CYCLE -> cycles.pause(cycle)
+            Operation.RESUME_CYCLE -> cycles.resume(cycle)
+            Operation.CANCEL_CYCLE -> cycles.cancel(cycle)
+            Operation.RESUME_HELD -> cycles.resumeHeld(cycle, HELD_REASON, "grace")
         }
     }
 
@@ -3815,7 +3815,7 @@ abstract class TaskStoreContractTest {
             }
 
         @Test
-        fun `replanCycle - planned cycle, another time, predecessor and end - true, writes all three`() =
+        fun `replan - planned cycle, another time, predecessor and end - true, writes all three`() =
             runBlocking<Unit> {
                 // Arrange
                 val october = cycleIn(CycleStatus.ACTIVE)
@@ -3833,7 +3833,7 @@ abstract class TaskStoreContractTest {
             }
 
         @Test
-        fun `replanCycle - every condition given as null - removes them and the cycle is due`() =
+        fun `replan - every condition given as null - removes them and the cycle is due`() =
             runBlocking<Unit> {
                 // Arrange
                 val october = cycleIn(CycleStatus.ACTIVE)
@@ -3848,7 +3848,7 @@ abstract class TaskStoreContractTest {
             }
 
         @Test
-        fun `replanCycle - cycle that has started - false, keeps the plan it started with`() =
+        fun `replan - cycle that has started - false, keeps the plan it started with`() =
             runBlocking<Unit> {
                 // Arrange
                 val november = plan(startsAt = t0)
@@ -3862,7 +3862,7 @@ abstract class TaskStoreContractTest {
             }
 
         @Test
-        fun `replanCycle - no cycle with that id - false`() =
+        fun `replan - no cycle with that id - false`() =
             runBlocking<Unit> {
                 val replanned = store.transaction { cycleStore.replanCycle(it, 999_999L, t1, null, null) }
 

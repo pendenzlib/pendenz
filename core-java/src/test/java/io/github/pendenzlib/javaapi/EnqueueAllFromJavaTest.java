@@ -2,6 +2,7 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.pendenzlib.EnqueueOptions;
 import io.github.pendenzlib.EnqueueRequest;
 import io.github.pendenzlib.TaskRecord;
 import io.github.pendenzlib.TaskType;
@@ -19,8 +20,10 @@ class EnqueueAllFromJavaTest {
         try (PendenzJava<Long> pendenz =
                 PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build()) {
             // Arrange
-            List<EnqueueRequest<Greeting>> requests = List.of(
-                    new EnqueueRequest<>(GREET, new Greeting("Ada"), "welcome-ada"),
+            EnqueueOptions<Long> keyed =
+                    EnqueueOptions.<Long>builder().idempotencyKey("welcome-ada").build();
+            List<EnqueueRequest<Long, Greeting>> requests = List.of(
+                    new EnqueueRequest<>(GREET, new Greeting("Ada"), keyed),
                     new EnqueueRequest<>(GREET, new Greeting("Bob")));
 
             // Act

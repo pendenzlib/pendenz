@@ -68,7 +68,7 @@ class TaskIdEndToEndTest {
                 val pendenz = pendenz(db.createTable(IdType.BIGINT)) { register(type) { _, _ -> } }
 
                 // Act
-                val id = pendenz.enqueue(type, Greeting("Cleo"), id = 4711L)
+                val id = pendenz.enqueue(type, Greeting("Cleo")) { id = 4711L }
 
                 // Assert
                 assertThat(id).isEqualTo(4711L)
@@ -81,10 +81,10 @@ class TaskIdEndToEndTest {
                 // Arrange
                 val type = TaskType.json<Greeting>("greet")
                 val pendenz = pendenz(db.createTable(IdType.BIGINT)) { register(type) { _, _ -> } }
-                pendenz.enqueue(type, Greeting("Dan"), id = 1L)
+                pendenz.enqueue(type, Greeting("Dan")) { id = 1L }
 
                 // Act
-                val again = ThrowingCallable { runBlocking { pendenz.enqueue(type, Greeting("Dan"), id = 1L) } }
+                val again = ThrowingCallable { runBlocking { pendenz.enqueue(type, Greeting("Dan")) { id = 1L } } }
 
                 // Assert
                 assertThatThrownBy(again).isInstanceOf(SQLException::class.java)
@@ -119,7 +119,7 @@ class TaskIdEndToEndTest {
                 val chosen = UUID.fromString("7d3f0a5e-2c1b-4e8a-9f6d-0b1c2d3e4f50")
 
                 // Act
-                val id = pendenz.enqueue(type, Greeting("Fay"), id = chosen)
+                val id = pendenz.enqueue(type, Greeting("Fay")) { id = chosen }
 
                 // Assert
                 assertThat(id).isEqualTo(chosen)
@@ -155,8 +155,8 @@ class TaskIdEndToEndTest {
                 val type = TaskType.json<Greeting>("greet")
                 val pendenz = pendenz(table) { register(type) { _, _ -> } }
                 val inAnHour = Instant.now().plusSeconds(3600)
-                val refused = pendenz.enqueue(type, Greeting("Hal"), runAt = inAnHour)
-                val due = pendenz.enqueue(type, Greeting("Ivy"), runAt = inAnHour)
+                val refused = pendenz.enqueue(type, Greeting("Hal")) { runAt = inAnHour }
+                val due = pendenz.enqueue(type, Greeting("Ivy")) { runAt = inAnHour }
                 db.sql("""UPDATE "${table.name}" SET run_at = now() - interval '1 minute'""")
                 db.sql(
                     """

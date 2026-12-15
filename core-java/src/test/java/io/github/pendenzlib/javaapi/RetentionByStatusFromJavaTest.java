@@ -30,7 +30,7 @@ class RetentionByStatusFromJavaTest {
             Long greeted = pendenz.enqueue(greet, new Greeting("Ada"));
             pendenz.runPending();
             Long cancelled = pendenz.enqueue(greet, new Greeting("Bob"));
-            pendenz.cancel(cancelled, "ops@example.com");
+            pendenz.cancel(cancelled, null, "ops@example.com");
             clock.advance(Duration.ofDays(2));
 
             // Act

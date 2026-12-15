@@ -21,6 +21,8 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable
 import org.awaitility.kotlin.atMost
 import org.awaitility.kotlin.await
 import org.awaitility.kotlin.untilAsserted
@@ -111,7 +113,7 @@ class ResourceLimitEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> delay(100) }
-                pendenz.setResourceLimit("mail-server", 1)
+                pendenz.resources.setLimit("mail-server", 1)
                 (1..2).forEach { pendenz.enqueue(mail, Mail(it.toLong(), "c")) }
 
                 // Act
@@ -138,7 +140,7 @@ class ResourceLimitEndToEndTest {
                         delay(200)
                         running.decrementAndGet()
                     }
-                pendenz.setResourceLimit("mail-server", 1)
+                pendenz.resources.setLimit("mail-server", 1)
                 (1..8).forEach { pendenz.enqueue(mail, Mail(it.toLong(), "c")) }
                 startWorker(pendenz, parallelism = 4)
                 // The limit of one holds until the operator acts, as the test above shows
@@ -195,7 +197,7 @@ class ResourceLimitEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = blockingPendenz()
-                pendenz.setResourceLimit("mail-server", 1)
+                pendenz.resources.setLimit("mail-server", 1)
                 val first = pendenz.enqueue(mail, Mail(1, "acme"))
                 startQuickWorker(pendenz)
                 started.await()
@@ -217,7 +219,7 @@ class ResourceLimitEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = blockingPendenz()
-                pendenz.setResourceLimit("mail-server", 1)
+                pendenz.resources.setLimit("mail-server", 1)
                 val first = pendenz.enqueue(mail, Mail(1, "acme"))
                 startQuickWorker(pendenz)
                 started.await()
@@ -239,7 +241,7 @@ class ResourceLimitEndToEndTest {
     @Nested
     inner class Cycles {
         @Test
-        fun `startCycle - resource expression per customer and a pattern limit - one task per customer at a time`() =
+        fun `start - resource expression per customer and a pattern limit - one task per customer at a time`() =
             runBlocking<Unit> {
                 // Arrange
                 val invoices = "invoice_${db.uniqueSuffix()}"
@@ -254,11 +256,11 @@ class ResourceLimitEndToEndTest {
                         delay(100)
                         count.decrementAndGet()
                     }
-                pendenz.setResourceLimit("customer:%", 1)
+                pendenz.resources.setLimit("customer:%", 1)
 
                 // Act
                 val cycle =
-                    pendenz.startCycle(
+                    pendenz.cycles.start(
                         mail,
                         CycleTasks.query(
                             """SELECT id, customer FROM "$invoices" ORDER BY id""",
@@ -269,11 +271,48 @@ class ResourceLimitEndToEndTest {
 
                 // Assert
                 await atMost Duration.ofSeconds(10) untilAsserted {
-                    assertThat(runBlocking { pendenz.cycleProgress(cycle) }[TaskStatus.SUCCEEDED] ?: 0).isEqualTo(6)
+                    assertThat(runBlocking { pendenz.cycles.progress(cycle) }[TaskStatus.SUCCEEDED] ?: 0).isEqualTo(6)
                 }
                 assertThat(overlap.get()).isZero()
                 assertThat(db.count("""SELECT count(DISTINCT resource) FROM "${table.name}"""")).isEqualTo(2)
             }
+    }
+
+    @Nested
+    inner class NotEnabled {
+        private val withoutTables by lazy {
+            Pendenz.create(table) {
+                dataSource(db.dataSource)
+                register(TaskType.json<String>("send-note")) { _, _ -> }
+            }
+        }
+
+        @Test
+        fun `setLimit - queue without the limit table - throws IllegalStateException naming the builder call`() {
+            val attempt = ThrowingCallable { runBlocking { withoutTables.resources.setLimit("mail-server", 2) } }
+
+            assertThatThrownBy(attempt)
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessage("resource limits are not enabled; call enableResourceLimits() on the builder")
+        }
+
+        @Test
+        fun `rates - queue without the rate table - throws IllegalStateException naming the builder call`() {
+            val attempt = ThrowingCallable { runBlocking { withoutTables.resources.rates() } }
+
+            assertThatThrownBy(attempt)
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessage("resource rates are not enabled; call enableResourceRates() on the builder")
+        }
+
+        @Test
+        fun `unblock - queue without the block table - throws IllegalStateException naming the builder call`() {
+            val attempt = ThrowingCallable { runBlocking { withoutTables.resources.unblock("mail-server") } }
+
+            assertThatThrownBy(attempt)
+                .isInstanceOf(IllegalStateException::class.java)
+                .hasMessage("resource blocks are not enabled; call enableResourceBlocks() on the builder")
+        }
     }
 
     private fun pendenz(handler: TaskHandler<Long, Mail>): Pendenz<Long> =

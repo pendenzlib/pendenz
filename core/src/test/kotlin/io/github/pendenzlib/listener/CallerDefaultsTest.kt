@@ -59,7 +59,11 @@ class CallerDefaultsTest {
             runBlocking<Unit> {
                 val pendenz = pendenz(request)
 
-                val id = pendenz.enqueue(place, Order("A-1001"), createdBy = "import-job", correlationId = "batch-7")
+                val id =
+                    pendenz.enqueue(place, Order("A-1001")) {
+                        createdBy = "import-job"
+                        correlationId = "batch-7"
+                    }
 
                 // Assert
                 val task = pendenz.find(id)!!
@@ -111,7 +115,10 @@ class CallerDefaultsTest {
                     }
                 val pendenz =
                     pendenz(later) { context, order -> context.enqueue(confirm, order) }
-                pendenz.enqueue(place, Order("A-1001"), createdBy = "ada@example.com", correlationId = "trace-4bf92f35")
+                pendenz.enqueue(place, Order("A-1001")) {
+                    createdBy = "ada@example.com"
+                    correlationId = "trace-4bf92f35"
+                }
 
                 pendenz.runPending()
 
@@ -125,14 +132,14 @@ class CallerDefaultsTest {
     @Nested
     inner class StartCycle {
         @Test
-        fun `startCycle - creator and correlation omitted - the cycle and its tasks carry the defaults`() =
+        fun `start - creator and correlation omitted - the cycle and its tasks carry the defaults`() =
             runBlocking<Unit> {
                 val pendenz = pendenz(request)
 
-                val cycle = pendenz.startCycle(place, CycleTasks.of(listOf(Order("A-1001"), Order("A-1002"))))
+                val cycle = pendenz.cycles.start(place, CycleTasks.of(listOf(Order("A-1001"), Order("A-1002"))))
 
                 // Assert
-                assertThat(pendenz.findCycle(cycle)!!.createdBy).isEqualTo("ada@example.com")
+                assertThat(pendenz.cycles.find(cycle)!!.createdBy).isEqualTo("ada@example.com")
                 assertThat(pendenz.tasks()).allSatisfy {
                     assertThat(it.createdBy).isEqualTo("ada@example.com")
                     assertThat(it.correlationId).isEqualTo("trace-4bf92f35")
@@ -147,7 +154,7 @@ class CallerDefaultsTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz(request)
-                val id = pendenz.enqueue(place, Order("A-1001"), createdBy = "shop")
+                val id = pendenz.enqueue(place, Order("A-1001")) { createdBy = "shop" }
 
                 pendenz.cancel(id)
 
@@ -159,7 +166,7 @@ class CallerDefaultsTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz(request)
-                val id = pendenz.enqueue(place, Order("A-1001"), createdBy = "shop")
+                val id = pendenz.enqueue(place, Order("A-1001")) { createdBy = "shop" }
 
                 pendenz.cancel(id, actor = "ops-oncall")
 
@@ -167,13 +174,41 @@ class CallerDefaultsTest {
             }
 
         @Test
-        fun `pauseCycle - actor omitted - the cycle move names the default actor`() =
+        fun `cancel - one text by position - the text is the reason, the move names the default actor`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz(request)
-                val cycle = pendenz.startCycle(place, CycleTasks.of(listOf(Order("A-1001"))))
+                val id = pendenz.enqueue(place, Order("A-1001")) { createdBy = "shop" }
 
-                pendenz.pauseCycle(cycle)
+                pendenz.cancel(id, "customer withdrew")
+
+                // Assert
+                assertThat(pendenz.find(id)!!.statusReason).isEqualTo("customer withdrew")
+                assertThat(moves).containsExactly("CANCEL by ada@example.com")
+            }
+
+        @Test
+        fun `cancel - two texts by position - the first is the reason, the second the actor`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz(request)
+                val id = pendenz.enqueue(place, Order("A-1001")) { createdBy = "shop" }
+
+                pendenz.cancel(id, "customer withdrew", "ops-oncall")
+
+                // Assert
+                assertThat(pendenz.find(id)!!.statusReason).isEqualTo("customer withdrew")
+                assertThat(moves).containsExactly("CANCEL by ops-oncall")
+            }
+
+        @Test
+        fun `pause - actor omitted - the cycle move names the default actor`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz(request)
+                val cycle = pendenz.cycles.start(place, CycleTasks.of(listOf(Order("A-1001"))))
+
+                pendenz.cycles.pause(cycle)
 
                 assertThat(moves).containsExactly("PAUSE_CYCLE by ada@example.com")
             }

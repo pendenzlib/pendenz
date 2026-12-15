@@ -42,7 +42,7 @@ class OperatorInterventionsTest {
                 // Arrange
                 val clock = MutableClock()
                 val pendenz = pendenz(clock)
-                val id = pendenz.enqueue(greet, Greeting("Ada"), runAt = clock.now.plus(Duration.ofDays(21)))
+                val id = pendenz.enqueue(greet, Greeting("Ada")) { runAt = clock.now.plus(Duration.ofDays(21)) }
                 pendenz.cancel(id, reason = "wrong address")
 
                 pendenz.restart(id)
@@ -154,7 +154,7 @@ class OperatorInterventionsTest {
                         inMemory()
                         register(vetted) { _, greeting -> greeted += greeting.name }
                     }
-                val id = pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada")
+                val id = pendenz.enqueue(vetted, Greeting("Ada")) { createdBy = "ada" }
                 pendenz.cancel(id, actor = "bob", reason = "not this month")
 
                 val restarted = pendenz.restart(id, actor = "ops@example.com")
@@ -178,7 +178,7 @@ class OperatorInterventionsTest {
                         inMemory()
                         register(remind) { _, _ -> }
                         register(greet) { context, greeting ->
-                            context.enqueue(remind, greeting, idempotencyKey = "remind-${greeting.name}")
+                            context.enqueue(remind, greeting) { idempotencyKey = "remind-${greeting.name}" }
                             context.enqueue(remind, greeting)
                         }
                     }

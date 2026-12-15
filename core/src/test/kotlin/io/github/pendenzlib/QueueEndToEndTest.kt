@@ -76,6 +76,34 @@ class QueueEndToEndTest {
             }
 
         @Test
+        fun `enqueue - connection and a block - the task appears with the commit and has the block's attributes`() =
+            runBlocking<Unit> {
+                // Arrange
+                val type = TaskType.json<Greeting>("tx-block")
+                val pendenz = pendenz { register(type) { _, _ -> } }
+
+                // Act
+                val (id, beforeTheCommit) =
+                    db.dataSource.connection.use { connection ->
+                        connection.autoCommit = false
+                        val id =
+                            pendenz.enqueue(connection, type, Greeting("Fay")) {
+                                lane = "tenant-7"
+                                priority = 2
+                            }
+                        val seenByOthers = pendenz.find(id)
+                        connection.commit()
+                        id to seenByOthers
+                    }
+
+                // Assert
+                assertThat(beforeTheCommit).isNull()
+                val task = pendenz.find(id)!!
+                assertThat(task.lane).isEqualTo("tenant-7")
+                assertThat(task.priority).isEqualTo(2)
+            }
+
+        @Test
         fun `enqueue - creator given - the handler sees who enqueued`() =
             runBlocking<Unit> {
                 // Arrange
@@ -84,7 +112,7 @@ class QueueEndToEndTest {
                 val pendenz = pendenz { register(type) { ctx, _ -> creators += ctx.createdBy } }
 
                 // Act
-                val id = pendenz.enqueue(type, Greeting("Ada"), createdBy = "ada@example.org")
+                val id = pendenz.enqueue(type, Greeting("Ada")) { createdBy = "ada@example.org" }
                 startWorker(pendenz)
 
                 // Assert
@@ -102,8 +130,8 @@ class QueueEndToEndTest {
                 val pendenz = pendenz { register(type) { _, _ -> runs.incrementAndGet() } }
 
                 // Act
-                val first = pendenz.enqueue(type, Greeting("Ada"), idempotencyKey = "ticket-4711")
-                val second = pendenz.enqueue(type, Greeting("Ada"), idempotencyKey = "ticket-4711")
+                val first = pendenz.enqueue(type, Greeting("Ada")) { idempotencyKey = "ticket-4711" }
+                val second = pendenz.enqueue(type, Greeting("Ada")) { idempotencyKey = "ticket-4711" }
                 startWorker(pendenz)
 
                 // Assert
@@ -238,7 +266,7 @@ class QueueEndToEndTest {
                         register(type) { _, _ -> ran.incrementAndGet() }
                     }
                 startWorker(pendenz)
-                val id = pendenz.enqueue(type, Greeting("Dan"), runAt = clock.now.plus(Duration.ofHours(1)))
+                val id = pendenz.enqueue(type, Greeting("Dan")) { runAt = clock.now.plus(Duration.ofHours(1)) }
                 delay(300) // fixed wait on purpose: shows the task does not run before it is due
                 assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.SCHEDULED)
 
@@ -357,7 +385,7 @@ class QueueEndToEndTest {
                         register(type) { ctx, g -> ctx.enqueue(remind, g) }
                         register(remind) { _, _ -> }
                     }
-                val parent = pendenz.enqueue(type, Greeting("Ada"), correlationId = "welcome-ada")
+                val parent = pendenz.enqueue(type, Greeting("Ada")) { correlationId = "welcome-ada" }
 
                 // Act
                 startWorker(pendenz)
@@ -383,7 +411,7 @@ class QueueEndToEndTest {
                 val order = CopyOnWriteArrayList<String>()
                 val type = TaskType.json<Greeting>("work")
                 val pendenz = pendenz { register(type) { ctx, p -> order += (ctx.lane ?: "single") + ":" + p.name } }
-                repeat(50) { pendenz.enqueue(type, Greeting(guest(it)), lane = "cycle-1") }
+                repeat(50) { pendenz.enqueue(type, Greeting(guest(it))) { lane = "cycle-1" } }
                 val single = pendenz.enqueue(type, Greeting("Ada"))
 
                 // Act

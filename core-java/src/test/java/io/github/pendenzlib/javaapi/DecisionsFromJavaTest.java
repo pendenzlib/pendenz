@@ -2,6 +2,7 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.pendenzlib.EnqueueOptions;
 import io.github.pendenzlib.HandOverException;
 import io.github.pendenzlib.NoRetry;
 import io.github.pendenzlib.resource.ResourceBlock;
@@ -54,7 +55,7 @@ class DecisionsFromJavaTest {
             pendenz.runPending();
 
             // Assert
-            List<ResourceBlock> blocks = pendenz.resourceBlocks();
+            List<ResourceBlock> blocks = pendenz.resources().blocks();
             assertThat(blocks).extracting(ResourceBlock::getName).containsExactly("mail-server");
             assertThat(blocks).extracting(ResourceBlock::getBlockedUntil).containsExactly(inAnHour);
         }
@@ -78,13 +79,13 @@ class DecisionsFromJavaTest {
     }
 
     @Test
-    void blockResource_thenUnblock_theResourcesTaskRunsAtTheNextPoll() {
+    void block_thenUnblock_theResourcesTaskRunsAtTheNextPoll() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().clock(clock).register(GREET, (ctx, p) -> {
                 }).build()) {
-            pendenz.blockResource("mail-server", inAnHour, "maintenance window");
-            Long id = pendenz.enqueue(GREET, new Greeting("Ada"), EnqueueOptions.<Long>defaults().resource("mail-server"));
+            pendenz.resources().block("mail-server", inAnHour, "maintenance window");
+            Long id = pendenz.enqueue(GREET, new Greeting("Ada"), EnqueueOptions.<Long>builder().resource("mail-server").build());
             pendenz.runPending();
-            pendenz.unblockResource("mail-server");
+            pendenz.resources().unblock("mail-server");
 
             // Act
             pendenz.runPending();

@@ -119,7 +119,7 @@ class StatusReasonEndToEndTest {
                         retention = Retention.archive(Duration.ofDays(1), archive),
                     )
                 val pendenz = pendenz { register(refund) { _, _ -> } }
-                val id = pendenz.enqueue(refund, Invoice("R-1"), createdBy = "ada")
+                val id = pendenz.enqueue(refund, Invoice("R-1")) { createdBy = "ada" }
                 pendenz.cancel(id, reason = "duplicate claim")
                 clock.advance(Duration.ofDays(2))
 

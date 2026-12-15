@@ -1,5 +1,6 @@
 package io.github.pendenzlib.spring.boot
 
+import io.github.pendenzlib.EnqueueOptions
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.ResultHandler
 import io.github.pendenzlib.TaskContext
@@ -11,7 +12,6 @@ import io.github.pendenzlib.claim.ClaimStrategy
 import io.github.pendenzlib.claim.Claims
 import io.github.pendenzlib.claim.FairClaim
 import io.github.pendenzlib.javaapi.BlockingTaskInterceptor
-import io.github.pendenzlib.javaapi.EnqueueOptions
 import io.github.pendenzlib.javaapi.PendenzJava
 import io.github.pendenzlib.listener.CallerDefaults
 import io.github.pendenzlib.listener.ErrorDescription
@@ -195,7 +195,7 @@ class PendenzAutoConfigurationTest {
                 // Act
                 context
                     .queue<Long>()
-                    .enqueue(SEND_INVOICE, Invoice("2026-0121"), EnqueueOptions.defaults<Long>().createdBy("acme"))
+                    .enqueue(SEND_INVOICE, Invoice("2026-0121"), EnqueueOptions(createdBy = "acme"))
 
                 // Assert
                 await atMost Duration.ofSeconds(10) untilAsserted {

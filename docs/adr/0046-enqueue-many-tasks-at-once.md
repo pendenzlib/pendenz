@@ -139,3 +139,10 @@ Underneath:
    beside the id; a dialect that returns the id alone fails `enqueueAll`
    and follow-ups with the driver's error.
 6. A handler's follow-ups are inserted with `insertAll`.
+
+Changed with ADR 0063 (2026-12-14): a request is a type, a payload and
+an `EnqueueOptions`. It has the id type of the queue as a type
+parameter, `EnqueueRequest<ID, P>`, and can name an id and a creator;
+the creator of a request comes before the one of the call. The two
+alternatives rejected above, an id and a `createdBy` per request, are
+taken with that decision.

@@ -48,10 +48,22 @@ class EnqueueAllTest {
                 val pendenz = pendenz()
                 val later = clock.now.plus(Duration.ofHours(1))
                 val requests =
-                    listOf(
-                        EnqueueRequest(importOrder, Order("A-1001"), idempotencyKey = "A-1001"),
-                        EnqueueRequest(refund, Refund("A-1001", 40), runAt = later, lane = "tenant-7", priority = 3),
-                        EnqueueRequest(importOrder, Order("A-1002"), resource = "erp", correlationId = "import-12"),
+                    listOf<EnqueueRequest<Long, *>>(
+                        EnqueueRequest(
+                            importOrder,
+                            Order("A-1001"),
+                            EnqueueOptions(idempotencyKey = "A-1001"),
+                        ),
+                        EnqueueRequest(
+                            refund,
+                            Refund("A-1001", 40),
+                            EnqueueOptions(runAt = later, lane = "tenant-7", priority = 3),
+                        ),
+                        EnqueueRequest(
+                            importOrder,
+                            Order("A-1002"),
+                            EnqueueOptions(resource = "erp", correlationId = "import-12"),
+                        ),
                     )
 
                 val ids = pendenz.enqueueAll(requests, createdBy = "import-job")
@@ -74,13 +86,21 @@ class EnqueueAllTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val existing = pendenz.enqueue(importOrder, Order("A-1001"), idempotencyKey = "A-1001")
+                val existing = pendenz.enqueue(importOrder, Order("A-1001")) { idempotencyKey = "A-1001" }
 
                 val ids =
                     pendenz.enqueueAll(
                         listOf(
-                            EnqueueRequest(importOrder, Order("A-1001 corrected"), idempotencyKey = "A-1001"),
-                            EnqueueRequest(importOrder, Order("A-1002"), idempotencyKey = "A-1002"),
+                            EnqueueRequest(
+                                importOrder,
+                                Order("A-1001 corrected"),
+                                EnqueueOptions(idempotencyKey = "A-1001"),
+                            ),
+                            EnqueueRequest(
+                                importOrder,
+                                Order("A-1002"),
+                                EnqueueOptions(idempotencyKey = "A-1002"),
+                            ),
                         ),
                     )
 
@@ -124,6 +144,60 @@ class EnqueueAllTest {
     }
 
     @Nested
+    inner class OptionsOfARequest {
+        @Test
+        fun `enqueueAll - id and creator in the options of a request - the task has both`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val request =
+                    EnqueueRequest(importOrder, Order("A-1001"), EnqueueOptions(id = 4711L, createdBy = "shop"))
+
+                val ids = pendenz.enqueueAll(listOf(request))
+
+                // Assert
+                assertThat(ids).containsExactly(4711L)
+                assertThat(pendenz.find(4711L)!!.createdBy).isEqualTo("shop")
+            }
+
+        @Test
+        fun `enqueueAll - creator for the call, one request with its own - each task has the creator that applies`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val requests =
+                    listOf<EnqueueRequest<Long, *>>(
+                        EnqueueRequest(importOrder, Order("A-1001")),
+                        EnqueueRequest(importOrder, Order("A-1002"), EnqueueOptions(createdBy = "shop")),
+                    )
+
+                val ids = pendenz.enqueueAll(requests, createdBy = "import-job")
+
+                assertThat(ids.map { pendenz.find(it)!!.createdBy }).containsExactly("import-job", "shop")
+            }
+
+        @Test
+        fun `enqueueAll - no creator in request or call - the task has the actor of the caller defaults`() =
+            runBlocking<Unit> {
+                // Arrange
+                val clerk =
+                    object : CallerDefaults {
+                        override fun actor() = "signed-in-clerk"
+                    }
+                val pendenz = pendenz(clerk)
+                val requests =
+                    listOf<EnqueueRequest<Long, *>>(
+                        EnqueueRequest(importOrder, Order("A-1001")),
+                        EnqueueRequest(importOrder, Order("A-1002"), EnqueueOptions(createdBy = "shop")),
+                    )
+
+                val ids = pendenz.enqueueAll(requests)
+
+                assertThat(ids.map { pendenz.find(it)!!.createdBy }).containsExactly("signed-in-clerk", "shop")
+            }
+    }
+
+    @Nested
     inner class Checks {
         @Test
         fun `enqueueAll - last request of an unregistered type - throws IllegalArgumentException, stores nothing`() =
@@ -131,7 +205,7 @@ class EnqueueAllTest {
                 // Arrange
                 val pendenz = pendenz()
                 val requests =
-                    listOf(
+                    listOf<EnqueueRequest<Long, *>>(
                         EnqueueRequest(importOrder, Order("A-1001")),
                         EnqueueRequest(unregistered, Order("A-1001")),
                     )
@@ -151,9 +225,13 @@ class EnqueueAllTest {
                 // Arrange
                 val pendenz = pendenz()
                 val requests =
-                    listOf(
+                    listOf<EnqueueRequest<Long, *>>(
                         EnqueueRequest(importOrder, Order("A-1001")),
-                        EnqueueRequest(importOrder, Order("A-1002"), lane = "cycle:7"),
+                        EnqueueRequest(
+                            importOrder,
+                            Order("A-1002"),
+                            EnqueueOptions(lane = "cycle:7"),
+                        ),
                     )
 
                 val attempt = ThrowingCallable { runBlocking { pendenz.enqueueAll(requests) } }
@@ -173,13 +251,17 @@ class EnqueueAllTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val existing = pendenz.enqueue(importOrder, Order("A-1001"), idempotencyKey = "A-1001")
+                val existing = pendenz.enqueue(importOrder, Order("A-1001")) { idempotencyKey = "A-1001" }
                 events.clear()
 
                 val ids =
                     pendenz.enqueueAll(
                         listOf(
-                            EnqueueRequest(importOrder, Order("A-1001"), idempotencyKey = "A-1001"),
+                            EnqueueRequest(
+                                importOrder,
+                                Order("A-1001"),
+                                EnqueueOptions(idempotencyKey = "A-1001"),
+                            ),
                             EnqueueRequest(refund, Refund("A-1001", 4000)),
                         ),
                     )

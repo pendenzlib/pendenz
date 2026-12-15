@@ -129,7 +129,7 @@ class PostgresOperatorDdlEndToEndTest {
         fun `on_hold view - task held by the rule, with a preview - shows the preview and the reason`() =
             runBlocking<Unit> {
                 // Arrange
-                val id = pendenz.enqueue(previewed, Greeting("Ada"), createdBy = "ada")
+                val id = pendenz.enqueue(previewed, Greeting("Ada")) { createdBy = "ada" }
 
                 // Act
                 val preview = db.string("""SELECT preview FROM "${table.name}_on_hold" WHERE id = $id""")
@@ -147,9 +147,9 @@ class PostgresOperatorDdlEndToEndTest {
                 // Arrange
                 val later = Instant.now().plusSeconds(3600)
                 pendenz.enqueue(greet, Greeting("Mallory"))
-                val held = pendenz.enqueue(greet, Greeting("Ada"), runAt = later)
+                val held = pendenz.enqueue(greet, Greeting("Ada")) { runAt = later }
                 pendenz.hold(held, "address unclear")
-                pendenz.enqueue(greet, Greeting("Bob"), runAt = later)
+                pendenz.enqueue(greet, Greeting("Bob")) { runAt = later }
                 pendenz.runPending()
 
                 // Act
@@ -250,7 +250,7 @@ class PostgresOperatorDdlEndToEndTest {
         fun `hold - task held already - returns false and the first reason stays`() =
             runBlocking<Unit> {
                 // Arrange
-                val id = pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada")
+                val id = pendenz.enqueue(vetted, Greeting("Ada")) { createdBy = "ada" }
 
                 // Act
                 val held = call("${table.name}_hold", "$id, 0, 'later'")
@@ -281,7 +281,7 @@ class PostgresOperatorDdlEndToEndTest {
         fun `cancel - held task with a reason - CANCELLED with that reason`() =
             runBlocking<Unit> {
                 // Arrange
-                val id = pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada")
+                val id = pendenz.enqueue(vetted, Greeting("Ada")) { createdBy = "ada" }
 
                 // Act
                 val cancelled = call("${table.name}_cancel", "$id, 0, 'not this month'")
@@ -297,7 +297,7 @@ class PostgresOperatorDdlEndToEndTest {
         fun `resume - held task - PENDING, the reason cleared, actor and time in the row`() =
             runBlocking<Unit> {
                 // Arrange
-                val id = pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada")
+                val id = pendenz.enqueue(vetted, Greeting("Ada")) { createdBy = "ada" }
 
                 // Act
                 val resumed = call("${table.name}_resume", "$id, 0, 'bob'")
@@ -316,7 +316,7 @@ class PostgresOperatorDdlEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val later = Instant.now().plusSeconds(3600)
-                val id = pendenz.enqueue(vetted, Greeting("Ada"), runAt = later)
+                val id = pendenz.enqueue(vetted, Greeting("Ada")) { runAt = later }
 
                 // Act
                 val resumed = call("${table.name}_resume", "$id, 0, 'bob'")
@@ -330,7 +330,7 @@ class PostgresOperatorDdlEndToEndTest {
         fun `resume - NULL actor - returns false and the task stays ON_HOLD, nobody resumed it`() =
             runBlocking<Unit> {
                 // Arrange
-                val id = pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada")
+                val id = pendenz.enqueue(vetted, Greeting("Ada")) { createdBy = "ada" }
 
                 // Act
                 val resumed = call("${table.name}_resume", "$id, 0, NULL")
@@ -374,7 +374,7 @@ class PostgresOperatorDdlEndToEndTest {
         fun `restart - held task - returns false, a held task is resumed`() =
             runBlocking<Unit> {
                 // Arrange
-                val id = pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada")
+                val id = pendenz.enqueue(vetted, Greeting("Ada")) { createdBy = "ada" }
 
                 // Act
                 val restarted = call("${table.name}_restart", "$id, 0")
@@ -388,7 +388,7 @@ class PostgresOperatorDdlEndToEndTest {
         fun `complete - held task - SUCCEEDED with a finish time`() =
             runBlocking<Unit> {
                 // Arrange
-                val id = pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada")
+                val id = pendenz.enqueue(vetted, Greeting("Ada")) { createdBy = "ada" }
 
                 // Act
                 val completed = call("${table.name}_complete", "$id, 0")
@@ -404,30 +404,30 @@ class PostgresOperatorDdlEndToEndTest {
         fun `cycle cancel - stale version - returns false, cycle and tasks unchanged`() =
             runBlocking<Unit> {
                 // Arrange
-                val cycle = pendenz.startCycle(greet, CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))))
+                val cycle = pendenz.cycles.start(greet, CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))))
 
                 // Act
                 val cancelled = call("${cycleTable.name}_cancel", "$cycle, 7")
 
                 // Assert
                 assertThat(cancelled).isZero()
-                assertThat(pendenz.findCycle(cycle)!!.status).isEqualTo(CycleStatus.ACTIVE)
-                assertThat(pendenz.cycleProgress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.PENDING to 2))
+                assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.ACTIVE)
+                assertThat(pendenz.cycles.progress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.PENDING to 2))
             }
 
         @Test
         fun `cycle cancel - ACTIVE cycle with pending tasks - cycle and tasks CANCELLED`() =
             runBlocking<Unit> {
                 // Arrange
-                val cycle = pendenz.startCycle(greet, CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))))
+                val cycle = pendenz.cycles.start(greet, CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))))
 
                 // Act
                 val cancelled = call("${cycleTable.name}_cancel", "$cycle, 0")
 
                 // Assert
                 assertThat(cancelled).isEqualTo(1)
-                assertThat(pendenz.findCycle(cycle)!!.status).isEqualTo(CycleStatus.CANCELLED)
-                assertThat(pendenz.cycleProgress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.CANCELLED to 2))
+                assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.CANCELLED)
+                assertThat(pendenz.cycles.progress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.CANCELLED to 2))
             }
     }
 
@@ -445,11 +445,11 @@ class PostgresOperatorDdlEndToEndTest {
                 }
 
                 Move.RESUME, Move.CANCEL_HELD, Move.CANCEL_HELD_WITH_REASON, Move.COMPLETE_HELD -> {
-                    pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada")
+                    pendenz.enqueue(vetted, Greeting("Ada")) { createdBy = "ada" }
                 }
 
                 Move.RESUME_AHEAD -> {
-                    pendenz.enqueue(vetted, Greeting("Ada"), runAt = Instant.now().plusSeconds(3600))
+                    pendenz.enqueue(vetted, Greeting("Ada")) { runAt = Instant.now().plusSeconds(3600) }
                 }
 
                 Move.HOLD_WITH_AN_ERROR, Move.CANCEL_WITH_AN_ERROR -> {
@@ -457,7 +457,7 @@ class PostgresOperatorDdlEndToEndTest {
                 }
 
                 Move.RESUME_WITH_AN_ERROR -> {
-                    pendenz.enqueue(vetted, Greeting("Ada"), createdBy = "ada").also { withAnError(it) }
+                    pendenz.enqueue(vetted, Greeting("Ada")) { createdBy = "ada" }.also { withAnError(it) }
                 }
             }
 

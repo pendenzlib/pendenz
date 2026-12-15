@@ -10,6 +10,13 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Added
 
+- **`EnqueueOptions`, `CycleOptions` and `PlanOptions` in the core**
+  (ADR 0063): the optional attributes of an enqueue, of a cycle and of
+  a plan as values with a constructor of named parameters, `builder()`
+  and `toBuilder()`. An instance can be kept and passed to many calls.
+- **`Cycles` and `Resources`** (ADR 0063), the classes behind
+  `Pendenz.cycles` and `Pendenz.resources`, and `CyclesJava` and
+  `ResourcesJava` in `pendenz-core-java`.
 - `Pendenz.schedules()` and `PendenzJava.schedules()` read where every
   schedule stands: its newest occurrence, its last success and its next
   run (ADR 0034).
@@ -264,6 +271,77 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Changed
 
+- **`cancel` takes the reason before the actor** (ADR 0063):
+  `cancel(id, reason = null, actor = null)`, and
+  `PendenzJava.cancel(id, reason, actor)`. A call that passes a text by
+  position goes on compiling and means something else, in Kotlin and in
+  Java: `cancel(id, "ops")` now records the text as the reason, and
+  `cancel(id, "ops", "duplicate")` records the two texts the other way
+  round. Calls with named arguments are not affected. The order is now
+  the same for every operation: what it acts on, what the action needs,
+  who acts.
+- **The operations on cycles and on resources are behind two
+  properties** (ADR 0063). `Pendenz.cycles` is a `Cycles<ID>`,
+  `Pendenz.resources` a `Resources`; `PendenzJava` has `cycles()` and
+  `resources()`, which return the blocking `CyclesJava` and
+  `ResourcesJava`. No old name is kept.
+
+  | Before | Now |
+  |---|---|
+  | `startCycle`, `planCycle`, `replanCycle` | `cycles.start`, `cycles.plan`, `cycles.replan` |
+  | `findCycle`, `cycleProgress` | `cycles.find`, `cycles.progress` |
+  | `pauseCycle`, `resumeCycle`, `cancelCycle` | `cycles.pause`, `cycles.resume`, `cycles.cancel` |
+  | `resumeHeld` | `cycles.resumeHeld` |
+  | `setCycleRecurrence`, `removeCycleRecurrence`, `cycleRecurrences` | `cycles.setRecurrence`, `cycles.removeRecurrence`, `cycles.recurrences` |
+  | `setResourceLimit`, `removeResourceLimit`, `resourceLimits` | `resources.setLimit`, `resources.removeLimit`, `resources.limits` |
+  | `setResourceRate`, `removeResourceRate`, `resourceRates` | `resources.setRate`, `resources.removeRate`, `resources.rates` |
+  | `blockResource`, `unblockResource`, `resourceBlocks` | `resources.block`, `resources.unblock`, `resources.blocks` |
+
+  `TaskContext.startCycle` keeps its name. An operation whose table is
+  not enabled throws the `IllegalStateException` it threw before. The
+  message of the guard against a call from a cycle's own source names
+  the operation by its new name, for example `cycles.replan`.
+- **The optional attributes of `enqueue`, of a cycle and of a plan are
+  set in a block or passed as an options object** (ADR 0063). The named
+  parameters are gone: `enqueue(type, payload, runAt = x)` becomes
+  `enqueue(type, payload) { runAt = x }` or
+  `enqueue(type, payload, EnqueueOptions(runAt = x))`, and
+  `cycles.start` and `cycles.plan` change the same way with
+  `CycleOptions` and `PlanOptions`. `enqueue(type, payload)` stays.
+  Inside the block a value with the name of an attribute needs care:
+  with a local `val lane`, `{ lane = lane }` does not compile and
+  `{ this.lane = lane }` is the form; with a property `lane` of the
+  surrounding class it compiles without a warning and sets nothing.
+  `EnqueueOptions(lane = lane)` reads the value outside the builder in
+  both cases.
+- **Java uses the options types of the core** (ADR 0063).
+  `io.github.pendenzlib.javaapi.EnqueueOptions`, `CycleOptions` and
+  `PlanOptions` are removed. `EnqueueOptions.<Long>defaults().lane("a")`
+  becomes `EnqueueOptions.<Long>builder().lane("a").build()`, with
+  `EnqueueOptions` from `io.github.pendenzlib` and the other two from
+  `io.github.pendenzlib.cycle`; a base is refined with `toBuilder()`.
+  `PlanOptions.startsAfter(cycle, end)` is `startsAfter(cycle)` and
+  `startsAfterEnd(end)`.
+- **`EnqueueRequest` is a type, a payload and an `EnqueueOptions`**
+  (ADR 0063), and has the id type of the queue as its first type
+  parameter: `EnqueueRequest<ID, P>`. The parameters `idempotencyKey`,
+  `runAt`, `lane`, `priority`, `resource` and `correlationId` move into
+  the options. A request can now name an id and a creator; the creator
+  of a request comes before the `createdBy` of `enqueueAll`, which
+  comes before `CallerDefaults`. Kotlin infers the id type where the
+  request is built in the call of `enqueueAll`; a list that is built
+  before names it.
+- **The follow-ups of a handler take a block** (ADR 0063).
+  `ctx.enqueue(type, payload, runAt = x)` becomes
+  `ctx.enqueue(type, payload) { runAt = x }`, and `ctx.startCycle` the
+  same. The builder starts with what the follow-up inherits, the lane
+  and the priority for `enqueue` and the priority for `startCycle`, and
+  `lane = null` leaves the lane. A block that sets `id`, `createdBy` or
+  `correlationId` of a follow-up, or `createdBy` or `correlationId` of
+  a cycle, ends the call with an `IllegalArgumentException`; the
+  compiler does not refuse them any more. From Java the attributes are
+  set in a lambda, `ctx.enqueue(REMIND, reminder, o -> o.runAt(x))`;
+  the positional overloads are removed.
 - **The types of the core are sorted into packages by feature**
   (ADR 0062). Every import of a moved type changes, in Kotlin and in
   Java; no name, member or signature changes, and no old name is kept

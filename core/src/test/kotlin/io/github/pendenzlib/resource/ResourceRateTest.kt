@@ -42,7 +42,7 @@ class ResourceRateTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.setResourceRate("partner-api", 2, oneMinute)
+                pendenz.resources.setRate("partner-api", 2, oneMinute)
                 val ids = (1..5).map { pendenz.enqueue(callPartner, Call("partner-api", it)) }
 
                 val ran = pendenz.runPending()
@@ -64,7 +64,7 @@ class ResourceRateTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.setResourceRate("partner-api", 2, oneMinute)
+                pendenz.resources.setRate("partner-api", 2, oneMinute)
                 (1..5).forEach { pendenz.enqueue(callPartner, Call("partner-api", it)) }
                 pendenz.runPending()
                 clock.advance(Duration.ofSeconds(61))
@@ -81,7 +81,7 @@ class ResourceRateTest {
             runBlocking<Unit> {
                 // Arrange: one start at 09:00, one at 09:00:40; at 09:01:10 the first left the window
                 val pendenz = pendenz()
-                pendenz.setResourceRate("partner-api", 2, oneMinute)
+                pendenz.resources.setRate("partner-api", 2, oneMinute)
                 pendenz.enqueue(callPartner, Call("partner-api", 1))
                 pendenz.runPending()
                 clock.advance(Duration.ofSeconds(40))
@@ -102,7 +102,7 @@ class ResourceRateTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.setResourceRate("partner:%", 1, oneMinute)
+                pendenz.resources.setRate("partner:%", 1, oneMinute)
                 listOf("partner:acme", "partner:acme", "partner:globex", "partner:globex")
                     .forEach { pendenz.enqueue(callPartner, Call(it)) }
 
@@ -116,8 +116,8 @@ class ResourceRateTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.setResourceRate("partner:%", 1, oneMinute)
-                pendenz.setResourceRate("partner:acme", 3, oneMinute)
+                pendenz.resources.setRate("partner:%", 1, oneMinute)
+                pendenz.resources.setRate("partner:acme", 3, oneMinute)
                 repeat(4) { pendenz.enqueue(callPartner, Call("partner:acme", it)) }
 
                 val ran = pendenz.runPending()
@@ -130,7 +130,7 @@ class ResourceRateTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.setResourceRate("partner-api", 1, oneMinute)
+                pendenz.resources.setRate("partner-api", 1, oneMinute)
                 repeat(3) { pendenz.enqueue(callPartner, Call("mail-server", it)) }
 
                 val ran = pendenz.runPending()
@@ -162,7 +162,7 @@ class ResourceRateTest {
                             }
                         }
                     }
-                pendenz.setResourceRate("partner-api", 2, oneMinute)
+                pendenz.resources.setRate("partner-api", 2, oneMinute)
                 pendenz.enqueue(flaky, Call("partner-api", 1))
                 pendenz.runPending()
                 val later = pendenz.enqueue(flaky, Call("partner-api", 2))
@@ -180,8 +180,8 @@ class ResourceRateTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.setResourceLimit("partner-api", 1)
-                pendenz.setResourceRate("partner-api", 5, oneMinute)
+                pendenz.resources.setLimit("partner-api", 1)
+                pendenz.resources.setRate("partner-api", 5, oneMinute)
                 repeat(7) { pendenz.enqueue(callPartner, Call("partner-api", it)) }
 
                 val ran = pendenz.runPending()
@@ -193,31 +193,31 @@ class ResourceRateTest {
     @Nested
     inner class Operating {
         @Test
-        fun `setResourceRate - set twice, then removed - listed with the second value, then not at all`() =
+        fun `setRate - set twice, then removed - listed with the second value, then not at all`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.setResourceRate("partner-api", 100, oneMinute)
-                pendenz.setResourceRate("partner-api", 50, Duration.ofSeconds(30))
-                val listed = pendenz.resourceRates()
+                pendenz.resources.setRate("partner-api", 100, oneMinute)
+                pendenz.resources.setRate("partner-api", 50, Duration.ofSeconds(30))
+                val listed = pendenz.resources.rates()
 
-                val removed = pendenz.removeResourceRate("partner-api")
+                val removed = pendenz.resources.removeRate("partner-api")
 
                 // Assert
                 assertThat(listed).containsExactly(ResourceRate("partner-api", 50, Duration.ofSeconds(30)))
                 assertThat(removed).isTrue()
-                assertThat(pendenz.resourceRates()).isEmpty()
+                assertThat(pendenz.resources.rates()).isEmpty()
             }
 
         @Test
-        fun `removeResourceRate - rate used up - returns true and the waiting tasks run`() =
+        fun `removeRate - rate used up - returns true and the waiting tasks run`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.setResourceRate("partner-api", 1, oneMinute)
+                pendenz.resources.setRate("partner-api", 1, oneMinute)
                 repeat(3) { pendenz.enqueue(callPartner, Call("partner-api", it)) }
                 pendenz.runPending()
-                pendenz.removeResourceRate("partner-api")
+                pendenz.resources.removeRate("partner-api")
 
                 val ran = pendenz.runPending()
 
@@ -245,11 +245,11 @@ class ResourceRateTest {
                         register(seeded) { _, _ -> }
                         register(other) { _, _ -> }
                     }
-                pendenz.setResourceRate("mail-server", 30, oneMinute)
+                pendenz.resources.setRate("mail-server", 30, oneMinute)
 
                 pendenz.runPending()
 
-                assertThat(pendenz.resourceRates())
+                assertThat(pendenz.resources.rates())
                     .containsExactly(
                         ResourceRate("mail-server", 30, oneMinute),
                         ResourceRate("partner-api", 10, oneMinute),

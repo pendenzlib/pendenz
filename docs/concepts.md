@@ -80,15 +80,16 @@ rows never leave the database, and share the lane `cycle:` plus the
 cycle's id:
 
 ```kotlin
-val cycle = pendenz.startCycle(
+val cycle = pendenz.cycles.start(
     sendInvoice,
     CycleTasks.query("SELECT i.id, c.name FROM invoice i JOIN customer c ON c.id = i.customer_id WHERE i.sent_at IS NULL"),
-    description = "October invoices",
-)
+) {
+    description = "October invoices"
+}
 pendenz.tasks(TaskQuery.builder().cycle(cycle).build())    // the tasks of the cycle, by its lane
-pendenz.pauseCycle(cycle)    // waiting tasks step aside, running ones finish
-pendenz.resumeCycle(cycle)
-pendenz.cancelCycle(cycle)
+pendenz.cycles.pause(cycle)    // waiting tasks step aside, running ones finish
+pendenz.cycles.resume(cycle)
+pendenz.cycles.cancel(cycle)
 ```
 
 For a few tasks known in code, `CycleTasks.of(listOf(...))` takes the
@@ -131,10 +132,13 @@ val pendenz = Pendenz.create(table) {
     cycleSource(sendReminder) { cycle -> CycleTasks.query("SELECT i.id FROM invoice i WHERE i.paid_at IS NULL") }
 }
 
-val invoices = pendenz.planCycle(sendInvoice, startsAt = firstOfJanuary, description = "January invoices")
-val reminders = pendenz.planCycle(sendReminder, startsAfter = invoices)
-pendenz.replanCycle(invoices, startsAt = secondOfJanuary)   // the whole plan: what is left out is removed
-pendenz.cancelCycle(reminders)                              // calls a planned cycle off
+val invoices = pendenz.cycles.plan(sendInvoice) {
+    startsAt = firstOfJanuary
+    description = "January invoices"
+}
+val reminders = pendenz.cycles.plan(sendReminder) { startsAfter = invoices }
+pendenz.cycles.replan(invoices, startsAt = secondOfJanuary)   // the whole plan: what is left out is removed
+pendenz.cycles.cancel(reminders)                              // calls a planned cycle off
 ```
 
 A planned cycle is due when its `starts_at` is not after the time of
@@ -148,7 +152,7 @@ a cancelled predecessor, a cycle that asks for `FINISHED` stays
 
 A predecessor has ended only when its handlers have returned, too
 ([ADR 0061](adr/0061-the-handlers-of-a-predecessor-that-has-ended.md)).
-`cancelCycle` sets the status of the cycle and of its running tasks at
+`cycles.cancel` sets the status of the cycle and of its running tasks at
 once; their handlers go on until the next heartbeat cancels them, or
 until they return when they do not react to the cancellation, and each
 such task keeps its lock until then. A planned cycle is not due while
@@ -158,7 +162,7 @@ running task was cancelled. So:
 
 - a handler that never returns keeps every cycle behind its cycle
   `PLANNED`, the next cycle of a recurrence included. Stopping the
-  worker named in `locked_by` lets the lock expire, or `replanCycle`
+  worker named in `locked_by` lets the lock expire, or `cycles.replan`
   takes the predecessor out of the plan;
 - the lock a worker left when it died counts until it has expired and
   the maintenance sweep has cleared it: `lockTimeout` plus one
@@ -178,7 +182,7 @@ from the record of the planned cycle to its tasks, registered on the
 builder and asked when the cycle starts. `CyclePlan` adds a priority
 and a resource to the tasks. The query is code of the application, not
 a value in the row. A row inserted with SQL as `PLANNED` is a planned
-cycle like one of `planCycle`.
+cycle like one of `cycles.plan`.
 
 A plan carries no parameters. Two planned cycles of one type that are
 to select different rows are told apart by their id: a table of the
@@ -187,7 +191,10 @@ query.
 
 ```kotlin
 // invoice_run (cycle_id bigint primary key, period date): one row per planned run
-val january = pendenz.planCycle(sendInvoice, startsAt = firstOfFebruary, description = "January invoices")
+val january = pendenz.cycles.plan(sendInvoice) {
+    startsAt = firstOfFebruary
+    description = "January invoices"
+}
 jdbc.update("INSERT INTO invoice_run (cycle_id, period) VALUES (?, ?)", january, LocalDate.of(2027, 1, 1))
 
 cycleSource(sendInvoice) { cycle ->
@@ -204,14 +211,14 @@ the query; a value that comes from a user cannot.
 A planned cycle has no switch that holds it. A chain that is to be
 built before any of it runs uses the start time in its place: the
 first cycle gets a start time far ahead, the others are planned behind
-it, and `replanCycle` without conditions releases the first one for
+it, and `cycles.replan` without conditions releases the first one for
 the next pass:
 
 ```kotlin
-val first = pendenz.planCycle(importOrders, startsAt = Instant.parse("9999-01-01T00:00:00Z"))
-val second = pendenz.planCycle(sendInvoice, startsAfter = first)
-val third = pendenz.planCycle(sendReminder, startsAfter = second)
-pendenz.replanCycle(first)    // no start time, no predecessor: due at once
+val first = pendenz.cycles.plan(importOrders) { startsAt = Instant.parse("9999-01-01T00:00:00Z") }
+val second = pendenz.cycles.plan(sendInvoice) { startsAfter = first }
+val third = pendenz.cycles.plan(sendReminder) { startsAfter = second }
+pendenz.cycles.replan(first)    // no start time, no predecessor: due at once
 ```
 
 The start time is a placeholder here, and the row does not say so:
@@ -220,7 +227,7 @@ The start time is a placeholder here, and the row does not say so:
   start reads the placeholder as a time;
 - the release gives the whole plan. A chain that is to start at a
   time of its own is released with that time,
-  `replanCycle(first, startsAt = monday)`; it cannot be stored in the
+  `cycles.replan(first, startsAt = monday)`; it cannot be stored in the
   plan beforehand.
 
 Workers start planned cycles in their **pass for cycles**, which runs
@@ -264,10 +271,10 @@ val pendenz = Pendenz.create(table) {
     cycleRecurrence(importOrders, CycleRecurrence.afterEnd(Duration.ofHours(2)))   // inserted where no row exists
 }
 
-pendenz.setCycleRecurrence(importOrders, CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin")))
-pendenz.setCycleRecurrence(importOrders, CycleRecurrence.afterEnd(Duration.ofHours(4)), enabled = false)
-pendenz.cycleRecurrences()                      // the rows as they stand
-pendenz.removeCycleRecurrence("import-orders")
+pendenz.cycles.setRecurrence(importOrders, CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin")))
+pendenz.cycles.setRecurrence(importOrders, CycleRecurrence.afterEnd(Duration.ofHours(4)), enabled = false)
+pendenz.cycles.recurrences()                      // the rows as they stand
+pendenz.cycles.removeRecurrence("import-orders")
 ```
 
 There are two rules. `afterEnd(every)` starts the next cycle so long
@@ -302,7 +309,7 @@ was created last and with that cycle as predecessor under
   whose task in the running cycle has not finished, so both cycles get
   a task for them, and the two tasks can run at the same time;
 - a cycle started or planned by hand is not counted and holds nothing;
-- `replanCycle` moves the planned cycle. It gives the whole plan, so a
+- `cycles.replan` moves the planned cycle. It gives the whole plan, so a
   call without the predecessor removes it. A `cron` cycle that is moved
   to start earlier is still followed by one at the fixed time.
 
@@ -338,7 +345,7 @@ planned and the pass logs one line at `ERROR` with the number of such
 rows and the first of them. A row whose type has no source on any
 queue is read by none of them and nothing is logged; the
 [recipe](sql-recipes.md#which-recurrences-have-no-cycle-ahead) finds
-it. `enqueue`, `startCycle` and `planCycle` refuse a `createdBy` that
+it. `enqueue`, `cycles.start` and `cycles.plan` refuse a `createdBy` that
 starts with `recurrence:`. The in-memory store keeps recurrences in
 memory and plans under its one lock.
 
@@ -357,7 +364,7 @@ Pendenz.create(table) {
     enableCycles()
     register(sendInvoice, SendInvoiceHandler(invoices))
     register(startInvoiceRun) { ctx, run ->
-        ctx.startCycle(sendInvoice, CycleTasks.query(UNSENT_INVOICES), description = run.description)
+        ctx.startCycle(sendInvoice, CycleTasks.query(UNSENT_INVOICES)) { description = run.description }
     }
     schedule(
         "weekly-invoices",
@@ -390,7 +397,7 @@ Pendenz.create(table) {
 - Whether runs overlap is the handler's decision: it reads the cycles
   of its type and does not call `startCycle` while one is active.
 
-`Pendenz.startCycle` remains the way to start a cycle from outside a
+`cycles.start` remains the way to start a cycle from outside a
 handler and inside the application's own transaction
 ([ADR 0047](adr/0047-start-a-cycle-from-a-handler.md)).
 
@@ -404,9 +411,15 @@ correlation id, so a crash can neither lose them nor double them:
 ```kotlin
 register(sendInvoice) { ctx, invoice ->
     mail.send(invoice)
-    ctx.enqueue(remind, Reminder(invoice.id), runAt = Instant.now().plus(Duration.ofDays(14)))
+    ctx.enqueue(remind, Reminder(invoice.id)) { runAt = Instant.now().plus(Duration.ofDays(14)) }
 }
 ```
+
+The block sets the attributes of the follow-up on a builder that starts
+with the lane and the priority of the running task. Creator and
+correlation id are inherited and cannot be set, nor can an id; a block
+that sets one fails the attempt with a message that names the attribute
+([ADR 0063](adr/0063-the-operations-of-a-queue.md)).
 
 ## Recurring tasks
 
@@ -492,7 +505,7 @@ pendenz.resume(id, actor = "manager")
 - An operator holds a task that waits to run with `hold(id, reason)`,
   and a handler hands its task over with `HandOverException`. All of
   them are `ON_HOLD`; the reason tells them apart.
-- `resumeHeld(cycleId, reason, actor)` resumes every task of an active
+- `cycles.resumeHeld(cycleId, reason, actor)` resumes every task of an active
   cycle that is held with exactly this reason, in one statement.
   Follow-ups held with another reason stay held.
 - The payload of a rule is null for the tasks of a cycle started from a
@@ -527,11 +540,11 @@ A limit row names an exact resource or a `LIKE` pattern such as
 `customer:%`; when several match, the longest name wins, and a resource
 without a matching row is unlimited. A limit a task type declares is
 inserted when a worker starts, and only where no row exists, so an
-operator's change survives a restart. From code, `setResourceLimit(name, maxRunning)`,
-`removeResourceLimit(name)` and `resourceLimits()` do what the SQL does.
+operator's change survives a restart. From code, `resources.setLimit(name, maxRunning)`,
+`resources.removeLimit(name)` and `resources.limits()` do what the SQL does.
 
 A limit of 0 pauses a resource: its tasks stay `PENDING`, running ones
-finish. `setResourceLimit("customer:%", 0)` pauses every customer, and
+finish. `resources.setLimit("customer:%", 0)` pauses every customer, and
 a longer row such as `customer:acme` with a limit above 0 lets that one
 through. Unlike a block ([below](#decisions-a-handler-reports)), a pause
 has no end time; it lasts until the limit is raised.
@@ -571,8 +584,8 @@ the tables with `PostgresDdl.createResourceRateTable` and
 - The maintenance sweep deletes start rows older than the longest
   window.
 - A rate a task type declares is inserted where no row exists, as for
-  limits. From code, `setResourceRate(name, maxStarts, per)`,
-  `removeResourceRate(name)` and `resourceRates()` do what the SQL does.
+  limits. From code, `resources.setRate(name, maxStarts, per)`,
+  `resources.removeRate(name)` and `resources.rates()` do what the SQL does.
 
 A rate keeps a quota; a block ([below](#decisions-a-handler-reports))
 reacts when the partner refuses anyway.
@@ -641,7 +654,7 @@ register(syncCustomer) { _, sync ->
 - Without the block table, `ResourceUnavailableException` defers the task
   only and logs a warning once per resource.
 - Operators lift a block with `DELETE`, set one with an `INSERT`, or use
-  `blockResource`, `unblockResource` and `resourceBlocks` on the queue.
+  `block`, `unblock` and `blocks` of `pendenz.resources`.
 - A deferral drops the handler's follow-ups and keeps a schedule waiting
   for the deferred occurrence; a hand-over lets the next occurrence come.
   The listener hears `onDeferred`, `onHandedOver` and `onResourceBlocked`.

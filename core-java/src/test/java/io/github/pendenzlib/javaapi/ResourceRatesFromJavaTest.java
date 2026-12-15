@@ -44,21 +44,21 @@ class ResourceRatesFromJavaTest {
 
             // Assert
             assertThat(ran).isEqualTo(2);
-            assertThat(pendenz.resourceRates()).containsExactly(new ResourceRate("mail-server", 2, Duration.ofMinutes(1)));
+            assertThat(pendenz.resources().rates()).containsExactly(new ResourceRate("mail-server", 2, Duration.ofMinutes(1)));
         }
     }
 
     @Test
-    void setResourceRate_thenRemoved_noLongerListed() {
+    void setRate_thenRemoved_noLongerListed() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().build()) {
-            pendenz.setResourceRate("partner-api", 100, Duration.ofMinutes(1));
+            pendenz.resources().setRate("partner-api", 100, Duration.ofMinutes(1));
 
             // Act
-            boolean removed = pendenz.removeResourceRate("partner-api");
+            boolean removed = pendenz.resources().removeRate("partner-api");
 
             // Assert
             assertThat(removed).isTrue();
-            assertThat(pendenz.resourceRates()).isEmpty();
+            assertThat(pendenz.resources().rates()).isEmpty();
         }
     }
 }

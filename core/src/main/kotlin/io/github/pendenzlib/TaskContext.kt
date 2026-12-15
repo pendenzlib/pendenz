@@ -1,11 +1,12 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.cycle.CycleResource
+import io.github.pendenzlib.cycle.CycleOptions
 import io.github.pendenzlib.cycle.CycleStart
 import io.github.pendenzlib.cycle.CycleTasks
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.NewTask
 import java.time.Instant
+import java.util.function.Consumer
 
 /**
  * What a handler may know about the task it is running, and where it
@@ -70,22 +71,50 @@ public class TaskContext<ID : Any>
          * Enqueues a follow-up once this task's outcome is recorded, in the
          * same transaction; nothing is written if the handler throws. The
          * follow-up inherits creator, lane, priority and correlation, and
-         * names this task as its parent. See ADR 0019. Another cycle's lane
-         * is refused (ADR 0018).
+         * names this task as its parent. See ADR 0019.
          */
-        @Suppress("LongParameterList") // one parameter per concept the handler may set, by design
-        @JvmOverloads
         public fun <P : Any> enqueue(
             type: TaskType<P>,
             payload: P,
-            runAt: Instant? = null,
-            idempotencyKey: String? = null,
-            lane: String? = this.lane,
-            priority: Int? = null,
-            resource: String? = null,
+        ) {
+            followUp(type, payload) {}
+        }
+
+        /**
+         * Enqueues a follow-up with the attributes [block] sets (ADR 0063). The builder starts with the lane
+         * and the priority of this task, so a block that does not name them keeps them; `lane = null` leaves
+         * the lane. Another cycle's lane is refused (ADR 0018).
+         *
+         * @throws IllegalArgumentException when the block sets `id`, `createdBy` or `correlationId`: a
+         *   follow-up gets a generated id and inherits the other two.
+         */
+        @JvmSynthetic
+        public fun <P : Any> enqueue(
+            type: TaskType<P>,
+            payload: P,
+            block: EnqueueOptions.Builder<ID>.() -> Unit,
+        ) {
+            followUp(type, payload, block)
+        }
+
+        /** Enqueues a follow-up with the attributes [options] sets, for Java: `o -> o.runAt(inAWeek)`. */
+        public fun <P : Any> enqueue(
+            type: TaskType<P>,
+            payload: P,
+            options: Consumer<EnqueueOptions.Builder<ID>>,
+        ) {
+            followUp(type, payload, options::accept)
+        }
+
+        /** Collects a follow-up whose options start with what it inherits; [set] may change them. */
+        private fun <P : Any> followUp(
+            type: TaskType<P>,
+            payload: P,
+            set: (EnqueueOptions.Builder<ID>) -> Unit,
         ) {
             val chain = checkNotNull(chain) { "follow-ups can only be enqueued from a running handler" }
-            collected += chain.followUp(this, type, payload, runAt, idempotencyKey, lane, priority, resource)
+            val options = EnqueueOptions<ID>(lane = lane, priority = priority).toBuilder().also(set).build()
+            collected += chain.followUp(this, type, payload, options)
         }
 
         /** The cycle starts collected so far, in order. */
@@ -97,26 +126,54 @@ public class TaskContext<ID : Any>
          * in the same transaction; nothing is written if the handler throws
          * or its result is refused. A query runs then, not at this call. The
          * cycle and its tasks inherit creator and correlation, the tasks
-         * name this task as their parent, and the cycle gets a lane of its
-         * own. The hold rule of [type] applies. See ADR 0047.
+         * name this task as their parent and get its priority, and the cycle
+         * gets a lane of its own. The hold rule of [type] applies. See
+         * ADR 0047.
          *
-         * @param priority the priority of the cycle's tasks; this task's when omitted.
-         * @param id the cycle's id for a table without generated ids, or to know it beforehand.
          * @throws IllegalStateException outside a running handler, or when cycles are not enabled.
          * @throws UnsupportedOperationException for a query on a store that cannot run one.
          */
-        @Suppress("LongParameterList") // one parameter per aspect of a cycle the handler may set, by design
-        @JvmOverloads
         public fun <P : Any> startCycle(
             type: TaskType<P>,
             tasks: CycleTasks<P>,
-            description: String? = null,
-            priority: Int? = null,
-            id: ID? = null,
-            resource: CycleResource = CycleResource.Default,
+        ) {
+            cycleStart(type, tasks) {}
+        }
+
+        /**
+         * Starts a cycle with the attributes [block] sets (ADR 0063). The builder starts with the priority of
+         * this task. The id is for a table without generated ids, or to know it beforehand.
+         *
+         * @throws IllegalArgumentException when the block sets `createdBy` or `correlationId`: the cycle
+         *   inherits both.
+         */
+        @JvmSynthetic
+        public fun <P : Any> startCycle(
+            type: TaskType<P>,
+            tasks: CycleTasks<P>,
+            block: CycleOptions.Builder<ID>.() -> Unit,
+        ) {
+            cycleStart(type, tasks, block)
+        }
+
+        /** Starts a cycle with the attributes [options] sets, for Java: `o -> o.description("October")`. */
+        public fun <P : Any> startCycle(
+            type: TaskType<P>,
+            tasks: CycleTasks<P>,
+            options: Consumer<CycleOptions.Builder<ID>>,
+        ) {
+            cycleStart(type, tasks, options::accept)
+        }
+
+        /** Collects a cycle start whose options start with what it inherits; [set] may change them. */
+        private fun <P : Any> cycleStart(
+            type: TaskType<P>,
+            tasks: CycleTasks<P>,
+            set: (CycleOptions.Builder<ID>) -> Unit,
         ) {
             val chain = checkNotNull(chain) { "a cycle can only be started from a running handler" }
-            startedCycles += chain.cycleStart(this, type, tasks, description, priority, id, resource)
+            val options = CycleOptions<ID>(priority = priority).toBuilder().also(set).build()
+            startedCycles += chain.cycleStart(this, type, tasks, options)
         }
 
         override fun toString(): String =

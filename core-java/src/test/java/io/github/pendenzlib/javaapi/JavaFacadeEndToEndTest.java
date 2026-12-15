@@ -106,7 +106,7 @@ class JavaFacadeEndToEndTest {
     @Nested
     class Cycles {
         @Test
-        void startCycle_callersTransactionRolledBack_leavesNeitherCycleNorTasks() throws Exception {
+        void start_callersTransactionRolledBack_leavesNeitherCycleNorTasks() throws Exception {
             // Arrange
             CycleTable<Long> cycles = new CycleTable<>(IdType.BIGINT, table.getName() + "_cycle");
             db.sql(PostgresDdl.createCycleTable(cycles));
@@ -120,12 +120,12 @@ class JavaFacadeEndToEndTest {
                 // Act
                 try (Connection connection = db.getDataSource().getConnection()) {
                     connection.setAutoCommit(false);
-                    id = pendenz.startCycle(connection, GREET, CycleTasks.of(List.of(new Greeting("Ada"))));
+                    id = pendenz.cycles().start(connection, GREET, CycleTasks.of(List.of(new Greeting("Ada"))));
                     connection.rollback();
                 }
 
                 // Assert
-                assertThat(pendenz.findCycle(id)).isEmpty();
+                assertThat(pendenz.cycles().find(id)).isEmpty();
                 assertThat(db.count("SELECT count(*) FROM \"" + table.getName() + "\"")).isZero();
             }
         }
