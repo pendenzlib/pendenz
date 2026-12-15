@@ -123,7 +123,13 @@ Before 1.0, a minor version may break the API; every break is named here.
 - `Pendenz.enqueueAll` and `PendenzJava.enqueueAll` enqueue a list of
   `EnqueueRequest`s in one transaction, of their own or the caller's,
   with the result of single enqueues in order; the JDBC store writes
-  them as one batch. `TaskStore.insertAll` defaults to calling `insert`
+  them as one batch. A request is a type, a payload and an
+  `EnqueueOptions`, and has the id type of the queue as its first type
+  parameter: `EnqueueRequest<ID, P>`. The creator of a request comes
+  before the `createdBy` of `enqueueAll`, which comes before
+  `CallerDefaults`. Kotlin infers the id type where the request is
+  built in the call of `enqueueAll`; a list that is built before names
+  it (ADR 0063). `TaskStore.insertAll` defaults to calling `insert`
   per task, so custom stores keep compiling. A handler's follow-ups are
   inserted the same way (ADR 0046).
 - `TaskContext.startCycle` starts a cycle from a handler: the worker
@@ -131,7 +137,11 @@ Before 1.0, a minor version may break the API; every break is named here.
   records the task as `SUCCEEDED`, after the follow-ups, and a query
   runs then. The cycle and its tasks inherit creator and correlation
   id, the tasks name the starting task as their parent and take its
-  priority unless one is given. `CycleStore.runsQueries` says whether a
+  priority unless one is given. The attributes are set in a block on
+  the builder of `CycleOptions`, which starts with that priority, from
+  Java in a lambda; a block that sets `createdBy` or `correlationId`
+  ends the call with an `IllegalArgumentException` (ADR 0063).
+  `CycleStore.runsQueries` says whether a
   store can run the query form; it defaults to true, so custom stores
   keep compiling (ADR 0047).
 
@@ -336,16 +346,17 @@ Before 1.0, a minor version may break the API; every break is named here.
   abstract and `CycleSql` takes its statement, the insert of a cycle
   binds the mark after the start time, and the statements for the due
   cycles ask it. The constructors of `CycleColumns`, `CycleRecord`,
-  `PlanOptions`, `NewCycle` and `CycleSql` have a parameter more.
-- **`cancel` takes the reason before the actor** (ADR 0063):
+  `NewCycle` and `CycleSql` have a parameter more.
+- **`cancel` takes a reason, before the actor** (ADR 0054, ADR 0063):
+  `cancel(id, actor = null)` is
   `cancel(id, reason = null, actor = null)`, and
-  `PendenzJava.cancel(id, reason, actor)`. A call that passes a text by
-  position goes on compiling and means something else, in Kotlin and in
-  Java: `cancel(id, "ops")` now records the text as the reason, and
-  `cancel(id, "ops", "duplicate")` records the two texts the other way
-  round. Calls with named arguments are not affected. The order is now
-  the same for every operation: what it acts on, what the action needs,
-  who acts.
+  `PendenzJava.cancel(id, actor)` is
+  `PendenzJava.cancel(id, reason, actor)`. A call that passes the
+  actor by position goes on compiling and means something else, in
+  Kotlin and in Java: `cancel(id, "ops")` now records the text as the
+  reason. A call that names the argument, `cancel(id, actor = "ops")`,
+  is not affected. The order is now the same for every operation: what
+  it acts on, what the action needs, who acts.
 - **The operations on cycles and on resources are behind two
   properties** (ADR 0063). `Pendenz.cycles` is a `Cycles<ID>`,
   `Pendenz.resources` a `Resources`; `PendenzJava` has `cycles()` and
@@ -368,8 +379,8 @@ Before 1.0, a minor version may break the API; every break is named here.
   parameters are gone: `enqueue(type, payload, runAt = x)` becomes
   `enqueue(type, payload) { runAt = x }` or
   `enqueue(type, payload, EnqueueOptions(runAt = x))`, and
-  `cycles.start` and `cycles.plan` change the same way with
-  `CycleOptions` and `PlanOptions`. `enqueue(type, payload)` stays.
+  `cycles.start` changes the same way with `CycleOptions`.
+  `enqueue(type, payload)` stays.
   Inside the block a value with the name of an attribute needs care:
   with a local `val lane`, `{ lane = lane }` does not compile and
   `{ this.lane = lane }` is the form; with a property `lane` of the
@@ -377,30 +388,17 @@ Before 1.0, a minor version may break the API; every break is named here.
   `EnqueueOptions(lane = lane)` reads the value outside the builder in
   both cases.
 - **Java uses the options types of the core** (ADR 0063).
-  `io.github.pendenzlib.javaapi.EnqueueOptions`, `CycleOptions` and
-  `PlanOptions` are removed. `EnqueueOptions.<Long>defaults().lane("a")`
-  becomes `EnqueueOptions.<Long>builder().lane("a").build()`, with
-  `EnqueueOptions` from `io.github.pendenzlib` and the other two from
+  `io.github.pendenzlib.javaapi.EnqueueOptions` and `CycleOptions` are
+  removed. `EnqueueOptions.<Long>defaults().lane("a")` becomes
+  `EnqueueOptions.<Long>builder().lane("a").build()`, with
+  `EnqueueOptions` from `io.github.pendenzlib` and `CycleOptions` from
   `io.github.pendenzlib.cycle`; a base is refined with `toBuilder()`.
-  `PlanOptions.startsAfter(cycle, end)` is `startsAfter(cycle)` and
-  `startsAfterEnd(end)`.
-- **`EnqueueRequest` is a type, a payload and an `EnqueueOptions`**
-  (ADR 0063), and has the id type of the queue as its first type
-  parameter: `EnqueueRequest<ID, P>`. The parameters `idempotencyKey`,
-  `runAt`, `lane`, `priority`, `resource` and `correlationId` move into
-  the options. A request can now name an id and a creator; the creator
-  of a request comes before the `createdBy` of `enqueueAll`, which
-  comes before `CallerDefaults`. Kotlin infers the id type where the
-  request is built in the call of `enqueueAll`; a list that is built
-  before names it.
 - **The follow-ups of a handler take a block** (ADR 0063).
   `ctx.enqueue(type, payload, runAt = x)` becomes
-  `ctx.enqueue(type, payload) { runAt = x }`, and `ctx.startCycle` the
-  same. The builder starts with what the follow-up inherits, the lane
-  and the priority for `enqueue` and the priority for `startCycle`, and
+  `ctx.enqueue(type, payload) { runAt = x }`. The builder starts with
+  what the follow-up inherits, the lane and the priority, and
   `lane = null` leaves the lane. A block that sets `id`, `createdBy` or
-  `correlationId` of a follow-up, or `createdBy` or `correlationId` of
-  a cycle, ends the call with an `IllegalArgumentException`; the
+  `correlationId` ends the call with an `IllegalArgumentException`; the
   compiler does not refuse them any more. From Java the attributes are
   set in a lambda, `ctx.enqueue(REMIND, reminder, o -> o.runAt(x))`;
   the positional overloads are removed.

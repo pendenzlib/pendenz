@@ -513,7 +513,12 @@ Found and not changed, the first excepted:
   ADR 0017. Changed the same day on the maintainer's word: the
   entries of the unreleased version name the operations as 0.6.0 has
   them, and the table keeps the rows whose old name 0.5.0 had, each
-  checked against the tag `v0.5.0`.
+  checked against the tag `v0.5.0`. The entries for `cancel`, for the
+  request of `enqueueAll`, for the options types of Java and for the
+  follow-ups were rewritten the same way: 0.5.0 had
+  `cancel(id, actor)`, no `EnqueueRequest`, no `PlanOptions` and no
+  `TaskContext.startCycle`, so what this decision did to them is part
+  of what the release adds, not a change.
 - A Java caller writes the id type at the builder of an options type,
   `EnqueueOptions.<Long>builder()`, as the changelog says.
 - `PendenzJava.cycles()` and `resources()` return a new object at
