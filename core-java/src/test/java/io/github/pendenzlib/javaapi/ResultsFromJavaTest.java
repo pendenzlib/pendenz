@@ -77,7 +77,7 @@ class ResultsFromJavaTest {
             // Assert
             TaskRecord<Long> task = pendenz.find(id).orElseThrow();
             assertThat(task.getStatus()).isEqualTo(TaskStatus.SCHEDULED);
-            assertThat(task.getLastError()).contains("'greet'", "returned null");
+            assertThat(task.getLastError()).contains("'greet'", "returned null", "return a result");
         }
     }
 }

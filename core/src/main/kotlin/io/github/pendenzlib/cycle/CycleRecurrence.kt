@@ -110,7 +110,11 @@ public class CycleRecurrenceSetting
                 try {
                     zone?.let { ZoneId.of(it) } ?: ZoneOffset.UTC
                 } catch (e: DateTimeException) {
-                    throw IllegalArgumentException("the recurrence of '$type' has the zone '$zone', which is none", e)
+                    throw IllegalArgumentException(
+                        "the recurrence of '$type' has the zone '$zone', which is none; " +
+                            "write an id that java.time.ZoneId knows, such as 'Europe/Berlin'",
+                        e,
+                    )
                 }
             return CycleRecurrence.cron(checkNotNull(cron), zoneId)
         }

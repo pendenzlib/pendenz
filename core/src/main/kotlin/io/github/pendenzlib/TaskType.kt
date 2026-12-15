@@ -109,7 +109,10 @@ public class TaskType<P : Any>
                 "refusedWriteRetry must not be negative, was $refusedWriteRetry"
             }
             upgrades.keys.forEach {
-                require(it in 1 until version) { "upgrade from version $it makes no sense for version $version" }
+                require(it in 1 until version) {
+                    "upgrade from version $it makes no sense for version $version; " +
+                        "an upgrade starts at a version from 1 to ${version - 1}"
+                }
             }
         }
 
@@ -119,7 +122,10 @@ public class TaskType<P : Any>
         public fun encode(value: P): Map<String, Any?> {
             val values = payload.write(value)
             val unknown = values.keys - columnNames
-            require(unknown.isEmpty()) { "task type '$name' wrote undeclared payload columns $unknown" }
+            require(unknown.isEmpty()) {
+                "task type '$name' wrote undeclared payload columns $unknown; " +
+                    "name them in the columns of its payload mapping"
+            }
             return values
         }
 

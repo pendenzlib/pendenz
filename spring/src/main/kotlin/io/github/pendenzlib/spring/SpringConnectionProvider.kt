@@ -57,7 +57,8 @@ public class SpringConnectionProvider
         override suspend fun <T> inTransaction(block: (Connection) -> T): T =
             if (TransactionSynchronizationManager.isActualTransactionActive()) {
                 check(!TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
-                    "the current transaction is read-only; Pendenz cannot write a task in it"
+                    "the current transaction is read-only; Pendenz cannot write a task in it. " +
+                        "Enqueue in a transaction that is not read-only"
                 }
                 joined(block)
             } else {
@@ -89,7 +90,8 @@ public class SpringConnectionProvider
         private fun <T> joined(block: (Connection) -> T): T {
             check(TransactionSynchronizationManager.hasResource(transactional)) {
                 "a transaction is active on this thread but holds no connection of Pendenz' data source; " +
-                    "it belongs to another transaction manager or data source, and Pendenz does not write beside it"
+                    "it belongs to another transaction manager or data source, and Pendenz does not write beside it. " +
+                    "Give Pendenz that transaction manager and its data source, or enqueue outside this transaction"
             }
             val connection = DataSourceUtils.getConnection(transactional)
             try {

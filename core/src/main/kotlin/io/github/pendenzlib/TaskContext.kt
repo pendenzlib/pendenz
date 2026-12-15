@@ -112,7 +112,10 @@ public class TaskContext<ID : Any>
             payload: P,
             set: (EnqueueOptions.Builder<ID>) -> Unit,
         ) {
-            val chain = checkNotNull(chain) { "follow-ups can only be enqueued from a running handler" }
+            val chain =
+                checkNotNull(chain) {
+                    "follow-ups can only be enqueued from a running handler; elsewhere, call enqueue on the queue"
+                }
             val options = EnqueueOptions<ID>(lane = lane, priority = priority).toBuilder().also(set).build()
             collected += chain.followUp(this, type, payload, options)
         }
@@ -171,7 +174,10 @@ public class TaskContext<ID : Any>
             tasks: CycleTasks<P>,
             set: (CycleOptions.Builder<ID>) -> Unit,
         ) {
-            val chain = checkNotNull(chain) { "a cycle can only be started from a running handler" }
+            val chain =
+                checkNotNull(chain) {
+                    "a cycle can only be started from a running handler; elsewhere, call cycles.start on the queue"
+                }
             val options = CycleOptions<ID>(priority = priority).toBuilder().also(set).build()
             startedCycles += chain.cycleStart(this, type, tasks, options)
         }

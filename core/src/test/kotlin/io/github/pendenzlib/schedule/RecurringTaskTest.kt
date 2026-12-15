@@ -453,7 +453,9 @@ class RecurringTaskTest {
                     store(store)
                     schedule("hourly-digest", digest, Digest("team"), hourly)
                 }
-            }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("not registered")
+            }.isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageContaining("not registered")
+                .hasMessageContaining("register the instance the schedule names")
         }
 
         @Test

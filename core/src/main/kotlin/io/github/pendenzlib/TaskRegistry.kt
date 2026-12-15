@@ -115,7 +115,10 @@ internal class TaskRegistry<ID : Any>(
     fun isRegistered(type: TaskType<*>): Boolean = entries[type.name]?.type === type
 
     fun requireRegistered(type: TaskType<*>) {
-        val registered = requireNotNull(entries[type.name]?.type) { "task type '${type.name}' is not registered" }
+        val registered =
+            requireNotNull(entries[type.name]?.type) {
+                "task type '${type.name}' is not registered; register it on the builder with register()"
+            }
         require(registered === type) {
             "task type '${type.name}' is registered as another instance; use the registered one"
         }

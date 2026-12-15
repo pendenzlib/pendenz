@@ -57,6 +57,7 @@ class PayloadMappingTest {
             assertThatThrownBy { sloppy.encode(SendInvoice(1, "EUR", null)) }
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("customer")
+                .hasMessageContaining("name them in the columns of its payload mapping")
         }
     }
 
@@ -140,6 +141,7 @@ class PayloadMappingTest {
             assertThatThrownBy { payloadColumnsOf(listOf(asText, asNumber)) }
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("ticket_id")
+                .hasMessageContaining("with one type")
         }
 
         @Test

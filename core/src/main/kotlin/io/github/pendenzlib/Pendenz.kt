@@ -809,17 +809,15 @@ public class Pendenz<ID : Any> private constructor(
 
         public fun build(): Pendenz<ID> {
             val types = registrations.values.map { it.type }
-            schedules.values.forEach {
-                require(registrations[it.type.name]?.type === it.type) {
-                    "schedule '${it.name}' enqueues task type '${it.type.name}', " +
-                        "which is not registered as this instance"
-                }
-            }
+            requireSchedulesOfRegisteredTypes()
             requireTablesThatFit()
             val store =
                 store ?: JdbcTaskStore(
                     table,
-                    requireNotNull(connections) { "a dataSource, connectionProvider or store is required" },
+                    requireNotNull(connections) {
+                        "a dataSource, connectionProvider or store is required; call dataSource(), " +
+                            "connectionProvider(), store() or inMemory() on the builder"
+                    },
                     payloadColumnsOf(types),
                     cycleTable = cycleTable,
                     limitTable = limitTable,
@@ -898,11 +896,22 @@ public class Pendenz<ID : Any> private constructor(
             }
         }
 
+        /** A schedule enqueues its type, which has to be registered as the same instance (ADR 0018). */
+        private fun requireSchedulesOfRegisteredTypes() {
+            schedules.values.forEach {
+                require(registrations[it.type.name]?.type === it.type) {
+                    "schedule '${it.name}' enqueues task type '${it.type.name}', " +
+                        "which is not registered as this instance; register the instance the schedule names"
+                }
+            }
+        }
+
         /** A cycle source needs its type registered as the same instance, and a store with cycles (ADR 0057). */
         private fun requireUsableCycleSources(store: TaskStore<ID>) {
             cycleSources.values.forEach {
                 require(registrations[it.type.name]?.type === it.type) {
-                    "the cycle source of task type '${it.type.name}' needs that type registered as this instance"
+                    "the cycle source of task type '${it.type.name}' needs that type registered as this instance; " +
+                        "register the instance the source was given for"
                 }
             }
             require(cycleSources.isEmpty() || store.cycles != null) {
