@@ -395,3 +395,39 @@ Checked and left:
 Nothing found under concurrency beyond the interrupt, and nothing
 under the Spring adapters: neither module catches an `SQLException`
 of the facade.
+
+## Noted in the second review (2026-12-15)
+
+Two findings, both about the interrupt, both fixed with a test that
+fails without the fix.
+
+- **`close` and `stop` on an interrupted thread threw only when the
+  wait had to park.** The decision says: cancels, then throws without
+  waiting. `runBlocking` reads the interrupt flag only when it parks,
+  and a worker that had stopped between the cancellation and the wait
+  let the call return. Found by a run of the build in which
+  `stop_threadIsInterrupted_throwsAndTheWorkerStops` failed: the test
+  was right and the code depended on the timing. `stopAndJoin` in
+  `Blocking.kt` now cancels, reads the flag itself and throws before
+  the wait. Two tests stop a worker first and then call `stop` and
+  `close` on an interrupted thread; without the check both return.
+  The call throws now also when nothing is left to wait for, which
+  is the sentence of the decision; that a `close` with no work left
+  throws on an interrupted thread was not weighed there.
+- **A thread of the handlers could go back to its pool interrupted**
+  (general review of the diff). The facade sets the flag again when
+  it wraps an interrupt, and the adapter of a handler threw the
+  `InterruptedException` from that wrapper with the flag still set.
+  `runInterruptible` clears the flag for an interrupt of its own
+  cancellation only. After an interrupt from elsewhere, a watchdog of
+  the application for example, the next handler on that thread found
+  the flag set. A `ThreadPoolExecutor` clears it before every task;
+  the scheduler of `Dispatchers.IO`, the default, was read to clear
+  it only when a thread parks, and was not tried. The adapter now
+  clears the flag where it unwraps the interrupt, as every place that
+  throws an `InterruptedException` does. The test runs two handlers
+  on an executor of one thread that keeps the flag between tasks.
+
+The rule the first review added, that the adapter unwraps the
+interrupt, stays; the second finding is that rule followed on the
+path of an interrupt that is not the handler's cancellation.

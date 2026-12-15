@@ -376,3 +376,42 @@ Found and not changed:
   `DatabasePrivilegesEndToEndTest`, sits in the root test package and
   uses types of four feature packages; whichever branch is merged
   second gives it its imports.
+
+## Noted in the review of the implementation (2026-12-15)
+
+Checked again, each on the branch of the change:
+
+- The public types per package, read from the API file: as the tables
+  above say, with the one deviation noted (`root` 31, `resource` 4).
+- The API files of the eight modules, package names removed and lines
+  sorted: the same as on `main` at `60df862`.
+- The lines of `Worker.kt`, `TaskType.kt` and `ForeignCancellation.kt`
+  before the split and of the eight files after it, without `package`
+  and `import` lines: the same lines. Every other changed line of a
+  source file is a `package` line, an `import` line or a qualified
+  name in KDoc.
+- Each of the twelve commits with code compiles every source set and
+  passes `apiCheck` alone.
+- No resource file, string or document names a moved type by its old
+  qualified name, apart from the changelog where it quotes the old
+  text of `last_error`. KDoc links to a type of another package have
+  their import.
+- The counter-check on the sources as they are, which the
+  implementation had run on samples only: an import of
+  `worker.Worker` in `cycle/CyclePass.kt`, one of
+  `store.jdbc.JdbcTaskStore` in `store/TaskStore.kt` and a public
+  object in `worker/Maintenance.kt` gave three findings with file and
+  line.
+
+Found and fixed:
+
+- **A package the rules did not name was checked against none of
+  them.** A new feature package could import from `worker` or from an
+  implementation of the store without a finding, against "nothing
+  imports from `worker` except the root package". `PackageRules` now
+  reports the `package` line of a file whose package it does not
+  know, and the ADR that adds a package adds it to the rules.
+
+Left as it is: the rules stay text rules, as noted above. `public`
+behind an annotation on the same line is not seen; ktlint puts the
+annotation on a line of its own.
