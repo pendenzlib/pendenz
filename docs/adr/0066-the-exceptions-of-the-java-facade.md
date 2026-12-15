@@ -439,3 +439,12 @@ path of an interrupt that is not the handler's cancellation.
 caller catches the exception or declares it, as with the methods of
 the facade that take a `Connection`; a test written in Java catches it
 by its type. Nothing changes for a Kotlin caller.
+
+The test through a `@Transactional` method of Spring, noted as not
+written, exists in the starter: the service inserts an invoice row and
+calls `enqueue`, and the queue's connection provider throws the
+`SQLException` of a lost connection before a statement reaches the
+database, so the transaction could still commit. The call throws
+`PendenzSqlException` and the invoice row is gone. With the exception
+passed on unwrapped the row is there, and the proxy of Spring throws
+an `UndeclaredThrowableException`.
