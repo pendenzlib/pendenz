@@ -78,13 +78,18 @@ internal suspend fun <R> blocking(
 /**
  * Runs [block], which may call the blocking facade: an interrupt that met such a call arrives wrapped in an
  * [UndeclaredThrowableException] (ADR 0066) and is thrown here as the [InterruptedException] itself, so that
- * the cancellation of the handler is seen as one, a timeout as a timeout.
+ * the cancellation of the handler is seen as one, a timeout as a timeout. The facade has set the interrupt
+ * flag again; it is cleared here, as it is wherever an [InterruptedException] is thrown. `runInterruptible`
+ * clears it only for an interrupt of its own, so after one from elsewhere the thread would go back to its
+ * pool interrupted and fail the next handler at its first wait.
  */
 private fun <R> interruptedAsThrown(block: () -> R): R =
     try {
         block()
     } catch (e: UndeclaredThrowableException) {
-        throw e.cause as? InterruptedException ?: e
+        val interrupt = e.cause as? InterruptedException ?: throw e
+        Thread.interrupted()
+        throw interrupt
     }
 
 /** Holds a value so that a completed block returning `Unit` is told apart from one that never completed. */
