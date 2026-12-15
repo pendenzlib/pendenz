@@ -194,7 +194,8 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
 - `PostgresSchemaCheck.check(dataSource, pendenz.asKotlin())` returns
   the tables and columns that are missing or too narrow for what the
   queue will write, as a `List<SchemaFinding>`; each has
-  `getSeverity()`, `getTable()`, `getColumn()` and `getMessage()`. See
+  `getSeverity()`, `getTable()`, `getColumn()` and `getMessage()`. It
+  declares `throws SQLException` for a catalog that cannot be read. See
   [`guide.md`](guide.md#check-the-schema-against-the-queue).
 - `clockDifference()` returns how far the clock of the queue is from
   the time of its database as an `Optional<Duration>`, positive when

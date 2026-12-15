@@ -154,7 +154,9 @@ Before 1.0, a minor version may break the API; every break is named here.
   writes, the lane of a cycle, resources and the limits and rates the
   queue seeds, and the text of an expired lock. The payload columns of
   the registered task types are among the columns that must exist. A status of `char(n)` and a time column of `timestamp`
-  without time zone are findings too (ADR 0051).
+  without time zone are findings too (ADR 0051). The function declares
+  the `SQLException` of a catalog that cannot be read, so a Java caller
+  catches it or declares it.
 - `WorkerOptions.promotionBatchSize` and
   `pendenz.worker.promotion-batch-size` set how many due tasks one poll
   moves to `PENDING`, 10 000 by default (ADR 0050).
