@@ -28,7 +28,7 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.awaitility)
     testImplementation(libs.awaitility.kotlin)
-    testRuntimeOnly(libs.logback.classic)
+    testImplementation(libs.logback.classic)
 }
 
 // SqlRecipesEndToEndTest runs the statements of this page, so a change to it is a reason to run the tests.

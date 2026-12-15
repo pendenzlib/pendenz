@@ -1,5 +1,6 @@
 package io.github.pendenzlib.cycle
 
+import io.github.pendenzlib.RepeatedFailures
 import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.listener.TaskListener
@@ -32,7 +33,8 @@ internal class CyclePass<ID : Any>(
     private val listener: TaskListener<ID>,
 ) {
     private val log = LoggerFactory.getLogger(CyclePass::class.java)
-    private val recurrences = RecurrencePlanning(store, registry, clock, listener)
+    private val failures = RepeatedFailures(options.failureLogInterval)
+    private val recurrences = RecurrencePlanning(store, registry, clock, listener, failures)
 
     /**
      * Runs the pass every [WorkerOptions.cycleInterval], or every
@@ -64,9 +66,19 @@ internal class CyclePass<ID : Any>(
     ) {
         try {
             part()
+            failures.ran(what)?.let { leftOut ->
+                log.info("the pass for cycles runs again at {}; ${RepeatedFailures.RUNS_AGAIN}", what, leftOut)
+            }
         } catch (e: Exception) {
             rethrowWhenStopped(e)
-            log.error("the pass for cycles failed at {}, the next pass tries again", what, e)
+            failures.failed(what)?.let { leftOut ->
+                log.error(
+                    "the pass for cycles failed at {}, the next pass tries again{}",
+                    what,
+                    RepeatedFailures.leftOut(leftOut),
+                    e,
+                )
+            }
         }
     }
 
@@ -97,14 +109,23 @@ internal class CyclePass<ID : Any>(
                 if (first == null) first = cycle to e
             }
         }
-        first?.let { (cycle, failure) ->
+        val failure = first
+        if (failure == null) {
+            // Says that no start failed in this pass, not that the cycles of before have started (ADR 0065)
+            failures.ran(STARTS)?.let { leftOut ->
+                log.info("no start of a planned cycle failed in this pass; ${RepeatedFailures.RUNS_AGAIN}", leftOut)
+            }
+            return
+        }
+        failures.failed(STARTS)?.let { leftOut ->
             log.error(
                 "{} planned cycle(s) could not be started and stay PLANNED, the first is cycle {} of type {}; " +
-                    "the next pass tries again",
+                    "the next pass tries again{}",
                 failed,
-                cycle.id,
-                cycle.type,
-                failure,
+                failure.first.id,
+                failure.first.type,
+                RepeatedFailures.leftOut(leftOut),
+                failure.second,
             )
         }
     }
@@ -147,5 +168,9 @@ internal class CyclePass<ID : Any>(
             store.afterCommit { listener.onCycleStarted(started) }
             log.info("planned cycle {} of type {} started with {} task(s)", started.id, started.type, started.tasks)
         }
+    }
+
+    private companion object {
+        const val STARTS = "the starts of due cycles"
     }
 }

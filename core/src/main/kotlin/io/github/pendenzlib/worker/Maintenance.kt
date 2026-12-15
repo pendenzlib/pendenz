@@ -1,6 +1,7 @@
 package io.github.pendenzlib.worker
 
 import io.github.pendenzlib.FINISHED_STATUSES
+import io.github.pendenzlib.RepeatedFailures
 import io.github.pendenzlib.Retention
 import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.TaskStatus
@@ -18,6 +19,9 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 
+/** The step of the sweep as a whole in the count of repeated failures (ADR 0065). */
+private const val SWEEP = "the sweep"
+
 /**
  * One maintenance sweep: schedules get their next occurrence (ADR 0033),
  * and retention runs over all registered task types (ADR 0011). Cycles
@@ -33,6 +37,7 @@ internal class Maintenance<ID : Any>(
 ) {
     private val log = LoggerFactory.getLogger(Maintenance::class.java)
     private val occurrences = Occurrences(store, registry.schedules)
+    private val failures = RepeatedFailures(options.failureLogInterval)
 
     /**
      * Runs the sweep every [WorkerOptions.maintenanceInterval], the first
@@ -48,12 +53,15 @@ internal class Maintenance<ID : Any>(
                 run()
             } catch (e: Exception) {
                 rethrowWhenStopped(e)
-                log.error(
-                    "worker {} could not run maintenance, retrying after {}",
-                    workerId,
-                    options.maintenanceInterval,
-                    e,
-                )
+                failures.failed(SWEEP)?.let { leftOut ->
+                    log.error(
+                        "worker {} could not run maintenance, retrying after {}{}",
+                        workerId,
+                        options.maintenanceInterval,
+                        RepeatedFailures.leftOut(leftOut),
+                        e,
+                    )
+                }
             }
         }
     }
@@ -70,18 +78,32 @@ internal class Maintenance<ID : Any>(
         return registry.types.sumOf { type -> isolated("retention of type ${type.name}") { apply(type) } ?: 0 }
     }
 
-    /** Runs one part of the sweep; a failure is logged and the other parts still run. */
+    /**
+     * Runs one part of the sweep; a failure is logged and the other parts still run. A part that keeps
+     * failing writes its entry once per [WorkerOptions.failureLogInterval] (ADR 0065).
+     */
     @Suppress("TooGenericExceptionCaught")
     private suspend fun <T> isolated(
         what: String,
         part: suspend () -> T,
     ): T? =
         try {
-            part()
+            part().also {
+                failures.ran(what)?.let { leftOut ->
+                    log.info("maintenance runs again at {}; ${RepeatedFailures.RUNS_AGAIN}", what, leftOut)
+                }
+            }
         } catch (e: Exception) {
             // A timeout of the store's own must not end the sweeps of a worker, or the worker at its start
             rethrowWhenStopped(e)
-            log.error("maintenance failed at {}, going on with the rest", what, e)
+            failures.failed(what)?.let { leftOut ->
+                log.error(
+                    "maintenance failed at {}, going on with the rest{}",
+                    what,
+                    RepeatedFailures.leftOut(leftOut),
+                    e,
+                )
+            }
             null
         }
 

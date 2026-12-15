@@ -385,3 +385,9 @@ near that; with a lock timeout of a second or two it can.
 
 The decision is unchanged: a row that cannot be recorded is set aside
 for one lock timeout.
+
+Note of 2026-12-14: `could not poll` is written at most once per
+`WorkerOptions.failureLogInterval` while the poll keeps failing
+([ADR 0065](0065-the-log-of-a-step-that-keeps-failing.md)). The entry
+`could not record expired locks in its poll` of this ADR is not
+limited by that decision.

@@ -2,6 +2,7 @@ package io.github.pendenzlib.worker
 
 import io.github.pendenzlib.ExecutionTimeoutSetting
 import io.github.pendenzlib.RefusedWrite
+import io.github.pendenzlib.RepeatedFailures
 import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.WakeUp
 import io.github.pendenzlib.WorkerOptions
@@ -31,6 +32,7 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.time.Clock
 
@@ -62,6 +64,8 @@ internal class Worker<ID : Any>(
     private val runner = TaskRunner(workerId, store, registry, clock, options, listener)
     private val maintenance = Maintenance(store, registry, clock, options, listener)
     private val cyclePass = CyclePass(store, registry, clock, options, listener)
+    private val failures = RepeatedFailures(options.failureLogInterval)
+    private val pause get() = options.pollInterval
     private val clockWatch =
         ClockWatch(
             workerId,
@@ -275,21 +279,25 @@ internal class Worker<ID : Any>(
                 async {
                     try {
                         options.wakeUp.await(registry.typeNames, options.pollInterval)
+                        // A wait that a handler's end cancels is neither a failure nor a run (ADR 0065)
+                        failures.ran(WAIT)?.let {
+                            log.info("worker {} waits for work again; ${RepeatedFailures.RUNS_AGAIN}", workerId, it)
+                        }
                     } catch (e: CancellationException) {
                         // Someone else's cancellation, say a timeout inside the WakeUp, is a failure, not a stop
                         if (!currentCoroutineContext().isActive) throw e
-                        log.error(
-                            "worker {} could not wait for work, polling after {}",
-                            workerId,
-                            options.pollInterval,
+                        failures.logFailure(
+                            log,
+                            WAIT,
+                            "worker $workerId could not wait for work, polling after $pause",
                             e,
                         )
                         delay(options.pollInterval.toMillis())
                     } catch (e: Exception) {
-                        log.error(
-                            "worker {} could not wait for work, polling after {}",
-                            workerId,
-                            options.pollInterval,
+                        failures.logFailure(
+                            log,
+                            WAIT,
+                            "worker $workerId could not wait for work, polling after $pause",
                             e,
                         )
                         delay(options.pollInterval.toMillis())
@@ -330,13 +338,35 @@ internal class Worker<ID : Any>(
     @Suppress("TooGenericExceptionCaught")
     private suspend fun pollSafely(limit: Int): Polled<ID> =
         try {
-            pollOnce(limit)
+            pollOnce(limit).also {
+                failures.ran(POLL)?.let { leftOut ->
+                    log.info("worker {} polls again; ${RepeatedFailures.RUNS_AGAIN}", workerId, leftOut)
+                }
+            }
         } catch (e: CancellationException) {
             if (!currentCoroutineContext().isActive) throw e
-            log.error("worker {} could not poll, retrying after {}", workerId, options.pollInterval, e)
+            failures.logFailure(log, POLL, "worker $workerId could not poll, retrying after $pause", e)
             Polled.nothing()
         } catch (e: Exception) {
-            log.error("worker {} could not poll, retrying after {}", workerId, options.pollInterval, e)
+            failures.logFailure(log, POLL, "worker $workerId could not poll, retrying after $pause", e)
             Polled.nothing()
         }
+
+    private companion object {
+        const val POLL = "poll"
+        const val WAIT = "wait"
+    }
+}
+
+/**
+ * Logs [text] with [e] at ERROR, unless [step] has its entry for this interval; the entry ends with the number
+ * of failures left out before it (ADR 0065).
+ */
+private fun RepeatedFailures.logFailure(
+    log: Logger,
+    step: String,
+    text: String,
+    e: Exception,
+) {
+    failed(step)?.let { leftOut -> log.error("{}{}", text, RepeatedFailures.leftOut(leftOut), e) }
 }

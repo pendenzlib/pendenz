@@ -59,6 +59,9 @@ public class PendenzProperties {
         /** How far the clock may differ from the database's time; unset, a tenth of the lock timeout. See ADR 0058. */
         public var clockTolerance: Duration? = null
 
+        /** How often a step that keeps failing writes its log entry; zero logs every failure. See ADR 0065. */
+        public var failureLogInterval: Duration = WorkerOptions.DEFAULT_FAILURE_LOG_INTERVAL
+
         /** Unset, the default, is 300 ms or half the lock timeout where that is shorter. See ADR 0048. */
         public var refusedWriteRetry: Duration? = null
 
@@ -87,6 +90,7 @@ public class PendenzProperties {
                 promotionBatchSize = promotionBatchSize,
                 cycleInterval = cycleInterval,
                 clockTolerance = clockTolerance,
+                failureLogInterval = failureLogInterval,
             )
 
         private companion object {

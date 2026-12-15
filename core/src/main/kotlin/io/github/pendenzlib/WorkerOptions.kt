@@ -41,6 +41,10 @@ import java.time.Duration
  * @property clockTolerance how far the clock of the queue may differ from the time of the database before the
  *   worker logs a warning. Null, the default, means a tenth of [lockTimeout]. The worker compares at its start
  *   and every [maintenanceInterval]. See ADR 0058.
+ * @property failureLogInterval how often a step the worker repeats, the poll, the wait for work, a part of the
+ *   maintenance sweep or of the pass for cycles, writes its entry while it keeps failing. Failures in between
+ *   are counted, and the next entry says how many; a line at INFO says when the step runs again. Elapsed
+ *   time, not the clock of the queue. Zero logs every failure; at most one day. See ADR 0065.
  */
 @Suppress("LongParameterList") // one parameter per knob, by design
 public class WorkerOptions(
@@ -58,6 +62,7 @@ public class WorkerOptions(
     public val promotionBatchSize: Int = DEFAULT_PROMOTION_BATCH_SIZE,
     public val cycleInterval: Duration? = null,
     public val clockTolerance: Duration? = null,
+    public val failureLogInterval: Duration = DEFAULT_FAILURE_LOG_INTERVAL,
 ) {
     /** What the caller gave, null for the default: a builder keeps a given value and lets the default follow. */
     private val givenRefusedWriteRetry: Duration? = refusedWriteRetry
@@ -82,6 +87,10 @@ public class WorkerOptions(
             "lockTimeout must be at least twice the heartbeatInterval, was $lockTimeout and $heartbeatInterval"
         }
         require(!shutdownTimeout.isNegative) { "shutdownTimeout must not be negative" }
+        require(!failureLogInterval.isNegative && failureLogInterval <= MAX_FAILURE_LOG_INTERVAL) {
+            "failureLogInterval must be between zero and $MAX_FAILURE_LOG_INTERVAL, was $failureLogInterval; " +
+                "zero logs every failure"
+        }
         require(!maintenanceInterval.isNegative) { "maintenanceInterval must not be negative" }
         require(cycleInterval == null || !cycleInterval.isNegative) { "cycleInterval must not be negative" }
         // Zero turns a sweep or a pass off; below a millisecond it would run without a pause
@@ -130,6 +139,7 @@ public class WorkerOptions(
         private var promotionBatchSize = from.promotionBatchSize
         private var cycleInterval = from.cycleInterval
         private var clockTolerance = from.clockTolerance
+        private var failureLogInterval = from.failureLogInterval
 
         // Null unless given: the default follows the lock timeout this builder ends up with
         private var refusedWriteRetry: Duration? = from.givenRefusedWriteRetry
@@ -168,6 +178,9 @@ public class WorkerOptions(
         /** How far the clock may differ from the database's time; null is a tenth of the lock timeout (ADR 0058). */
         public fun clockTolerance(value: Duration?): Builder = apply { clockTolerance = value }
 
+        /** How often a step that keeps failing writes its entry; zero logs every failure (ADR 0065). */
+        public fun failureLogInterval(value: Duration): Builder = apply { failureLogInterval = value }
+
         public fun build(): WorkerOptions =
             WorkerOptions(
                 parallelism = parallelism,
@@ -184,6 +197,7 @@ public class WorkerOptions(
                 promotionBatchSize = promotionBatchSize,
                 cycleInterval = cycleInterval,
                 clockTolerance = clockTolerance,
+                failureLogInterval = failureLogInterval,
             )
     }
 
@@ -211,6 +225,12 @@ public class WorkerOptions(
 
         @JvmField
         public val DEFAULT_MAINTENANCE_INTERVAL: Duration = Duration.ofMinutes(1)
+
+        @JvmField
+        public val DEFAULT_FAILURE_LOG_INTERVAL: Duration = Duration.ofMinutes(1)
+
+        private val MAX_FAILURE_LOG_INTERVAL: Duration = Duration.ofDays(1)
+
         public const val DEFAULT_RETENTION_BATCH_SIZE: Int = 1000
         public const val DEFAULT_PROMOTION_BATCH_SIZE: Int = 10_000
 

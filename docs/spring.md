@@ -126,6 +126,10 @@ zero leaves cycles to other workers
 differ from the time of the database before the worker logs a warning;
 unset, it is a tenth of the lock timeout
 ([guide](guide.md#the-clocks-of-several-instances)).
+`pendenz.worker.failure-log-interval` is how often a step that keeps
+failing, the poll for one, writes its log entry, one minute by default;
+zero logs every failure
+([guide](guide.md#when-a-step-of-the-worker-keeps-failing)).
 `pendenz.worker.enabled=false` runs a node that only enqueues. A
 `ClaimStrategy` bean replaces the default `FairClaim`, as a `WakeUp` bean
 replaces polling.

@@ -661,3 +661,8 @@ Note of 2026-12-13: the cycle a recurrence plans names the last one as
 its predecessor, so it also waits for handlers of that cycle that have
 not returned after a cancel
 ([ADR 0061](0061-the-handlers-of-a-predecessor-that-has-ended.md)).
+
+Note of 2026-12-14: the entry for the recurrences that could not be
+planned for in a pass is written at most once per
+`WorkerOptions.failureLogInterval`
+([ADR 0065](0065-the-log-of-a-step-that-keeps-failing.md)).
