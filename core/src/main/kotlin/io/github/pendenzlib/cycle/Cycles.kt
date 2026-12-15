@@ -194,6 +194,7 @@ public class Cycles<ID : Any> internal constructor(
             options.description,
             reporting.actorOr(options.createdBy),
             options.id,
+            options.paused,
         )
     }
 
@@ -201,7 +202,8 @@ public class Cycles<ID : Any> internal constructor(
      * Changes the plan of a cycle that is `PLANNED` (ADR 0057), in a
      * transaction of its own. The call gives the whole plan: a condition
      * that is left out is removed, and a call without any makes the cycle
-     * due at once, so that the next pass starts it.
+     * due at once, so that the next pass starts it. A cycle that is paused
+     * keeps its mark and waits for [resume] (ADR 0064).
      *
      * Returns false and changes nothing for a cycle that is not `PLANNED`
      * any more or does not exist. The listener hears [Action.REPLAN_CYCLE]
@@ -299,31 +301,47 @@ public class Cycles<ID : Any> internal constructor(
         store.readTransaction { cycleStore.countLane(it, CycleLane.of(id)) }
 
     /**
-     * Pauses an ACTIVE cycle: its waiting tasks are ON_HOLD with the reason
-     * [CycleStore.PAUSED_REASON], running ones finish, and tasks that are
-     * held already keep their reason. Returns false when the cycle is not
-     * ACTIVE or does not exist.
+     * Pauses a cycle. An ACTIVE cycle becomes PAUSED: its waiting tasks are
+     * ON_HOLD with the reason [CycleStore.PAUSED_REASON], running ones
+     * finish, and tasks that are held already keep their reason. A PLANNED
+     * cycle stays PLANNED and is marked ([CycleRecord.paused]): the pass
+     * does not start it until [resume], whatever its conditions (ADR 0064).
+     *
+     * Returns false when nothing changed: the cycle is paused already, has
+     * ended or does not exist. A pause that meets the start of a planned
+     * cycle waits for it, as long as the cycle's source takes, and then
+     * pauses the started cycle; the listener's event says which it was by
+     * the status before.
+     *
+     * @throws IllegalStateException when called from the cycle source of this cycle while it is started.
      */
     public suspend fun pause(
         id: ID,
         actor: String? = null,
-    ): Boolean =
-        move(id, actor, Action.PAUSE_CYCLE, CycleStatus.PAUSED) { tx, now ->
-            cycleStore.holdLane(tx, CycleLane.of(id), CycleStore.PAUSED_REASON, now)
-        }
+    ): Boolean {
+        CycleBeingStarted.requireNot(store, id, "cycles.pause")
+        return mark(id, actor, Action.PAUSE_CYCLE, paused = true) ||
+            move(id, actor, Action.PAUSE_CYCLE, CycleStatus.PAUSED) { tx, now ->
+                cycleStore.holdLane(tx, CycleLane.of(id), CycleStore.PAUSED_REASON, now)
+            }
+    }
 
     /**
-     * Resumes a PAUSED cycle: the tasks the pause held are PENDING again, or
-     * SCHEDULED when their run time lies ahead; tasks held for another
-     * reason stay held. Returns false when it is not PAUSED or does not exist.
+     * Resumes a cycle. A PAUSED cycle becomes ACTIVE: the tasks the pause
+     * held are PENDING again, or SCHEDULED when their run time lies ahead;
+     * tasks held for another reason stay held. A PLANNED cycle that is
+     * paused loses the mark and is due when its conditions hold, at the
+     * next pass at the earliest (ADR 0064). Returns false when nothing
+     * changed: the cycle is not paused or does not exist.
      */
     public suspend fun resume(
         id: ID,
         actor: String? = null,
     ): Boolean =
-        move(id, actor, Action.RESUME_CYCLE, CycleStatus.ACTIVE, setOf(CycleStatus.PAUSED)) { tx, now ->
-            cycleStore.releaseLane(tx, CycleLane.of(id), CycleStore.PAUSED_REASON, now)
-        }
+        mark(id, actor, Action.RESUME_CYCLE, paused = false) ||
+            move(id, actor, Action.RESUME_CYCLE, CycleStatus.ACTIVE, setOf(CycleStatus.PAUSED)) { tx, now ->
+                cycleStore.releaseLane(tx, CycleLane.of(id), CycleStore.PAUSED_REASON, now)
+            }
 
     /**
      * Cancels an ACTIVE or PAUSED cycle and every task of it that is not finished, or calls a PLANNED cycle
@@ -367,6 +385,29 @@ public class Cycles<ID : Any> internal constructor(
             }
             resumed
         }
+
+    /**
+     * Writes the mark of a planned cycle and reports it once committed (ADR 0064). False, with nothing
+     * reported, for a cycle that is not PLANNED or has the mark as asked. The statement is the first of the
+     * two a pause or a resume runs: a cycle goes from planned to started and never back, so the move of the
+     * status that follows a false meets every cycle this one missed.
+     */
+    private suspend fun mark(
+        id: ID,
+        actor: String?,
+        action: Action,
+        paused: Boolean,
+    ): Boolean {
+        val who = reporting.actorOr(actor)
+        return reporting.reported { tx, events ->
+            if (!cycleStore.pausePlannedCycle(tx, id, paused)) return@reported false
+            val type = cycleStore.findCycle(tx, id)?.type ?: return@reported true
+            val planned = CycleStatus.PLANNED
+            val event = CycleEvent(id, type, action, planned, planned, who, 0, 0)
+            events.add { it.onCycleMoved(event) }
+            true
+        }
+    }
 
     /**
      * Moves a cycle to [to] from [from], by default any state the transitions allow it from (ADR 0031),

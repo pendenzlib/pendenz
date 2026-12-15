@@ -33,6 +33,7 @@ class CycleColumnsTest {
                     .startsAfter("c_starts_after")
                     .startsAfterEnd("c_starts_after_end")
                     .startedAt("c_started_at")
+                    .paused("c_paused")
                     .build()
 
             val expected =
@@ -49,6 +50,7 @@ class CycleColumnsTest {
                     startsAfter = "c_starts_after",
                     startsAfterEnd = "c_starts_after_end",
                     startedAt = "c_started_at",
+                    paused = "c_paused",
                 )
             assertThat(columns.all).isEqualTo(expected.all)
         }

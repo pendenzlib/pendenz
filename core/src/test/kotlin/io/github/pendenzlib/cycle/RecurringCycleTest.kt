@@ -251,6 +251,49 @@ class RecurringCycleTest {
             }
     }
 
+    /** The planned cycle of a recurrence that an operator pauses (ADR 0064). */
+    @Nested
+    inner class PausedPlannedCycle {
+        @Test
+        fun `pass - planned cycle paused, its time long past - stays PLANNED and no further cycle is planned`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = afterTheFirstCycle()
+                pendenz.cycles.pause(2)
+                at("2026-10-19T20:00:00Z")
+
+                repeat(2) { pendenz.runAndPass() }
+
+                // Assert
+                val cycles = pendenz.allCycles()
+                assertThat(cycles.map { it.status }).containsExactly(CycleStatus.FINISHED, CycleStatus.PLANNED)
+                assertThat(cycles.last().paused).isTrue()
+            }
+
+        @Test
+        fun `pass - paused cycle resumed at 20 00 - starts at once, and one next cycle is planned for 22 00`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = afterTheFirstCycle()
+                pendenz.cycles.pause(2)
+                at("2026-10-19T20:00:00Z")
+                pendenz.runAndPass()
+
+                // Act
+                pendenz.cycles.resume(2)
+                pendenz.runMaintenance()
+                val afterTheResume = pendenz.cycles.find(2)!!.status
+                pendenz.runAndPass()
+
+                // Assert
+                val cycles = pendenz.allCycles()
+                assertThat(afterTheResume).isEqualTo(CycleStatus.ACTIVE)
+                assertThat(cycles.map { it.status })
+                    .containsExactly(CycleStatus.FINISHED, CycleStatus.FINISHED, CycleStatus.PLANNED)
+                assertThat(cycles.last().startsAt).isEqualTo(Instant.parse("2026-10-19T22:00:00Z"))
+            }
+    }
+
     @Nested
     inner class RestartInTheLastCycle {
         @Test

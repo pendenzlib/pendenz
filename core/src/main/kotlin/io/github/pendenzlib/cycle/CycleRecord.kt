@@ -11,6 +11,8 @@ import java.time.Instant
  *   that left it out, which reads as [PredecessorEnd.FINISHED].
  * @property startedAt when the cycle got its tasks; null while it is PLANNED and for a planned cycle that was
  *   cancelled.
+ * @property paused whether the cycle, while it is PLANNED, is kept from starting (ADR 0064). Not the status
+ *   [CycleStatus.PAUSED], which a started cycle has; without meaning for a cycle that is not PLANNED.
  */
 @Suppress("LongParameterList") // one parameter per mapped column, by design
 public class CycleRecord<ID : Any>(
@@ -26,6 +28,7 @@ public class CycleRecord<ID : Any>(
     public val startsAfter: ID?,
     public val startsAfterEnd: PredecessorEnd?,
     public val startedAt: Instant?,
+    public val paused: Boolean,
 ) {
     override fun toString(): String = "CycleRecord(id=$id, type=$type, status=$status, description=$description)"
 }

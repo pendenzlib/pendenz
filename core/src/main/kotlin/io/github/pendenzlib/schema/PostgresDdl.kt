@@ -196,7 +196,8 @@ public object PostgresDdl {
             |    ${c.startsAt} timestamptz,
             |    ${c.startsAfter} ${table.idType.sqlType},
             |    ${c.startsAfterEnd} varchar(32),
-            |    ${c.startedAt} timestamptz
+            |    ${c.startedAt} timestamptz,
+            |    ${c.paused} boolean NOT NULL DEFAULT false
             |);
             |
             |CREATE INDEX $index ON $t (${c.id}) WHERE ${c.status} = '${CycleStatus.PLANNED.name}';
@@ -206,8 +207,9 @@ public object PostgresDdl {
     /**
      * A view with one row per cycle and a count per task status, plus the
      * oldest pending and the newest finished task, and at its end the plan
-     * and the start of the cycle (ADR 0057). A planned cycle is a row with
-     * zero tasks. Named after the cycle table with `_progress` appended.
+     * and the start of the cycle (ADR 0057) and whether a planned cycle is
+     * paused (ADR 0064). A planned cycle is a row with zero tasks. Named
+     * after the cycle table with `_progress` appended.
      */
     @JvmStatic
     public fun cycleProgressView(
@@ -233,7 +235,8 @@ public object PostgresDdl {
             |    $counts,
             |    min(task.${c.runAt}) FILTER (WHERE task.${c.status} = 'PENDING') AS oldest_pending,
             |    max(task.${c.finishedAt}) AS newest_finished,
-            |    cycle.${cc.startsAt}, cycle.${cc.startsAfter}, cycle.${cc.startsAfterEnd}, cycle.${cc.startedAt}
+            |    cycle.${cc.startsAt}, cycle.${cc.startsAfter}, cycle.${cc.startsAfterEnd}, cycle.${cc.startedAt},
+            |    cycle.${cc.paused}
             |FROM $ct AS cycle
             |LEFT JOIN $t AS task ON task.${c.lane} = ${CycleLane.sql("cycle.${cc.id}")}
             |GROUP BY cycle.${cc.id};

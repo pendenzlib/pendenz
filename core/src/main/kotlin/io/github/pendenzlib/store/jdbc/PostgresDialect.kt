@@ -192,6 +192,7 @@ public object PostgresDialect : SqlDialect {
             lockDueCycle = s.lockDueCycle,
             startPlannedCycle = s.startPlannedCycle,
             replanCycle = s.replanCycle,
+            pausePlannedCycle = s.pausePlannedCycle,
             holdLane = s.holdLane,
             releaseLane = s.releaseLane,
             cancelLane = s.cancelLane,
@@ -287,7 +288,7 @@ public object PostgresDialect : SqlDialect {
         private val idSqlType = table.idType.sqlType
         private val cycleColumns =
             "${cc.type}, ${cc.status}, ${cc.description}, ${cc.createdAt}, ${cc.createdBy}, ${cc.startsAt}, " +
-                "${cc.startsAfter}, ${cc.startsAfterEnd}, ${cc.startedAt}, ${cc.version}"
+                "${cc.startsAfter}, ${cc.startsAfterEnd}, ${cc.startedAt}, ${cc.paused}, ${cc.version}"
         private val allCycleColumns = "${cc.id}, $cycleColumns, ${cc.finishedAt}"
         private val allOfCycle = allCycleColumns.split(", ").joinToString(", ") { "cycle.$it" }
 
@@ -296,13 +297,15 @@ public object PostgresDialect : SqlDialect {
         private val planned = "'${CycleStatus.PLANNED.name}'"
 
         /**
-         * What makes the planned cycle `cycle` due at the bound time: its start time and its predecessor. The
+         * What makes the planned cycle `cycle` due at the bound time: it is not paused (ADR 0064), and its
+         * start time and its predecessor allow it. The
          * predecessor has ended by its status, and no task of it is cancelled with its handler still running:
          * the predicate of `_held_idx`, with literals so that the planner sees it (ADR 0061).
          */
         private val due =
             """
             cycle.${cc.status} = $planned
+              AND cycle.${cc.paused} IS NOT TRUE
               AND (cycle.${cc.startsAt} IS NULL OR cycle.${cc.startsAt} <= ?)
               AND (cycle.${cc.startsAfter} IS NULL OR EXISTS (
                 SELECT 1 FROM $ct AS predecessor
@@ -320,13 +323,13 @@ public object PostgresDialect : SqlDialect {
 
         val insertCycle =
             """
-            INSERT INTO $ct ($cycleColumns) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+            INSERT INTO $ct ($cycleColumns) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
             RETURNING ${cc.id}
             """.trimIndent()
 
         val insertCycleWithId =
             """
-            INSERT INTO $ct (${cc.id}, $cycleColumns) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+            INSERT INTO $ct (${cc.id}, $cycleColumns) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
             RETURNING ${cc.id}
             """.trimIndent()
 
@@ -356,6 +359,14 @@ public object PostgresDialect : SqlDialect {
             UPDATE $ct SET ${cc.startsAt} = ?, ${cc.startsAfter} = ?, ${cc.startsAfterEnd} = ?,
                 ${cc.version} = ${cc.version} + 1
             WHERE ${cc.id} = ? AND ${cc.status} = $planned
+            """.trimIndent()
+
+        // A row that fits waits for a transaction that holds it, the start of the cycle for one, and is read
+        // again after it: a pause that meets the start changes no row once the start has committed (ADR 0064)
+        val pausePlannedCycle =
+            """
+            UPDATE $ct SET ${cc.paused} = ?, ${cc.version} = ${cc.version} + 1
+            WHERE ${cc.id} = ? AND ${cc.status} = $planned AND (${cc.paused} IS TRUE) <> ?
             """.trimIndent()
 
         fun insertTasksFromQuery(

@@ -85,14 +85,14 @@ public class CyclesJava<ID : Any> internal constructor(
     /** How many tasks of the cycle are in each status. */
     public fun progress(id: ID): Map<TaskStatus, Int> = runBlocking { cycles.progress(id) }
 
-    /** Pauses a cycle. See [Cycles.pause]. */
+    /** Pauses a cycle that runs, or keeps a planned one from starting (ADR 0064). See [Cycles.pause]. */
     @JvmOverloads
     public fun pause(
         id: ID,
         actor: String? = null,
     ): Boolean = runBlocking { cycles.pause(id, actor) }
 
-    /** Resumes a paused cycle. See [Cycles.resume]. */
+    /** Resumes a paused cycle, also a planned one that was paused (ADR 0064). See [Cycles.resume]. */
     @JvmOverloads
     public fun resume(
         id: ID,

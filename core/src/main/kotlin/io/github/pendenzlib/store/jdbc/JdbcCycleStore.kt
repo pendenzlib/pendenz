@@ -44,6 +44,7 @@ internal class JdbcCycleStore<ID : Any>(
             bind.idOrNull(cycle.startsAfter)
             bind.string(cycle.startsAfterEnd?.name)
             bind.instant(cycle.startedAt)
+            bind.boolean(cycle.paused)
         }) { rs ->
             check(rs.next()) { "INSERT ... RETURNING produced no row" }
             rs.id()
@@ -181,6 +182,17 @@ internal class JdbcCycleStore<ID : Any>(
             bind.id(id)
         } == 1
 
+    override fun pausePlannedCycle(
+        tx: StoreTransaction,
+        id: ID,
+        paused: Boolean,
+    ): Boolean =
+        tx.jdbc.update(sql.pausePlannedCycle) { bind ->
+            bind.boolean(paused)
+            bind.id(id)
+            bind.boolean(paused)
+        } == 1
+
     override fun replanCycle(
         tx: StoreTransaction,
         id: ID,
@@ -302,6 +314,8 @@ internal class JdbcCycleStore<ID : Any>(
             startsAfter = getObject(cycle.startsAfter, idType.javaType),
             startsAfterEnd = getString(cycle.startsAfterEnd)?.let { predecessorEnd(it) },
             startedAt = instant(cycle.startedAt),
+            // NULL, in a table whose column allows it, reads as false (ADR 0064)
+            paused = getBoolean(cycle.paused),
         )
 
     /**

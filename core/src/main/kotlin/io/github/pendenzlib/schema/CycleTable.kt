@@ -49,6 +49,7 @@ public class CycleTable<ID : Any>
  * @property startsAfterEnd one of the [io.github.pendenzlib.cycle.PredecessorEnd] names: how that cycle has to have
  *   ended.
  * @property startedAt when the cycle got its tasks.
+ * @property paused whether a planned cycle is kept from starting (ADR 0064); NULL reads as false.
  */
 @Suppress("LongParameterList") // one parameter per mapped concept, by design
 public class CycleColumns(
@@ -64,6 +65,7 @@ public class CycleColumns(
     public val startsAfter: String = "starts_after",
     public val startsAfterEnd: String = "starts_after_end",
     public val startedAt: String = "started_at",
+    public val paused: String = "paused",
 ) {
     public val all: List<String> =
         listOf(
@@ -79,6 +81,7 @@ public class CycleColumns(
             startsAfter,
             startsAfterEnd,
             startedAt,
+            paused,
         )
 
     init {
@@ -111,6 +114,7 @@ public class CycleColumns(
         private var startsAfter = from.startsAfter
         private var startsAfterEnd = from.startsAfterEnd
         private var startedAt = from.startedAt
+        private var paused = from.paused
 
         public fun id(column: String): Builder = apply { id = column }
 
@@ -136,6 +140,8 @@ public class CycleColumns(
 
         public fun startedAt(column: String): Builder = apply { startedAt = column }
 
+        public fun paused(column: String): Builder = apply { paused = column }
+
         public fun build(): CycleColumns =
             CycleColumns(
                 id = id,
@@ -150,6 +156,7 @@ public class CycleColumns(
                 startsAfter = startsAfter,
                 startsAfterEnd = startsAfterEnd,
                 startedAt = startedAt,
+                paused = paused,
             )
     }
 

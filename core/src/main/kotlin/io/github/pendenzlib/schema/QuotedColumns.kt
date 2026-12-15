@@ -49,6 +49,7 @@ internal class QuotedCycleColumns(
     val startsAfter = SqlIdentifiers.column(cols.startsAfter)
     val startsAfterEnd = SqlIdentifiers.column(cols.startsAfterEnd)
     val startedAt = SqlIdentifiers.column(cols.startedAt)
+    val paused = SqlIdentifiers.column(cols.paused)
 }
 
 /** Enum constants as a list of SQL string literals, for `IN (...)` and `CHECK` constraints. */

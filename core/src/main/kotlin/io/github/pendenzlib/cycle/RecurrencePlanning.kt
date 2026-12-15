@@ -120,6 +120,7 @@ internal class RecurrencePlanning<ID : Any>(
                 startsAfter = predecessor?.id,
                 startsAfterEnd = predecessor?.let { PredecessorEnd.ANY },
                 startedAt = null,
+                paused = false,
             )
         val id = cycles.insertCycle(tx, plan)
         return CycleEvent(id, type, Action.PLAN_CYCLE, null, CycleStatus.PLANNED, creator, 0, 0)

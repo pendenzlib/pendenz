@@ -11,6 +11,7 @@ import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
+import io.github.pendenzlib.schema.CycleColumns
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.schema.PostgresDdl
@@ -41,6 +42,7 @@ import java.lang.reflect.Proxy
 import java.sql.Connection
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CopyOnWriteArrayList
@@ -844,6 +846,266 @@ class PlannedCycleEndToEndTest {
                 assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.PLANNED)
                 invoicesLocked.commit()
                 starting.await()
+            }
+    }
+
+    /** Pausing a planned cycle (ADR 0064). */
+    @Nested
+    inner class Pause {
+        private val events = CopyOnWriteArrayList<String>()
+
+        private val recording =
+            object : TaskListener<Long> {
+                override fun onCycleMoved(cycle: CycleEvent<Long>) {
+                    events += "${cycle.action} ${cycle.from} -> ${cycle.to}, ${cycle.tasks} tasks"
+                }
+            }
+
+        private fun pausedOf(id: Long): String? =
+            db.string("""SELECT paused::text FROM "${cycleTable.name}" WHERE id = $id""")
+
+        /**
+         * A queue whose source for invoices tells [asked] that the start has the row of the cycle, waits for
+         * [mayAnswer] and then answers with [answer].
+         */
+        private fun queueWhoseSourceWaits(
+            asked: CountDownLatch,
+            mayAnswer: CountDownLatch,
+            answer: () -> CyclePlan<Invoice>,
+        ): Pendenz<Long> =
+            queue(
+                invoiceSource =
+                    CycleSource {
+                        asked.countDown()
+                        mayAnswer.await(10, TimeUnit.SECONDS)
+                        answer()
+                    },
+            ) { listener(recording) }
+
+        @Test
+        fun `pause - sent while the start has the row, the start commits - true, PAUSED with its tasks ON_HOLD`() =
+            runBlocking<Unit> {
+                // Arrange
+                val asked = CountDownLatch(1)
+                val mayAnswer = CountDownLatch(1)
+                val pendenz = queueWhoseSourceWaits(asked, mayAnswer) { CyclePlan(CycleTasks.query(openInvoices)) }
+                val id = pendenz.cycles.plan(sendInvoice)
+                val starting = async(Dispatchers.IO) { pendenz.runMaintenance() }
+                asked.await(10, TimeUnit.SECONDS)
+
+                // Act
+                val pause = async(Dispatchers.IO) { pendenz.cycles.pause(id) }
+
+                // Assert
+                awaitWaitingForALock()
+                mayAnswer.countDown()
+                starting.await()
+                assertThat(pause.await()).isTrue()
+                assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.PAUSED)
+                assertThat(pendenz.cycles.progress(id)).containsEntry(TaskStatus.ON_HOLD, 5)
+                assertThat(pausedOf(id)).isEqualTo("false")
+                await atMost Duration.ofSeconds(10) untilAsserted {
+                    assertThat(events).contains("PAUSE_CYCLE ACTIVE -> PAUSED, 5 tasks")
+                }
+            }
+
+        @Test
+        fun `pause - sent while the start has the row, the start fails - true, PLANNED with the mark`() =
+            runBlocking<Unit> {
+                // Arrange
+                val asked = CountDownLatch(1)
+                val mayAnswer = CountDownLatch(1)
+                val pendenz = queueWhoseSourceWaits(asked, mayAnswer) { error("no connection to the ledger") }
+                val id = pendenz.cycles.plan(sendInvoice)
+                val starting = async(Dispatchers.IO) { pendenz.runMaintenance() }
+                asked.await(10, TimeUnit.SECONDS)
+
+                // Act
+                val pause = async(Dispatchers.IO) { pendenz.cycles.pause(id) }
+
+                // Assert
+                awaitWaitingForALock()
+                mayAnswer.countDown()
+                starting.await()
+                assertThat(pause.await()).isTrue()
+                assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.PLANNED)
+                assertThat(pendenz.cycles.find(id)!!.paused).isTrue()
+                assertThat(tasksOf(id)).isZero()
+                await atMost Duration.ofSeconds(10) untilAsserted {
+                    assertThat(events).contains("PAUSE_CYCLE PLANNED -> PLANNED, 0 tasks")
+                }
+            }
+
+        @Test
+        fun `resume - sent while the start has the row - false without waiting for the start`() =
+            runBlocking<Unit> {
+                // Arrange
+                val asked = CountDownLatch(1)
+                val mayAnswer = CountDownLatch(1)
+                val pendenz = queueWhoseSourceWaits(asked, mayAnswer) { CyclePlan(CycleTasks.query(openInvoices)) }
+                val id = pendenz.cycles.plan(sendInvoice)
+                val starting = async(Dispatchers.IO) { pendenz.runMaintenance() }
+                asked.await(10, TimeUnit.SECONDS)
+
+                val resumed = pendenz.cycles.resume(id)
+
+                // Assert
+                assertThat(resumed).isFalse()
+                assertThat(starting.isCompleted).isFalse()
+                mayAnswer.countDown()
+                starting.await()
+            }
+
+        @Test
+        fun `pass - a pause of the cycle is not committed yet - leaves the cycle, also after the commit`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queue()
+                val id = pendenz.cycles.plan(sendInvoice)
+                val pausing =
+                    holding(
+                        """UPDATE "${cycleTable.name}" SET paused = true, version = version + 1
+                           WHERE id = $id AND status = 'PLANNED'""",
+                    )
+
+                // Act
+                pendenz.runMaintenance()
+                val whilePausing = pendenz.statusOf(id)
+                pausing.commit()
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(whilePausing).isEqualTo(CycleStatus.PLANNED)
+                assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.PLANNED)
+                assertThat(tasksOf(id)).isZero()
+            }
+
+        @Test
+        fun `pass - row inserted with SQL as paused - stays PLANNED until the UPDATE of the recipe resumes it`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queue()
+                val id =
+                    db.long(
+                        """INSERT INTO "${cycleTable.name}" (task_type, status, paused)
+                           VALUES ('send-invoice', 'PLANNED', true) RETURNING id""",
+                    )
+
+                // Act
+                pendenz.runMaintenance()
+                val whilePaused = pendenz.statusOf(id)
+                db.sql(
+                    """UPDATE "${cycleTable.name}" SET paused = false, version = version + 1
+                       WHERE id = $id AND status = 'PLANNED'""",
+                )
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(whilePaused).isEqualTo(CycleStatus.PLANNED)
+                assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.ACTIVE)
+                assertThat(tasksOf(id)).isEqualTo(5)
+            }
+
+        @Test
+        fun `pass - column that allows NULL, row where it is NULL - the record reads false and the cycle starts`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queue()
+                db.sql("""ALTER TABLE "${cycleTable.name}" ALTER COLUMN paused DROP NOT NULL""")
+                val id =
+                    db.long(
+                        """INSERT INTO "${cycleTable.name}" (task_type, status, paused)
+                           VALUES ('send-invoice', 'PLANNED', NULL) RETURNING id""",
+                    )
+                val read = pendenz.cycles.find(id)!!.paused
+
+                pendenz.runMaintenance()
+
+                assertThat(read).isFalse()
+                assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.ACTIVE)
+            }
+
+        @Test
+        fun `pause - column that allows NULL, row where it is NULL - true, and no pass starts the cycle`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queue()
+                db.sql("""ALTER TABLE "${cycleTable.name}" ALTER COLUMN paused DROP NOT NULL""")
+                val id =
+                    db.long(
+                        """INSERT INTO "${cycleTable.name}" (task_type, status, paused)
+                           VALUES ('send-invoice', 'PLANNED', NULL) RETURNING id""",
+                    )
+
+                // Act
+                val paused = pendenz.cycles.pause(id)
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(paused).isTrue()
+                assertThat(pausedOf(id)).isEqualTo("true")
+                assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.PLANNED)
+            }
+
+        @Test
+        fun `pause - ACTIVE cycle whose mark was set with SQL - PAUSED, resumed and finished as any cycle`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queue()
+                val id = pendenz.cycles.start(sendInvoice, CycleTasks.query(openInvoices))
+                db.sql("""UPDATE "${cycleTable.name}" SET paused = true WHERE id = $id""")
+
+                // Act
+                val paused = pendenz.cycles.pause(id)
+                val afterThePause = pendenz.statusOf(id)
+                val resumed = pendenz.cycles.resume(id)
+                pendenz.runPending()
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(paused).isTrue()
+                assertThat(afterThePause).isEqualTo(CycleStatus.PAUSED)
+                assertThat(resumed).isTrue()
+                assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.FINISHED)
+                assertThat(pendenz.cycles.progress(id)).containsEntry(TaskStatus.SUCCEEDED, 5)
+            }
+
+        @Test
+        fun `pause - mapping with another name for the column - plan, pass and pause use that column`() =
+            runBlocking<Unit> {
+                // Arrange
+                val renamed = CycleTable(name = "run_$suffix", columns = CycleColumns(paused = "not_yet"))
+                db.sql(PostgresDdl.createCycleTable(renamed))
+                val pendenz =
+                    Pendenz.create(table) {
+                        dataSource(db.dataSource)
+                        enableCycles(renamed)
+                        register(sendInvoice) { _, _ -> }
+                        cycleSource(sendInvoice) { CycleTasks.query(openInvoices) }
+                    }
+
+                // Act
+                val first = pendenz.cycles.plan(sendInvoice) { paused = true }
+                val second = pendenz.cycles.plan(sendInvoice) { startsAt = Instant.now().plus(oneHour) }
+                pendenz.runMaintenance()
+                val paused = pendenz.cycles.pause(second)
+
+                // Assert
+                assertThat(paused).isTrue()
+                assertThat(pendenz.statusOf(first)).isEqualTo(CycleStatus.PLANNED)
+                assertThat(db.count("""SELECT count(*) FROM "${renamed.name}" WHERE not_yet""")).isEqualTo(2)
+            }
+
+        @Test
+        fun `progress view - planned cycle that is paused - shows the mark`() =
+            runBlocking<Unit> {
+                val pendenz = queue()
+
+                val id = pendenz.cycles.plan(sendInvoice) { paused = true }
+
+                val row = """FROM "${cycleTable.name}_progress" WHERE id = $id"""
+                assertThat(db.string("SELECT paused::text $row")).isEqualTo("true")
+                assertThat(db.string("SELECT status $row")).isEqualTo("PLANNED")
             }
     }
 

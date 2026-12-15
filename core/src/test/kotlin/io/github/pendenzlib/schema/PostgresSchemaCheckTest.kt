@@ -439,6 +439,17 @@ class PostgresSchemaCheckTest {
         }
 
         @Test
+        fun `check - cycle table without the column of a pause - an error that names it`() {
+            // Arrange: a cycle table as it was generated before ADR 0064
+            db.sql("""ALTER TABLE "${cycles.name}" DROP COLUMN paused""")
+
+            val findings = PostgresSchemaCheck.check(db.dataSource, queue())
+
+            assertThat(findings.map { Triple(it.severity, it.table, it.column) })
+                .containsExactly(Triple(Severity.ERROR, cycles.name, "paused"))
+        }
+
+        @Test
         fun `check - cycle table without the four columns of a plan - an error for each`() {
             // Arrange: a cycle table as it was generated before planned cycles (ADR 0057)
             listOf("starts_at", "starts_after", "starts_after_end", "started_at").forEach {
