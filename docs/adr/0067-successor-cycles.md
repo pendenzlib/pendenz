@@ -60,11 +60,13 @@ connection, each start committed by itself. 300 runs per variant after
 - A start with 2 000 tasks from a list took 598 ms on the same
   machine and database the same day, one run of
   `cycles.start(type, CycleTasks.of(…))`, measured for
-  `docs/concepts.md`.
-
+  `docs/concepts.md`. It is what a start that is refused after its
+  tasks were inserted has spent.
 - **The insert of a planned cycle row alone**, the statement the
   decision adds to a start, in an open transaction and without the
-  commit: median 0.16 ms of 300 runs, the slowest 0.34 ms.
+  commit: median 0.16 ms of 300 runs, the slowest 0.34 ms. This is
+  the number for what the decision adds; the 0.43 ms above is the
+  bound that was derived before it was measured.
 - **`runMaintenance` that starts one planned cycle with one task**:
   median 27.9 ms of 40 runs, against 19.2 ms for a `runMaintenance`
   with nothing to do on the same tables.
@@ -105,8 +107,9 @@ RETURNING cycle.id, cycle.task_type, cycle.created_by
 Derived, not measured: the start of a planned cycle by the pass with
 a rule, as the 27.9 ms and one insert. Not measured: the call-off as
 a part of the pass, which takes a connection of its own for it; a
-call-off that meets a row another transaction holds; a database under
-load.
+call-off that meets a row another transaction holds, or one that was
+changed and committed between the read and the lock of the statement,
+which a test cannot force; a database under load.
 
 ## Decision
 
@@ -253,7 +256,12 @@ the two rows exist together or not at all.
   the successor that began before its predecessor was reopened and
   cancelled. The next pass reads the row again, and then as that
   transaction left it. The statement so waits for nobody and takes
-  part in no deadlock.
+  part in no deadlock: it changes only rows its own transaction has
+  locked. A successor that was changed and committed between the read
+  and the lock is checked again in its new state when it is locked,
+  as PostgreSQL does under `READ COMMITTED`, and is left out when it
+  no longer fits. The predecessor is taken as it was read, which is
+  safe because `CANCELLED` is final.
 - **Where in the pass**: after the cycles are finished and before
   the recurrences are planned, and only on a queue with at least one
   rule. The pass asks whether the worker is stopped, then runs the
@@ -270,17 +278,23 @@ the two rows exist together or not at all.
   condition reads the prefix. A queue with one rule also calls off
   the successors that another queue on the same tables planned, or a
   rule that is gone from the code since; its listener then hears a
-  type it may not have registered.
+  type it may not have registered. A queue whose last rule was
+  removed calls nothing off any more: successors that are left behind
+  cancelled cycles then wait, as planned cycles of ADR 0057 do.
 - **The listener hears `onCycleMoved` with `Action.CANCEL_CYCLE`**
   for each, from `PLANNED` to `CANCELLED`, without tasks, after the
   commit. The actor is the creator of the row, `successor:<type>`,
-  as for the plan of the same row: a listener can so tell the
-  call-off from a cancel by an operator.
+  as for the plan of the same row and for the plan of a recurrence.
+  A listener can tell the call-off from a cancel by an operator by
+  it, as long as no caller passes such an actor to `cycles.cancel`,
+  which checks none.
 - **A paused successor is left alone.** A pause is somebody's act
   (ADR 0064), and it gives an operator a way that does not race the
   pass: pause the successor, cancel the predecessor, replan the
-  successor, resume it. One that is resumed without a replan is
-  called off by the next pass.
+  successor to `ANY`, to another cycle or to no predecessor, and
+  resume it. `replan` keeps the pause, and refuses the cancelled
+  cycle as predecessor when `FINISHED` is asked. One that is resumed
+  without a replan is called off by the next pass.
 - **`ANY` or no predecessor takes a successor out for good.** A
   successor that `cycles.replan` pointed at another cycle and that
   still asks for `FINISHED`, which is what `replan` stores when no
@@ -426,8 +440,9 @@ In-memory store, through the public API:
   successor is `CANCELLED` with a finish time and a higher version,
   and the listener has heard one `CANCEL_CYCLE` for it with the
   creator as actor; a second pass reports nothing.
-- A successor that was replanned to `ANY`, and a cycle planned by
-  hand with `FINISHED` behind the same cancelled cycle: both stay
+- A successor that was replanned to `ANY` behind a cancelled cycle:
+  the pass does not call it off and starts it. A cycle planned by
+  hand with `FINISHED` behind the same cancelled cycle stays
   `PLANNED` through the pass.
 - A successor that was replanned behind another cycle without an
   end, that cycle then cancelled: called off.
@@ -469,9 +484,20 @@ PostgreSQL:
 - A successor whose row another transaction holds with `FOR UPDATE`:
   the pass returns without it and the row is unchanged; after the
   release the next pass calls it off. One that the other transaction
-  replanned to `ANY` before its commit stays `PLANNED`.
-- `cycles.cancel` of the successor and a pass at the same time: the
-  cycle is `CANCELLED` and the listener has heard one event.
+  replanned to `ANY` with a start time ahead before its commit stays
+  `PLANNED`.
+- A successor that `cycles.cancel` has cancelled: a pass afterwards
+  reports nothing for it.
+- A successor whose `starts_after_end` an `UPDATE` set to a value
+  that is no `PredecessorEnd`: called off, as for null.
+- A predecessor cancelled while a handler of it still runs: the
+  successor is called off by the next pass.
+- A queue with a rule of its own and, on the same tables, the
+  successor of a rule it does not have behind a cancelled cycle: its
+  pass calls that one off and its listener hears the type.
+- A call-off that the database refuses, by a dialect with a statement
+  that is not valid: a planned cycle that is due is still started by
+  that pass.
 - The schema check on a table whose `created_by` is narrower than
   the creator of a registered rule: an error that names column and
   rule; on the generated table: none.
@@ -517,6 +543,23 @@ builder of the facade, with and without `end`.
 - **Plan the successor when the predecessor is planned.** The whole
   chain would be visible earlier. A planned predecessor that is called
   off or replanned would then need a rule for the cycles behind it.
+- **Let a recurrence wait for the successors of its last cycle.** The
+  recurrence would name the last cycle of the chain as predecessor.
+  ADR 0059 decided that it names the last cycle of its own type; a
+  chain that was changed by hand, and the time `every` counts from,
+  would each need a rule. It stays a limit, named above.
+- **Allow a circle of rules**, as a run that repeats without a
+  pause. A recurrence with `every` does that with a row an operator
+  can switch off (ADR 0059); a circle in code could only be stopped
+  by cancelling a planned cycle at the right moment.
+- **Insert the successor before the tasks.** A refusal would be found
+  before the tasks are inserted. On the in-memory store a
+  `cycles.start` that fails later would then leave a planned
+  successor behind, since nothing is rolled back there.
+- **A default for the new method of `CycleStore`** that calls nothing
+  off. A store of an application would compile unchanged and leave
+  successors waiting without a sign; ADR 0064 rejected a default for
+  its method for that reason.
 
 ## Consequences
 
@@ -536,9 +579,16 @@ builder of the facade, with and without `end`.
   first pass of a queue with a rule.
 - **Breaking for a store or a dialect of an application**:
   `CycleStore` has one method more, without a default, and `CycleSql`
-  one statement more in its constructors.
+  one statement more in its constructors. A store that was compiled
+  against the older interface and is not compiled again fails in the
+  pass of a queue with a rule with an `AbstractMethodError`; that is
+  an `Error`, which the pass does not catch as it catches a part that
+  fails.
 - **New public API**: `Pendenz.Builder.cycleAfter` in the core and
-  the same method on the builder of the Java facade.
+  the same method on the builder of the Java facade; the method of
+  `CycleStore` with the class of what it returns, and the same method
+  on `InMemoryTaskStore`. The `.api` files of `core` and `core-java`
+  change.
 - **The schema check reports a `created_by` column that is too
   narrow** for the creator of a rule, on both tables, as an error.
   The generated columns are `varchar(200)`.
@@ -560,12 +610,20 @@ builder of the facade, with and without `end`.
   differently** behind a cancelled predecessor: the first is called
   off, also after a replan that kept `FINISHED`; the second waits.
 - **Nothing bounds how many successors one pass calls off**: all
-  that fit, in one transaction, with one event each.
+  that fit, in one transaction, with one event each, as many as
+  predecessors with a rule were cancelled since the last pass. A
+  worker that is stopped meanwhile waits for those listener calls.
+- **The statement reads every planned cycle**, not only successors:
+  1.51 ms at 1 020, as measured.
+- **A database that refuses writes fails the call-off in every
+  pass**, also when nothing fits, as it fails the finish today.
 - **A rolling deployment that adds a rule** has a window in which
   instances with the older code start cycles without a successor.
 - Documents: `docs/concepts.md` (cycles: the rule, the creator, the
   cancelled predecessor), `docs/guide.md` and `docs/sql-recipes.md`
-  (the creators, the recipe for cycles behind a cancelled one),
+  (the creators; the recipe for cycles behind a cancelled one, which
+  reads the end with `coalesce` today and is to read it as the due
+  check does, and to leave out the successors of rules),
   `docs/metrics.md` (what `action=plan` and `action=cancel` count),
   the KDoc of `PredecessorEnd.FINISHED`, `CycleEvent.actor`,
   `CyclePass`, `Pendenz.runMaintenance`, `CycleStore` and `CycleSql`,
@@ -594,43 +652,33 @@ Each with the proposal this draft follows.
    transaction per pass, gives `created_by` a meaning in a statement,
    and adds a method to the store. It waits, as every planned cycle
    of ADR 0057 does: nothing more in the pass and the store, and two
-   rows stay for every cancelled predecessor until an operator acts.
-   `cycles.cancel` and the generated cancel function call it off: at
-   once, and the generated function changes for every application
-   with cycles.
+   rows stay for every cancelled predecessor until an operator acts;
+   the section on the call-off, the method of the store and its event
+   then fall away together. `cycles.cancel` and the generated cancel
+   function call it off: at once, and the generated function changes
+   for every application with cycles. With the call-off, two more
+   choices:
+   - **Whose successors.** Every row with the prefix (proposed), so
+     that what a removed rule or another queue left is cleared too,
+     and a listener can hear a type its queue has not registered.
+     Only the successors of the rules of this queue, bound as pairs
+     of type and creator: the others wait.
+   - **A paused successor.** Left alone until it is resumed
+     (proposed); called off like the others, and an operator who
+     wants to keep it has to replan it before the cancel.
 5. **The creator of the successor.** `successor:<type of the
    predecessor>`, reserved for the queue since the call-off reads it,
    and the actor of the call-off event (proposed); the creator of the
    predecessor, so that a chain a person started carries that
    person's name, which needs another mark for the call-off.
-6. **Circles.** Refused when the queue is built (proposed); allowed,
-   as a run that repeats without a pause.
-7. **Whether a recurrence waits for the successors of its last
-   cycle.** No (proposed): the next cycle names the last one of its
-   own type, as ADR 0059 decided. Yes: the recurrence names the last
-   cycle of the chain instead, which needs a rule for chains that
-   were changed by hand and for the time `every` counts from.
-8. **The name.** `cycleAfter(predecessor, type, end)` (proposed);
+6. **The name.** `cycleAfter(predecessor, type, end)` (proposed);
    `cycleSuccessor`; an option of `cycleSource`.
-9. **Which starts count.** All three (proposed); only the starts of
+7. **Which starts count.** All three (proposed); only the starts of
    the pass, since an application that starts a cycle itself can plan
    behind it in the same transaction.
-10. **Where the insert sits in the start.** After the tasks
-    (proposed): a refusal costs the source and the tasks each time,
-    and the in-memory store leaves nothing behind for `cycles.start`.
-    Before the tasks: a refusal is cheap, and a `cycles.start` that
-    fails later leaves a planned successor on the in-memory store.
-11. **How the schema check rates a `created_by` that is too narrow
-    for a rule.** An error on both tables (proposed); an error on
-    the cycle table and a warning on the task table, where only the
-    start of the successor fails. And whether it also reads the
-    default of the id column: no, as for a recurrence (proposed);
-    yes, as an error for a queue with a rule.
-12. **A paused successor behind a cancelled predecessor.** Left alone
-    until it is resumed (proposed); called off like the others, and
-    an operator who wants to keep it has to replan it before the
-    cancel.
-13. **The new method of `CycleStore`.** Without a default, as the one
-    of ADR 0064 (proposed); with a default that calls nothing off, so
-    that a store of an application compiles and leaves successors
-    waiting.
+8. **How the schema check rates a `created_by` that is too narrow
+   for a rule.** An error on both tables (proposed); an error on
+   the cycle table and a warning on the task table, where only the
+   start of the successor fails. And whether it also reads the
+   default of the id column: no, as for a recurrence (proposed);
+   yes, as an error for a queue with a rule.
