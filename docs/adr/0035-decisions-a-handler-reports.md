@@ -254,3 +254,10 @@ the given run time, where it wrote `RETRY_PENDING`.
 Changed with ADR 0056 (2026-12-06): the reason of a deferral and of a
 hand-over is written to the status reason, a deferral's without the
 prefix and the time; the error column keeps what an attempt left.
+
+Added 2026-12-16: the three decisions take an optional `cause` as their
+last constructor argument. The queue records the same outcome with it
+as without and does not store it; it is there for interceptors and
+logs of the application. The first decision in the cause chain still
+wins, so a decision that names another decision as its cause counts
+itself.

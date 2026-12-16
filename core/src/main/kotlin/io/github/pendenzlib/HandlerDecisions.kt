@@ -14,10 +14,14 @@ import java.util.concurrent.ConcurrentHashMap
  * causes, so client code deep in the handler may throw it, and records the
  * outcome without asking the type's [RetryPolicy]. The first one found in
  * the cause chain wins.
+ *
+ * Each decision takes a `cause`, the exception of a client for example. The queue does not store it: it is
+ * for interceptors and logs of the application that see the decision on its way out of the handler.
  */
 public sealed class HandlerDecisionException(
     message: String,
-) : RuntimeException(message)
+    cause: Throwable?,
+) : RuntimeException(message, cause)
 
 /**
  * The work cannot be done yet, and that is not a failure: the task runs
@@ -25,10 +29,13 @@ public sealed class HandlerDecisionException(
  * now is a programming error; it counts as a failed attempt for the retry
  * policy, so that a handler cannot make a task loop at the poll rate.
  */
-public class RetryLaterException(
-    public val at: Instant,
-    public val reason: String,
-) : HandlerDecisionException(reason)
+public class RetryLaterException
+    @JvmOverloads
+    constructor(
+        public val at: Instant,
+        public val reason: String,
+        cause: Throwable? = null,
+    ) : HandlerDecisionException(reason, cause)
 
 /**
  * The resource is unavailable, not only this task: the task runs again at
@@ -43,15 +50,19 @@ public class ResourceUnavailableException
         public val until: Instant,
         public val reason: String,
         public val resource: String? = null,
-    ) : HandlerDecisionException(reason)
+        cause: Throwable? = null,
+    ) : HandlerDecisionException(reason, cause)
 
 /**
  * A person must look at this task: it is put `ON_HOLD` with [reason],
  * without a retry, as an operator's hold would (ADR 0054).
  */
-public class HandOverException(
-    public val reason: String,
-) : HandlerDecisionException(reason)
+public class HandOverException
+    @JvmOverloads
+    constructor(
+        public val reason: String,
+        cause: Throwable? = null,
+    ) : HandlerDecisionException(reason, cause)
 
 /** Turns a decision the handler threw into the outcome to record (ADR 0035). */
 internal class Decisions<ID : Any>(

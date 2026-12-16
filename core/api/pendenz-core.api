@@ -105,11 +105,13 @@ public final class io/github/pendenzlib/FailedAttempt {
 
 public final class io/github/pendenzlib/HandOverException : io/github/pendenzlib/HandlerDecisionException {
 	public fun <init> (Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getReason ()Ljava/lang/String;
 }
 
 public abstract class io/github/pendenzlib/HandlerDecisionException : java/lang/RuntimeException {
-	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 }
 
 public abstract interface class io/github/pendenzlib/Hold {
@@ -248,7 +250,8 @@ public final class io/github/pendenzlib/Pendenz$Companion {
 public final class io/github/pendenzlib/ResourceUnavailableException : io/github/pendenzlib/HandlerDecisionException {
 	public fun <init> (Ljava/time/Instant;Ljava/lang/String;)V
 	public fun <init> (Ljava/time/Instant;Ljava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/time/Instant;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/time/Instant;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/time/Instant;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getReason ()Ljava/lang/String;
 	public final fun getResource ()Ljava/lang/String;
 	public final fun getUntil ()Ljava/time/Instant;
@@ -305,6 +308,8 @@ public final class io/github/pendenzlib/Retention$Keep : io/github/pendenzlib/Re
 
 public final class io/github/pendenzlib/RetryLaterException : io/github/pendenzlib/HandlerDecisionException {
 	public fun <init> (Ljava/time/Instant;Ljava/lang/String;)V
+	public fun <init> (Ljava/time/Instant;Ljava/lang/String;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/time/Instant;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAt ()Ljava/time/Instant;
 	public final fun getReason ()Ljava/lang/String;
 }

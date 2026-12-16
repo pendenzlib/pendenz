@@ -13,6 +13,7 @@ import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
 import io.github.pendenzlib.testing.MutableClock;
+import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -41,6 +42,31 @@ class DecisionsFromJavaTest {
             assertThat(task.getStatus()).isEqualTo(TaskStatus.SCHEDULED);
             assertThat(task.getRunAt()).isEqualTo(inAnHour);
             assertThat(task.getAttempts()).isZero();
+        }
+    }
+
+    @Test
+    void decision_thrownWithTheExceptionOfAClientAsCause_recordedAsWithoutOne() {
+        // Arrange
+        IOException refused = new IOException("503 from the mail server");
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().clock(clock).register(GREET, (ctx, p) -> {
+                    switch (p.name()) {
+                        case "Ada" -> throw new RetryLaterException(inAnHour, "mail server in maintenance", refused);
+                        case "Grace" -> throw new ResourceUnavailableException(inAnHour, "quota used up", null, refused);
+                        default -> throw new HandOverException("address unknown", refused);
+                    }
+                }).build()) {
+            Long deferred = pendenz.enqueue(GREET, new Greeting("Ada"));
+            Long blocked = pendenz.enqueue(GREET, new Greeting("Grace"));
+            Long handedOver = pendenz.enqueue(GREET, new Greeting("Linus"));
+
+            // Act
+            pendenz.runPending();
+
+            // Assert
+            assertThat(pendenz.find(deferred).orElseThrow().getStatus()).isEqualTo(TaskStatus.SCHEDULED);
+            assertThat(pendenz.find(blocked).orElseThrow().getStatus()).isEqualTo(TaskStatus.SCHEDULED);
+            assertThat(pendenz.find(handedOver).orElseThrow().getStatus()).isEqualTo(TaskStatus.ON_HOLD);
         }
     }
 

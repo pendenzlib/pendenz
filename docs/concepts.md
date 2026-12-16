@@ -657,6 +657,10 @@ register(syncCustomer) { _, sync ->
 
 - A time that is not after now counts as a failed attempt, so that a
   `Retry-After: 0` goes through the retry policy instead of looping.
+- Each of the three takes a `cause` as its last argument, the
+  exception of a client for example. The queue does not store it; an
+  interceptor or a log of the application that sees the decision reads
+  it there.
 - Nothing bounds how often a task defers itself: the attempt does not
   count, so the retry policy never sees it. A handler that is to give
   up after a while decides so itself, from the time the task was
