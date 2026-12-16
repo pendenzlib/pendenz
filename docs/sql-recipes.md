@@ -215,6 +215,30 @@ WHERE status IN ('ACTIVE', 'PAUSED')
 ORDER BY created_at DESC;
 ```
 
+## Which cycles ended with failed tasks?
+
+A cycle whose tasks are all finished is `FINISHED`, with or without
+failed ones ([ADR 0053](adr/0053-a-finished-task-can-run-again.md)).
+The difference is a count over its tasks. The progress view has it in
+`failed`, but reads every task of the table for a list of cycles. This
+query counts per cycle from the index on lane and status: for 100
+cycles of 2 000 tasks each it took 0.6 ms where the view took 44 ms,
+measured on a local PostgreSQL 17.
+
+```sql
+SELECT c.id, c.task_type, c.finished_at,
+    (SELECT count(*) FROM pendenz_task t
+     WHERE t.lane = 'cycle:' || c.id AND t.status = 'FAILED') AS failed
+FROM pendenz_cycle c
+WHERE c.status = 'FINISHED'
+ORDER BY c.finished_at DESC
+LIMIT 50;
+```
+
+The count holds for as long as the failed tasks are in the table:
+retention removes them by the rule of their type, and a task that is
+restarted or completed is no longer `FAILED`.
+
 ## Which cycles did a schedule start?
 
 A cycle a handler started inherits the creator of the starting task
