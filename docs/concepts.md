@@ -92,9 +92,12 @@ pendenz.cycles.resume(cycle)
 pendenz.cycles.cancel(cycle)
 ```
 
-For a few tasks known in code, `CycleTasks.of(listOf(...))` takes the
+For tasks known in code, `CycleTasks.of(listOf(...))` takes the
 payloads instead of a query and inserts them one by one in the same
-transaction. A cycle's tasks can share one resource,
+transaction. The list is held in memory and the transaction lasts as
+long as the inserts: measured against a local PostgreSQL 17, 2 000
+tasks took 0.6 seconds, 20 000 about 4.5 and 100 000 about 21, where
+the query inserts without the rows leaving the database. A cycle's tasks can share one resource,
 `resource = CycleResource.fixed("mail-server")`, or take it per row from
 the query, `CycleTasks.query(sql, resource = "'customer:' || q.customer_id")`.
 
@@ -208,6 +211,13 @@ cycleSource(sendInvoice) { cycle ->
 The id is a number the queue assigned, so it can stand in the text of
 the query; a value that comes from a user cannot.
 
+The source reads the table when the cycle starts, so the row has to be
+there by then. A cycle planned without a start time and without a
+predecessor is due at the next pass, which may come between the plan
+and the insert: such a plan and its row are written in one transaction,
+or the cycle is planned with `paused = true` and resumed once the row
+is stored.
+
 A planned cycle can be **paused**
 ([ADR 0064](adr/0064-pausing-a-planned-cycle.md)). It stays `PLANNED`,
 keeps its conditions and carries a mark, the column `paused`; the pass
@@ -254,7 +264,10 @@ every `WorkerOptions.cycleInterval`, by default the maintenance
 interval. The pass first finishes the cycles whose tasks are all
 finished, then plans for the [recurrences](#recurring-cycles), and
 then starts the due ones, so a cycle that waits for another starts in
-the pass that ended it. Each start is a transaction
+the pass that ended it. A cycle so waits for the pass twice, for its
+start and for its end, each time up to one interval, and a chain of
+three short cycles takes up to four intervals beside its work; a
+shorter `cycleInterval` shortens the wait. Each start is a transaction
 of its own: it locks the row, asks the source, inserts the tasks into
 the lane of the cycle with the row's `created_by` and the hold rule of
 the type, and sets the cycle `ACTIVE` with `started_at`. Of two queues
@@ -347,7 +360,11 @@ side by side.
 The table holds what applies. A row is changed through the three calls
 above or with SQL, and the next pass reads it; a recurrence declared on
 the builder is only inserted where the type has no row, when the first
-worker starts or at the first `runPending` or `runMaintenance`. A
+worker starts or at the first `runPending` or `runMaintenance`. A queue
+does that once: an application that starts no worker and makes none of
+the two calls never inserts the row, and a test that empties the table
+afterwards has none either. `cycles.setRecurrence` writes the row in
+both cases. A
 worker and `runPending` throw when that insert fails, as for limits and
 rates; `runMaintenance` logs the failure, runs its other parts and
 tries again at the next call.
@@ -672,8 +689,31 @@ register(syncCustomer) { _, sync ->
   poll claims them. The maintenance sweep deletes expired rows.
 - Without the block table, `ResourceUnavailableException` defers the task
   only and logs a warning once per resource.
+- The block table does not need the limit table. A resource that is only
+  ever blocked, never limited, is a name on the task type,
+  `TaskResource.fixed("partner-api")` without a limit, and
+  `enableResourceBlocks()` alone.
 - Operators lift a block with `DELETE`, set one with an `INSERT`, or use
   `block`, `unblock` and `blocks` of `pendenz.resources`.
+- A block can be reported before any task meets it. A client that reads
+  from a response that its quota is nearly used up calls
+  `resources.block` itself, and no task is claimed for the resource
+  from the next poll on. Otherwise the block is written only when the
+  next handler throws, after a claim that did no work, and so for every
+  task that started in the meantime. So that the client does not
+  depend on the queue, it takes a function and the application passes
+  the call:
+
+  ```kotlin
+  class PartnerClient(private val quotaUsedUp: suspend (until: Instant) -> Unit)
+
+  val partner = PartnerClient { until -> pendenz.resources.block("partner-api", until, "partner quota used up") }
+  ```
+
+  A handler that uses the client then needs the queue to exist before
+  the handler does. In Spring that is the circle
+  [`spring.md`](spring.md#handlers-that-need-what-enqueues) describes, and
+  the registration by handler class resolves it.
 - A deferral drops the handler's follow-ups and keeps a schedule waiting
   for the deferred occurrence; a hand-over lets the next occurrence come.
   The listener hears `onDeferred`, `onHandedOver` and `onResourceBlocked`.

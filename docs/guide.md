@@ -26,6 +26,11 @@ With kotlinx-serialization, `TaskType.json<SendInvoice>("send-invoice")`
 keeps the payload in one `jsonb` column. Without it, a `PayloadCodec`
 does the conversion, such as Jackson's in `pendenz-serialization-jackson`.
 
+`TaskType.columns` needs at least one column. A task type whose tasks
+carry no data, such as one computation per cycle, is a JSON type with
+`Unit` as its payload: `TaskType.json<Unit>("compute-trends")`,
+enqueued with `Unit` or, in a cycle, as `CycleTasks.of(listOf(Unit))`.
+
 ## Create the table
 
 The table is yours (principle 2): Pendenz generates the DDL, your
@@ -38,6 +43,26 @@ println(PostgresDdl.createTable(TaskTable(name = "billing_task"), sendInvoice))
 
 The id column is `bigint` by default; `TaskTable(IdType.UUID, "billing_task")`
 gives you UUIDs instead, and `enqueue` accepts an id of your own either way.
+
+The names of the table and of its columns are the application's choice:
+`TaskColumns` maps every concept to a column. The values are not. The
+`status` column holds the seven names of the
+[status model](concepts.md#tasks-and-their-status) as text, so a table
+that holds other values there, such as `pending` or `finished`, is
+migrated to these names, with everything that reads it, before a queue
+works on it.
+
+A migration written in SQL takes the generated text once: print the
+DDL, from a test or a `main`, and paste it into the migration file; the
+optional tables, the views and the functions come the same way. A table
+written by hand, for example with the application's names for
+constraints and indexes, serves as well when its columns and their
+types are those of the generated one. The
+[schema check](#check-the-schema-against-the-queue) then finds a column
+that is missing or too narrow. It does not compare indexes or
+constraints: the [indexes](#indexes-the-queries-expect) are copied from
+`PostgresDdl.indexes(table)`, and one that is missing or misspelt shows
+only as a slow query.
 The table and its DDL, `TaskTable`, `IdType`, `PostgresDdl` and
 `PostgresOperatorDdl`, are in the package `io.github.pendenzlib.schema`.
 A queue of JSON task types with default settings needs nothing else
@@ -137,8 +162,8 @@ no privilege on is reported as missing.
 
 The check knows only values the queue knows when it is built. It does
 not look at idempotency keys, actors or error texts of the application,
-at `CHECK` constraints, triggers or policies, nor at the archive table
-of a retention rule. A write the table refuses all the same is treated
+at `CHECK` constraints, indexes, triggers or policies, nor at the
+archive table of a retention rule. A write the table refuses all the same is treated
 as the sections on a refused
 [outcome](#when-the-outcome-cannot-be-written),
 [promotion](#when-the-promotion-of-a-due-task-is-refused) and
@@ -525,9 +550,34 @@ becomes `FAILED` with the handler's error. The context in a
 `FailedAttempt` cannot enqueue follow-ups.
 
 - A handler that runs longer than its execution timeout is cancelled,
-  and the timeout counts as a failed attempt. The timeout is the task
-  type's own `executionTimeout` when it sets one, shorter or longer,
-  and the worker's otherwise:
+  and the timeout counts as a failed attempt; the retry policy gets
+  kotlinx-coroutines' `TimeoutCancellationException` as its cause. A
+  policy that retries only the failures it names has to name this one
+  to retry after a timeout.
+
+  The cancellation reaches a handler where it suspends. A handler that
+  blocks its thread, in a JDBC call, in `Mono.block()` or in a blocking
+  HTTP client, is not stopped by it: it runs to its end past the
+  timeout, and what it returns is recorded as a success. Two ways let
+  the timeout interrupt the thread instead, for code that honours an
+  interrupt:
+
+  ```kotlin
+  // inside a suspending handler
+  register(countStars) { _, repository -> runInterruptible(Dispatchers.IO) { github.countStars(repository) } }
+
+  // or a blocking handler as a whole, with pendenz-core-java
+  register(countStars, JavaTaskHandler<Long, Repository> { _, repository -> github.countStars(repository) }.asTaskHandler())
+  ```
+
+  The second form is what `PendenzJava` and `TaskRegistration.blocking`
+  of the Spring Boot starter register ([Java](java.md),
+  [Spring](spring.md)). Either way the policy gets the
+  `TimeoutCancellationException` after a timeout, and an exception the
+  blocking code throws as it is, not wrapped.
+
+  The timeout is the task type's own `executionTimeout` when it sets
+  one, shorter or longer, and the worker's otherwise:
 
   ```kotlin
   val sendMail = TaskType.json<Mail>("send-mail", executionTimeout = Duration.ofSeconds(30))
@@ -1235,6 +1285,21 @@ the sweep unless that is set
 ([ADR 0057](adr/0057-planned-cycles.md)). A worker with a
 `maintenanceInterval` of zero and no `cycleInterval` finishes and starts
 no cycle. `runMaintenance()` runs the sweep and then the pass.
+
+The row of a cycle follows the rule of its type too. The sweep deletes
+it once the cycle has ended, is older than the period and has no task
+left in its lane; it is never archived, and a cycle that a planned
+cycle names as its predecessor stays. No rule removes the tasks and
+keeps their cycles. A table of the application that refers to the
+cycle decides with its foreign key what the sweep does to it: with
+`ON DELETE CASCADE` its rows go with the cycle, with `ON DELETE SET
+NULL` they stay without it. A key with neither refuses the delete: the
+tasks are removed, the cycle row stays, and every sweep logs the
+refusal as an error for the type. The expired cycles of a type are
+deleted in one statement, so the refusal keeps the others of that
+sweep as well. An application that keeps what belongs to a cycle for
+longer than the tasks gives the type `Retention.keep()` and removes old
+tasks with a statement of its own.
 
 ## Payload versions
 

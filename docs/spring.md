@@ -43,7 +43,12 @@ pendenz.worker.parallelism=8
   database as `PendenzSqlException`, so the method rolls back by
   Spring's default rule ([Java](java.md)).
 - From Java, `TaskRegistration.blocking(sendInvoice, (ctx, payload) -> ...)`
-  registers a blocking handler.
+  registers a blocking handler. A Kotlin handler that blocks its
+  thread, in JDBC, in `Mono.block()` or in a blocking HTTP client, is
+  registered the same way, as a `JavaTaskHandler`: the execution
+  timeout interrupts the thread of such a handler, and it does not
+  reach a suspending handler while that blocks
+  ([guide](guide.md#when-a-handler-fails)).
 - `PendenzCustomizer` beans receive the builder for anything else: a
   clock, cycles, resource limits, resource blocks, resource rates. No
   property turns an optional table on; a customizer does, with the
@@ -123,7 +128,8 @@ database's statement timeout is shorter than such a batch takes
 ([guide](guide.md#when-the-promotion-of-a-due-task-is-refused)).
 `pendenz.worker.cycle-interval` is how often the worker finishes cycles
 and starts planned ones; unset, it is the maintenance interval, and
-zero leaves cycles to other workers
+zero leaves cycles to other workers. A cycle waits for the pass twice,
+for its start and for its end
 ([concepts](concepts.md#planned-cycles)).
 `pendenz.worker.clock-tolerance` is how far the clock of the queue may
 differ from the time of the database before the worker logs a warning;
@@ -231,6 +237,15 @@ val schedule = Schedule { after -> lastDayOfMonth.next(after.atZone(berlin))?.to
 In your tests, set `pendenz.worker.enabled=false` and call
 `pendenz.runPending()` where a task should run. A test then decides when
 work happens, and Spring's cached test contexts leave no worker behind.
+
+`runPending()` runs tasks and nothing else. Cycles are started and
+finished by the pass for cycles, which `pendenz.runMaintenance()` runs:
+a test of a planned cycle calls `runMaintenance()` to start it,
+`runPending()` to run its tasks and `runMaintenance()` again to finish
+it and to start a cycle that waits for it. A test that empties the
+tables between its cases also removes the row of a
+[recurrence](concepts.md#recurring-cycles) declared on the builder,
+which a queue inserts once; `cycles.setRecurrence` writes it again.
 
 ## Metrics and LISTEN/NOTIFY
 
