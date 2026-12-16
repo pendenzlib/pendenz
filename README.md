@@ -261,7 +261,11 @@ examples, the build and the architecture decision records.
 
 The milestones 0.1 to 0.5 were built without separate releases; 0.5.0
 contains them all. 0.6 is not released yet: what it adds is described
-above but available only in a build from source until then. What
+above but available only in a build from source until then: a Gradle
+build that names a checkout with `includeBuild("../pendenz")` in its
+`settings.gradle.kts` and depends on
+`io.github.pendenzlib:pendenz-core:0.6.0-SNAPSHOT` gets the modules of
+the checkout in place of the dependency, without a substitution rule. What
 changes from release to release is in the [changelog](CHANGELOG.md).
 
 | Milestone | Scope |
@@ -282,7 +286,8 @@ further databases through the dialect seam.
 ./gradlew build
 ```
 
-Needs a JDK 17 or 21 to run Gradle; tests run against a real PostgreSQL,
+Gradle runs on a JDK 17 or 21, because detekt 1.23, which is part of
+`build`, does not run on JDK 25; tests run against a real PostgreSQL,
 through Testcontainers when Docker is available and an embedded one
 otherwise.
 [`docs/development.md`](docs/development.md) has the details,
