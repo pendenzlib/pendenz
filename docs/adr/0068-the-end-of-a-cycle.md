@@ -76,10 +76,18 @@ WHERE cycle.id = ANY (?) AND cycle.status = ?
 - **Every task failed**: 1.91 ms for 100 cycles, 20.1 ms for 1 000,
   which counts 200 000 rows.
 
-Derived, not measured: what the finishing transaction costs with that
-statement in it. Not measured: more than 1 000 cycles in one pass; a
-table with other column names, for which the same index is generated;
-a database under load.
+The finish as a whole, on the first table: the statements of
+`finishCycles` as the dialect writes them, prepared, with the commit,
+the 100 cycles set back to `ACTIVE` before each run. Medians of 15
+runs each, the two variants alternating.
+
+- **Two statements, as today**: 1.59 ms; the slowest run 4.70 ms.
+- **Three statements, as decided below**: 2.16 ms; the slowest run
+  3.91 ms.
+
+Not measured: more than 1 000 cycles in one pass; a table with other
+column names, for which the same index is generated; a database under
+load.
 
 ## Decision
 
@@ -194,10 +202,11 @@ and the schema stay as they are.
 ### What stays as it is
 
 - **`CycleStatus` and the cycle table.** A cycle with failed tasks is
-  `FINISHED`. In the database the difference is the column `failed`
-  of the progress view, for as long as retention has not removed the
-  failed tasks; a list of many cycles with it costs a read of the
-  task table, as measured.
+  `FINISHED`. In the database the difference is a count of its
+  failed tasks, for as long as retention has not removed them: the
+  column `failed` of the progress view, which reads the task table
+  for a list of many cycles, as measured, or a query by lane and
+  status, which reads the index.
 - **`PredecessorEnd`.** A planned cycle cannot ask for a predecessor
   without failed tasks (ADR 0057).
 - **The pass decides when.** The event comes with the pass that
@@ -309,10 +318,12 @@ Java, in `core-java/src/test/java`: a listener that overrides
 
 - **An application hears the end of a cycle** without a poll of its
   own, and learns from the event whether tasks failed.
-- **A pass that finishes cycles runs one statement more**: 0.62 ms
-  for 100 cycles and 2.33 ms for 1 000 with one failed task each,
-  20.1 ms for 1 000 cycles in which all 200 000 tasks failed. A pass
-  that finishes none runs what it runs today.
+- **A pass that finishes cycles runs one statement more**: the
+  finish of 100 cycles took 2.16 ms where it takes 1.59 ms today. The
+  statement alone took 0.62 ms for 100 cycles and 2.33 ms for 1 000
+  with one failed task each, and 20.1 ms for 1 000 cycles in which
+  all 200 000 tasks failed. A pass that finishes none runs what it
+  runs today.
 - **A count that fails keeps cycles `ACTIVE`**, and what waits for
   their end waits with them.
 - **A stop of a worker waits for a finish that has begun**: for its
@@ -337,8 +348,11 @@ Java, in `core-java/src/test/java`: a listener that overrides
 - **`failed` can be lower than the number of tasks that failed**,
   after a `complete` or after retention, and nothing in the database
   keeps the number once retention has run.
-- **A list of cycles with their failures still reads the task
-  table.**
+- **A list of cycles with their failures does not need the view.**
+  A recipe in `docs/sql-recipes.md` counts the failed tasks per cycle
+  from the index, the way the third statement does; the column
+  `failed` of the progress view stays what it is and reads the task
+  table.
 - Documents: `docs/concepts.md` (cycles, the listener), the guide's
   section on what the listener is for, `docs/sql-recipes.md` (the
   query for finished cycles), `docs/metrics.md`, `docs/java.md`, the
