@@ -325,6 +325,7 @@ public final class io/github/pendenzlib/TaskContext {
 	public final fun getCorrelationId ()Ljava/lang/String;
 	public final fun getCreatedAt ()Ljava/time/Instant;
 	public final fun getCreatedBy ()Ljava/lang/String;
+	public final fun getCycleId ()Ljava/lang/Object;
 	public final fun getDeadline ()Ljava/time/Instant;
 	public final fun getDueAt ()Ljava/time/Instant;
 	public final fun getId ()Ljava/lang/Object;

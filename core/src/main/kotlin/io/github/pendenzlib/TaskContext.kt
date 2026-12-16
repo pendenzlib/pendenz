@@ -1,5 +1,6 @@
 package io.github.pendenzlib
 
+import io.github.pendenzlib.cycle.CycleLane
 import io.github.pendenzlib.cycle.CycleOptions
 import io.github.pendenzlib.cycle.CycleStart
 import io.github.pendenzlib.cycle.CycleTasks
@@ -46,6 +47,17 @@ public class TaskContext<ID : Any>
         public val createdAt: Instant,
         public val deadline: Instant? = null,
     ) {
+        /**
+         * The id of the cycle this task belongs to, null for a task outside a cycle. A follow-up that a task
+         * of a cycle enqueued into the cycle's lane belongs to it too. A handler that stores what it found
+         * per cycle, in a table of the application that refers to the cycle, reads the id here.
+         *
+         * @throws IllegalStateException on a store of the application whose ids are neither `Long`, `UUID`
+         *   nor `String`, for a task in the lane of a cycle.
+         */
+        public val cycleId: ID?
+            get() = CycleLane.idOf(lane, id)
+
         internal var chain: Chain<ID>? = null
         private val collected = ArrayList<NewTask<ID>>()
         private val startedCycles = ArrayList<CycleStart<ID, *>>()

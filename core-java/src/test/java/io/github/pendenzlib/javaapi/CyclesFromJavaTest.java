@@ -45,6 +45,24 @@ class CyclesFromJavaTest {
     }
 
     @Test
+    void handler_taskOfACycle_contextNamesTheIdOfTheCycle() {
+        // Arrange
+        List<Long> seen = new CopyOnWriteArrayList<>();
+        try (PendenzJava<Long> pendenz = PendenzJava.builder()
+                .inMemory()
+                .register(GREET, (ctx, p) -> seen.add(ctx.getCycleId()))
+                .build()) {
+            Long id = pendenz.cycles().start(GREET, CycleTasks.of(List.of(new Greeting("Ada"))));
+
+            // Act
+            pendenz.runPending();
+
+            // Assert
+            assertThat(seen).containsExactly(id);
+        }
+    }
+
+    @Test
     void start_withIdResourceAndCorrelation_cycleAndTasksCarryThem() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build()) {
             CycleOptions<Long> options = CycleOptions.<Long>builder()
