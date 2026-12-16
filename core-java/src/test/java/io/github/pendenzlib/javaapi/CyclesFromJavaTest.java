@@ -2,6 +2,7 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.pendenzlib.cycle.CycleEvent;
 import io.github.pendenzlib.cycle.CycleOptions;
 import io.github.pendenzlib.cycle.CycleResource;
 import io.github.pendenzlib.cycle.CycleStatus;
@@ -11,6 +12,8 @@ import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
 import io.github.pendenzlib.TaskRecord;
+import io.github.pendenzlib.listener.Action;
+import io.github.pendenzlib.listener.TaskListener;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -60,6 +63,26 @@ class CyclesFromJavaTest {
             // Assert
             assertThat(seen).containsExactly(id);
         }
+    }
+
+    @Test
+    void cycleEvent_builtInTheTestOfAListener_theListenerHandlesIt() {
+        // Arrange
+        List<String> heard = new CopyOnWriteArrayList<>();
+        TaskListener<Long> listener = new TaskListener<>() {
+            @Override
+            public void onCycleStarted(CycleEvent<Long> cycle) {
+                heard.add(cycle.getType() + " started with " + cycle.getTasks() + " tasks by " + cycle.getActor());
+            }
+        };
+        CycleEvent<Long> event =
+                new CycleEvent<>(7L, "greet", Action.START_CYCLE, null, CycleStatus.ACTIVE, "ada", 3, 0);
+
+        // Act
+        listener.onCycleStarted(event);
+
+        // Assert
+        assertThat(heard).containsExactly("greet started with 3 tasks by ada");
     }
 
     @Test

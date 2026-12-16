@@ -17,9 +17,11 @@ import io.github.pendenzlib.listener.TaskListener
  * @property actor who ran the operation, the creator for a start and for a plan, or null.
  * @property tasks how many tasks the operation inserted, resumed, held, gave back or cancelled.
  * @property held how many of the inserted tasks the rule of their type holds; 0 for every other operation.
+ * @constructor The queue builds the events it reports. The constructor is public for the test of a listener,
+ *   which hands its listener an event.
  */
 @Suppress("LongParameterList") // one parameter per aspect of the operation, by design
-public class CycleEvent<ID : Any> internal constructor(
+public class CycleEvent<ID : Any>(
     public val id: ID,
     public val type: String,
     public val action: Action,

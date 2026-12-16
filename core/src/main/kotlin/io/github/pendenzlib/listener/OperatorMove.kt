@@ -11,9 +11,11 @@ import io.github.pendenzlib.TaskStatus
  * @property to the status the task reached.
  * @property actor who moved it, as passed to the operation, or null.
  * @property reason the reason written into the status reason column, or null.
+ * @constructor The queue builds the moves it reports. The constructor is public for the test of a listener,
+ *   which hands its listener a move.
  */
 @Suppress("LongParameterList") // one parameter per aspect of the move, by design
-public class OperatorMove<ID : Any> internal constructor(
+public class OperatorMove<ID : Any>(
     public val id: ID,
     public val type: String,
     public val action: Action,
