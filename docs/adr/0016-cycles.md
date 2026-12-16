@@ -72,7 +72,9 @@ tasks whose `lane` is `cycle:` followed by the cycle's id.
 - **Finishing** is derived, not declared: a maintenance sweep marks a
   cycle `FINISHED` when none of its tasks is active or waiting for a
   human any more. A cycle with a `FAILED` task is not finished; a human
-  decides.
+  decides. (No longer so since ADR 0053, 2026-12-06: failed tasks are
+  finished and the cycle is `FINISHED` with them, see the note at the
+  end.)
 - All four operations are SQL recipes as well as API calls, each with a
   version check on the cycle row.
 
