@@ -28,17 +28,21 @@ What an application learns of the end:
   0053). Whether tasks failed is a count over the tasks of the cycle:
   the column `failed` of the generated progress view, or
   `cycles.progress(id)`. ADR 0057 left a condition "only when every
-  task succeeded" out for the same reason: the status does not say
-  it.
+  task succeeded" out because retention removes failed tasks after
+  their period: a cycle that waits because of them would start by
+  itself once they are gone.
 - **The store cannot say which cycles it finished.** `finishCycles`
   returns an `Int`.
 
 ### Measured before the decision
 
 On 2026-12-16 against PostgreSQL 17 in a local container, through
-`PostgresDatabase`, on tables with the generated indexes and analysed,
-one connection. Medians of 11 runs after a warm-up, where nothing else
-is said.
+`PostgresDatabase`, on tables with the generated indexes, one
+connection. Medians of 11 runs after a warm-up, where nothing else is
+said. The tables were analysed and not vacuumed after the tasks had
+been set to their final status, which is the state of a table right
+after a cycle has ended: an index-only scan then still visits the
+heap for the rows it counts.
 
 First table: 100 cycles of 2 000 tasks each, 200 000 task rows, all
 `SUCCEEDED` except 4 `FAILED` per cycle.
@@ -51,10 +55,6 @@ First table: 100 cycles of 2 000 tasks each, 200 000 task rows, all
   table, not the number of cycles listed.
 - **The tasks of 100 cycles by status in one statement**, grouped by
   lane and status: 16.9 ms.
-- **`runMaintenance` as it is today**, 7 runs each: 27.0 ms with
-  nothing to finish, 29.9 ms when it finishes the 100 cycles, 30.4 ms
-  when it finishes one. One run that finished the 100 cycles took
-  82 ms; its cause was not looked for.
 
 Second table: 1 000 cycles of 200 tasks each, 200 000 task rows. The
 statement the decision adds, prepared once and run with the ids bound
@@ -64,7 +64,8 @@ plan:
 ```sql
 SELECT cycle.id, cycle.task_type,
     (SELECT count(*) FROM <task> AS task
-     WHERE task.lane = 'cycle:' || cycle.id AND task.status = ?)
+     WHERE task.lane = 'cycle:' || cycle.id::text
+       AND task.status = ?) AS failed
 FROM <cycle> AS cycle
 WHERE cycle.id = ANY (?) AND cycle.status = ?
 ```
@@ -86,8 +87,10 @@ runs each, the two variants alternating.
   3.91 ms.
 
 Not measured: more than 1 000 cycles in one pass; a table with other
-column names, for which the same index is generated; a database under
-load.
+column names, for which the same index is generated; the first
+execution of the statement on a connection, before the driver uses a
+prepared plan, which is every execution with a `DataSource` that does
+not pool; a database under load.
 
 ## Decision
 
@@ -102,11 +105,14 @@ and the schema stay as they are.
   an empty default as every method of the listener has.
 - **`FinishedCycle<ID>`** in `io.github.pendenzlib.cycle`, a class
   with a `toString` as `CycleEvent` is, not a data class: `id`,
-  `type`, `finishedAt`, and `failed`, the number of tasks of the
-  cycle with the status `FAILED`. `finishedAt` is the time the pass
+  `type`, `finishedAt`, and `failed`, an `Int` as the counts of
+  `CycleEvent` are: the number of tasks of the cycle with the status
+  `FAILED`. `finishedAt` is the time the pass
   gave the store; the row holds it in the precision of its column.
   The constructor is public: a store of an application builds the
   value, and so does the test of a listener.
+- **The listeners of the library forward it**: the one that calls
+  every registered listener, and the Micrometer module's.
 - **Delivered under the rules of ADR 0032**: after the transaction
   that finished the cycles has committed, at most once, and a listener
   that throws is logged and ignored. A process that ends between the
@@ -118,7 +124,10 @@ and the schema stay as they are.
   the planning of a recurrence do (ADR 0057, ADR 0059). Today a stop
   that arrives while the transaction commits loses only the line in
   the log; without this rule it would lose the events of cycles that
-  are finished.
+  are finished. The same holds for `runMaintenance`, which runs the
+  pass on the coroutine of its caller: a timeout or a cancel around
+  it takes effect after the finish and its events, as it does for a
+  start and a plan.
 - **In the pass that marked the cycle, before the rest of that
   pass.** A pass finishes cycles, plans for the recurrences and starts
   the cycles that are due, in that order. Its listener so hears that
@@ -165,14 +174,22 @@ and the schema stay as they are.
   that are `FINISHED` now. The first statement locks only cycles that
   are `ACTIVE`, so a locked cycle that is `FINISHED` afterwards was
   finished by this transaction. The third statement runs only when
-  the second changed a row.
+  the second changed a row. The dialect builds it from the mapped
+  column names and the lane expression of the two statements before
+  it, and the store reads the count by the column name `failed`,
+  which the KDoc of `CycleSql` names, as it names `count` for the
+  counts of a lane.
 - **`CycleSql` gets the statement as a parameter of its primary
-  constructor.** The older constructor, kept for a dialect that was
-  written before ADR 0059 and leaves the two statements of the
-  recurrences null, is removed: a dialect of an application then
-  fails to compile until it gives the statement. A statement that
-  may be null, as those two are, would let it compile, and the store
-  could then finish cycles but not say which.
+  constructor, and loses its second constructor.** That one leaves
+  the two statements of the recurrences out (ADR 0059) and was meant
+  for a dialect written before them. It protects no released dialect:
+  since 0.5.0 the class has moved to another package, and ADR 0057
+  and ADR 0064 added statements to both constructors, all in the
+  version that is not released yet. Giving it the new statement as
+  one that may be null would let a dialect compile whose store can
+  finish cycles but not say which. This takes back a consequence of
+  ADR 0059, which kept that constructor. The two statements of the
+  recurrences stay nullable in the primary constructor.
 - **`InMemoryTaskStore`** returns the same list under its lock.
 - **Several workers.** The lock of the first statement skips rows
   another transaction holds, as today; the transaction whose statement
@@ -191,7 +208,9 @@ and the schema stay as they are.
   privilege and no index they do not need.
 - All cycles one pass finishes are in one list and their ids in one
   array, as the ids of the second statement are today. Nothing bounds
-  their number.
+  their number, as nothing bounds it today; new is one call of the
+  listener for each, in a part of the pass that a stop does not
+  interrupt.
 
 ### The Micrometer module
 
@@ -261,9 +280,13 @@ PostgreSQL:
 - A dialect whose third statement the database refuses: the cycle
   stays `ACTIVE` and nothing is reported.
 - A table with other column names: the event carries the count.
-- A worker that is stopped while the finish runs, held by a listener
-  that waits: the events of the cycles that were finished are
-  delivered before the worker ends.
+- A worker that is stopped while the transaction of the finish is
+  under way, held before its commit by a `ConnectionProvider` of the
+  test: the cycle is `FINISHED`, the listener has heard it, and then
+  the worker ends. A worker that is stopped before the finish begins
+  finishes nothing.
+- A cycle row that is set to `FINISHED` with an `UPDATE`: the pass
+  reports nothing for it.
 
 Micrometer: the counter with both values of `failures` and the tag
 `type`.
@@ -326,8 +349,11 @@ Java, in `core-java/src/test/java`: a listener that overrides
   runs today.
 - **A count that fails keeps cycles `ACTIVE`**, and what waits for
   their end waits with them.
-- **A stop of a worker waits for a finish that has begun**: for its
-  transaction and for the listener calls of the cycles it finished.
+- **A stop of a worker waits for the events of a finish that has
+  begun.** It waits for the transaction already today; new are the
+  listener calls of the cycles that transaction finished. Nothing
+  bounds that wait: `shutdownTimeout` starts to count after the pass
+  has ended, and the queue sets no timeout on its statements.
 - **Breaking for a store or a dialect of an application**:
   `CycleStore.finishCycles` and the public
   `InMemoryTaskStore.finishCycles` return `List<FinishedCycle<ID>>`,
@@ -349,10 +375,11 @@ Java, in `core-java/src/test/java`: a listener that overrides
   after a `complete` or after retention, and nothing in the database
   keeps the number once retention has run.
 - **A list of cycles with their failures does not need the view.**
-  A recipe in `docs/sql-recipes.md` counts the failed tasks per cycle
-  from the index, the way the third statement does; the column
-  `failed` of the progress view stays what it is and reads the task
-  table.
+  A query by lane and status counts the failed tasks per cycle from
+  the index, the way the third statement does. A recipe for it in
+  `docs/sql-recipes.md` is written apart from this decision, which
+  does not depend on it. The column `failed` of the progress view stays what
+  it is and reads the task table.
 - Documents: `docs/concepts.md` (cycles, the listener), the guide's
   section on what the listener is for, `docs/sql-recipes.md` (the
   query for finished cycles), `docs/metrics.md`, `docs/java.md`, the
@@ -377,10 +404,11 @@ Each with the proposal this draft follows.
 5. **The return value of `finishCycles`.** The list, a break for a
    store of an application (proposed); a second method beside it, and
    the old one kept.
-6. **The older constructor of `CycleSql`.** Removed, so that a
-   dialect without the statement does not compile (proposed); kept,
-   with the statement null as the statements of ADR 0059 are for such
-   a dialect, which then finishes cycles without reporting them.
+6. **The second constructor of `CycleSql`.** Removed, which takes
+   back a consequence of ADR 0059 and breaks no dialect written
+   against a release (proposed); kept, with the new statement null as
+   the statements of ADR 0059 are there, and such a dialect then
+   finishes cycles without reporting them.
 7. **Where the count is read.** In the transaction of the finish
    (proposed): consistent with a restart, and a count that fails
    holds the finish back. After the commit: a failure loses only
@@ -391,6 +419,10 @@ Each with the proposal this draft follows.
 9. **A reopening.** Not a cycle event (proposed); reported with
    `onCycleMoved`, so that a listener that tracks open cycles needs
    only the cycle events.
-10. **The meter.** `pendenz.cycles.finished` with `type` and
+10. **How many cycles one pass finishes.** As many as are ready, as
+    today (proposed); a limit in the statement that locks them, which
+    bounds what a stop waits for and changes an existing statement of
+    every dialect.
+11. **The meter.** `pendenz.cycles.finished` with `type` and
     `failures` (proposed); `action=finish` on
     `pendenz.cycles.operations`; no meter.
