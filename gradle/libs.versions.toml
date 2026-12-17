@@ -16,7 +16,7 @@ slf4j = "2.0.20"
 
 # Modules
 jackson = "3.3.1"
-mcp = "2.2.0"
+mcp = "2.2.1"
 # Newer than the one the MCP SDK brings along, which has known vulnerabilities.
 reactor = "3.9.0"
 jakarta-servlet = "6.0.0"
