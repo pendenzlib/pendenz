@@ -1,5 +1,7 @@
 package io.github.pendenzlib.cycle
 
+import java.util.UUID
+
 /**
  * The lane a cycle's tasks share: `cycle:` and the cycle's id, so that a
  * cycle 42 and a tenant lane "42" never meet (ADR 0016, revised). The
@@ -13,6 +15,29 @@ internal object CycleLane {
 
     /** The lane of the cycle with [id]. */
     fun of(id: Any): String = PREFIX + id
+
+    /**
+     * The id of the cycle whose lane [lane] is, or null for another lane, for none, and for a cycle lane
+     * whose text after the prefix is no id. Task and cycle of a queue share the id type, so [taskId] says
+     * what to read the text as: the two types of [io.github.pendenzlib.schema.IdType], and the text itself
+     * for a store of the application with ids that are strings.
+     *
+     * @throws IllegalStateException for an id type of a store of the application that cannot be read from text.
+     */
+    @Suppress("UNCHECKED_CAST") // the branch is chosen by the class of an ID, so what it returns is an ID
+    fun <ID : Any> idOf(
+        lane: String?,
+        taskId: ID,
+    ): ID? {
+        if (!isCycleLane(lane)) return null
+        val text = lane!!.removePrefix(PREFIX)
+        return when (taskId) {
+            is Long -> text.toLongOrNull()
+            is UUID -> runCatching { UUID.fromString(text) }.getOrNull()
+            is String -> text
+            else -> error("the cycle of a task cannot be read for ids of ${taskId::class.java.name}")
+        } as ID?
+    }
 
     /** A SQL expression for the lane of the cycle whose id is [idExpression]. */
     fun sql(idExpression: String): String = "'$PREFIX' || $idExpression::text"

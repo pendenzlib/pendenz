@@ -7,6 +7,11 @@ import io.github.pendenzlib.resource.ResourceLimit;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
+import io.github.pendenzlib.listener.Action;
+import io.github.pendenzlib.listener.OperatorMove;
+import io.github.pendenzlib.listener.TaskListener;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
 
 /** What an operator does to tasks and resources, from Java (ADR 0018). */
@@ -14,6 +19,26 @@ class OperatorsFromJavaTest {
 
     static final TaskType<Greeting> GREET =
             new TaskType<>("greet", GreetingCodec.INSTANCE, NoRetry.INSTANCE);
+
+    @Test
+    void operatorMove_builtInTheTestOfAListener_theListenerHandlesIt() {
+        // Arrange
+        List<String> heard = new CopyOnWriteArrayList<>();
+        TaskListener<Long> listener = new TaskListener<>() {
+            @Override
+            public void onOperatorMove(OperatorMove<Long> move) {
+                heard.add(move.getAction() + " of " + move.getType() + " by " + move.getActor());
+            }
+        };
+        OperatorMove<Long> move = new OperatorMove<>(
+                7L, "greet", Action.RESTART, TaskStatus.FAILED, TaskStatus.PENDING, "ada", "mail server is back");
+
+        // Act
+        listener.onOperatorMove(move);
+
+        // Assert
+        assertThat(heard).containsExactly("RESTART of greet by ada");
+    }
 
     @Test
     void restart_failedTask_runsAgainAndSucceeds() {

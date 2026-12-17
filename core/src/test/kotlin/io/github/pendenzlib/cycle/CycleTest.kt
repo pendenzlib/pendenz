@@ -7,6 +7,7 @@ import io.github.pendenzlib.Retention
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.schema.IdType
+import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
 import io.github.pendenzlib.testing.MutableClock
@@ -19,6 +20,7 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import java.time.Duration
+import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -530,6 +532,79 @@ class CycleTest {
                 val cancelled = pendenz.cycles.cancel(id)
 
                 assertThat(cancelled).isFalse()
+            }
+    }
+
+    @Nested
+    inner class CycleOfATask {
+        private val sendReminder = TaskType.json<Invoice>("send-reminder")
+
+        @Test
+        fun `handler - task of a cycle - its context names the id of the cycle`() =
+            runBlocking<Unit> {
+                // Arrange
+                val seen = CopyOnWriteArrayList<Long?>()
+                val pendenz = pendenz { register(sendInvoice) { context, _ -> seen += context.cycleId } }
+                val cycle = pendenz.cycles.start(sendInvoice, CycleTasks.of(listOf(Invoice(1), Invoice(2))))
+
+                pendenz.runPending()
+
+                assertThat(seen).containsExactly(cycle, cycle)
+            }
+
+        @Test
+        fun `handler - task enqueued outside a cycle, in a lane of the application - its context names no cycle`() =
+            runBlocking<Unit> {
+                // Arrange
+                val seen = CopyOnWriteArrayList<Long?>()
+                val pendenz = pendenz { register(sendInvoice) { context, _ -> seen += context.cycleId } }
+                pendenz.enqueue(sendInvoice, Invoice(1))
+                pendenz.enqueue(sendInvoice, Invoice(2)) { lane = "42" }
+
+                pendenz.runPending()
+
+                assertThat(seen).containsExactly(null, null)
+            }
+
+        @Test
+        fun `handler - follow-up that a task of a cycle enqueued - its context names the cycle of its parent`() =
+            runBlocking<Unit> {
+                // Arrange
+                val seen = CopyOnWriteArrayList<Long?>()
+                val pendenz =
+                    pendenz {
+                        register(sendInvoice) { context, invoice -> context.enqueue(sendReminder, invoice) }
+                        register(sendReminder) { context, _ -> seen += context.cycleId }
+                    }
+                val cycle = pendenz.cycles.start(sendInvoice, CycleTasks.of(listOf(Invoice(1))))
+
+                pendenz.runPending()
+
+                assertThat(seen).containsExactly(cycle)
+            }
+
+        @Test
+        fun `handler - task of a cycle on a queue with UUID ids - its context names the UUID of the cycle`() =
+            runBlocking<Unit> {
+                // Arrange
+                val seen = CopyOnWriteArrayList<UUID?>()
+                val pendenz =
+                    Pendenz.create(TaskTable(IdType.UUID)) {
+                        store(InMemoryTaskStore(IdType.UUID))
+                        register(sendInvoice) { context, _ -> seen += context.cycleId }
+                    }
+                val cycle = pendenz.cycles.start(sendInvoice, CycleTasks.of(listOf(Invoice(1))))
+
+                pendenz.runPending()
+
+                assertThat(seen).containsExactly(cycle)
+            }
+
+        private fun pendenz(configure: Pendenz.Builder<Long>.() -> Unit): Pendenz<Long> =
+            Pendenz.create {
+                store(store)
+                clock(clock)
+                configure()
             }
     }
 

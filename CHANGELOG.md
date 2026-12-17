@@ -10,6 +10,17 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Added
 
+- **`TaskContext.cycleId`**: the id of the cycle a task belongs to,
+  null for a task outside a cycle. A handler that writes rows which
+  refer to the cycle reads it there instead of cutting it out of the
+  lane.
+- **A cause for the decisions a handler throws**:
+  `RetryLaterException`, `ResourceUnavailableException` and
+  `HandOverException` take an optional `cause` as their last
+  constructor argument, for interceptors and logs of the application.
+  The queue records the same outcome and does not store the cause.
+- **The constructors of `CycleEvent` and `OperatorMove` are public**,
+  so that the test of a listener can build the event it hands over.
 - **`PendenzSqlException`** in `pendenz-core-java` (ADR 0066): the
   unchecked exception the blocking methods of the Java facade throw
   for a failure of the database, with the `SQLException` as its

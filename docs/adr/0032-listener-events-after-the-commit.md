@@ -230,3 +230,7 @@ Noted during implementation:
   proposed above, since the event classes call it that. Cycle actions
   drop the `_cycle` suffix: `start`, `approve`, `pause`, `resume`,
   `cancel`.
+
+Added 2026-12-16: the constructors of `CycleEvent` and `OperatorMove`
+are public, so that the test of a listener can build the event it
+hands to the listener. The queue still builds every event it reports.

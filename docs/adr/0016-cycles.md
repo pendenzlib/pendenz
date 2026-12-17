@@ -167,3 +167,7 @@ time, after another cycle, or both. The cycle table gets the columns
 `starts_at`, `starts_after`, `starts_after_end` and `started_at`, and
 cycles are finished by that pass, with `WorkerOptions.cycleInterval`,
 not by the maintenance sweep.
+
+Added 2026-12-16: `TaskContext.cycleId` gives a handler the id of the
+cycle its task belongs to, read from the lane of the task, so that a
+handler does not depend on the format of the lane.

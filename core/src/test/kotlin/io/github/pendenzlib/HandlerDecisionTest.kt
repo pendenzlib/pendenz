@@ -115,6 +115,50 @@ class HandlerDecisionTest {
             }
 
         @Test
+        fun `retry later - thrown with the client's exception as cause - deferred, an interceptor reads the cause`() =
+            runBlocking<Unit> {
+                // Arrange
+                val refused = IOException("503 from the export service")
+                val seen = CopyOnWriteArrayList<Throwable?>()
+                val pendenz =
+                    Pendenz.create {
+                        store(store)
+                        clock(clock)
+                        interceptor { _, proceed ->
+                            try {
+                                proceed()
+                            } catch (e: RetryLaterException) {
+                                seen += e.cause
+                                throw e
+                            }
+                        }
+                        register(sync) { _, _ -> throw RetryLaterException(inAnHour, "export not ready", refused) }
+                    }
+                val id = pendenz.enqueue(sync, Sync("acme"))
+
+                pendenz.runPending()
+
+                // Assert
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(seen).containsExactly(refused)
+            }
+
+        @Test
+        fun `retry later - its cause is a hand over - deferred, the decision that was thrown counts`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz =
+                    pendenz { _, _ ->
+                        throw RetryLaterException(inAnHour, "export not ready", HandOverException("address unknown"))
+                    }
+                val id = pendenz.enqueue(sync, Sync("acme"))
+
+                pendenz.runPending()
+
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.SCHEDULED)
+            }
+
+        @Test
         fun `retry later - handler enqueued a follow-up first - the follow-up is dropped`() =
             runBlocking<Unit> {
                 // Arrange

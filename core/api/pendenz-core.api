@@ -105,11 +105,13 @@ public final class io/github/pendenzlib/FailedAttempt {
 
 public final class io/github/pendenzlib/HandOverException : io/github/pendenzlib/HandlerDecisionException {
 	public fun <init> (Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getReason ()Ljava/lang/String;
 }
 
 public abstract class io/github/pendenzlib/HandlerDecisionException : java/lang/RuntimeException {
-	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 }
 
 public abstract interface class io/github/pendenzlib/Hold {
@@ -248,7 +250,8 @@ public final class io/github/pendenzlib/Pendenz$Companion {
 public final class io/github/pendenzlib/ResourceUnavailableException : io/github/pendenzlib/HandlerDecisionException {
 	public fun <init> (Ljava/time/Instant;Ljava/lang/String;)V
 	public fun <init> (Ljava/time/Instant;Ljava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/time/Instant;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/time/Instant;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/time/Instant;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getReason ()Ljava/lang/String;
 	public final fun getResource ()Ljava/lang/String;
 	public final fun getUntil ()Ljava/time/Instant;
@@ -305,6 +308,8 @@ public final class io/github/pendenzlib/Retention$Keep : io/github/pendenzlib/Re
 
 public final class io/github/pendenzlib/RetryLaterException : io/github/pendenzlib/HandlerDecisionException {
 	public fun <init> (Ljava/time/Instant;Ljava/lang/String;)V
+	public fun <init> (Ljava/time/Instant;Ljava/lang/String;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/time/Instant;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAt ()Ljava/time/Instant;
 	public final fun getReason ()Ljava/lang/String;
 }
@@ -325,6 +330,7 @@ public final class io/github/pendenzlib/TaskContext {
 	public final fun getCorrelationId ()Ljava/lang/String;
 	public final fun getCreatedAt ()Ljava/time/Instant;
 	public final fun getCreatedBy ()Ljava/lang/String;
+	public final fun getCycleId ()Ljava/lang/Object;
 	public final fun getDeadline ()Ljava/time/Instant;
 	public final fun getDueAt ()Ljava/time/Instant;
 	public final fun getId ()Ljava/lang/Object;
@@ -699,6 +705,7 @@ public final class io/github/pendenzlib/connection/DataSourceConnectionProvider 
 }
 
 public final class io/github/pendenzlib/cycle/CycleEvent {
+	public fun <init> (Ljava/lang/Object;Ljava/lang/String;Lio/github/pendenzlib/listener/Action;Lio/github/pendenzlib/cycle/CycleStatus;Lio/github/pendenzlib/cycle/CycleStatus;Ljava/lang/String;II)V
 	public final fun getAction ()Lio/github/pendenzlib/listener/Action;
 	public final fun getActor ()Ljava/lang/String;
 	public final fun getFrom ()Lio/github/pendenzlib/cycle/CycleStatus;
@@ -1020,6 +1027,7 @@ public final class io/github/pendenzlib/listener/ErrorDescription$Companion {
 }
 
 public final class io/github/pendenzlib/listener/OperatorMove {
+	public fun <init> (Ljava/lang/Object;Ljava/lang/String;Lio/github/pendenzlib/listener/Action;Lio/github/pendenzlib/TaskStatus;Lio/github/pendenzlib/TaskStatus;Ljava/lang/String;Ljava/lang/String;)V
 	public final fun getAction ()Lio/github/pendenzlib/listener/Action;
 	public final fun getActor ()Ljava/lang/String;
 	public final fun getFrom ()Lio/github/pendenzlib/TaskStatus;
