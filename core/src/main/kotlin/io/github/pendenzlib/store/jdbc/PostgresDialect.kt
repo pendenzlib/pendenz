@@ -199,6 +199,7 @@ public object PostgresDialect : SqlDialect {
             countLane = s.countLane,
             lockFinishableCycles = s.lockFinishableCycles,
             finishCycles = s.finishCycles,
+            finishedCycles = s.finishedCycles,
             lockExpiredCycles = s.lockExpiredCycles,
             deleteFinishedCycles = s.deleteFinishedCycles,
             callOffSuccessors = s.callOffSuccessors,
@@ -492,6 +493,18 @@ public object PostgresDialect : SqlDialect {
                 SELECT 1 FROM $t AS task
                 WHERE task.${c.lane} = ${CycleLane.sql("cycle.${cc.id}")} AND task.${c.status} = ANY (?)
             )
+            """.trimIndent()
+
+        // After the two above, in their transaction: which of the locked cycles were finished, each with the
+        // number of its failed tasks, counted from the index on lane and status (ADR 0068)
+        val finishedCycles =
+            """
+            SELECT cycle.${cc.id}, cycle.${cc.type},
+                (SELECT count(*) FROM $t AS task
+                 WHERE task.${c.lane} = ${CycleLane.sql("cycle.${cc.id}")} AND task.${c.status} = ?
+                ) AS ${CycleSql.FAILED}
+            FROM $ct AS cycle
+            WHERE cycle.${cc.id} = ANY (?) AND cycle.${cc.status} = ?
             """.trimIndent()
 
         private val unused =

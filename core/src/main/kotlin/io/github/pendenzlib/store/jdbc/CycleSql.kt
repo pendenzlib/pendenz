@@ -49,6 +49,10 @@ import io.github.pendenzlib.store.CycleStore
  *   their ids in the id column (ADR 0053).
  * @property finishCycles binds the FINISHED status, finishedAt, the ids [lockFinishableCycles] returned as an
  *   array of the cycle id's SQL type, then the task statuses that keep a cycle from finishing as an array.
+ * @property finishedCycles binds the FAILED task status, the ids [lockFinishableCycles] returned as an array
+ *   of the cycle id's SQL type, then the FINISHED cycle status; returns, for those of the cycles that are
+ *   FINISHED, the id column, the type column and under [FAILED] the number of the cycle's tasks in the bound
+ *   status. Run after [finishCycles] in its transaction, when that changed a row (ADR 0068).
  * @property lockExpiredCycles binds type, the FINISHED and CANCELLED cycle statuses, the instant before which a
  *   cycle counts as expired, the limit; locks the rows of such cycles that have no task left in their lane and
  *   that no PLANNED cycle names as its predecessor until the transaction ends, skipping rows another
@@ -63,10 +67,10 @@ import io.github.pendenzlib.store.CycleStore
  * @property newestCycle binds type, then createdBy; returns all mapped cycle columns of one cycle of that type
  *   and creator: one that has not ended before those that are FINISHED or CANCELLED, then the one created
  *   last, the larger id first among cycles of one creation time. Null for a
- *   dialect written before recurring cycles (ADR 0059).
+ *   dialect without recurring cycles (ADR 0059).
  * @property latestCycleEnd binds type, then createdBy; returns, as [LATEST_END], the latest finish time of the
  *   cycles of that type and creator that are FINISHED or CANCELLED, null when there is none. Null for a
- *   dialect written before recurring cycles (ADR 0059).
+ *   dialect without recurring cycles (ADR 0059).
  */
 @Suppress("LongParameterList") // one parameter per statement, by design
 public class CycleSql(
@@ -88,66 +92,21 @@ public class CycleSql(
     public val countLane: String,
     public val lockFinishableCycles: String,
     public val finishCycles: String,
+    public val finishedCycles: String,
     public val lockExpiredCycles: String,
     public val deleteFinishedCycles: String,
     public val callOffSuccessors: String,
     public val newestCycle: String?,
     public val latestCycleEnd: String?,
 ) {
-    /** The statements of a dialect written before recurring cycles (ADR 0059): no [newestCycle], [latestCycleEnd]. */
-    public constructor(
-        insertCycle: String,
-        insertCycleWithId: String,
-        insertTasksFromQuery: (query: String, columns: List<PayloadColumn>, resourceSql: String?) -> String,
-        findCycle: String,
-        lockCycle: String,
-        lockPredecessor: String,
-        updateCycleStatus: String,
-        dueCycles: String,
-        lockDueCycle: String,
-        startPlannedCycle: String,
-        replanCycle: String,
-        pausePlannedCycle: String,
-        holdLane: String,
-        releaseLane: String,
-        cancelLane: String,
-        countLane: String,
-        lockFinishableCycles: String,
-        finishCycles: String,
-        lockExpiredCycles: String,
-        deleteFinishedCycles: String,
-        callOffSuccessors: String,
-    ) : this(
-        insertCycle,
-        insertCycleWithId,
-        insertTasksFromQuery,
-        findCycle,
-        lockCycle,
-        lockPredecessor,
-        updateCycleStatus,
-        dueCycles,
-        lockDueCycle,
-        startPlannedCycle,
-        replanCycle,
-        pausePlannedCycle,
-        holdLane,
-        releaseLane,
-        cancelLane,
-        countLane,
-        lockFinishableCycles,
-        finishCycles,
-        lockExpiredCycles,
-        deleteFinishedCycles,
-        callOffSuccessors,
-        null,
-        null,
-    )
-
     public companion object {
         /** The column alias [CycleSql.updateCycleStatus] returns the status the cycle left under. */
         public const val MOVED_FROM: String = "moved_from"
 
         /** The column alias [CycleSql.latestCycleEnd] returns the finish time under. */
         public const val LATEST_END: String = "latest_end"
+
+        /** The column alias [CycleSql.finishedCycles] returns the number of failed tasks under. */
+        public const val FAILED: String = "failed"
     }
 }

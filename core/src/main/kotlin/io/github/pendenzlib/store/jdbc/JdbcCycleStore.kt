@@ -5,6 +5,7 @@ import io.github.pendenzlib.cycle.CycleLane
 import io.github.pendenzlib.cycle.CycleRecord
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.CycleStatusTransitions
+import io.github.pendenzlib.cycle.FinishedCycle
 import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.schema.CycleColumns
@@ -262,7 +263,7 @@ internal class JdbcCycleStore<ID : Any>(
     override fun finishCycles(
         tx: StoreTransaction,
         now: Instant,
-    ): Int {
+    ): List<FinishedCycle<ID>> {
         val connection = tx.jdbc
         val finishable = CycleStatusTransitions.sourcesOf(CycleStatus.FINISHED).map { it.name }
         val unfinished = OperatorMoves.unfinished.map { it.name }
@@ -271,12 +272,27 @@ internal class JdbcCycleStore<ID : Any>(
                 bind.stringArray(connection, finishable)
                 bind.stringArray(connection, unfinished)
             }) { rs -> buildList<Any> { while (rs.next()) add(rs.id()) } }
-        if (locked.isEmpty()) return 0
-        return connection.update(sql.finishCycles) { bind ->
-            bind.string(CycleStatus.FINISHED.name)
-            bind.instant(now)
+        if (locked.isEmpty()) return emptyList()
+        val changed =
+            connection.update(sql.finishCycles) { bind ->
+                bind.string(CycleStatus.FINISHED.name)
+                bind.instant(now)
+                bind.idArray(connection, idType.sqlType, locked)
+                bind.stringArray(connection, unfinished)
+            }
+        if (changed == 0) return emptyList()
+        // FINISHED is no status the first statement locks: a locked cycle that is FINISHED now was finished
+        // by this transaction (ADR 0068)
+        return connection.query(sql.finishedCycles, { bind ->
+            bind.string(TaskStatus.FAILED.name)
             bind.idArray(connection, idType.sqlType, locked)
-            bind.stringArray(connection, unfinished)
+            bind.string(CycleStatus.FINISHED.name)
+        }) { rs ->
+            buildList {
+                while (rs.next()) {
+                    add(FinishedCycle(rs.id(), rs.getString(cycle.type), now, rs.getInt(CycleSql.FAILED)))
+                }
+            }
         }
     }
 
