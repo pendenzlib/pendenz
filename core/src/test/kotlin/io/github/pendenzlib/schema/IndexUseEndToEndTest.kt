@@ -161,6 +161,31 @@ class IndexUseEndToEndTest {
         assertThat(plan.indexes()).contains("${cycles.name}_planned_idx")
     }
 
+    @Test
+    fun `callOffSuccessors - pass for cycles, 20 of 5000 cycles planned - the index of planned cycles`() {
+        // Arrange
+        val cycles = CycleTable(IdType.BIGINT, name = "${table.name}_cycle")
+        db.sql(PostgresDdl.createCycleTable(cycles))
+        db.sql(
+            """
+            INSERT INTO "${cycles.name}" (task_type, status, created_by, starts_after, starts_after_end, finished_at)
+            SELECT 'greet', CASE WHEN i % 250 = 0 THEN 'PLANNED' WHEN i % 250 = 249 THEN 'CANCELLED' ELSE 'FINISHED' END,
+                   CASE WHEN i % 250 = 0 THEN 'successor:greet' END,
+                   CASE WHEN i % 250 = 0 THEN i - 1 END,
+                   CASE WHEN i % 250 = 0 THEN 'FINISHED' END,
+                   CASE WHEN i % 250 <> 0 THEN now() END
+            FROM generate_series(1, 5000) AS i
+            """.trimIndent(),
+        )
+        db.sql("""ANALYZE "${cycles.name}"""")
+
+        // Act
+        val plan = plan(cycleSql.callOffSuccessors, "CANCELLED", now, "successor:")
+
+        // Assert
+        assertThat(plan.indexes()).contains("${cycles.name}_planned_idx")
+    }
+
     /**
      * Twenty planned cycles, each behind a cancelled one with a hundred cancelled tasks, two of which still
      * have the lock their handler runs under. Returns the id of one of the planned cycles.

@@ -34,6 +34,7 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * The contract every [TaskStore] fulfils, run once per implementation.
@@ -3476,6 +3477,7 @@ abstract class TaskStoreContractTest {
             startsAfterEnd: PredecessorEnd? = null,
             type: String = "invoice-run",
             paused: Boolean = false,
+            createdBy: String = "ops",
         ): Long =
             store.transaction {
                 cycleStore.insertCycle(
@@ -3485,7 +3487,7 @@ abstract class TaskStoreContractTest {
                         type,
                         "November",
                         t0,
-                        "ops",
+                        createdBy,
                         CycleStatus.PLANNED,
                         startsAt,
                         startsAfter,
@@ -3500,6 +3502,22 @@ abstract class TaskStoreContractTest {
             id: Long,
             paused: Boolean = true,
         ): Boolean = store.transaction { cycleStore.pausePlannedCycle(it, id, paused) }
+
+        /** A cycle of reminders as a rule plans it behind the cycle [predecessor]. */
+        private fun behind(predecessor: Long): NewCycle<Long> =
+            NewCycle(
+                null,
+                "reminder-run",
+                null,
+                t1,
+                "successor:invoice-run",
+                CycleStatus.PLANNED,
+                null,
+                predecessor,
+                PredecessorEnd.FINISHED,
+                null,
+                false,
+            )
 
         /** A cycle that was started at [t0] and has left ACTIVE for [status] at [t0]. */
         private suspend fun cycleIn(status: CycleStatus): Long =
@@ -3832,6 +3850,72 @@ abstract class TaskStoreContractTest {
                 // Assert
                 val left = store.transaction { store.search(it, TaskQuery(lane = lane)) }
                 assertThat(left.map { it.id }).containsExactly(before)
+            }
+
+        @Test
+        fun `startOfPlannedCycle - start throws after a task and a cycle planned behind it - leaves neither`() =
+            runBlocking<Unit> {
+                // Arrange
+                val november = plan()
+                val lane = CycleLane.of(november)
+                val successor = AtomicReference<Long>()
+
+                runCatching {
+                    store.transaction { tx ->
+                        cycleStore.startOfPlannedCycle(tx, november) {
+                            cycleStore.lockDueCycle(tx, november, t1)
+                            store.insert(tx, pending("invoice", "Ada").inLane(lane))
+                            successor.set(cycleStore.insertCycle(tx, behind(november)))
+                            error("the source of the invoices is down")
+                        }
+                    }
+                }
+
+                // Assert
+                assertThat(store.transaction { cycleStore.countLane(it, lane) }).isEmpty()
+                assertThat(cycle(november)!!.status).isEqualTo(CycleStatus.PLANNED)
+                assertThat(cycle(successor.get())).isNull()
+            }
+
+        @Test
+        fun `callOffSuccessors - planned cycles of every kind - cancels and returns those that fit, no other`() =
+            runBlocking<Unit> {
+                // Arrange
+                val byRule = "successor:invoice-run"
+                val cancelled = cycleIn(CycleStatus.CANCELLED)
+                val finished = cycleIn(CycleStatus.FINISHED)
+                val active = cycleIn(CycleStatus.ACTIVE)
+                val afterFinished = PredecessorEnd.FINISHED
+                val fits = plan(startsAfter = cancelled, startsAfterEnd = afterFinished, createdBy = byRule)
+                val withoutAnEnd = plan(startsAfter = cancelled, type = "reminder-run", createdBy = byRule)
+                val staying =
+                    mapOf(
+                        "asks for ANY" to
+                            plan(startsAfter = cancelled, startsAfterEnd = PredecessorEnd.ANY, createdBy = byRule),
+                        "planned by a caller" to plan(startsAfter = cancelled, startsAfterEnd = afterFinished),
+                        "paused" to plan(startsAfter = cancelled, paused = true, createdBy = byRule),
+                        "behind a finished cycle" to plan(startsAfter = finished, createdBy = byRule),
+                        "behind an active cycle" to plan(startsAfter = active, createdBy = byRule),
+                        "without a predecessor" to plan(createdBy = byRule),
+                    )
+
+                val calledOff = store.transaction { cycleStore.callOffSuccessors(it, "successor:", t1) }
+
+                // Assert
+                assertThat(calledOff.map { Triple(it.id, it.type, it.createdBy) }).containsExactlyInAnyOrder(
+                    Triple(fits, "invoice-run", byRule),
+                    Triple(withoutAnEnd, "reminder-run", byRule),
+                )
+                listOf(fits, withoutAnEnd).forEach { id ->
+                    val record = cycle(id)!!
+                    assertThat(record.status).describedAs("cycle %s", id).isEqualTo(CycleStatus.CANCELLED)
+                    assertThat(record.finishedAt).describedAs("cycle %s", id).isEqualTo(t1)
+                    assertThat(record.version).describedAs("cycle %s", id).isEqualTo(1)
+                }
+                staying.forEach { (situation, id) ->
+                    assertThat(cycle(id)!!.status).describedAs(situation).isEqualTo(CycleStatus.PLANNED)
+                }
+                assertThat(store.transaction { cycleStore.callOffSuccessors(it, "successor:", t1) }).isEmpty()
             }
 
         @Test

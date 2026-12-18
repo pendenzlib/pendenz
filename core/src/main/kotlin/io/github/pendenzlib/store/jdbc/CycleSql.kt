@@ -56,6 +56,10 @@ import io.github.pendenzlib.store.CycleStore
  * @property deleteFinishedCycles binds the ids [lockExpiredCycles] returned as an array of the cycle id's SQL
  *   type; deletes those that still have no task in their lane and that no PLANNED cycle names, read after the
  *   locks were taken (ADR 0057).
+ * @property callOffSuccessors binds the CANCELLED status, finishedAt, then the prefix of the creator; cancels
+ *   the PLANNED cycles that are not paused, whose creator starts with the prefix, whose end asked of the
+ *   predecessor is not ANY and whose predecessor is CANCELLED, skipping rows another transaction holds, and
+ *   returns the id, the type and the creator column of each (ADR 0067).
  * @property newestCycle binds type, then createdBy; returns all mapped cycle columns of one cycle of that type
  *   and creator: one that has not ended before those that are FINISHED or CANCELLED, then the one created
  *   last, the larger id first among cycles of one creation time. Null for a
@@ -86,6 +90,7 @@ public class CycleSql(
     public val finishCycles: String,
     public val lockExpiredCycles: String,
     public val deleteFinishedCycles: String,
+    public val callOffSuccessors: String,
     public val newestCycle: String?,
     public val latestCycleEnd: String?,
 ) {
@@ -111,6 +116,7 @@ public class CycleSql(
         finishCycles: String,
         lockExpiredCycles: String,
         deleteFinishedCycles: String,
+        callOffSuccessors: String,
     ) : this(
         insertCycle,
         insertCycleWithId,
@@ -132,6 +138,7 @@ public class CycleSql(
         finishCycles,
         lockExpiredCycles,
         deleteFinishedCycles,
+        callOffSuccessors,
         null,
         null,
     )

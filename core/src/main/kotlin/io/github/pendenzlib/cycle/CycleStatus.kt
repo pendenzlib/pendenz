@@ -79,7 +79,10 @@ public object CycleStatusTransitions {
  * cycle with [ANY] is due whatever still runs in the cycles before it.
  */
 public enum class PredecessorEnd {
-    /** The predecessor is FINISHED, with or without failed tasks. Behind a cancelled one the cycle waits. */
+    /**
+     * The predecessor is FINISHED, with or without failed tasks. Behind a cancelled one the cycle waits; a
+     * cycle a rule of `cycleAfter` planned is called off there by the next pass for cycles (ADR 0067).
+     */
     FINISHED,
 
     /** The predecessor is FINISHED or CANCELLED: the two runs only must not overlap. */

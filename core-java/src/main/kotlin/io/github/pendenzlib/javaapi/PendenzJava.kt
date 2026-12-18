@@ -13,6 +13,7 @@ import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.connection.ConnectionProvider
 import io.github.pendenzlib.cycle.CycleRecurrence
 import io.github.pendenzlib.cycle.CycleSource
+import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.listener.CallerDefaults
 import io.github.pendenzlib.listener.ErrorDescription
 import io.github.pendenzlib.listener.TaskInterceptor
@@ -415,6 +416,18 @@ public class PendenzJava<ID : Any> private constructor(
             type: TaskType<P>,
             source: CycleSource<ID, P>,
         ): Builder<ID> = apply { inner.cycleSource(type, source) }
+
+        /**
+         * After every cycle of [predecessor], plan a cycle of [type] behind it, in the transaction of the
+         * start (ADR 0067): `cycleAfter(SCAN, TRENDS)`. Without [end] the successor is called off behind a
+         * cancelled predecessor; with `PredecessorEnd.ANY` it starts there. See `Pendenz.Builder.cycleAfter`.
+         */
+        @JvmOverloads
+        public fun cycleAfter(
+            predecessor: TaskType<*>,
+            type: TaskType<*>,
+            end: PredecessorEnd = PredecessorEnd.FINISHED,
+        ): Builder<ID> = apply { inner.cycleAfter(predecessor, type, end) }
 
         public fun build(): PendenzJava<ID> {
             val interceptors = interceptors.toList()

@@ -64,7 +64,7 @@ internal class OutcomeWriter<ID : Any>(
 ) {
     private val log = LoggerFactory.getLogger(OutcomeWriter::class.java)
     private val occurrences = Occurrences(store, registry.schedules)
-    private val cycleStarter = store.cycles?.let { CycleStarter(store, it) }
+    private val cycleStarter = store.cycles?.let { CycleStarter(store, it, registry.cycleSuccessors) }
 
     /**
      * Writes how [task]'s run [ended] and returns what was written, or
@@ -123,7 +123,7 @@ internal class OutcomeWriter<ID : Any>(
             // The handler could only collect a start with cycles enabled, so the starter exists
             cycleStarts.forEach { start ->
                 val started = cycleStarter!!.start(tx, start, now)
-                events += { it.onCycleStarted(started) }
+                events += { started.report(it) }
             }
             // A task that waits for its next attempt or is held is still open: its series gets no occurrence
             if (outcome !is Outcome.Retry && outcome !is Outcome.Deferred && outcome !is Outcome.HandedOver) {

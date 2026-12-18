@@ -1032,3 +1032,11 @@ pass, and those of a part of the pass that fails, are written at most
 once per `WorkerOptions.failureLogInterval`
 ([ADR 0065](0065-the-log-of-a-step-that-keeps-failing.md)). With the
 default intervals that is once per pass, as decided here.
+
+Note of 2026-12-18: [ADR 0067](0067-successor-cycles.md) lets a queue
+declare that every cycle of one type is followed by a cycle of another.
+The start of a cycle then inserts the planned cycle behind it, with the
+creator `successor:` and the type of the predecessor. Such a successor
+that waits for `FINISHED` behind a cancelled cycle does not stay
+`PLANNED` as this ADR decided for a cycle somebody planned: the pass
+for cycles cancels it. A cycle planned by a caller waits as before.

@@ -65,7 +65,11 @@ cycles starts with `action=start`, as it counts `cycles.start`
 ([ADR 0057](adr/0057-planned-cycles.md)). A start that fails is not
 counted; it is in the log of the worker. A cycle that a recurrence
 plans is counted with `action=plan` like one of `cycles.plan`
-([ADR 0059](adr/0059-recurring-cycles.md)). A pause and a resume of a
+([ADR 0059](adr/0059-recurring-cycles.md)). So is the successor a rule
+of `cycleAfter` plans with the start of its predecessor, and a
+successor the pass calls off behind a cancelled cycle is counted with
+`action=cancel` like one of `cycles.cancel`
+([ADR 0067](adr/0067-successor-cycles.md)). A pause and a resume of a
 planned cycle are counted with `action=pause` and `resume`, together
 with those of a cycle that runs
 ([ADR 0064](adr/0064-pausing-a-planned-cycle.md)).

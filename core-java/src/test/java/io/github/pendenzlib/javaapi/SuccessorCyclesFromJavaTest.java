@@ -1,0 +1,78 @@
+package io.github.pendenzlib.javaapi;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.pendenzlib.TaskType;
+import io.github.pendenzlib.cycle.CyclePlan;
+import io.github.pendenzlib.cycle.CycleRecord;
+import io.github.pendenzlib.cycle.CycleStatus;
+import io.github.pendenzlib.cycle.CycleTasks;
+import io.github.pendenzlib.cycle.PredecessorEnd;
+import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** Successor cycles from Java (ADR 0067): the rule on the builder of the facade, with and without an end. */
+class SuccessorCyclesFromJavaTest {
+
+    static final TaskType<Greeting> INVITE = new TaskType<>("invite", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> REMIND = new TaskType<>("remind", GreetingCodec.INSTANCE);
+    static final List<Greeting> GUESTS = List.of(new Greeting("Ada"), new Greeting("Bob"));
+
+    private static PendenzJava.Builder<Long> builder() {
+        return PendenzJava.builder()
+                .inMemory()
+                .register(INVITE, (ctx, p) -> {})
+                .register(REMIND, (ctx, p) -> {})
+                .cycleSource(REMIND, cycle -> CyclePlan.of(CycleTasks.of(GUESTS)));
+    }
+
+    @Test
+    void cycleAfter_withoutAnEnd_theStartPlansTheSuccessorAndThePassStartsItAfterThePredecessor() {
+        try (PendenzJava<Long> pendenz = builder().cycleAfter(INVITE, REMIND).build()) {
+            // Arrange
+            Long invitations = pendenz.cycles().start(INVITE, CycleTasks.of(GUESTS));
+            CycleRecord<Long> planned = pendenz.cycles().find(invitations + 1).orElseThrow();
+            pendenz.runPending();
+
+            // Act
+            pendenz.runMaintenance();
+
+            // Assert
+            assertThat(planned.getStatus()).isEqualTo(CycleStatus.PLANNED);
+            assertThat(planned.getType()).isEqualTo("remind");
+            assertThat(planned.getStartsAfter()).isEqualTo(invitations);
+            assertThat(planned.getStartsAfterEnd()).isEqualTo(PredecessorEnd.FINISHED);
+            assertThat(planned.getCreatedBy()).isEqualTo("successor:invite");
+            assertThat(pendenz.cycles().find(invitations + 1).orElseThrow().getStatus()).isEqualTo(CycleStatus.ACTIVE);
+        }
+    }
+
+    @Test
+    void cycleAfter_withoutAnEndAndPredecessorCancelled_thePassCallsTheSuccessorOff() {
+        try (PendenzJava<Long> pendenz = builder().cycleAfter(INVITE, REMIND).build()) {
+            // Arrange
+            Long invitations = pendenz.cycles().start(INVITE, CycleTasks.of(GUESTS));
+            pendenz.cycles().cancel(invitations);
+
+            pendenz.runMaintenance();
+
+            assertThat(pendenz.cycles().find(invitations + 1).orElseThrow().getStatus())
+                    .isEqualTo(CycleStatus.CANCELLED);
+        }
+    }
+
+    @Test
+    void cycleAfter_withAnyAndPredecessorCancelled_thePassStartsTheSuccessor() {
+        try (PendenzJava<Long> pendenz = builder().cycleAfter(INVITE, REMIND, PredecessorEnd.ANY).build()) {
+            // Arrange
+            Long invitations = pendenz.cycles().start(INVITE, CycleTasks.of(GUESTS));
+            pendenz.cycles().cancel(invitations);
+
+            pendenz.runMaintenance();
+
+            assertThat(pendenz.cycles().find(invitations + 1).orElseThrow().getStatus())
+                    .isEqualTo(CycleStatus.ACTIVE);
+        }
+    }
+}

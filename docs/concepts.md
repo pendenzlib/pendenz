@@ -267,9 +267,10 @@ pendenz.cycles.resume(first)    // due when Monday has come
 Workers start planned cycles in their **pass for cycles**, which runs
 every `WorkerOptions.cycleInterval`, by default the maintenance
 interval. The pass first finishes the cycles whose tasks are all
-finished, then plans for the [recurrences](#recurring-cycles), and
-then starts the due ones, so a cycle that waits for another starts in
-the pass that ended it. A cycle so waits for the pass twice, for its
+finished, then calls off the [successors](#successor-cycles) of
+cancelled cycles on a queue with such a rule, then plans for the
+[recurrences](#recurring-cycles), and then starts the due ones, so a
+cycle that waits for another starts in the pass that ended it. A cycle so waits for the pass twice, for its
 start and for its end, each time up to one interval, and a chain of
 three short cycles takes up to four intervals beside its work; a
 shorter `cycleInterval` shortens the wait. Each start is a transaction
@@ -289,6 +290,60 @@ during a start leaves the cycle `PLANNED`. Retention never removes a
 planned cycle and keeps a finished cycle that a planned cycle names. The
 in-memory store cannot run a query: there a source returns
 `CycleTasks.of(...)`.
+
+### Successor cycles
+
+A rule on the builder says that a cycle of one type follows every cycle
+of another ([ADR 0067](adr/0067-successor-cycles.md)):
+
+```kotlin
+val pendenz = Pendenz.create(table) {
+    dataSource(dataSource)
+    enableCycles()
+    register(scanRepositories, ScanHandler(repositories))
+    register(computeTrends, TrendHandler(repositories))
+    cycleSource(computeTrends) { CycleTasks.query("SELECT r.id FROM repository r WHERE r.scanned_at IS NOT NULL") }
+    cycleAfter(scanRepositories, computeTrends)                       // called off behind a cancelled scan
+    // cycleAfter(scanRepositories, computeTrends, PredecessorEnd.ANY)   starts behind a cancelled scan as well
+}
+```
+
+- The transaction that starts a cycle of the first type inserts the
+  cycle of the second as `PLANNED` behind it: for `cycles.start`, also
+  inside the caller's transaction, for a handler's `startCycle` and for
+  the start of a planned cycle by the pass, which covers the cycles of
+  a recurrence. A start that is rolled back leaves no successor, and a
+  database that refuses the successor fails the start.
+- The successor is a planned cycle like any other: its tasks come from
+  the cycle source of its type when the pass starts it, and it can be
+  paused, replanned and cancelled. Its `created_by` is `successor:` and
+  the name of the predecessor type, and its tasks carry the same
+  creator. Callers cannot use a creator with that prefix: `enqueue`,
+  `cycles.start` and `cycles.plan` refuse it.
+- The listener hears the plan as `onCycleMoved` with the action
+  `PLAN_CYCLE` and the creator as actor, after `onCycleStarted` of the
+  predecessor.
+- Behind a predecessor that was **cancelled**, by `cycles.cancel`, the
+  generated function or an `UPDATE`, the next pass for cycles calls the
+  successor off: it becomes `CANCELLED`, and the listener hears
+  `CANCEL_CYCLE` with the creator as actor. A rule with
+  `PredecessorEnd.ANY` starts the successor there instead. A successor
+  that is paused, or that was replanned to `ANY`, is not called off. A
+  cycle that a caller planned behind the same cycle is not either: it
+  waits, as described under [planned cycles](#planned-cycles).
+- The call-off looks at the creator and not at the rules of the queue:
+  the pass of any queue with at least one rule calls off the successors
+  of every rule on its cycle table. A queue without a rule runs no
+  call-off.
+- A type may have several successors and follow several types. The
+  builder refuses a circle of rules, a type that is not registered, a
+  successor type without a cycle source and the same pair twice.
+- The rule is read from the queue that starts the cycle. While a
+  deployment adds a rule, an instance with the older code starts cycles
+  that nothing follows.
+- In the in-memory store `cycles.start` and a handler's `startCycle`
+  run without a rollback, as they do without a rule; the successor is
+  inserted last, so a start that fails before leaves none.
 
 ### Recurring cycles
 

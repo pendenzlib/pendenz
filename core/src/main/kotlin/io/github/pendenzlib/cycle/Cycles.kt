@@ -7,7 +7,6 @@ import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.listener.Action
 import io.github.pendenzlib.listener.CallerDefaults
-import io.github.pendenzlib.schedule.ScheduleMark
 import io.github.pendenzlib.store.CycleRecurrenceStore
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.NewCycle
@@ -41,6 +40,10 @@ public class Cycles<ID : Any> internal constructor(
      * of its own. The tasks come from a query or a list, see [CycleTasks];
      * they share the cycle's id as their lane, and the priority and the
      * resource of [options]. See ADR 0016 and ADR 0017.
+     *
+     * For every rule of `cycleAfter` whose predecessor is [type], the same
+     * transaction inserts a planned cycle of the rule's type behind this
+     * one; the listener hears of each plan after the start (ADR 0067).
      *
      * @param options the optional attributes of the cycle; see [CycleOptions].
      * @return the cycle's id.
@@ -107,8 +110,7 @@ public class Cycles<ID : Any> internal constructor(
                 options.resource,
                 reporting.correlationOr(options.correlationId),
             )
-        ScheduleMark.requireNotReserved("createdBy", start.createdBy)
-        RecurrenceMark.requireNotReserved("createdBy", start.createdBy)
+        ReservedCreators.requireNone(start.createdBy)
         return start
     }
 
@@ -117,9 +119,9 @@ public class Cycles<ID : Any> internal constructor(
         events: Events<ID>,
         start: CycleStart<ID, *>,
     ): ID {
-        val started = CycleStarter(store, cycleStore).start(tx, start, clock.instant())
-        events.add { it.onCycleStarted(started) }
-        return started.id
+        val started = CycleStarter(store, cycleStore, registry.cycleSuccessors).start(tx, start, clock.instant())
+        events.add { started.report(it) }
+        return started.started.id
     }
 
     /**
@@ -352,6 +354,10 @@ public class Cycles<ID : Any> internal constructor(
      * [io.github.pendenzlib.Pendenz.cancel]). A cycle planned behind this one with [PredecessorEnd.ANY] waits
      * until they have returned (ADR 0061); one whose handler never returns keeps it PLANNED until its worker
      * is stopped or [replan] takes the predecessor out of the plan.
+     *
+     * A cycle a rule of `cycleAfter` planned behind this one is not cancelled by this call. The next pass for
+     * cycles of a queue with a rule calls it off, unless the rule says [PredecessorEnd.ANY] or the successor
+     * is paused (ADR 0067).
      */
     public suspend fun cancel(
         id: ID,

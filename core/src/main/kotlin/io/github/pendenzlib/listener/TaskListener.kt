@@ -142,7 +142,9 @@ public interface TaskListener<ID : Any> {
      * A cycle was paused, resumed or cancelled, together with [CycleEvent.tasks] of its tasks; or
      * [CycleEvent.tasks] held tasks of it were resumed at once ([Action.RESUME_HELD]), which is not reported when
      * there were none; or a cycle was planned ([Action.PLAN_CYCLE]) or its plan changed
-     * ([Action.REPLAN_CYCLE]), both without tasks (ADR 0057).
+     * ([Action.REPLAN_CYCLE]), both without tasks (ADR 0057). A start of a type with a rule of `cycleAfter`
+     * reports the plan of each successor here, after [onCycleStarted]; the pass that calls a successor off
+     * behind a cancelled cycle reports [Action.CANCEL_CYCLE] for it (ADR 0067).
      */
     public fun onCycleMoved(cycle: CycleEvent<ID>) {}
 

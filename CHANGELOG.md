@@ -10,6 +10,21 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Added
 
+- **Successor cycles** (ADR 0067). `Pendenz.Builder.cycleAfter(
+  predecessor, type)` declares that a cycle of one type follows every
+  cycle of another. The transaction that starts a cycle of the
+  predecessor type inserts the successor as `PLANNED` behind it,
+  created by `successor:` and the name of the predecessor type: for
+  `cycles.start`, for a handler's `startCycle` and for the start of a
+  planned cycle by the pass. The listener hears the plan in
+  `onCycleMoved` after the start. Behind a cancelled predecessor the
+  next pass for cycles calls the successor off and reports
+  `CANCEL_CYCLE` with the creator as actor; the optional third
+  argument `PredecessorEnd.ANY` starts it there instead. The schema
+  check reports a `created_by` column that is too narrow for the
+  creator of a rule as an error, on the task table and on the cycle
+  table. The builder of the Java facade has the same method, with
+  and without the end.
 - **`TaskContext.cycleId`**: the id of the cycle a task belongs to,
   null for a task outside a cycle. A handler that writes rows which
   refer to the cycle reads it there instead of cutting it out of the
@@ -312,6 +327,19 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Changed
 
+- **Breaking for a store or a dialect of an application** (ADR 0067):
+  `CycleStore` has the new method `callOffSuccessors` without a
+  default, which returns a `CalledOffCycle` for every planned cycle it
+  cancelled, and `CycleSql` takes the statement `callOffSuccessors` in
+  both constructors, after `deleteFinishedCycles`. A store that is not
+  compiled again fails in the pass of a queue with a rule with an
+  `AbstractMethodError`.
+- **`successor:` is a reserved prefix for creators** (ADR 0067), as
+  `schedule:` and `recurrence:` are: `enqueue`, `cycles.start` and
+  `cycles.plan` refuse a `createdBy` that starts with it with an
+  `IllegalArgumentException`. A planned cycle that carries such a
+  creator from before, behind a cancelled cycle and not paused, is
+  called off by the first pass of a queue with a rule.
 - **Nineteen error messages name the next step.** The text that says
   what is wrong stays and the step follows it: a task type that is not
   registered names `register()`, a builder without a data source the

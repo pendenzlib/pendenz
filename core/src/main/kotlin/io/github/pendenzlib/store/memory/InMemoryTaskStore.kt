@@ -13,6 +13,7 @@ import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.resource.ResourceLimit
 import io.github.pendenzlib.schema.IdType
+import io.github.pendenzlib.store.CalledOffCycle
 import io.github.pendenzlib.store.ClaimGroup
 import io.github.pendenzlib.store.ClaimTerms
 import io.github.pendenzlib.store.ClaimedTask
@@ -661,7 +662,8 @@ public class InMemoryTaskStore<ID : Any>(
     /**
      * Nothing rolls back here and a lock lasts for one call, so the start is one call: the lock of the
      * store is held over [start]. Every other call on the store waits until the start has made the cycle
-     * ACTIVE or has failed, and the tasks a failed start inserted into the cycle's lane are removed.
+     * ACTIVE or has failed, and the tasks a failed start inserted into the cycle's lane are removed, with
+     * the planned cycles it inserted behind the cycle (ADR 0067).
      *
      * [start] calls the cycle source, code of the application. A source that waits for another thread
      * that uses this store does not return: that thread waits for the lock the start holds.
@@ -674,12 +676,37 @@ public class InMemoryTaskStore<ID : Any>(
         locked(tx) {
             val lane = CycleLane.of(id)
             val before = rows.values.filter { it.lane == lane }.mapTo(HashSet()) { it.id }
+            val behind = cycleRows.values.filter { it.startsAfter == id }.mapTo(HashSet()) { it.id }
             var started = false
             try {
                 start().also { started = true }
             } finally {
-                if (!started) rows.values.removeIf { it.lane == lane && it.id !in before }
+                if (!started) {
+                    rows.values.removeIf { it.lane == lane && it.id !in before }
+                    // The successors a rule planned behind the cycle in this start (ADR 0067)
+                    cycleRows.values.removeIf {
+                        it.status == CycleStatus.PLANNED && it.startsAfter == id && it.id !in behind
+                    }
+                }
             }
+        }
+
+    override fun callOffSuccessors(
+        tx: StoreTransaction,
+        creatorPrefix: String,
+        now: Instant,
+    ): List<CalledOffCycle<ID>> =
+        locked(tx) {
+            cycleRows.values
+                .filter { it.status == CycleStatus.PLANNED && !it.paused && it.startsAfterEnd != PredecessorEnd.ANY }
+                .filter { it.createdBy?.startsWith(creatorPrefix) == true }
+                .filter { waiting -> waiting.startsAfter?.let { cycleRows[it]?.status } == CycleStatus.CANCELLED }
+                .map {
+                    it.status = CycleStatus.CANCELLED
+                    it.finishedAt = now
+                    it.version++
+                    CalledOffCycle(it.id, it.type, it.createdBy.orEmpty())
+                }
         }
 
     /** One process and one lock object: the row is read; [startOfPlannedCycle] holds the lock over a start. */

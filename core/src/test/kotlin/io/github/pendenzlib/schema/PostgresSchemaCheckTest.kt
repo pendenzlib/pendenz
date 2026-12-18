@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.sql.SQLException
 import java.time.Duration
 import javax.sql.DataSource
@@ -693,6 +694,51 @@ class PostgresSchemaCheckTest {
             // Assert
             assertThat(findings.map { it.severity }).describedAs("width $width").hasSize(warnings)
             assertThat(findings).describedAs("width $width").allMatch { it.severity == Severity.WARNING }
+        }
+    }
+
+    @Nested
+    inner class SuccessorCycles {
+        /** The queue of the test with the rule that a cycle of archiving follows every cycle of closing. */
+        private fun withARule(): Pendenz<Long> =
+            queue {
+                register(archiveInvoice) { _, _ -> }
+                cycleSource(archiveInvoice) { CycleTasks.of(listOf(Invoice("2026-10"))) }
+                cycleAfter(closeInvoice, archiveInvoice)
+            }
+
+        @ParameterizedTest
+        @ValueSource(strings = ["task", "cycle"])
+        fun `check - created_by one character too narrow for the creator of a rule - an error naming the rule`(
+            table: String,
+        ) {
+            db.sql("""ALTER TABLE "${nameOf(table)}" ALTER COLUMN created_by TYPE varchar(22)""")
+
+            val findings = PostgresSchemaCheck.check(db.dataSource, withARule())
+
+            // Assert
+            assertThat(findings.map { it.severity }).describedAs(table).containsExactly(Severity.ERROR)
+            val finding = findings.single()
+            assertThat(finding.table).isEqualTo(nameOf(table))
+            assertThat(finding.column).isEqualTo("created_by")
+            assertThat(finding.message).contains("successor:close-invoice", "cycleAfter", "22", "23")
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = ["task", "cycle"])
+        fun `check - created_by just wide enough for the creator of a rule - no finding`(table: String) {
+            db.sql("""ALTER TABLE "${nameOf(table)}" ALTER COLUMN created_by TYPE varchar(23)""")
+
+            val findings = PostgresSchemaCheck.check(db.dataSource, withARule())
+
+            assertThat(findings).describedAs(table).isEmpty()
+        }
+
+        @Test
+        fun `check - tables as the generated DDL creates them, queue with a rule - no finding`() {
+            val findings = PostgresSchemaCheck.check(db.dataSource, withARule())
+
+            assertThat(findings).isEmpty()
         }
     }
 

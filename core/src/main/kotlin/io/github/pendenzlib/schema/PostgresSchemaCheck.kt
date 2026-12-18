@@ -262,6 +262,7 @@ internal object ExpectedTables {
                 Width(c.lockedBy, facts.workerId.length, "the worker id ${facts.workerId}"),
                 creatorWidth(c.createdBy, facts, Severity.ERROR),
                 recurrenceWidth(c.createdBy, facts),
+                successorWidth(c.createdBy, facts),
                 facts.longestScheduleKey?.let {
                     Width(c.idempotencyKey, it, "the idempotency key of a schedule's occurrence")
                 },
@@ -300,6 +301,7 @@ internal object ExpectedTables {
                 // Only a cycle that the handler of a scheduled task starts takes the schedule's creator
                 creatorWidth(c.createdBy, facts, Severity.WARNING),
                 recurrenceWidth(c.createdBy, facts),
+                successorWidth(c.createdBy, facts),
             )
         val times = listOf(c.createdAt, c.finishedAt, c.startsAt, c.startedAt)
         return ExpectedTable("cycle table", table.name, "createCycleTable", c.all, widths, listOf(c.status), times)
@@ -329,6 +331,15 @@ internal object ExpectedTables {
         facts.recurringTypes.maxByOrNull { it.length }?.let {
             val creator = RecurrenceMark.creator(it)
             Width(column, creator.length, "the creator $creator of a recurrence's cycles", Severity.WARNING)
+        }
+
+    /** A rule is code: every start of its predecessor type writes the creator, and the tasks get it (ADR 0067). */
+    private fun successorWidth(
+        column: String,
+        facts: SchemaFacts,
+    ): Width? =
+        facts.successorCreators.maxByOrNull { it.length }?.let {
+            Width(column, it.length, "the creator $it of the cycles a rule of cycleAfter plans")
         }
 
     /** The longest resource name fixed on a task type: every task of the type has it. */

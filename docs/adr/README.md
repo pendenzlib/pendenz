@@ -72,3 +72,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0064](0064-pausing-a-planned-cycle.md) | Pausing a planned cycle | accepted |
 | [0065](0065-the-log-of-a-step-that-keeps-failing.md) | The log of a step that keeps failing | accepted |
 | [0066](0066-the-exceptions-of-the-java-facade.md) | The exceptions of the Java facade | accepted |
+| [0067](0067-successor-cycles.md) | Successor cycles | accepted |

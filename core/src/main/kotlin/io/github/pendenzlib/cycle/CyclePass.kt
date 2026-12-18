@@ -3,6 +3,7 @@ package io.github.pendenzlib.cycle
 import io.github.pendenzlib.RepeatedFailures
 import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.listener.Action
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.rethrowWhenStopped
 import io.github.pendenzlib.store.CycleStore
@@ -19,11 +20,13 @@ import java.time.Clock
 
 /**
  * One pass for cycles (ADR 0057): the cycles whose tasks are all finished
- * are marked FINISHED (ADR 0053), then the next cycle of every recurrence
- * is planned (ADR 0059), then the planned cycles that are due and whose
- * type has a source on this queue are started, each in a transaction of
- * its own. A cycle that waits for another so starts in the pass that
- * ended it, and so does the successor a recurrence plans for it.
+ * are marked FINISHED (ADR 0053), then the successors of rules that wait
+ * behind a cancelled cycle are called off, on a queue with a rule (ADR
+ * 0067), then the next cycle of every recurrence is planned (ADR 0059),
+ * then the planned cycles that are due and whose type has a source on
+ * this queue are started, each in a transaction of its own. A cycle
+ * that waits for another so starts in the pass that ended it, and so
+ * does the successor a recurrence plans for it.
  */
 internal class CyclePass<ID : Any>(
     private val store: TaskStore<ID>,
@@ -55,6 +58,9 @@ internal class CyclePass<ID : Any>(
     suspend fun run() {
         val cycles = store.cycles ?: return
         isolated("finishing cycles") { finish(cycles) }
+        if (registry.cycleSuccessors.isNotEmpty()) {
+            isolated("calling off the successors of cancelled cycles") { callOff(cycles) }
+        }
         isolated("planning for the recurrences") { recurrences.run(cycles) }
         isolated("reading the planned cycles that are due") { startDue(cycles) }
     }
@@ -86,6 +92,39 @@ internal class CyclePass<ID : Any>(
     private suspend fun finish(cycles: CycleStore<ID>) {
         val finished = store.transaction { tx -> cycles.finishCycles(tx, clock.instant()) }
         if (finished > 0) log.info("{} cycle(s) finished", finished)
+    }
+
+    /**
+     * Cancels the planned cycles of rules that wait for FINISHED behind a cancelled cycle, in one
+     * transaction, and reports each (ADR 0067): every such row, also one that another queue on these tables
+     * planned. The stop is asked for before; the transaction and its events run non-cancellable, so that a
+     * call-off that commits is reported.
+     */
+    private suspend fun callOff(cycles: CycleStore<ID>) {
+        currentCoroutineContext().ensureActive()
+        withContext(NonCancellable) {
+            val calledOff =
+                store.transaction { tx -> cycles.callOffSuccessors(tx, SuccessorMark.PREFIX, clock.instant()) }
+            if (calledOff.isEmpty()) return@withContext
+            val planned = CycleStatus.PLANNED
+            store.afterCommit {
+                calledOff.forEach {
+                    val event =
+                        CycleEvent(
+                            it.id,
+                            it.type,
+                            Action.CANCEL_CYCLE,
+                            planned,
+                            CycleStatus.CANCELLED,
+                            it.createdBy,
+                            0,
+                            0,
+                        )
+                    listener.onCycleMoved(event)
+                }
+            }
+            log.info("{} planned cycle(s) called off behind a cancelled predecessor", calledOff.size)
+        }
     }
 
     /**
@@ -162,13 +201,16 @@ internal class CyclePass<ID : Any>(
                         val now = clock.instant()
                         val cycle = cycles.lockDueCycle(tx, due.id, now) ?: return@startOfPlannedCycle null
                         val start = CycleBeingStarted.during(store, cycle.id) { source.startOf(cycle) }
-                        CycleStarter(store, cycles).startPlanned(tx, cycle, start, now) { job.ensureActive() }
+                        starter(cycles).startPlanned(tx, cycle, start, now) { job.ensureActive() }
                     }
                 } ?: return@withContext
-            store.afterCommit { listener.onCycleStarted(started) }
-            log.info("planned cycle {} of type {} started with {} task(s)", started.id, started.type, started.tasks)
+            store.afterCommit { started.report(listener) }
+            val event = started.started
+            log.info("planned cycle {} of type {} started with {} task(s)", event.id, event.type, event.tasks)
         }
     }
+
+    private fun starter(cycles: CycleStore<ID>) = CycleStarter(store, cycles, registry.cycleSuccessors)
 
     private companion object {
         const val STARTS = "the starts of due cycles"

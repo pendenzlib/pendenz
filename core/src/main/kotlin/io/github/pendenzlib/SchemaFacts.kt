@@ -15,6 +15,8 @@ import java.time.Instant
  * @property seededLimits the names of the limits the queue seeds when a worker starts, fixed names and patterns.
  * @property seededRates the names of the rates the queue seeds when a worker starts.
  * @property describesErrorsByDefault false when the application writes the error text itself (ADR 0043).
+ * @property successorCreators the creator of the cycles each rule of `cycleAfter` plans, `successor:` and the
+ *   type of the predecessor (ADR 0067).
  */
 @Suppress("LongParameterList") // one parameter per kind of value the check compares
 internal class SchemaFacts(
@@ -29,6 +31,7 @@ internal class SchemaFacts(
     val describesErrorsByDefault: Boolean,
     val seededRecurrences: List<String> = emptyList(),
     val recurringTypes: List<String> = emptyList(),
+    val successorCreators: List<String> = emptyList(),
 ) {
     /**
      * How long the default text of an expired lock is when the worker that

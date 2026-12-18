@@ -365,6 +365,15 @@ table and runs as before. The cycles of a recurrence and their tasks
 carry `recurrence:` and the name of the type in `created_by`; the
 schema check reports a column that is too narrow for it as a warning.
 
+The cycles a rule of `cycleAfter` plans and their tasks carry
+`successor:` and the name of the predecessor type in `created_by`
+([concepts](concepts.md#successor-cycles)). A column that is too narrow
+for it fails every start of the predecessor type, so the schema check
+reports it as an error, on the task table and on the cycle table. The
+rule needs no table of its own; a cycle table with `bigint` ids needs
+a default for the id, as the generated one has, because the queue
+inserts the successor without an id.
+
 Execution timeouts that operators change while the application runs
 ([ADR 0060](adr/0060-the-execution-timeout-of-a-task-type-at-runtime.md))
 need a table of their own, which `enableExecutionTimeouts()` turns on
@@ -1554,6 +1563,12 @@ suspend fun resume(taskId: Long, user: User) {
   ([ADR 0059](adr/0059-recurring-cycles.md)). The cycles a recurrence
   plans carry `recurrence:<type>` as their creator, and the listener
   hears each as `onCycleMoved` with that actor.
+- A rule of `cycleAfter` is code on the builder and takes no actor. The
+  cycles it plans carry `successor:<predecessor type>` as their
+  creator, and the listener hears the plan and a call-off by the pass
+  as `onCycleMoved` with that actor
+  ([ADR 0067](adr/0067-successor-cycles.md)). Who may start or cancel
+  a cycle of the first type so decides whether one of the second runs.
 - `setExecutionTimeout` and `removeExecutionTimeout` take no actor and
   the listener does not hear them either. Who may call them decides
   how long the runs of a type may take, in both directions

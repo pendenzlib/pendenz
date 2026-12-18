@@ -255,6 +255,23 @@ public interface CycleStore<ID : Any> {
         createdBy: String,
     ): Instant? = throw UnsupportedOperationException("${this::class.simpleName} does not support recurring cycles")
 
+    /**
+     * Cancels the successors of rules that wait behind a cancelled cycle and returns them (ADR 0067): every
+     * PLANNED cycle that is not paused, whose creator starts with [creatorPrefix], whose `starts_after_end`
+     * is not [PredecessorEnd.ANY], and whose predecessor is CANCELLED. A `starts_after_end` that is null or
+     * no [PredecessorEnd] counts as FINISHED, as [dueCycles] reads it. Each becomes CANCELLED with [now] as
+     * the time it finished, and its version is incremented.
+     *
+     * A store on a database skips a row another transaction holds and waits for none; the next call reads
+     * the row again. The method has no default: a store that compiled unchanged would leave the successors
+     * waiting without a sign.
+     */
+    public fun callOffSuccessors(
+        tx: StoreTransaction,
+        creatorPrefix: String,
+        now: Instant,
+    ): List<CalledOffCycle<ID>>
+
     public companion object {
         /** The reason written into the tasks a paused cycle holds; resuming the cycle releases exactly those. */
         public const val PAUSED_REASON: String = "cycle paused"
@@ -300,4 +317,13 @@ public class DueCycle<ID : Any>(
     public val type: String,
 ) {
     override fun toString(): String = "DueCycle(id=$id, type=$type)"
+}
+
+/** A planned cycle that [CycleStore.callOffSuccessors] has cancelled: its id, its task type and its creator. */
+public class CalledOffCycle<ID : Any>(
+    public val id: ID,
+    public val type: String,
+    public val createdBy: String,
+) {
+    override fun toString(): String = "CalledOffCycle(id=$id, type=$type, createdBy=$createdBy)"
 }
