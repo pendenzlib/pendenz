@@ -1,7 +1,8 @@
 # The end of a cycle
 
 - Status: proposed
-- Date: 2026-12-16, read against the code after ADR 0067 on 2026-12-18
+- Date: 2026-12-16, read against the code after ADR 0067 and measured
+  again on 2026-12-18
 
 ## Context
 
@@ -89,10 +90,48 @@ runs each, the two variants alternating.
 - **Three statements, as decided below**: 2.16 ms; the slowest run
   3.91 ms.
 
-The measurements are of 2026-12-16, before ADR 0067 was implemented.
-That change left the statements of `finishCycles` and the indexes as
-they were; the call-off it added to the pass is a transaction of its
-own after the finish and is not part of these numbers.
+The measurements above are of 2026-12-16, before ADR 0067 was
+implemented. That change left the statements of `finishCycles` and the
+indexes as they were; the call-off it added to the pass is a
+transaction of its own after the finish and is not part of these
+numbers.
+
+### Measured again on 2026-12-18, with a third variant
+
+On the code after ADR 0067, same database and helper, one connection,
+the statements of the dialect prepared, the commit included, the
+cycles set back to `ACTIVE` before each run. Medians of 15 runs after
+8 rounds of warm-up, the three variants taking turns. The third
+variant marks and reads in one statement, the second statement of the
+dialect with `RETURNING id, task_type` and the count of failed tasks
+as a subquery:
+
+| Table | Two statements | Three statements | `RETURNING` |
+|---|---|---|---|
+| 100 cycles of 2 000 tasks, 4 failed each | 1.35 ms | 1.95 ms | 1.73 ms |
+| the same, an earlier run of the test | 1.85 ms | 3.03 ms | 2.32 ms |
+| 1 000 cycles of 200 tasks, 1 failed each | 5.98 ms | 8.67 ms | 8.48 ms |
+| 1 000 cycles of 200 tasks, all failed, the tasks of a cycle next to each other in the table | 6.28 ms | 24.83 ms | 21.71 ms |
+| the same, the tasks of a cycle spread over the table | 5.96 ms | 72.37 ms | 74.19 ms |
+
+- **The two runs of the first table differ by more than the variants
+  do in either.** The slowest single runs of `RETURNING` on that table
+  were 6.09 ms and 10.04 ms, those of the three statements 3.42 ms
+  and 4.02 ms; the cause was not looked for.
+- **The plan of the `RETURNING` statement** on the first table reads
+  the cycles by their primary key and counts from the index on lane
+  and status with an index-only scan that visits the heap, 918
+  buffers for 100 cycles.
+- **Where the rows of a cycle lie decides the worst case.** With all
+  200 tasks of each of 1 000 cycles failed, the third statement alone
+  took 16.3 ms when the tasks of a cycle were inserted one after the
+  other, and 67.2 ms when the rows of the cycles alternate in the
+  table: each counted row is then in a block of its own (200 000 heap
+  blocks), and the plan is a bitmap heap scan per cycle. The 20.1 ms
+  of 2026-12-16 fit the first layout; which layout that table had was
+  not recorded. A table whose tasks were updated while several cycles
+  ran is between the two, and a vacuumed one needs no heap visit for
+  the count.
 
 Not measured: more than 1 000 cycles in one pass; a table with other
 column names, for which the same index is generated; the first
@@ -188,33 +227,35 @@ and the schema stay as they are.
   list of `FinishedCycle<ID>`, where it returned their number. The
   call-off returns a class of the store package, `CalledOffCycle`,
   from which the pass builds a `CycleEvent`. Here the store returns
-  the value the listener receives: it holds nothing the pass would
-  add, and a second class with the same four properties would only
-  be copied.
+  the value the listener receives. Of its properties the store reads
+  id, type and the count; `finishedAt` is the time the pass handed
+  in, which the store copies into the value. A class of the store
+  package would hold the three, and the pass would add the time.
 - **`JdbcCycleStore`** keeps its two statements as they are and adds a
-  third, the one measured above: for the ids the first statement
-  locked, it reads id, type and the number of failed tasks of those
-  that are `FINISHED` now. The first statement locks only cycles that
-  are `ACTIVE`, so a locked cycle that is `FINISHED` afterwards was
-  finished by this transaction. The third statement runs only when
-  the second changed a row. The dialect builds it from the mapped
-  column names and the lane expression of the two statements before
-  it, and the store reads the count by the column name `failed`,
-  which the KDoc of `CycleSql` names, as it names `count` for the
-  counts of a lane.
+  third, the one measured above: for the ids the first statement locked,
+  it reads id, type and the number of failed tasks of those that are
+  `FINISHED` now. The first statement locks only cycles in the statuses
+  a cycle may finish from, which the store binds from
+  `CycleStatusTransitions` and which is `ACTIVE` alone today; `FINISHED`
+  is never one of them. A locked cycle that is `FINISHED` afterwards was
+  so finished by this transaction. The third statement runs only when
+  the second changed a row. The dialect builds it from the mapped column
+  names and the lane expression of the two statements before it, and the
+  store reads the count by the column name in the new constant
+  `CycleSql.FAILED`, as it reads `MOVED_FROM` and `LATEST_END`.
 - **`CycleSql` gets the statement as a parameter of its primary
-  constructor, and loses its second constructor.** That one leaves
-  the two statements of the recurrences out (ADR 0059) and was meant
-  for a dialect written before them. It protects no released dialect:
-  since 0.5.0 the class has moved to another package, and ADR 0057,
-  ADR 0064 and ADR 0067 added statements to both constructors, all in
-  the version that is not released yet. ADR 0067 was implemented
-  first; this decision follows it, so the new statement joins
-  `callOffSuccessors` in the one constructor that is left. Giving it
-  the new statement as one that may be null would let a dialect compile whose store can
-  finish cycles but not say which. This takes back a consequence of
-  ADR 0059, which kept that constructor. The two statements of the
-  recurrences stay nullable in the primary constructor.
+  constructor, and loses its second constructor.** That one leaves the
+  two statements of the recurrences out (ADR 0059) and was meant for a
+  dialect written before them. It protects no released dialect: since
+  0.5.0 the class has moved to another package, and ADR 0057, ADR 0064
+  and ADR 0067 added statements to both constructors, all in the version
+  that is not released yet. ADR 0067 was implemented first; this
+  decision follows it, so the new statement joins `callOffSuccessors` in
+  the one constructor that is left. Giving it the new statement as one
+  that may be null would let a dialect compile whose store can finish
+  cycles but not say which. This takes back a consequence of ADR 0059,
+  which kept that constructor. The two statements of the recurrences
+  stay nullable in the primary constructor.
 - **`InMemoryTaskStore`** returns the same list under its lock.
 - **Several workers.** The lock of the first statement skips rows
   another transaction holds, as today; the transaction whose statement
@@ -275,7 +316,10 @@ Contract test of the stores, against both:
 - `finishCycles` returns a cycle whose tasks are all finished, with
   its type, the time given and the number of its failed tasks; it
   returns nothing for a cycle with an open task, nothing for a
-  `PAUSED` cycle, and nothing the second time.
+  `PAUSED` cycle, nothing for a `PLANNED` cycle and nothing for a
+  `CANCELLED` cycle without tasks, which is what the successor of a
+  rule is before its start and after a call-off (ADR 0067), and
+  nothing the second time.
 - Two cycles finished by one call are both returned, each with its
   own count.
 
@@ -351,13 +395,6 @@ Java, in `core-java/src/test/java`: a listener that overrides
 - **The counts of every status in the event.** 16.9 ms for 100 cycles
   of 2 000 tasks, where the failed tasks alone are read from the
   index.
-- **`RETURNING` on the statement that marks the cycles**, and the
-  count by lane in a statement of its own. One round trip less to
-  write, but the existing statement of every dialect would change
-  its meaning: a dialect of an application that still compiles would
-  fail at the read of the rows, in every pass. The call-off of ADR
-  0067 returns its rows this way; it is a statement that did not
-  exist before.
 - **Count after the commit**, in a read of its own. A count that
   fails would then lose events and no longer keep cycles `ACTIVE`.
   The read would not be covered by the lock that holds a restart off,
@@ -379,8 +416,10 @@ Java, in `core-java/src/test/java`: a listener that overrides
   finish of 100 cycles took 2.16 ms where it takes 1.59 ms today. The
   statement alone took 0.62 ms for 100 cycles and 2.33 ms for 1 000
   with one failed task each, and 20.1 ms for 1 000 cycles in which
-  all 200 000 tasks failed. A pass that finishes none runs what it
-  runs today.
+  all 200 000 tasks failed. Measured again on 2026-12-18, that last
+  case took 16.3 ms with the tasks of a cycle next to each other in
+  the table and 67.2 ms with them spread over it. A pass that
+  finishes none runs what it runs today.
 - **A count that fails keeps cycles `ACTIVE`**, and what waits for
   their end waits with them.
 - **A stop of a worker waits for the events of a finish that has
@@ -395,8 +434,15 @@ Java, in `core-java/src/test/java`: a listener that overrides
   the pass calls it, not only when it is compiled again. `CycleSql`
   has one statement more and loses its older constructor.
   `SqlDialect` itself is unchanged. ADR 0067 breaks both in the same
-  unreleased version, with a method and a statement of its own; a
-  store or a dialect of an application is changed once for the two.
+  unreleased version, with a method and a statement of its own.
+- **A store that is not compiled again ends the worker.** The call
+  fails with an `AbstractMethodError`, which the pass does not catch
+  as it catches a part that fails. The pass runs in the scope of the
+  worker, so the worker ends at its first pass for cycles, and
+  `runMaintenance` throws the error to its caller. For the method of
+  ADR 0067 that holds on a queue with a rule; here it holds on every
+  queue with cycles, in the first part of the pass.
+- **`CycleSql.FAILED`** is a public constant more.
 - **Not breaking for a listener.** The new method has a default in
   Kotlin and in Java. A listener that forwards to another one by
   hand does not forward the new event until it is given the method.
@@ -414,8 +460,8 @@ Java, in `core-java/src/test/java`: a listener that overrides
   A query by lane and status counts the failed tasks per cycle from
   the index, the way the third statement does. A recipe for it in
   `docs/sql-recipes.md` is written apart from this decision, which
-  does not depend on it. The column `failed` of the progress view stays what
-  it is and reads the task table.
+  does not depend on it. The column `failed` of the progress view
+  stays what it is and reads the task table.
 - Documents: `docs/concepts.md` (cycles, the listener), the guide's
   section on what the listener is for, `docs/sql-recipes.md` (the
   query for finished cycles), `docs/metrics.md`, `docs/java.md`, the
@@ -428,10 +474,17 @@ Each with the proposal this draft follows.
 
 1. **What the event carries.** Id, type, time and the number of
    failed tasks (proposed); the counts of every status, at the cost
-   measured; id and type only, without a statement more. And what
-   the store returns: the value of the event itself (proposed); a
-   class of the store package from which the pass builds the event,
-   as ADR 0067 does for the call-off.
+   measured; id and type only, without a statement more. With them
+   the creator of the cycle, by which a listener tells the cycle of
+   a rule or a recurrence (`successor:<type>`, `recurrence:<type>`)
+   from one somebody started, as `CycleEvent.actor` and
+   `CalledOffCycle.createdBy` carry it: not carried (proposed, the
+   draft as it stands); carried, as a fifth property that may be
+   null and one more column read from the same row. And what the
+   store returns: the value of the event itself (proposed); a class
+   of the store package with id, type and count, to which the pass
+   adds the time, as ADR 0067 does for the call-off. The pass and
+   not the store of an application then sets `finishedAt`.
 2. **Whether the cycle row says that tasks failed.** No, the view and
    the event do (proposed); a column written at the finish and kept
    right by `complete`, which also survives retention; a status of
@@ -441,8 +494,9 @@ Each with the proposal this draft follows.
 4. **A cancel.** Stays with `onCycleMoved` (proposed); also reported
    as an end, so that one method hears every end.
 5. **The return value of `finishCycles`.** The list, a break for a
-   store of an application (proposed); a second method beside it, and
-   the old one kept.
+   store of an application, which ends the worker of every queue
+   with cycles when the store is not compiled again (proposed); a
+   second method beside it, and the old one kept.
 6. **The second constructor of `CycleSql`.** Removed, which takes
    back a consequence of ADR 0059 and breaks no dialect written
    against a release (proposed); kept, with the new statement null as
@@ -465,3 +519,18 @@ Each with the proposal this draft follows.
 11. **The meter.** `pendenz.cycles.finished` with `type` and
     `failures` (proposed); `action=finish` on
     `pendenz.cycles.operations`; no meter.
+12. **How the store reads what it finished.** A third statement
+    after the two of today (proposed): the two keep their contract,
+    and a dialect that is given the new parameter is complete. Or
+    `RETURNING` on the second statement, with the count as a
+    subquery: one statement and one round trip less, and the store
+    need not conclude from a lock which cycles it finished. The
+    contract of the existing property `CycleSql.finishCycles` then
+    changes, and the author of a dialect who adds no parameter gets
+    no sign at compile time that this statement must return rows.
+    Measured on 2026-12-18, the two are closer to each other than
+    two runs of the same variant: 1.95 ms and 1.73 ms for 100
+    cycles, 8.67 ms and 8.48 ms for 1 000. The reason the earlier
+    draft gave against `RETURNING`, a dialect that still compiles
+    and fails at the read, does not hold: this decision removes a
+    constructor of `CycleSql`, so no dialect compiles unchanged.
