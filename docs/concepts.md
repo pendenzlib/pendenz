@@ -72,6 +72,87 @@ instead of running forever. When the table does not take that failed
 attempt, the worker sets the row aside and reports it, see
 [the guide](guide.md#when-an-expired-lock-cannot-be-recorded).
 
+## Handlers that run twice for the same row
+
+A task runs at least once. Its handler can run again for the same row
+of the application, in some cases while the first run still goes on:
+
+- **A retry.** An attempt that failed after a part of its work runs
+  again when the retry policy says so. A handler that returned and
+  whose outcome could not be written is a failed attempt as well.
+- **An expired lock.** A worker that died, or that could not renew the
+  lock for `lockTimeout`, loses the task: the next worker records the
+  attempt as failed and the policy decides about another. The first
+  handler is cancelled when a heartbeat of its worker reaches the
+  database again; until then, and for as long as it ignores the
+  cancellation, both runs go on. A worker whose
+  [clock is ahead](guide.md#the-clocks-of-several-instances) takes a
+  task over in the same way.
+- **A restart.** `restart`, from the API or with the generated
+  function, runs the handler of a finished task again, also of one
+  that `SUCCEEDED`.
+- **Two tasks for one row.** The same work enqueued twice without an
+  [idempotency key](guide.md#idempotency), or two cycles whose sources
+  select the same rows, as under
+  [recurring cycles](#recurring-cycles). Two tasks run side by side
+  when a worker has a parallelism above one or several workers share
+  the table. A lane does not prevent that: it groups tasks for fair
+  turns, and two tasks of one lane run at the same time.
+
+A handler whose effect must not happen twice therefore decides by the
+row of the application and not by the task. It marks the row only
+where it is not marked yet, and acts only when that changed a row:
+
+```kotlin
+class SendInvoiceHandler(
+    private val dataSource: DataSource,
+    private val sendMail: (Long) -> Unit,
+) : TaskHandler<Long, SendInvoice> {
+    override suspend fun handle(context: TaskContext<Long>, payload: SendInvoice) =
+        withContext(Dispatchers.IO) {
+            dataSource.connection.use { connection ->
+                connection.autoCommit = false
+                try {
+                    val marked =
+                        connection
+                            .prepareStatement("UPDATE invoice SET sent_at = now() WHERE id = ? AND sent_at IS NULL")
+                            .use { update ->
+                                update.setLong(1, payload.invoiceId)
+                                update.executeUpdate()
+                            }
+                    if (marked == 1) sendMail(payload.invoiceId)
+                    connection.commit()
+                } catch (e: Exception) {
+                    connection.rollback()
+                    throw e
+                }
+            }
+        }
+}
+```
+
+- The update, the mail and the commit are one transaction. A second
+  run that arrives while the first holds the row waits at its
+  `UPDATE`. After the commit of the first it finds `sent_at` set,
+  changes no row and sends nothing; its task ends `SUCCEEDED`. After a
+  rollback of the first it finds the row unmarked and sends.
+- A mail that fails rolls the mark back, and the retry sends it. A
+  task that fails in every attempt leaves the invoice unmarked.
+- One window is left: the mail went out and the commit failed, or the
+  JVM died between the two. The mark is missing then, and the next run
+  sends the mail again. In this order the mail goes out at least once.
+  A handler that commits the mark first and sends afterwards sends at
+  most once: a run that dies in between leaves an invoice that is
+  marked and was not sent. An effect that is a write in the same
+  database goes into the transaction of the mark and happens exactly
+  once.
+- The transaction holds a connection and the lock on the row for as
+  long as the mail takes.
+
+`RepeatedRunEndToEndTest` in the core runs this handler against
+PostgreSQL: with two tasks for one invoice at the same time, with a
+restart after the task succeeded and with a mail that fails.
+
 ## Cycles
 
 A cycle runs a task type over a whole dataset. Its tasks come from a
@@ -399,7 +480,9 @@ was created last and with that cycle as predecessor under
   that one is not counted. The two then overlap. A source that selects
   what is still to do, `WHERE i.sent_at IS NULL`, also selects the rows
   whose task in the running cycle has not finished, so both cycles get
-  a task for them, and the two tasks can run at the same time;
+  a task for them, and the two tasks can run at the same time. A
+  handler that marks the row only where it is not marked sends once,
+  see [above](#handlers-that-run-twice-for-the-same-row);
 - a cycle started or planned by hand is not counted and holds nothing;
 - `cycles.replan` moves the planned cycle. It gives the whole plan, so a
   call without the predecessor removes it. A `cron` cycle that is moved
