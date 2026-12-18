@@ -682,3 +682,64 @@ The maintainer took the proposals; each is marked `(proposed)`.
    start of the successor fails. And whether it also reads the
    default of the id column: no, as for a recurrence (proposed);
    yes, as an error for a queue with a rule.
+
+## Noted during implementation
+
+Deviations from the text above:
+
+- **The statement of the call-off binds the prefix.** The measured
+  statement compares with `created_by LIKE 'successor:%'`. The
+  implemented one takes the prefix as a parameter and compares with
+  `starts_with(created_by, ?)`, so that the store does not repeat a
+  constant of the queue and a prefix needs no escaping for `LIKE`.
+  Neither form uses an index; the statement reads every planned cycle
+  as measured. The time of the implemented form was not measured
+  again.
+- **The test of a call-off the database refuses** uses a `CHECK` on
+  the cycle table that refuses a cancelled successor, not a dialect
+  with a statement that is not valid: the failure then comes from
+  PostgreSQL through the statement of the dialect as it is.
+- **The recipe for cycles behind a cancelled one** leaves out the
+  successors of rules unless they are paused: a paused successor is
+  not called off and waits there like a cycle planned by a caller.
+- **Cancelled with the generated function, and with an `UPDATE`**
+  are two tests. The first runs the pass of a worker and reads the
+  listener; the second runs the pass with `runMaintenance` on a clock
+  of the test and shows that retention then removes both rows.
+
+Decided without asking:
+
+- The method of the store is `CycleStore.callOffSuccessors(tx,
+  creatorPrefix, now)` and returns `CalledOffCycle(id, type,
+  createdBy)`, a public class beside the store. `CycleSql` takes the
+  statement `callOffSuccessors` after `deleteFinishedCycles`.
+- The prefix lives in the internal `SuccessorMark`, beside
+  `ScheduleMark` and `RecurrenceMark`. The internal
+  `ReservedCreators.requireNone` checks all three prefixes for
+  `enqueue`, `cycles.start` and `cycles.plan`.
+- `CycleStarter.start` and `startPlanned` return the internal
+  `StartedCycle`, the event of the start with the events of the
+  plans, and its `report` calls the listener in that order for all
+  three starts.
+- The same pair twice is refused by the call of `cycleAfter`; the
+  other refusals come from `build()`, where every registration is
+  known. The message of a circle names its types in order.
+- The pass runs the call-off when the queue has at least one rule,
+  as a part of its own that is isolated like the others: a call-off
+  that fails is logged and the pass goes on with the recurrences and
+  the starts.
+- The call-off of the in-memory store reports a row without a
+  creator with an empty one; no such row fits its condition.
+- The schema check takes the longest creator of the rules of the
+  queue and names it with `cycleAfter` in the finding.
+
+Found and not changed:
+
+- The contract test of the stores does not show that the call-off of
+  a store was switched off in the counter-check; the tests through
+  the queue do.
+- `micrometer`, `spring`, `spring-boot`, `mcp`, `postgres-notify` and
+  the examples needed no code: none implements a `CycleStore` or a
+  dialect, the meter of cycle operations takes its `action` tag from
+  the event, and a rule reaches the starter through a
+  `PendenzCustomizer`.

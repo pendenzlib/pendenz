@@ -389,16 +389,23 @@ WHERE r.enabled
 
 ## Which planned cycles wait behind a cancelled cycle?
 
-A cycle planned behind a cycle that was cancelled, and that asks for
-`FINISHED`, is not started and not cancelled. It is called off with the
-cancel below or pointed at another cycle with the next recipe.
+A cycle planned behind a cycle that was cancelled, and that does not
+ask for `ANY`, is not started and not cancelled. It is called off with
+the cancel below or pointed at another cycle with the next recipe. The
+end is read as the pass reads it: every value but `ANY`, and no value,
+count as `FINISHED`.
+
+The successor of a rule of `cycleAfter`, created by `successor:` and a
+type, is left out unless it is paused: the next pass of a queue with a
+rule calls it off ([concepts](concepts.md#successor-cycles)).
 
 ```sql
 SELECT c.id, c.task_type, c.description, c.starts_after, p.finished_at AS cancelled_at
 FROM pendenz_cycle c
 JOIN pendenz_cycle p ON p.id = c.starts_after
 WHERE c.status = 'PLANNED' AND p.status = 'CANCELLED'
-  AND coalesce(c.starts_after_end, 'FINISHED') = 'FINISHED';
+  AND c.starts_after_end IS DISTINCT FROM 'ANY'
+  AND (c.paused IS TRUE OR c.created_by IS NULL OR c.created_by NOT LIKE 'successor:%');
 ```
 
 ## Move a planned cycle

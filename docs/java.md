@@ -110,6 +110,11 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   `enableRecurringCycles()` and `cycleRecurrence(type, recurrence)`,
   which inserts a row where the type has none
   ([ADR 0059](adr/0059-recurring-cycles.md)).
+- A cycle of one type follows every cycle of another with
+  `cycleAfter(SCAN, TRENDS)` on the builder; a third argument
+  `PredecessorEnd.ANY` starts the successor behind a cancelled
+  predecessor as well, where the rule without it has the pass call the
+  successor off ([ADR 0067](adr/0067-successor-cycles.md)).
 - The execution timeout of a type changes at runtime with
   `setExecutionTimeout(IMPORT_ORDERS, Duration.ofMinutes(45))`;
   `removeExecutionTimeout("import-orders")` returns to the value from

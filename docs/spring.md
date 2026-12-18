@@ -81,6 +81,12 @@ pendenz.worker.parallelism=8
       }
   ```
 
+  A rule for successor cycles is registered the same way, with
+  `builder.cycleAfter(scanRepositories, computeTrends)`
+  ([concepts](concepts.md#successor-cycles)); the starter has no
+  property for it, and every instance needs the rule: the queue that
+  starts a cycle plans its successor.
+
   `TaskListener` beans are picked up. Listener events of an enqueue or an
   operator action inside a Spring transaction arrive after its commit,
   and not at all on rollback ([ADR 0032](adr/0032-listener-events-after-the-commit.md)).
