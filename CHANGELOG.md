@@ -32,6 +32,8 @@ Before 1.0, a minor version may break the API; every break is named here.
   tasks that were `FAILED` when the cycle was marked. The listener of
   a pass hears the end of a cycle before the start of a cycle that
   waited for it. A cancel is reported as before, in `onCycleMoved`.
+  `pendenz-micrometer` counts the ends in `pendenz.cycles.finished`,
+  tagged with the type and with `failures`, `none` or `some`.
 - **`TaskContext.cycleId`**: the id of the cycle a task belongs to,
   null for a task outside a cycle. A handler that writes rows which
   refer to the cycle reads it there instead of cutting it out of the

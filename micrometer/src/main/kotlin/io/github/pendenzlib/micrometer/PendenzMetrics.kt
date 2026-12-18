@@ -3,6 +3,7 @@ package io.github.pendenzlib.micrometer
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.cycle.CycleEvent
+import io.github.pendenzlib.cycle.FinishedCycle
 import io.github.pendenzlib.listener.OperatorMove
 import io.github.pendenzlib.listener.TaskListener
 import io.micrometer.core.instrument.Counter
@@ -178,6 +179,16 @@ public class PendenzMetrics<ID : Any>
             cycleOperation(cycle)
         }
 
+        override fun onCycleFinished(cycle: FinishedCycle<ID>) {
+            Counter
+                .builder(CYCLES_FINISHED)
+                .description("Cycles marked FINISHED, by whether any of their tasks had failed")
+                .tags(tags)
+                .tags(TYPE, cycle.type, FAILURES, if (cycle.failed == 0) FAILURES_NONE else FAILURES_SOME)
+                .register(registry)
+                .increment()
+        }
+
         /**
          * Reads [Pendenz.backlog] and [Pendenz.schedules] once and updates the
          * backlog and schedule gauges; throws when a query fails. A queue
@@ -341,6 +352,12 @@ public class PendenzMetrics<ID : Any>
             public const val RETENTION: String = "pendenz.tasks.retention"
             public const val OPERATOR: String = "pendenz.tasks.operator"
             public const val CYCLES: String = "pendenz.cycles.operations"
+
+            /**
+             * Counts the ends of cycles: every time the pass marks a cycle FINISHED, so a cycle that a restart
+             * reopened and that finished again is counted twice (ADR 0068). Cancelled cycles are in [CYCLES].
+             */
+            public const val CYCLES_FINISHED: String = "pendenz.cycles.finished"
             public const val BACKLOG: String = "pendenz.tasks.backlog"
             public const val BACKLOG_OLDEST: String = "pendenz.tasks.backlog.oldest"
             public const val SCHEDULE_NEXT: String = "pendenz.schedules.next"
@@ -357,6 +374,15 @@ public class PendenzMetrics<ID : Any>
 
             /** Tag key: the task type, on every meter but [RESOURCE_BLOCKS]. */
             public const val TYPE: String = "type"
+
+            /** Tag key on [CYCLES_FINISHED]: [FAILURES_NONE] or [FAILURES_SOME]. */
+            public const val FAILURES: String = "failures"
+
+            /** Value of [FAILURES]: no task of the cycle was FAILED when it was marked FINISHED. */
+            public const val FAILURES_NONE: String = "none"
+
+            /** Value of [FAILURES]: at least one task of the cycle was FAILED when it was marked FINISHED. */
+            public const val FAILURES_SOME: String = "some"
 
             /**
              * Tag key of [EXECUTION]: how the run ended, such as `succeeded`, `retry`, `failed`, or the handler's
