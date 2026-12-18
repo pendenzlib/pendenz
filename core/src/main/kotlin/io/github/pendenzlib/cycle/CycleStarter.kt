@@ -5,6 +5,7 @@ import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.checkedReason
 import io.github.pendenzlib.listener.Action
+import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.newTask
 import io.github.pendenzlib.resource.TaskResource
 import io.github.pendenzlib.store.CycleStore
@@ -37,34 +38,55 @@ internal class CycleStart<ID : Any, P : Any>(
 }
 
 /**
+ * What a start wrote: the event of the cycle that started, and one event for every cycle a rule planned
+ * behind it (ADR 0067).
+ */
+internal class StartedCycle<ID : Any>(
+    val started: CycleEvent<ID>,
+    val planned: List<CycleEvent<ID>>,
+) {
+    /** Reports the start, then the plans, as the listener hears them once the start has committed. */
+    fun report(listener: TaskListener<ID>) {
+        listener.onCycleStarted(started)
+        planned.forEach { listener.onCycleMoved(it) }
+    }
+}
+
+/**
  * Inserts a cycle row and the cycle's tasks in the caller's transaction
  * (ADR 0016), or the tasks of a planned cycle whose row the caller holds
- * (ADR 0057). The caller has checked the type and the creator, and
- * reports the returned event after the commit (ADR 0032).
+ * (ADR 0057), and behind either the planned cycle of every rule of its
+ * type in [successors] (ADR 0067). The caller has checked the type and
+ * the creator, and reports what is returned after the commit (ADR 0032).
  */
 internal class CycleStarter<ID : Any>(
     private val store: TaskStore<ID>,
     private val cycles: CycleStore<ID>,
+    private val successors: Map<String, List<CycleSuccessor>>,
 ) {
     fun <P : Any> start(
         tx: StoreTransaction,
         start: CycleStart<ID, P>,
         now: Instant,
-    ): CycleEvent<ID> {
+    ): StartedCycle<ID> {
         val type = start.type
         val row = NewCycle.started(start.id, type.name, start.description, now, start.createdBy)
         val cycleId = cycles.insertCycle(tx, row)
         val (inserted, held) = insertTasks(tx, start, CycleLane.of(cycleId), now)
-        return CycleEvent(
-            cycleId,
-            type.name,
-            Action.START_CYCLE,
-            null,
-            CycleStatus.ACTIVE,
-            start.createdBy,
-            inserted,
-            held,
-        )
+        // Last, so that a store without a rollback keeps no successor of a start that failed before
+        val planned = planSuccessors(tx, cycleId, type.name, now)
+        val started =
+            CycleEvent(
+                cycleId,
+                type.name,
+                Action.START_CYCLE,
+                null,
+                CycleStatus.ACTIVE,
+                start.createdBy,
+                inserted,
+                held,
+            )
+        return StartedCycle(started, planned)
     }
 
     /**
@@ -78,20 +100,55 @@ internal class CycleStarter<ID : Any>(
         start: CycleStart<ID, P>,
         now: Instant,
         beforeActive: () -> Unit,
-    ): CycleEvent<ID> {
+    ): StartedCycle<ID> {
         val (inserted, held) = insertTasks(tx, start, CycleLane.of(cycle.id), now)
+        val planned = planSuccessors(tx, cycle.id, cycle.type, now)
         beforeActive()
         check(cycles.startPlannedCycle(tx, cycle.id, now)) { "cycle ${cycle.id} is locked as PLANNED and is not" }
-        return CycleEvent(
-            cycle.id,
-            cycle.type,
-            Action.START_CYCLE,
-            CycleStatus.PLANNED,
-            CycleStatus.ACTIVE,
-            cycle.createdBy,
-            inserted,
-            held,
-        )
+        val active = CycleStatus.ACTIVE
+        val started =
+            CycleEvent(
+                cycle.id,
+                cycle.type,
+                Action.START_CYCLE,
+                CycleStatus.PLANNED,
+                active,
+                cycle.createdBy,
+                inserted,
+                held,
+            )
+        return StartedCycle(started, planned)
+    }
+
+    /**
+     * Plans one cycle per rule of [type] behind the cycle [id], which this transaction has inserted or
+     * holds: its row is not read and not locked again (ADR 0067).
+     */
+    private fun planSuccessors(
+        tx: StoreTransaction,
+        id: ID,
+        type: String,
+        now: Instant,
+    ): List<CycleEvent<ID>> {
+        val creator = SuccessorMark.creator(type)
+        return successors[type].orEmpty().map { rule ->
+            val plan =
+                NewCycle(
+                    id = null,
+                    type = rule.type,
+                    description = null,
+                    createdAt = now,
+                    createdBy = creator,
+                    status = CycleStatus.PLANNED,
+                    startsAt = null,
+                    startsAfter = id,
+                    startsAfterEnd = rule.end,
+                    startedAt = null,
+                    paused = false,
+                )
+            val planned = cycles.insertCycle(tx, plan)
+            CycleEvent(planned, rule.type, Action.PLAN_CYCLE, null, CycleStatus.PLANNED, creator, 0, 0)
+        }
     }
 
     /** Inserts the tasks of a cycle into [lane]; returns how many were inserted and how many of them are held. */

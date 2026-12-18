@@ -3,7 +3,6 @@ package io.github.pendenzlib.cycle
 import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.listener.Action
-import io.github.pendenzlib.schedule.ScheduleMark
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.NewCycle
 import io.github.pendenzlib.store.StoreTransaction
@@ -46,8 +45,7 @@ internal class CyclePlanner<ID : Any>(
         require(type.name in registry.cycleSources) {
             "task type '${type.name}' has no cycle source on this queue; register one with cycleSource()"
         }
-        ScheduleMark.requireNotReserved("createdBy", createdBy)
-        RecurrenceMark.requireNotReserved("createdBy", createdBy)
+        ReservedCreators.requireNone(createdBy)
         return NewCycle(
             id = id,
             type = type.name,

@@ -10,6 +10,7 @@ import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.schema.CycleColumns
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.schema.TaskColumns
+import io.github.pendenzlib.store.CalledOffCycle
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.DueCycle
 import io.github.pendenzlib.store.NewCycle
@@ -299,6 +300,21 @@ internal class JdbcCycleStore<ID : Any>(
             bind.idArray(connection, idType.sqlType, locked)
         }
     }
+
+    override fun callOffSuccessors(
+        tx: StoreTransaction,
+        creatorPrefix: String,
+        now: Instant,
+    ): List<CalledOffCycle<ID>> =
+        tx.jdbc.query(sql.callOffSuccessors, { bind ->
+            bind.string(CycleStatus.CANCELLED.name)
+            bind.instant(now)
+            bind.string(creatorPrefix)
+        }) { rs ->
+            buildList {
+                while (rs.next()) add(CalledOffCycle(rs.id(), rs.getString(cycle.type), rs.getString(cycle.createdBy)))
+            }
+        }
 
     private fun ResultSet.cycle(): CycleRecord<ID> =
         CycleRecord(

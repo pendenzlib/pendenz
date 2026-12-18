@@ -201,6 +201,7 @@ public object PostgresDialect : SqlDialect {
             finishCycles = s.finishCycles,
             lockExpiredCycles = s.lockExpiredCycles,
             deleteFinishedCycles = s.deleteFinishedCycles,
+            callOffSuccessors = s.callOffSuccessors,
             newestCycle = s.newestCycle,
             latestCycleEnd = s.latestCycleEnd,
         )
@@ -345,6 +346,25 @@ public object PostgresDialect : SqlDialect {
             SELECT $allOfCycle FROM $ct AS cycle
             WHERE cycle.${cc.id} = ? AND $due
             FOR UPDATE OF cycle SKIP LOCKED
+            """.trimIndent()
+
+        // Locks before it changes and skips what is held, so it waits for nobody; a row that was changed
+        // and committed between the read and the lock is checked again as it is then. The predecessor is
+        // taken as it was read: CANCELLED is final (ADR 0067)
+        val callOffSuccessors =
+            """
+            UPDATE $ct AS cycle
+            SET ${cc.status} = ?, ${cc.finishedAt} = ?, ${cc.version} = cycle.${cc.version} + 1
+            WHERE cycle.${cc.id} IN (
+                SELECT waiting.${cc.id} FROM $ct AS waiting
+                JOIN $ct AS predecessor ON predecessor.${cc.id} = waiting.${cc.startsAfter}
+                WHERE waiting.${cc.status} = $planned AND waiting.${cc.paused} IS NOT TRUE
+                  AND waiting.${cc.startsAfterEnd} IS DISTINCT FROM '${PredecessorEnd.ANY.name}'
+                  AND starts_with(waiting.${cc.createdBy}, ?)
+                  AND predecessor.${cc.status} = '${CycleStatus.CANCELLED.name}'
+                FOR UPDATE OF waiting SKIP LOCKED
+            )
+            RETURNING cycle.${cc.id}, cycle.${cc.type}, cycle.${cc.createdBy}
             """.trimIndent()
 
         val startPlannedCycle =

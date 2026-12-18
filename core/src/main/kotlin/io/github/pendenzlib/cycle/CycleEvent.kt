@@ -14,7 +14,9 @@ import io.github.pendenzlib.listener.TaskListener
  *   plan, PLANNED for the start of a planned cycle (ADR 0057).
  * @property to the status the cycle is in afterwards; resuming held tasks leaves it ACTIVE, and a pause or a
  *   resume of a planned cycle leaves it PLANNED, as [from] says (ADR 0064).
- * @property actor who ran the operation, the creator for a start and for a plan, or null.
+ * @property actor who ran the operation, the creator for a start and for a plan, or null. For a cycle a rule
+ *   of `cycleAfter` planned it is `successor:` and the type of the predecessor, for the plan and for the
+ *   [Action.CANCEL_CYCLE] with which the pass calls it off (ADR 0067).
  * @property tasks how many tasks the operation inserted, resumed, held, gave back or cancelled.
  * @property held how many of the inserted tasks the rule of their type holds; 0 for every other operation.
  * @constructor The queue builds the events it reports. The constructor is public for the test of a listener,

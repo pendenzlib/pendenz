@@ -18,8 +18,9 @@ import io.github.pendenzlib.TaskType
  * asked about, and `cycles.plan` or `cycles.replan` of another cycle behind it,
  * therefore throw `IllegalStateException` when the function makes them on
  * its thread, and the start fails. A cycle behind this one is planned
- * before the start or after it, from `TaskListener.onCycleStarted` for
- * example. A function that hands such a call to another thread and waits
+ * by a rule of `Pendenz.Builder.cycleAfter`, in the transaction of the
+ * start (ADR 0067), or by the application before the start or after it.
+ * A function that hands such a call to another thread and waits
  * for it is not recognised and does not return on a database. A pass the
  * function runs itself, with `runMaintenance`, leaves this cycle alone.
  *

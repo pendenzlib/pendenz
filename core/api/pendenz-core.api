@@ -205,6 +205,9 @@ public final class io/github/pendenzlib/Pendenz$Builder {
 	public final fun callerDefaults (Lio/github/pendenzlib/listener/CallerDefaults;)Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun clock (Ljava/time/Clock;)Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun connectionProvider (Lio/github/pendenzlib/connection/ConnectionProvider;)Lio/github/pendenzlib/Pendenz$Builder;
+	public final fun cycleAfter (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskType;)Lio/github/pendenzlib/Pendenz$Builder;
+	public final fun cycleAfter (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/PredecessorEnd;)Lio/github/pendenzlib/Pendenz$Builder;
+	public static synthetic fun cycleAfter$default (Lio/github/pendenzlib/Pendenz$Builder;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/PredecessorEnd;ILjava/lang/Object;)Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun cycleRecurrence (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleRecurrence;)Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun cycleRecurrence (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleRecurrence;Z)Lio/github/pendenzlib/Pendenz$Builder;
 	public static synthetic fun cycleRecurrence$default (Lio/github/pendenzlib/Pendenz$Builder;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleRecurrence;ZILjava/lang/Object;)Lio/github/pendenzlib/Pendenz$Builder;
@@ -1696,6 +1699,14 @@ public final class io/github/pendenzlib/schema/TaskTable$Companion {
 	public static synthetic fun invoke$default (Lio/github/pendenzlib/schema/TaskTable$Companion;Ljava/lang/String;Lio/github/pendenzlib/schema/TaskColumns;ILjava/lang/Object;)Lio/github/pendenzlib/schema/TaskTable;
 }
 
+public final class io/github/pendenzlib/store/CalledOffCycle {
+	public fun <init> (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getCreatedBy ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/Object;
+	public final fun getType ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/pendenzlib/store/ClaimGroup {
 	public fun <init> (ILjava/lang/String;Ljava/lang/String;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -1748,6 +1759,7 @@ public abstract interface class io/github/pendenzlib/store/CycleRecurrenceStore 
 public abstract interface class io/github/pendenzlib/store/CycleStore {
 	public static final field Companion Lio/github/pendenzlib/store/CycleStore$Companion;
 	public static final field PAUSED_REASON Ljava/lang/String;
+	public abstract fun callOffSuccessors (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/time/Instant;)Ljava/util/List;
 	public abstract fun cancelLane (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/time/Instant;)I
 	public abstract fun countLane (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;)Ljava/util/Map;
 	public abstract fun deleteFinishedCycles (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/time/Instant;I)I
@@ -2007,8 +2019,9 @@ public final class io/github/pendenzlib/store/jdbc/CycleSql {
 	public static final field Companion Lio/github/pendenzlib/store/jdbc/CycleSql$Companion;
 	public static final field LATEST_END Ljava/lang/String;
 	public static final field MOVED_FROM Ljava/lang/String;
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function3;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function3;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function3;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function3;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getCallOffSuccessors ()Ljava/lang/String;
 	public final fun getCancelLane ()Ljava/lang/String;
 	public final fun getCountLane ()Ljava/lang/String;
 	public final fun getDeleteFinishedCycles ()Ljava/lang/String;
@@ -2208,6 +2221,7 @@ public final class io/github/pendenzlib/store/memory/InMemoryTaskStore : io/gith
 	public fun archiveFinished (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/util/Set;Ljava/time/Instant;ILjava/lang/String;)I
 	public final fun archived ()Ljava/util/List;
 	public fun backlog (Lio/github/pendenzlib/store/StoreTransaction;Ljava/time/Instant;)Ljava/util/List;
+	public fun callOffSuccessors (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/time/Instant;)Ljava/util/List;
 	public fun cancelLane (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/time/Instant;)I
 	public fun claim (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;ILio/github/pendenzlib/store/ClaimTerms;)Ljava/util/List;
 	public fun claimFromGroup (Lio/github/pendenzlib/store/StoreTransaction;Lio/github/pendenzlib/store/ClaimGroup;ILio/github/pendenzlib/store/ClaimTerms;)Ljava/util/List;
