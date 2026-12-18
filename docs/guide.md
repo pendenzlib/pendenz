@@ -1211,6 +1211,11 @@ pendenz.enqueue(sendInvoice, SendInvoice(invoiceId, customer)) { idempotencyKey 
 The key stays taken as long as the row exists, also after the task
 succeeded ([ADR 0009](adr/0009-idempotency-key.md)).
 
+The key keeps a second task from being stored. It does not keep the
+handler of one task from running twice, after a retry, an expired lock
+or a restart; see
+[handlers that run twice for the same row](concepts.md#handlers-that-run-twice-for-the-same-row).
+
 The first enqueue wins by default. For work where the latest call
 describes the work better, a task type replaces the waiting task
 instead: `OnDuplicateKey.REPLACE`. While the task with that key is
