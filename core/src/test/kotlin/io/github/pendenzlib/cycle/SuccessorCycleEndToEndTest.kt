@@ -300,11 +300,11 @@ class SuccessorCycleEndToEndTest {
 
                 // Act
                 second.runMaintenance()
+
+                // Assert
                 invoicesLocked.commit()
                 starting.await()
                 second.runMaintenance()
-
-                // Assert
                 assertThat(first.statusOf(planned)).isEqualTo(CycleStatus.ACTIVE)
                 assertThat(cyclesOf(sendReminder)).isEqualTo(1)
             }
@@ -353,12 +353,11 @@ class SuccessorCycleEndToEndTest {
 
                 // Act
                 pendenz.runMaintenance()
-                val calledOff = pendenz.statusOf(successor)
-                clock.advance(Duration.ofDays(8))
-                pendenz.runMaintenance()
 
                 // Assert
-                assertThat(calledOff).isEqualTo(CycleStatus.CANCELLED)
+                assertThat(pendenz.statusOf(successor)).isEqualTo(CycleStatus.CANCELLED)
+                clock.advance(Duration.ofDays(8))
+                pendenz.runMaintenance()
                 assertThat(allCycles()).isZero()
             }
 
@@ -403,13 +402,13 @@ class SuccessorCycleEndToEndTest {
 
                 // Act
                 pendenz.runMaintenance()
-                val whileHeld = pendenz.cycles.find(successor)!!
-                holder.rollback()
-                pendenz.runMaintenance()
 
                 // Assert
+                val whileHeld = pendenz.cycles.find(successor)!!
                 assertThat(whileHeld.status).isEqualTo(CycleStatus.PLANNED)
                 assertThat(whileHeld.version).isZero()
+                holder.rollback()
+                pendenz.runMaintenance()
                 assertThat(pendenz.statusOf(successor)).isEqualTo(CycleStatus.CANCELLED)
             }
 
@@ -429,9 +428,10 @@ class SuccessorCycleEndToEndTest {
 
                 // Act
                 pendenz.runMaintenance()
+
+                // Assert
                 replanning.commit()
                 pendenz.runMaintenance()
-
                 assertThat(pendenz.statusOf(successor)).isEqualTo(CycleStatus.PLANNED)
             }
 

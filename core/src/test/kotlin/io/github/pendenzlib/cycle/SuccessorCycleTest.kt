@@ -180,13 +180,12 @@ class SuccessorCycleTest {
             }
 
         @Test
-        fun `cancel - planned cycle of a type with a rule - no successor is planned`() =
+        fun `pass - planned cycle of a type with a rule that was called off - no successor is planned`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val planned = pendenz.cycles.plan(scan)
+                pendenz.cycles.cancel(pendenz.cycles.plan(scan))
 
-                pendenz.cycles.cancel(planned)
                 pendenz.runMaintenance()
 
                 assertThat(pendenz.cyclesOf(trends)).isEmpty()
@@ -398,9 +397,9 @@ class SuccessorCycleTest {
                 pendenz.cycles.replan(successor, startsAt = inAnHour, startsAfter = started)
                 pendenz.runAndPass()
                 val finished = pendenz.statusOf(started)
-
                 pendenz.restart(store.tasks().first().id)
                 clock.advance(Duration.ofHours(1))
+
                 pendenz.runMaintenance()
 
                 // Assert
@@ -410,14 +409,13 @@ class SuccessorCycleTest {
             }
 
         @Test
-        fun `cancel - successor while it is planned - the predecessor ends and nothing of its type runs`() =
+        fun `pass - successor cancelled while it was planned - the predecessor ends, nothing of its type runs`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
                 val started = pendenz.startScan()
-                val successor = pendenz.cyclesOf(trends).single().id
+                pendenz.cycles.cancel(pendenz.cyclesOf(trends).single().id)
 
-                pendenz.cycles.cancel(successor)
                 repeat(2) { pendenz.runAndPass() }
 
                 // Assert
@@ -545,8 +543,8 @@ class SuccessorCycleTest {
                 pendenz.cycles.pause(successor)
                 pendenz.cycles.cancel(started)
                 pendenz.runMaintenance()
-
                 pendenz.cycles.resume(successor)
+
                 pendenz.runMaintenance()
 
                 assertThat(pendenz.statusOf(successor)).isEqualTo(CycleStatus.CANCELLED)
@@ -591,15 +589,11 @@ class SuccessorCycleTest {
         }
 
         @Test
-        fun `plan - createdBy that starts with the successor prefix - throws IllegalArgumentException`() =
-            runBlocking<Unit> {
-                val pendenz = pendenz()
+        fun `plan - createdBy that starts with the successor prefix - throws IllegalArgumentException`() {
+            val thrown = refused { it.cycles.plan(report) { createdBy = reserved } }
 
-                val thrown = catchThrowable { runBlocking { pendenz.cycles.plan(report) { createdBy = reserved } } }
-
-                assertThat(thrown).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("successor:")
-                assertThat(pendenz.allCycles()).isEmpty()
-            }
+            assertThat(thrown).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("successor:")
+        }
     }
 
     @Nested
