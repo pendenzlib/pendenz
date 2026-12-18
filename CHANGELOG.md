@@ -23,7 +23,8 @@ Before 1.0, a minor version may break the API; every break is named here.
   argument `PredecessorEnd.ANY` starts it there instead. The schema
   check reports a `created_by` column that is too narrow for the
   creator of a rule as an error, on the task table and on the cycle
-  table.
+  table. The builder of the Java facade has the same method, with
+  and without the end.
 - **`TaskContext.cycleId`**: the id of the cycle a task belongs to,
   null for a task outside a cycle. A handler that writes rows which
   refer to the cycle reads it there instead of cutting it out of the
