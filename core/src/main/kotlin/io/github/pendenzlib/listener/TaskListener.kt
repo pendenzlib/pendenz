@@ -11,8 +11,9 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * Hooks for metrics and logs. Every method has an empty default, so a
- * listener implements only what it needs.
+ * Hooks for metrics and logs, and for a message when a cycle has
+ * finished. Every method has an empty default, so a listener implements
+ * only what it needs.
  *
  * An event means that a row changed, and it arrives once that change has
  * committed (ADR 0032). Events of a task's run come from the worker, after
@@ -21,7 +22,9 @@ import java.time.Instant
  * inside a transaction the queue joined through its connection provider,
  * such as Spring's, after that transaction commits, and not at all when it
  * rolls back. The overloads that take a `Connection` cannot see the
- * caller's commit and report when they return, before it.
+ * caller's commit and report when they return, before it. What the pass
+ * for cycles does, the end of a cycle among it, comes from the worker
+ * that ran the pass or from the caller of `runMaintenance` (ADR 0068).
  *
  * Delivery is at most once: a process that dies right after a commit
  * loses its events. A listener must be quick, since the caller waits for

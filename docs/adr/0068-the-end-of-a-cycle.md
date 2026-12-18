@@ -566,11 +566,9 @@ Tests:
 - **The dialect of the test** that the database refuses delegates to
   `PostgresDialect` and builds `CycleSql` with the one constructor
   that is left; its third statement divides the count by zero.
-- **No test of its own** has the condition `status = FINISHED` of the
-  third statement. It differs from a statement without it only for a
-  cycle that the first statement locked and the second did not mark,
-  which needs a task that opens between two statements of one
-  transaction.
+- **The condition `status = FINISHED` of the third statement** had
+  no test at first; the review of the implementation showed how to
+  write one, see below.
 
 Found and not changed:
 
@@ -580,3 +578,56 @@ Found and not changed:
   `moved_from` and `latest_end`.
 - **Not measured on the code as built**: the time of the finish. The
   statement is the one measured on 2026-12-18.
+
+## Noted in the review of the implementation (2026-12-18)
+
+The review by the criteria of the project, done by a reader who had
+not written the code, found no fault in the main code. Fixed:
+
+- **A test that could fail by timing.** The test in which a listener
+  reads the row waited for the first listener and then read what the
+  second had recorded, which does a query before it records. It now
+  waits for both.
+- **The guide** said that the maintenance sweep finishes a reopened
+  cycle; it is the pass for cycles.
+- **Documents the consequences name**: the KDoc of `TaskListener`,
+  the section "Observe" of the guide and the recipe for cycles with
+  failed tasks now name the event, and ADR 0053 has its note.
+  `docs/java.md` has no passage on listeners and was left; the test
+  in Java shows the use.
+- **A test for the condition `status = FINISHED` of the third
+  statement.** A dialect of the test whose first statement locks
+  every `ACTIVE` cycle reaches a cycle that is locked and not marked
+  without a second transaction. Without the condition the test
+  reports the cycle with open tasks as finished; it was run so. The
+  dialect breaks the contract of the first statement, and its KDoc
+  says so.
+- **One Act per test.** Two tests ran `runPending` and the pass, one
+  of them twice, as their Act, and one test checked the paused and
+  the resumed cycle together. Each has one pass as its Act now, and
+  the last is two tests.
+
+Left as it is:
+
+- **No plan test for the third statement.** It counts from the index
+  on lane and status, whose use the plan test of `countLane` shows
+  (ADR 0028); its own plan is in the measurements above. A plan test
+  would need a table large enough for the planner to choose the
+  index.
+- **A listener that throws is logged once per finished cycle**, at
+  ERROR with its stack trace, as for every event (ADR 0032);
+  `WorkerOptions.failureLogInterval` does not bound it. After a
+  downtime that is one entry per cycle and listener in one pass.
+  Bounding it would add state to the delivery of events, which is a
+  decision of its own.
+- **`runMaintenance` inside a transaction the provider joins.** The
+  events wait for the outer commit and are dropped with a rollback
+  (ADR 0032), but the line `n cycle(s) finished` is logged when the
+  inner block returns, also when the outer transaction rolls back
+  afterwards, and a refused third statement aborts the caller's
+  transaction while `runMaintenance` returns. Both hold for every
+  part of the pass. Read from the code, not run.
+
+Not run by the review: the full build, the counter-checks of the
+implementation and each commit alone. The general review of the diff
+is a step of its own and has not run.

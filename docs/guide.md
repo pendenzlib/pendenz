@@ -1447,7 +1447,7 @@ A restart takes every finished task
   again. Who may restart is checked where
   [who may resume](#who-may-do-what) is.
 - In a cycle that is `FINISHED`, the restart makes the cycle `ACTIVE`
-  again in the same transaction, and the maintenance sweep finishes it
+  again in the same transaction, and the pass for cycles finishes it
   once the task has ended; the listener then hears
   [`onCycleFinished`](concepts.md#the-end-of-a-cycle) a second time. In a `CANCELLED` cycle `restart` returns
   false; in a `PAUSED` one the task runs.
@@ -1625,6 +1625,10 @@ VALUES ('send-invoice', 'PENDING', now(), 4711, 'Globex');
 
 Metrics and logs hook in through a listener; with Micrometer,
 `pendenz-micrometer` does it for you. See [`metrics.md`](metrics.md).
+The listener also hears when a cycle has finished, with the number of
+its failed tasks: the place for a message that a run is through. Like
+every event it arrives at most once
+([the end of a cycle](concepts.md#the-end-of-a-cycle)).
 
 ## Leaving Pendenz
 
