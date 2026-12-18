@@ -5,21 +5,15 @@ import io.github.pendenzlib.connection.DataSourceConnectionProvider
 import io.github.pendenzlib.cycle.CycleLane
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
-import io.github.pendenzlib.schema.CycleRecurrenceTable
-import io.github.pendenzlib.schema.CycleTable
-import io.github.pendenzlib.schema.ExecutionTimeoutTable
 import io.github.pendenzlib.schema.IdType
-import io.github.pendenzlib.schema.PostgresDdl
-import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
-import io.github.pendenzlib.schema.ResourceRateTable
-import io.github.pendenzlib.schema.ResourceStartTable
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.store.NewCycle
 import io.github.pendenzlib.store.NewTask
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.TaskStoreContractTest
 import io.github.pendenzlib.testing.PostgresDatabase
+import io.github.pendenzlib.testing.createJdbcStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -39,32 +33,7 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
 
     override fun newStore(): TaskStore<Long> {
         table = db.createTable()
-        val limits = ResourceLimitTable(name = "${table.name}_limit")
-        val cycles = CycleTable(IdType.BIGINT, "${table.name}_cycle")
-        db.sql(PostgresDdl.createResourceLimitTable(limits))
-        db.sql(PostgresDdl.createCycleTable(cycles))
-        val blocks = ResourceBlockTable(name = "${table.name}_block")
-        db.sql(PostgresDdl.createResourceBlockTable(blocks))
-        val rates = ResourceRateTable(name = "${table.name}_rate")
-        val starts = ResourceStartTable(name = "${table.name}_start")
-        db.sql(PostgresDdl.createResourceRateTable(rates))
-        db.sql(PostgresDdl.createResourceStartTable(starts))
-        val recurrences = CycleRecurrenceTable(name = "${table.name}_recurrence")
-        db.sql(PostgresDdl.createCycleRecurrenceTable(recurrences))
-        val timeouts = ExecutionTimeoutTable(name = "${table.name}_timeout")
-        db.sql(PostgresDdl.createExecutionTimeoutTable(timeouts))
-        return JdbcTaskStore(
-            table,
-            DataSourceConnectionProvider(db.dataSource),
-            jsonColumn,
-            limitTable = limits,
-            cycleTable = cycles,
-            blockTable = blocks,
-            rateTable = rates,
-            startTable = starts,
-            recurrenceTable = recurrences,
-            timeoutTable = timeouts,
-        )
+        return db.createJdbcStore(table, jsonColumn)
     }
 
     override fun createArchiveTable(): String {
