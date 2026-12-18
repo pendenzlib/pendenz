@@ -234,3 +234,8 @@ Noted during implementation:
 Added 2026-12-16: the constructors of `CycleEvent` and `OperatorMove`
 are public, so that the test of a listener can build the event it
 hands to the listener. The queue still builds every event it reports.
+
+Note of 2026-12-18: the listener also hears when the pass marks a
+cycle `FINISHED`, as `onCycleFinished`, after the commit of the finish
+and under the rules of this decision
+([ADR 0068](0068-the-end-of-a-cycle.md)).

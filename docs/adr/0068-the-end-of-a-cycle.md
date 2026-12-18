@@ -1,8 +1,8 @@
 # The end of a cycle
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-16, read against the code after ADR 0067 and measured
-  again on 2026-12-18
+  again on 2026-12-18, accepted 2026-12-18
 
 ## Context
 
@@ -468,9 +468,9 @@ Java, in `core-java/src/test/java`: a listener that overrides
   KDoc of `TaskListener`, which calls its methods hooks for metrics
   and logs, and the changelog.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-18)
 
-Each with the proposal this draft follows.
+The maintainer took the proposals; each is marked `(proposed)`.
 
 1. **What the event carries.** Id, type, time and the number of
    failed tasks (proposed); the counts of every status, at the cost
