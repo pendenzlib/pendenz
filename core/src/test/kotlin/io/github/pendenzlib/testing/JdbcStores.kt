@@ -1,0 +1,53 @@
+package io.github.pendenzlib.testing
+
+import io.github.pendenzlib.connection.DataSourceConnectionProvider
+import io.github.pendenzlib.payload.PayloadColumn
+import io.github.pendenzlib.payload.SqlType
+import io.github.pendenzlib.schema.CycleRecurrenceTable
+import io.github.pendenzlib.schema.CycleTable
+import io.github.pendenzlib.schema.ExecutionTimeoutTable
+import io.github.pendenzlib.schema.IdType
+import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.ResourceBlockTable
+import io.github.pendenzlib.schema.ResourceLimitTable
+import io.github.pendenzlib.schema.ResourceRateTable
+import io.github.pendenzlib.schema.ResourceStartTable
+import io.github.pendenzlib.schema.TaskTable
+import io.github.pendenzlib.store.jdbc.JdbcTaskStore
+
+/**
+ * A [JdbcTaskStore] on [table] with every sub-store, for the contract tests of the stores. Creates the table of
+ * each sub-store beside [table], named after it with the suffix `_limit`, `_cycle`, `_block`, `_rate`, `_start`,
+ * `_recurrence` or `_timeout`.
+ */
+fun PostgresDatabase.createJdbcStore(
+    table: TaskTable<Long> = createTable(),
+    payloadColumns: List<PayloadColumn> = listOf(PayloadColumn("payload", SqlType.JSONB)),
+): JdbcTaskStore<Long> {
+    val limits = ResourceLimitTable(name = "${table.name}_limit")
+    val cycles = CycleTable(IdType.BIGINT, "${table.name}_cycle")
+    sql(PostgresDdl.createResourceLimitTable(limits))
+    sql(PostgresDdl.createCycleTable(cycles))
+    val blocks = ResourceBlockTable(name = "${table.name}_block")
+    sql(PostgresDdl.createResourceBlockTable(blocks))
+    val rates = ResourceRateTable(name = "${table.name}_rate")
+    val starts = ResourceStartTable(name = "${table.name}_start")
+    sql(PostgresDdl.createResourceRateTable(rates))
+    sql(PostgresDdl.createResourceStartTable(starts))
+    val recurrences = CycleRecurrenceTable(name = "${table.name}_recurrence")
+    sql(PostgresDdl.createCycleRecurrenceTable(recurrences))
+    val timeouts = ExecutionTimeoutTable(name = "${table.name}_timeout")
+    sql(PostgresDdl.createExecutionTimeoutTable(timeouts))
+    return JdbcTaskStore(
+        table,
+        DataSourceConnectionProvider(dataSource),
+        payloadColumns,
+        limitTable = limits,
+        cycleTable = cycles,
+        blockTable = blocks,
+        rateTable = rates,
+        startTable = starts,
+        recurrenceTable = recurrences,
+        timeoutTable = timeouts,
+    )
+}

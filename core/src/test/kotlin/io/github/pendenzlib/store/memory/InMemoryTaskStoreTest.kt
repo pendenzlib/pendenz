@@ -11,13 +11,13 @@ import org.junit.jupiter.api.Test
 import java.time.Instant
 
 class InMemoryTaskStoreTest : TaskStoreContractTest() {
-    private lateinit var store: InMemoryTaskStore<Long>
+    private lateinit var inMemory: InMemoryTaskStore<Long>
 
-    override fun newStore(): TaskStore<Long> = InMemoryTaskStore(IdType.BIGINT).also { store = it }
+    override fun newStore(): TaskStore<Long> = InMemoryTaskStore(IdType.BIGINT).also { inMemory = it }
 
     override fun createArchiveTable(): String = "task_archive"
 
-    override fun archivedCount(archiveTable: String): Long = store.archived().size.toLong()
+    override fun archivedCount(archiveTable: String): Long = inMemory.archived().size.toLong()
 
     @Test
     fun `insert - caller changes its payload map afterwards - the stored task keeps what was inserted`() =
