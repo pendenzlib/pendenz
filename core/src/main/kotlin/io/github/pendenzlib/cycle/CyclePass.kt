@@ -88,10 +88,19 @@ internal class CyclePass<ID : Any>(
         }
     }
 
-    /** Marks cycles FINISHED whose tasks are all finished (ADR 0016, ADR 0053). */
+    /**
+     * Marks cycles FINISHED whose tasks are all finished (ADR 0016, ADR 0053) and reports each (ADR 0068). The
+     * stop is asked for before; the transaction and its events run non-cancellable, so that a finish that
+     * commits is reported.
+     */
     private suspend fun finish(cycles: CycleStore<ID>) {
-        val finished = store.transaction { tx -> cycles.finishCycles(tx, clock.instant()) }
-        if (finished > 0) log.info("{} cycle(s) finished", finished)
+        currentCoroutineContext().ensureActive()
+        withContext(NonCancellable) {
+            val finished = store.transaction { tx -> cycles.finishCycles(tx, clock.instant()) }
+            if (finished.isEmpty()) return@withContext
+            store.afterCommit { finished.forEach { listener.onCycleFinished(it) } }
+            log.info("{} cycle(s) finished", finished.size)
+        }
     }
 
     /**

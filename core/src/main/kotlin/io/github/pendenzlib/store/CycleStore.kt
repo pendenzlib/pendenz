@@ -3,6 +3,7 @@ package io.github.pendenzlib.store
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.cycle.CycleRecord
 import io.github.pendenzlib.cycle.CycleStatus
+import io.github.pendenzlib.cycle.FinishedCycle
 import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.payload.PayloadColumn
 import java.time.Instant
@@ -205,16 +206,19 @@ public interface CycleStore<ID : Any> {
 
     /**
      * Marks cycles FINISHED whose tasks are all finished, from the states
-     * [io.github.pendenzlib.cycle.CycleStatusTransitions] allows it; returns how
-     * many. The store locks the rows of the cycles that look finished
-     * and then reads their tasks again, and leaves a cycle whose row
-     * another transaction holds to the next call: a restart that holds
-     * the row is about to reopen the cycle (ADR 0053).
+     * [io.github.pendenzlib.cycle.CycleStatusTransitions] allows it; returns
+     * the cycles this call finished, each with [now] as its finish time
+     * and the number of its tasks that are FAILED, read in this
+     * transaction after the cycles are marked (ADR 0068). The store locks
+     * the rows of the cycles that look finished and then reads their
+     * tasks again, and leaves a cycle whose row another transaction holds
+     * to the next call: a restart that holds the row is about to reopen
+     * the cycle (ADR 0053).
      */
     public fun finishCycles(
         tx: StoreTransaction,
         now: Instant,
-    ): Int
+    ): List<FinishedCycle<ID>>
 
     /**
      * Deletes up to [limit] finished or cancelled cycles of [type] that finished before

@@ -25,6 +25,15 @@ Before 1.0, a minor version may break the API; every break is named here.
   creator of a rule as an error, on the task table and on the cycle
   table. The builder of the Java facade has the same method, with
   and without the end.
+- **The end of a cycle as an event** (ADR 0068).
+  `TaskListener.onCycleFinished` is called once for every cycle the
+  pass for cycles marks `FINISHED`, after the commit, with a
+  `FinishedCycle`: id, type, the time of the finish and the number of
+  tasks that were `FAILED` when the cycle was marked. The listener of
+  a pass hears the end of a cycle before the start of a cycle that
+  waited for it. A cancel is reported as before, in `onCycleMoved`.
+  `pendenz-micrometer` counts the ends in `pendenz.cycles.finished`,
+  tagged with the type and with `failures`, `none` or `some`.
 - **`TaskContext.cycleId`**: the id of the cycle a task belongs to,
   null for a task outside a cycle. A handler that writes rows which
   refer to the cycle reads it there instead of cutting it out of the
@@ -327,6 +336,15 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Changed
 
+- **`CycleStore.finishCycles` returns the cycles it finished** as a
+  list of `FinishedCycle`, where it returned their number (ADR 0068).
+  A `CycleStore` of an application returns the list and is compiled
+  again: one that is not ends the worker of a queue with cycles at
+  its first pass. `CycleSql` takes the statement `finishedCycles`,
+  which reads the finished cycles with the number of their failed
+  tasks under the column name `CycleSql.FAILED`, and has one
+  constructor: the one without `newestCycle` and `latestCycleEnd` is
+  removed, and a dialect gives the two as null.
 - **Breaking for a store or a dialect of an application** (ADR 0067):
   `CycleStore` has the new method `callOffSuccessors` without a
   default, which returns a `CalledOffCycle` for every planned cycle it

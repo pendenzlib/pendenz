@@ -666,3 +666,8 @@ Note of 2026-12-14: the entry for the recurrences that could not be
 planned for in a pass is written at most once per
 `WorkerOptions.failureLogInterval`
 ([ADR 0065](0065-the-log-of-a-step-that-keeps-failing.md)).
+
+Note of 2026-12-18: [ADR 0068](0068-the-end-of-a-cycle.md) removes the
+constructor of `CycleSql` without `newestCycle` and `latestCycleEnd`
+that this decision kept; the two statements stay nullable in the one
+constructor that is left.

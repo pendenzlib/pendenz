@@ -664,3 +664,8 @@ cycles run in the pass for cycles, every `WorkerOptions.cycleInterval`,
 not in the maintenance sweep. A planned cycle that waits for a cycle a
 restart reopened waits until that cycle is `FINISHED` again, unless its
 start has begun.
+
+Note of 2026-12-18: [ADR 0068](0068-the-end-of-a-cycle.md) adds a third
+statement to the transaction of `finishCycles`, which reads the cycles
+the two have finished with the number of their failed tasks, and the
+method returns them where it returned their number.

@@ -449,6 +449,46 @@ class PendenzMetricsTest {
             }
 
         @Test
+        fun `cycles finished - one cycle without and one with a failed task - counts each under its failures tag`() =
+            runBlocking<Unit> {
+                // Arrange
+                val invoice = TaskType.json<Greeting>("send-invoice", retryPolicy = NoRetry)
+                val pendenz =
+                    pendenz {
+                        register(invoice) { _, customer -> check(customer.name != "Cleo") { "no address on file" } }
+                    }
+                pendenz.cycles.start(invoice, CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))))
+                pendenz.cycles.start(invoice, CycleTasks.of(listOf(Greeting("Ada"), Greeting("Cleo"))))
+                pendenz.runPending()
+
+                pendenz.runMaintenance()
+
+                // Assert
+                val byFailures =
+                    registry.find(PendenzMetrics.CYCLES_FINISHED).counters().associate {
+                        (it.id.getTag(PendenzMetrics.TYPE) to it.id.getTag(PendenzMetrics.FAILURES)) to it.count()
+                    }
+                assertThat(byFailures).containsExactlyInAnyOrderEntriesOf(
+                    mapOf(("send-invoice" to "none") to 1.0, ("send-invoice" to "some") to 1.0),
+                )
+            }
+
+        @Test
+        fun `cycles finished - cycle cancelled - counts a cancel operation and no end`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz { register(greet) { _, _ -> } }
+                val cycle = pendenz.cycles.start(greet, CycleTasks.of(listOf(Greeting("Ada"))))
+                pendenz.cycles.cancel(cycle)
+
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(registry.find(PendenzMetrics.CYCLES_FINISHED).counters()).isEmpty()
+                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.ACTION, "cancel")).isEqualTo(1.0)
+            }
+
+        @Test
         fun `operator counter - one task cancelled, one complete without effect - counts the cancel only`() =
             runBlocking<Unit> {
                 // Arrange

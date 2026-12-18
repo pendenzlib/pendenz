@@ -9,6 +9,7 @@ import io.github.pendenzlib.cycle.CycleLane
 import io.github.pendenzlib.cycle.CycleRecord
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.CycleStatusTransitions
+import io.github.pendenzlib.cycle.FinishedCycle
 import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.resource.ResourceLimit
@@ -906,7 +907,7 @@ public class InMemoryTaskStore<ID : Any>(
     override fun finishCycles(
         tx: StoreTransaction,
         now: Instant,
-    ): Int =
+    ): List<FinishedCycle<ID>> =
         locked(tx) {
             cycleRows.values
                 .filter { cycle ->
@@ -914,11 +915,14 @@ public class InMemoryTaskStore<ID : Any>(
                         rows.values.none {
                             it.lane == CycleLane.of(cycle.id) && it.status in OperatorMoves.unfinished
                         }
-                }.onEach {
-                    it.status = CycleStatus.FINISHED
-                    it.finishedAt = now
-                    it.version++
-                }.size
+                }.map { cycle ->
+                    cycle.status = CycleStatus.FINISHED
+                    cycle.finishedAt = now
+                    cycle.version++
+                    val lane = CycleLane.of(cycle.id)
+                    val failed = rows.values.count { it.lane == lane && it.status == TaskStatus.FAILED }
+                    FinishedCycle(cycle.id, cycle.type, now, failed)
+                }
         }
 
     override fun deleteFinishedCycles(

@@ -237,7 +237,9 @@ LIMIT 50;
 
 The count holds for as long as the failed tasks are in the table:
 retention removes them by the rule of their type, and a task that is
-restarted or completed is no longer `FAILED`.
+restarted or completed is no longer `FAILED`. A listener receives the
+same count at the moment a cycle is marked `FINISHED`, as
+[`onCycleFinished`](concepts.md#the-end-of-a-cycle).
 
 ## Which cycles did a schedule start?
 

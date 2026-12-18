@@ -105,6 +105,7 @@ metrics.watchBacklog(pendenz, applicationScope, every = Duration.ofSeconds(30))
 | `pendenz.tasks.held` | counter | `type` | `onHeld` and the held count of `onCycleStarted`: tasks the rule of their type put on hold; replaces `pendenz.tasks.approvals` (amended 2026-12-06, ADR 0054) |
 | `pendenz.tasks.operator` | counter | `type`, `action` | `onOperatorMove`: `restart`, `complete`, `quarantine`, `cancel` (ADR 0032) |
 | `pendenz.cycles.operations` | counter | `type`, `action` | cycle events: `start`, `approve`, `pause`, `resume`, `cancel` (ADR 0032) |
+| `pendenz.cycles.finished` | counter | `type`, `failures` | `onCycleFinished`: cycles marked `FINISHED`, `failures` is `none` or `some` (amended 2026-12-18, ADR 0068) |
 | `pendenz.tasks.retention` | counter | `type` | `onRetentionApplied`, by the number of rows |
 | `pendenz.resources.blocked` | counter | none of its own | `onResourceBlocked`: blocks reported by a handler or set through the API (amended 2026-11-07, ADR 0035) |
 | `pendenz.tasks.unrecorded` | counter | `type` | `onExpiredLockNotRecorded`: an expired lock whose failed attempt the table did not take (amended 2026-11-26, ADR 0049) |

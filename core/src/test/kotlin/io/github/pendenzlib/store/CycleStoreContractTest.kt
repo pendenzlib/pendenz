@@ -444,11 +444,102 @@ abstract class CycleStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `finishCycles - no cycle at all - returns zero`() =
+        fun `finishCycles - no cycle at all - returns nothing`() =
             runBlocking<Unit> {
                 val finished = store.transaction { cycleStore.finishCycles(it, t1) }
 
-                assertThat(finished).isZero()
+                assertThat(finished).isEmpty()
+            }
+
+        @Test
+        fun `finishCycles - two cycles whose tasks are finished - returns both, each with its failed tasks`() =
+            runBlocking<Unit> {
+                // Arrange
+                val twoFailed = startCycle()
+                val noneFailed = startCycle()
+                store.transaction { tx ->
+                    listOf(TaskStatus.FAILED, TaskStatus.FAILED, TaskStatus.SUCCEEDED, TaskStatus.CANCELLED).forEach {
+                        store.insert(tx, pending("invoice", "Ada", status = it).inLane(CycleLane.of(twoFailed)))
+                    }
+                    val succeeded = pending("invoice", "Bob", status = TaskStatus.SUCCEEDED)
+                    store.insert(tx, succeeded.inLane(CycleLane.of(noneFailed)))
+                }
+
+                val finished = store.transaction { cycleStore.finishCycles(it, t1) }
+
+                // Assert
+                assertThat(finished.map { it.id to it.failed }).containsExactlyInAnyOrder(
+                    twoFailed to 2,
+                    noneFailed to 0,
+                )
+                assertThat(finished).allSatisfy { cycle ->
+                    assertThat(cycle.type).isEqualTo("invoice-run")
+                    assertThat(cycle.finishedAt).isEqualTo(t1)
+                }
+            }
+
+        @Test
+        fun `finishCycles - cycle without tasks - returns it with no failed task`() =
+            runBlocking<Unit> {
+                val empty = startCycle()
+
+                val finished = store.transaction { cycleStore.finishCycles(it, t1) }
+
+                assertThat(finished.map { it.id to it.failed }).containsExactly(empty to 0)
+            }
+
+        @ParameterizedTest
+        @EnumSource(CycleStatus::class, names = ["PLANNED", "PAUSED", "CANCELLED"])
+        fun `finishCycles - cycle without tasks that is not ACTIVE - returns nothing and leaves its status`(
+            status: CycleStatus,
+        ) = runBlocking<Unit> {
+            // Arrange
+            val id =
+                store.transaction { tx ->
+                    if (status == CycleStatus.PLANNED) {
+                        val planned =
+                            NewCycle<Long>(
+                                null,
+                                "invoice-run",
+                                "November",
+                                t0,
+                                "ops",
+                                status,
+                                null,
+                                null,
+                                null,
+                                null,
+                                false,
+                            )
+                        cycleStore.insertCycle(tx, planned)
+                    } else {
+                        val started =
+                            cycleStore.insertCycle(
+                                tx,
+                                NewCycle.started(null, "invoice-run", "October", t0, "ops"),
+                            )
+                        cycleStore.updateCycleStatus(tx, started, setOf(CycleStatus.ACTIVE), status, t0)
+                        started
+                    }
+                }
+
+            val finished = store.transaction { cycleStore.finishCycles(it, t1) }
+
+            // Assert
+            assertThat(finished).describedAs("%s", status).isEmpty()
+            assertThat(store.transaction { cycleStore.findCycle(it, id) }!!.status).isEqualTo(status)
+        }
+
+        @Test
+        fun `finishCycles - second call after a cycle was finished - returns nothing`() =
+            runBlocking<Unit> {
+                // Arrange
+                startCycle()
+                store.transaction { cycleStore.finishCycles(it, t0) }
+
+                val again = store.transaction { cycleStore.finishCycles(it, t1) }
+
+                assertThat(again).isEmpty()
             }
 
         @Test
@@ -473,7 +564,7 @@ abstract class CycleStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `finishCycles - one cycle with only finished tasks, one with an open task - finishes the first only`() =
+        fun `finishCycles - one cycle with only finished tasks, one with an open task - returns the first only`() =
             runBlocking<Unit> {
                 // Arrange
                 val done = startCycle()
@@ -492,7 +583,7 @@ abstract class CycleStoreContractTest : StoreContract() {
                 val finished = store.transaction { cycleStore.finishCycles(it, t1) }
 
                 // Assert
-                assertThat(finished).isEqualTo(1)
+                assertThat(finished.map { it.id to it.failed }).containsExactly(done to 1)
                 val statuses =
                     store.transaction { tx ->
                         listOf(done, open).map { cycleStore.findCycle(tx, it)!!.status }

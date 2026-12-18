@@ -5,13 +5,15 @@ import io.github.pendenzlib.OutcomeNotRecordedException
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.cycle.CycleEvent
+import io.github.pendenzlib.cycle.FinishedCycle
 import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.time.Instant
 
 /**
- * Hooks for metrics and logs. Every method has an empty default, so a
- * listener implements only what it needs.
+ * Hooks for metrics and logs, and for a message when a cycle has
+ * finished. Every method has an empty default, so a listener implements
+ * only what it needs.
  *
  * An event means that a row changed, and it arrives once that change has
  * committed (ADR 0032). Events of a task's run come from the worker, after
@@ -20,7 +22,9 @@ import java.time.Instant
  * inside a transaction the queue joined through its connection provider,
  * such as Spring's, after that transaction commits, and not at all when it
  * rolls back. The overloads that take a `Connection` cannot see the
- * caller's commit and report when they return, before it.
+ * caller's commit and report when they return, before it. What the pass
+ * for cycles does, the end of a cycle among it, comes from the worker
+ * that ran the pass or from the caller of `runMaintenance` (ADR 0068).
  *
  * Delivery is at most once: a process that dies right after a commit
  * loses its events. A listener must be quick, since the caller waits for
@@ -149,6 +153,16 @@ public interface TaskListener<ID : Any> {
     public fun onCycleMoved(cycle: CycleEvent<ID>) {}
 
     /**
+     * The pass for cycles marked a cycle FINISHED: every task of it is finished, [FinishedCycle.failed] of them
+     * as FAILED (ADR 0068). Reported once per end, after the commit of the finish and before the same pass
+     * starts a cycle that waited for this one; a cycle that a restart reopened is reported again when it has
+     * finished again. A cancel is not reported here but as [onCycleMoved], and `runPending` runs no pass and
+     * reports no end. Like every event it can be lost when the process ends between the commit and the call;
+     * work that has to follow a cycle is a cycle planned behind it.
+     */
+    public fun onCycleFinished(cycle: FinishedCycle<ID>) {}
+
+    /**
      * The handler reported that [task] cannot run yet: it waits in
      * `SCHEDULED` until [runAt], and the attempt does not count (ADR 0035).
      */
@@ -240,6 +254,8 @@ internal class Listeners<ID : Any>(
     override fun onCycleStarted(cycle: CycleEvent<ID>) = each { it.onCycleStarted(cycle) }
 
     override fun onCycleMoved(cycle: CycleEvent<ID>) = each { it.onCycleMoved(cycle) }
+
+    override fun onCycleFinished(cycle: FinishedCycle<ID>) = each { it.onCycleFinished(cycle) }
 
     override fun onDeferred(
         task: TaskContext<ID>,

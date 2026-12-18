@@ -73,3 +73,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0065](0065-the-log-of-a-step-that-keeps-failing.md) | The log of a step that keeps failing | accepted |
 | [0066](0066-the-exceptions-of-the-java-facade.md) | The exceptions of the Java facade | accepted |
 | [0067](0067-successor-cycles.md) | Successor cycles | accepted |
+| [0068](0068-the-end-of-a-cycle.md) | The end of a cycle | accepted |
