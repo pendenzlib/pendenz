@@ -534,3 +534,49 @@ The maintainer took the proposals; each is marked `(proposed)`.
     draft gave against `RETURNING`, a dialect that still compiles
     and fails at the read, does not hold: this decision removes a
     constructor of `CycleSql`, so no dialect compiles unchanged.
+
+## Noted during implementation
+
+Decided without asking:
+
+- **Names.** The statement is the property `CycleSql.finishedCycles`.
+  The Micrometer module names the counter `CYCLES_FINISHED` and its
+  tag `FAILURES` with the values `FAILURES_NONE` and `FAILURES_SOME`.
+- **The constructor of `FinishedCycle` is public**, for a store of an
+  application, which returns the value, and for the test of a
+  listener, as the constructors of `CycleEvent` and `OperatorMove`
+  are.
+- **The statement binds** the `FAILED` task status, the locked ids
+  and the `FINISHED` cycle status, in that order.
+
+Tests:
+
+- **Counter-check.** With the call of the listener taken out of the
+  pass, 15 of the 22 tests of `CycleEndTest` and
+  `CycleEndEndToEndTest` failed; the other 7 show that nothing is
+  reported. With the block that does not give way to a stop made
+  cancellable, the test of the held commit failed. Without the
+  question for the stop before the finish, the test of the cancelled
+  caller failed.
+- **A stop before the finish** is tested in the in-memory mode, with
+  `runMaintenance` called from a coroutine that is already cancelled.
+  The same test on PostgreSQL passed without the question for the
+  stop, because a transaction of the JDBC store is refused in a
+  cancelled coroutine before the finish is reached; it was removed.
+- **The dialect of the test** that the database refuses delegates to
+  `PostgresDialect` and builds `CycleSql` with the one constructor
+  that is left; its third statement divides the count by zero.
+- **No test of its own** has the condition `status = FINISHED` of the
+  third statement. It differs from a statement without it only for a
+  cycle that the first statement locked and the second did not mark,
+  which needs a task that opens between two statements of one
+  transaction.
+
+Found and not changed:
+
+- **A cycle table whose id or type column is named `failed`** gives
+  the result of the third statement two columns of that name, and
+  the store reads by name. This was not tried; the same holds for
+  `moved_from` and `latest_end`.
+- **Not measured on the code as built**: the time of the finish. The
+  statement is the one measured on 2026-12-18.

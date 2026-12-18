@@ -1448,7 +1448,8 @@ A restart takes every finished task
   [who may resume](#who-may-do-what) is.
 - In a cycle that is `FINISHED`, the restart makes the cycle `ACTIVE`
   again in the same transaction, and the maintenance sweep finishes it
-  once the task has ended. In a `CANCELLED` cycle `restart` returns
+  once the task has ended; the listener then hears
+  [`onCycleFinished`](concepts.md#the-end-of-a-cycle) a second time. In a `CANCELLED` cycle `restart` returns
   false; in a `PAUSED` one the task runs.
 - `attempts`, `last_error`, the result and the provenance stay until the
   next outcome overwrites them; `status_reason`, the reason of a cancel

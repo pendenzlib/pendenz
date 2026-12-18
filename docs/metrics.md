@@ -20,7 +20,9 @@ commit. Only the overloads that take a `Connection` report on return,
 before the caller commits, since the queue cannot see that commit.
 Operator moves arrive as `onOperatorMove`, cycle operations as one event
 per operation with the number of tasks
-([ADR 0032](adr/0032-listener-events-after-the-commit.md)).
+([ADR 0032](adr/0032-listener-events-after-the-commit.md)), and the end
+of a cycle as `onCycleFinished` with the number of its failed tasks
+([ADR 0068](adr/0068-the-end-of-a-cycle.md)).
 
 ## Micrometer
 
@@ -73,6 +75,14 @@ successor the pass calls off behind a cancelled cycle is counted with
 planned cycle are counted with `action=pause` and `resume`, together
 with those of a cycle that runs
 ([ADR 0064](adr/0064-pausing-a-planned-cycle.md)).
+
+`pendenz.cycles.finished` counts the cycles the pass marks `FINISHED`,
+tagged with the task type and with `failures`: `none` when no task of
+the cycle was `FAILED` at that moment, `some` otherwise. It counts
+ends: a cycle that a restart reopened and that finished again is
+counted twice. A cancelled cycle is not in it but in
+`pendenz.cycles.operations` with `action=cancel`
+([ADR 0068](adr/0068-the-end-of-a-cycle.md)).
 
 The same refresh reads the state of every schedule ([ADR 0033](adr/0033-recurring-tasks.md)) and keeps
 two time gauges per schedule, tagged with `schedule` and `type`:
