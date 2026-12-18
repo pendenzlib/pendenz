@@ -1,7 +1,7 @@
 # Successor cycles
 
-- Status: proposed
-- Date: 2026-12-16
+- Status: accepted
+- Date: 2026-12-16, accepted 2026-12-18
 
 ## Context
 
@@ -633,9 +633,9 @@ builder of the facade, with and without `end`.
   `TaskListener.onCycleMoved`, `Cycles.start`, `Cycles.cancel` and
   `Builder.cycleSource`, and the changelog.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-18)
 
-Each with the proposal this draft follows.
+The maintainer took the proposals; each is marked `(proposed)`.
 
 1. **Where the rule lives.** In code on the builder (proposed); in
    the recurrence table, changeable at runtime; in the plan or start

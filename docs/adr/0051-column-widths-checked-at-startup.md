@@ -430,3 +430,9 @@ With each corrected rule switched back in turn, the tests for it fail.
 Left as it is: the role of the test with column privileges is not
 dropped, it goes with the test server; with more than one queue in the
 context the starter checks none, as before.
+
+Note of 2026-12-18: [ADR 0067](0067-successor-cycles.md) adds a value
+the queue writes by itself: the creator `successor:<type>` of the cycle
+a rule plans, and of that cycle's tasks. The check reports a
+`created_by` column of the cycle table or of the task table that is
+too narrow for the creator of a registered rule, as an error.
