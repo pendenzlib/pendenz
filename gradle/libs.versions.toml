@@ -48,7 +48,7 @@ hibernate7 = "7.2.25.Final"
 jetty = "12.1.16"
 
 # Quality
-ktlint-plugin = "14.2.0"
+ktlint-plugin = "15.0.1"
 ktlint = "1.8.0"
 detekt = "1.23.8"
 kover = "0.9.11"
