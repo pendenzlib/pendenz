@@ -161,7 +161,10 @@ class CycleEndEndToEndTest {
                 startWorker(pendenz)
 
                 // Assert
-                await atMost Duration.ofSeconds(10) untilAsserted { assertThat(ends).isNotEmpty() }
+                await atMost Duration.ofSeconds(10) untilAsserted {
+                    assertThat(ends).isNotEmpty()
+                    assertThat(readByTheListener).isNotEmpty()
+                }
                 assertThat(
                     ends.map { Triple(it.id, it.type, it.failed) },
                 ).containsExactly(Triple(id, "send-invoice", 1))
@@ -271,6 +274,24 @@ class CycleEndEndToEndTest {
                 assertThat(ends).isEmpty()
                 assertThat(statusOf(id)).isEqualTo("ACTIVE")
             }
+
+        @Test
+        fun `pass - a dialect's first statement locks a cycle with an open task too - reports the finished one only`() =
+            runBlocking<Unit> {
+                // Arrange
+                val connections = DataSourceConnectionProvider(db.dataSource)
+                val store = JdbcTaskStore(table, connections, columns, LocksEveryActiveCycle, cycleTable)
+                val pendenz = queue { store(store) }
+                val withoutTasks = pendenz.cycleWithoutTasks()
+                val withOpenTasks = pendenz.cycles.start(sendInvoice, CycleTasks.of(threeInvoices))
+
+                // Act
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(ends.map { it.id }).containsExactly(withoutTasks)
+                assertThat(statusOf(withOpenTasks)).isEqualTo("ACTIVE")
+            }
     }
 
     @Nested
@@ -331,32 +352,26 @@ class CycleEndEndToEndTest {
             cycleTable: CycleTable<*>,
         ): CycleSql {
             val s = PostgresDialect.cycleStatements(table, cycleTable)
-            return CycleSql(
-                insertCycle = s.insertCycle,
-                insertCycleWithId = s.insertCycleWithId,
-                insertTasksFromQuery = s.insertTasksFromQuery,
-                findCycle = s.findCycle,
-                lockCycle = s.lockCycle,
-                lockPredecessor = s.lockPredecessor,
-                updateCycleStatus = s.updateCycleStatus,
-                dueCycles = s.dueCycles,
-                lockDueCycle = s.lockDueCycle,
-                startPlannedCycle = s.startPlannedCycle,
-                replanCycle = s.replanCycle,
-                pausePlannedCycle = s.pausePlannedCycle,
-                holdLane = s.holdLane,
-                releaseLane = s.releaseLane,
-                cancelLane = s.cancelLane,
-                countLane = s.countLane,
-                lockFinishableCycles = s.lockFinishableCycles,
-                finishCycles = s.finishCycles,
-                finishedCycles = s.finishedCycles.replace("count(*)", "count(*) / 0"),
-                lockExpiredCycles = s.lockExpiredCycles,
-                deleteFinishedCycles = s.deleteFinishedCycles,
-                callOffSuccessors = s.callOffSuccessors,
-                newestCycle = s.newestCycle,
-                latestCycleEnd = s.latestCycleEnd,
-            )
+            return s.with(finishedCycles = s.finishedCycles.replace("count(*)", "count(*) / 0"))
+        }
+    }
+
+    /**
+     * The PostgreSQL dialect with a first statement of the finish that locks every cycle a finish may start
+     * from, also one with an open task. That is outside the contract of the statement; the test uses it to
+     * reach a cycle that is locked and not marked without a second transaction.
+     */
+    private object LocksEveryActiveCycle : SqlDialect by PostgresDialect {
+        override fun cycleStatements(
+            table: TaskTable<*>,
+            cycleTable: CycleTable<*>,
+        ): CycleSql {
+            val s = PostgresDialect.cycleStatements(table, cycleTable)
+            val lockAll =
+                s.lockFinishableCycles
+                    .replace("NOT EXISTS (", "(true OR NOT EXISTS (")
+                    .replace("FOR UPDATE", ") FOR UPDATE")
+            return s.with(lockFinishableCycles = lockAll)
         }
     }
 
@@ -364,5 +379,37 @@ class CycleEndEndToEndTest {
         @JvmField
         @RegisterExtension
         val db = PostgresDatabase()
+
+        /** These statements with the two of the finish that a test dialect changes replaced. */
+        private fun CycleSql.with(
+            lockFinishableCycles: String = this.lockFinishableCycles,
+            finishedCycles: String = this.finishedCycles,
+        ): CycleSql =
+            CycleSql(
+                insertCycle = insertCycle,
+                insertCycleWithId = insertCycleWithId,
+                insertTasksFromQuery = insertTasksFromQuery,
+                findCycle = findCycle,
+                lockCycle = lockCycle,
+                lockPredecessor = lockPredecessor,
+                updateCycleStatus = updateCycleStatus,
+                dueCycles = dueCycles,
+                lockDueCycle = lockDueCycle,
+                startPlannedCycle = startPlannedCycle,
+                replanCycle = replanCycle,
+                pausePlannedCycle = pausePlannedCycle,
+                holdLane = holdLane,
+                releaseLane = releaseLane,
+                cancelLane = cancelLane,
+                countLane = countLane,
+                lockFinishableCycles = lockFinishableCycles,
+                finishCycles = finishCycles,
+                finishedCycles = finishedCycles,
+                lockExpiredCycles = lockExpiredCycles,
+                deleteFinishedCycles = deleteFinishedCycles,
+                callOffSuccessors = callOffSuccessors,
+                newestCycle = newestCycle,
+                latestCycleEnd = latestCycleEnd,
+            )
     }
 }

@@ -220,7 +220,7 @@ class CycleEndTest {
                 val id = pendenz.cycles.start(sendInvoice, CycleTasks.of(threeInvoices))
                 pendenz.cycles.cancel(id)
 
-                pendenz.runAndPass()
+                pendenz.runMaintenance()
 
                 // Assert
                 assertThat(ends).isEmpty()
@@ -236,7 +236,7 @@ class CycleEndTest {
                 pendenz.cycles.cancel(id)
                 events.clear()
 
-                repeat(2) { pendenz.runAndPass() }
+                pendenz.runMaintenance()
 
                 // Assert
                 assertThat(ends).isEmpty()
@@ -244,20 +244,32 @@ class CycleEndTest {
             }
 
         @Test
-        fun `pass - paused cycle whose tasks are all finished - reported only after it was resumed`() =
+        fun `pass - paused cycle whose tasks are all finished - no onCycleFinished, the cycle stays PAUSED`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val id = pendenz.cycles.start(sendInvoice, CycleTasks.of(emptyList()))
+                pendenz.cycles.pause(id)
+
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(ends).isEmpty()
+                assertThat(pendenz.cycles.find(id)!!.status).isEqualTo(CycleStatus.PAUSED)
+            }
+
+        @Test
+        fun `pass - cycle that a pass left paused is resumed - one onCycleFinished`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
                 val id = pendenz.cycles.start(sendInvoice, CycleTasks.of(emptyList()))
                 pendenz.cycles.pause(id)
                 pendenz.runMaintenance()
-                val whilePaused = ends.toList()
                 pendenz.cycles.resume(id)
 
                 pendenz.runMaintenance()
 
-                // Assert
-                assertThat(whilePaused).isEmpty()
                 assertThat(ends.map { it.id }).containsExactly(id)
             }
     }
