@@ -337,7 +337,9 @@ Before 1.0, a minor version may break the API; every break is named here.
 - **`successor:` is a reserved prefix for creators** (ADR 0067), as
   `schedule:` and `recurrence:` are: `enqueue`, `cycles.start` and
   `cycles.plan` refuse a `createdBy` that starts with it with an
-  `IllegalArgumentException`.
+  `IllegalArgumentException`. A planned cycle that carries such a
+  creator from before, behind a cancelled cycle and not paused, is
+  called off by the first pass of a queue with a rule.
 - **Nineteen error messages name the next step.** The text that says
   what is wrong stays and the step follows it: a task type that is not
   registered names `register()`, a builder without a data source the

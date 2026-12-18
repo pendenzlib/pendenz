@@ -67,6 +67,10 @@ internal object CycleSuccessors {
         cyclesEnabled: Boolean,
     ): Map<String, List<CycleSuccessor>> {
         if (declared.isEmpty()) return emptyMap()
+        // First: without cycles, a missing source would name the wrong step
+        require(cyclesEnabled) {
+            "cycleAfter() plans cycles, but cycles are not enabled; call enableCycles()"
+        }
         declared.forEach { rule ->
             val named = "the rule that a cycle of '${rule.type.name}' follows every cycle of '${rule.predecessor.name}'"
             listOf(rule.predecessor, rule.type).forEach {
@@ -78,9 +82,6 @@ internal object CycleSuccessors {
                 "$named needs a cycle source for '${rule.type.name}', which gives the planned cycle its tasks; " +
                     "register one with cycleSource()"
             }
-        }
-        require(cyclesEnabled) {
-            "cycleAfter() plans cycles, but cycles are not enabled; call enableCycles()"
         }
         val rules =
             declared

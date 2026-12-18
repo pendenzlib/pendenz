@@ -728,12 +728,19 @@ class SuccessorCycleTest {
                 }
 
             val building =
-                building {
-                    store(noCycles)
-                    cycleAfter(scan, trends)
+                catchThrowable {
+                    Pendenz.create {
+                        store(noCycles)
+                        register(scan) { _, _ -> }
+                        register(trends) { _, _ -> }
+                        cycleAfter(scan, trends)
+                    }
                 }
 
-            assertThat(building).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("enableCycles")
+            assertThat(building)
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageContaining("cycleAfter()")
+                .hasMessageContaining("enableCycles()")
         }
 
         @Test
