@@ -1,7 +1,7 @@
 # The end of a cycle
 
 - Status: proposed
-- Date: 2026-12-16
+- Date: 2026-12-16, read against the code after ADR 0067 on 2026-12-18
 
 ## Context
 
@@ -15,7 +15,8 @@ many rows changed, and the pass writes one line, `n cycle(s)
 finished`, at `INFO`.
 
 "End" in this document means that: a cycle becoming `FINISHED`. A
-cancel ends a cycle too (ADR 0057) and is reported today.
+cancel ends a cycle too (ADR 0057) and is reported today, and so is
+the call-off of a rule's successor by the pass (ADR 0067).
 
 What an application learns of the end:
 
@@ -32,7 +33,9 @@ What an application learns of the end:
   their period: a cycle that waits because of them would start by
   itself once they are gone.
 - **The store cannot say which cycles it finished.** `finishCycles`
-  returns an `Int`.
+  returns an `Int`. The call-off of ADR 0067 beside it returns its
+  cycles, as a list of `CalledOffCycle`, and the pass builds one
+  event from each.
 
 ### Measured before the decision
 
@@ -86,6 +89,11 @@ runs each, the two variants alternating.
 - **Three statements, as decided below**: 2.16 ms; the slowest run
   3.91 ms.
 
+The measurements are of 2026-12-16, before ADR 0067 was implemented.
+That change left the statements of `finishCycles` and the indexes as
+they were; the call-off it added to the pass is a transaction of its
+own after the finish and is not part of these numbers.
+
 Not measured: more than 1 000 cycles in one pass; a table with other
 column names, for which the same index is generated; the first
 execution of the statement on a connection, before the driver uses a
@@ -120,8 +128,9 @@ and the schema stay as they are.
   `FINISHED` with their `finished_at`.
 - **The finish does not give way to a stop.** The pass asks whether
   the worker is stopped, then runs the transaction and delivers its
-  events without being cancelled, as the start of a planned cycle and
-  the planning of a recurrence do (ADR 0057, ADR 0059). Today a stop
+  events without being cancelled, as the start of a planned cycle,
+  the planning of a recurrence and the call-off of successors do (ADR
+  0057, ADR 0059, ADR 0067). Today a stop
   that arrives while the transaction commits loses only the line in
   the log; without this rule it would lose the events of cycles that
   are finished. The same holds for `runMaintenance`, which runs the
@@ -129,10 +138,12 @@ and the schema stay as they are.
   it takes effect after the finish and its events, as it does for a
   start and a plan.
 - **In the pass that marked the cycle, before the rest of that
-  pass.** A pass finishes cycles, plans for the recurrences and starts
-  the cycles that are due, in that order. Its listener so hears that
-  a cycle has finished before it hears that this pass starts a cycle
-  that waited for it. Between workers there is no order: another
+  pass.** A pass finishes cycles, calls off the successors of rules
+  behind cancelled cycles (ADR 0067), plans for the recurrences and
+  starts the cycles that are due, in that order. Its listener so
+  hears that a cycle has finished before it hears that this pass
+  starts a cycle that waited for it, the successor of a rule
+  included. Between workers there is no order: another
   worker can start the waiting cycle and report that before this one
   has delivered the end, and a listener hears only the ends that a
   pass of its own process marked.
@@ -145,7 +156,14 @@ and the schema stay as they are.
   reopening itself is no cycle event; the listener hears the restart
   as `onOperatorMove`.
 - **Not a cancel.** `onCycleMoved` reports it with
-  `Action.CANCEL_CYCLE`, as today.
+  `Action.CANCEL_CYCLE`, as today. That includes the successor of a
+  rule that the pass calls off behind a cancelled cycle (ADR 0067):
+  it goes from `PLANNED` to `CANCELLED`, and the finish reads only
+  cycles that are `ACTIVE`.
+- **The end is reported per end, the successor is planned per
+  start.** A cycle with a rule of `cycleAfter` that is reopened and
+  finishes again is reported twice and still has the one successor
+  its start planned (ADR 0067).
 - **Not a cycle that is `PAUSED`**, also when all its tasks are
   finished: the pass finishes it after it was resumed. And not a row
   that somebody sets to `FINISHED` with SQL.
@@ -167,7 +185,12 @@ and the schema stay as they are.
 ### The store
 
 - **`CycleStore.finishCycles` returns the cycles it finished**, as a
-  list of `FinishedCycle<ID>`, where it returned their number.
+  list of `FinishedCycle<ID>`, where it returned their number. The
+  call-off returns a class of the store package, `CalledOffCycle`,
+  from which the pass builds a `CycleEvent`. Here the store returns
+  the value the listener receives: it holds nothing the pass would
+  add, and a second class with the same four properties would only
+  be copied.
 - **`JdbcCycleStore`** keeps its two statements as they are and adds a
   third, the one measured above: for the ids the first statement
   locked, it reads id, type and the number of failed tasks of those
@@ -183,10 +206,12 @@ and the schema stay as they are.
   constructor, and loses its second constructor.** That one leaves
   the two statements of the recurrences out (ADR 0059) and was meant
   for a dialect written before them. It protects no released dialect:
-  since 0.5.0 the class has moved to another package, and ADR 0057
-  and ADR 0064 added statements to both constructors, all in the
-  version that is not released yet. Giving it the new statement as
-  one that may be null would let a dialect compile whose store can
+  since 0.5.0 the class has moved to another package, and ADR 0057,
+  ADR 0064 and ADR 0067 added statements to both constructors, all in
+  the version that is not released yet. ADR 0067 was implemented
+  first; this decision follows it, so the new statement joins
+  `callOffSuccessors` in the one constructor that is left. Giving it
+  the new statement as one that may be null would let a dialect compile whose store can
   finish cycles but not say which. This takes back a consequence of
   ADR 0059, which kept that constructor. The two statements of the
   recurrences stay nullable in the primary constructor.
@@ -210,7 +235,8 @@ and the schema stay as they are.
   array, as the ids of the second statement are today. Nothing bounds
   their number, as nothing bounds it today; new is one call of the
   listener for each, in a part of the pass that a stop does not
-  interrupt.
+  interrupt. The call-off of ADR 0067 has the same property for the
+  successors one pass cancels.
 
 ### The Micrometer module
 
@@ -236,8 +262,9 @@ and the schema stay as they are.
   does.
 - **At most once, and quick.** The listener stays a hook: the pass
   waits for it, and an event can be lost. A message that may be lost
-  fits; work that has to follow a cycle is a cycle planned behind it
-  (ADR 0057).
+  fits; work that has to follow a cycle is a cycle planned behind it,
+  by a call (ADR 0057) or by a rule for every cycle of a type (ADR
+  0067).
 - **A reopening is not reported as a cycle event.**
 - The line `n cycle(s) finished` at `INFO`.
 
@@ -260,11 +287,16 @@ In-memory store, through the public API:
   after an operator completed that task before the pass: `failed =
   0`.
 - A cycle without tasks: one event with `failed = 0`.
-- A cancelled cycle: no `onCycleFinished`.
+- A cancelled cycle: no `onCycleFinished`. The successor of a rule
+  that the pass calls off behind it: none either, and one
+  `CANCEL_CYCLE` as before.
 - A finished cycle with a failed task, that task restarted and run:
   a second event with `failed = 0` and the later time.
 - A cycle planned behind another: the listener hears the end of the
-  first before the start of the second.
+  first before the start of the second. The same for the successor
+  of a rule of `cycleAfter`.
+- A cycle with a rule that is reopened by a restart and finishes
+  again: two events, one successor.
 - Two cycles finish in one pass and the listener throws for the
   first: it still hears the second.
 - A second `runMaintenance` without a change: no further event.
@@ -323,7 +355,9 @@ Java, in `core-java/src/test/java`: a listener that overrides
   count by lane in a statement of its own. One round trip less to
   write, but the existing statement of every dialect would change
   its meaning: a dialect of an application that still compiles would
-  fail at the read of the rows, in every pass.
+  fail at the read of the rows, in every pass. The call-off of ADR
+  0067 returns its rows this way; it is a statement that did not
+  exist before.
 - **Count after the commit**, in a read of its own. A count that
   fails would then lose events and no longer keep cycles `ACTIVE`.
   The read would not be covered by the lock that holds a restart off,
@@ -360,7 +394,9 @@ Java, in `core-java/src/test/java`: a listener that overrides
   so a store that was compiled against the old interface fails when
   the pass calls it, not only when it is compiled again. `CycleSql`
   has one statement more and loses its older constructor.
-  `SqlDialect` itself is unchanged.
+  `SqlDialect` itself is unchanged. ADR 0067 breaks both in the same
+  unreleased version, with a method and a statement of its own; a
+  store or a dialect of an application is changed once for the two.
 - **Not breaking for a listener.** The new method has a default in
   Kotlin and in Java. A listener that forwards to another one by
   hand does not forward the new event until it is given the method.
@@ -392,7 +428,10 @@ Each with the proposal this draft follows.
 
 1. **What the event carries.** Id, type, time and the number of
    failed tasks (proposed); the counts of every status, at the cost
-   measured; id and type only, without a statement more.
+   measured; id and type only, without a statement more. And what
+   the store returns: the value of the event itself (proposed); a
+   class of the store package from which the pass builds the event,
+   as ADR 0067 does for the call-off.
 2. **Whether the cycle row says that tasks failed.** No, the view and
    the event do (proposed); a column written at the finish and kept
    right by `complete`, which also survives retention; a status of
