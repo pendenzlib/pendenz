@@ -743,3 +743,36 @@ Found and not changed:
   dialect, the meter of cycle operations takes its `action` tag from
   the event, and a rule reaches the starter through a
   `PendenzCustomizer`.
+
+## Noted in the review of the implementation (2026-12-18)
+
+The review by the author went through the criteria of the project; a
+second review read the diff without the first and ran the statement of
+the call-off against PostgreSQL with a change committed between its
+read and its lock: a replan to `ANY` or to another predecessor, a
+pause, a cancel and a start each leave the row alone, and a change
+that still fits is cancelled once.
+
+Fixed:
+
+- **A rule on a queue without cycles** was refused with the message
+  of a missing cycle source when the successor type had none, and the
+  message of `cycleAfter()` could not be reached. The check for
+  cycles now comes first, and its test reads that message.
+- **The statement of the call-off had no plan test** (ADR 0028). It
+  has one: the planned cycles are read from their partial index.
+- **Tests with more than one trigger in their Act block** keep one.
+- The changelog says that planned cycles which carry the prefix from
+  before the reservation are called off as well.
+
+Left as it is:
+
+- `cycleAfter` compares the pair of a rule by the names of its types
+  and `build()` compares registrations by instance. Two instances of
+  one name in two rules are refused at the call as a rule registered
+  twice, not at `build()` as a type that is not registered. Both
+  refuse; the first message is the less exact one.
+- A follow-up or a cycle that the handler of a successor's task
+  starts inherits the creator `successor:<type>`, as the decision
+  says. Such a cycle is `ACTIVE`, and the call-off reads `PLANNED`
+  rows only.
