@@ -26,6 +26,6 @@ internal class PendenzNotifyConfiguration {
     @ConditionalOnBooleanProperty(name = ["pendenz.worker.enabled"], matchIfMissing = true)
     fun pendenzNotify(
         dataSource: DataSource,
-        table: TaskTable<*>,
-    ): PostgresNotifyWorkerWakeUpStrategy = PostgresNotifyWorkerWakeUpStrategy.start(dataSource, table)
+        taskTable: TaskTable<*>,
+    ): PostgresNotifyWorkerWakeUpStrategy = PostgresNotifyWorkerWakeUpStrategy.start(dataSource, taskTable)
 }

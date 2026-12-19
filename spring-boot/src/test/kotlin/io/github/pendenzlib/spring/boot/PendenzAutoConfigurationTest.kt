@@ -338,7 +338,7 @@ class PendenzAutoConfigurationTest {
                 val cycle =
                     generateSequence(
                         context.startupFailure,
-                    ) { it.cause }.filterIsInstance<QueueCycleException>()
+                    ) { it.cause }.filterIsInstance<CircularQueueDependencyException>()
                 assertThat(cycle.firstOrNull()?.message).contains("'booking'", "TaskRegistration.of(type, MyHandler")
             }
         }
@@ -351,7 +351,7 @@ class PendenzAutoConfigurationTest {
                 val cycle =
                     generateSequence(
                         context.startupFailure,
-                    ) { it.cause }.filterIsInstance<QueueCycleException>()
+                    ) { it.cause }.filterIsInstance<CircularQueueDependencyException>()
                 assertThat(cycle.firstOrNull()?.message)
                     .contains("CallerContextProvider bean 'ledgerDefaults'", "@Lazy")
             }
@@ -361,7 +361,7 @@ class PendenzAutoConfigurationTest {
         fun `failure analysis - circle through the queue - names the registration and the ways out`() {
             app.withUserConfiguration(BookingByLambda::class.java).run { context ->
                 // Act
-                val analysis = QueueCycleFailureAnalyzer().analyze(context.startupFailure!!)
+                val analysis = CircularQueueDependencyFailureAnalyzer().analyze(context.startupFailure!!)
 
                 // Assert
                 assertThat(analysis?.description).contains("'booking'")

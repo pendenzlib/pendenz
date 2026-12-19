@@ -13,12 +13,12 @@ import java.time.ZoneId
  * bean or the property it comes from.
  */
 internal class ScheduleBeanRegistrar(
-    beans: ListableBeanFactory,
+    beanFactory: ListableBeanFactory,
     private val settings: Map<String, PendenzProperties.ScheduleSettings>,
 ) {
     /** The beans by bean name, in the order they were declared. */
     private val registrations: Map<String, ScheduleRegistration> =
-        beans.getBeansOfType(ScheduleRegistration::class.java)
+        beanFactory.getBeansOfType(ScheduleRegistration::class.java)
 
     fun registerOn(builder: Pendenz.Builder<*>) {
         val names = registrations.values.map { it.name }.toSet()
@@ -34,12 +34,12 @@ internal class ScheduleBeanRegistrar(
                     "schedule '{}' of bean '{}' is switched off by {}",
                     registration.name,
                     bean,
-                    enabled(registration),
+                    formatDisabledSetting(registration),
                 )
                 return@forEach
             }
             try {
-                registration.registerOn(builder, scheduleOf(registration, setting))
+                registration.registerOn(builder, createSchedule(registration, setting))
             } catch (e: IllegalArgumentException) {
                 throw IllegalStateException("ScheduleRegistration bean '$bean': ${e.message}", e)
             }
@@ -57,7 +57,7 @@ internal class ScheduleBeanRegistrar(
         return IllegalStateException("ScheduleRegistration bean '$bean': $message", failure)
     }
 
-    private fun scheduleOf(
+    private fun createSchedule(
         registration: ScheduleRegistration,
         setting: PendenzProperties.ScheduleSettings,
     ): Schedule {
@@ -82,7 +82,8 @@ internal class ScheduleBeanRegistrar(
         }
     }
 
-    private fun enabled(registration: ScheduleRegistration) = "$PROPERTY_PREFIX.${registration.name}.enabled=false"
+    private fun formatDisabledSetting(registration: ScheduleRegistration) =
+        "$PROPERTY_PREFIX.${registration.name}.enabled=false"
 
     private companion object {
         const val PROPERTY_PREFIX = "pendenz.schedules"

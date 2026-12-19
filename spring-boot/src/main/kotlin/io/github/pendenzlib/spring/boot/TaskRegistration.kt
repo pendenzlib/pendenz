@@ -42,7 +42,7 @@ import org.springframework.beans.factory.BeanFactory
  */
 public class TaskRegistration<ID : Any> private constructor(
     /** The name of the registered task type. */
-    public val typeName: String,
+    public val type: String,
     /** The handler's bean type, when the handler is looked up on its first run; null for an instance. */
     internal val handlerType: Class<*>?,
     private val register: (Pendenz.Builder<ID>, BeanFactory, List<BlockingTaskInterceptor<ID>>) -> Unit,
@@ -50,11 +50,11 @@ public class TaskRegistration<ID : Any> private constructor(
     /** Registers the handler on [builder]; a blocking handler is enclosed by [interceptors], outermost first. */
     internal fun registerOn(
         builder: Pendenz.Builder<ID>,
-        beans: BeanFactory,
+        beanFactory: BeanFactory,
         interceptors: List<BlockingTaskInterceptor<ID>>,
-    ) = register(builder, beans, interceptors)
+    ) = register(builder, beanFactory, interceptors)
 
-    override fun toString(): String = "TaskRegistration($typeName)"
+    override fun toString(): String = "TaskRegistration($type)"
 
     public companion object {
         /** A Kotlin handler for [type]. */
@@ -64,14 +64,14 @@ public class TaskRegistration<ID : Any> private constructor(
             handler: TaskHandler<ID, P>,
         ): TaskRegistration<ID> = TaskRegistration(type.name, null) { builder, _, _ -> builder.register(type, handler) }
 
-        /** A Kotlin handler for [type] that produces a result, stored and validated as [result] says. */
+        /** A Kotlin handler for [type] that produces a result, stored and validated as [resultConfig] says. */
         @JvmStatic
         public fun <ID : Any, P : Any, R : Any> of(
             type: TaskType<P>,
-            result: TaskResultConfig<P, R>,
+            resultConfig: TaskResultConfig<P, R>,
             handler: ResultProducingTaskHandler<ID, P, R>,
         ): TaskRegistration<ID> =
-            TaskRegistration(type.name, null) { builder, _, _ -> builder.register(type, result, handler) }
+            TaskRegistration(type.name, null) { builder, _, _ -> builder.register(type, resultConfig, handler) }
 
         /** A blocking handler for [type], as Java code writes it. */
         @JvmStatic
@@ -83,18 +83,18 @@ public class TaskRegistration<ID : Any> private constructor(
                 builder.register(type, handler.asTaskHandler(Dispatchers.IO, interceptors))
             }
 
-        /** A blocking handler for [type] that produces a result, stored and validated as [result] says. */
+        /** A blocking handler for [type] that produces a result, stored and validated as [resultConfig] says. */
         @JvmStatic
         public fun <ID : Any, P : Any, R : Any> blocking(
             type: TaskType<P>,
-            result: TaskResultConfig<P, R>,
+            resultConfig: TaskResultConfig<P, R>,
             handler: JavaResultHandler<ID, P, R>,
         ): TaskRegistration<ID> =
             TaskRegistration(
                 type.name,
                 null,
             ) { builder, _, interceptors ->
-                builder.register(type, result, handler.asResultHandler(Dispatchers.IO, interceptors))
+                builder.register(type, resultConfig, handler.asResultHandler(Dispatchers.IO, interceptors))
             }
 
         /** The Kotlin handler bean of [handlerType] for [type], looked up when a task of the type first runs. */
@@ -103,8 +103,8 @@ public class TaskRegistration<ID : Any> private constructor(
             type: TaskType<P>,
             handlerType: Class<out TaskHandler<ID, P>>,
         ): TaskRegistration<ID> =
-            TaskRegistration(type.name, handlerType) { builder, beans, _ ->
-                val handler = LazyBean(handlerType, beans)
+            TaskRegistration(type.name, handlerType) { builder, beanFactory, _ ->
+                val handler = LazyBean(handlerType, beanFactory)
                 builder.register(type) { context, payload -> handler.get().handle(context, payload) }
             }
 
@@ -112,12 +112,12 @@ public class TaskRegistration<ID : Any> private constructor(
         @JvmStatic
         public fun <ID : Any, P : Any, R : Any> of(
             type: TaskType<P>,
-            result: TaskResultConfig<P, R>,
+            resultConfig: TaskResultConfig<P, R>,
             handlerType: Class<out ResultProducingTaskHandler<ID, P, R>>,
         ): TaskRegistration<ID> =
-            TaskRegistration(type.name, handlerType) { builder, beans, _ ->
-                val handler = LazyBean(handlerType, beans)
-                builder.register(type, result) { context, payload -> handler.get().handle(context, payload) }
+            TaskRegistration(type.name, handlerType) { builder, beanFactory, _ ->
+                val handler = LazyBean(handlerType, beanFactory)
+                builder.register(type, resultConfig) { context, payload -> handler.get().handle(context, payload) }
             }
 
         /** The blocking handler bean of [handlerType] for [type], looked up when a task of the type first runs. */
@@ -126,8 +126,8 @@ public class TaskRegistration<ID : Any> private constructor(
             type: TaskType<P>,
             handlerType: Class<out JavaTaskHandler<ID, P>>,
         ): TaskRegistration<ID> =
-            TaskRegistration(type.name, handlerType) { builder, beans, interceptors ->
-                val handler = LazyBean(handlerType, beans)
+            TaskRegistration(type.name, handlerType) { builder, beanFactory, interceptors ->
+                val handler = LazyBean(handlerType, beanFactory)
                 val blocking = JavaTaskHandler<ID, P> { context, payload -> handler.get().handle(context, payload) }
                 builder.register(type, blocking.asTaskHandler(Dispatchers.IO, interceptors))
             }
@@ -136,11 +136,11 @@ public class TaskRegistration<ID : Any> private constructor(
         @JvmStatic
         public fun <ID : Any, P : Any, R : Any> blocking(
             type: TaskType<P>,
-            result: TaskResultConfig<P, R>,
+            resultConfig: TaskResultConfig<P, R>,
             handlerType: Class<out JavaResultHandler<ID, P, R>>,
         ): TaskRegistration<ID> =
-            TaskRegistration(type.name, handlerType) { builder, beans, interceptors ->
-                val handler = LazyBean(handlerType, beans)
+            TaskRegistration(type.name, handlerType) { builder, beanFactory, interceptors ->
+                val handler = LazyBean(handlerType, beanFactory)
                 val blocking =
                     JavaResultHandler<ID, P, R> {
                         context,
@@ -148,7 +148,7 @@ public class TaskRegistration<ID : Any> private constructor(
                         ->
                         handler.get().handle(context, payload)
                     }
-                builder.register(type, result, blocking.asResultHandler(Dispatchers.IO, interceptors))
+                builder.register(type, resultConfig, blocking.asResultHandler(Dispatchers.IO, interceptors))
             }
     }
 }
@@ -156,9 +156,9 @@ public class TaskRegistration<ID : Any> private constructor(
 /** A bean looked up on first use and kept; the starter checks at startup that exactly one exists. */
 private class LazyBean<T : Any>(
     private val type: Class<out T>,
-    private val beans: BeanFactory,
+    private val beanFactory: BeanFactory,
 ) {
-    private val bean: T by lazy { beans.getBean(type) }
+    private val bean: T by lazy { beanFactory.getBean(type) }
 
     fun get(): T = bean
 }

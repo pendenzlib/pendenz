@@ -13,7 +13,7 @@ import org.springframework.core.annotation.Order
  * of its dependencies needs the queue (ADR 0025). Spring's own exception
  * stays the cause.
  */
-internal class QueueCycleException(
+internal class CircularQueueDependencyException(
     val bean: String,
     val kind: String,
     cause: Throwable,
@@ -36,30 +36,30 @@ internal class QueueCycleException(
         fun from(
             failure: Throwable,
             queueBeans: Map<String, String>,
-        ): QueueCycleException? {
+        ): CircularQueueDependencyException? {
             val chain = generateSequence(failure) { it.cause }.toList()
             if (chain.none { it is BeanCurrentlyInCreationException }) return null
             val bean = chain.filterIsInstance<BeanCreationException>().firstOrNull { it.beanName in queueBeans }
-            return bean?.beanName?.let { QueueCycleException(it, queueBeans.getValue(it), failure) }
+            return bean?.beanName?.let { CircularQueueDependencyException(it, queueBeans.getValue(it), failure) }
         }
     }
 }
 
 /**
- * Puts the explanation of a [QueueCycleException] in front of Spring
+ * Puts the explanation of a [CircularQueueDependencyException] in front of Spring
  * Boot's general report on circular references, which would otherwise
  * win, since the cycle exception is in the chain too.
  */
 @Order(Ordered.HIGHEST_PRECEDENCE)
-internal class QueueCycleFailureAnalyzer : AbstractFailureAnalyzer<QueueCycleException>() {
+internal class CircularQueueDependencyFailureAnalyzer : AbstractFailureAnalyzer<CircularQueueDependencyException>() {
     override fun analyze(
         rootFailure: Throwable,
-        cause: QueueCycleException,
+        cause: CircularQueueDependencyException,
     ): FailureAnalysis =
         FailureAnalysis(
             "The ${cause.kind} bean '${cause.bean}' depends on a bean that needs the Pendenz queue, " +
                 "and the queue is built from it.",
-            QueueCycleException.WAYS_OUT,
+            CircularQueueDependencyException.WAYS_OUT,
             cause,
         )
 }

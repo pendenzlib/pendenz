@@ -23,7 +23,7 @@ public class ScheduleRegistration private constructor(
     /** The schedule's name, unique within the queue; the key of its properties. */
     public val name: String,
     /** The name of the task type it enqueues, which must be registered on the queue. */
-    public val typeName: String,
+    public val type: String,
     /** When it fires, unless `pendenz.schedules.<name>.cron` replaces it. */
     public val schedule: Schedule,
     private val register: (Pendenz.Builder<*>, Schedule) -> Unit,
@@ -34,7 +34,7 @@ public class ScheduleRegistration private constructor(
         at: Schedule,
     ) = register(builder, at)
 
-    override fun toString(): String = "ScheduleRegistration($name, $typeName, $schedule)"
+    override fun toString(): String = "ScheduleRegistration($name, $type, $schedule)"
 
     public companion object {
         /** Enqueue [payload] as a task of [type] at every fire time of [schedule], under [name]. */

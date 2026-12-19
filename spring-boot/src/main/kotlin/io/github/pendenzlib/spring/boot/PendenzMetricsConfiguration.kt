@@ -48,10 +48,12 @@ internal class PendenzMetricsConfiguration {
             metrics: PendenzMetrics<*>,
             pendenz: Pendenz<*>,
             properties: PendenzProperties,
-        ): WorkerCompanion {
-            val every = checkNotNull(properties.metrics.backlogInterval)
-            require(every.toMillis() >= 1) { "pendenz.metrics.backlog-interval must be at least 1 ms, was $every" }
-            return WorkerCompanion { scope -> metrics.watchBacklog(pendenz, scope, every) }
+        ): WorkerBackgroundJob {
+            val interval = checkNotNull(properties.metrics.backlogInterval)
+            require(
+                interval.toMillis() >= 1,
+            ) { "pendenz.metrics.backlog-interval must be at least 1 ms, was $interval" }
+            return WorkerBackgroundJob { scope -> metrics.watchBacklog(pendenz, scope, interval) }
         }
     }
 }
