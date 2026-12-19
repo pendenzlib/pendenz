@@ -342,7 +342,8 @@ without losing a row. Until the rows are renamed and the `CHECK`
 replaced, an enqueue that is held and the pause of a cycle fail at the
 caller with the error of the database.
 
-Recurring cycles ([ADR 0059](adr/0059-recurring-cycles.md)) need a
+Recurring cycles ([ADR 0059](adr/0059-recurring-cycles.md),
+[ADR 0069](adr/0069-recurring-cycles-at-a-fixed-interval.md)) need a
 table of their own, which `enableRecurringCycles()` turns on and
 `PostgresDdl.createCycleRecurrenceTable(CycleRecurrenceTable())`
 generates:
@@ -355,10 +356,32 @@ CREATE TABLE pendenz_cycle_recurrence (
                           AND extract(year FROM every) = 0 AND extract(month FROM every) = 0),
     cron varchar(200),
     zone varchar(64),
+    anchor timestamptz,
     CHECK ((every IS NULL) <> (cron IS NULL)),
-    CHECK (zone IS NULL OR cron IS NOT NULL)
+    CHECK (zone IS NULL OR cron IS NOT NULL),
+    CHECK (anchor IS NULL OR (every IS NOT NULL AND isfinite(anchor)))
 );
 ```
+
+A row with `every` and an `anchor` starts cycles at the anchor and
+every interval after it; a row with `every` alone starts the next
+cycle so long after the end of the last one. A table that was created
+before the column `anchor` existed, from a build between 0.5.0 and
+0.6.0, gets it with one statement, **before** the build that knows the
+column is deployed:
+
+```sql
+ALTER TABLE pendenz_cycle_recurrence
+    ADD COLUMN anchor timestamptz,
+    ADD CHECK (anchor IS NULL OR (every IS NOT NULL AND isfinite(anchor)));
+```
+
+The build before runs on the table with the column. Without the
+column a queue that declares a recurrence on its builder throws when a
+worker starts and at `runPending`, so it runs no task; any other queue
+plans for no recurrence; the schema check reports the column as an
+error. No anchor is set while a build from before the column still
+runs.
 
 A queue that does not call `enableRecurringCycles()` needs no such
 table and runs as before. The cycles of a recurrence and their tasks

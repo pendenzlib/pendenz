@@ -103,13 +103,15 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   ([ADR 0057](adr/0057-planned-cycles.md)).
 - Cycles of a type recur with `cycles().setRecurrence(IMPORT_ORDERS,
   CycleRecurrence.afterEnd(Duration.ofHours(2)))` or
-  `CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin"))`; a
+  `CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin"))` or
+  `CycleRecurrence.atInterval(Duration.ofDays(14), firstMonday)`; a
   third argument `false` writes the rule switched off.
   `cycles().removeRecurrence("import-orders")` deletes the row,
   `cycles().recurrences()` lists the rows. The builder has
   `enableRecurringCycles()` and `cycleRecurrence(type, recurrence)`,
   which inserts a row where the type has none
-  ([ADR 0059](adr/0059-recurring-cycles.md)).
+  ([ADR 0059](adr/0059-recurring-cycles.md),
+  [ADR 0069](adr/0069-recurring-cycles-at-a-fixed-interval.md)).
 - A cycle of one type follows every cycle of another with
   `cycleAfter(SCAN, TRENDS)` on the builder; a third argument
   `PredecessorEnd.ANY` starts the successor behind a cancelled

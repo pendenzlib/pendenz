@@ -289,6 +289,9 @@ Before 1.0, a minor version may break the API; every break is named here.
   `pendenz_cycle_recurrence`. The rule of a row is
   `CycleRecurrence.afterEnd(every)`, so long after the end of the last
   cycle, or `CycleRecurrence.cron(expression, zone)`.
+  `CycleRecurrence.atInterval(interval, anchor)` is the third rule
+  (ADR 0069): cycles start at the anchor and every interval after it,
+  whatever the length of a run, and none before the anchor.
   `Pendenz.cycles.setRecurrence`, `removeRecurrence` and
   `recurrences` write and read the rows, as SQL does;
   `Builder.cycleRecurrence` declares a row that is inserted where the
@@ -299,7 +302,16 @@ Before 1.0, a minor version may break the API; every break is named here.
   `PostgresDdl.createCycleRecurrenceTable` and
   `QueueTables.cycleRecurrences`; the schema check reports the table
   when it is missing or lacks a column, and a `created_by` too narrow
-  for the creator of a recurrence as a warning (ADR 0059).
+  for the creator of a recurrence as a warning (ADR 0059). The table
+  has the column `anchor` for the rule at a fixed interval, with a
+  check (ADR 0069); the schema check reports it when it is missing, as
+  an error, or without a time zone, as a warning. A table created from
+  a build after 0.5.0 without the column gets it with `ALTER TABLE
+  pendenz_cycle_recurrence ADD COLUMN anchor timestamptz, ADD CHECK
+  (anchor IS NULL OR (every IS NOT NULL AND isfinite(anchor)))`,
+  before the build with the column is deployed: without it a queue
+  with a declared recurrence throws at the start of a worker and at
+  `runPending`.
 - `TaskStore.cycleRecurrences` with the interface
   `CycleRecurrenceStore`, `CycleStore.newestCycle` and
   `latestCycleEnd`, `SqlDialect.cycleRecurrenceStatements` with

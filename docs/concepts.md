@@ -467,7 +467,8 @@ val pendenz = Pendenz.create(table) {
 
 A task type whose cycles are to come again gets a **recurrence**: one
 row in the table `pendenz_cycle_recurrence` with a rule and a switch
-([ADR 0059](adr/0059-recurring-cycles.md)). The queue then keeps one
+([ADR 0059](adr/0059-recurring-cycles.md),
+[ADR 0069](adr/0069-recurring-cycles-at-a-fixed-interval.md)). The queue then keeps one
 planned cycle ahead for it; the tasks come from the cycle source of the
 type, as for every planned cycle.
 
@@ -482,16 +483,34 @@ val pendenz = Pendenz.create(table) {
 }
 
 pendenz.cycles.setRecurrence(importOrders, CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin")))
+pendenz.cycles.setRecurrence(
+    importOrders,
+    CycleRecurrence.atInterval(Duration.ofDays(14), anchor = Instant.parse("2027-01-04T03:00:00Z")),
+)
 pendenz.cycles.setRecurrence(importOrders, CycleRecurrence.afterEnd(Duration.ofHours(4)), enabled = false)
 pendenz.cycles.recurrences()                      // the rows as they stand
 pendenz.cycles.removeRecurrence("import-orders")
 ```
 
-There are two rules. `afterEnd(every)` starts the next cycle so long
+There are three rules. `afterEnd(every)` starts the next cycle so long
 after the latest end of the recurrence's cycles, whenever that was; the
 first cycle is due at once. `cron(expression, zone)` starts cycles at the fire times
 of the five-field expression that `Schedule.cron` reads, in UTC unless
-a zone is given. A type has one recurrence.
+a zone is given. `atInterval(interval, anchor)` starts cycles at the
+anchor and every interval after it, whatever the length of a run:
+every fourteen days from a Monday at three, which `afterEnd` moves
+with every run and a cron expression cannot say. A type has one
+recurrence.
+
+The interval of `atInterval` has a fixed length: a day is 24 hours and
+the rule has no zone, so a start at three local time is at four while
+daylight saving holds; a weekly run at a local time of day is a `cron`.
+No cycle starts before the anchor, and a row that is first read at its
+anchor or later starts one interval after it at the earliest. This
+is where the rule differs from `Schedule.every` for
+[recurring tasks](#recurring-tasks), whose fire times also reach back
+from the anchor and whose anchor defaults to the epoch. The anchor is
+kept to the microsecond.
 
 The pass for cycles plans between finishing and starting. For every
 row that is switched on and whose type has a source on this queue it
@@ -506,12 +525,16 @@ was created last and with that cycle as predecessor under
   cycle that makes it `ACTIVE` again holds the planned one until it has
   ended again;
 - cancelling the planned cycle skips one run: with `afterEnd` the next
-  is planned `every` after the cancel, with `cron` for the fire time
-  after the cancelled one. The next one waits for the cancelled one
+  is planned `every` after the cancel, with `cron` and `atInterval`
+  for the time after the cancelled one. The next one waits for the cancelled one
   only, which has no tasks: when a handler of the cycle before still
   runs at that moment, the next cycle starts beside it;
 - after a downtime one cycle runs, late; fire times in between are not
   caught up;
+- with `atInterval`, a run that is longer than the interval skips the
+  times it runs over, and a run that ends shortly before a time on the
+  grid is followed at that time: the rule keeps no distance between an
+  end and the next start;
 - the first cycle of an `afterEnd` recurrence is due at once, also
   beside a cycle of the type that was started by hand and still runs:
   that one is not counted. The two then overlap. A source that selects
@@ -522,8 +545,9 @@ was created last and with that cycle as predecessor under
   see [above](#handlers-that-run-twice-for-the-same-row);
 - a cycle started or planned by hand is not counted and holds nothing;
 - `cycles.replan` moves the planned cycle. It gives the whole plan, so a
-  call without the predecessor removes it. A `cron` cycle that is moved
-  to start earlier is still followed by one at the fixed time.
+  call without the predecessor removes it. A `cron` or `atInterval`
+  cycle that is moved to start earlier is still followed by one at the
+  fixed time.
 
 Four limits follow from this. A cycle that a handler starts with
 `ctx.startCycle` takes the creator of its task: started for the same
@@ -551,6 +575,13 @@ tries again at the next call.
 Switching a recurrence off or deleting its row plans nothing further
 and leaves the planned cycle, which starts at its time unless it is
 cancelled. A changed rule holds from the cycle after the planned one.
+Moving the anchor of an `atInterval` rule moves the whole series: an
+anchor set to a later date holds the series until that date, once the
+planned cycle has run or was called off.
+
+Two queues whose clocks differ plan no time of an `atInterval` rule
+twice. A time that lies between the two clocks is run or skipped by
+which of the queues plans.
 
 One read per pass finds the types without an open cycle; each of them
 is planned for in a transaction of its own under the lock of its row,
