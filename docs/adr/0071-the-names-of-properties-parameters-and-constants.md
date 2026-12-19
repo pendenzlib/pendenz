@@ -625,3 +625,34 @@ were not taken.
     that say the old word of a renamed type (taken). Alternative:
     every setter takes `value`, or every setter the name of its
     attribute.
+
+## Noted during implementation
+
+### The list of public names (2026-12-19)
+
+The first step read every public property outside the types that hold
+statements and the column mappings (566) and the names of the 903
+parameters of public functions (162 names) against the rules. The
+maintainer accepted the tables of this ADR and of ADR 0070 with these
+additions:
+
+| Today | New | Where |
+|---|---|---|
+| `QueueTables.task` | `tasks` | the seven other tables of the schema are named in the plural |
+| `values: Map<String, Any?>` | `columnValues` | `PayloadUpgrade.upgrade`, `TaskType.decode` |
+| `cycle: CycleEvent` | `event` | `TaskListener.onCycleStarted`, `onCycleMoved` |
+| `end: PredecessorEnd` | `startsAfterEnd` | `Pendenz.Builder.cycleAfter` and its mirror; the value is written to the column `starts_after_end` of the planned successor, and `PlanOptions` has the word |
+| `beans: ListableBeanFactory` | `beanFactory` | two `@Bean` functions of the starter |
+| `time: LocalTime` | `timeOfDay` | `Schedule.daily`; `Time` names a point in time |
+| `taskType: String` | `type` | `EnqueueGate.allows` |
+| `UnsupportedPayloadVersionException.taskType` | `type` | the fixed word for the name of a task type |
+| `TaskRegistration.typeName` | `type` | as above |
+
+Kept on purpose: `Retention.ByStatus.succeeded`, `failed` and
+`cancelled`, read in the call `Retention.byStatus(succeeded = ...)`;
+`TaskType.preview`, the word of the column and of the setter; the
+parameter `error` of the callbacks beside `FailedAttempt.cause`.
+
+Not read in this step: the parameters of public constructors that are
+no properties. They are read with the package they are in.
+
