@@ -708,3 +708,33 @@ Implemented together with ADR 0070, in the commits that section
 - **The parameters of public constructors that are no properties**,
   left open by the first step, were read with their package and by
   the test; the builder constructors above were the only findings.
+
+## Noted in the review of the implementation (2026-12-19)
+
+The review read the diff of both ADRs against `main`. It compared the
+SQL texts that were rewritten while their variables were renamed (the
+arguments of the operator functions, the column lists of the insert,
+the claim and the cycles) with the ones before, character by
+character, and found them equal; the JSON keys of the MCP tools, the
+Spring configuration keys, the metric names and tags and the bean
+names of the starter unchanged; the same public classes with the same
+number of public members each; and every commit building on its own.
+Fixed:
+
+- `OperatorMove.toString` printed `action=`; it prints `operation=`.
+- KDoc, comments and three messages still named the caller defaults,
+  the error description, `startOfPlannedCycle` and upgrades; they name
+  the caller context provider, the last error formatter,
+  `runPlannedCycleStart` and migrators.
+- The assertion of `PendenzAutoConfigurationTest` on the refused-write
+  period looked for `refusedWriteRetry`, which the new text contains
+  as well; it looks for `refusedWriteRetryPeriod`.
+- A test in Java reads `RetryLaterException.getNextRunTime()`, in a
+  `BlockingTaskInterceptor` that caps the run time a handler asks
+  for.
+
+Left as it is: the test of a store written in Java that reads
+`InsertedTask.isReplacement()`. The section "Tests" assumed such a
+store; a `TaskStore` has `suspend` functions and is not written in
+Java, and `NewTask` has no overloads for Java. The API file shows the
+getter as `isReplacement()`.

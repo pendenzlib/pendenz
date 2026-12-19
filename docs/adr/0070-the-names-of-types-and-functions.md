@@ -1127,3 +1127,8 @@ Test classes that follow their class: `ExponentialBackoffRetryPolicyTest`,
 operator move; both follow the names they have had since earlier ADRs,
 `SqlIdentifierQuoter` and `QueueOperation`. The new skill is
 `name-review`.
+
+## Noted in the review of the implementation (2026-12-19)
+
+The review covered both ADRs; its findings and fixes are recorded in
+ADR 0071 under the same heading.
