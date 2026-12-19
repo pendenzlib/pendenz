@@ -504,16 +504,16 @@ class HandlerDecisionTest {
 
         override fun onResourceBlocked(
             resource: String,
-            until: Instant,
+            blockedUntil: Instant,
             reason: String,
         ) {
-            events += "blocked $resource until $until: $reason"
+            events += "blocked $resource until $blockedUntil: $reason"
         }
 
         override fun onRetryScheduled(
             task: TaskContext<Long>,
             error: Throwable,
-            nextRunAt: Instant,
+            nextAttemptTime: Instant,
         ) {
             events += "retry ${task.type}"
         }

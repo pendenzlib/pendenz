@@ -4,10 +4,10 @@ import io.github.pendenzlib.cycle.CycleEvent
 
 /**
  * The operations on a task or a cycle that are reported with their actor:
- * [OperatorMove.action] and [CycleEvent.action] name one of them. Who may
+ * [OperatorMove.operation] and [CycleEvent.operation] name one of them. Who may
  * do which is decided by the application before it calls (ADR 0052).
  */
-public enum class Action {
+public enum class QueueOperation {
     RESTART,
     COMPLETE,
     HOLD,

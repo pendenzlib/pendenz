@@ -3,7 +3,7 @@ package io.github.pendenzlib.javaapi;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.pendenzlib.EnqueueOptions;
-import io.github.pendenzlib.listener.CallerDefaults;
+import io.github.pendenzlib.listener.CallerContextProvider;
 import io.github.pendenzlib.NoRetry;
 import io.github.pendenzlib.TaskRecord;
 import io.github.pendenzlib.TaskStatus;
@@ -148,10 +148,10 @@ class InterceptorsFromJavaTest {
     }
 
     @Test
-    void callerDefaults_implementedInJava_fillTheCreatorOfEnqueue() {
+    void callerContextProvider_implementedInJava_fillTheCreatorOfEnqueue() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .callerDefaults(new SignedInUser())
+                .callerContextProvider(new SignedInUser())
                 .register(GREET, (ctx, greeting) -> {})
                 .build()) {
             TENANT.set("ada@example.com");
@@ -169,10 +169,10 @@ class InterceptorsFromJavaTest {
     }
 
     @Test
-    void callerDefaults_enqueueAsync_readOnTheCallingThreadBeforeTheWrite() {
+    void callerContextProvider_enqueueAsync_readOnTheCallingThreadBeforeTheWrite() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .callerDefaults(new SignedInUser())
+                .callerContextProvider(new SignedInUser())
                 .register(GREET, (ctx, greeting) -> {})
                 .build()) {
             TENANT.set("ada@example.com");
@@ -190,9 +190,9 @@ class InterceptorsFromJavaTest {
     }
 
     /** Reads the user a request filter put on the thread; only the actor, the correlation id keeps its default. */
-    static final class SignedInUser implements CallerDefaults {
+    static final class SignedInUser implements CallerContextProvider {
         @Override
-        public String actor() {
+        public String resolveActor() {
             return TENANT.get();
         }
     }

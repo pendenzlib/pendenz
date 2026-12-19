@@ -320,8 +320,8 @@ class PlannedCycleEndToEndTest {
                 val starts = CopyOnWriteArrayList<Long>()
                 val hears =
                     object : TaskListener<Long> {
-                        override fun onCycleStarted(cycle: CycleEvent<Long>) {
-                            starts += cycle.id
+                        override fun onCycleStarted(event: CycleEvent<Long>) {
+                            starts += event.id
                         }
                     }
                 val nextCommitWaits = ThreadLocal<Boolean>()
@@ -451,8 +451,8 @@ class PlannedCycleEndToEndTest {
                 val starts = CopyOnWriteArrayList<Long>()
                 val hears =
                     object : TaskListener<Long> {
-                        override fun onCycleStarted(cycle: CycleEvent<Long>) {
-                            starts += cycle.id
+                        override fun onCycleStarted(event: CycleEvent<Long>) {
+                            starts += event.id
                         }
                     }
                 val first = queue { listener(hears) }
@@ -856,8 +856,8 @@ class PlannedCycleEndToEndTest {
 
         private val recording =
             object : TaskListener<Long> {
-                override fun onCycleMoved(cycle: CycleEvent<Long>) {
-                    events += "${cycle.action} ${cycle.from} -> ${cycle.to}, ${cycle.tasks} tasks"
+                override fun onCycleMoved(event: CycleEvent<Long>) {
+                    events += "${event.operation} ${event.from} -> ${event.to}, ${event.tasks} tasks"
                 }
             }
 

@@ -4,7 +4,7 @@ import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.cycle.CycleRecurrence
 import io.github.pendenzlib.cycle.CycleTasks
-import io.github.pendenzlib.listener.ErrorDescription
+import io.github.pendenzlib.listener.LastErrorFormatter
 import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.SchemaFinding.Severity
@@ -267,7 +267,7 @@ class PostgresSchemaCheckTest {
         fun `check - narrow last_error, the application describes errors itself - no warning`() {
             // Arrange
             db.sql("""ALTER TABLE "${task.name}" ALTER COLUMN last_error TYPE varchar(100)""")
-            val describing = queue { errorDescription(ErrorDescription { _, error -> error.javaClass.simpleName }) }
+            val describing = queue { lastErrorFormatter(LastErrorFormatter { _, error -> error.javaClass.simpleName }) }
 
             // Act
             val findings = PostgresSchemaCheck.check(db.dataSource, describing)

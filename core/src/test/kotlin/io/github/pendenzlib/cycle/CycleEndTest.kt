@@ -41,12 +41,12 @@ class CycleEndTest {
 
     private val recording =
         object : TaskListener<Long> {
-            override fun onCycleStarted(cycle: CycleEvent<Long>) {
-                events += "started #${cycle.id}"
+            override fun onCycleStarted(event: CycleEvent<Long>) {
+                events += "started #${event.id}"
             }
 
-            override fun onCycleMoved(cycle: CycleEvent<Long>) {
-                events += "${cycle.action} #${cycle.id}"
+            override fun onCycleMoved(event: CycleEvent<Long>) {
+                events += "${event.operation} #${event.id}"
             }
 
             override fun onCycleFinished(cycle: FinishedCycle<Long>) {

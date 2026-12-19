@@ -5,8 +5,8 @@ import io.github.pendenzlib.Reporting
 import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
-import io.github.pendenzlib.listener.Action
-import io.github.pendenzlib.listener.CallerDefaults
+import io.github.pendenzlib.listener.CallerContextProvider
+import io.github.pendenzlib.listener.QueueOperation
 import io.github.pendenzlib.store.CycleRecurrenceStore
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.NewCycle
@@ -208,8 +208,8 @@ public class Cycles<ID : Any> internal constructor(
      * keeps its mark and waits for [resume] (ADR 0064).
      *
      * Returns false and changes nothing for a cycle that is not `PLANNED`
-     * any more or does not exist. The listener hears [Action.REPLAN_CYCLE]
-     * with [CallerDefaults.actor] as the actor.
+     * any more or does not exist. The listener hears [QueueOperation.REPLAN_CYCLE]
+     * with [CallerContextProvider.resolveActor] as the actor.
      *
      * @throws IllegalArgumentException for what [plan] refuses about a predecessor, and for a
      *   [startsAfter] that is the cycle itself or a cycle that waits for it.
@@ -222,7 +222,14 @@ public class Cycles<ID : Any> internal constructor(
     ): Boolean {
         CycleBeingStarted.requireNot(store, id, "cycles.replan")
         CycleBeingStarted.requireNot(store, startsAfter, "cycles.replan of a cycle behind it")
-        val change = planner.change(id, startsAt, startsAfter, startsAfterEnd, reporting.callerDefaults.actor())
+        val change =
+            planner.change(
+                id,
+                startsAt,
+                startsAfter,
+                startsAfterEnd,
+                reporting.callerContextProvider.resolveActor(),
+            )
         return reporting.reported { tx, events -> planner.replan(tx, change)?.also { events.moved(it) } != null }
     }
 
@@ -240,7 +247,14 @@ public class Cycles<ID : Any> internal constructor(
     ): Boolean {
         CycleBeingStarted.requireNot(store, id, "cycles.replan")
         CycleBeingStarted.requireNot(store, startsAfter, "cycles.replan of a cycle behind it")
-        val change = planner.change(id, startsAt, startsAfter, startsAfterEnd, reporting.callerDefaults.actor())
+        val change =
+            planner.change(
+                id,
+                startsAt,
+                startsAfter,
+                startsAfterEnd,
+                reporting.callerContextProvider.resolveActor(),
+            )
         return reporting.reportedIn(connection) { tx, events ->
             planner.replan(tx, change)?.also { events.moved(it) } !=
                 null
@@ -322,8 +336,8 @@ public class Cycles<ID : Any> internal constructor(
         actor: String? = null,
     ): Boolean {
         CycleBeingStarted.requireNot(store, id, "cycles.pause")
-        return mark(id, actor, Action.PAUSE_CYCLE, paused = true) ||
-            move(id, actor, Action.PAUSE_CYCLE, CycleStatus.PAUSED) { tx, now ->
+        return mark(id, actor, QueueOperation.PAUSE_CYCLE, paused = true) ||
+            move(id, actor, QueueOperation.PAUSE_CYCLE, CycleStatus.PAUSED) { tx, now ->
                 cycleStore.holdLane(tx, CycleLane.of(id), CycleStore.PAUSED_REASON, now)
             }
     }
@@ -340,8 +354,8 @@ public class Cycles<ID : Any> internal constructor(
         id: ID,
         actor: String? = null,
     ): Boolean =
-        mark(id, actor, Action.RESUME_CYCLE, paused = false) ||
-            move(id, actor, Action.RESUME_CYCLE, CycleStatus.ACTIVE, setOf(CycleStatus.PAUSED)) { tx, now ->
+        mark(id, actor, QueueOperation.RESUME_CYCLE, paused = false) ||
+            move(id, actor, QueueOperation.RESUME_CYCLE, CycleStatus.ACTIVE, setOf(CycleStatus.PAUSED)) { tx, now ->
                 cycleStore.releaseLane(tx, CycleLane.of(id), CycleStore.PAUSED_REASON, now)
             }
 
@@ -364,7 +378,7 @@ public class Cycles<ID : Any> internal constructor(
         actor: String? = null,
     ): Boolean {
         CycleBeingStarted.requireNot(store, id, "cycles.cancel")
-        return move(id, actor, Action.CANCEL_CYCLE, CycleStatus.CANCELLED) { tx, now ->
+        return move(id, actor, QueueOperation.CANCEL_CYCLE, CycleStatus.CANCELLED) { tx, now ->
             cycleStore.cancelLane(tx, CycleLane.of(id), now)
         }
     }
@@ -386,7 +400,16 @@ public class Cycles<ID : Any> internal constructor(
             val resumed = store.resumeLane(tx, CycleLane.of(id), reason, actor, clock.instant())
             if (resumed > 0) {
                 val event =
-                    CycleEvent(id, cycle.type, Action.RESUME_HELD, cycle.status, cycle.status, actor, resumed, 0)
+                    CycleEvent(
+                        id,
+                        cycle.type,
+                        QueueOperation.RESUME_HELD,
+                        cycle.status,
+                        cycle.status,
+                        actor,
+                        resumed,
+                        0,
+                    )
                 events.add { it.onCycleMoved(event) }
             }
             resumed
@@ -401,7 +424,7 @@ public class Cycles<ID : Any> internal constructor(
     private suspend fun mark(
         id: ID,
         actor: String?,
-        action: Action,
+        operation: QueueOperation,
         paused: Boolean,
     ): Boolean {
         val who = reporting.actorOr(actor)
@@ -409,7 +432,7 @@ public class Cycles<ID : Any> internal constructor(
             if (!cycleStore.pausePlannedCycle(tx, id, paused)) return@reported false
             val type = cycleStore.findCycle(tx, id)?.type ?: return@reported true
             val planned = CycleStatus.PLANNED
-            val event = CycleEvent(id, type, action, planned, planned, who, 0, 0)
+            val event = CycleEvent(id, type, operation, planned, planned, who, 0, 0)
             events.add { it.onCycleMoved(event) }
             true
         }
@@ -423,7 +446,7 @@ public class Cycles<ID : Any> internal constructor(
     private suspend fun move(
         id: ID,
         actor: String?,
-        action: Action,
+        operation: QueueOperation,
         to: CycleStatus,
         from: Set<CycleStatus> = CycleStatusTransitions.sourcesOf(to),
         tasks: (StoreTransaction, Instant) -> Int,
@@ -435,7 +458,7 @@ public class Cycles<ID : Any> internal constructor(
             val left =
                 cycleStore.updateCycleStatus(tx, id, from, to, now)
                     ?: return@reported false
-            val event = CycleEvent(id, cycle.type, action, left, to, who, tasks(tx, now), 0)
+            val event = CycleEvent(id, cycle.type, operation, left, to, who, tasks(tx, now), 0)
             events.add { it.onCycleMoved(event) }
             true
         }

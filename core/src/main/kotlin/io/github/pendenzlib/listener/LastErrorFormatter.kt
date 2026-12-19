@@ -7,7 +7,7 @@ import io.github.pendenzlib.TaskContext
 
 /**
  * The text stored in `last_error` when an attempt fails: on a retry and
- * on FAILED. Registered with [Pendenz.Builder.errorDescription], once per
+ * on FAILED. Registered with [Pendenz.Builder.lastErrorFormatter], once per
  * queue. See ADR 0043.
  *
  * Every exception that becomes `last_error` is described here: what the
@@ -21,9 +21,9 @@ import io.github.pendenzlib.TaskContext
  * that throws is logged, and the attempt is recorded with the exception's
  * class name only. The listener still receives the exception itself.
  */
-public fun interface ErrorDescription {
+public fun interface LastErrorFormatter {
     /** The text to store for [error], which ended an attempt of the task in [context]. */
-    public fun describe(
+    public fun format(
         context: TaskContext<*>,
         error: Throwable,
     ): String
@@ -31,6 +31,6 @@ public fun interface ErrorDescription {
     public companion object {
         /** The class name and the message, `Throwable.toString()`. The default of every queue. */
         @JvmField
-        public val DEFAULT: ErrorDescription = ErrorDescription { _, error -> error.toString() }
+        public val DEFAULT: LastErrorFormatter = LastErrorFormatter { _, error -> error.toString() }
     }
 }

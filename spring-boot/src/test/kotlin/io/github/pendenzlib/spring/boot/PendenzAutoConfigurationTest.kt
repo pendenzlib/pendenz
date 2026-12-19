@@ -13,8 +13,8 @@ import io.github.pendenzlib.claim.ClaimStrategy
 import io.github.pendenzlib.claim.FairClaimStrategy
 import io.github.pendenzlib.javaapi.BlockingTaskInterceptor
 import io.github.pendenzlib.javaapi.PendenzJava
-import io.github.pendenzlib.listener.CallerDefaults
-import io.github.pendenzlib.listener.ErrorDescription
+import io.github.pendenzlib.listener.CallerContextProvider
+import io.github.pendenzlib.listener.LastErrorFormatter
 import io.github.pendenzlib.listener.TaskInterceptor
 import io.github.pendenzlib.micrometer.PendenzMetrics
 import io.github.pendenzlib.notify.PostgresNotify
@@ -205,7 +205,7 @@ class PendenzAutoConfigurationTest {
         }
 
         @Test
-        fun `caller defaults bean - enqueue without a creator - the task carries the bean's actor`() {
+        fun `caller context provider bean - enqueue without a creator - the task carries the bean's actor`() {
             // Arrange
             val app = app.withPropertyValues("pendenz.worker.enabled=false")
 
@@ -225,7 +225,7 @@ class PendenzAutoConfigurationTest {
         }
 
         @Test
-        fun `caller defaults beans - two of them - startup fails naming both`() {
+        fun `caller context provider beans - two of them - startup fails naming both`() {
             // Act
             app.withUserConfiguration(SignedInUserBean::class.java, SystemUserBean::class.java).run { context ->
                 // Assert
@@ -235,7 +235,7 @@ class PendenzAutoConfigurationTest {
         }
 
         @Test
-        fun `error description bean - handler throws - last_error holds the bean's text`() {
+        fun `last error formatter bean - handler throws - last_error holds the bean's text`() {
             app.withUserConfiguration(ClassNameOnlyErrors::class.java, RefusingMailServer::class.java).run { context ->
                 // Act
                 val id = context.queue<Long>().enqueue(SEND_INVOICE, Invoice("2026-0123"))
@@ -254,7 +254,7 @@ class PendenzAutoConfigurationTest {
         }
 
         @Test
-        fun `error description beans - two of them - startup fails naming both`() {
+        fun `last error formatter beans - two of them - startup fails naming both`() {
             // Act
             app.withUserConfiguration(ClassNameOnlyErrors::class.java, MessageOnlyErrors::class.java).run { context ->
                 // Assert
@@ -344,7 +344,7 @@ class PendenzAutoConfigurationTest {
         }
 
         @Test
-        fun `caller defaults bean - depends on a bean that injects the queue - startup fails explaining the circle`() {
+        fun `caller context provider bean - depends on a bean injecting the queue - startup fails explaining it`() {
             // Act
             app.withUserConfiguration(DefaultsByLedger::class.java).run { context ->
                 // Assert
@@ -352,7 +352,8 @@ class PendenzAutoConfigurationTest {
                     generateSequence(
                         context.startupFailure,
                     ) { it.cause }.filterIsInstance<QueueCycleException>()
-                assertThat(cycle.firstOrNull()?.message).contains("CallerDefaults bean 'ledgerDefaults'", "@Lazy")
+                assertThat(cycle.firstOrNull()?.message)
+                    .contains("CallerContextProvider bean 'ledgerDefaults'", "@Lazy")
             }
         }
 
@@ -1191,31 +1192,31 @@ class PendenzAutoConfigurationTest {
     @Configuration(proxyBeanMethods = false)
     class SignedInUserBean {
         @Bean
-        fun signedInUser(): CallerDefaults =
-            object : CallerDefaults {
-                override fun actor() = "ada@example.com"
+        fun signedInUser(): CallerContextProvider =
+            object : CallerContextProvider {
+                override fun resolveActor() = "ada@example.com"
             }
     }
 
     @Configuration(proxyBeanMethods = false)
     class SystemUserBean {
         @Bean
-        fun systemUser(): CallerDefaults =
-            object : CallerDefaults {
-                override fun actor() = "system"
+        fun systemUser(): CallerContextProvider =
+            object : CallerContextProvider {
+                override fun resolveActor() = "system"
             }
     }
 
     @Configuration(proxyBeanMethods = false)
     class ClassNameOnlyErrors {
         @Bean
-        fun classNameOnly(): ErrorDescription = ErrorDescription { _, error -> error.javaClass.name }
+        fun classNameOnly(): LastErrorFormatter = LastErrorFormatter { _, error -> error.javaClass.name }
     }
 
     @Configuration(proxyBeanMethods = false)
     class MessageOnlyErrors {
         @Bean
-        fun messageOnly(): ErrorDescription = ErrorDescription { _, error -> error.message.orEmpty() }
+        fun messageOnly(): LastErrorFormatter = LastErrorFormatter { _, error -> error.message.orEmpty() }
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -1245,9 +1246,9 @@ class PendenzAutoConfigurationTest {
         fun ledger(pendenz: PendenzJava<Long>): Ledger = Ledger(pendenz)
 
         @Bean
-        fun ledgerDefaults(ledger: Ledger): CallerDefaults =
-            object : CallerDefaults {
-                override fun actor(): String = "ledger-${ledger.booked.size}"
+        fun ledgerDefaults(ledger: Ledger): CallerContextProvider =
+            object : CallerContextProvider {
+                override fun resolveActor(): String = "ledger-${ledger.booked.size}"
             }
     }
 

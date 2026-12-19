@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** Identity and correlation from the caller's environment (ADR 0036), through the in-memory mode. */
-class CallerDefaultsTest {
+class CallerContextProviderTest {
     @Serializable
     data class Order(
         val number: String,
@@ -33,10 +33,10 @@ class CallerDefaultsTest {
 
     /** What a request filter would have put on the thread: the signed-in user and the trace id. */
     private val request =
-        object : CallerDefaults {
-            override fun actor() = "ada@example.com"
+        object : CallerContextProvider {
+            override fun resolveActor() = "ada@example.com"
 
-            override fun correlationId() = "trace-4bf92f35"
+            override fun resolveCorrelationId() = "trace-4bf92f35"
         }
 
     @Nested
@@ -74,7 +74,7 @@ class CallerDefaultsTest {
         @Test
         fun `enqueue - defaults return null - creator and correlation stay null`() =
             runBlocking<Unit> {
-                val pendenz = pendenz(object : CallerDefaults {})
+                val pendenz = pendenz(object : CallerContextProvider {})
 
                 val id = pendenz.enqueue(place, Order("A-1001"))
 
@@ -89,8 +89,8 @@ class CallerDefaultsTest {
             runBlocking<Unit> {
                 // Arrange
                 val noUser =
-                    object : CallerDefaults {
-                        override fun actor(): String = error("no user signed in")
+                    object : CallerContextProvider {
+                        override fun resolveActor(): String = error("no user signed in")
                     }
                 val pendenz = pendenz(noUser)
 
@@ -108,10 +108,10 @@ class CallerDefaultsTest {
             runBlocking<Unit> {
                 // Arrange
                 val later =
-                    object : CallerDefaults {
-                        override fun actor() = "worker-thread-user"
+                    object : CallerContextProvider {
+                        override fun resolveActor() = "worker-thread-user"
 
-                        override fun correlationId() = "worker-thread-trace"
+                        override fun resolveCorrelationId() = "worker-thread-trace"
                     }
                 val pendenz =
                     pendenz(later) { context, order -> context.enqueue(confirm, order) }
@@ -215,21 +215,21 @@ class CallerDefaultsTest {
     }
 
     @Test
-    fun `callerDefaults - set twice on the builder - throws IllegalArgumentException`() {
-        val builder = Pendenz.builder(TaskTable()).inMemory().callerDefaults(request)
+    fun `callerContextProvider - set twice on the builder - throws IllegalArgumentException`() {
+        val builder = Pendenz.builder(TaskTable()).inMemory().callerContextProvider(request)
 
-        val attempt = ThrowingCallable { builder.callerDefaults(request) }
+        val attempt = ThrowingCallable { builder.callerContextProvider(request) }
 
         assertThatThrownBy(attempt).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("twice")
     }
 
     private fun pendenz(
-        defaults: CallerDefaults,
+        defaults: CallerContextProvider,
         handler: TaskHandler<Long, Order> = TaskHandler { _, _ -> },
     ): Pendenz<Long> =
         Pendenz.create {
             store(store)
-            callerDefaults(defaults)
+            callerContextProvider(defaults)
             listener(MoveRecorder())
             register(place, handler)
             register(confirm) { _, _ -> }
@@ -237,11 +237,11 @@ class CallerDefaultsTest {
 
     private inner class MoveRecorder : TaskListener<Long> {
         override fun onOperatorMove(move: OperatorMove<Long>) {
-            moves += "${move.action} by ${move.actor}"
+            moves += "${move.operation} by ${move.actor}"
         }
 
-        override fun onCycleMoved(cycle: CycleEvent<Long>) {
-            moves += "${cycle.action} by ${cycle.actor}"
+        override fun onCycleMoved(event: CycleEvent<Long>) {
+            moves += "${event.operation} by ${event.actor}"
         }
     }
 }

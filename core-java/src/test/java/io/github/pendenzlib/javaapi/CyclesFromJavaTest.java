@@ -12,7 +12,7 @@ import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
 import io.github.pendenzlib.TaskRecord;
-import io.github.pendenzlib.listener.Action;
+import io.github.pendenzlib.listener.QueueOperation;
 import io.github.pendenzlib.listener.TaskListener;
 import java.util.List;
 import java.util.Set;
@@ -71,12 +71,12 @@ class CyclesFromJavaTest {
         List<String> heard = new CopyOnWriteArrayList<>();
         TaskListener<Long> listener = new TaskListener<>() {
             @Override
-            public void onCycleStarted(CycleEvent<Long> cycle) {
-                heard.add(cycle.getType() + " started with " + cycle.getTasks() + " tasks by " + cycle.getActor());
+            public void onCycleStarted(CycleEvent<Long> event) {
+                heard.add(event.getType() + " started with " + event.getTasks() + " tasks by " + event.getActor());
             }
         };
         CycleEvent<Long> event =
-                new CycleEvent<>(7L, "greet", Action.START_CYCLE, null, CycleStatus.ACTIVE, "ada", 3, 0);
+                new CycleEvent<>(7L, "greet", QueueOperation.START_CYCLE, null, CycleStatus.ACTIVE, "ada", 3, 0);
 
         // Act
         listener.onCycleStarted(event);

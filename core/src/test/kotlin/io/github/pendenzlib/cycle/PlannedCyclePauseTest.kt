@@ -45,9 +45,9 @@ class PlannedCyclePauseTest {
 
     private val recording =
         object : TaskListener<Long> {
-            override fun onCycleMoved(cycle: CycleEvent<Long>) {
-                events +=
-                    "${cycle.action} #${cycle.id} ${cycle.from} -> ${cycle.to} by ${cycle.actor}, ${cycle.tasks} tasks"
+            override fun onCycleMoved(event: CycleEvent<Long>) {
+                events += "${event.operation} #${event.id} ${event.from} -> ${event.to} " +
+                    "by ${event.actor}, ${event.tasks} tasks"
             }
         }
 

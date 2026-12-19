@@ -2,7 +2,7 @@ package io.github.pendenzlib.cycle
 
 import io.github.pendenzlib.RepeatedFailures
 import io.github.pendenzlib.TaskRegistry
-import io.github.pendenzlib.listener.Action
+import io.github.pendenzlib.listener.QueueOperation
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.rethrowWhenStopped
 import io.github.pendenzlib.store.CycleRecurrenceStore
@@ -133,7 +133,7 @@ internal class RecurrencePlanning<ID : Any>(
                 paused = false,
             )
         val id = cycles.insertCycle(tx, plan)
-        return CycleEvent(id, type, Action.PLAN_CYCLE, null, CycleStatus.PLANNED, creator, 0, 0)
+        return CycleEvent(id, type, QueueOperation.PLAN_CYCLE, null, CycleStatus.PLANNED, creator, 0, 0)
     }
 
     private companion object {

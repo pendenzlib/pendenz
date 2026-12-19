@@ -4,7 +4,7 @@ import io.github.pendenzlib.NewTaskSpec
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.checkedReason
-import io.github.pendenzlib.listener.Action
+import io.github.pendenzlib.listener.QueueOperation
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.newTask
 import io.github.pendenzlib.resource.TaskResourceAssignment
@@ -79,7 +79,7 @@ internal class CycleStarter<ID : Any>(
             CycleEvent(
                 cycleId,
                 type.name,
-                Action.START_CYCLE,
+                QueueOperation.START_CYCLE,
                 null,
                 CycleStatus.ACTIVE,
                 start.createdBy,
@@ -110,7 +110,7 @@ internal class CycleStarter<ID : Any>(
             CycleEvent(
                 cycle.id,
                 cycle.type,
-                Action.START_CYCLE,
+                QueueOperation.START_CYCLE,
                 CycleStatus.PLANNED,
                 active,
                 cycle.createdBy,
@@ -147,7 +147,7 @@ internal class CycleStarter<ID : Any>(
                     paused = false,
                 )
             val planned = cycles.insertCycle(tx, plan)
-            CycleEvent(planned, rule.type, Action.PLAN_CYCLE, null, CycleStatus.PLANNED, creator, 0, 0)
+            CycleEvent(planned, rule.type, QueueOperation.PLAN_CYCLE, null, CycleStatus.PLANNED, creator, 0, 0)
         }
     }
 

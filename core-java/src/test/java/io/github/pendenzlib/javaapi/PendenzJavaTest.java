@@ -191,7 +191,7 @@ class PendenzJavaTest {
             final List<Long> succeeded = new CopyOnWriteArrayList<>();
 
             @Override
-            public void onSucceeded(TaskContext<Long> task, Duration duration) {
+            public void onSucceeded(TaskContext<Long> task, Duration runDuration) {
                 succeeded.add(task.getId());
             }
         }

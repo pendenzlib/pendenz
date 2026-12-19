@@ -246,8 +246,8 @@ class RecurringCycleEndToEndTest {
                 cycleSource(sendReminder) { CycleTasks.of(invoices) }
                 listener(
                     object : TaskListener<Long> {
-                        override fun onCycleMoved(cycle: CycleEvent<Long>) {
-                            events += "${cycle.action} ${cycle.type} ${cycle.to} by ${cycle.actor}"
+                        override fun onCycleMoved(event: CycleEvent<Long>) {
+                            events += "${event.operation} ${event.type} ${event.to} by ${event.actor}"
                         }
                     },
                 )

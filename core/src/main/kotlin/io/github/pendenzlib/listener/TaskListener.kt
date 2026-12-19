@@ -52,12 +52,12 @@ public interface TaskListener<ID : Any> {
     /** The handler returned and the row is `SUCCEEDED`. */
     public fun onSucceeded(
         task: TaskContext<ID>,
-        duration: Duration,
+        runDuration: Duration,
     ) {
     }
 
     /**
-     * The handler threw and the retry policy scheduled another attempt at [nextRunAt]. Also fires when
+     * The handler threw and the retry policy scheduled another attempt at [nextAttemptTime]. Also fires when
      * the task's lock expired because its worker died; [error] is then a [LockExpiredException] (ADR 0026).
      * And when a handler ended without failing but its outcome could not be written; [error] is then an
      * [OutcomeNotRecordedException] (ADR 0048).
@@ -65,7 +65,7 @@ public interface TaskListener<ID : Any> {
     public fun onRetryScheduled(
         task: TaskContext<ID>,
         error: Throwable,
-        nextRunAt: Instant,
+        nextAttemptTime: Instant,
     ) {
     }
 
@@ -113,10 +113,10 @@ public interface TaskListener<ID : Any> {
     ) {
     }
 
-    /** A maintenance sweep removed or archived [count] finished tasks of [type] (ADR 0011). */
+    /** A maintenance sweep removed or archived [taskCount] finished tasks of [type] (ADR 0011). */
     public fun onRetentionApplied(
         type: String,
-        count: Int,
+        taskCount: Int,
     ) {
     }
 
@@ -140,17 +140,17 @@ public interface TaskListener<ID : Any> {
      * A cycle was started with [CycleEvent.tasks] tasks, [CycleEvent.held] of them held by the rule of their type:
      * by `cycles.start`, or by the pass for cycles, which reports PLANNED as the status the cycle left (ADR 0057).
      */
-    public fun onCycleStarted(cycle: CycleEvent<ID>) {}
+    public fun onCycleStarted(event: CycleEvent<ID>) {}
 
     /**
      * A cycle was paused, resumed or cancelled, together with [CycleEvent.tasks] of its tasks; or
-     * [CycleEvent.tasks] held tasks of it were resumed at once ([Action.RESUME_HELD]), which is not reported when
-     * there were none; or a cycle was planned ([Action.PLAN_CYCLE]) or its plan changed
-     * ([Action.REPLAN_CYCLE]), both without tasks (ADR 0057). A start of a type with a rule of `cycleAfter`
+     * [CycleEvent.tasks] held tasks of it were resumed at once ([QueueOperation.RESUME_HELD]), which is not
+     * reported when there were none; or a cycle was planned ([QueueOperation.PLAN_CYCLE]) or its plan changed
+     * ([QueueOperation.REPLAN_CYCLE]), both without tasks (ADR 0057). A start of a type with a rule of `cycleAfter`
      * reports the plan of each successor here, after [onCycleStarted]; the pass that calls a successor off
-     * behind a cancelled cycle reports [Action.CANCEL_CYCLE] for it (ADR 0067).
+     * behind a cancelled cycle reports [QueueOperation.CANCEL_CYCLE] for it (ADR 0067).
      */
-    public fun onCycleMoved(cycle: CycleEvent<ID>) {}
+    public fun onCycleMoved(event: CycleEvent<ID>) {}
 
     /**
      * The pass for cycles marked a cycle FINISHED: every task of it is finished, [FinishedCycle.failed] of them
@@ -182,13 +182,13 @@ public interface TaskListener<ID : Any> {
 
     /**
      * No task of [resource], an exact name or a `LIKE` pattern, is claimed
-     * before [until]: a handler reported it unavailable, or an operator
+     * before [blockedUntil]: a handler reported it unavailable, or an operator
      * blocked it through the API (ADR 0035). A report that did not extend an
      * existing, longer block is reported too, with the time it asked for.
      */
     public fun onResourceBlocked(
         resource: String,
-        until: Instant,
+        blockedUntil: Instant,
         reason: String,
     ) {
     }
@@ -196,7 +196,7 @@ public interface TaskListener<ID : Any> {
 
 /** Fans out to every registered listener and shields the worker from their exceptions. */
 @Suppress("TooManyFunctions") // one method per event, the interface dictates the count
-internal class Listeners<ID : Any>(
+internal class CompositeTaskListener<ID : Any>(
     private val listeners: List<TaskListener<ID>>,
 ) : TaskListener<ID> {
     private val log = LoggerFactory.getLogger(TaskListener::class.java)
@@ -210,14 +210,14 @@ internal class Listeners<ID : Any>(
 
     override fun onSucceeded(
         task: TaskContext<ID>,
-        duration: Duration,
-    ) = each { it.onSucceeded(task, duration) }
+        runDuration: Duration,
+    ) = each { it.onSucceeded(task, runDuration) }
 
     override fun onRetryScheduled(
         task: TaskContext<ID>,
         error: Throwable,
-        nextRunAt: Instant,
-    ) = each { it.onRetryScheduled(task, error, nextRunAt) }
+        nextAttemptTime: Instant,
+    ) = each { it.onRetryScheduled(task, error, nextAttemptTime) }
 
     override fun onFailed(
         task: TaskContext<ID>,
@@ -240,8 +240,8 @@ internal class Listeners<ID : Any>(
 
     override fun onRetentionApplied(
         type: String,
-        count: Int,
-    ) = each { it.onRetentionApplied(type, count) }
+        taskCount: Int,
+    ) = each { it.onRetentionApplied(type, taskCount) }
 
     override fun onHeld(
         id: ID,
@@ -251,9 +251,9 @@ internal class Listeners<ID : Any>(
 
     override fun onOperatorMove(move: OperatorMove<ID>) = each { it.onOperatorMove(move) }
 
-    override fun onCycleStarted(cycle: CycleEvent<ID>) = each { it.onCycleStarted(cycle) }
+    override fun onCycleStarted(event: CycleEvent<ID>) = each { it.onCycleStarted(event) }
 
-    override fun onCycleMoved(cycle: CycleEvent<ID>) = each { it.onCycleMoved(cycle) }
+    override fun onCycleMoved(event: CycleEvent<ID>) = each { it.onCycleMoved(event) }
 
     override fun onCycleFinished(cycle: FinishedCycle<ID>) = each { it.onCycleFinished(cycle) }
 
@@ -270,9 +270,9 @@ internal class Listeners<ID : Any>(
 
     override fun onResourceBlocked(
         resource: String,
-        until: Instant,
+        blockedUntil: Instant,
         reason: String,
-    ) = each { it.onResourceBlocked(resource, until, reason) }
+    ) = each { it.onResourceBlocked(resource, blockedUntil, reason) }
 
     // A listener must never take the worker down, whatever it throws.
     @Suppress("TooGenericExceptionCaught")

@@ -1,7 +1,7 @@
 package io.github.pendenzlib
 
 import io.github.pendenzlib.cycle.CycleEvent
-import io.github.pendenzlib.listener.CallerDefaults
+import io.github.pendenzlib.listener.CallerContextProvider
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
@@ -28,7 +28,7 @@ internal class Events<ID : Any> {
 internal class Reporting<ID : Any>(
     private val store: TaskStore<ID>,
     private val listener: TaskListener<ID>,
-    val callerDefaults: CallerDefaults,
+    val callerContextProvider: CallerContextProvider,
 ) {
     /** Runs [block] in a transaction of the store and reports its events once that has committed. */
     suspend fun <T> reported(block: (StoreTransaction, Events<ID>) -> T): T {
@@ -47,7 +47,7 @@ internal class Reporting<ID : Any>(
     }
 
     /** [given], or the caller's identity from the defaults when it is null; read on the caller's thread. */
-    fun actorOr(given: String?): String? = given ?: callerDefaults.actor()
+    fun actorOr(given: String?): String? = given ?: callerContextProvider.resolveActor()
 
-    fun correlationOr(given: String?): String? = given ?: callerDefaults.correlationId()
+    fun correlationOr(given: String?): String? = given ?: callerContextProvider.resolveCorrelationId()
 }

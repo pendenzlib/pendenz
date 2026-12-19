@@ -1,6 +1,6 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.listener.CallerDefaults
+import io.github.pendenzlib.listener.CallerContextProvider
 import java.time.Instant
 
 /**
@@ -14,13 +14,13 @@ import java.time.Instant
  * @property idempotencyKey a key unique per task type. A repeat enqueue with the same key inserts nothing
  *   and returns the existing task's id; see ADR 0009.
  * @property createdBy who or what enqueues: a user, a system, an agent. Stored for operators and handlers.
- *   [CallerDefaults.actor] when null.
+ *   [CallerContextProvider.resolveActor] when null.
  * @property lane the fairness group within the type, for example a tenant; single tasks leave it null. Lanes
  *   starting with `cycle:` belong to cycles and are refused. Lanes take turns at the workers, see ADR 0015.
  * @property priority higher runs first, strictly; 0 by default.
  * @property resource what the task runs against, for concurrency limits; the type's choice when null. See
  *   ADR 0017.
- * @property correlationId ties the task and its follow-ups together; see ADR 0019. [CallerDefaults.correlationId]
+ * @property correlationId ties the task and its follow-ups together; see ADR 0019. [CallerContextProvider.resolveCorrelationId]
  *   when null.
  */
 @Suppress("LongParameterList") // one property per concept the caller may set, by design

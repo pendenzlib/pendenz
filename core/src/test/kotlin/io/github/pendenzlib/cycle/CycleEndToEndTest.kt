@@ -192,8 +192,8 @@ class CycleEndToEndTest {
                         register(held) { _, _ -> }
                         listener(
                             object : TaskListener<Long> {
-                                override fun onCycleStarted(cycle: CycleEvent<Long>) {
-                                    started += cycle
+                                override fun onCycleStarted(event: CycleEvent<Long>) {
+                                    started += event
                                 }
                             },
                         )

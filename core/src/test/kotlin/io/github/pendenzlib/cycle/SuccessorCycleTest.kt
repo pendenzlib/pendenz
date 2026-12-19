@@ -48,12 +48,12 @@ class SuccessorCycleTest {
 
     private val recording =
         object : TaskListener<Long> {
-            override fun onCycleStarted(cycle: CycleEvent<Long>) {
-                events += "START_CYCLE #${cycle.id} ${cycle.type}"
+            override fun onCycleStarted(event: CycleEvent<Long>) {
+                events += "START_CYCLE #${event.id} ${event.type}"
             }
 
-            override fun onCycleMoved(cycle: CycleEvent<Long>) {
-                events += "${cycle.action} #${cycle.id} ${cycle.type} ${cycle.from} -> ${cycle.to} by ${cycle.actor}"
+            override fun onCycleMoved(event: CycleEvent<Long>) {
+                events += "${event.operation} #${event.id} ${event.type} ${event.from} -> ${event.to} by ${event.actor}"
             }
         }
 

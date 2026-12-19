@@ -187,7 +187,7 @@ class OutcomeWriteEndToEndTest {
                 val closeInvoice = TaskType.json<CloseInvoice>("close-invoice")
                 val pendenz =
                     pendenz(closeInvoice) {
-                        errorDescription { _, error ->
+                        lastErrorFormatter { _, error ->
                             described.set(error)
                             "follow-up refused"
                         }
@@ -509,7 +509,7 @@ class OutcomeWriteEndToEndTest {
         override fun onRetryScheduled(
             task: TaskContext<Long>,
             error: Throwable,
-            nextRunAt: Instant,
+            nextAttemptTime: Instant,
         ) {
             events += "retry ${describe(error)}"
         }

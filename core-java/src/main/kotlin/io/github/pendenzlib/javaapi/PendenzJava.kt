@@ -14,8 +14,8 @@ import io.github.pendenzlib.connection.ConnectionProvider
 import io.github.pendenzlib.cycle.CycleRecurrence
 import io.github.pendenzlib.cycle.CycleSource
 import io.github.pendenzlib.cycle.PredecessorEnd
-import io.github.pendenzlib.listener.CallerDefaults
-import io.github.pendenzlib.listener.ErrorDescription
+import io.github.pendenzlib.listener.CallerContextProvider
+import io.github.pendenzlib.listener.LastErrorFormatter
 import io.github.pendenzlib.listener.TaskInterceptor
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schedule.Schedule
@@ -141,8 +141,8 @@ public class PendenzJava<ID : Any> private constructor(
         val identified =
             options
                 .toBuilder()
-                .createdBy(options.createdBy ?: pendenz.callerDefaults.actor())
-                .correlationId(options.correlationId ?: pendenz.callerDefaults.correlationId())
+                .createdBy(options.createdBy ?: pendenz.callerContextProvider.resolveActor())
+                .correlationId(options.correlationId ?: pendenz.callerContextProvider.resolveCorrelationId())
                 .build()
         return calls.future { pendenz.enqueue(type, payload, identified) }
     }
@@ -365,12 +365,13 @@ public class PendenzJava<ID : Any> private constructor(
          */
         public fun interceptor(interceptor: TaskInterceptor<ID>): Builder<ID> = apply { inner.interceptor(interceptor) }
 
-        /** Fill actor and correlation id where a call leaves them out; see [CallerDefaults]. */
-        public fun callerDefaults(defaults: CallerDefaults): Builder<ID> = apply { inner.callerDefaults(defaults) }
+        /** Fill actor and correlation id where a call leaves them out; see [CallerContextProvider]. */
+        public fun callerContextProvider(callerContextProvider: CallerContextProvider): Builder<ID> =
+            apply { inner.callerContextProvider(callerContextProvider) }
 
-        /** Describe the exception of a failed attempt for `last_error`; see [ErrorDescription] and ADR 0043. */
-        public fun errorDescription(description: ErrorDescription): Builder<ID> =
-            apply { inner.errorDescription(description) }
+        /** Describe the exception of a failed attempt for `last_error`; see [LastErrorFormatter] and ADR 0043. */
+        public fun lastErrorFormatter(lastErrorFormatter: LastErrorFormatter): Builder<ID> =
+            apply { inner.lastErrorFormatter(lastErrorFormatter) }
 
         /** Where blocking handlers run, also those registered before; the IO pool of the coroutines by default. */
         public fun handlerExecutor(executor: Executor): Builder<ID> =

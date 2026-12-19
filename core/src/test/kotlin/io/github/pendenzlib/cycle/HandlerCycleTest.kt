@@ -431,13 +431,13 @@ class HandlerCycleTest {
                         events += "enqueued $type #$id"
                     }
 
-                    override fun onCycleStarted(cycle: CycleEvent<Long>) {
-                        events += "cycle ${cycle.id} started, ${cycle.tasks} tasks"
+                    override fun onCycleStarted(event: CycleEvent<Long>) {
+                        events += "cycle ${event.id} started, ${event.tasks} tasks"
                     }
 
                     override fun onSucceeded(
                         task: TaskContext<Long>,
-                        duration: Duration,
+                        runDuration: Duration,
                     ) {
                         events += "succeeded ${task.type}"
                     }

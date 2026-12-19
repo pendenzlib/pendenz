@@ -2,23 +2,23 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.pendenzlib.listener.ErrorDescription;
+import io.github.pendenzlib.listener.LastErrorFormatter;
 import io.github.pendenzlib.NoRetry;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
 import org.junit.jupiter.api.Test;
 
-/** An error description written in Java decides what a failed attempt leaves in last_error (ADR 0043). */
-class ErrorDescriptionFromJavaTest {
+/** A last error formatter written in Java decides what a failed attempt leaves in last_error (ADR 0043). */
+class LastErrorFormatterFromJavaTest {
 
     @Test
-    void errorDescription_lambdaNamingTypeAndClass_isStoredAsLastError() {
+    void lastErrorFormatter_lambdaNamingTypeAndClass_isStoredAsLastError() {
         TaskType<Greeting> greet = new TaskType<>("greet", GreetingCodec.INSTANCE, NoRetry.INSTANCE);
-        ErrorDescription typeAndClass =
+        LastErrorFormatter typeAndClass =
                 (context, error) -> context.getType() + ": " + error.getClass().getSimpleName();
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .errorDescription(typeAndClass)
+                .lastErrorFormatter(typeAndClass)
                 .register(greet, (ctx, p) -> {
                     throw new IllegalStateException("smtp password rejected for " + p.name());
                 })

@@ -69,15 +69,15 @@ public class PendenzMetrics<ID : Any>
 
         override fun onSucceeded(
             task: TaskContext<ID>,
-            duration: Duration,
+            runDuration: Duration,
         ) {
-            execution(task, "succeeded", null, duration)
+            execution(task, "succeeded", null, runDuration)
         }
 
         override fun onRetryScheduled(
             task: TaskContext<ID>,
             error: Throwable,
-            nextRunAt: Instant,
+            nextAttemptTime: Instant,
         ) {
             execution(task, "retry", error)
         }
@@ -133,7 +133,7 @@ public class PendenzMetrics<ID : Any>
 
         override fun onResourceBlocked(
             resource: String,
-            until: Instant,
+            blockedUntil: Instant,
             reason: String,
         ) {
             Counter
@@ -146,9 +146,9 @@ public class PendenzMetrics<ID : Any>
 
         override fun onRetentionApplied(
             type: String,
-            count: Int,
+            taskCount: Int,
         ) {
-            counter(RETENTION, "Finished tasks deleted or archived by retention", type).increment(count.toDouble())
+            counter(RETENTION, "Finished tasks deleted or archived by retention", type).increment(taskCount.toDouble())
         }
 
         override fun onHeld(
@@ -164,19 +164,19 @@ public class PendenzMetrics<ID : Any>
                 .builder(OPERATOR)
                 .description("Tasks restarted, completed, held, resumed or cancelled by an operator")
                 .tags(tags)
-                .tags(TYPE, move.type, ACTION, move.action.name.lowercase())
+                .tags(TYPE, move.type, ACTION, move.operation.name.lowercase())
                 .register(registry)
                 .increment()
         }
 
-        override fun onCycleStarted(cycle: CycleEvent<ID>) {
-            cycleOperation(cycle)
-            enqueued(cycle.type, cycle.tasks)
-            held(cycle.type, cycle.held)
+        override fun onCycleStarted(event: CycleEvent<ID>) {
+            cycleOperation(event)
+            enqueued(event.type, event.tasks)
+            held(event.type, event.held)
         }
 
-        override fun onCycleMoved(cycle: CycleEvent<ID>) {
-            cycleOperation(cycle)
+        override fun onCycleMoved(event: CycleEvent<ID>) {
+            cycleOperation(event)
         }
 
         override fun onCycleFinished(cycle: FinishedCycle<ID>) {
@@ -304,7 +304,7 @@ public class PendenzMetrics<ID : Any>
                     TYPE,
                     cycle.type,
                     ACTION,
-                    cycle.action.name
+                    cycle.operation.name
                         .lowercase()
                         .removeSuffix("_cycle"),
                 ).register(registry)

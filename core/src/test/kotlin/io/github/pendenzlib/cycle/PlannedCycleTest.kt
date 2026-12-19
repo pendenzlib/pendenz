@@ -1489,12 +1489,12 @@ class PlannedCycleTest {
 
         private val recording =
             object : TaskListener<Long> {
-                override fun onCycleStarted(cycle: CycleEvent<Long>) {
-                    events += "started #${cycle.id} ${cycle.type} ${cycle.from} -> ${cycle.to}: ${cycle.tasks} tasks"
+                override fun onCycleStarted(event: CycleEvent<Long>) {
+                    events += "started #${event.id} ${event.type} ${event.from} -> ${event.to}: ${event.tasks} tasks"
                 }
 
-                override fun onCycleMoved(cycle: CycleEvent<Long>) {
-                    events += "${cycle.action} #${cycle.id} ${cycle.from} -> ${cycle.to} by ${cycle.actor}"
+                override fun onCycleMoved(event: CycleEvent<Long>) {
+                    events += "${event.operation} #${event.id} ${event.from} -> ${event.to} by ${event.actor}"
                 }
             }
 

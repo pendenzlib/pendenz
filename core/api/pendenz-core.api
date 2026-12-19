@@ -153,7 +153,7 @@ public final class io/github/pendenzlib/OutcomeNotRecordedException : java/lang/
 
 public final class io/github/pendenzlib/Pendenz {
 	public static final field Companion Lio/github/pendenzlib/Pendenz$Companion;
-	public synthetic fun <init> (Lio/github/pendenzlib/store/TaskStore;Lio/github/pendenzlib/TaskRegistry;Ljava/time/Clock;Ljava/lang/String;Lio/github/pendenzlib/listener/TaskListener;Lio/github/pendenzlib/listener/CallerDefaults;Lio/github/pendenzlib/schema/QueueTables;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/github/pendenzlib/store/TaskStore;Lio/github/pendenzlib/TaskRegistry;Ljava/time/Clock;Ljava/lang/String;Lio/github/pendenzlib/listener/TaskListener;Lio/github/pendenzlib/listener/CallerContextProvider;Lio/github/pendenzlib/schema/QueueTables;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun backlog (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun builder (Lio/github/pendenzlib/schema/TaskTable;)Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun cancel (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -175,7 +175,7 @@ public final class io/github/pendenzlib/Pendenz {
 	public static synthetic fun enqueueAll$default (Lio/github/pendenzlib/Pendenz;Ljava/util/List;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun executionTimeouts (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun find (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun getCallerDefaults ()Lio/github/pendenzlib/listener/CallerDefaults;
+	public final fun getCallerContextProvider ()Lio/github/pendenzlib/listener/CallerContextProvider;
 	public final fun getCycles ()Lio/github/pendenzlib/cycle/Cycles;
 	public final fun getResources ()Lio/github/pendenzlib/resource/ResourceService;
 	public final fun getTables ()Lio/github/pendenzlib/schema/QueueTables;
@@ -202,7 +202,7 @@ public final class io/github/pendenzlib/Pendenz {
 
 public final class io/github/pendenzlib/Pendenz$Builder {
 	public final fun build ()Lio/github/pendenzlib/Pendenz;
-	public final fun callerDefaults (Lio/github/pendenzlib/listener/CallerDefaults;)Lio/github/pendenzlib/Pendenz$Builder;
+	public final fun callerContextProvider (Lio/github/pendenzlib/listener/CallerContextProvider;)Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun clock (Ljava/time/Clock;)Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun connectionProvider (Lio/github/pendenzlib/connection/ConnectionProvider;)Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun cycleAfter (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskType;)Lio/github/pendenzlib/Pendenz$Builder;
@@ -233,9 +233,9 @@ public final class io/github/pendenzlib/Pendenz$Builder {
 	public final fun enableResourceRates (Lio/github/pendenzlib/schema/ResourceRateTable;)Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun enableResourceRates (Lio/github/pendenzlib/schema/ResourceRateTable;Lio/github/pendenzlib/schema/ResourceStartTable;)Lio/github/pendenzlib/Pendenz$Builder;
 	public static synthetic fun enableResourceRates$default (Lio/github/pendenzlib/Pendenz$Builder;Lio/github/pendenzlib/schema/ResourceRateTable;Lio/github/pendenzlib/schema/ResourceStartTable;ILjava/lang/Object;)Lio/github/pendenzlib/Pendenz$Builder;
-	public final fun errorDescription (Lio/github/pendenzlib/listener/ErrorDescription;)Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun inMemory ()Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun interceptor (Lio/github/pendenzlib/listener/TaskInterceptor;)Lio/github/pendenzlib/Pendenz$Builder;
+	public final fun lastErrorFormatter (Lio/github/pendenzlib/listener/LastErrorFormatter;)Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun listener (Lio/github/pendenzlib/listener/TaskListener;)Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun register (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskHandler;)Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun register (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskResult;Lio/github/pendenzlib/ResultHandler;)Lio/github/pendenzlib/Pendenz$Builder;
@@ -708,12 +708,12 @@ public final class io/github/pendenzlib/connection/DataSourceConnectionProvider 
 }
 
 public final class io/github/pendenzlib/cycle/CycleEvent {
-	public fun <init> (Ljava/lang/Object;Ljava/lang/String;Lio/github/pendenzlib/listener/Action;Lio/github/pendenzlib/cycle/CycleStatus;Lio/github/pendenzlib/cycle/CycleStatus;Ljava/lang/String;II)V
-	public final fun getAction ()Lio/github/pendenzlib/listener/Action;
+	public fun <init> (Ljava/lang/Object;Ljava/lang/String;Lio/github/pendenzlib/listener/QueueOperation;Lio/github/pendenzlib/cycle/CycleStatus;Lio/github/pendenzlib/cycle/CycleStatus;Ljava/lang/String;II)V
 	public final fun getActor ()Ljava/lang/String;
 	public final fun getFrom ()Lio/github/pendenzlib/cycle/CycleStatus;
 	public final fun getHeld ()I
 	public final fun getId ()Ljava/lang/Object;
+	public final fun getOperation ()Lio/github/pendenzlib/listener/QueueOperation;
 	public final fun getTasks ()I
 	public final fun getTo ()Lio/github/pendenzlib/cycle/CycleStatus;
 	public final fun getType ()Ljava/lang/String;
@@ -1013,53 +1013,53 @@ public final class io/github/pendenzlib/cycle/PredecessorEnd : java/lang/Enum {
 	public static fun values ()[Lio/github/pendenzlib/cycle/PredecessorEnd;
 }
 
-public final class io/github/pendenzlib/listener/Action : java/lang/Enum {
-	public static final field CANCEL Lio/github/pendenzlib/listener/Action;
-	public static final field CANCEL_CYCLE Lio/github/pendenzlib/listener/Action;
-	public static final field COMPLETE Lio/github/pendenzlib/listener/Action;
-	public static final field HOLD Lio/github/pendenzlib/listener/Action;
-	public static final field PAUSE_CYCLE Lio/github/pendenzlib/listener/Action;
-	public static final field PLAN_CYCLE Lio/github/pendenzlib/listener/Action;
-	public static final field REPLAN_CYCLE Lio/github/pendenzlib/listener/Action;
-	public static final field RESTART Lio/github/pendenzlib/listener/Action;
-	public static final field RESUME Lio/github/pendenzlib/listener/Action;
-	public static final field RESUME_CYCLE Lio/github/pendenzlib/listener/Action;
-	public static final field RESUME_HELD Lio/github/pendenzlib/listener/Action;
-	public static final field START_CYCLE Lio/github/pendenzlib/listener/Action;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lio/github/pendenzlib/listener/Action;
-	public static fun values ()[Lio/github/pendenzlib/listener/Action;
+public abstract interface class io/github/pendenzlib/listener/CallerContextProvider {
+	public static final field Companion Lio/github/pendenzlib/listener/CallerContextProvider$Companion;
+	public static final field NONE Lio/github/pendenzlib/listener/CallerContextProvider;
+	public fun resolveActor ()Ljava/lang/String;
+	public fun resolveCorrelationId ()Ljava/lang/String;
 }
 
-public abstract interface class io/github/pendenzlib/listener/CallerDefaults {
-	public static final field Companion Lio/github/pendenzlib/listener/CallerDefaults$Companion;
-	public static final field NONE Lio/github/pendenzlib/listener/CallerDefaults;
-	public fun actor ()Ljava/lang/String;
-	public fun correlationId ()Ljava/lang/String;
+public final class io/github/pendenzlib/listener/CallerContextProvider$Companion {
 }
 
-public final class io/github/pendenzlib/listener/CallerDefaults$Companion {
+public abstract interface class io/github/pendenzlib/listener/LastErrorFormatter {
+	public static final field Companion Lio/github/pendenzlib/listener/LastErrorFormatter$Companion;
+	public static final field DEFAULT Lio/github/pendenzlib/listener/LastErrorFormatter;
+	public abstract fun format (Lio/github/pendenzlib/TaskContext;Ljava/lang/Throwable;)Ljava/lang/String;
 }
 
-public abstract interface class io/github/pendenzlib/listener/ErrorDescription {
-	public static final field Companion Lio/github/pendenzlib/listener/ErrorDescription$Companion;
-	public static final field DEFAULT Lio/github/pendenzlib/listener/ErrorDescription;
-	public abstract fun describe (Lio/github/pendenzlib/TaskContext;Ljava/lang/Throwable;)Ljava/lang/String;
-}
-
-public final class io/github/pendenzlib/listener/ErrorDescription$Companion {
+public final class io/github/pendenzlib/listener/LastErrorFormatter$Companion {
 }
 
 public final class io/github/pendenzlib/listener/OperatorMove {
-	public fun <init> (Ljava/lang/Object;Ljava/lang/String;Lio/github/pendenzlib/listener/Action;Lio/github/pendenzlib/TaskStatus;Lio/github/pendenzlib/TaskStatus;Ljava/lang/String;Ljava/lang/String;)V
-	public final fun getAction ()Lio/github/pendenzlib/listener/Action;
+	public fun <init> (Ljava/lang/Object;Ljava/lang/String;Lio/github/pendenzlib/listener/QueueOperation;Lio/github/pendenzlib/TaskStatus;Lio/github/pendenzlib/TaskStatus;Ljava/lang/String;Ljava/lang/String;)V
 	public final fun getActor ()Ljava/lang/String;
-	public final fun getFrom ()Lio/github/pendenzlib/TaskStatus;
+	public final fun getFromStatus ()Lio/github/pendenzlib/TaskStatus;
 	public final fun getId ()Ljava/lang/Object;
+	public final fun getOperation ()Lio/github/pendenzlib/listener/QueueOperation;
 	public final fun getReason ()Ljava/lang/String;
-	public final fun getTo ()Lio/github/pendenzlib/TaskStatus;
+	public final fun getToStatus ()Lio/github/pendenzlib/TaskStatus;
 	public final fun getType ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/pendenzlib/listener/QueueOperation : java/lang/Enum {
+	public static final field CANCEL Lio/github/pendenzlib/listener/QueueOperation;
+	public static final field CANCEL_CYCLE Lio/github/pendenzlib/listener/QueueOperation;
+	public static final field COMPLETE Lio/github/pendenzlib/listener/QueueOperation;
+	public static final field HOLD Lio/github/pendenzlib/listener/QueueOperation;
+	public static final field PAUSE_CYCLE Lio/github/pendenzlib/listener/QueueOperation;
+	public static final field PLAN_CYCLE Lio/github/pendenzlib/listener/QueueOperation;
+	public static final field REPLAN_CYCLE Lio/github/pendenzlib/listener/QueueOperation;
+	public static final field RESTART Lio/github/pendenzlib/listener/QueueOperation;
+	public static final field RESUME Lio/github/pendenzlib/listener/QueueOperation;
+	public static final field RESUME_CYCLE Lio/github/pendenzlib/listener/QueueOperation;
+	public static final field RESUME_HELD Lio/github/pendenzlib/listener/QueueOperation;
+	public static final field START_CYCLE Lio/github/pendenzlib/listener/QueueOperation;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/pendenzlib/listener/QueueOperation;
+	public static fun values ()[Lio/github/pendenzlib/listener/QueueOperation;
 }
 
 public abstract interface class io/github/pendenzlib/listener/TaskInterceptor {

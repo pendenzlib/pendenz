@@ -3,8 +3,8 @@ package io.github.pendenzlib.spring.boot
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.connection.ConnectionProvider
 import io.github.pendenzlib.javaapi.BlockingTaskInterceptor
-import io.github.pendenzlib.listener.CallerDefaults
-import io.github.pendenzlib.listener.ErrorDescription
+import io.github.pendenzlib.listener.CallerContextProvider
+import io.github.pendenzlib.listener.LastErrorFormatter
 import io.github.pendenzlib.listener.TaskInterceptor
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schema.IdType
@@ -29,8 +29,8 @@ internal class QueueBeans<ID : Any>(
         val builder = Pendenz.builder(tableOfThisType(table)).connectionProvider(connections)
         lateinit var scheduleBeans: ScheduleBeans
         explainingCycles {
-            callerDefaults()?.let(builder::callerDefaults)
-            errorDescription()?.let(builder::errorDescription)
+            findCallerContextProvider()?.let(builder::callerContextProvider)
+            findLastErrorFormatter()?.let(builder::lastErrorFormatter)
             ofThisIdType(TaskListener::class.java).forEach { builder.listener(it as TaskListener<ID>) }
             ofThisIdType(TaskInterceptor::class.java).forEach { builder.interceptor(it as TaskInterceptor<ID>) }
             val blocking = ofThisIdType(BlockingTaskInterceptor::class.java) as List<BlockingTaskInterceptor<ID>>
@@ -72,9 +72,9 @@ internal class QueueBeans<ID : Any>(
         }
     }
 
-    private fun callerDefaults(): CallerDefaults? = single(CallerDefaults::class.java)
+    private fun findCallerContextProvider(): CallerContextProvider? = single(CallerContextProvider::class.java)
 
-    private fun errorDescription(): ErrorDescription? = single(ErrorDescription::class.java)
+    private fun findLastErrorFormatter(): LastErrorFormatter? = single(LastErrorFormatter::class.java)
 
     /** The one bean of [type], null when there is none; several fail startup, naming them. */
     private fun <T : Any> single(type: Class<T>): T? {
@@ -89,8 +89,8 @@ internal class QueueBeans<ID : Any>(
     private companion object {
         val QUEUE_BEAN_KINDS =
             listOf(
-                CallerDefaults::class.java,
-                ErrorDescription::class.java,
+                CallerContextProvider::class.java,
+                LastErrorFormatter::class.java,
                 TaskListener::class.java,
                 TaskInterceptor::class.java,
                 BlockingTaskInterceptor::class.java,

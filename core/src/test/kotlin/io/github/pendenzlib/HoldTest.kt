@@ -3,8 +3,8 @@ package io.github.pendenzlib
 import io.github.pendenzlib.cycle.CycleEvent
 import io.github.pendenzlib.cycle.CycleLane
 import io.github.pendenzlib.cycle.CycleTasks
-import io.github.pendenzlib.listener.Action
 import io.github.pendenzlib.listener.OperatorMove
+import io.github.pendenzlib.listener.QueueOperation
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.CycleStore
@@ -207,9 +207,9 @@ class HoldTest {
 
                 // Assert
                 val move = moves.single()
-                assertThat(move.action).isEqualTo(Action.RESUME)
-                assertThat(move.from).isEqualTo(TaskStatus.ON_HOLD)
-                assertThat(move.to).isEqualTo(TaskStatus.PENDING)
+                assertThat(move.operation).isEqualTo(QueueOperation.RESUME)
+                assertThat(move.fromStatus).isEqualTo(TaskStatus.ON_HOLD)
+                assertThat(move.toStatus).isEqualTo(TaskStatus.PENDING)
                 assertThat(move.actor).isEqualTo("bob")
             }
 
@@ -241,7 +241,7 @@ class HoldTest {
                 val record = pendenz.find(id)!!
                 assertThat(record.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(record.runAt).isEqualTo(runAt)
-                assertThat(moves.single().to).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(moves.single().toStatus).isEqualTo(TaskStatus.SCHEDULED)
             }
 
         @Test
@@ -293,9 +293,9 @@ class HoldTest {
 
                 // Assert
                 val move = moves.single()
-                assertThat(move.action).isEqualTo(Action.HOLD)
-                assertThat(move.from).isEqualTo(TaskStatus.PENDING)
-                assertThat(move.to).isEqualTo(TaskStatus.ON_HOLD)
+                assertThat(move.operation).isEqualTo(QueueOperation.HOLD)
+                assertThat(move.fromStatus).isEqualTo(TaskStatus.PENDING)
+                assertThat(move.toStatus).isEqualTo(TaskStatus.ON_HOLD)
                 assertThat(move.actor).isEqualTo("bob")
                 assertThat(move.reason).isEqualTo("address unclear")
                 assertThat(events).isEmpty()
@@ -569,7 +569,7 @@ class HoldTest {
 
                 // Assert
                 val move = cycleMoves.single()
-                assertThat(move.action).isEqualTo(Action.RESUME_HELD)
+                assertThat(move.operation).isEqualTo(QueueOperation.RESUME_HELD)
                 assertThat(move.tasks).isEqualTo(2)
                 assertThat(move.actor).isEqualTo("bob")
             }
@@ -717,8 +717,8 @@ class HoldTest {
                         moves += move
                     }
 
-                    override fun onCycleMoved(cycle: CycleEvent<Long>) {
-                        cycleMoves += cycle
+                    override fun onCycleMoved(event: CycleEvent<Long>) {
+                        cycleMoves += event
                     }
                 },
             )

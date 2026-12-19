@@ -18,11 +18,11 @@ import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.cycle.RegisteredCycleSource
 import io.github.pendenzlib.cycle.ReservedCreators
 import io.github.pendenzlib.cycle.SuccessorMark
-import io.github.pendenzlib.listener.Action
-import io.github.pendenzlib.listener.CallerDefaults
-import io.github.pendenzlib.listener.ErrorDescription
-import io.github.pendenzlib.listener.Listeners
+import io.github.pendenzlib.listener.CallerContextProvider
+import io.github.pendenzlib.listener.CompositeTaskListener
+import io.github.pendenzlib.listener.LastErrorFormatter
 import io.github.pendenzlib.listener.OperatorMove
+import io.github.pendenzlib.listener.QueueOperation
 import io.github.pendenzlib.listener.TaskInterceptor
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.resource.ResourceService
@@ -85,10 +85,10 @@ public class Pendenz<ID : Any> private constructor(
     private val listener: TaskListener<ID>,
     /**
      * Where calls that leave out actor or correlation id find them (ADR 0036);
-     * [CallerDefaults.NONE] unless the builder set one. Public for facades
+     * [CallerContextProvider.NONE] unless the builder set one. Public for facades
      * that hand a call to another thread and so read the defaults first.
      */
-    public val callerDefaults: CallerDefaults,
+    public val callerContextProvider: CallerContextProvider,
     /**
      * The tables this queue reads and writes, with the optional ones it
      * turned on (ADR 0037); null for `inMemory()` and for a `store(...)` of
@@ -175,7 +175,7 @@ public class Pendenz<ID : Any> private constructor(
      * fails, nothing is stored. See ADR 0046.
      *
      * @param createdBy who or what enqueues the list, for every request whose options name no creator;
-     *   [CallerDefaults.actor] when omitted.
+     *   [CallerContextProvider.resolveActor] when omitted.
      * @return the tasks' ids, in the order of [requests].
      */
     public suspend fun enqueueAll(
@@ -184,7 +184,7 @@ public class Pendenz<ID : Any> private constructor(
     ): List<ID> {
         if (requests.isEmpty()) return emptyList()
         val actor = actorOr(createdBy)
-        val correlation = callerDefaults.correlationId()
+        val correlation = callerContextProvider.resolveCorrelationId()
         return reported { tx, events -> insertAll(tx, events, requests, actor, correlation) }
     }
 
@@ -201,7 +201,7 @@ public class Pendenz<ID : Any> private constructor(
     ): List<ID> {
         if (requests.isEmpty()) return emptyList()
         val actor = actorOr(createdBy)
-        val correlation = callerDefaults.correlationId()
+        val correlation = callerContextProvider.resolveCorrelationId()
         return reportedIn(connection) { tx, events -> insertAll(tx, events, requests, actor, correlation) }
     }
 
@@ -313,7 +313,7 @@ public class Pendenz<ID : Any> private constructor(
             val now = clock.instant()
             if (!store.resume(tx, id, actor, now)) return@reported false
             val to = OperatorMoves.released(task.runAt, now)
-            val move = OperatorMove(id, task.type, Action.RESUME, TaskStatus.ON_HOLD, to, actor, null)
+            val move = OperatorMove(id, task.type, QueueOperation.RESUME, TaskStatus.ON_HOLD, to, actor, null)
             events.add { it.onOperatorMove(move) }
             true
         }
@@ -348,7 +348,7 @@ public class Pendenz<ID : Any> private constructor(
             if (cycle?.status == CycleStatus.FINISHED) {
                 cycleStore.updateCycleStatus(tx, cycle.id, setOf(CycleStatus.FINISHED), CycleStatus.ACTIVE, now)
             }
-            val move = OperatorMove(id, task.type, Action.RESTART, left, TaskStatus.PENDING, who, null)
+            val move = OperatorMove(id, task.type, QueueOperation.RESTART, left, TaskStatus.PENDING, who, null)
             events.add { it.onOperatorMove(move) }
             true
         }
@@ -361,7 +361,8 @@ public class Pendenz<ID : Any> private constructor(
     public suspend fun complete(
         id: ID,
         actor: String? = null,
-    ): Boolean = operate(id, actor, Action.COMPLETE, TaskStatusTransitions.completable, TaskStatus.SUCCEEDED, null)
+    ): Boolean =
+        operate(id, actor, QueueOperation.COMPLETE, TaskStatusTransitions.completable, TaskStatus.SUCCEEDED, null)
 
     /**
      * Holds a task that waits to run: ON_HOLD with [reason] until somebody
@@ -375,7 +376,7 @@ public class Pendenz<ID : Any> private constructor(
         actor: String? = null,
     ): Boolean {
         require(reason.isNotBlank()) { "the reason to hold a task must not be blank" }
-        return operate(id, actor, Action.HOLD, TaskStatusTransitions.holdable, TaskStatus.ON_HOLD, reason)
+        return operate(id, actor, QueueOperation.HOLD, TaskStatusTransitions.holdable, TaskStatus.ON_HOLD, reason)
     }
 
     /**
@@ -392,14 +393,21 @@ public class Pendenz<ID : Any> private constructor(
         actor: String? = null,
     ): Boolean {
         require(reason == null || reason.isNotBlank()) { "the reason to cancel a task must not be blank" }
-        return operate(id, actor, Action.CANCEL, TaskStatusTransitions.cancellable, TaskStatus.CANCELLED, reason)
+        return operate(
+            id,
+            actor,
+            QueueOperation.CANCEL,
+            TaskStatusTransitions.cancellable,
+            TaskStatus.CANCELLED,
+            reason,
+        )
     }
 
     @Suppress("LongParameterList")
     private suspend fun operate(
         id: ID,
         actor: String?,
-        action: Action,
+        operation: QueueOperation,
         from: Set<TaskStatus>,
         to: TaskStatus,
         reason: String?,
@@ -408,7 +416,7 @@ public class Pendenz<ID : Any> private constructor(
         return reported { tx, events ->
             val task = store.find(tx, id) ?: return@reported false
             val left = store.move(tx, id, from, to, reason, clock.instant()) ?: return@reported false
-            val move = OperatorMove(id, task.type, action, left, to, who, reason)
+            val move = OperatorMove(id, task.type, operation, left, to, who, reason)
             events.add { it.onOperatorMove(move) }
             true
         }
@@ -440,7 +448,7 @@ public class Pendenz<ID : Any> private constructor(
         return store.readTransaction { tx -> registry.schedules.map { occurrences.state(tx, it) } }
     }
 
-    private val reporting = Reporting(store, listener, callerDefaults)
+    private val reporting = Reporting(store, listener, callerContextProvider)
 
     private suspend fun <T> reported(block: (StoreTransaction, Events<ID>) -> T): T = reporting.reported(block)
 
@@ -623,8 +631,8 @@ public class Pendenz<ID : Any> private constructor(
         private val successors = ArrayList<DeclaredSuccessor>()
         private val listeners = ArrayList<TaskListener<ID>>()
         private val interceptors = ArrayList<TaskInterceptor<ID>>()
-        private var callerDefaults: CallerDefaults? = null
-        private var errorDescription: ErrorDescription? = null
+        private var callerContextProvider: CallerContextProvider? = null
+        private var lastErrorFormatter: LastErrorFormatter? = null
 
         /** Use this data source, one connection and transaction per operation. */
         public fun dataSource(dataSource: DataSource): Builder<ID> =
@@ -725,23 +733,25 @@ public class Pendenz<ID : Any> private constructor(
         public fun interceptor(interceptor: TaskInterceptor<ID>): Builder<ID> = apply { interceptors += interceptor }
 
         /**
-         * Fill actor and correlation id from [defaults] where a call leaves
-         * them out; at most once. See [CallerDefaults].
+         * Fill actor and correlation id from [callerContextProvider] where a call leaves
+         * them out; at most once. See [CallerContextProvider].
          */
-        public fun callerDefaults(defaults: CallerDefaults): Builder<ID> =
+        public fun callerContextProvider(callerContextProvider: CallerContextProvider): Builder<ID> =
             apply {
-                require(callerDefaults == null) { "caller defaults are set twice; a queue takes one" }
-                callerDefaults = defaults
+                require(
+                    this.callerContextProvider == null,
+                ) { "a caller context provider is set twice; a queue takes one" }
+                this.callerContextProvider = callerContextProvider
             }
 
         /**
-         * Describe the exception that ended a failed attempt with [description], for `last_error`; at most
-         * once. `Throwable.toString()` by default. See [ErrorDescription].
+         * Describe the exception that ended a failed attempt with [lastErrorFormatter], for `last_error`; at most
+         * once. `Throwable.toString()` by default. See [LastErrorFormatter].
          */
-        public fun errorDescription(description: ErrorDescription): Builder<ID> =
+        public fun lastErrorFormatter(lastErrorFormatter: LastErrorFormatter): Builder<ID> =
             apply {
-                require(errorDescription == null) { "an error description is set twice; a queue takes one" }
-                errorDescription = description
+                require(this.lastErrorFormatter == null) { "a last error formatter is set twice; a queue takes one" }
+                this.lastErrorFormatter = lastErrorFormatter
             }
 
         /** Register a task type with the handler that runs it. */
@@ -878,8 +888,8 @@ public class Pendenz<ID : Any> private constructor(
                 registry = registry(store),
                 clock = clock,
                 workerId = workerId,
-                listener = Listeners(listeners.toList()),
-                callerDefaults = callerDefaults ?: CallerDefaults.NONE,
+                listener = CompositeTaskListener(listeners.toList()),
+                callerContextProvider = callerContextProvider ?: CallerContextProvider.NONE,
                 tables =
                     if (this.store == null) {
                         QueueTables(
@@ -958,7 +968,7 @@ public class Pendenz<ID : Any> private constructor(
                 registrations.toMap(),
                 schedules.values.toList(),
                 interceptors.toList(),
-                errorDescription ?: ErrorDescription.DEFAULT,
+                lastErrorFormatter ?: LastErrorFormatter.DEFAULT,
                 cycleSources.toMap(),
                 CycleSuccessors.checked(
                     successors,

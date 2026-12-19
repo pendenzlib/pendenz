@@ -1,6 +1,6 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.listener.ErrorDescription
+import io.github.pendenzlib.listener.LastErrorFormatter
 import io.github.pendenzlib.store.Outcome
 import java.sql.SQLException
 
@@ -14,7 +14,7 @@ import java.sql.SQLException
  * The message names the outcome that was intended and the first line of
  * what the write reported, which for a constraint violation names the
  * constraint and leaves out the values of the row. The whole exception of
- * the write is the [cause], for a listener or an [ErrorDescription].
+ * the write is the [cause], for a listener or an [LastErrorFormatter].
  *
  * @property refused true when the database refused the statement: a SQL state of class 22, 23 or 42. Running
  *   the handler again then ends in the same refusal until its cause is removed, and [ExponentialBackoff] gives

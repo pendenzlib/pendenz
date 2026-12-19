@@ -1,6 +1,6 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.listener.CallerDefaults
+import io.github.pendenzlib.listener.CallerContextProvider
 import java.time.Instant
 
 /**
@@ -13,7 +13,7 @@ import java.time.Instant
  * @property startsAfterEnd which end of the predecessor counts; [PredecessorEnd.FINISHED] when null and
  *   [startsAfter] is set.
  * @property description a text for operators, stored with the cycle.
- * @property createdBy who or what plans the cycle. [CallerDefaults.actor] when null.
+ * @property createdBy who or what plans the cycle. [CallerContextProvider.resolveActor] when null.
  * @property id the id to store the cycle under; generated when null.
  * @property paused whether the cycle is planned paused: the pass does not start it until [Cycles.resume]
  *   (ADR 0064). The mark is written with the row, so no pass sees the cycle without it.
@@ -62,7 +62,7 @@ public class PlanOptions<ID : Any>(
         @set:JvmSynthetic
         public var description: String? = from.description
 
-        /** Who or what plans the cycle. [CallerDefaults.actor] when null. */
+        /** Who or what plans the cycle. [CallerContextProvider.resolveActor] when null. */
         @get:JvmSynthetic
         @set:JvmSynthetic
         public var createdBy: String? = from.createdBy

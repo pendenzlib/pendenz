@@ -56,17 +56,17 @@ class TaskListenerTest {
 
         override fun onSucceeded(
             task: TaskContext<Long>,
-            duration: Duration,
+            runDuration: Duration,
         ) {
-            events += "succeeded #${task.id} after $duration"
+            events += "succeeded #${task.id} after $runDuration"
         }
 
         override fun onRetryScheduled(
             task: TaskContext<Long>,
             error: Throwable,
-            nextRunAt: Instant,
+            nextAttemptTime: Instant,
         ) {
-            events += "retry #${task.id} at $nextRunAt because ${error.message}"
+            events += "retry #${task.id} at $nextAttemptTime because ${error.message}"
         }
 
         override fun onFailed(
@@ -86,9 +86,9 @@ class TaskListenerTest {
 
         override fun onRetentionApplied(
             type: String,
-            count: Int,
+            taskCount: Int,
         ) {
-            events += "retention $type removed $count"
+            events += "retention $type removed $taskCount"
         }
 
         override fun onHeld(
@@ -100,17 +100,18 @@ class TaskListenerTest {
         }
 
         override fun onOperatorMove(move: OperatorMove<Long>) {
-            events += "${move.action} #${move.id} ${move.from} -> ${move.to} by ${move.actor}: ${move.reason}"
+            events +=
+                "${move.operation} #${move.id} ${move.fromStatus} -> ${move.toStatus} by ${move.actor}: ${move.reason}"
         }
 
-        override fun onCycleStarted(cycle: CycleEvent<Long>) {
+        override fun onCycleStarted(event: CycleEvent<Long>) {
             events +=
-                "cycle started ${cycle.type} #${cycle.id}: ${cycle.tasks} tasks, ${cycle.held} held"
+                "cycle started ${event.type} #${event.id}: ${event.tasks} tasks, ${event.held} held"
         }
 
-        override fun onCycleMoved(cycle: CycleEvent<Long>) {
+        override fun onCycleMoved(event: CycleEvent<Long>) {
             events +=
-                "${cycle.action} #${cycle.id} ${cycle.from} -> ${cycle.to} by ${cycle.actor}: ${cycle.tasks} tasks"
+                "${event.operation} #${event.id} ${event.from} -> ${event.to} by ${event.actor}: ${event.tasks} tasks"
         }
     }
 
@@ -325,8 +326,8 @@ class TaskListenerTest {
             }
 
         @ParameterizedTest
-        @EnumSource(Action::class, names = ["RESUME", "COMPLETE", "CANCEL"])
-        fun `listener - operator action on a held task - hears one move of that action`(action: Action) =
+        @EnumSource(QueueOperation::class, names = ["RESUME", "COMPLETE", "CANCEL"])
+        fun `listener - operator action on a held task - hears one move of that action`(action: QueueOperation) =
             runBlocking<Unit> {
                 // Arrange
                 val type = TaskType.json<Greeting>("greet")
@@ -336,8 +337,8 @@ class TaskListenerTest {
                 recording.events.clear()
 
                 when (action) {
-                    Action.RESUME -> pendenz.resume(id, actor = "ops")
-                    Action.COMPLETE -> pendenz.complete(id, actor = "ops")
+                    QueueOperation.RESUME -> pendenz.resume(id, actor = "ops")
+                    QueueOperation.COMPLETE -> pendenz.complete(id, actor = "ops")
                     else -> pendenz.cancel(id, actor = "ops")
                 }
 

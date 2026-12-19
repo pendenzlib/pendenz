@@ -2,9 +2,9 @@ package io.github.pendenzlib
 
 import io.github.pendenzlib.cycle.CycleSuccessor
 import io.github.pendenzlib.cycle.RegisteredCycleSource
-import io.github.pendenzlib.listener.ErrorDescription
-import io.github.pendenzlib.listener.InterceptedRun
+import io.github.pendenzlib.listener.LastErrorFormatter
 import io.github.pendenzlib.listener.TaskInterceptor
+import io.github.pendenzlib.listener.TaskInterceptorRunner
 import io.github.pendenzlib.schedule.ScheduledTask
 import io.github.pendenzlib.store.ClaimedTask
 import kotlinx.coroutines.CancellationException
@@ -20,7 +20,7 @@ internal class TaskRegistry<ID : Any>(
     /** What encloses every handler run, outermost first (ADR 0036). */
     private val interceptors: List<TaskInterceptor<ID>> = emptyList(),
     /** What turns the exception of a failed attempt into `last_error` (ADR 0043). */
-    private val errorDescription: ErrorDescription = ErrorDescription.DEFAULT,
+    private val lastErrorFormatter: LastErrorFormatter = LastErrorFormatter.DEFAULT,
     /** The sources of planned cycles by the name of their task type (ADR 0057). */
     val cycleSources: Map<String, RegisteredCycleSource<ID, *>> = emptyMap(),
     /** The rules by which a cycle follows another, by the name of the predecessor's task type (ADR 0067). */
@@ -30,7 +30,7 @@ internal class TaskRegistry<ID : Any>(
     val typeNames: Set<String> = entries.keys
 
     /** False when the application writes the text of `last_error` itself (ADR 0043). */
-    val describesErrorsByDefault: Boolean = errorDescription === ErrorDescription.DEFAULT
+    val describesErrorsByDefault: Boolean = lastErrorFormatter === LastErrorFormatter.DEFAULT
     val types: List<TaskType<*>> = entries.values.map { it.type }
     val batchSizes: Map<String, Int> = entries.mapValues { it.value.type.claimBatchSize }
 
@@ -92,11 +92,11 @@ internal class TaskRegistry<ID : Any>(
         error: Throwable,
     ): String =
         try {
-            errorDescription.describe(context, error)
+            lastErrorFormatter.format(context, error)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            log.error("error description threw for task {}, storing the class name only", context.id, e)
+            log.error("last error formatter threw for task {}, storing the class name only", context.id, e)
             error.javaClass.name
         }
 
@@ -107,7 +107,7 @@ internal class TaskRegistry<ID : Any>(
     ): Produced {
         val registration = registration(task.type)
         if (interceptors.isEmpty()) return registration.run(task, context)
-        return InterceptedRun(interceptors, context) { registration.run(task, context) }.run()
+        return TaskInterceptorRunner(interceptors, context) { registration.run(task, context) }.run()
     }
 
     /**

@@ -20,7 +20,7 @@ import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** The text a failed attempt leaves in `last_error` (ADR 0043), through the in-memory mode. */
-class ErrorDescriptionTest {
+class LastErrorFormatterTest {
     @Serializable
     data class Transfer(
         val iban: String,
@@ -35,7 +35,7 @@ class ErrorDescriptionTest {
 
     /** Keeps the class name and replaces anything that looks like an IBAN. */
     private val redacting =
-        ErrorDescription { _, error ->
+        LastErrorFormatter { _, error ->
             error.toString().replace(Regex("[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}"), "<iban>")
         }
 
@@ -59,7 +59,7 @@ class ErrorDescriptionTest {
                 // Arrange
                 val pendenz =
                     pendenz {
-                        errorDescription(redacting)
+                        lastErrorFormatter(redacting)
                         register(transfer) { _, _ -> throw leakyFailure }
                     }
                 val id = pendenz.enqueue(transfer, Transfer("DE89370400440532013000"))
@@ -79,7 +79,7 @@ class ErrorDescriptionTest {
                 val retried = TaskType.json<Transfer>("transfer", retryPolicy = ExponentialBackoff(jitter = 0.0))
                 val pendenz =
                     pendenz {
-                        errorDescription(redacting)
+                        lastErrorFormatter(redacting)
                         register(retried) { _, _ -> throw leakyFailure }
                     }
                 val id = pendenz.enqueue(retried, Transfer("DE89370400440532013000"))
@@ -99,7 +99,7 @@ class ErrorDescriptionTest {
                 val asked = CopyOnWriteArrayList<String>()
                 val pendenz =
                     pendenz {
-                        errorDescription { context, error ->
+                        lastErrorFormatter { context, error ->
                             asked += "${context.type} attempt ${context.attempt}: ${error.message}"
                             "described"
                         }
@@ -118,7 +118,7 @@ class ErrorDescriptionTest {
                 // Arrange
                 val pendenz =
                     pendenz {
-                        errorDescription { _, _ -> error("redaction rules not loaded") }
+                        lastErrorFormatter { _, _ -> error("redaction rules not loaded") }
                         register(transfer) { _, _ -> throw leakyFailure }
                     }
                 val id = pendenz.enqueue(transfer, Transfer("DE89370400440532013000"))
@@ -138,7 +138,7 @@ class ErrorDescriptionTest {
                 val failures = CopyOnWriteArrayList<Throwable>()
                 val pendenz =
                     pendenz {
-                        errorDescription(redacting)
+                        lastErrorFormatter(redacting)
                         listener(
                             object : TaskListener<Long> {
                                 override fun onFailed(
@@ -170,7 +170,7 @@ class ErrorDescriptionTest {
                 val producer = pendenz { register(newer) { _, _ -> } }
                 val consumer =
                     pendenz {
-                        errorDescription { _, error -> "unreadable: ${error.javaClass.simpleName}" }
+                        lastErrorFormatter { _, error -> "unreadable: ${error.javaClass.simpleName}" }
                         register(transfer) { _, _ -> }
                     }
                 val id = producer.enqueue(newer, Transfer("DE89370400440532013000"))
@@ -186,7 +186,7 @@ class ErrorDescriptionTest {
                 // Arrange
                 val pendenz =
                     pendenz {
-                        errorDescription { _, error -> "lost: ${error.javaClass.simpleName}" }
+                        lastErrorFormatter { _, error -> "lost: ${error.javaClass.simpleName}" }
                         register(transfer) { _, _ -> }
                     }
                 val id = pendenz.enqueue(transfer, Transfer("DE89370400440532013000"))
@@ -200,8 +200,8 @@ class ErrorDescriptionTest {
     }
 
     @Test
-    fun `errorDescription - set twice - throws IllegalArgumentException`() {
-        assertThatThrownBy { pendenz { errorDescription(redacting).errorDescription(ErrorDescription.DEFAULT) } }
+    fun `lastErrorFormatter - set twice - throws IllegalArgumentException`() {
+        assertThatThrownBy { pendenz { lastErrorFormatter(redacting).lastErrorFormatter(LastErrorFormatter.DEFAULT) } }
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessageContaining("set twice")
     }

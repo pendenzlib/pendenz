@@ -124,7 +124,7 @@ public final class io/github/pendenzlib/javaapi/PendenzJava : java/lang/AutoClos
 
 public final class io/github/pendenzlib/javaapi/PendenzJava$Builder {
 	public final fun build ()Lio/github/pendenzlib/javaapi/PendenzJava;
-	public final fun callerDefaults (Lio/github/pendenzlib/listener/CallerDefaults;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
+	public final fun callerContextProvider (Lio/github/pendenzlib/listener/CallerContextProvider;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun clock (Ljava/time/Clock;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun connectionProvider (Lio/github/pendenzlib/connection/ConnectionProvider;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun connectionProvider (Lio/github/pendenzlib/javaapi/BlockingConnectionProvider;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
@@ -148,11 +148,11 @@ public final class io/github/pendenzlib/javaapi/PendenzJava$Builder {
 	public final fun enableResourceLimits (Lio/github/pendenzlib/schema/ResourceLimitTable;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun enableResourceRates ()Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun enableResourceRates (Lio/github/pendenzlib/schema/ResourceRateTable;Lio/github/pendenzlib/schema/ResourceStartTable;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
-	public final fun errorDescription (Lio/github/pendenzlib/listener/ErrorDescription;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun handlerExecutor (Ljava/util/concurrent/Executor;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun inMemory ()Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun interceptor (Lio/github/pendenzlib/javaapi/BlockingTaskInterceptor;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun interceptor (Lio/github/pendenzlib/listener/TaskInterceptor;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
+	public final fun lastErrorFormatter (Lio/github/pendenzlib/listener/LastErrorFormatter;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun listener (Lio/github/pendenzlib/listener/TaskListener;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun register (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskResult;Lio/github/pendenzlib/javaapi/JavaResultHandler;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun register (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/javaapi/JavaTaskHandler;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;

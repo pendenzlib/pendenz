@@ -3,7 +3,7 @@ package io.github.pendenzlib.cycle
 import io.github.pendenzlib.RepeatedFailures
 import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.WorkerOptions
-import io.github.pendenzlib.listener.Action
+import io.github.pendenzlib.listener.QueueOperation
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.rethrowWhenStopped
 import io.github.pendenzlib.store.CycleStore
@@ -122,7 +122,7 @@ internal class CyclePass<ID : Any>(
                         CycleEvent(
                             it.id,
                             it.type,
-                            Action.CANCEL_CYCLE,
+                            QueueOperation.CANCEL_CYCLE,
                             planned,
                             CycleStatus.CANCELLED,
                             it.createdBy,

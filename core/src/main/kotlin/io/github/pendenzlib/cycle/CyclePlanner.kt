@@ -2,7 +2,7 @@ package io.github.pendenzlib.cycle
 
 import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.TaskType
-import io.github.pendenzlib.listener.Action
+import io.github.pendenzlib.listener.QueueOperation
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.NewCycle
 import io.github.pendenzlib.store.StoreTransaction
@@ -68,7 +68,7 @@ internal class CyclePlanner<ID : Any>(
     ): CycleEvent<ID> {
         requirePredecessor(tx, plan.startsAfter, plan.startsAfterEnd)
         val id = cycles().insertCycle(tx, plan)
-        return CycleEvent(id, plan.type, Action.PLAN_CYCLE, null, CycleStatus.PLANNED, plan.createdBy, 0, 0)
+        return CycleEvent(id, plan.type, QueueOperation.PLAN_CYCLE, null, CycleStatus.PLANNED, plan.createdBy, 0, 0)
     }
 
     /** The change of a plan, checked as far as that needs no read. */
@@ -95,7 +95,7 @@ internal class CyclePlanner<ID : Any>(
         val changed = cycles().replanCycle(tx, id, change.startsAt, change.startsAfter, change.startsAfterEnd)
         if (!changed) return null
         val planned = CycleStatus.PLANNED
-        return CycleEvent(id, cycle.type, Action.REPLAN_CYCLE, planned, planned, change.actor, 0, 0)
+        return CycleEvent(id, cycle.type, QueueOperation.REPLAN_CYCLE, planned, planned, change.actor, 0, 0)
     }
 
     /** What is stored as the end asked of a predecessor: FINISHED unless given, nothing without a predecessor. */

@@ -82,9 +82,9 @@ class InMemoryModeTest {
                                 override fun onRetryScheduled(
                                     task: TaskContext<Long>,
                                     error: Throwable,
-                                    nextRunAt: Instant,
+                                    nextAttemptTime: Instant,
                                 ) {
-                                    retries += nextRunAt
+                                    retries += nextAttemptTime
                                 }
                             },
                         )

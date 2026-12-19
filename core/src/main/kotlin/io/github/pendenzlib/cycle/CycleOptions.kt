@@ -1,6 +1,6 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.listener.CallerDefaults
+import io.github.pendenzlib.listener.CallerContextProvider
 
 /**
  * The optional attributes of a cycle that is started: what [Cycles.start] takes beside the type and the
@@ -8,13 +8,13 @@ import io.github.pendenzlib.listener.CallerDefaults
  * set the attributes in a block on the [Builder] instead; Java callers build one with [builder].
  *
  * @property description a text for operators, stored with the cycle.
- * @property createdBy who or what starts the cycle; its tasks get the same creator. [CallerDefaults.actor]
+ * @property createdBy who or what starts the cycle; its tasks get the same creator. [CallerContextProvider.resolveActor]
  *   when null.
  * @property priority the priority of every task of the cycle; higher runs first.
  * @property id the id to store the cycle under; generated when null.
  * @property resource what the tasks of the cycle run against; see [CycleResource].
  * @property correlationId ties the tasks of the cycle and their follow-ups together; see ADR 0019.
- *   [CallerDefaults.correlationId] when null.
+ *   [CallerContextProvider.resolveCorrelationId] when null.
  */
 @Suppress("LongParameterList") // one property per aspect of a cycle, by design
 public class CycleOptions<ID : Any>(

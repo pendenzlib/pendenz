@@ -36,7 +36,7 @@ public fun interface TaskInterceptor<ID : Any> {
 }
 
 /** Runs one handler through the interceptors, outermost first, and checks each calls `proceed` once. */
-internal class InterceptedRun<ID : Any>(
+internal class TaskInterceptorRunner<ID : Any>(
     private val interceptors: List<TaskInterceptor<ID>>,
     private val context: TaskContext<ID>,
     private val handler: suspend () -> Produced,
