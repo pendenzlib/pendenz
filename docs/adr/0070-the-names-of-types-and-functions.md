@@ -130,7 +130,7 @@ ADR with a note.
 | `Options`, `Builder`, `Request`, `Query`, `Cursor`, `Filter`, `Spec`, `Setting`, `Terms` | what a call or a row asks for |
 | `Record`, `Event`, `Result`, `Outcome`, `Verdict`, `Finding`, `State`, `Status`, `Transitions` | what a call or a run reports |
 | `Planner`, `Starter`, `Writer`, `Reader`, `Runner`, `Recorder`, `Promoter`, `Seeder`, `Inserter`, `Factory`, `Registrar` | a component named after the one thing it does |
-| `Pass`, `Check`, `Guard`, `Throttle`, `Tally`, `Watch` | a component that runs over rows, verifies, refuses, limits, counts or observes |
+| `Pass`, `Check`, `Guard`, `Limiter`, `Tally`, `Watch` | a component that runs over rows, verifies, refuses, limits, counts or observes |
 | `Registry`, `Context`, `Chain`, `Handle`, `Lifecycle` | holds what others look up or call through |
 | `Exception` | is thrown |
 | `Configuration`, `Properties`, `Customizer`, `Registration`, `Metrics`, `Gauges` | what the framework of an adapter module calls such a type |
@@ -139,7 +139,14 @@ Further rules:
 
 - **An interface an application implements or passes to change the
   behaviour of the queue takes the third form.** `Hold` becomes
-  `HoldRule`, `WakeUp` becomes `WakeUpStrategy`.
+  `HoldOnEnqueueRule`, `WakeUp` becomes `WakeUpStrategy`.
+- **The subject answers "of what" and "whose".** A role with a
+  subject that leaves the question open is not enough: a
+  `ProducedResult` does not say whose result, a `HoldRule` not what
+  is held and when. `ValidatedHandlerResult` and `HoldOnEnqueueRule`
+  do.
+- **A role word is one a reader knows from other libraries of the
+  JVM.** `Limiter`, not `Throttle`.
 - **No participle, adjective or verb alone**: `Produced`, `Polled`,
   `Recorded`, `Decided`, `Completed`, `Proceed`.
 - **No noun of an activity for the component that performs it**:
@@ -215,7 +222,7 @@ them; these are the ones that appear in names today.
 5. **Fixed forms**: a setter of a builder has the name of its
    attribute (`lane(...)`); a function of a companion object that
    creates the type reads with the type (`Schedule.every`,
-   `HoldRule.always`, `CycleTasks.of`); a conversion begins with `to`
+   `HoldOnEnqueueRule.always`, `CycleTasks.of`); a conversion begins with `to`
    or `as`; a callback of a listener begins with `on`.
 
 Further rules:
@@ -251,7 +258,7 @@ Public:
 
 | Today | New | Module | What it is |
 |---|---|---|---|
-| `Hold` | `HoldRule` | core | decides whether a task is held when it is enqueued |
+| `Hold` | `HoldOnEnqueueRule` | core | decides whether a task is held when it is enqueued |
 | `WakeUp` | `WakeUpStrategy` | core | how a worker waits after a poll that found nothing |
 | `CallerDefaults` | `CallerDefaultsProvider` | core | supplies actor and correlation id when a call leaves them out |
 | `ErrorDescription` | `ErrorDescriber` | core | turns an exception into the text of `last_error` |
@@ -275,8 +282,8 @@ Not public:
 | `Decisions` | `HandlerDecisionMapper` | root | turns a decision a handler threw into an outcome |
 | `Decided` | `DecidedOutcome` | root | the outcome, block and reason of a decision |
 | `RefusedWrite` | `RefusedWriteCheck` | root | tells a write the database refused from another failure |
-| `Produced` | `ProducedResult` | root | the encoded result of a handler with its verdict |
-| `RepeatedFailures` | `FailureLogThrottle` | root | decides which failures of a repeated step are logged |
+| `Produced` | `ValidatedHandlerResult` | root | the encoded result of a handler with its verdict |
+| `RepeatedFailures` | `FailureLogLimiter` | root | limits how often the failure of a repeated step is logged |
 | `Events` | `PendingEvents` | root | the events of an operation, held until the commit |
 | `Reporting` | `OperationRunner` | root | runs an operation in a transaction and delivers its events |
 | `SchemaFacts` | `SchemaCheckInput` | root | the values a queue will write, for the schema check |
@@ -486,7 +493,7 @@ Each with the proposal this draft follows.
 1. The rules hold for every visibility (proposed). Alternative:
    public names only, and the 44 internal types stay.
 2. An interface an application implements takes a role word:
-   `HoldRule`, `WakeUpStrategy`, `CallerDefaultsProvider`,
+   `HoldOnEnqueueRule`, `WakeUpStrategy`, `CallerDefaultsProvider`,
    `ErrorDescriber`, `ErrorTextRule`, `ReasonTextRule` (proposed).
    Alternative: they keep their names as words of the domain.
 3. `Action`, `Verdict`, `Outcome` and `Claims` get a subject:
