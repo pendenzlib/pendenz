@@ -671,3 +671,9 @@ Note of 2026-12-18: [ADR 0068](0068-the-end-of-a-cycle.md) removes the
 constructor of `CycleSql` without `newestCycle` and `latestCycleEnd`
 that this decision kept; the two statements stay nullable in the one
 constructor that is left.
+
+Note of 2026-12-19:
+[ADR 0069](0069-recurring-cycles-at-a-fixed-interval.md) adds a third
+rule, an interval with an anchor, and the column `anchor` to the
+recurrence table. A row with `every` and without an anchor keeps the
+rule of this decision.

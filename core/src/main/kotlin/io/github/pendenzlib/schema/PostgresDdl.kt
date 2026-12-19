@@ -128,8 +128,8 @@ public object PostgresDdl {
     }
 
     /**
-     * `CREATE TABLE` for the recurrence table of the cycles (ADR 0059): one row per task type with either
-     * an interval of a fixed length or a cron expression.
+     * `CREATE TABLE` for the recurrence table of the cycles (ADR 0059, ADR 0069): one row per task type with
+     * either an interval of a fixed length, alone or with an anchor, or a cron expression.
      */
     @JvmStatic
     public fun createCycleRecurrenceTable(table: CycleRecurrenceTable): String {
@@ -138,6 +138,7 @@ public object PostgresDdl {
         val every = SqlIdentifiers.column(c.every)
         val cron = SqlIdentifiers.column(c.cron)
         val zone = SqlIdentifiers.column(c.zone)
+        val anchor = SqlIdentifiers.column(c.anchor)
         val fixedLength = "extract(year FROM $every) = 0 AND extract(month FROM $every) = 0"
         return """
             |CREATE TABLE $t (
@@ -146,8 +147,10 @@ public object PostgresDdl {
             |    $every interval CHECK ($every >= interval '1 millisecond' AND $fixedLength),
             |    $cron varchar(200),
             |    $zone varchar(64),
+            |    $anchor timestamptz,
             |    CHECK (($every IS NULL) <> ($cron IS NULL)),
-            |    CHECK ($zone IS NULL OR $cron IS NOT NULL)
+            |    CHECK ($zone IS NULL OR $cron IS NOT NULL),
+            |    CHECK ($anchor IS NULL OR ($every IS NOT NULL AND isfinite($anchor)))
             |);
             """.trimMargin()
     }

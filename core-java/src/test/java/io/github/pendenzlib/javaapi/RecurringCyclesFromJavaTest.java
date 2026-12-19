@@ -10,18 +10,23 @@ import io.github.pendenzlib.cycle.CycleStatus;
 import io.github.pendenzlib.cycle.CycleTasks;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** Recurring cycles from Java (ADR 0059): the rules, the three calls of the facade and the builder. */
+/** Recurring cycles from Java (ADR 0059, ADR 0069): the rules, the three calls of the facade and the builder. */
 class RecurringCyclesFromJavaTest {
 
     static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE);
     static final List<Greeting> GUESTS = List.of(new Greeting("Ada"), new Greeting("Bob"));
     static final CycleRecurrence EVERY_TWO_HOURS = CycleRecurrence.afterEnd(Duration.ofHours(2));
+
+    static final Instant FIRST_MONDAY = Instant.parse("2027-01-04T03:00:00Z");
+    static final CycleRecurrence EVERY_SECOND_MONDAY = CycleRecurrence.atInterval(Duration.ofDays(14), FIRST_MONDAY);
 
     private static PendenzJava.Builder<Long> builder() {
         return PendenzJava.builder()
@@ -57,6 +62,39 @@ class RecurringCyclesFromJavaTest {
 
             // Assert
             assertThat(pendenz.cycles().find(1L)).isEmpty();
+        }
+    }
+
+    @Test
+    void setRecurrence_atIntervalWithTheAnchorAhead_thePassPlansACycleForTheAnchor() {
+        Clock december = Clock.fixed(Instant.parse("2026-12-19T10:00:00Z"), ZoneOffset.UTC);
+        try (PendenzJava<Long> pendenz = builder().clock(december).build()) {
+            // Arrange
+            pendenz.cycles().setRecurrence(GREET, EVERY_SECOND_MONDAY);
+
+            // Act
+            pendenz.runMaintenance();
+
+            // Assert
+            CycleRecord<Long> cycle = pendenz.cycles().find(1L).orElseThrow();
+            assertThat(cycle.getStatus()).isEqualTo(CycleStatus.PLANNED);
+            assertThat(cycle.getStartsAt()).isEqualTo(FIRST_MONDAY);
+        }
+    }
+
+    @Test
+    void recurrences_atInterval_listsTheRowWithItsIntervalAndAnchor() {
+        try (PendenzJava<Long> pendenz = builder().build()) {
+            // Arrange
+            pendenz.cycles().setRecurrence(GREET, EVERY_SECOND_MONDAY);
+
+            // Act
+            List<CycleRecurrenceSetting> listed = pendenz.cycles().recurrences();
+
+            // Assert
+            assertThat(listed.get(0).getEvery()).isEqualTo(Duration.ofDays(14));
+            assertThat(listed.get(0).getAnchor()).isEqualTo(FIRST_MONDAY);
+            assertThat(listed.get(0).recurrence()).isEqualTo(EVERY_SECOND_MONDAY);
         }
     }
 

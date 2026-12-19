@@ -26,6 +26,13 @@ abstract class CycleRecurrenceStoreContractTest : StoreContract() {
             enabled: Boolean = true,
         ) = CycleRecurrenceSetting(type, enabled, twoHours, null, null)
 
+        private val monday = Instant.parse("2027-01-04T03:00:00Z")
+
+        private fun anchored(type: String) = CycleRecurrenceSetting(type, true, twoHours, null, null, anchor = monday)
+
+        private suspend fun anchors(): List<String> =
+            store.transaction { tx -> recurrences.recurrences(tx).map { "${it.type} ${it.every} ${it.anchor}" } }
+
         private suspend fun set(vararg settings: CycleRecurrenceSetting) =
             store.transaction { tx -> settings.forEach { recurrences.setRecurrence(tx, it) } }
 
@@ -70,6 +77,86 @@ abstract class CycleRecurrenceStoreContractTest : StoreContract() {
                 set(CycleRecurrenceSetting("invoice-run", true, null, "0 3 * * *", null))
 
                 assertThat(rows()).containsExactly("invoice-run true null 0 3 * * * null")
+            }
+
+        @Test
+        fun `setRecurrence - interval with an anchor - recurrences lists the anchor`() =
+            runBlocking<Unit> {
+                set(anchored("invoice-run"))
+
+                assertThat(anchors()).containsExactly("invoice-run PT2H $monday")
+            }
+
+        @Test
+        fun `setRecurrence - anchor with microseconds - recurrences returns it to the microsecond`() =
+            runBlocking<Unit> {
+                val precise = Instant.parse("2027-01-04T03:00:00.123456Z")
+
+                set(CycleRecurrenceSetting("invoice-run", true, twoHours, null, null, anchor = precise))
+
+                assertThat(anchors()).containsExactly("invoice-run PT2H $precise")
+            }
+
+        @Test
+        fun `setRecurrence - interval alone - the row has no anchor`() =
+            runBlocking<Unit> {
+                set(every("invoice-run"))
+
+                assertThat(anchors()).containsExactly("invoice-run PT2H null")
+            }
+
+        @Test
+        fun `setRecurrence - interval alone over a row with an anchor - the anchor is cleared`() =
+            runBlocking<Unit> {
+                // Arrange
+                set(anchored("invoice-run"))
+
+                set(every("invoice-run"))
+
+                assertThat(anchors()).containsExactly("invoice-run PT2H null")
+            }
+
+        @Test
+        fun `setRecurrence - cron over a row with an anchor - the row holds the cron alone`() =
+            runBlocking<Unit> {
+                // Arrange
+                set(anchored("invoice-run"))
+
+                set(CycleRecurrenceSetting("invoice-run", true, null, "0 3 * * *", null))
+
+                // Assert
+                assertThat(rows()).containsExactly("invoice-run true null 0 3 * * * null")
+                assertThat(anchors()).containsExactly("invoice-run null null")
+            }
+
+        @Test
+        fun `seedRecurrence - type without a row, seed with an anchor - the row has the anchor`() =
+            runBlocking<Unit> {
+                store.transaction { tx -> recurrences.seedRecurrence(tx, anchored("invoice-run")) }
+
+                assertThat(anchors()).containsExactly("invoice-run PT2H $monday")
+            }
+
+        @Test
+        fun `seedRecurrence - row with an anchor exists, seed without one - the anchor stays`() =
+            runBlocking<Unit> {
+                // Arrange
+                set(anchored("invoice-run"))
+
+                store.transaction { tx -> recurrences.seedRecurrence(tx, every("invoice-run")) }
+
+                assertThat(anchors()).containsExactly("invoice-run PT2H $monday")
+            }
+
+        @Test
+        fun `lockEnabled - row with an anchor - the locked row carries the anchor`() =
+            runBlocking<Unit> {
+                // Arrange
+                set(anchored("invoice-run"))
+
+                val locked = store.transaction { tx -> recurrences.lockEnabled(tx, "invoice-run") }
+
+                assertThat(locked!!.anchor).isEqualTo(monday)
             }
 
         @Test

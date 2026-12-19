@@ -246,19 +246,21 @@ public object PostgresDialect : SqlDialect {
         val every = SqlIdentifiers.column(c.every)
         val cron = SqlIdentifiers.column(c.cron)
         val zone = SqlIdentifiers.column(c.zone)
+        val anchor = SqlIdentifiers.column(c.anchor)
         val insert =
-            "INSERT INTO $t ($type, $enabled, $every, $cron, $zone) " +
-                "VALUES (?, ?, CAST(? AS bigint) * interval '1 millisecond', ?, ?)"
+            "INSERT INTO $t ($type, $enabled, $every, $cron, $zone, $anchor) " +
+                "VALUES (?, ?, CAST(? AS bigint) * interval '1 millisecond', ?, ?, ?)"
         // The months tell an interval by the calendar from one of a fixed length; a year counts as twelve
         val row =
-            "$type, $enabled, $cron, $zone, " +
+            "$type, $enabled, $cron, $zone, $anchor, " +
                 "(extract(epoch FROM $every) * 1000)::bigint AS ${CycleRecurrenceSql.EVERY_MILLIS}, " +
                 "coalesce(extract(year FROM $every) * 12 + extract(month FROM $every), 0)::int " +
                 "AS ${CycleRecurrenceSql.EVERY_MONTHS}"
         return CycleRecurrenceSql(
             setRecurrence =
                 "$insert ON CONFLICT ($type) DO UPDATE SET $enabled = EXCLUDED.$enabled, " +
-                    "$every = EXCLUDED.$every, $cron = EXCLUDED.$cron, $zone = EXCLUDED.$zone",
+                    "$every = EXCLUDED.$every, $cron = EXCLUDED.$cron, $zone = EXCLUDED.$zone, " +
+                    "$anchor = EXCLUDED.$anchor",
             seedRecurrence = "$insert ON CONFLICT ($type) DO NOTHING",
             removeRecurrence = "DELETE FROM $t WHERE $type = ?",
             recurrences = "SELECT $row FROM $t ORDER BY $type",

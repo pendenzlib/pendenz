@@ -100,6 +100,13 @@ class RecurringCycleTest {
                 .isInstanceOf(IllegalArgumentException::class.java)
         }
 
+        @Test
+        fun `afterEnd - interval of one and a half milliseconds - equal to the rule with one millisecond`() {
+            val rule = CycleRecurrence.afterEnd(Duration.ofNanos(1_500_000))
+
+            assertThat(rule).isEqualTo(CycleRecurrence.afterEnd(Duration.ofMillis(1)))
+        }
+
         @ParameterizedTest
         @ValueSource(strings = ["", "0 3 * *", "61 3 * * *", "every night"])
         fun `cron - expression that Schedule cron refuses - IllegalArgumentException`(expression: String) {

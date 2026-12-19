@@ -10,6 +10,7 @@ import io.github.pendenzlib.schema.PostgresDdl
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.PostgresDatabase
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,8 +43,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Recurring cycles against PostgreSQL (ADR 0059): the lock of a recurrence's row, the pass of a worker, rows
- * that operators write with SQL, and the generated table.
+ * Recurring cycles against PostgreSQL (ADR 0059, ADR 0069): the lock of a recurrence's row, the pass of a
+ * worker, rows that operators write with SQL, and the generated table.
  */
 class RecurringCycleEndToEndTest {
     @Serializable
@@ -106,7 +107,7 @@ class RecurringCycleEndToEndTest {
             """
             CREATE TABLE "${recurrenceTable.name}" (
                 task_type varchar(200) PRIMARY KEY, enabled boolean NOT NULL DEFAULT true,
-                every interval, cron varchar(200), zone varchar(64)
+                every interval, cron varchar(200), zone varchar(64), anchor timestamptz
             )
             """.trimIndent(),
         )
@@ -406,6 +407,7 @@ class RecurringCycleEndToEndTest {
                 "'send-invoice', true, NULL, '0 3 * * *', 'Mars/Olympus'",
                 "'send-invoice', true, interval '-2 hours', NULL, NULL",
                 "'send-invoice', true, interval '0 seconds', NULL, NULL",
+                "'send-invoice', true, NULL, '0 3 * * *', NULL, '2027-01-04 03:00+00'",
             ],
         )
         fun `pass - table without checks, row no rule can be read from - plans for the other type alone`(row: String) =
@@ -463,6 +465,7 @@ class RecurringCycleEndToEndTest {
                 "'send-invoice', false, interval '36 hours', NULL, NULL",
                 "'send-invoice', true, NULL, '0 3 * * *', NULL",
                 "'send-invoice', true, NULL, '0 3 * * *', 'Europe/Berlin'",
+                "'send-invoice', true, interval '14 days', NULL, NULL, '2027-01-04 03:00+00'",
             ],
         )
         fun `insert - generated table, row with one rule - accepted`(row: String) {
@@ -470,6 +473,246 @@ class RecurringCycleEndToEndTest {
 
             assertThat(inserted).describedAs(row).isEqualTo(1)
         }
+    }
+
+    /** The rule at a fixed interval and the column of its anchor (ADR 0069). */
+    @Nested
+    inner class AtAFixedInterval {
+        private val name get() = recurrenceTable.name
+        private val monday = Instant.parse("2027-01-04T03:00:00Z")
+        private val everySecondMonday = CycleRecurrence.atInterval(Duration.ofDays(14), monday)
+
+        /** The recurrence table as it was before the anchor: dropping the column drops its check with it. */
+        private fun withoutTheAnchor() = db.sql("""ALTER TABLE "$name" DROP COLUMN anchor""")
+
+        private fun anchorOfTheRow(): String? = db.string("""SELECT anchor::text FROM "$name"""")
+
+        /** A queue with both types and a recurrence declared on its builder, which a worker and `runPending` seed. */
+        private fun declaring(): Pendenz<Long> =
+            Pendenz.create(table) {
+                dataSource(db.dataSource)
+                enableCycles(cycleTable)
+                enableRecurringCycles(recurrenceTable)
+                clock(clock)
+                register(sendInvoice) { _, _ -> }
+                register(sendReminder) { _, _ -> }
+                cycleSource(sendInvoice) { CycleTasks.of(invoices) }
+                cycleSource(sendReminder) { CycleTasks.of(invoices) }
+                cycleRecurrence(sendInvoice, atThree)
+            }
+
+        @Test
+        fun `worker - cycle interval of 50 ms, grid of 300 ms - every start lies on the grid`() =
+            runBlocking<Unit> {
+                // Arrange
+                val anchor = Instant.ofEpochMilli(Instant.now().toEpochMilli())
+                val pendenz = queue(Clock.systemUTC())
+                pendenz.cycles.setRecurrence(sendInvoice, CycleRecurrence.atInterval(Duration.ofMillis(300), anchor))
+                val options =
+                    WorkerOptions(
+                        pollInterval = Duration.ofMillis(20),
+                        maintenanceInterval = Duration.ofHours(1),
+                        cycleInterval = Duration.ofMillis(50),
+                    )
+
+                // Act
+                workers += pendenz.startWorker(scope, options)
+
+                // Assert
+                await atMost Duration.ofSeconds(10) untilAsserted {
+                    assertThat(cycles("status = 'FINISHED'")).isGreaterThanOrEqualTo(3)
+                }
+                val sinceAnchor = "round(extract(epoch FROM starts_at - timestamptz '$anchor') * 1000)::bigint"
+                assertThat(cycles("$sinceAnchor % 300 <> 0 OR $sinceAnchor < 0")).isZero()
+                // One statement: the worker goes on planning between two
+                val twice = """SELECT count(*) - count(DISTINCT starts_at) FROM "${cycleTable.name}""""
+                assertThat(db.long(twice)).isZero()
+            }
+
+        @Test
+        fun `pass - anchor set with SQL while a cycle runs - the next cycle is planned for the anchor`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queue()
+                pendenz.cycles.setRecurrence(sendInvoice, twoHours)
+                pendenz.runMaintenance()
+                db.sql("""UPDATE "$name" SET anchor = '2026-10-20 03:00+00'""")
+                pendenz.runPending()
+
+                // Act
+                pendenz.runMaintenance()
+
+                // Assert
+                val startsAt = "extract(epoch FROM starts_at)::bigint"
+                val planned = db.long("""SELECT $startsAt FROM "${cycleTable.name}" WHERE status = 'PLANNED'""")
+                assertThat(Instant.ofEpochSecond(planned)).isEqualTo(Instant.parse("2026-10-20T03:00:00Z"))
+            }
+
+        @Test
+        fun `pass - table without checks, anchor infinity - plans for the other type alone`() =
+            runBlocking<Unit> {
+                // Arrange
+                withoutChecks()
+                val pendenz = queue()
+                insertRow("'send-invoice', true, interval '2 hours', NULL, NULL, 'infinity'")
+                pendenz.cycles.setRecurrence(sendReminder, atThree)
+
+                // Act
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(cyclesOf(sendInvoice)).isZero()
+                assertThat(cyclesOf(sendReminder)).isEqualTo(1)
+            }
+
+        @ParameterizedTest
+        @ValueSource(
+            strings = [
+                "'send-invoice', true, NULL, '0 3 * * *', NULL, '2027-01-04 03:00+00'",
+                "'send-invoice', true, NULL, NULL, NULL, '2027-01-04 03:00+00'",
+                "'send-invoice', true, interval '14 days', NULL, NULL, 'infinity'",
+                "'send-invoice', true, interval '14 days', NULL, NULL, '-infinity'",
+            ],
+        )
+        fun `insert - generated table, anchor beside a cron, alone or infinite - refused`(row: String) {
+            assertThatThrownBy { insertRow(row) }
+                .describedAs(row)
+                .isInstanceOf(SQLException::class.java)
+                .hasMessageContaining("violates check constraint")
+        }
+
+        @Test
+        fun `update - generated table, row with an anchor changed to a cron, anchor left - refused`() =
+            runBlocking<Unit> {
+                // Arrange
+                queue().cycles.setRecurrence(sendInvoice, everySecondMonday)
+
+                // Act
+                val refused = runCatching { db.sql("""UPDATE "$name" SET every = NULL, cron = '0 3 * * *'""") }
+
+                // Assert
+                assertThat(refused.exceptionOrNull())
+                    .isInstanceOf(SQLException::class.java)
+                    .hasMessageContaining("violates check constraint")
+            }
+
+        @Test
+        fun `update - generated table, row with an anchor changed to a cron, anchor cleared - accepted`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queue()
+                pendenz.cycles.setRecurrence(sendInvoice, everySecondMonday)
+
+                // Act
+                db.sql("""UPDATE "$name" SET every = NULL, anchor = NULL, cron = '0 3 * * *'""")
+
+                // Assert
+                assertThat(
+                    pendenz.cycles
+                        .recurrences()
+                        .single()
+                        .recurrence(),
+                ).isEqualTo(atThree)
+            }
+
+        @Test
+        fun `setRecurrence - cron over a row with an anchor - the anchor of the row is cleared`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queue()
+                pendenz.cycles.setRecurrence(sendInvoice, everySecondMonday)
+
+                // Act
+                pendenz.cycles.setRecurrence(sendInvoice, atThree)
+
+                // Assert
+                assertThat(anchorOfTheRow()).isNull()
+            }
+
+        @Test
+        fun `runPending - table without the anchor column, recurrence declared - throws naming the column`() =
+            runBlocking<Unit> {
+                // Arrange
+                withoutTheAnchor()
+                val pendenz = declaring()
+
+                // Act
+                val thrown = runCatching { pendenz.runPending() }
+
+                // Assert
+                assertThat(thrown.exceptionOrNull()).hasStackTraceContaining("anchor")
+            }
+
+        @Test
+        fun `worker - table without the anchor column, recurrence declared - ends with a failure naming the column`() =
+            runBlocking<Unit> {
+                // Arrange
+                withoutTheAnchor()
+                val pendenz = declaring()
+                val failures = CopyOnWriteArrayList<Throwable>()
+                val failing =
+                    CoroutineScope(scope.coroutineContext + CoroutineExceptionHandler { _, e -> failures += e })
+
+                // Act
+                workers += pendenz.startWorker(failing, WorkerOptions(pollInterval = Duration.ofMillis(20)))
+
+                // Assert
+                await atMost Duration.ofSeconds(10) untilAsserted { assertThat(failures).hasSize(1) }
+                assertThat(failures.single()).hasStackTraceContaining("anchor")
+            }
+
+        @Test
+        fun `runMaintenance - table without the anchor column, recurrence declared - starts a cycle planned by hand`() =
+            runBlocking<Unit> {
+                // Arrange
+                withoutTheAnchor()
+                val pendenz = declaring()
+                val reminders = pendenz.cycles.plan(sendReminder)
+
+                // Act
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(pendenz.cycles.find(reminders)!!.status).isEqualTo(CycleStatus.ACTIVE)
+            }
+
+        @Test
+        fun `runPending - table without the anchor column, no recurrence declared - runs the task`() =
+            runBlocking<Unit> {
+                // Arrange
+                withoutTheAnchor()
+                val pendenz = queue()
+                pendenz.enqueue(sendInvoice, Invoice(7))
+
+                // Act
+                pendenz.runPending()
+
+                // Assert
+                val succeeded = """SELECT count(*) FROM "${table.name}" WHERE status = 'SUCCEEDED'"""
+                assertThat(db.count(succeeded)).isEqualTo(1)
+            }
+
+        @Test
+        fun `alter table - table without the anchor column, statement of the changelog - keeps an anchor`() =
+            runBlocking<Unit> {
+                // Arrange
+                withoutTheAnchor()
+                val pendenz = queue()
+
+                // Act
+                db.sql(
+                    """ALTER TABLE "$name" ADD COLUMN anchor timestamptz, """ +
+                        "ADD CHECK (anchor IS NULL OR (every IS NOT NULL AND isfinite(anchor)))",
+                )
+                pendenz.cycles.setRecurrence(sendInvoice, everySecondMonday)
+
+                assertThat(
+                    pendenz.cycles
+                        .recurrences()
+                        .single()
+                        .recurrence(),
+                ).isEqualTo(everySecondMonday)
+            }
     }
 
     /** The next cycle of a recurrence waits for handlers of the last one that go on after a cancel (ADR 0061). */

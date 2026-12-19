@@ -118,7 +118,7 @@ public class CyclesJava<ID : Any> internal constructor(
 
     /**
      * Writes the rule by which the cycles of [type] recur, switched on unless [enabled] is false. See
-     * [Cycles.setRecurrence] and ADR 0059.
+     * [Cycles.setRecurrence], ADR 0059 and ADR 0069.
      */
     @JvmOverloads
     public fun setRecurrence(

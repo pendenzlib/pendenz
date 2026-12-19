@@ -6,20 +6,28 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
 
 /**
- * The rule by which the cycles of a task type recur (ADR 0059): so long
- * after the end of the last one, or at the fire times of a cron
- * expression. A queue with `enableRecurringCycles()` keeps one planned
- * cycle ahead for every rule that is switched on.
+ * The rule by which the cycles of a task type recur (ADR 0059, ADR 0069):
+ * so long after the end of the last one, at an anchor and every interval
+ * after it, or at the fire times of a cron expression. A queue with
+ * `enableRecurringCycles()` keeps one planned cycle ahead for every rule
+ * that is switched on.
  */
 public sealed interface CycleRecurrence {
-    /** The next cycle starts [every] after the end of the last one. */
+    /**
+     * The next cycle starts [every] after the end of the last one.
+     *
+     * @property every the time between an end and the next start, in whole milliseconds.
+     */
     public class AfterEnd internal constructor(
-        public val every: Duration,
+        every: Duration,
     ) : CycleRecurrence {
+        public val every: Duration = every.wholeMillis()
+
         init {
-            require(every.toMillis() >= 1) { "every must be at least 1 ms, was $every" }
+            require(this.every.toMillis() >= 1) { "every must be at least 1 ms, was $every" }
         }
 
         override fun equals(other: Any?): Boolean = other is AfterEnd && other.every == every
@@ -27,6 +35,39 @@ public sealed interface CycleRecurrence {
         override fun hashCode(): Int = every.hashCode()
 
         override fun toString(): String = "CycleRecurrence.afterEnd($every)"
+    }
+
+    /**
+     * Cycles start at [anchor] and every [interval] after it, whatever the length of a run (ADR 0069). No
+     * cycle starts before the anchor. The interval has a fixed length: a day is 24 hours, in no zone.
+     *
+     * @property interval the distance between two starts, in whole milliseconds.
+     * @property anchor the first start, in whole microseconds.
+     */
+    public class AtInterval internal constructor(
+        interval: Duration,
+        anchor: Instant,
+    ) : CycleRecurrence {
+        public val interval: Duration = interval.wholeMillis()
+        public val anchor: Instant = anchor.truncatedTo(ChronoUnit.MICROS)
+
+        private val grid: Schedule
+
+        init {
+            require(this.interval.toMillis() >= 1) { "interval must be at least 1 ms, was $interval" }
+            grid = Schedule.every(this.interval, this.anchor)
+        }
+
+        /** The first start after [after]: the anchor while it lies ahead, a time on the grid from then on. */
+        internal fun next(after: Instant): Instant =
+            if (anchor.isAfter(after)) anchor else checkNotNull(grid.next(after))
+
+        override fun equals(other: Any?): Boolean =
+            other is AtInterval && other.interval == interval && other.anchor == anchor
+
+        override fun hashCode(): Int = interval.hashCode() * 31 + anchor.hashCode()
+
+        override fun toString(): String = "CycleRecurrence.atInterval($interval, $anchor)"
     }
 
     /** Cycles start at the fire times of [expression], read in [zone]; the five fields of [Schedule.cron]. */
@@ -46,12 +87,27 @@ public sealed interface CycleRecurrence {
 
     public companion object {
         /**
-         * The next cycle starts [every] after the end of the last one.
+         * The next cycle starts [every] after the end of the last one. The interval is cut to whole
+         * milliseconds, which is what a row holds.
          *
          * @throws IllegalArgumentException when [every] is shorter than a millisecond.
          */
         @JvmStatic
         public fun afterEnd(every: Duration): CycleRecurrence = AfterEnd(every)
+
+        /**
+         * Cycles start at [anchor] and every [interval] after it. The next start does not move with the
+         * length of a run; a run that is longer than the interval skips the times it runs over. No cycle
+         * starts before the anchor, which is where this differs from [Schedule.every]. The interval is cut
+         * to whole milliseconds and the anchor to whole microseconds, which is what a row holds.
+         *
+         * @throws IllegalArgumentException when [interval] is shorter than a millisecond.
+         */
+        @JvmStatic
+        public fun atInterval(
+            interval: Duration,
+            anchor: Instant,
+        ): CycleRecurrence = AtInterval(interval, anchor)
 
         /**
          * Cycles start at the fire times of [expression] in [zone], UTC unless given.
@@ -68,7 +124,7 @@ public sealed interface CycleRecurrence {
 }
 
 /**
- * One row of the recurrence table as it stands (ADR 0059). Operators write
+ * One row of the recurrence table as it stands (ADR 0059, ADR 0069). Operators write
  * the table with SQL, so a row can hold what no rule can be read from;
  * [recurrence] tells.
  *
@@ -79,6 +135,8 @@ public sealed interface CycleRecurrence {
  * @property zone the time zone of the row, or null.
  * @property everyByCalendar whether the interval of the row has months or years, whose length depends on a
  *   date; [every] is then not what the row means.
+ * @property anchor the anchor of the row, or null. Beside an [every] it makes the rule "at the anchor and
+ *   every interval after it" (ADR 0069); an [every] without it is "so long after the end".
  */
 public class CycleRecurrenceSetting
     @JvmOverloads
@@ -89,13 +147,14 @@ public class CycleRecurrenceSetting
         public val cron: String?,
         public val zone: String?,
         public val everyByCalendar: Boolean = false,
+        public val anchor: Instant? = null,
     ) {
         /**
          * The rule of the row.
          *
          * @throws IllegalArgumentException when the row has both an interval and a cron expression or
-         *   neither, an interval with months or years or shorter than a millisecond, a cron expression that
-         *   [Schedule.cron] refuses or a zone that is none.
+         *   neither, an interval with months or years or shorter than a millisecond, an anchor beside a cron
+         *   expression, a cron expression that [Schedule.cron] refuses or a zone that is none.
          */
         public fun recurrence(): CycleRecurrence {
             require(!everyByCalendar) {
@@ -105,7 +164,12 @@ public class CycleRecurrenceSetting
             require((every == null) != (cron == null)) {
                 "the recurrence of '$type' needs either an interval or a cron expression, and not both"
             }
-            if (every != null) return CycleRecurrence.afterEnd(every)
+            require(anchor == null || every != null) {
+                "the recurrence of '$type' has an anchor beside a cron expression; an anchor belongs to an interval"
+            }
+            if (every != null) {
+                return anchor?.let { CycleRecurrence.atInterval(every, it) } ?: CycleRecurrence.afterEnd(every)
+            }
             val zoneId =
                 try {
                     zone?.let { ZoneId.of(it) } ?: ZoneOffset.UTC
@@ -120,7 +184,7 @@ public class CycleRecurrenceSetting
         }
 
         override fun toString(): String =
-            "CycleRecurrenceSetting(type=$type, enabled=$enabled, every=$every, cron=$cron, zone=$zone)"
+            "CycleRecurrenceSetting(type=$type, enabled=$enabled, every=$every, anchor=$anchor, cron=$cron, zone=$zone)"
 
         internal companion object {
             fun of(
@@ -133,12 +197,26 @@ public class CycleRecurrenceSetting
                         CycleRecurrenceSetting(type, enabled, recurrence.every, null, null)
                     }
 
+                    is CycleRecurrence.AtInterval -> {
+                        CycleRecurrenceSetting(
+                            type,
+                            enabled,
+                            recurrence.interval,
+                            null,
+                            null,
+                            anchor = recurrence.anchor,
+                        )
+                    }
+
                     is CycleRecurrence.Cron -> {
                         CycleRecurrenceSetting(type, enabled, null, recurrence.expression, recurrence.zone.id)
                     }
                 }
         }
     }
+
+/** What a row of the recurrence table keeps of an interval: the column is read and written in milliseconds. */
+private fun Duration.wholeMillis(): Duration = Duration.ofMillis(toMillis())
 
 /**
  * The `recurrence:` prefix that marks the cycles of a recurrence, and
@@ -161,7 +239,7 @@ internal object RecurrenceMark {
 }
 
 /**
- * When the next cycle starts by this rule, at [now] (ADR 0059). [last] is the cycle of the recurrence
+ * When the next cycle starts by this rule, at [now] (ADR 0059, ADR 0069). [last] is the cycle of the recurrence
  * that was created last and [lastEnd] the latest end of any of its cycles; both are null for the first
  * cycle. The two can come from different cycles: one that a restart made ACTIVE again ends after a
  * cycle that was planned behind it and called off.
@@ -170,15 +248,20 @@ internal fun CycleRecurrence.nextStart(
     last: CycleRecord<*>?,
     lastEnd: Instant?,
     now: Instant,
-): Instant =
-    when (this) {
+): Instant {
+    // After the time the last cycle was planned for, so one that was called off is not planned again
+    val after = last?.startsAt?.takeIf { it.isAfter(now) } ?: now
+    return when (this) {
         is CycleRecurrence.AfterEnd -> {
             lastEnd?.plus(every) ?: now
         }
 
+        is CycleRecurrence.AtInterval -> {
+            next(after)
+        }
+
         is CycleRecurrence.Cron -> {
-            // After the fire time the last cycle was planned for, so one that was called off is not planned again
-            val after = last?.startsAt?.takeIf { it.isAfter(now) } ?: now
             checkNotNull(schedule.next(after)) { "the cron expression '$expression' has no fire time after $after" }
         }
     }
+}

@@ -341,7 +341,8 @@ ORDER BY c.id;
 ## Switch a recurrence off, change it, add one
 
 The rows of `pendenz_cycle_recurrence` say which task types get their
-cycles by themselves ([ADR 0059](adr/0059-recurring-cycles.md)). The
+cycles by themselves ([ADR 0059](adr/0059-recurring-cycles.md),
+[ADR 0069](adr/0069-recurring-cycles-at-a-fixed-interval.md)). The
 next pass for cycles reads a change. A cycle that is planned already
 stays as it is: it starts at its time unless it is cancelled, and a new
 rule holds from the cycle after it.
@@ -353,18 +354,32 @@ UPDATE pendenz_cycle_recurrence SET enabled = false WHERE task_type = 'import-or
 -- Four hours after the end of the last cycle instead of two:
 UPDATE pendenz_cycle_recurrence SET every = interval '4 hours' WHERE task_type = 'import-orders';
 
--- Every night at three, Berlin time, instead of an interval:
+-- Every fourteen days from a Monday at three UTC, whatever the length of a run:
 UPDATE pendenz_cycle_recurrence
-SET every = NULL, cron = '0 3 * * *', zone = 'Europe/Berlin'
+SET every = interval '14 days', anchor = '2027-01-04 03:00+00'
+WHERE task_type = 'import-orders';
+
+-- The same series a day later; a later anchor holds the series until then:
+UPDATE pendenz_cycle_recurrence SET anchor = '2027-01-05 03:00+00' WHERE task_type = 'import-orders';
+
+-- Back to fourteen days after the end of the last cycle:
+UPDATE pendenz_cycle_recurrence SET anchor = NULL WHERE task_type = 'import-orders';
+
+-- Every night at three, Berlin time, instead of an interval; a row with an anchor has to lose it:
+UPDATE pendenz_cycle_recurrence
+SET every = NULL, anchor = NULL, cron = '0 3 * * *', zone = 'Europe/Berlin'
 WHERE task_type = 'import-orders';
 
 -- A recurrence for a type that has a cycle source in the application:
 INSERT INTO pendenz_cycle_recurrence (task_type, every) VALUES ('send-reminder', interval '1 day');
 ```
 
-A day in `every` is 24 hours. The generated table refuses a row with
-both rules or none, an `every` with months or years and a `zone`
-without a `cron`. A `cron` or a `zone` that cannot be read is not
+A day in `every` is 24 hours. An `every` with an `anchor` starts
+cycles at the anchor and every interval after it, an `every` alone so
+long after the end of the last cycle. The generated table refuses a row with
+both rules or none, an `every` with months or years, a `zone`
+without a `cron`, and an `anchor` without an `every` or one that is
+infinite. A `cron` or a `zone` that cannot be read is not
 refused by the table: the workers log it at `ERROR` in every pass and
 plan nothing for that type.
 
@@ -379,7 +394,7 @@ cycle that is paused counts as a cycle ahead: a series that waits for
 a resume is not listed here.
 
 ```sql
-SELECT r.task_type, r.every, r.cron, r.zone
+SELECT r.task_type, r.every, r.anchor, r.cron, r.zone
 FROM pendenz_cycle_recurrence r
 WHERE r.enabled
   AND NOT EXISTS (
