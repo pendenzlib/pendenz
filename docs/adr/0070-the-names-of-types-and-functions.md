@@ -27,9 +27,10 @@ The names in the main sources follow two forms side by side.
 Types of the same kind therefore differ in form. Four interfaces that
 an application implements to change how the queue behaves are set
 on two builders, `RetryPolicy` and `Hold` on that of a task type,
-`ClaimStrategy` and `WakeUp` on that of the worker options. A reader of the last two cannot tell from the
-name that `Hold` is a rule that decides whether a task is held and
-not a held task, or that `WakeUp` is the way a worker waits.
+`ClaimStrategy` and `WakeUp` on that of the worker options. The
+names `Hold` and `WakeUp` do not say that the first is a rule that
+decides whether a task is held, not a held task, and that the second
+is the way a worker waits.
 
 Some names say something else than the type does:
 
@@ -72,18 +73,28 @@ line; it does not parse Kotlin. Nothing here is measured at runtime.
   public, 227 in internal types or internal themselves, 246 private.
 - 497 of them begin with a word that is not in a list of 118 verbs
   written for this count: 252 public and 245 not public. The list is
-  a filter, not a judgement. Of the 252 public ones, 119 are setters
-  of a builder named after their attribute (`lane`, `priority`), 46
+  a filter, not a judgement, and is not recorded here; the five
+  numbers of this item depend on it. Of the 252 public ones, 119 are
+  setters of a builder named after their attribute (`lane`,
+  `priority`), 46
   are functions of a companion object (`of`, `builder`, `every`,
   `json`), and 87 are others, most of them functions that return what
   their name says (`backlog`, `schedules`, `limits`, `dueCycles`).
   The 245 that are not public were not read one by one.
-- 6 functions outside a companion object are named by a preposition
-  alone: `during`, `to`, `from`, `after`, `until`, `since`.
-- 51 of the 263 top-level names end in a plural. 4 of them are
+- 6 functions outside a companion object are named by one of the
+  prepositions `during`, `to`, `from`, `after`, `until`, `since`
+  alone, and 7 by `of`, in 5 types (`ErrorText`, `ReasonText`,
+  `JsonSchema` with three overloads, `CycleLane`, `ExpectedTables`).
+- 49 of the 263 top-level names end in a plural. 4 of them are
   `...Options`, 1 `...Properties`, 1 `...Metrics`.
-- 22 loggers are named after 21 classes; 10 of these classes are in
+- 22 loggers are named after 21 classes; 11 of these classes are in
   the table of the decision.
+- 51 files have the name of a type in the table of the decision.
+  Three files with several types have the name of none of them:
+  `HandlerDecisions.kt`, `InMemoryRows.kt`, `QueueCycle.kt`.
+- Names inside text were searched for by pattern: one class name in
+  an annotation, one in `spring.factories`, and the messages listed
+  under "Names inside text".
 - Every one of the 263 top-level names was put through the table of
   the decision by a script and its last word counted: after the
   changes each ends in a word of one of the two lists below, apart
@@ -96,8 +107,9 @@ who sees the name alone, without the package, the KDoc or the class
 around it. The last word of a type name says whether the type does
 something or holds something, and comes from a closed list; the words
 before it say of what and whose. A function begins with a verb that
-says what kind of call it is. The names that do not fit are changed, the old names are
-removed, and a test and the reviews keep new names to the rules.
+says what kind of call it is. The names that do not fit are changed,
+the old names are removed, and a test and the reviews keep new names
+to the rules.
 
 ### The rules hold for every visibility
 
@@ -119,7 +131,7 @@ kind of the type, and the kind is one of two.
 | `Handler`, `Listener`, `Interceptor`, `Validator`, `Gate`, `Filter`, `Job` | is called by the queue at a point of a run |
 | `Codec`, `Mapper`, `Formatter`, `Migrator`, `Quoter`, `Binder` | turns one form into another |
 | `Store`, `Dialect`, `Registry`, `Buffer` | holds rows or entries and answers for them |
-| `Planner`, `Starter`, `Writer`, `Reader`, `Runner`, `Recorder`, `Promoter`, `Seeder`, `Inserter`, `Registrar` | performs the one step it is named after |
+| `Planner`, `Starter`, `Writer`, `Reader`, `Runner`, `Recorder`, `Promoter`, `Seeder`, `Inserter`, `Extender`, `Registrar` | performs the one step it is named after |
 | `Pass`, `Check`, `Detector`, `Guard`, `Limiter`, `Tracker`, `Monitor` | runs over rows, verifies, recognises, refuses, limits, keeps count or observes |
 | `Service`, `Chain`, `Handle`, `Lifecycle`, `Worker` | is called through |
 | `Configuration`, `Customizer`, `Analyzer`, `Metrics` | what the framework of an adapter module calls such a type |
@@ -130,7 +142,7 @@ word for what the value is for:
 | Last word | The type |
 |---|---|
 | `Task`, `Cycle`, `Lock`, `Run`, `Attempt`, `Occurrence`, `Recurrence`, `Schedule`, `Backlog`, `Retention`, `Transaction` | is that thing of the domain, with its state in front where it has one: `ClaimedTask`, `DueCycle`, `ExpiredLock`, `EndedRun` |
-| `Resource`, `Block`, `Limit`, `Rate`, `Move`, `Plan`, `Group`, `End`, `Operation`, `Action`, `Type`, `Status`, `State`, `Prefix`, `Width` | is one value of the domain |
+| `Resource`, `Block`, `Limit`, `Rate`, `Move`, `Plan`, `Group`, `End`, `Operation`, `Action`, `Type`, `Status`, `State`, `Exclusion`, `Dependency`, `Width` | is one value of the domain |
 | `Options`, `Request`, `Query`, `Cursor`, `Setting`, `Input`, `Registration`, `Definition`, `Assignment`, `Config`, `Properties` | what a call, a row or a declaration asks for |
 | `Record`, `Event`, `Result`, `Outcome`, `Verdict`, `Finding`, `Reply`, `Error`, `Exception` | what a call or a run reports |
 | `Table`, `Column`, `Row`, `Mapping`, `Schema`, `Sql` | names or text of the database |
@@ -141,7 +153,32 @@ an `object` without state that is neither of the two, ends in
 `Utils`, as `StringUtils` does in Spring: `TaskStatusTransitionUtils`.
 Where such an object does one job, it takes the word for that job
 from the first list instead: `SqlIdentifierQuoter`,
-`ProvenanceJsonCodec`.
+`ProvenanceJsonCodec`, `ReservedCreatorCheck`.
+
+The words of the third line of the second list are told apart so:
+
+| Last word | What it holds |
+|---|---|
+| `Options` | the optional arguments of a call or of a component, built by a builder |
+| `Request` | what one call of a store or of a strategy takes |
+| `Query` | which rows to read |
+| `Cursor` | where the next page begins |
+| `Setting` | a row an operator can change while the queue runs |
+| `Input` | the values handed to a check |
+| `Registration` | what was registered on a builder, with the instance |
+| `Definition` | what a declaration says is to be created |
+| `Assignment` | which thing is given to which |
+| `Config` | the parts set together for one feature of a task type |
+| `Properties` | the bound configuration of the starter |
+
+`Configuration` in the first list is only the class Spring reads
+beans from (`@Configuration`); `Config` is never used for it.
+
+A type on the first list that has one function is called through
+it; a type that carries a word of the first list in front of a word
+of the second holds something: a `CycleSuccessorRule` in the table
+below is the row of a rule, and `RetentionRule` is a rule that
+`MaintenancePass` applies.
 
 A new last word is added to this ADR with a note. `Schedule` stands
 in the second list and has a function: a schedule is the rule it
@@ -162,15 +199,17 @@ facade, see "What stays as it is".
   `HoldOnEnqueueRule` and `RuntimeSettingSeeder` do. The result a
   handler returns for a task is "the result of a task" wherever it
   is named: `TaskResultConfig`, `TaskResultValidator`,
-  `TaskResultVerdict`.
+  `TaskResultVerdict`. `Result` as a last word alone is the general
+  word for what a call returns: `CycleStartResult`.
 - **Every word carries something the reader needs.** A word that only
   says how the value came about is left out: `HandlerDecisionResult`,
   not `MappedHandlerDecision`.
 - **The words are known.** `Definition`, not `Spec`. A last word is
   one a reader meets in other
   libraries of the JVM: `Limiter`, not `Throttle`; `Tracker`, not
-  `Tally`; `Monitor`, not `Watch`. A word of this project is used
-  only with the meaning the list below gives it.
+  `Tally`; `Monitor`, not `Watch`. A word of this project that
+  stands in front is used only with the meaning the list below gives
+  it.
 - **Singular.** A type that holds several of a thing is named after
   what the several are together: `QueueSchema` for the tables of a
   queue, `PayloadRow` for the column values of one payload,
@@ -182,14 +221,18 @@ facade, see "What stays as it is".
 - **An implementation carries the whole name of what it implements**,
   with what tells it apart in front: `JdbcCycleStore`,
   `InMemoryCycleRecurrenceStore`, `ExponentialBackoffRetryPolicy`,
-  `FifoClaimStrategy`, `JsonPayloadMapping`,
-  `PostgresNotifyWakeUpStrategy`. The length of such a name is not a
-  fault.
+  `FifoClaimStrategy`, `JsonPayloadMapping`, `PostgresSqlDialect`,
+  `JacksonPayloadCodec`, `PostgresNotifyWorkerWakeUpStrategy`. The
+  length of such a name is not a fault. The implementation of this
+  decision reads the header of every type against this rule; the
+  table below holds those a pattern over the headers found.
 - **A nested type is read with its outer type**: `Retention.Keep`,
   `TaskType.Builder`, `TaskRunOutcome.Succeeded`. The rules hold for
   the two names together.
 - **A file with one top-level type has its name.** A file with
-  several has the name of the type the others serve.
+  several has the name of the type the others serve. A type and its
+  file are renamed in one commit; detekt's rule
+  `MatchingDeclarationName` checks the first half.
 
 ### Words of the project in a name
 
@@ -198,13 +241,15 @@ names.
 
 | Word | Meaning |
 |---|---|
+| task, queue, resource, schedule, lock, worker, handler, payload | as `docs/concepts.md` defines them today |
 | attempt | one run of a handler that counts against the retry policy |
-| block | a resource closed until a point in time (ADR 0035) |
+| block | a resource closed until a point in time (ADR 0035); not a block of code |
 | claim | a worker taking due tasks under a lock |
 | creator | the value of `created_by` |
+| cycle | a group of tasks started together; a circular reference is a "circular dependency" |
 | decision | what a handler reports by throwing: later, unavailable, hand over (ADR 0035) |
 | follow-up | a task a handler enqueues with its outcome (ADR 0019) |
-| hold | a task kept in `ON_HOLD` until someone resumes it (ADR 0054) |
+| hold | a task kept in `ON_HOLD` until someone resumes it (ADR 0054); not a lock that is kept |
 | lane | the group of tasks a fair claim takes turns between |
 | move | a change of status by an operator, through the API or SQL (ADR 0031) |
 | occurrence | a task a schedule created (ADR 0033) |
@@ -227,22 +272,22 @@ that is its receiver.
 
 | Verb | The call |
 |---|---|
-| `get` | returns what the object already holds; no statement, no computation worth naming |
+| `get` | returns what the object already holds or a part of it; no statement |
 | `read` | asks the database and returns rows or a value |
 | `find` | asks for one thing; null when it is absent |
-| `count` | asks how many |
+| `count` | asks the database how many |
 | `measure` | asks the database and compares with a value of its own: `measureClockDifference()` |
 | `calculate` | computes from its arguments and touches nothing |
 | `resolve` | derives a value from its arguments or from the context of the call |
-| `evaluate`, `filter`, `format`, `migrate`, `generate` | the one function of a `Rule`, `Filter`, `Formatter`, `Migrator`, `Generator` |
+| `evaluate`, `filter`, `format`, `migrate`, `generate` | the function of a `Rule`, `Filter`, `Formatter`, `Migrator`, `Generator` that has one |
 | `create` | builds a new object, or returns DDL text |
-| `insert`, `update`, `delete`, `lock`, `claim`, `extend` | one writing statement of a store; `lock` takes a row lock |
+| `insert`, `update`, `delete`, `lock`, `claim`, `extend` | one writing statement of a store; `lock` takes row locks, also where it returns the rows it locked |
 | `set`, `remove` | a runtime setting |
 | `seed` | writes a row only where the table has none |
 | `enable` | turns on an optional table on the builder |
-| `register` | adds a handler, a schedule or a tool before the queue is built |
+| `register` | adds a handler with its task type before the queue is built: `Pendenz.Builder.register` |
 | `require` | throws `IllegalArgumentException` or `IllegalStateException` when a condition does not hold |
-| `run` | executes a handler, a pass or a block and returns when it has ended: `runInTransaction { }`, `runAfterCommit { }` |
+| `run` | executes a handler, a pass or a block: `runInTransaction { }` returns when it has ended, `runAfterCommit { }` hands the block over to run at the commit |
 | `start`, `stop` | begin and end something that goes on running |
 | `is`, `has`, `can`, `may`, or a verb in the third person | answers yes or no: `isDue`, `mayRun`, `keepsLock`, `allows` |
 
@@ -250,15 +295,18 @@ A verb that is not in the table is allowed where it says what the
 function does (`enqueue`, `cancel`, `promote`); the verbs in the
 table are not used with another meaning.
 
-Four forms take no verb:
+Five forms take no verb:
 
-- a setter of a builder has the name of its attribute: `lane(...)`,
-  `retryPolicy(...)`;
+- a function of a builder that sets, adds or switches has the name
+  of its attribute: `lane(...)`, `retryPolicy(...)`, `listener(...)`,
+  `schedule(...)`, `inMemory()`;
 - a function of a companion object that creates the type reads with
   the type: `Schedule.every`, `HoldOnEnqueueRule.always`,
   `CycleTaskDefinition.of`;
 - a conversion begins with `to` or `as`;
-- a callback of a listener begins with `on`.
+- a callback of a listener begins with `on`;
+- a function with `@Bean` has the name of its bean:
+  `pendenzConnectionProvider`.
 
 Further rules:
 
@@ -272,7 +320,7 @@ Further rules:
 
 ### The types that change
 
-112 of the 263 top-level declarations: 44 public, 68 not public. Each
+120 of the 263 top-level declarations: 48 public, 72 not public. Each
 proposal is read from the KDoc of the type.
 
 Public:
@@ -281,7 +329,7 @@ Public:
 |---|---|---|---|
 | `Hold` | `HoldOnEnqueueRule` | core | decides whether a task is held when it is enqueued |
 | `WakeUp` | `WorkerWakeUpStrategy` | core | how a worker waits after a poll that found nothing |
-| `PostgresNotify` | `PostgresNotifyWakeUpStrategy` | postgres-notify | the strategy that wakes a worker on `NOTIFY` |
+| `PostgresNotify` | `PostgresNotifyWorkerWakeUpStrategy` | postgres-notify | the strategy that wakes a worker on `NOTIFY` |
 | `CallerDefaults` | `CallerContextProvider` | core | supplies the actor and the correlation id of the caller when a call leaves them out |
 | `ErrorDescription` | `LastErrorFormatter` | core | turns an exception into the text of `last_error` |
 | `Claims` | `ClaimContext` | core | what a `ClaimStrategy` can call during one claim |
@@ -291,14 +339,18 @@ Public:
 | `ExponentialBackoff` | `ExponentialBackoffRetryPolicy` | core | retries with a growing pause |
 | `Action` | `QueueOperation` | core | the operation of ADR 0063 that an `OperatorMove` or a `CycleEvent` reports |
 | `TaskResult` | `TaskResultConfig` | core | the codec and the validator for the result of a task |
-| `ResultHandler` | `ResultProducingTaskHandler` | core | a `TaskHandler` that returns a result |
+| `ResultHandler` | `ResultProducingTaskHandler` | core | handles a task and returns its result; an interface of its own, not a subtype of `TaskHandler` |
 | `ResultValidator` | `TaskResultValidator` | core | validates the result of a task against its payload |
 | `Verdict` | `TaskResultVerdict` | core | what the validator says about the result of a task |
 | `Outcome` | `TaskRunOutcome` | core | how one run of a claimed task ended, as a store writes it |
 | `OnDuplicateKey` | `DuplicateKeyAction` | core | what an enqueue does when its idempotency key is taken: keep or replace |
 | `JsonPayload` | `JsonPayloadMapping` | core | the payload as one JSON column |
 | `ColumnsPayload` | `ColumnPayloadMapping` | core | the payload as typed columns |
-| `PayloadUpgrade` | `PayloadVersionMigrator` | core | rewrites a stored payload from one version to the next |
+| `PayloadUpgrade` | `PayloadMigrator` | core | rewrites a stored payload from one version to the next |
+| `KotlinxJsonCodec` | `KotlinxJsonPayloadCodec` | core | the `PayloadCodec` on kotlinx-serialization |
+| `JacksonCodec` | `JacksonPayloadCodec` | serialization-jackson | the `PayloadCodec` on Jackson |
+| `PostgresDialect` | `PostgresSqlDialect` | core | the `SqlDialect` for PostgreSQL |
+| `ResourceFilter` | `ResourceExclusion` | core | the resources a claim leaves alone: those at their limit, paused or blocked |
 | `JacksonPayloadUpgrade` | `JacksonPayloadMigratorFactory` | serialization-jackson | creates such migrators on Jackson's tree |
 | `PayloadValues` | `PayloadRow` | core | the payload columns of one task as read back |
 | `Cycles` | `CycleService` | core | the operations on cycles, `pendenz.cycles` |
@@ -319,7 +371,7 @@ Public:
 | `ResourceRateColumns` | `ResourceRateColumnMapping` | core | as above, rate table |
 | `ResourceStartColumns` | `ResourceStartColumnMapping` | core | as above, start table |
 | `ClaimTerms` | `StoreClaimRequest` | core | who claims, when, and which resources a claim leaves alone |
-| `Proceed` | `TaskInterceptorChain` | core-java | runs the next task interceptor or the handler |
+| `Proceed` | `BlockingTaskInterceptorChain` | core-java | runs the next `BlockingTaskInterceptor` or the handler |
 | `ErrorText` | `AgentErrorTextFilter` | mcp | what an agent reads of `lastError` |
 | `ReasonText` | `AgentReasonTextFilter` | mcp | what an agent reads of the status reason |
 | `JsonSchema` | `JsonSchemaGenerator` | mcp | generates the JSON schema of a payload |
@@ -337,7 +389,7 @@ Not public:
 | `Produced` | `ValidatedTaskResult` | root | the encoded result of a task with its verdict |
 | `RepeatedFailures` | `FailureLogLimiter` | root | limits how often the failure of a repeated step is logged |
 | `Events` | `ListenerEventBuffer` | root | holds the listener events of an operation until the commit |
-| `Reporting` | `QueueOperationRunner` | root | runs an operation in a transaction and delivers its events |
+| `Reporting` | `QueueOperationRunner` | root | runs any operation of the queue in a transaction and delivers its events |
 | `SchemaFacts` | `SchemaCheckInput` | root | the values a queue will write, for the schema check |
 | `Seeds` | `RuntimeSettingSeeder` | root | inserts the declared limits, rates and recurrences where no row is |
 | `CycleBeingStarted` | `CycleStartReentryGuard` | cycle | refuses a call that would wait for the cycle start its own thread runs |
@@ -348,14 +400,14 @@ Not public:
 | `CycleSuccessor` | `CycleSuccessorRule` | cycle | a rule of `cycleAfter` |
 | `DeclaredSuccessor` | `DeclaredCycleSuccessorRule` | cycle | such a rule before the queue is built |
 | `CycleSuccessors` | `CycleSuccessorRuleCheck` | cycle | checks the rules when the queue is built |
-| `RecurrenceMark` | `RecurrenceCreatorPrefix` | cycle | the reserved prefix of `created_by` for cycles of a recurrence |
-| `SuccessorMark` | `SuccessorCreatorPrefix` | cycle | as above, for successor cycles |
+| `RecurrenceMark` | `RecurrenceCreatorUtils` | cycle | the reserved prefix of `created_by` for cycles of a recurrence, with the functions that build and refuse it |
+| `SuccessorMark` | `SuccessorCreatorUtils` | cycle | as above, for successor cycles |
 | `ReservedCreators` | `ReservedCreatorCheck` | cycle | refuses a creator the queue reserves |
 | `RecurrencePlanning` | `RecurringCyclePlanner` | cycle | keeps one planned cycle ahead per recurrence |
 | `InterceptedRun` | `TaskInterceptorRunner` | listener | runs a handler through the task interceptors |
 | `Listeners` | `CompositeTaskListener` | listener | calls every registered listener |
 | `ScheduledTask` | `RegisteredSchedule` | schedule | a schedule as registered on the builder |
-| `ScheduleMark` | `ScheduleCreatorPrefix` | schedule | the reserved prefix of `created_by` for occurrences |
+| `ScheduleMark` | `ScheduleCreatorUtils` | schedule | as above, for occurrences |
 | `Occurrence` | `InsertedScheduleOccurrence` | schedule | an occurrence of a schedule that was inserted |
 | `Occurrences` | `ScheduleOccurrencePlanner` | schedule | keeps one open occurrence ahead per schedule |
 | `Every` | `IntervalSchedule` | schedule | the schedule of `Schedule.every` |
@@ -367,14 +419,16 @@ Not public:
 | `ExpectedTables` | `ExpectedTableFactory` | schema | builds what the schema check expects of each table |
 | `QuotedColumns` | `QuotedTaskColumnMapping` | schema | the column names of the task table, quoted |
 | `QuotedCycleColumns` | `QuotedCycleColumnMapping` | schema | as above, cycle table |
-| `OperatorMoves` | `OperatorMovePolicy` | store | what an operator move may do and writes beside the status |
+| `OperatorMoves` | `OperatorMoveUtils` | store | constants and functions for what an operator move may do and writes beside the status |
 | `Binder` | `SqlParameterBinder` | store.jdbc | binds the parameters of a statement in order |
+| `JdbcTransaction` | `JdbcStoreTransaction` | store.jdbc | the `StoreTransaction` on a JDBC connection |
 | `JdbcTaskInserts` | `JdbcTaskInserter` | store.jdbc | inserts one task or a batch |
 | `ProvenanceJson` | `ProvenanceJsonCodec` | store.jdbc | writes and reads the provenance column |
-| `ClockComparison` | `DatabaseClockCheck` | worker | compares the clock of a queue with the time of its database |
-| `ClockWatch` | `DatabaseClockMonitor` | worker | runs that check at the start of a worker and at an interval |
+| `ClockComparison` | `DatabaseClockReader` | worker | reads the time of the database between two readings of the queue's clock and returns the difference |
+| `ClockWatch` | `DatabaseClockMonitor` | worker | compares that difference with the tolerance at the start of a worker and at an interval |
 | `LockExpiry` | `ExpiredLockRecorder` | worker | records the expired locks a poll finds |
-| `Maintenance` | `MaintenancePass` | worker | one sweep of schedules and retention |
+| `Maintenance` | `MaintenancePass` | worker | the sweep over schedules, retention, expired blocks, old starts and the locks of cancelled tasks, and the loop that repeats it |
+| `CancelledLock` | `CancelledTaskLockExtender` | worker | extends the lock of a task cancelled while it runs until the handler has returned |
 | `Rule` | `RetentionRule` | worker | removes rows of some finished statuses after a time |
 | `Recorded` | `RecordedRunOutcome` | worker | what was written for a run |
 | `PollClaims` | `PollClaimContext` | worker | the `ClaimContext` of one poll |
@@ -385,7 +439,7 @@ Not public:
 | `Polled` | `PollClaimResult` | worker | the tasks one poll claimed, with their timeouts |
 | `Promotion` | `TaskPromoter` | worker | moves due `SCHEDULED` tasks to `PENDING` |
 | `BlockingRun` | `BlockingTaskInterceptorRunner` | core-java | runs a blocking handler through the task interceptors |
-| `Completed` | `CompletedBlockResult` | core-java | the value of a block that completed |
+| `Completed` | `CompletedCallResult` | core-java | the value of a blocking call that completed |
 | `ShownTexts` | `AgentTextFilterPair` | mcp | the two filters for the texts an agent reads |
 | `Tool` | `McpToolDefinition` | mcp | what an agent sees of a tool and what a call does |
 | `TaskTools` | `TaskToolFactory` | mcp | builds the tools over the exposed task types |
@@ -394,10 +448,15 @@ Not public:
 | `ScheduleGauges` | `ScheduleGaugeRegistrar` | micrometer | as above, per schedule |
 | `TransactionPair` | `TransactionManagerCheck` | spring | checks that a transaction manager binds the queue's data source |
 | `WorkerCompanion` | `WorkerBackgroundJob` | spring-boot | something that runs in the scope of a worker and ends with it |
+| `QueueCycleException` | `CircularQueueDependencyException` | spring-boot | a bean the queue is built from needs the queue |
+| `QueueCycleFailureAnalyzer` | `CircularQueueDependencyFailureAnalyzer` | spring-boot | describes that exception at startup |
 | `QueueBeans` | `PendenzQueueFactory` | spring-boot | builds the queue from the beans of the application |
 | `ScheduleBeans` | `ScheduleBeanRegistrar` | spring-boot | registers the schedule beans on the builder |
 
-A test class follows the class it names (`<Class>Test`).
+A test class follows the class it names (`<Class>Test`). The nested
+`LockExpiry.Decision`, what the retry policy said about an expired
+lock, becomes `ExpiredLockRecorder.NextAttempt`: "decision" is the
+word for what a handler throws.
 
 ### The public properties that follow their type
 
@@ -420,19 +479,23 @@ name where that is still true: `CyclePlan.tasks`, `TaskType.resource`.
 | `TaskType.hold` | `holdOnEnqueueRule` | `HoldOnEnqueueRule` |
 | `WorkerOptions.wakeUp`, `DEFAULT_WAKE_UP` | `wakeUpStrategy`, `DEFAULT_WAKE_UP_STRATEGY` | `WorkerWakeUpStrategy` |
 | `Pendenz.callerDefaults` | `callerContextProvider` | `CallerContextProvider` |
+| `TaskType.upgrades` | `payloadMigrators` | `PayloadMigrator` |
 
 `Pendenz.cycles` and `Pendenz.resources` keep their names: a call
 reads `pendenz.cycles.start(...)`, and the property names what the
 service is for. `TaskResultConfig.validator` keeps its name; it says
 what it holds. An application then writes
 `resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 4)`
-and `duplicateKeyAction = DuplicateKeyAction.REPLACE`. The list was taken by a script from the public
-properties whose declared type is in the table of types; a property
-whose type is inferred was not found by it.
+and `duplicateKeyAction = DuplicateKeyAction.REPLACE`. The list was
+taken by a script from the public properties whose declared type is
+in the table of types; `TaskType.upgrades`, a map of them, was found
+by the review, and a property whose type is inferred or is a
+collection of a renamed type is looked for again during the
+implementation.
 
 ### The public functions that change
 
-81 functions. The list is taken from the functions the script found
+89 functions. The list is taken from the functions the script found
 without a verb at their start; whether each asks the database was
 read from its KDoc or its body.
 
@@ -440,16 +503,18 @@ read from its KDoc or its body.
 |---|---|---|
 | `ConnectionProvider.inTransaction { }` | `runInTransaction` | it runs the block |
 | `ConnectionProvider.inReadTransaction { }` | `runInReadTransaction` | as above |
-| `ConnectionProvider.afterCommit { }` | `runAfterCommit` | as above |
+| `ConnectionProvider.afterCommit { }` | `runAfterCommit` | it runs the block, at once or at the commit of the transaction it joined |
 | `TaskStore.transaction { }` | `runInTransaction` | as above; one name for the form |
 | `TaskStore.readTransaction { }` | `runInReadTransaction` | as above |
 | `TaskStore.afterCommit { }` | `runAfterCommit` | as above |
-| `CycleRecurrenceStore.planning(...) { }` | `runPlanning` | as above |
+| `CycleRecurrenceStore.planning(...) { }` | `runPlanning` | it runs the block |
+| `CycleStore.startOfPlannedCycle(...) { }` | `runPlannedCycleStart` | as above |
 | `TaskStore.heartbeat(...)` | `extendLock` | it moves the lock deadline of a running task |
+| `TaskStore.holdCancelled(...)` | `extendCancelledLock` | the same for a task cancelled while it runs; "hold" is the word for `ON_HOLD` |
 | `TaskStore.databaseTime(tx)` | `readDatabaseTime` | asks the database |
-| `TaskStore.dueIds(...)` | `readDueIds` | as above |
-| `TaskStore.expiredLocks(...)` | `readExpiredLocks` | as above |
-| `TaskStore.dueGroups(...)` | `readDueGroups` | as above |
+| `TaskStore.dueIds(...)` | `lockDueIds` | it takes row locks that last for the transaction (`FOR UPDATE SKIP LOCKED`) and returns the ids |
+| `TaskStore.expiredLocks(...)` | `lockTasksWithExpiredLock` | as above |
+| `TaskStore.dueGroups(...)` | `readDueGroups` | asks the database |
 | `TaskStore.backlog(...)` | `readBacklog` | as above |
 | `TaskStore.runningPerResource(...)` | `countRunningPerResource` | asks how many |
 | `ResourceRateStore.startsPerResource(...)` | `countStartsPerResource` | as above |
@@ -481,8 +546,9 @@ read from its KDoc or its body.
 | `InMemoryTaskStore.archived()` | `getArchivedTasks` | as above |
 | `TaskStatusTransitions.targetsFrom(from)` | `TaskStatusTransitionUtils.getTargetsFrom` | returns what the object holds |
 | `CycleStatusTransitions.targetsFrom(from)` | `CycleStatusTransitionUtils.getTargetsFrom` | as above |
-| `CycleStatusTransitions.sourcesOf(to)` | `CycleStatusTransitionUtils.getSourcesOf` | as above |
-| `RetryPolicy.nextAttemptAt(failure)` | `calculateNextAttemptAt` | computes from its argument |
+| `CycleStatusTransitions.sourcesOf(to)` | `CycleStatusTransitionUtils.getSourcesOf` | returns a part of what the object holds |
+| `Backlog.count(status)` | `getCount` | returns what the backlog holds; `count` asks the database |
+| `RetryPolicy.nextAttemptAt(failure)` | `calculateNextAttemptTime` | computes from its argument |
 | `Schedule.next(after)` | `calculateNextFireTime` | as above |
 | `TaskResource.resourceFor(payload)` | `TaskResourceAssignment.resolveResource` | derives it from its argument |
 | `Hold.rule { }` | `HoldOnEnqueueRule.of { }` | the type says `Rule` already |
@@ -490,7 +556,9 @@ read from its KDoc or its body.
 | `CallerDefaults.correlationId()` | `CallerContextProvider.resolveCorrelationId` | as above |
 | `Hold.reason(createdBy, payload)` | `HoldOnEnqueueRule.evaluate` | the verb of the last word |
 | `ErrorDescription.describe(...)` | `LastErrorFormatter.format` | as above |
-| `PayloadUpgrade.upgrade(values)` | `PayloadVersionMigrator.migrate` | as above |
+| `PayloadUpgrade.upgrade(values)` | `PayloadMigrator.migrate` | as above |
+| `PayloadMapping.write(payload)` | `toColumnValues` | a conversion; `read` and `write` are the words for the database |
+| `PayloadMapping.read(values)` | `toPayload` | as above |
 | `ErrorText.of(task), ReasonText.of(task)` | `filter(task)` | as above |
 | `JsonSchema.of(...)` | `JsonSchemaGenerator.generate` | as above |
 | `JacksonPayloadUpgrade.json(...), node(...)` | `createJsonMigrator, createNodeMigrator` | they build a migrator |
@@ -501,7 +569,7 @@ read from its KDoc or its body.
 | `PostgresDdl.indexes` | `createIndexes` | returns DDL, as `createTable` does |
 | `PostgresDdl.cycleProgressView` | `createCycleProgressView` | as above |
 | `PostgresDdl.notifyTrigger` | `createNotifyTrigger` | as above |
-| `PostgresDdl.notifyChannel` | `getNotifyChannel` | returns a name |
+| `PostgresDdl.notifyChannel` | `resolveNotifyChannel` | derives the name of the channel from the name of the table |
 | `PostgresOperatorDdl.views` | `createViews` | returns DDL |
 | `PostgresOperatorDdl.functions` | `createFunctions` | as above |
 | `SqlDialect.statements(...)` | `createTaskSql` | builds the `TaskSql` of a table |
@@ -512,8 +580,21 @@ read from its KDoc or its body.
 | `Pendenz.Builder.errorDescription(...)` | `lastErrorFormatter` | as above |
 | `PendenzMcp.Builder.errorText(...)` | `errorTextFilter` | as above |
 | `PendenzMcp.Builder.reasonText(...)` | `reasonTextFilter` | as above |
+| `PendenzMcp.Builder.enqueueAllowed(gate)` | `enqueueGate` | as above |
+| `TaskType.Builder.upgrade(from, step)` | `payloadMigrator` | as above |
+| `TaskType.Builder.upgrades(map)` | `payloadMigrators` | as above |
 
-`core-java` follows where it mirrors one of them.
+`core-java` mirrors 15 of them, which are not counted above:
+`PendenzJava.readTasks`, `readBacklog`, `readSchedules`,
+`readExecutionTimeouts`, `measureClockDifference`;
+`CyclesJava.readProgress`, `readRecurrences`;
+`ResourcesJava.readLimits`, `readRates`, `readBlocks`;
+`BlockingConnectionProvider.runInTransaction`; the setters
+`callerContextProvider` and `lastErrorFormatter` of
+`PendenzJava.Builder`; and `PendenzJava.cycles()` and `resources()`,
+which return what the facade holds and become `getCycles()` and
+`getResources()`. `SpringConnectionProvider` overrides the three
+functions of `ConnectionProvider` under their new names.
 ADR 0063 gave the operations that read their short names (`tasks`,
 `backlog`, `schedules`, `progress`, `limits`); this decision changes
 them, and ADR 0063 gets a note.
@@ -527,24 +608,32 @@ implementation". Those named in the context become:
 
 | Today | New |
 |---|---|
-| `CycleBeingStarted.during(store, id, ask)` | `CycleStartReentryGuard.runStart` |
+| `CycleBeingStarted.during(store, id, ask)` | `CycleStartReentryGuard.runSourceCall` |
 | `CycleBeingStarted.isAsked(store, id)` | `CycleStartReentryGuard.isStarting` |
 | `CycleBeingStarted.requireNot(store, id, operation)` | `CycleStartReentryGuard.requireNotStarting` |
 | `CyclePass.isolated(what) { }`, `Maintenance.isolated` | `runAndLogFailure` |
 | `CyclePlanner.predecessorEnd(startsAfter, startsAfterEnd)` | `resolveStartsAfterEnd` |
-| `PostgresMoves.to(status)` | `PostgresOperatorMoveSql.moveTo` |
+| `PostgresMoves.to(status)` | `PostgresOperatorMoveSql.createSetClause` |
 
 ### How the rules are kept
 
 - **CLAUDE.md** gets the rules for types and functions in short under
   "Code", with a reference to this ADR.
-- **A test that reads the sources**, `NameRulesTest`, beside
-  `PackageStructureTest` and on the same helper. It reads the main
-  sources of every published module and holds the two lists of last
-  words and the five excepted names. It finds a top-level type whose
+- **A test that reads the sources**, `NameRulesTest`, in every
+  published module, each over its own main sources, so that Gradle
+  knows the inputs of each. The helper of `PackageStructureTest`
+  and the two lists of last words with the five excepted names move
+  to `core/src/testFixtures`. The test finds a top-level type whose
   last word is in neither list, and a function outside a companion
-  object that is named by a preposition alone. A plural is found by
-  the first check, since the lists hold the four plurals that stay.
+  object that is named by a preposition alone, `of` among them. A
+  plural is found by the first check, since the lists hold the four
+  plurals that stay.
+- **What the test is worth.** The two lists hold 107 words for 263
+  names, and more than half of the words are the last word of one
+  type. A new type therefore nearly always finds a word; the test
+  catches a name of one word, a plural and a preposition, and makes
+  a new last word a visible change to this ADR. Whether the last
+  word is true of the type is judged in the reviews.
 - **The skills of the repository**: `adr-draft` checks the names of
   new public API against the rules before a draft is handed over;
   `adr-implement` checks the names it chooses without asking;
@@ -556,24 +645,54 @@ implementation". Those named in the context become:
   it lists every name with its kind, the names that fail a rule, and
   a proposal for each. It reports; it renames nothing.
 
+### Names inside text
+
+A rename by the compiler or the IDE does not reach a name in a
+string. These follow by hand, and the implementation searches every
+old name in string literals, resources and Markdown:
+
+- `@ConditionalOnClass(name = ["io.github.pendenzlib.notify.PostgresNotify"])`
+  in `PendenzNotifyConfiguration`. Left as it is, the condition is
+  false and `pendenz.worker.notify=true` configures nothing; the
+  test `notify - switched on with the module present - listens on
+  the table's channel` fails then.
+- `QueueCycleFailureAnalyzer` in `META-INF/spring.factories`.
+- Messages: the findings of the schema check name
+  `PostgresDdl.createTable` and its siblings; three messages of
+  `SqlDialect` say "override resourceRateStatements in the dialect"
+  and the same for two more functions; two messages say "use
+  CycleTasks.of(payloads)"; three startup messages of the starter
+  print the simple name of a bean type ("found 2 CallerDefaults
+  beans").
+- `toString()` of `PayloadValues`, `QueueTables` and `ScheduledTask`.
+- The description of `pendenz.worker.notify` in
+  `spring-configuration-metadata.json`, which names
+  `PostgresDdl.notifyTrigger`.
+- `"schema, worker.Maintenance"` in `PackageStructureTest`.
+
 ### What stays as it is
 
 - Behaviour. No statement, no table, no column, no status name and no
-  value written to a row changes. The questions the review asks of a
+  value written to a row changes. The texts of messages and of
+  `toString()` change where they contain a name. The questions the review asks of a
   mechanism (a fault of the database, several workers, the in-memory
   store) have no subject here.
 - The names of exceptions. `last_error` begins with the qualified
   name of an exception by default (ADR 0062); none is renamed.
 - The order of the parameters of the operations (ADR 0063), the
   packages (ADR 0062), the names of metrics, of Spring properties and
-  of the tools of the MCP server. Of the names ADR 0063 decided,
+  of the tools of the MCP server. The tag `action` of the metric for
+  operator moves keeps its word, though the property it is read from
+  becomes `operation`. Of the names ADR 0063 decided,
   these change: the types `Cycles` and `Resources`, and the
   operations that read, which get their verb. The properties
   `pendenz.cycles` and `pendenz.resources` and the operations that
   write (`start`, `plan`, `pause`, `setLimit`, `block`) stay.
 - `PendenzJava`, `CyclesJava`, `ResourcesJava`, `JavaTaskHandler`,
-  `JavaResultHandler`, `BlockingTaskInterceptor` and
-  `BlockingConnectionProvider`. The facade marks its types in three
+  `JavaResultHandler` with the five extensions `asResultHandler`,
+  `BlockingTaskInterceptor` and `BlockingConnectionProvider`. They
+  keep the old words `Cycles`, `Resources` and `ResultHandler` until
+  that decision. The facade marks its types in three
   ways, a suffix `Java`, a prefix `Java` and a prefix `Blocking`.
   Which of them is right depends on whether the facade is the
   blocking API or the Java API, which is not a question of names.
@@ -588,7 +707,8 @@ implementation". Those named in the context become:
 
 ### Tests
 
-- `NameRulesTest`, in `core`:
+- `NameRulesTest`, the cases in `core`, the first also in every other
+  module:
   - the sources as they are: no finding;
   - a sample file with a top-level type whose last word is in
     neither list: one finding with the file and the line;
@@ -601,11 +721,20 @@ implementation". Those named in the context become:
   - a sample with a function `during` in a class: one finding; the
     same in a companion object: none; `of` in a companion: none.
 - `apiCheck` of `core`, `core-java`, `serialization-jackson`,
-  `postgres-notify` and `mcp` differs from today's dump in the names
-  of the two tables above and in nothing else.
-- The tests of every module pass with no change but the names; no
-  assertion changes. The tests in Java under `core-java` compile
-  against the new names.
+  `postgres-notify`, `mcp`, `spring` (the three functions of
+  `SpringConnectionProvider`) and `spring-boot` (eight signatures of
+  `TaskRegistration` that take `TaskResult` and `ResultHandler`)
+  differs from today's dump in the names of the three tables above
+  and in nothing else.
+- The tests of every module pass with no change but the names and
+  the line breaks the longer names need. The assertions on a text
+  that contains a name follow it: `PostgresSchemaCheckTest`
+  (`"PostgresDdl.createTable"`) and three in
+  `PendenzAutoConfigurationTest` (`"PostgresDdl.$ddl"` twice,
+  `"CallerDefaults bean 'ledgerDefaults'"`). The tests in Java under
+  `core-java` compile against the new names.
+- The compatibility check `compatibility/src/kotlin22/Consumer.kt`
+  compiles against the new names.
 - No test is added for a renamed type: a rename has no behaviour.
 
 ## Rejected alternatives
@@ -614,9 +743,9 @@ implementation". Those named in the context become:
   breaks nothing. Not taken: the types have KDoc today, and the
   names are read where the KDoc is not, in a signature, a stack
   trace, a search result, the import list of a file.
-- **Rules for public names only.** 44 types instead of 112. Not
+- **Rules for public names only.** 48 types instead of 120. Not
   taken: the internal names are the ones a change to the library is
-  written against, and 68 of the 112 names are there.
+  written against, and 72 of the 120 names are there.
 - **A role word only where a name is unclear, short names for the
   known variants**: `ExponentialBackoff`, `FifoClaim`, `JsonPayload`,
   `PostgresDdl` stay. Ten public renames fewer, and shorter names in
@@ -635,7 +764,7 @@ implementation". Those named in the context become:
   functions in the table above are of this kind.
 - **A test over a list of permitted first words of a function.**
   Would make every new verb visible in a diff. Not taken by this
-  draft: the four forms without a verb cannot be told from a
+  draft: the five forms without a verb cannot be told from a
   function without one by its name alone, since the setter of a
   builder and a function of a companion are recognised by where they
   stand. The test checks the one form that is exact, a preposition
@@ -649,41 +778,55 @@ implementation". Those named in the context become:
 ## Consequences
 
 - **An application** changes the name wherever it names one of the
-  44 public types or calls one of the 81 public functions. Among
+  48 public types or calls one of the 89 public functions. Among
   them are the types of nearly every setup: `TaskColumns`,
-  `PostgresDdl`, `ExponentialBackoff`, `TaskResult`, `Cycles`. A
+  `PostgresDdl`, `PostgresDialect`, `ExponentialBackoff`,
+  `TaskResult`, `Cycles`. A
   lambda passed where a renamed interface is expected does not
-  change. The changelog lists both tables under "Changed". Which of
+  change. The changelog lists the three tables under "Changed", and
+  the entries of its section for 0.6.0 that name an old name are
+  rewritten. Which of
   the names 0.5.0 had was not checked; the implementation checks
   against the tag and lists only those.
 - **Names get longer.** The 44 public names have 13 characters on
   average today and 20 afterwards (counted from the table).
-- **A custom store** renames 22 functions of the store interfaces
-  and the types `Outcome` and `ClaimTerms`; a custom dialect seven
-  functions; a custom `ConnectionProvider` three. **A custom
-  claim strategy** renames `Claims` and two of its calls. **A custom
-  schedule** written as a class renames `next`, **a payload upgrade**
-  written as a class `upgrade`.
-- **An operator** sees ten loggers under a new name: `ClockWatch`,
+- **A custom store** renames 24 functions of the store interfaces
+  and the types `Outcome`, `ClaimTerms` and `ResourceFilter`; a
+  custom dialect seven functions; a custom `ConnectionProvider`
+  three. **A custom claim strategy** renames `Claims`, three of its
+  calls and `ClaimRequest.batchSizeOf`. **A custom schedule** written
+  as a class renames `next`, **a payload upgrade** written as a class
+  `upgrade`, **a custom payload mapping** `read` and `write`.
+- **An implementation in Java without `@Override`** of a function
+  that has a default compiles after the rename and is no longer
+  called: `afterCommit` then runs at once, `databaseTime` returns
+  null. Derived from the rules of the language, not tried. The
+  changelog says so beside the store functions.
+- **An operator** sees eleven loggers under a new name: `ClockWatch`,
   `Decisions`, `LockExpiry`, `Maintenance`, `PolledTimeouts`,
   `Promotion`, `RecurrencePlanning`, `Seeds`, in the starter
-  `ScheduleBeans` and in `mcp` `TaskTools`, each in its package. A
+  `ScheduleBeans`, in `mcp` `TaskTools` and in `postgres-notify`
+  `PostgresNotify`, each in its package. A
   log configuration for the prefix `io.github.pendenzlib` goes on
   working; one that names one of these classes does not. The
-  changelog names the ten.
-- **Bean names of the starter** were not checked: whether
-  `QueueBeans` or `ScheduleBeans` is registered under a name derived
-  from the class is read during the implementation, and a name an
-  application can refer to is kept.
+  changelog names the eleven.
+- **Bean names of the starter** do not change. Read from the code:
+  `QueueBeans` and `ScheduleBeans` are no beans, and every bean has
+  the name of its `@Bean` function.
+- **Lines get longer.** Putting the new type names into the sources
+  as they are moves about 100 lines in 55 files past 120 characters
+  (counted by a script); they are wrapped, and a test name that no
+  longer fits is shortened.
 - **Nothing gets slower or larger.** The build runs one more test.
 - **Documents**: `README.md`, `docs/guide.md`, `docs/concepts.md`
   (with the new section of words), `docs/java.md`, `docs/agents.md`,
-  `docs/sql-recipes.md` and the examples follow the names;
-  `CLAUDE.md` and four skills change as described; `CHANGELOG.md`
+  `docs/spring.md`, `docs/sql-recipes.md`, the examples and the
+  compatibility check follow the names; `CLAUDE.md` and three
+  skills change as described and one skill is new; `CHANGELOG.md`
   gets the tables.
 - **The public API** of `core`, `core-java`,
-  `serialization-jackson`, `postgres-notify` and `mcp` breaks in the
-  names listed. No signature changes otherwise.
+  `serialization-jackson`, `postgres-notify`, `mcp`, `spring` and
+  `spring-boot` breaks in the names listed. No signature changes otherwise.
 - **A new last word** needs a change to this ADR and to the list of
   the test. That is intended: it is the point at which a new kind of
   type is looked at.
@@ -693,22 +836,30 @@ implementation". Those named in the context become:
 Each with the proposal this draft follows.
 
 1. The rules hold for every visibility (proposed). Alternative:
-   public names only, and the 68 internal types stay.
+   public names only, and the 72 types that are not public stay.
 2. The last word of a type name comes from two closed lists, one for
    types that do something and one for types that hold something,
-   and `NameRulesTest` checks it (proposed). Alternatives: the lists
-   without the test; no lists, the reviews alone.
+   and `NameRulesTest` checks it (proposed). The lists are long
+   enough that the test rarely refuses a word; see "What the test is
+   worth". Alternatives: shorter lists, with more types renamed to
+   fit; the test only for one word, plural and preposition; no
+   lists, the reviews alone.
 3. A variant and a generator carry the whole name of what they are:
    `ExponentialBackoffRetryPolicy`, `NoRetryPolicy`,
    `FifoClaimStrategy`, `FairClaimStrategy`, `JsonPayloadMapping`,
-   `ColumnPayloadMapping`, `PostgresNotifyWakeUpStrategy`,
+   `ColumnPayloadMapping`, `PostgresNotifyWorkerWakeUpStrategy`,
    `PostgresDdlGenerator`, `PostgresOperatorDdlGenerator`,
-   `JsonSchemaGenerator` (proposed). Alternative: these ten keep
-   their short names as an exception of the rule.
+   `JsonSchemaGenerator`, and by the same rule `PostgresSqlDialect`,
+   `KotlinxJsonPayloadCodec`, `JacksonPayloadCodec` and
+   `JdbcStoreTransaction` (proposed). Alternatives: an
+   implementation carries the last word and enough in front to tell
+   it apart, so that `PostgresDialect`, `JacksonCodec`,
+   `KotlinxJsonCodec` and `PostgresNotifyWakeUpStrategy` are right;
+   or the first ten keep their short names as an exception.
 4. Type names are singular apart from `Options`, `Properties`,
    `Metrics` and `Utils` (proposed). Alternative: `Columns` and
    `Tables` stay plural too, and `TaskColumns` and its seven
-   siblings, `QueueTables` and `PayloadValues` keep their names.
+   siblings and `QueueTables` keep their names.
 5. `Cycles` and `Resources` become `CycleService` and
    `ResourceService` (proposed). Alternatives: they keep the names
    ADR 0063 gave them; or `CycleOperations` and `ResourceOperations`,
@@ -720,11 +871,11 @@ Each with the proposal this draft follows.
    "result" to the handler: a `TaskResultHandler` would read as
    something that handles a result, a `ResultTaskHandler` as a
    handler of a "result task" (proposed).
-   The draft is least certain about `QueueOperation` for `Action`
-   (the properties that hold it are named `action`, and the enum
-   lists only the operations reported with an actor) and about
-   `PayloadVersionMigrator`.
-7. Every function begins with a verb, apart from the four forms,
+   `ResultProducingTaskHandler` is not a subtype of `TaskHandler`;
+   the name says what it does, not what it extends. Alternatives:
+   `ResultProducingHandler`; or it becomes a subtype, which is a
+   change of the API for another decision.
+7. Every function begins with a verb, apart from the five forms,
    and `read` and `get` are told apart (proposed). This changes the
    short names ADR 0063 gave the reading operations. Alternative: a
    function that returns and changes nothing may be a noun phrase,
@@ -741,3 +892,35 @@ Each with the proposal this draft follows.
 10. The marks of the Java facade (`...Java`, `Java...`,
     `Blocking...`) are left to a decision about the facade
     (proposed). Alternative: one mark is chosen here.
+11. `Action` becomes `QueueOperation`, and the properties that hold
+    it `operation` (proposed). The enum lists only the operations
+    reported with an actor. Alternative: `OperatorAction`, and the
+    properties keep `action`.
+12. `PayloadUpgrade` becomes `PayloadMigrator` with `migrate`
+    (proposed). Alternatives: `PayloadVersionMigrator`; the word
+    "upgrade" stays, as `PayloadUpgrader` with `upgrade`.
+13. An object without state that has a constant and functions about
+    one thing ends in `Utils`: `RecurrenceCreatorUtils`,
+    `OperatorMoveUtils`, beside `TaskStatusTransitionUtils`
+    (proposed). Alternative: such an object may take a word of the
+    second list (`RecurrenceCreatorPrefix`).
+14. The locking reads of the task store begin with `lock`:
+    `lockDueIds`, `lockTasksWithExpiredLock` (proposed). Alternative:
+    `read` may lock, and they are `readDueIds` and
+    `readExpiredLocks`.
+15. `PayloadMapping.read` and `write` become `toPayload` and
+    `toColumnValues`, and `Backlog.count` becomes `getCount`, so
+    that `read`, `write` and `count` keep one meaning (proposed).
+    Alternative: the three keep their names as exceptions listed
+    here.
+16. Names that stay close to another name are accepted:
+    `StoreClaimRequest`, what a store takes for a claim, beside
+    `ClaimRequest`, what a strategy takes; `RegisteredSchedule` in
+    the core beside `ScheduleRegistration` in the starter
+    (proposed). Alternative: other words for the two, none found by
+    this draft. `ResourceExclusion` and `CancelledTaskLockExtender`
+    each bring a new last word and are the names of this round the
+    draft is least certain about.
+17. The functions of `PendenzJava` that return what it holds get
+    `get` (`getCycles()`), as a Kotlin property reads from Java
+    (proposed). Alternative: left to the decision about the facade.
