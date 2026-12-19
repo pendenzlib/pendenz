@@ -397,10 +397,35 @@ Not public:
 | `QueueBeans` | `PendenzQueueFactory` | spring-boot | builds the queue from the beans of the application |
 | `ScheduleBeans` | `ScheduleBeanRegistrar` | spring-boot | registers the schedule beans on the builder |
 
-A test class follows the class it names (`<Class>Test`). Names of
-properties are not the subject of this decision: `OperatorMove.action`,
-`CycleEvent.action`, `Pendenz.cycles`, `Pendenz.resources` and
-`Pendenz.tables` keep their names.
+A test class follows the class it names (`<Class>Test`).
+
+### The public properties that follow their type
+
+How properties, parameters and constants are named is the subject of
+another decision. One rule is needed here, so that this decision
+leaves no name behind that says the old word: **a public property
+that holds one of the renamed types and was named after the old name
+follows the new one**, and so do its setter on a builder and a
+constant of the same name.
+
+| Today | New | Type |
+|---|---|---|
+| `OperatorMove.action`, `CycleEvent.action` | `operation` | `QueueOperation` |
+| `Pendenz.tables` | `schema` | `QueueSchema` |
+| `TaskTable.columns` and the same on the seven other tables | `columnMapping` | `TaskColumnMapping` and its siblings |
+| `CyclePlan.tasks` | `taskDefinition` | `CycleTaskDefinition` |
+| `TaskType.resource`, `TaskType.Builder.resource(...)` | `resourceResolver` | `TaskResourceResolver` |
+| `TaskType.onDuplicateKey`, its setter | `duplicateKeyMode` | `DuplicateKeyMode` |
+| `TaskType.hold` | `holdOnEnqueue` | `HoldOnEnqueueRule` |
+| `WorkerOptions.wakeUp`, `DEFAULT_WAKE_UP` | `wakeUpStrategy`, `DEFAULT_WAKE_UP_STRATEGY` | `WorkerWakeUpStrategy` |
+| `Pendenz.callerDefaults` | `callerContextProvider` | `CallerContextProvider` |
+
+`Pendenz.cycles` and `Pendenz.resources` keep their names: a call
+reads `pendenz.cycles.start(...)`, and the property names what the
+service is for. `TaskResultConfig.validator` keeps its name; it says
+what it holds. The list was taken by a script from the public
+properties whose declared type is in the table of types; a property
+whose type is inferred was not found by it.
 
 ### The public functions that change
 
@@ -484,8 +509,7 @@ read from its KDoc or its body.
 | `PendenzMcp.Builder.errorText(...)` | `errorTextFilter` | as above |
 | `PendenzMcp.Builder.reasonText(...)` | `reasonTextFilter` | as above |
 
-`core-java` follows where it mirrors one of them. A property of a
-public options type that a renamed setter fills follows its setter.
+`core-java` follows where it mirrors one of them.
 ADR 0063 gave the operations that read their short names (`tasks`,
 `backlog`, `schedules`, `progress`, `limits`); this decision changes
 them, and ADR 0063 gets a note.
@@ -549,8 +573,9 @@ implementation". Those named in the context become:
   ways, a suffix `Java`, a prefix `Java` and a prefix `Blocking`.
   Which of them is right depends on whether the facade is the
   blocking API or the Java API, which is not a question of names.
-- Names of parameters, properties and constants. The rules above are
-  for types and functions.
+- Names of parameters, of constants and of the properties that are
+  not in the table above. The rules are for types and functions;
+  another decision names the rest.
 - Older ADRs, which keep the names of their time, as ADR 0063 noted
   for the operations.
 - What a name means is still judged by a reader. The test finds a
