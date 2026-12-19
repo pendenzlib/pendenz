@@ -6,7 +6,7 @@ import io.github.pendenzlib.cycle.CycleEvent;
 import io.github.pendenzlib.cycle.CycleOptions;
 import io.github.pendenzlib.cycle.CycleResource;
 import io.github.pendenzlib.cycle.CycleStatus;
-import io.github.pendenzlib.cycle.CycleTasks;
+import io.github.pendenzlib.cycle.CycleTaskDefinition;
 import io.github.pendenzlib.TaskQuery;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
@@ -34,7 +34,7 @@ class CyclesFromJavaTest {
                 .register(GREET, (ctx, p) -> greeted.add(p.name()))
                 .build()) {
             List<Greeting> guests = List.of(new Greeting("Ada"), new Greeting("Bob"));
-            Long id = pendenz.cycles().start(GREET, CycleTasks.of(guests), CycleOptions.<Long>builder().description("welcome mails").build());
+            Long id = pendenz.cycles().start(GREET, CycleTaskDefinition.of(guests), CycleOptions.<Long>builder().description("welcome mails").build());
 
             // Act
             pendenz.runPending();
@@ -42,7 +42,7 @@ class CyclesFromJavaTest {
 
             // Assert
             assertThat(greeted).containsExactlyInAnyOrder("Ada", "Bob");
-            assertThat(pendenz.cycles().progress(id)).containsEntry(TaskStatus.SUCCEEDED, 2);
+            assertThat(pendenz.cycles().readProgress(id)).containsEntry(TaskStatus.SUCCEEDED, 2);
             assertThat(pendenz.cycles().find(id).orElseThrow().getStatus()).isEqualTo(CycleStatus.FINISHED);
         }
     }
@@ -55,7 +55,7 @@ class CyclesFromJavaTest {
                 .inMemory()
                 .register(GREET, (ctx, p) -> seen.add(ctx.getCycleId()))
                 .build()) {
-            Long id = pendenz.cycles().start(GREET, CycleTasks.of(List.of(new Greeting("Ada"))));
+            Long id = pendenz.cycles().start(GREET, CycleTaskDefinition.of(List.of(new Greeting("Ada"))));
 
             // Act
             pendenz.runPending();
@@ -72,7 +72,7 @@ class CyclesFromJavaTest {
         TaskListener<Long> listener = new TaskListener<>() {
             @Override
             public void onCycleStarted(CycleEvent<Long> event) {
-                heard.add(event.getType() + " started with " + event.getTasks() + " tasks by " + event.getActor());
+                heard.add(event.getType() + " started with " + event.getTaskCount() + " tasks by " + event.getActor());
             }
         };
         CycleEvent<Long> event =
@@ -94,7 +94,7 @@ class CyclesFromJavaTest {
                     .correlationId("autumn-mailing").build();
 
             // Act
-            Long id = pendenz.cycles().start(GREET, CycleTasks.of(List.of(new Greeting("Dan"))), options);
+            Long id = pendenz.cycles().start(GREET, CycleTaskDefinition.of(List.of(new Greeting("Dan"))), options);
 
             // Assert
             assertThat(id).isEqualTo(4711L);
@@ -106,27 +106,27 @@ class CyclesFromJavaTest {
     @Test
     void cancel_activeCycle_cancelsItsWaitingTasks() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build()) {
-            Long id = pendenz.cycles().start(GREET, CycleTasks.of(List.of(new Greeting("Eve"))));
+            Long id = pendenz.cycles().start(GREET, CycleTaskDefinition.of(List.of(new Greeting("Eve"))));
 
             // Act
             boolean cancelled = pendenz.cycles().cancel(id);
 
             // Assert
             assertThat(cancelled).isTrue();
-            assertThat(pendenz.cycles().progress(id)).containsEntry(TaskStatus.CANCELLED, 1);
+            assertThat(pendenz.cycles().readProgress(id)).containsEntry(TaskStatus.CANCELLED, 1);
         }
     }
 
     @Test
     void pause_activeCycle_setsItsWaitingTasksAside() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build()) {
-            Long id = pendenz.cycles().start(GREET, CycleTasks.of(List.of(new Greeting("Cleo"))));
+            Long id = pendenz.cycles().start(GREET, CycleTaskDefinition.of(List.of(new Greeting("Cleo"))));
 
             boolean paused = pendenz.cycles().pause(id);
 
             // Assert
             assertThat(paused).isTrue();
-            assertThat(pendenz.cycles().progress(id)).containsEntry(TaskStatus.ON_HOLD, 1);
+            assertThat(pendenz.cycles().readProgress(id)).containsEntry(TaskStatus.ON_HOLD, 1);
         }
     }
 
@@ -134,14 +134,14 @@ class CyclesFromJavaTest {
     void resume_pausedCycle_itsTasksAreDueAgain() {
         // Arrange
         try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build()) {
-            Long id = pendenz.cycles().start(GREET, CycleTasks.of(List.of(new Greeting("Cleo"))));
+            Long id = pendenz.cycles().start(GREET, CycleTaskDefinition.of(List.of(new Greeting("Cleo"))));
             pendenz.cycles().pause(id);
 
             boolean resumed = pendenz.cycles().resume(id);
 
             // Assert
             assertThat(resumed).isTrue();
-            assertThat(pendenz.cycles().progress(id)).containsEntry(TaskStatus.PENDING, 1);
+            assertThat(pendenz.cycles().readProgress(id)).containsEntry(TaskStatus.PENDING, 1);
         }
     }
 
@@ -159,7 +159,7 @@ class CyclesFromJavaTest {
                     .build();
 
             // Act
-            Long id = pendenz.cycles().start(GREET, CycleTasks.of(List.of(new Greeting("Eve"))), options);
+            Long id = pendenz.cycles().start(GREET, CycleTaskDefinition.of(List.of(new Greeting("Eve"))), options);
 
             // Assert
             CycleRecord<Long> cycle = pendenz.cycles().find(id).orElseThrow();

@@ -23,7 +23,7 @@ class CycleOptionsTest {
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val sendInvoice = TaskType.json<Invoice>("send-invoice")
     private val sendReminder = TaskType.json<Invoice>("send-reminder")
-    private val october = CycleTasks.of(listOf(Invoice(41), Invoice(42)))
+    private val october = CycleTaskDefinition.of(listOf(Invoice(41), Invoice(42)))
     private val nextWeek = clock.now.plus(Duration.ofDays(7))
 
     @Nested
@@ -151,6 +151,6 @@ class CycleOptionsTest {
             clock(clock)
             register(sendInvoice) { _, _ -> }
             register(sendReminder) { _, _ -> }
-            cycleSource(sendReminder) { CycleTasks.of(listOf(Invoice(41))) }
+            cycleSource(sendReminder) { CycleTaskDefinition.of(listOf(Invoice(41))) }
         }
 }

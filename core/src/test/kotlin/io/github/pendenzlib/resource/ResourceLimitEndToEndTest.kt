@@ -5,7 +5,7 @@ import io.github.pendenzlib.TaskHandler
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.schema.CycleTable
@@ -262,7 +262,7 @@ class ResourceLimitEndToEndTest {
                 val cycle =
                     pendenz.cycles.start(
                         mail,
-                        CycleTasks.query(
+                        CycleTaskDefinition.query(
                             """SELECT id, customer FROM "$invoices" ORDER BY id""",
                             resource = "'customer:' || q.customer",
                         ),
@@ -271,7 +271,9 @@ class ResourceLimitEndToEndTest {
 
                 // Assert
                 await atMost Duration.ofSeconds(10) untilAsserted {
-                    assertThat(runBlocking { pendenz.cycles.progress(cycle) }[TaskStatus.SUCCEEDED] ?: 0).isEqualTo(6)
+                    assertThat(
+                        runBlocking { pendenz.cycles.readProgress(cycle) }[TaskStatus.SUCCEEDED] ?: 0,
+                    ).isEqualTo(6)
                 }
                 assertThat(overlap.get()).isZero()
                 assertThat(db.count("""SELECT count(DISTINCT resource) FROM "${table.name}"""")).isEqualTo(2)

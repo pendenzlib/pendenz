@@ -7,7 +7,7 @@ import io.github.pendenzlib.cycle.CycleRecord;
 import io.github.pendenzlib.cycle.CycleRecurrence;
 import io.github.pendenzlib.cycle.CycleRecurrenceSetting;
 import io.github.pendenzlib.cycle.CycleStatus;
-import io.github.pendenzlib.cycle.CycleTasks;
+import io.github.pendenzlib.cycle.CycleTaskDefinition;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
 import java.time.Clock;
@@ -32,7 +32,7 @@ class RecurringCyclesFromJavaTest {
         return PendenzJava.builder()
                 .inMemory()
                 .register(GREET, (ctx, p) -> {})
-                .cycleSource(GREET, cycle -> CyclePlan.of(CycleTasks.of(GUESTS)));
+                .cycleSource(GREET, cycle -> CyclePlan.of(CycleTaskDefinition.of(GUESTS)));
     }
 
     @Test
@@ -89,12 +89,12 @@ class RecurringCyclesFromJavaTest {
             pendenz.cycles().setRecurrence(GREET, EVERY_SECOND_MONDAY);
 
             // Act
-            List<CycleRecurrenceSetting> listed = pendenz.cycles().recurrences();
+            List<CycleRecurrenceSetting> listed = pendenz.cycles().readRecurrences();
 
             // Assert
             assertThat(listed.get(0).getEvery()).isEqualTo(Duration.ofDays(14));
             assertThat(listed.get(0).getAnchor()).isEqualTo(FIRST_MONDAY);
-            assertThat(listed.get(0).recurrence()).isEqualTo(EVERY_SECOND_MONDAY);
+            assertThat(listed.get(0).toRecurrence()).isEqualTo(EVERY_SECOND_MONDAY);
         }
     }
 
@@ -105,12 +105,12 @@ class RecurringCyclesFromJavaTest {
             pendenz.cycles().setRecurrence(GREET, CycleRecurrence.cron("0 3 * * *"));
 
             // Act
-            List<CycleRecurrenceSetting> listed = pendenz.cycles().recurrences();
+            List<CycleRecurrenceSetting> listed = pendenz.cycles().readRecurrences();
 
             // Assert
             assertThat(listed).hasSize(1);
             assertThat(listed.get(0).getType()).isEqualTo("greet");
-            assertThat(listed.get(0).recurrence()).isEqualTo(CycleRecurrence.cron("0 3 * * *", ZoneOffset.UTC));
+            assertThat(listed.get(0).toRecurrence()).isEqualTo(CycleRecurrence.cron("0 3 * * *", ZoneOffset.UTC));
         }
     }
 
@@ -125,7 +125,7 @@ class RecurringCyclesFromJavaTest {
 
             // Assert
             assertThat(removed).isTrue();
-            assertThat(pendenz.cycles().recurrences()).isEmpty();
+            assertThat(pendenz.cycles().readRecurrences()).isEmpty();
         }
     }
 
@@ -137,7 +137,7 @@ class RecurringCyclesFromJavaTest {
             pendenz.runMaintenance();
 
             // Assert
-            assertThat(pendenz.cycles().recurrences()).hasSize(1);
+            assertThat(pendenz.cycles().readRecurrences()).hasSize(1);
             assertThat(pendenz.cycles().find(1L)).isPresent();
         }
     }
@@ -150,7 +150,7 @@ class RecurringCyclesFromJavaTest {
             pendenz.runMaintenance();
 
             // Assert
-            assertThat(pendenz.cycles().recurrences().get(0).getEnabled()).isFalse();
+            assertThat(pendenz.cycles().readRecurrences().get(0).getEnabled()).isFalse();
             assertThat(pendenz.cycles().find(1L)).isEmpty();
         }
     }

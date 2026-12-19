@@ -137,14 +137,15 @@ public interface TaskListener<ID : Any> {
     public fun onOperatorMove(move: OperatorMove<ID>) {}
 
     /**
-     * A cycle was started with [CycleEvent.tasks] tasks, [CycleEvent.held] of them held by the rule of their type:
-     * by `cycles.start`, or by the pass for cycles, which reports PLANNED as the status the cycle left (ADR 0057).
+     * A cycle was started with [CycleEvent.taskCount] tasks, [CycleEvent.heldTaskCount] of them held by the rule of
+     * their type: by `cycles.start`, or by the pass for cycles, which reports PLANNED as the status the cycle
+     * left (ADR 0057).
      */
     public fun onCycleStarted(event: CycleEvent<ID>) {}
 
     /**
-     * A cycle was paused, resumed or cancelled, together with [CycleEvent.tasks] of its tasks; or
-     * [CycleEvent.tasks] held tasks of it were resumed at once ([QueueOperation.RESUME_HELD]), which is not
+     * A cycle was paused, resumed or cancelled, together with [CycleEvent.taskCount] of its tasks; or
+     * [CycleEvent.taskCount] held tasks of it were resumed at once ([QueueOperation.RESUME_HELD]), which is not
      * reported when there were none; or a cycle was planned ([QueueOperation.PLAN_CYCLE]) or its plan changed
      * ([QueueOperation.REPLAN_CYCLE]), both without tasks (ADR 0057). A start of a type with a rule of `cycleAfter`
      * reports the plan of each successor here, after [onCycleStarted]; the pass that calls a successor off
@@ -153,8 +154,8 @@ public interface TaskListener<ID : Any> {
     public fun onCycleMoved(event: CycleEvent<ID>) {}
 
     /**
-     * The pass for cycles marked a cycle FINISHED: every task of it is finished, [FinishedCycle.failed] of them
-     * as FAILED (ADR 0068). Reported once per end, after the commit of the finish and before the same pass
+     * The pass for cycles marked a cycle FINISHED: every task of it is finished, [FinishedCycle.failedTaskCount] of
+     * them as FAILED (ADR 0068). Reported once per end, after the commit of the finish and before the same pass
      * starts a cycle that waited for this one; a cycle that a restart reopened is reported again when it has
      * finished again. A cancel is not reported here but as [onCycleMoved], and `runPending` runs no pass and
      * reports no end. Like every event it can be lost when the process ends between the commit and the call;

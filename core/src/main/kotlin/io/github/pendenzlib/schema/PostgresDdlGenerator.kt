@@ -3,7 +3,7 @@ package io.github.pendenzlib.schema
 import io.github.pendenzlib.FINISHED_STATUSES
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
-import io.github.pendenzlib.cycle.CycleLane
+import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.payload.JsonPayloadMapping
 import io.github.pendenzlib.payload.PayloadColumn
@@ -250,7 +250,9 @@ public object PostgresDdlGenerator {
             |    cycle.${cycleColumns.startsAt}, cycle.${cycleColumns.startsAfter}, cycle.${cycleColumns.startsAfterEnd}, cycle.${cycleColumns.startedAt},
             |    cycle.${cycleColumns.paused}
             |FROM $quotedCycleTable AS cycle
-            |LEFT JOIN $quotedTable AS task ON task.${columns.lane} = ${CycleLane.sql("cycle.${cycleColumns.id}")}
+            |LEFT JOIN $quotedTable AS task ON task.${columns.lane} = ${CycleLaneCodec.createLaneSql(
+            "cycle.${cycleColumns.id}",
+        )}
             |GROUP BY cycle.${cycleColumns.id};
             """.trimMargin()
     }

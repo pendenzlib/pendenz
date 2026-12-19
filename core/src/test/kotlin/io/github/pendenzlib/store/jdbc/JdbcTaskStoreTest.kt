@@ -2,7 +2,7 @@ package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.connection.DataSourceConnectionProvider
-import io.github.pendenzlib.cycle.CycleLane
+import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.schema.IdType
@@ -171,7 +171,15 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
                     ) { cycles.insertCycle(transaction, NewCycle.started(null, "invoice-run", "October", now, "ops")) }
                 }
             val task = { cycle: Long, status: TaskStatus ->
-                NewTask<Long>(null, "greet", mapOf("payload" to "{}"), now, status, now, lane = CycleLane.of(cycle))
+                NewTask<Long>(
+                    null,
+                    "greet",
+                    mapOf("payload" to "{}"),
+                    now,
+                    status,
+                    now,
+                    lane = CycleLaneCodec.encode(cycle),
+                )
             }
             store.runInTransaction { transaction ->
                 store.insert(transaction, task(open, TaskStatus.PENDING))

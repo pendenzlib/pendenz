@@ -206,7 +206,7 @@ public interface CycleStore<ID : Any> {
 
     /**
      * Marks cycles FINISHED whose tasks are all finished, from the states
-     * [io.github.pendenzlib.cycle.CycleStatusTransitions] allows it; returns
+     * [io.github.pendenzlib.cycle.CycleStatusTransitionUtils] allows it; returns
      * the cycles this call finished, each with [now] as its finish time
      * and the number of its tasks that are FAILED, read in this
      * transaction after the cycles are marked (ADR 0068). The store locks
@@ -302,16 +302,28 @@ public class NewCycle<ID : Any>(
     public val paused: Boolean,
 ) {
     public companion object {
-        /** A cycle that starts with its row: ACTIVE, without a plan, started at [at]. */
+        /** A cycle that starts with its row: ACTIVE, without a plan, started at [startedAt]. */
         @JvmStatic
         public fun <ID : Any> started(
             id: ID?,
             type: String,
             description: String?,
-            at: Instant,
+            startedAt: Instant,
             createdBy: String?,
         ): NewCycle<ID> =
-            NewCycle(id, type, description, at, createdBy, CycleStatus.ACTIVE, null, null, null, at, false)
+            NewCycle(
+                id,
+                type,
+                description,
+                startedAt,
+                createdBy,
+                CycleStatus.ACTIVE,
+                null,
+                null,
+                null,
+                startedAt,
+                false,
+            )
     }
 }
 

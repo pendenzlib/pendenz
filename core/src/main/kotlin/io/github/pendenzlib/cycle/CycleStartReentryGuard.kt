@@ -16,7 +16,7 @@ package io.github.pendenzlib.cycle
  * that lets other work run on it, as a nested `runBlocking` inside an
  * outer one does, has that work refused too while it runs there.
  */
-internal object CycleBeingStarted {
+internal object CycleStartReentryGuard {
     private class Start(
         val store: Any,
         val id: Any,
@@ -25,35 +25,38 @@ internal object CycleBeingStarted {
     /** More than one when a source runs a pass that asks another source. */
     private val current = ThreadLocal<List<Start>>()
 
-    /** Runs [ask], the call of the source of cycle [id] of [store], with the cycle marked for this thread. */
-    fun <T> during(
+    /** Runs [sourceCall], the call of the source of cycle [id] of [store], with the cycle marked for this thread. */
+    fun <T> runSourceCall(
         store: Any,
         id: Any,
-        ask: () -> T,
+        sourceCall: () -> T,
     ): T {
         val before = current.get()
         current.set(before.orEmpty() + Start(store, id))
         try {
-            return ask()
+            return sourceCall()
         } finally {
             if (before == null) current.remove() else current.set(before)
         }
     }
 
     /** Whether this thread is asking the source of the cycle [id] of [store]. */
-    fun isAsked(
+    fun isStarting(
         store: Any,
         id: Any,
     ): Boolean = current.get().orEmpty().any { it.store === store && it.id == id }
 
-    /** Refuses [operation] when it needs the row of the cycle [id] of [store] and this thread is asking its source. */
-    fun requireNot(
+    /**
+     * Refuses [operationName] when it needs the row of the cycle [id] of [store] and this thread is asking its
+     * source.
+     */
+    fun requireNotStarting(
         store: Any,
         id: Any?,
-        operation: String,
+        operationName: String,
     ) {
-        check(id == null || !isAsked(store, id)) {
-            "$operation needs cycle $id, which this thread is starting: the call was made while the cycle's " +
+        check(id == null || !isStarting(store, id)) {
+            "$operationName needs cycle $id, which this thread is starting: the call was made while the cycle's " +
                 "source ran on it. The call would wait for the start, and the start waits for the source"
         }
     }

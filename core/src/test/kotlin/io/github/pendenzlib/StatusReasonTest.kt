@@ -1,6 +1,6 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
@@ -117,7 +117,11 @@ class StatusReasonTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val cycle = pendenz.cycles.start(post, CycleTasks.of(listOf(Invoice("R-1")))) { createdBy = "ada" }
+                val cycle =
+                    pendenz.cycles.start(post, CycleTaskDefinition.of(listOf(Invoice("R-1")))) {
+                        createdBy =
+                            "ada"
+                    }
                 pendenz.runPending()
 
                 pendenz.cycles.pause(cycle)
@@ -134,7 +138,11 @@ class StatusReasonTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val cycle = pendenz.cycles.start(post, CycleTasks.of(listOf(Invoice("R-1")))) { createdBy = "ada" }
+                val cycle =
+                    pendenz.cycles.start(post, CycleTaskDefinition.of(listOf(Invoice("R-1")))) {
+                        createdBy =
+                            "ada"
+                    }
                 pendenz.runPending()
                 pendenz.cycles.pause(cycle)
 

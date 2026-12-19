@@ -8,7 +8,7 @@ import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.Verdict
 import io.github.pendenzlib.cycle.CycleStatus
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.testing.PostgresDatabase
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
@@ -404,7 +404,11 @@ class PostgresOperatorDdlGeneratorEndToEndTest {
         fun `cycle cancel - stale version - returns false, cycle and tasks unchanged`() =
             runBlocking<Unit> {
                 // Arrange
-                val cycle = pendenz.cycles.start(greet, CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))))
+                val cycle =
+                    pendenz.cycles.start(
+                        greet,
+                        CycleTaskDefinition.of(listOf(Greeting("Ada"), Greeting("Bob"))),
+                    )
 
                 // Act
                 val cancelled = call("${cycleTable.name}_cancel", "$cycle, 7")
@@ -412,14 +416,18 @@ class PostgresOperatorDdlGeneratorEndToEndTest {
                 // Assert
                 assertThat(cancelled).isZero()
                 assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.ACTIVE)
-                assertThat(pendenz.cycles.progress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.PENDING to 2))
+                assertThat(pendenz.cycles.readProgress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.PENDING to 2))
             }
 
         @Test
         fun `cycle cancel - ACTIVE cycle with pending tasks - cycle and tasks CANCELLED`() =
             runBlocking<Unit> {
                 // Arrange
-                val cycle = pendenz.cycles.start(greet, CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))))
+                val cycle =
+                    pendenz.cycles.start(
+                        greet,
+                        CycleTaskDefinition.of(listOf(Greeting("Ada"), Greeting("Bob"))),
+                    )
 
                 // Act
                 val cancelled = call("${cycleTable.name}_cancel", "$cycle, 0")
@@ -427,7 +435,9 @@ class PostgresOperatorDdlGeneratorEndToEndTest {
                 // Assert
                 assertThat(cancelled).isEqualTo(1)
                 assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.CANCELLED)
-                assertThat(pendenz.cycles.progress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.CANCELLED to 2))
+                assertThat(
+                    pendenz.cycles.readProgress(cycle),
+                ).containsExactlyEntriesOf(mapOf(TaskStatus.CANCELLED to 2))
             }
     }
 

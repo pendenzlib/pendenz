@@ -6,7 +6,7 @@ import io.github.pendenzlib.TaskHandler
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.cycle.CycleEvent
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
@@ -136,7 +136,11 @@ class CallerContextProviderTest {
             runBlocking<Unit> {
                 val pendenz = pendenz(request)
 
-                val cycle = pendenz.cycles.start(place, CycleTasks.of(listOf(Order("A-1001"), Order("A-1002"))))
+                val cycle =
+                    pendenz.cycles.start(
+                        place,
+                        CycleTaskDefinition.of(listOf(Order("A-1001"), Order("A-1002"))),
+                    )
 
                 // Assert
                 assertThat(pendenz.cycles.find(cycle)!!.createdBy).isEqualTo("ada@example.com")
@@ -206,7 +210,7 @@ class CallerContextProviderTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz(request)
-                val cycle = pendenz.cycles.start(place, CycleTasks.of(listOf(Order("A-1001"))))
+                val cycle = pendenz.cycles.start(place, CycleTaskDefinition.of(listOf(Order("A-1001"))))
 
                 pendenz.cycles.pause(cycle)
 

@@ -180,7 +180,7 @@ abstract class CycleRecurrenceStoreContractTest : StoreContract() {
 
                 val listed = store.runInTransaction { recurrences.readRecurrences(it) }
 
-                assertThat(listed.single().everyByCalendar).isFalse()
+                assertThat(listed.single().isEveryCalendarBased).isFalse()
             }
 
         @Test

@@ -1,9 +1,9 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.cycle.CycleLane
+import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.cycle.CycleOptions
-import io.github.pendenzlib.cycle.CycleStart
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.cycle.CycleStartRequest
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.NewTask
 import java.time.Instant
@@ -56,11 +56,11 @@ public class TaskContext<ID : Any>
          *   nor `String`, for a task in the lane of a cycle.
          */
         public val cycleId: ID?
-            get() = CycleLane.idOf(lane, id)
+            get() = CycleLaneCodec.decode(lane, id)
 
         internal var chain: Chain<ID>? = null
         private val collected = ArrayList<NewTask<ID>>()
-        private val startedCycles = ArrayList<CycleStart<ID, *>>()
+        private val startedCycles = ArrayList<CycleStartRequest<ID, *>>()
         private val attached = LinkedHashMap<String, String>()
 
         /** The provenance pairs attached so far. */
@@ -133,7 +133,7 @@ public class TaskContext<ID : Any>
         }
 
         /** The cycle starts collected so far, in order. */
-        internal val cycleStarts: List<CycleStart<ID, *>>
+        internal val cycleStarts: List<CycleStartRequest<ID, *>>
             get() = startedCycles
 
         /**
@@ -150,7 +150,7 @@ public class TaskContext<ID : Any>
          */
         public fun <P : Any> startCycle(
             type: TaskType<P>,
-            tasks: CycleTasks<P>,
+            tasks: CycleTaskDefinition<P>,
         ) {
             cycleStart(type, tasks) {}
         }
@@ -165,7 +165,7 @@ public class TaskContext<ID : Any>
         @JvmSynthetic
         public fun <P : Any> startCycle(
             type: TaskType<P>,
-            tasks: CycleTasks<P>,
+            tasks: CycleTaskDefinition<P>,
             block: CycleOptions.Builder<ID>.() -> Unit,
         ) {
             cycleStart(type, tasks, block)
@@ -174,7 +174,7 @@ public class TaskContext<ID : Any>
         /** Starts a cycle with the attributes [options] sets, for Java: `o -> o.description("October")`. */
         public fun <P : Any> startCycle(
             type: TaskType<P>,
-            tasks: CycleTasks<P>,
+            tasks: CycleTaskDefinition<P>,
             options: Consumer<CycleOptions.Builder<ID>>,
         ) {
             cycleStart(type, tasks, options::accept)
@@ -183,7 +183,7 @@ public class TaskContext<ID : Any>
         /** Collects a cycle start whose options start with what it inherits; [set] may change them. */
         private fun <P : Any> cycleStart(
             type: TaskType<P>,
-            tasks: CycleTasks<P>,
+            tasks: CycleTaskDefinition<P>,
             set: (CycleOptions.Builder<ID>) -> Unit,
         ) {
             val chain =

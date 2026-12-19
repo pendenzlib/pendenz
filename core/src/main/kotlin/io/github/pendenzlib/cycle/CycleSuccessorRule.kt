@@ -7,14 +7,14 @@ import io.github.pendenzlib.schedule.ScheduleCreatorUtils
  * A rule of `Builder.cycleAfter` (ADR 0067): after every cycle of the task type [predecessor] a cycle of
  * [type] is planned, which waits until its predecessor has ended as [end] asks.
  */
-internal class CycleSuccessor(
+internal class CycleSuccessorRule(
     val predecessor: String,
     val type: String,
     val end: PredecessorEnd,
 )
 
 /** A rule as the builder took it, before the queue is built: the two types as instances. */
-internal class DeclaredSuccessor(
+internal class DeclaredCycleSuccessorRule(
     val predecessor: TaskType<*>,
     val type: TaskType<*>,
     val end: PredecessorEnd,
@@ -25,33 +25,33 @@ internal class DeclaredSuccessor(
  * tasks, in `created_by`; nobody else may use it, because the pass for
  * cycles finds by it the successors it calls off (ADR 0067).
  */
-internal object SuccessorMark {
-    const val PREFIX: String = "successor:"
+internal object SuccessorCreatorUtils {
+    const val CREATOR_PREFIX: String = "successor:"
 
     /** The creator of every cycle that a rule plans behind a cycle of the type [predecessor]. */
-    fun creator(predecessor: String): String = PREFIX + predecessor
+    fun createCreator(predecessor: String): String = CREATOR_PREFIX + predecessor
 
     fun requireNotReserved(
-        what: String,
+        valueName: String,
         value: String?,
     ) {
-        require(value?.startsWith(PREFIX) != true) {
-            "$what '$value' starts with '$PREFIX', which the successors of cycles reserve"
+        require(value?.startsWith(CREATOR_PREFIX) != true) {
+            "$valueName '$value' starts with '$CREATOR_PREFIX', which the successors of cycles reserve"
         }
     }
 }
 
 /** The creators the queue writes by itself: no caller may pass one (ADR 0033, ADR 0059, ADR 0067). */
-internal object ReservedCreators {
+internal object ReservedCreatorCheck {
     fun requireNone(createdBy: String?) {
         ScheduleCreatorUtils.requireNotReserved("createdBy", createdBy)
-        RecurrenceMark.requireNotReserved("createdBy", createdBy)
-        SuccessorMark.requireNotReserved("createdBy", createdBy)
+        RecurrenceCreatorUtils.requireNotReserved("createdBy", createdBy)
+        SuccessorCreatorUtils.requireNotReserved("createdBy", createdBy)
     }
 }
 
 /** The rules of a queue, checked when it is built (ADR 0067). */
-internal object CycleSuccessors {
+internal object CycleSuccessorRuleCheck {
     /**
      * The rules by the name of their predecessor type, in the order they were declared.
      *
@@ -60,12 +60,12 @@ internal object CycleSuccessors {
      * @throws IllegalArgumentException for a rule that names a type that is not registered, a successor type
      *   without a cycle source, a rule on a queue without cycles, and rules that form a circle.
      */
-    fun checked(
-        declared: List<DeclaredSuccessor>,
+    fun checkRules(
+        declared: List<DeclaredCycleSuccessorRule>,
         isRegistered: (TaskType<*>) -> Boolean,
         hasSource: (TaskType<*>) -> Boolean,
         cyclesEnabled: Boolean,
-    ): Map<String, List<CycleSuccessor>> {
+    ): Map<String, List<CycleSuccessorRule>> {
         if (declared.isEmpty()) return emptyMap()
         // First: without cycles, a missing source would name the wrong step
         require(cyclesEnabled) {
@@ -85,14 +85,14 @@ internal object CycleSuccessors {
         }
         val rules =
             declared
-                .map { CycleSuccessor(it.predecessor.name, it.type.name, it.end) }
+                .map { CycleSuccessorRule(it.predecessor.name, it.type.name, it.end) }
                 .groupBy { it.predecessor }
         requireNoCircle(rules)
         return rules
     }
 
     /** Follows the rules from every type and refuses a way that comes back to a type it has passed. */
-    private fun requireNoCircle(rules: Map<String, List<CycleSuccessor>>) {
+    private fun requireNoCircle(rules: Map<String, List<CycleSuccessorRule>>) {
         val clear = HashSet<String>()
 
         fun follow(

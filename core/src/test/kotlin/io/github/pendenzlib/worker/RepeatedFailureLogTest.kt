@@ -9,7 +9,7 @@ import io.github.pendenzlib.Retention
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WakeUp
 import io.github.pendenzlib.WorkerOptions
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
@@ -226,7 +226,7 @@ class RepeatedFailureLogTest {
                         cycleSource(greet) { _ ->
                             asked.incrementAndGet()
                             check(!sourceFails.get()) { "no connection to the ledger" }
-                            CycleTasks.of(listOf(Greeting("Ada")))
+                            CycleTaskDefinition.of(listOf(Greeting("Ada")))
                         }
                     }
                 pendenz.cycles.plan(greet)

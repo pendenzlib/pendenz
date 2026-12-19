@@ -1,7 +1,7 @@
 package io.github.pendenzlib
 
 import io.github.pendenzlib.cycle.CycleRecurrence
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
@@ -194,7 +194,7 @@ class DatabasePrivilegesEndToEndTest {
                         enableCycles(cycleTable)
                         enableRecurringCycles(recurrenceTable)
                         register(sendInvoice) { _, _ -> }
-                        cycleSource(sendInvoice) { CycleTasks.of(invoices) }
+                        cycleSource(sendInvoice) { CycleTaskDefinition.of(invoices) }
                     }
 
                 // Act
@@ -225,7 +225,7 @@ class DatabasePrivilegesEndToEndTest {
                     }
 
                 // Act
-                val cycleId = pendenz.cycles.start(fleeting, CycleTasks.of(invoices))
+                val cycleId = pendenz.cycles.start(fleeting, CycleTaskDefinition.of(invoices))
                 startWorker(pendenz)
 
                 // Assert
@@ -484,7 +484,7 @@ class DatabasePrivilegesEndToEndTest {
                     enableResourceBlocks(blockTable)
                     enableExecutionTimeouts(timeoutTable)
                     register(sendInvoice) { _, _ -> }
-                    cycleSource(sendInvoice) { CycleTasks.of(listOf(Invoice(4711))) }
+                    cycleSource(sendInvoice) { CycleTaskDefinition.of(listOf(Invoice(4711))) }
                 }
 
             // Act

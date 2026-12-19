@@ -2,9 +2,9 @@ package io.github.pendenzlib.schema
 
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskStatusTransitions
-import io.github.pendenzlib.cycle.CycleLane
+import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.cycle.CycleStatus
-import io.github.pendenzlib.cycle.CycleStatusTransitions
+import io.github.pendenzlib.cycle.CycleStatusTransitionUtils
 import java.time.Duration
 
 /**
@@ -174,9 +174,9 @@ public object PostgresOperatorDdlGenerator {
                 |BEGIN
                 |    SELECT $TASK_ALIAS.${columns.lane} INTO lane FROM $quotedTable AS $TASK_ALIAS, ${args()}
                 |    WHERE $TASK_ALIAS.${columns.id} = $arg.${PostgresOperatorMoveSql.ID_ALIAS};
-                |    IF left($VARIABLE_BLOCK_LABEL.lane, ${CycleLane.PREFIX.length}) = '${CycleLane.PREFIX}' THEN
+                |    IF left($VARIABLE_BLOCK_LABEL.lane, ${CycleLaneCodec.LANE_PREFIX.length}) = '${CycleLaneCodec.LANE_PREFIX}' THEN
                 |        BEGIN
-                |            cycle_id := CAST(substr($VARIABLE_BLOCK_LABEL.lane, ${CycleLane.PREFIX.length + 1}) AS $cycleIdType);
+                |            cycle_id := CAST(substr($VARIABLE_BLOCK_LABEL.lane, ${CycleLaneCodec.LANE_PREFIX.length + 1}) AS $cycleIdType);
                 |        EXCEPTION WHEN data_exception THEN
                 |            cycle_id := NULL;
                 |        END;
@@ -251,7 +251,7 @@ public object PostgresOperatorDdlGenerator {
         val quotedTable = SqlIdentifierQuoter.quoteTable(taskTable.name)
         val quotedCycleTable = SqlIdentifierQuoter.quoteTable(cycleTable.name)
         val quotedFunction = SqlIdentifierQuoter.quoteDerivedName(cycleTable.name, "_cancel")
-        val cancellable = CycleStatusTransitions.sourcesOf(CycleStatus.CANCELLED).sqlList()
+        val cancellable = CycleStatusTransitionUtils.getSourcesOf(CycleStatus.CANCELLED).sqlList()
         val tasks = TaskStatusTransitions.cancellable.sortedBy { it.ordinal }.sqlList()
         val arg = PostgresOperatorMoveSql.ARGUMENTS_ALIAS
         val caller =
@@ -276,7 +276,7 @@ public object PostgresOperatorDdlGenerator {
             TASK_ALIAS,
         ).createSetClause(TaskStatus.CANCELLED)}
             |    FROM ${PostgresOperatorMoveSql.createFunctionArguments(more = caller)}
-            |    WHERE $TASK_ALIAS.${columns.lane} = ${CycleLane.sql(
+            |    WHERE $TASK_ALIAS.${columns.lane} = ${CycleLaneCodec.createLaneSql(
             "$arg.${PostgresOperatorMoveSql.ID_ALIAS}",
         )} AND $TASK_ALIAS.${columns.status} IN ($tasks);
             |    RETURN true;

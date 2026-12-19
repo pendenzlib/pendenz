@@ -10,7 +10,7 @@ import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.cycle.CycleEvent
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
@@ -106,12 +106,13 @@ class TaskListenerTest {
 
         override fun onCycleStarted(event: CycleEvent<Long>) {
             events +=
-                "cycle started ${event.type} #${event.id}: ${event.tasks} tasks, ${event.held} held"
+                "cycle started ${event.type} #${event.id}: ${event.taskCount} tasks, ${event.heldTaskCount} held"
         }
 
         override fun onCycleMoved(event: CycleEvent<Long>) {
             events +=
-                "${event.operation} #${event.id} ${event.from} -> ${event.to} by ${event.actor}: ${event.tasks} tasks"
+                "${event.operation} #${event.id} ${event.fromStatus} -> ${event.toStatus} by ${event.actor}: " +
+                "${event.taskCount} tasks"
         }
     }
 
@@ -257,7 +258,7 @@ class TaskListenerTest {
                         "greets ${it.name}"
                     })
                 val pendenz = pendenz { register(type) { _, _ -> } }
-                val payloads = CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
+                val payloads = CycleTaskDefinition.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
 
                 val attempt = catchThrowable { runBlocking { pendenz.cycles.start(type, payloads) } }
 
@@ -365,7 +366,7 @@ class TaskListenerTest {
     @Nested
     inner class Cycles {
         private val refund = TaskType.json<Greeting>("refund", hold = Hold.always("second pair of eyes"))
-        private val payloads = CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
+        private val payloads = CycleTaskDefinition.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
 
         @Test
         fun `listener - cycle of three payloads held by the rule - hears one start and no single enqueue`() =

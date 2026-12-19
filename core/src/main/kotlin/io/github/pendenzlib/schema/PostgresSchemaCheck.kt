@@ -3,10 +3,10 @@ package io.github.pendenzlib.schema
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.SchemaFacts
 import io.github.pendenzlib.TaskStatus
-import io.github.pendenzlib.cycle.CycleLane
+import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.PredecessorEnd
-import io.github.pendenzlib.cycle.RecurrenceMark
+import io.github.pendenzlib.cycle.RecurrenceCreatorUtils
 import io.github.pendenzlib.schema.SchemaFinding.Severity
 import io.github.pendenzlib.store.CycleStore
 import java.sql.Connection
@@ -262,7 +262,7 @@ internal object ExpectedTableFactory {
         val columns = table.columnMapping
         val status = TaskStatus.entries.maxBy { it.name.length }.name
         val className = SchemaFacts.EXPIRED_LOCK_CLASS_NAME
-        val lane = CycleLane.PREFIX.length + table.idType.longestText
+        val lane = CycleLaneCodec.LANE_PREFIX.length + table.idType.longestText
         val widths =
             listOfNotNull(
                 RequiredColumnWidth(columns.status, status.length, "the status $status"),
@@ -278,7 +278,7 @@ internal object ExpectedTableFactory {
                     RequiredColumnWidth(
                         columns.lane,
                         lane,
-                        "the lane of a cycle, ${CycleLane.PREFIX} and its id",
+                        "the lane of a cycle, ${CycleLaneCodec.LANE_PREFIX} and its id",
                     )
                 },
                 // The one reason the queue writes by itself; every other comes from the application (ADR 0056)
@@ -375,7 +375,7 @@ internal object ExpectedTableFactory {
         facts: SchemaFacts,
     ): RequiredColumnWidth? =
         facts.recurringTypes.maxByOrNull { it.length }?.let {
-            val creator = RecurrenceMark.creator(it)
+            val creator = RecurrenceCreatorUtils.createCreator(it)
             RequiredColumnWidth(
                 column,
                 creator.length,

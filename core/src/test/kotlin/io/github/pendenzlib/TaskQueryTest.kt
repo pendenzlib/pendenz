@@ -1,6 +1,6 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
@@ -115,8 +115,8 @@ class TaskQueryTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val october = pendenz.cycles.start(sendInvoice, CycleTasks.of(listOf(Invoice(1), Invoice(2))))
-                pendenz.cycles.start(sendInvoice, CycleTasks.of(listOf(Invoice(3))))
+                val october = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(listOf(Invoice(1), Invoice(2))))
+                pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(listOf(Invoice(3))))
                 pendenz.enqueue(sendInvoice, Invoice(4))
 
                 // Act
@@ -131,7 +131,7 @@ class TaskQueryTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val october = pendenz.cycles.start(sendInvoice, CycleTasks.of(listOf(Invoice(1))))
+                val october = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(listOf(Invoice(1))))
                 val tenant = pendenz.enqueue(sendInvoice, Invoice(2)) { lane = "tenant-7" }
                 val query =
                     TaskQuery

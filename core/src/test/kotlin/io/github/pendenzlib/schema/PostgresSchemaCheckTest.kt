@@ -3,7 +3,7 @@ package io.github.pendenzlib.schema
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.cycle.CycleRecurrence
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.listener.LastErrorFormatter
 import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.schedule.Schedule
@@ -717,7 +717,7 @@ class PostgresSchemaCheckTest {
         private fun withARule(): Pendenz<Long> =
             queue {
                 register(archiveInvoice) { _, _ -> }
-                cycleSource(archiveInvoice) { CycleTasks.of(listOf(Invoice("2026-10"))) }
+                cycleSource(archiveInvoice) { CycleTaskDefinition.of(listOf(Invoice("2026-10"))) }
                 cycleAfter(closeInvoice, archiveInvoice)
             }
 
@@ -764,7 +764,7 @@ class PostgresSchemaCheckTest {
         private fun recurring(): Pendenz<Long> =
             queue {
                 enableRecurringCycles(recurrences)
-                cycleSource(closeInvoice) { CycleTasks.of(listOf(Invoice("2026-10"))) }
+                cycleSource(closeInvoice) { CycleTaskDefinition.of(listOf(Invoice("2026-10"))) }
                 cycleRecurrence(closeInvoice, CycleRecurrence.afterEnd(Duration.ofHours(2)))
             }
 
@@ -864,7 +864,7 @@ class PostgresSchemaCheckTest {
             val pendenz =
                 queue {
                     enableRecurringCycles(recurrences)
-                    cycleSource(closeInvoice) { CycleTasks.of(listOf(Invoice("2026-10"))) }
+                    cycleSource(closeInvoice) { CycleTaskDefinition.of(listOf(Invoice("2026-10"))) }
                 }
 
             // Act

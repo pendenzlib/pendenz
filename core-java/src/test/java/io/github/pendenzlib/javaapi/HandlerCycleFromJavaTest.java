@@ -3,7 +3,7 @@ package io.github.pendenzlib.javaapi;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.pendenzlib.cycle.CycleResource;
-import io.github.pendenzlib.cycle.CycleTasks;
+import io.github.pendenzlib.cycle.CycleTaskDefinition;
 import io.github.pendenzlib.TaskQuery;
 import io.github.pendenzlib.TaskRecord;
 import io.github.pendenzlib.TaskType;
@@ -23,7 +23,7 @@ class HandlerCycleFromJavaTest {
     void startCycle_onTheContextWithTypeAndTasksOnly_cycleTasksNameTheStartingTaskAsParent() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(START_MAILING, (ctx, p) -> ctx.startCycle(GREET, CycleTasks.of(GUESTS)))
+                .register(START_MAILING, (ctx, p) -> ctx.startCycle(GREET, CycleTaskDefinition.of(GUESTS)))
                 .register(GREET, (ctx, p) -> {})
                 .build()) {
             Long starting = pendenz.enqueue(START_MAILING, new Greeting("autumn"));
@@ -41,7 +41,7 @@ class HandlerCycleFromJavaTest {
     void startCycle_onTheContextWithDescriptionPriorityIdAndResource_cycleAndTasksCarryThem() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(START_MAILING, (ctx, p) -> ctx.startCycle(GREET, CycleTasks.of(GUESTS), o -> o
+                .register(START_MAILING, (ctx, p) -> ctx.startCycle(GREET, CycleTaskDefinition.of(GUESTS), o -> o
                         .description("autumn mailing")
                         .priority(5)
                         .id(4711L)

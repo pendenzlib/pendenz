@@ -1,8 +1,8 @@
 package io.github.pendenzlib
 
 import io.github.pendenzlib.cycle.CycleEvent
-import io.github.pendenzlib.cycle.CycleLane
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.cycle.CycleLaneCodec
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.listener.OperatorMove
 import io.github.pendenzlib.listener.QueueOperation
 import io.github.pendenzlib.listener.TaskListener
@@ -151,7 +151,12 @@ class HoldTest {
 
                 val attempt =
                     ThrowingCallable {
-                        runBlocking { pendenz.cycles.start(lookalike, CycleTasks.of(listOf(Refund("acme", 9000)))) }
+                        runBlocking {
+                            pendenz.cycles.start(
+                                lookalike,
+                                CycleTaskDefinition.of(listOf(Refund("acme", 9000))),
+                            )
+                        }
                     }
 
                 // Assert
@@ -534,10 +539,13 @@ class HoldTest {
                 val pendenz = pendenz()
 
                 val cycle =
-                    pendenz.cycles.start(refund, CycleTasks.of(List(3) { Refund("c$it", 10) })) { createdBy = "ada" }
+                    pendenz.cycles.start(refund, CycleTaskDefinition.of(List(3) { Refund("c$it", 10) })) {
+                        createdBy =
+                            "ada"
+                    }
 
                 // Assert
-                assertThat(pendenz.cycles.progress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 3))
+                assertThat(pendenz.cycles.readProgress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 3))
                 assertThat(store.getTasks().map { it.statusReason }).containsOnly(SECOND_PAIR_OF_EYES)
             }
 
@@ -547,7 +555,10 @@ class HoldTest {
                 // Arrange
                 val pendenz = pendenz()
                 val cycle =
-                    pendenz.cycles.start(refund, CycleTasks.of(List(3) { Refund("c$it", 10) })) { createdBy = "ada" }
+                    pendenz.cycles.start(refund, CycleTaskDefinition.of(List(3) { Refund("c$it", 10) })) {
+                        createdBy =
+                            "ada"
+                    }
 
                 val resumed = pendenz.cycles.resumeHeld(cycle, SECOND_PAIR_OF_EYES, actor = "bob")
 
@@ -563,14 +574,17 @@ class HoldTest {
                 // Arrange
                 val pendenz = pendenz()
                 val cycle =
-                    pendenz.cycles.start(refund, CycleTasks.of(List(2) { Refund("c$it", 10) })) { createdBy = "ada" }
+                    pendenz.cycles.start(refund, CycleTaskDefinition.of(List(2) { Refund("c$it", 10) })) {
+                        createdBy =
+                            "ada"
+                    }
 
                 pendenz.cycles.resumeHeld(cycle, SECOND_PAIR_OF_EYES, actor = "bob")
 
                 // Assert
                 val move = cycleMoves.single()
                 assertThat(move.operation).isEqualTo(QueueOperation.RESUME_HELD)
-                assertThat(move.tasks).isEqualTo(2)
+                assertThat(move.taskCount).isEqualTo(2)
                 assertThat(move.actor).isEqualTo("bob")
             }
 
@@ -580,13 +594,16 @@ class HoldTest {
                 // Arrange
                 val pendenz = pendenz()
                 val cycle =
-                    pendenz.cycles.start(refund, CycleTasks.of(List(2) { Refund("c$it", 10) })) { createdBy = "ada" }
+                    pendenz.cycles.start(refund, CycleTaskDefinition.of(List(2) { Refund("c$it", 10) })) {
+                        createdBy =
+                            "ada"
+                    }
 
                 val resumed = pendenz.cycles.resumeHeld(cycle, "address unclear", actor = "bob")
 
                 // Assert
                 assertThat(resumed).isZero()
-                assertThat(pendenz.cycles.progress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 2))
+                assertThat(pendenz.cycles.readProgress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 2))
             }
 
         @Test
@@ -595,7 +612,7 @@ class HoldTest {
                 // Arrange: one task is held by the rule, the other by an operator
                 val pendenz = pendenz()
                 val payloads = listOf(Refund("small", 10), Refund("large", 5000))
-                val cycle = pendenz.cycles.start(bigRefund, CycleTasks.of(payloads)) { createdBy = "ada" }
+                val cycle = pendenz.cycles.start(bigRefund, CycleTaskDefinition.of(payloads)) { createdBy = "ada" }
                 val small = store.getTasks().single { it.status == TaskStatus.PENDING }.id
                 pendenz.hold(small, reason = "address unclear")
 
@@ -612,14 +629,17 @@ class HoldTest {
                 // Arrange
                 val pendenz = pendenz()
                 val cycle =
-                    pendenz.cycles.start(refund, CycleTasks.of(List(2) { Refund("c$it", 10) })) { createdBy = "ada" }
+                    pendenz.cycles.start(refund, CycleTaskDefinition.of(List(2) { Refund("c$it", 10) })) {
+                        createdBy =
+                            "ada"
+                    }
                 pendenz.cycles.pause(cycle)
 
                 val resumed = pendenz.cycles.resumeHeld(cycle, SECOND_PAIR_OF_EYES, actor = "bob")
 
                 // Assert
                 assertThat(resumed).isZero()
-                assertThat(pendenz.cycles.progress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 2))
+                assertThat(pendenz.cycles.readProgress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 2))
             }
 
         @Test
@@ -628,13 +648,16 @@ class HoldTest {
                 // Arrange
                 val pendenz = pendenz()
                 val cycle =
-                    pendenz.cycles.start(refund, CycleTasks.of(List(2) { Refund("c$it", 10) })) { createdBy = "ada" }
+                    pendenz.cycles.start(refund, CycleTaskDefinition.of(List(2) { Refund("c$it", 10) })) {
+                        createdBy =
+                            "ada"
+                    }
                 pendenz.cycles.pause(cycle)
 
                 pendenz.cycles.resume(cycle)
 
                 // Assert
-                assertThat(pendenz.cycles.progress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 2))
+                assertThat(pendenz.cycles.readProgress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 2))
                 assertThat(store.getTasks().map { it.statusReason }).containsOnly(SECOND_PAIR_OF_EYES)
             }
 
@@ -644,13 +667,13 @@ class HoldTest {
                 // Arrange
                 val pendenz = pendenz()
                 val payloads = listOf(Refund("small", 10), Refund("large", 5000))
-                val cycle = pendenz.cycles.start(bigRefund, CycleTasks.of(payloads)) { createdBy = "ada" }
+                val cycle = pendenz.cycles.start(bigRefund, CycleTaskDefinition.of(payloads)) { createdBy = "ada" }
                 pendenz.cycles.pause(cycle)
 
                 pendenz.cycles.resume(cycle)
 
                 // Assert
-                assertThat(pendenz.cycles.progress(cycle)).containsExactlyInAnyOrderEntriesOf(
+                assertThat(pendenz.cycles.readProgress(cycle)).containsExactlyInAnyOrderEntriesOf(
                     mapOf(TaskStatus.PENDING to 1, TaskStatus.ON_HOLD to 1),
                 )
             }
@@ -661,7 +684,10 @@ class HoldTest {
                 // Arrange
                 val pendenz = pendenz()
                 val cycle =
-                    pendenz.cycles.start(payout, CycleTasks.of(List(2) { Refund("c$it", 10) })) { createdBy = "ada" }
+                    pendenz.cycles.start(payout, CycleTaskDefinition.of(List(2) { Refund("c$it", 10) })) {
+                        createdBy =
+                            "ada"
+                    }
                 pendenz.cycles.pause(cycle)
                 val one = store.getTasks().first().id
 
@@ -671,7 +697,7 @@ class HoldTest {
 
                 // Assert
                 assertThat(ran).isEqualTo(1)
-                assertThat(pendenz.cycles.progress(cycle)).containsExactlyInAnyOrderEntriesOf(
+                assertThat(pendenz.cycles.readProgress(cycle)).containsExactlyInAnyOrderEntriesOf(
                     mapOf(TaskStatus.SUCCEEDED to 1, TaskStatus.ON_HOLD to 1),
                 )
             }
@@ -681,14 +707,18 @@ class HoldTest {
             runBlocking<Unit> {
                 // Arrange: ada started the cycle; bob would resume it and wants his own refund to ride along
                 val pendenz = pendenz()
-                val cycle = pendenz.cycles.start(refund, CycleTasks.of(listOf(Refund("c", 10)))) { createdBy = "ada" }
+                val cycle =
+                    pendenz.cycles.start(refund, CycleTaskDefinition.of(listOf(Refund("c", 10)))) {
+                        createdBy =
+                            "ada"
+                    }
 
                 val attempt =
                     ThrowingCallable {
                         runBlocking {
                             pendenz.enqueue(refund, Refund("bob", 50_000)) {
                                 createdBy = "bob"
-                                lane = CycleLane.of(cycle)
+                                lane = CycleLaneCodec.encode(cycle)
                             }
                         }
                     }

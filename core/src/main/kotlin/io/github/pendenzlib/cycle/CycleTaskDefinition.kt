@@ -3,7 +3,7 @@ package io.github.pendenzlib.cycle
 /**
  * The resource of a cycle's tasks (ADR 0017): the type's choice or one
  * name for the run. A resource per row comes from the query, see
- * [CycleTasks.query].
+ * [CycleTaskDefinition.query].
  */
 public sealed class CycleResource {
     /** Whatever the task type decides; for a query, the type's fixed resource if it has one, else none. */
@@ -25,7 +25,7 @@ public sealed class CycleResource {
  * application writes, or a list of payloads for small runs.
  */
 
-public sealed class CycleTasks<P : Any> {
+public sealed class CycleTaskDefinition<P : Any> {
     /**
      * A query that yields one row per task, with the payload columns of the
      * task type in their declared order and nothing else. Pendenz wraps it
@@ -38,7 +38,7 @@ public sealed class CycleTasks<P : Any> {
     public class Query<P : Any>(
         public val sql: String,
         public val resource: String? = null,
-    ) : CycleTasks<P>() {
+    ) : CycleTaskDefinition<P>() {
         init {
             require(sql.isNotBlank()) { "the query must not be blank" }
         }
@@ -47,7 +47,7 @@ public sealed class CycleTasks<P : Any> {
     /** Payloads given by the application, inserted one by one in the same transaction. */
     public class Payloads<P : Any>(
         public val payloads: List<P>,
-    ) : CycleTasks<P>()
+    ) : CycleTaskDefinition<P>()
 
     public companion object {
         /** Tasks from [sql]; [resource] is an optional SQL expression per row, see [Query.resource]. */
@@ -56,14 +56,14 @@ public sealed class CycleTasks<P : Any> {
         public fun <P : Any> query(
             sql: String,
             resource: String? = null,
-        ): CycleTasks<P> = Query(sql, resource)
+        ): CycleTaskDefinition<P> = Query(sql, resource)
 
         @JvmStatic
-        public fun <P : Any> of(payloads: List<P>): CycleTasks<P> = Payloads(payloads)
+        public fun <P : Any> of(payloads: List<P>): CycleTaskDefinition<P> = Payloads(payloads)
 
         /** Refuses a resource for the whole cycle beside a query that gives each task its own. */
         internal fun requireOneResource(
-            tasks: CycleTasks<*>,
+            tasks: CycleTaskDefinition<*>,
             resource: CycleResource,
         ) {
             require(tasks !is Query || tasks.resource == null || resource == CycleResource.Default) {

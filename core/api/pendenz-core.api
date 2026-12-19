@@ -176,7 +176,7 @@ public final class io/github/pendenzlib/Pendenz {
 	public final fun executionTimeouts (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun find (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getCallerContextProvider ()Lio/github/pendenzlib/listener/CallerContextProvider;
-	public final fun getCycles ()Lio/github/pendenzlib/cycle/Cycles;
+	public final fun getCycles ()Lio/github/pendenzlib/cycle/CycleService;
 	public final fun getResources ()Lio/github/pendenzlib/resource/ResourceService;
 	public final fun getSchema ()Lio/github/pendenzlib/schema/QueueSchema;
 	public final fun hold (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -343,9 +343,9 @@ public final class io/github/pendenzlib/TaskContext {
 	public final fun getResource ()Ljava/lang/String;
 	public final fun getType ()Ljava/lang/String;
 	public final fun provenance (Ljava/lang/String;Ljava/lang/String;)V
-	public final fun startCycle (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTasks;)V
-	public final fun startCycle (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTasks;Ljava/util/function/Consumer;)V
-	public final synthetic fun startCycle (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTasks;Lkotlin/jvm/functions/Function1;)V
+	public final fun startCycle (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTaskDefinition;)V
+	public final fun startCycle (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTaskDefinition;Ljava/util/function/Consumer;)V
+	public final synthetic fun startCycle (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTaskDefinition;Lkotlin/jvm/functions/Function1;)V
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -710,12 +710,12 @@ public final class io/github/pendenzlib/connection/DataSourceConnectionProvider 
 public final class io/github/pendenzlib/cycle/CycleEvent {
 	public fun <init> (Ljava/lang/Object;Ljava/lang/String;Lio/github/pendenzlib/listener/QueueOperation;Lio/github/pendenzlib/cycle/CycleStatus;Lio/github/pendenzlib/cycle/CycleStatus;Ljava/lang/String;II)V
 	public final fun getActor ()Ljava/lang/String;
-	public final fun getFrom ()Lio/github/pendenzlib/cycle/CycleStatus;
-	public final fun getHeld ()I
+	public final fun getFromStatus ()Lio/github/pendenzlib/cycle/CycleStatus;
+	public final fun getHeldTaskCount ()I
 	public final fun getId ()Ljava/lang/Object;
 	public final fun getOperation ()Lio/github/pendenzlib/listener/QueueOperation;
-	public final fun getTasks ()I
-	public final fun getTo ()Lio/github/pendenzlib/cycle/CycleStatus;
+	public final fun getTaskCount ()I
+	public final fun getToStatus ()Lio/github/pendenzlib/cycle/CycleStatus;
 	public final fun getType ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
@@ -764,18 +764,18 @@ public final class io/github/pendenzlib/cycle/CycleOptions$Companion {
 
 public final class io/github/pendenzlib/cycle/CyclePlan {
 	public static final field Companion Lio/github/pendenzlib/cycle/CyclePlan$Companion;
-	public fun <init> (Lio/github/pendenzlib/cycle/CycleTasks;)V
-	public fun <init> (Lio/github/pendenzlib/cycle/CycleTasks;I)V
-	public fun <init> (Lio/github/pendenzlib/cycle/CycleTasks;ILio/github/pendenzlib/cycle/CycleResource;)V
-	public synthetic fun <init> (Lio/github/pendenzlib/cycle/CycleTasks;ILio/github/pendenzlib/cycle/CycleResource;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lio/github/pendenzlib/cycle/CycleTaskDefinition;)V
+	public fun <init> (Lio/github/pendenzlib/cycle/CycleTaskDefinition;I)V
+	public fun <init> (Lio/github/pendenzlib/cycle/CycleTaskDefinition;ILio/github/pendenzlib/cycle/CycleResource;)V
+	public synthetic fun <init> (Lio/github/pendenzlib/cycle/CycleTaskDefinition;ILio/github/pendenzlib/cycle/CycleResource;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getPriority ()I
 	public final fun getResource ()Lio/github/pendenzlib/cycle/CycleResource;
-	public final fun getTasks ()Lio/github/pendenzlib/cycle/CycleTasks;
-	public static final fun of (Lio/github/pendenzlib/cycle/CycleTasks;)Lio/github/pendenzlib/cycle/CyclePlan;
+	public final fun getTasks ()Lio/github/pendenzlib/cycle/CycleTaskDefinition;
+	public static final fun of (Lio/github/pendenzlib/cycle/CycleTaskDefinition;)Lio/github/pendenzlib/cycle/CyclePlan;
 }
 
 public final class io/github/pendenzlib/cycle/CyclePlan$Companion {
-	public final fun of (Lio/github/pendenzlib/cycle/CycleTasks;)Lio/github/pendenzlib/cycle/CyclePlan;
+	public final fun of (Lio/github/pendenzlib/cycle/CycleTaskDefinition;)Lio/github/pendenzlib/cycle/CyclePlan;
 }
 
 public final class io/github/pendenzlib/cycle/CycleRecord {
@@ -844,10 +844,10 @@ public final class io/github/pendenzlib/cycle/CycleRecurrenceSetting {
 	public final fun getCron ()Ljava/lang/String;
 	public final fun getEnabled ()Z
 	public final fun getEvery ()Ljava/time/Duration;
-	public final fun getEveryByCalendar ()Z
 	public final fun getType ()Ljava/lang/String;
 	public final fun getZone ()Ljava/lang/String;
-	public final fun recurrence ()Lio/github/pendenzlib/cycle/CycleRecurrence;
+	public final fun isEveryCalendarBased ()Z
+	public final fun toRecurrence ()Lio/github/pendenzlib/cycle/CycleRecurrence;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -869,6 +869,38 @@ public final class io/github/pendenzlib/cycle/CycleResource$Fixed : io/github/pe
 	public final fun getName ()Ljava/lang/String;
 }
 
+public final class io/github/pendenzlib/cycle/CycleService {
+	public final fun cancel (Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun cancel$default (Lio/github/pendenzlib/cycle/CycleService;Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun find (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun pause (Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun pause$default (Lio/github/pendenzlib/cycle/CycleService;Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun plan (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/PlanOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final synthetic fun plan (Lio/github/pendenzlib/TaskType;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun plan (Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/PlanOptions;)Ljava/lang/Object;
+	public final synthetic fun plan (Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public static synthetic fun plan$default (Lio/github/pendenzlib/cycle/CycleService;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/PlanOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun plan$default (Lio/github/pendenzlib/cycle/CycleService;Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/PlanOptions;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun readProgress (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun readRecurrences (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun removeRecurrence (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun replan (Ljava/lang/Object;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/PredecessorEnd;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun replan (Ljava/sql/Connection;Ljava/lang/Object;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/PredecessorEnd;)Z
+	public static synthetic fun replan$default (Lio/github/pendenzlib/cycle/CycleService;Ljava/lang/Object;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/PredecessorEnd;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun replan$default (Lio/github/pendenzlib/cycle/CycleService;Ljava/sql/Connection;Ljava/lang/Object;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/PredecessorEnd;ILjava/lang/Object;)Z
+	public final fun resume (Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun resume$default (Lio/github/pendenzlib/cycle/CycleService;Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun resumeHeld (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun setRecurrence (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleRecurrence;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun setRecurrence$default (Lio/github/pendenzlib/cycle/CycleService;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleRecurrence;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun start (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTaskDefinition;Lio/github/pendenzlib/cycle/CycleOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final synthetic fun start (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTaskDefinition;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun start (Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTaskDefinition;Lio/github/pendenzlib/cycle/CycleOptions;)Ljava/lang/Object;
+	public final synthetic fun start (Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTaskDefinition;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public static synthetic fun start$default (Lio/github/pendenzlib/cycle/CycleService;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTaskDefinition;Lio/github/pendenzlib/cycle/CycleOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun start$default (Lio/github/pendenzlib/cycle/CycleService;Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTaskDefinition;Lio/github/pendenzlib/cycle/CycleOptions;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
 public abstract interface class io/github/pendenzlib/cycle/CycleSource {
 	public abstract fun plan (Lio/github/pendenzlib/cycle/CycleRecord;)Lio/github/pendenzlib/cycle/CyclePlan;
 }
@@ -885,74 +917,42 @@ public final class io/github/pendenzlib/cycle/CycleStatus : java/lang/Enum {
 	public static fun values ()[Lio/github/pendenzlib/cycle/CycleStatus;
 }
 
-public final class io/github/pendenzlib/cycle/CycleStatusTransitions {
-	public static final field INSTANCE Lio/github/pendenzlib/cycle/CycleStatusTransitions;
+public final class io/github/pendenzlib/cycle/CycleStatusTransitionUtils {
+	public static final field INSTANCE Lio/github/pendenzlib/cycle/CycleStatusTransitionUtils;
+	public static final fun getSourcesOf (Lio/github/pendenzlib/cycle/CycleStatus;)Ljava/util/Set;
+	public static final fun getTargetsFrom (Lio/github/pendenzlib/cycle/CycleStatus;)Ljava/util/Set;
 	public static final fun isAllowed (Lio/github/pendenzlib/cycle/CycleStatus;Lio/github/pendenzlib/cycle/CycleStatus;)Z
-	public static final fun sourcesOf (Lio/github/pendenzlib/cycle/CycleStatus;)Ljava/util/Set;
-	public static final fun targetsFrom (Lio/github/pendenzlib/cycle/CycleStatus;)Ljava/util/Set;
 }
 
-public abstract class io/github/pendenzlib/cycle/CycleTasks {
-	public static final field Companion Lio/github/pendenzlib/cycle/CycleTasks$Companion;
-	public static final fun of (Ljava/util/List;)Lio/github/pendenzlib/cycle/CycleTasks;
-	public static final fun query (Ljava/lang/String;)Lio/github/pendenzlib/cycle/CycleTasks;
-	public static final fun query (Ljava/lang/String;Ljava/lang/String;)Lio/github/pendenzlib/cycle/CycleTasks;
+public abstract class io/github/pendenzlib/cycle/CycleTaskDefinition {
+	public static final field Companion Lio/github/pendenzlib/cycle/CycleTaskDefinition$Companion;
+	public static final fun of (Ljava/util/List;)Lio/github/pendenzlib/cycle/CycleTaskDefinition;
+	public static final fun query (Ljava/lang/String;)Lio/github/pendenzlib/cycle/CycleTaskDefinition;
+	public static final fun query (Ljava/lang/String;Ljava/lang/String;)Lio/github/pendenzlib/cycle/CycleTaskDefinition;
 }
 
-public final class io/github/pendenzlib/cycle/CycleTasks$Companion {
-	public final fun of (Ljava/util/List;)Lio/github/pendenzlib/cycle/CycleTasks;
-	public final fun query (Ljava/lang/String;)Lio/github/pendenzlib/cycle/CycleTasks;
-	public final fun query (Ljava/lang/String;Ljava/lang/String;)Lio/github/pendenzlib/cycle/CycleTasks;
-	public static synthetic fun query$default (Lio/github/pendenzlib/cycle/CycleTasks$Companion;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lio/github/pendenzlib/cycle/CycleTasks;
+public final class io/github/pendenzlib/cycle/CycleTaskDefinition$Companion {
+	public final fun of (Ljava/util/List;)Lio/github/pendenzlib/cycle/CycleTaskDefinition;
+	public final fun query (Ljava/lang/String;)Lio/github/pendenzlib/cycle/CycleTaskDefinition;
+	public final fun query (Ljava/lang/String;Ljava/lang/String;)Lio/github/pendenzlib/cycle/CycleTaskDefinition;
+	public static synthetic fun query$default (Lio/github/pendenzlib/cycle/CycleTaskDefinition$Companion;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lio/github/pendenzlib/cycle/CycleTaskDefinition;
 }
 
-public final class io/github/pendenzlib/cycle/CycleTasks$Payloads : io/github/pendenzlib/cycle/CycleTasks {
+public final class io/github/pendenzlib/cycle/CycleTaskDefinition$Payloads : io/github/pendenzlib/cycle/CycleTaskDefinition {
 	public fun <init> (Ljava/util/List;)V
 	public final fun getPayloads ()Ljava/util/List;
 }
 
-public final class io/github/pendenzlib/cycle/CycleTasks$Query : io/github/pendenzlib/cycle/CycleTasks {
+public final class io/github/pendenzlib/cycle/CycleTaskDefinition$Query : io/github/pendenzlib/cycle/CycleTaskDefinition {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getResource ()Ljava/lang/String;
 	public final fun getSql ()Ljava/lang/String;
 }
 
-public final class io/github/pendenzlib/cycle/Cycles {
-	public final fun cancel (Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun cancel$default (Lio/github/pendenzlib/cycle/Cycles;Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun find (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun pause (Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun pause$default (Lio/github/pendenzlib/cycle/Cycles;Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun plan (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/PlanOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final synthetic fun plan (Lio/github/pendenzlib/TaskType;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun plan (Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/PlanOptions;)Ljava/lang/Object;
-	public final synthetic fun plan (Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
-	public static synthetic fun plan$default (Lio/github/pendenzlib/cycle/Cycles;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/PlanOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun plan$default (Lio/github/pendenzlib/cycle/Cycles;Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/PlanOptions;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun progress (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun recurrences (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun removeRecurrence (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun replan (Ljava/lang/Object;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/PredecessorEnd;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun replan (Ljava/sql/Connection;Ljava/lang/Object;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/PredecessorEnd;)Z
-	public static synthetic fun replan$default (Lio/github/pendenzlib/cycle/Cycles;Ljava/lang/Object;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/PredecessorEnd;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun replan$default (Lio/github/pendenzlib/cycle/Cycles;Ljava/sql/Connection;Ljava/lang/Object;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/PredecessorEnd;ILjava/lang/Object;)Z
-	public final fun resume (Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun resume$default (Lio/github/pendenzlib/cycle/Cycles;Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun resumeHeld (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun setRecurrence (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleRecurrence;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun setRecurrence$default (Lio/github/pendenzlib/cycle/Cycles;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleRecurrence;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun start (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTasks;Lio/github/pendenzlib/cycle/CycleOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final synthetic fun start (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTasks;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun start (Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTasks;Lio/github/pendenzlib/cycle/CycleOptions;)Ljava/lang/Object;
-	public final synthetic fun start (Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTasks;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
-	public static synthetic fun start$default (Lio/github/pendenzlib/cycle/Cycles;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTasks;Lio/github/pendenzlib/cycle/CycleOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun start$default (Lio/github/pendenzlib/cycle/Cycles;Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTasks;Lio/github/pendenzlib/cycle/CycleOptions;ILjava/lang/Object;)Ljava/lang/Object;
-}
-
 public final class io/github/pendenzlib/cycle/FinishedCycle {
 	public fun <init> (Ljava/lang/Object;Ljava/lang/String;Ljava/time/Instant;I)V
-	public final fun getFailed ()I
+	public final fun getFailedTaskCount ()I
 	public final fun getFinishedAt ()Ljava/time/Instant;
 	public final fun getId ()Ljava/lang/Object;
 	public final fun getType ()Ljava/lang/String;

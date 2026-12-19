@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
-import io.github.pendenzlib.cycle.CycleTasks;
+import io.github.pendenzlib.cycle.CycleTaskDefinition;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.WorkerOptions;
@@ -120,7 +120,8 @@ class JavaFacadeEndToEndTest {
                 // Act
                 try (Connection connection = db.getDataSource().getConnection()) {
                     connection.setAutoCommit(false);
-                    id = pendenz.cycles().start(connection, GREET, CycleTasks.of(List.of(new Greeting("Ada"))));
+                    id = pendenz.cycles()
+                            .start(connection, GREET, CycleTaskDefinition.of(List.of(new Greeting("Ada"))));
                     connection.rollback();
                 }
 

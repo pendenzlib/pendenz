@@ -101,7 +101,7 @@ class HandlerCycleEndToEndTest {
                         ctx,
                         run,
                         ->
-                        ctx.startCycle(sendInvoice, CycleTasks.query(unsentInvoices)) {
+                        ctx.startCycle(sendInvoice, CycleTaskDefinition.query(unsentInvoices)) {
                             description = run.description
                         }
                     }
@@ -120,7 +120,13 @@ class HandlerCycleEndToEndTest {
         fun `context startCycle - query, task with creator and correlation - the tasks inherit them and the parent`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoice, CycleTasks.query(unsentInvoices)) }
+                val pendenz =
+                    pendenz {
+                        ctx,
+                        _,
+                        ->
+                        ctx.startCycle(sendInvoice, CycleTaskDefinition.query(unsentInvoices))
+                    }
                 val starting =
                     pendenz.enqueue(startRun, InvoiceRun("October")) {
                         createdBy = "billing"
@@ -149,7 +155,7 @@ class HandlerCycleEndToEndTest {
                         enableCycles(cycleTable)
                         register(sendInvoice) { _, _ -> }
                         register(startRun) { ctx, run ->
-                            ctx.startCycle(sendInvoice, CycleTasks.query(unsentInvoices)) {
+                            ctx.startCycle(sendInvoice, CycleTaskDefinition.query(unsentInvoices)) {
                                 description = run.description
                             }
                         }
@@ -177,7 +183,9 @@ class HandlerCycleEndToEndTest {
                     Pendenz.create(table) {
                         dataSource(db.dataSource)
                         register(sendInvoice) { _, _ -> }
-                        register(startRun) { ctx, _ -> ctx.startCycle(sendInvoice, CycleTasks.query(unsentInvoices)) }
+                        register(
+                            startRun,
+                        ) { ctx, _ -> ctx.startCycle(sendInvoice, CycleTaskDefinition.query(unsentInvoices)) }
                     }
                 val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
 
@@ -199,7 +207,7 @@ class HandlerCycleEndToEndTest {
                 lateinit var pendenz: Pendenz<Long>
                 pendenz =
                     pendenz { ctx, _ ->
-                        ctx.startCycle(sendInvoice, CycleTasks.query(unsentInvoices))
+                        ctx.startCycle(sendInvoice, CycleTaskDefinition.query(unsentInvoices))
                         pendenz.cancel(ctx.id, actor = "operator")
                     }
                 val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
@@ -219,7 +227,7 @@ class HandlerCycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val broken = """SELECT id, customer FROM "${invoices}_missing""""
-                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoice, CycleTasks.query(broken)) }
+                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoice, CycleTaskDefinition.query(broken)) }
                 val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
 
                 // Act
@@ -239,7 +247,7 @@ class HandlerCycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val slow = """SELECT id, customer FROM "$invoices", pg_sleep(2.5) WHERE sent = false"""
-                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoice, CycleTasks.query(slow)) }
+                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoice, CycleTaskDefinition.query(slow)) }
                 val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
 
                 // Act

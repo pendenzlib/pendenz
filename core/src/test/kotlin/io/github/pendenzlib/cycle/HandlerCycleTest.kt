@@ -56,7 +56,7 @@ class HandlerCycleTest {
     private val startRun = TaskType.json<InvoiceRun>("start-invoice-run", retryPolicy = NoRetry)
     private val sendInvoice = TaskType.json<Invoice>("send-invoice")
     private val heldWithoutReason = TaskType.json<Invoice>("vet-invoice", hold = Hold.rule { _, _ -> " " })
-    private val october = CycleTasks.of(listOf(Invoice(41), Invoice(42), Invoice(43)))
+    private val october = CycleTaskDefinition.of(listOf(Invoice(41), Invoice(42), Invoice(43)))
 
     @Nested
     inner class Start {
@@ -104,8 +104,8 @@ class HandlerCycleTest {
                 // Arrange
                 val pendenz =
                     pendenz { ctx, _ ->
-                        ctx.startCycle(sendInvoice, CycleTasks.of(listOf(Invoice(41)))) { id = 902L }
-                        ctx.startCycle(sendInvoice, CycleTasks.of(listOf(Invoice(42)))) { id = 903L }
+                        ctx.startCycle(sendInvoice, CycleTaskDefinition.of(listOf(Invoice(41)))) { id = 902L }
+                        ctx.startCycle(sendInvoice, CycleTaskDefinition.of(listOf(Invoice(42)))) { id = 903L }
                     }
                 pendenz.enqueue(startRun, InvoiceRun("October"))
 
@@ -119,13 +119,15 @@ class HandlerCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoice, october) { id = 904L } }
-                val outer = pendenz.cycles.start(startRun, CycleTasks.of(listOf(InvoiceRun("October"))))
+                val outer = pendenz.cycles.start(startRun, CycleTaskDefinition.of(listOf(InvoiceRun("October"))))
 
                 pendenz.runPending()
 
                 // Assert
                 assertThat(invoiceTasks().map { it.lane }).containsOnly("cycle:904")
-                assertThat(pendenz.cycles.progress(outer)).containsExactlyEntriesOf(mapOf(TaskStatus.SUCCEEDED to 1))
+                assertThat(
+                    pendenz.cycles.readProgress(outer),
+                ).containsExactlyEntriesOf(mapOf(TaskStatus.SUCCEEDED to 1))
             }
     }
 
@@ -316,7 +318,12 @@ class HandlerCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz =
-                    pendenz { ctx, _ -> ctx.startCycle(sendInvoice, CycleTasks.query("SELECT number FROM invoice")) }
+                    pendenz {
+                        ctx,
+                        _,
+                        ->
+                        ctx.startCycle(sendInvoice, CycleTaskDefinition.query("SELECT number FROM invoice"))
+                    }
                 val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
 
                 pendenz.runPending()
@@ -364,7 +371,7 @@ class HandlerCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val perRow =
-                    CycleTasks.query<Invoice>(
+                    CycleTaskDefinition.query<Invoice>(
                         "SELECT number FROM invoice",
                         resource = "'customer:' || q.number",
                     )
@@ -432,7 +439,7 @@ class HandlerCycleTest {
                     }
 
                     override fun onCycleStarted(event: CycleEvent<Long>) {
-                        events += "cycle ${event.id} started, ${event.tasks} tasks"
+                        events += "cycle ${event.id} started, ${event.taskCount} tasks"
                     }
 
                     override fun onSucceeded(

@@ -4,7 +4,7 @@ import io.github.pendenzlib.listener.CallerContextProvider
 import java.time.Instant
 
 /**
- * The optional attributes of a cycle that is planned: what [Cycles.plan] takes beside the type (ADR 0057,
+ * The optional attributes of a cycle that is planned: what [CycleService.plan] takes beside the type (ADR 0057,
  * ADR 0063). An instance is a value: it can be kept and passed to many calls. Kotlin callers usually set the
  * attributes in a block on the [Builder] instead; Java callers build one with [builder].
  *
@@ -15,7 +15,7 @@ import java.time.Instant
  * @property description a text for operators, stored with the cycle.
  * @property createdBy who or what plans the cycle. [CallerContextProvider.resolveActor] when null.
  * @property id the id to store the cycle under; generated when null.
- * @property paused whether the cycle is planned paused: the pass does not start it until [Cycles.resume]
+ * @property paused whether the cycle is planned paused: the pass does not start it until [CycleService.resume]
  *   (ADR 0064). The mark is written with the row, so no pass sees the cycle without it.
  */
 @Suppress("LongParameterList") // one property per aspect of a plan, by design

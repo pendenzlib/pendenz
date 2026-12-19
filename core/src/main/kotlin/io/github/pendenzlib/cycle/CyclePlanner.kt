@@ -10,7 +10,7 @@ import java.time.Clock
 import java.time.Instant
 
 /** The new plan of a planned cycle: the whole of it, as `Cycles.replan` takes it, and who changes it. */
-internal class PlanChange<ID : Any>(
+internal class CycleReplanRequest<ID : Any>(
     val id: ID,
     val startsAt: Instant?,
     val startsAfter: ID?,
@@ -45,7 +45,7 @@ internal class CyclePlanner<ID : Any>(
         require(type.name in registry.cycleSources) {
             "task type '${type.name}' has no cycle source on this queue; register one with cycleSource()"
         }
-        ReservedCreators.requireNone(createdBy)
+        ReservedCreatorCheck.requireNone(createdBy)
         return NewCycle(
             id = id,
             type = type.name,
@@ -55,7 +55,7 @@ internal class CyclePlanner<ID : Any>(
             status = CycleStatus.PLANNED,
             startsAt = startsAt,
             startsAfter = startsAfter,
-            startsAfterEnd = predecessorEnd(startsAfter, startsAfterEnd),
+            startsAfterEnd = resolveStartsAfterEnd(startsAfter, startsAfterEnd),
             startedAt = null,
             paused = paused,
         )
@@ -78,7 +78,8 @@ internal class CyclePlanner<ID : Any>(
         startsAfter: ID?,
         startsAfterEnd: PredecessorEnd?,
         actor: String?,
-    ): PlanChange<ID> = PlanChange(id, startsAt, startsAfter, predecessorEnd(startsAfter, startsAfterEnd), actor)
+    ): CycleReplanRequest<ID> =
+        CycleReplanRequest(id, startsAt, startsAfter, resolveStartsAfterEnd(startsAfter, startsAfterEnd), actor)
 
     /**
      * Writes [change] if its cycle is still PLANNED; null, with nothing
@@ -86,7 +87,7 @@ internal class CyclePlanner<ID : Any>(
      */
     fun replan(
         transaction: StoreTransaction,
-        change: PlanChange<ID>,
+        change: CycleReplanRequest<ID>,
     ): CycleEvent<ID>? {
         val id = change.id
         val cycle = cycles().findCycle(transaction, id)?.takeIf { it.status == CycleStatus.PLANNED } ?: return null
@@ -101,7 +102,7 @@ internal class CyclePlanner<ID : Any>(
     }
 
     /** What is stored as the end asked of a predecessor: FINISHED unless given, nothing without a predecessor. */
-    private fun predecessorEnd(
+    private fun resolveStartsAfterEnd(
         startsAfter: ID?,
         startsAfterEnd: PredecessorEnd?,
     ): PredecessorEnd? {

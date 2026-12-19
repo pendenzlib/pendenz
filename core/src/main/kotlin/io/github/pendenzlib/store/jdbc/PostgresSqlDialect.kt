@@ -2,7 +2,7 @@ package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
-import io.github.pendenzlib.cycle.CycleLane
+import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.payload.PayloadColumn
@@ -335,7 +335,7 @@ public object PostgresSqlDialect : SqlDialect {
                       AND cycle.${cycleColumns.startsAfterEnd} = '${PredecessorEnd.ANY.name}'))
                   AND NOT EXISTS (
                     SELECT 1 FROM $quotedTable AS task
-                    WHERE task.${taskColumns.lane} = ${CycleLane.sql("predecessor.${cycleColumns.id}")}
+                    WHERE task.${taskColumns.lane} = ${CycleLaneCodec.createLaneSql("predecessor.${cycleColumns.id}")}
                       AND task.${taskColumns.status} = '${TaskStatus.CANCELLED.name}' AND task.${taskColumns.lockedBy} IS NOT NULL
                   )
               ))
@@ -499,7 +499,7 @@ public object PostgresSqlDialect : SqlDialect {
             SELECT cycle.${cycleColumns.id} FROM $quotedCycleTable AS cycle
             WHERE cycle.${cycleColumns.status} = ANY (?) AND NOT EXISTS (
                 SELECT 1 FROM $quotedTable AS task
-                WHERE task.${taskColumns.lane} = ${CycleLane.sql(
+                WHERE task.${taskColumns.lane} = ${CycleLaneCodec.createLaneSql(
                 "cycle.${cycleColumns.id}",
             )} AND task.${taskColumns.status} = ANY (?)
             )
@@ -511,7 +511,7 @@ public object PostgresSqlDialect : SqlDialect {
             UPDATE $quotedCycleTable AS cycle SET ${cycleColumns.status} = ?, ${cycleColumns.finishedAt} = ?, ${cycleColumns.version} = cycle.${cycleColumns.version} + 1
             WHERE cycle.${cycleColumns.id} = ANY (?) AND NOT EXISTS (
                 SELECT 1 FROM $quotedTable AS task
-                WHERE task.${taskColumns.lane} = ${CycleLane.sql(
+                WHERE task.${taskColumns.lane} = ${CycleLaneCodec.createLaneSql(
                 "cycle.${cycleColumns.id}",
             )} AND task.${taskColumns.status} = ANY (?)
             )
@@ -523,7 +523,7 @@ public object PostgresSqlDialect : SqlDialect {
             """
             SELECT cycle.${cycleColumns.id}, cycle.${cycleColumns.type},
                 (SELECT count(*) FROM $quotedTable AS task
-                 WHERE task.${taskColumns.lane} = ${CycleLane.sql(
+                 WHERE task.${taskColumns.lane} = ${CycleLaneCodec.createLaneSql(
                 "cycle.${cycleColumns.id}",
             )} AND task.${taskColumns.status} = ?
                 ) AS ${CycleSql.FAILED_COUNT_ALIAS}
@@ -533,7 +533,7 @@ public object PostgresSqlDialect : SqlDialect {
 
         private val unused =
             """
-            NOT EXISTS (SELECT 1 FROM $quotedTable AS task WHERE task.${taskColumns.lane} = ${CycleLane.sql(
+            NOT EXISTS (SELECT 1 FROM $quotedTable AS task WHERE task.${taskColumns.lane} = ${CycleLaneCodec.createLaneSql(
                 "cycle.${cycleColumns.id}",
             )})
               AND NOT EXISTS (

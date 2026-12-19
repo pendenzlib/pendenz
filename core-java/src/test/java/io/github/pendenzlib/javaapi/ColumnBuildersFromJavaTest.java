@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.pendenzlib.cycle.CycleOptions;
 import io.github.pendenzlib.cycle.CycleStatus;
-import io.github.pendenzlib.cycle.CycleTasks;
+import io.github.pendenzlib.cycle.CycleTaskDefinition;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
@@ -44,7 +44,7 @@ class ColumnBuildersFromJavaTest {
                 .register(GREET, (context, greeting) -> {})
                 .build()) {
             Long cycle = pendenz.cycles().start(
-                    GREET, CycleTasks.of(List.of(new Greeting("Ada"))), new CycleOptions<>());
+                    GREET, CycleTaskDefinition.of(List.of(new Greeting("Ada"))), new CycleOptions<>());
 
             // Act
             pendenz.runPending();

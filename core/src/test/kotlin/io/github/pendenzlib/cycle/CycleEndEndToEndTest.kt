@@ -120,7 +120,8 @@ class CycleEndEndToEndTest {
         return pendenz.startWorker(scope, options).also { workers += it }
     }
 
-    private suspend fun Pendenz<Long>.cycleWithoutTasks(): Long = cycles.start(sendInvoice, CycleTasks.of(emptyList()))
+    private suspend fun Pendenz<Long>.cycleWithoutTasks(): Long =
+        cycles.start(sendInvoice, CycleTaskDefinition.of(emptyList()))
 
     private fun statusOf(id: Long): String? = db.string("""SELECT status FROM "${cycleTable.name}" WHERE id = $id""")
 
@@ -155,7 +156,7 @@ class CycleEndEndToEndTest {
                         enableCycles(cycleTable)
                         listener(reading)
                     }
-                val id = pendenz.cycles.start(sendInvoice, CycleTasks.of(threeInvoices))
+                val id = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(threeInvoices))
 
                 // Act
                 startWorker(pendenz)
@@ -166,7 +167,7 @@ class CycleEndEndToEndTest {
                     assertThat(readByTheListener).isNotEmpty()
                 }
                 assertThat(
-                    ends.map { Triple(it.id, it.type, it.failed) },
+                    ends.map { Triple(it.id, it.type, it.failedTaskCount) },
                 ).containsExactly(Triple(id, "send-invoice", 1))
                 assertThat(readByTheListener).containsExactly("FINISHED")
             }
@@ -191,7 +192,7 @@ class CycleEndEndToEndTest {
                         dataSource(db.dataSource)
                         enableCycles(runs)
                     }
-                val id = pendenz.cycles.start(sendInvoice, CycleTasks.of(threeInvoices))
+                val id = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(threeInvoices))
                 pendenz.runPending()
 
                 // Act
@@ -199,7 +200,7 @@ class CycleEndEndToEndTest {
 
                 // Assert
                 assertThat(
-                    ends.map { Triple(it.id, it.type, it.failed) },
+                    ends.map { Triple(it.id, it.type, it.failedTaskCount) },
                 ).containsExactly(Triple(id, "send-invoice", 1))
             }
 
@@ -283,7 +284,7 @@ class CycleEndEndToEndTest {
                 val store = JdbcTaskStore(table, connections, columns, LocksEveryActiveCycle, cycleTable)
                 val pendenz = queue { store(store) }
                 val withoutTasks = pendenz.cycleWithoutTasks()
-                val withOpenTasks = pendenz.cycles.start(sendInvoice, CycleTasks.of(threeInvoices))
+                val withOpenTasks = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(threeInvoices))
 
                 // Act
                 pendenz.runMaintenance()

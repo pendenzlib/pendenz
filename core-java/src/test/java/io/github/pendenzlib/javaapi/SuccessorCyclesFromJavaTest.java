@@ -6,7 +6,7 @@ import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.cycle.CyclePlan;
 import io.github.pendenzlib.cycle.CycleRecord;
 import io.github.pendenzlib.cycle.CycleStatus;
-import io.github.pendenzlib.cycle.CycleTasks;
+import io.github.pendenzlib.cycle.CycleTaskDefinition;
 import io.github.pendenzlib.cycle.PredecessorEnd;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
 import java.util.List;
@@ -24,14 +24,14 @@ class SuccessorCyclesFromJavaTest {
                 .inMemory()
                 .register(INVITE, (ctx, p) -> {})
                 .register(REMIND, (ctx, p) -> {})
-                .cycleSource(REMIND, cycle -> CyclePlan.of(CycleTasks.of(GUESTS)));
+                .cycleSource(REMIND, cycle -> CyclePlan.of(CycleTaskDefinition.of(GUESTS)));
     }
 
     @Test
     void cycleAfter_withoutAnEnd_theStartPlansTheSuccessorAndThePassStartsItAfterThePredecessor() {
         try (PendenzJava<Long> pendenz = builder().cycleAfter(INVITE, REMIND).build()) {
             // Arrange
-            Long invitations = pendenz.cycles().start(INVITE, CycleTasks.of(GUESTS));
+            Long invitations = pendenz.cycles().start(INVITE, CycleTaskDefinition.of(GUESTS));
             CycleRecord<Long> planned = pendenz.cycles().find(invitations + 1).orElseThrow();
             pendenz.runPending();
 
@@ -52,7 +52,7 @@ class SuccessorCyclesFromJavaTest {
     void cycleAfter_withoutAnEndAndPredecessorCancelled_thePassCallsTheSuccessorOff() {
         try (PendenzJava<Long> pendenz = builder().cycleAfter(INVITE, REMIND).build()) {
             // Arrange
-            Long invitations = pendenz.cycles().start(INVITE, CycleTasks.of(GUESTS));
+            Long invitations = pendenz.cycles().start(INVITE, CycleTaskDefinition.of(GUESTS));
             pendenz.cycles().cancel(invitations);
 
             pendenz.runMaintenance();
@@ -66,7 +66,7 @@ class SuccessorCyclesFromJavaTest {
     void cycleAfter_withAnyAndPredecessorCancelled_thePassStartsTheSuccessor() {
         try (PendenzJava<Long> pendenz = builder().cycleAfter(INVITE, REMIND, PredecessorEnd.ANY).build()) {
             // Arrange
-            Long invitations = pendenz.cycles().start(INVITE, CycleTasks.of(GUESTS));
+            Long invitations = pendenz.cycles().start(INVITE, CycleTaskDefinition.of(GUESTS));
             pendenz.cycles().cancel(invitations);
 
             pendenz.runMaintenance();

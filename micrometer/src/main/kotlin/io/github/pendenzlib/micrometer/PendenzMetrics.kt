@@ -171,8 +171,8 @@ public class PendenzMetrics<ID : Any>
 
         override fun onCycleStarted(event: CycleEvent<ID>) {
             cycleOperation(event)
-            enqueued(event.type, event.tasks)
-            held(event.type, event.held)
+            enqueued(event.type, event.taskCount)
+            held(event.type, event.heldTaskCount)
         }
 
         override fun onCycleMoved(event: CycleEvent<ID>) {
@@ -184,7 +184,7 @@ public class PendenzMetrics<ID : Any>
                 .builder(CYCLES_FINISHED)
                 .description("Cycles marked FINISHED, by whether any of their tasks had failed")
                 .tags(tags)
-                .tags(TYPE, cycle.type, FAILURES, if (cycle.failed == 0) FAILURES_NONE else FAILURES_SOME)
+                .tags(TYPE, cycle.type, FAILURES, if (cycle.failedTaskCount == 0) FAILURES_NONE else FAILURES_SOME)
                 .register(registry)
                 .increment()
         }

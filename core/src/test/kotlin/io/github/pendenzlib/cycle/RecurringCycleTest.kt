@@ -53,8 +53,8 @@ class RecurringCycleTest {
             clock(clock)
             register(invoiceType) { _, _ -> }
             register(sendReminder) { _, _ -> }
-            cycleSource(invoiceType) { CycleTasks.of(invoices) }
-            cycleSource(sendReminder) { CycleTasks.of(invoices) }
+            cycleSource(invoiceType) { CycleTaskDefinition.of(invoices) }
+            cycleSource(sendReminder) { CycleTaskDefinition.of(invoices) }
             listener(
                 object : TaskListener<Long> {
                     override fun onCycleMoved(event: CycleEvent<Long>) {
@@ -547,7 +547,7 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices)) { createdBy = "billing-run" }
+                pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(invoices)) { createdBy = "billing-run" }
                 pendenz.cycles.setRecurrence(sendInvoice, twoHours)
 
                 pendenz.runMaintenance()
@@ -567,7 +567,7 @@ class RecurringCycleTest {
                 pendenz.cycles.setRecurrence(sendInvoice, twoHours, enabled = false)
                 pendenz.runMaintenance()
                 at("2026-10-19T12:40:00Z")
-                pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices)) { createdBy = "billing-run" }
+                pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(invoices)) { createdBy = "billing-run" }
                 pendenz.runAndPass()
                 pendenz.cycles.setRecurrence(sendInvoice, twoHours)
 
@@ -704,17 +704,17 @@ class RecurringCycleTest {
             }
 
         @Test
-        fun `recurrences - row that no rule can be read from - is listed as it stands`() =
+        fun `readRecurrences - row that no rule can be read from - is listed as it stands`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
                 row(CycleRecurrenceSetting("send-invoice", true, null, "every night", null))
 
-                val listed = pendenz.cycles.recurrences()
+                val listed = pendenz.cycles.readRecurrences()
 
                 // Assert
                 assertThat(listed.map { it.cron }).containsExactly("every night")
-                assertThatThrownBy { listed.single().recurrence() }.isInstanceOf(IllegalArgumentException::class.java)
+                assertThatThrownBy { listed.single().toRecurrence() }.isInstanceOf(IllegalArgumentException::class.java)
             }
     }
 
@@ -747,7 +747,7 @@ class RecurringCycleTest {
             }
 
         @Test
-        fun `recurrences - one by interval, one by cron with a zone - lists both by type`() =
+        fun `readRecurrences - one by interval, one by cron with a zone - lists both by type`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
@@ -757,12 +757,12 @@ class RecurringCycleTest {
                 )
                 pendenz.cycles.setRecurrence(sendInvoice, twoHours, enabled = false)
 
-                val listed = pendenz.cycles.recurrences()
+                val listed = pendenz.cycles.readRecurrences()
 
                 // Assert
                 assertThat(listed.map { it.type }).containsExactly("send-invoice", "send-reminder")
                 assertThat(listed.map { it.enabled }).containsExactly(false, true)
-                assertThat(listed.map { it.recurrence() })
+                assertThat(listed.map { it.toRecurrence() })
                     .containsExactly(twoHours, CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin")))
             }
 
@@ -777,7 +777,7 @@ class RecurringCycleTest {
 
                 // Assert
                 assertThat(removed).containsExactly(true, false)
-                assertThat(pendenz.cycles.recurrences()).isEmpty()
+                assertThat(pendenz.cycles.readRecurrences()).isEmpty()
             }
 
         @Test
@@ -788,7 +788,7 @@ class RecurringCycleTest {
                 pendenz.runMaintenance()
 
                 // Assert
-                assertThat(pendenz.cycles.recurrences().map { it.recurrence() }).containsExactly(twoHours)
+                assertThat(pendenz.cycles.readRecurrences().map { it.toRecurrence() }).containsExactly(twoHours)
                 assertThat(pendenz.allCycles()).hasSize(1)
             }
 
@@ -802,9 +802,9 @@ class RecurringCycleTest {
                 pendenz.runPending()
 
                 // Assert
-                val row = pendenz.cycles.recurrences().single()
+                val row = pendenz.cycles.readRecurrences().single()
                 assertThat(row.enabled).isFalse()
-                assertThat(row.recurrence()).isEqualTo(atThree)
+                assertThat(row.toRecurrence()).isEqualTo(atThree)
             }
 
         @Test
@@ -845,7 +845,7 @@ class RecurringCycleTest {
 
                 val refused =
                     runCatching {
-                        pendenz.cycles.start(sendInvoice, CycleTasks.of(invoices)) {
+                        pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(invoices)) {
                             createdBy = byRecurrence
                         }
                     }

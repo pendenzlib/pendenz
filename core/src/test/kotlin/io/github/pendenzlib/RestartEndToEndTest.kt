@@ -1,7 +1,7 @@
 package io.github.pendenzlib
 
 import io.github.pendenzlib.cycle.CycleStatus
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.PostgresOperatorDdlGenerator
@@ -135,7 +135,7 @@ class RestartEndToEndTest {
                 // Assert
                 assertThat(restart.await()).isFalse()
                 assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.CANCELLED)
-                assertThat(pendenz.cycles.progress(cycle))
+                assertThat(pendenz.cycles.readProgress(cycle))
                     .containsExactlyInAnyOrderEntriesOf(mapOf(TaskStatus.SUCCEEDED to 2, TaskStatus.FAILED to 1))
             }
 
@@ -154,7 +154,7 @@ class RestartEndToEndTest {
                 // Assert
                 assertThat(cancel.await()).isTrue()
                 assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.CANCELLED)
-                assertThat(pendenz.cycles.progress(cycle))
+                assertThat(pendenz.cycles.readProgress(cycle))
                     .containsExactlyInAnyOrderEntriesOf(mapOf(TaskStatus.SUCCEEDED to 2, TaskStatus.CANCELLED to 1))
             }
     }
@@ -174,7 +174,7 @@ class RestartEndToEndTest {
                 // Assert
                 restart.commit()
                 assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.ACTIVE)
-                assertThat(pendenz.cycles.progress(cycle)).containsEntry(TaskStatus.PENDING, 1)
+                assertThat(pendenz.cycles.readProgress(cycle)).containsEntry(TaskStatus.PENDING, 1)
             }
 
         @Test
@@ -240,7 +240,9 @@ class RestartEndToEndTest {
                 pendenz.runPending()
                 pendenz.runMaintenance()
                 assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.FINISHED)
-                assertThat(pendenz.cycles.progress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.SUCCEEDED to 3))
+                assertThat(
+                    pendenz.cycles.readProgress(cycle),
+                ).containsExactlyEntriesOf(mapOf(TaskStatus.SUCCEEDED to 3))
             }
     }
 
@@ -481,7 +483,7 @@ class RestartEndToEndTest {
             cycleStatus: CycleStatus,
         ): Pair<Long, Long> {
             val invoice = Invoice(if (status == TaskStatus.FAILED) 3 else 1)
-            val cycle = pendenz.cycles.start(send, CycleTasks.of(listOf(invoice)))
+            val cycle = pendenz.cycles.start(send, CycleTaskDefinition.of(listOf(invoice)))
             val id = pendenz.tasks(TaskQuery(lane = "cycle:$cycle")).single().id
             if (status == TaskStatus.CANCELLED) pendenz.cancel(id) else pendenz.runPending()
             when (cycleStatus) {
@@ -507,7 +509,7 @@ class RestartEndToEndTest {
 
     /** A cycle of three invoices that ran: two SUCCEEDED, the third FAILED, the cycle not yet swept. */
     private suspend fun cycleWithAFailure(): Long {
-        val cycle = pendenz.cycles.start(send, CycleTasks.of((1..3).map { Invoice(it) }))
+        val cycle = pendenz.cycles.start(send, CycleTaskDefinition.of((1..3).map { Invoice(it) }))
         pendenz.runPending()
         return cycle
     }

@@ -1,10 +1,10 @@
 package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.TaskStatus
-import io.github.pendenzlib.cycle.CycleLane
+import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.cycle.CycleRecord
 import io.github.pendenzlib.cycle.CycleStatus
-import io.github.pendenzlib.cycle.CycleStatusTransitions
+import io.github.pendenzlib.cycle.CycleStatusTransitionUtils
 import io.github.pendenzlib.cycle.FinishedCycle
 import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.payload.PayloadColumn
@@ -135,11 +135,11 @@ internal class JdbcCycleStore<ID : Any>(
 
     /** The id in a cycle's lane; null for another lane, and for text after the prefix that is no id. */
     private fun parseCycleId(lane: String): ID? =
-        if (!CycleLane.isCycleLane(lane)) {
+        if (!CycleLaneCodec.isCycleLane(lane)) {
             null
         } else {
             try {
-                idType.parse(lane.removePrefix(CycleLane.PREFIX))
+                idType.parse(lane.removePrefix(CycleLaneCodec.LANE_PREFIX))
             } catch (_: IllegalArgumentException) {
                 null
             }
@@ -292,7 +292,7 @@ internal class JdbcCycleStore<ID : Any>(
         now: Instant,
     ): List<FinishedCycle<ID>> {
         val connection = transaction.jdbc
-        val finishable = CycleStatusTransitions.sourcesOf(CycleStatus.FINISHED).map { it.name }
+        val finishable = CycleStatusTransitionUtils.getSourcesOf(CycleStatus.FINISHED).map { it.name }
         val unfinished = OperatorMoveUtils.unfinishedStatuses.map { it.name }
         val locked =
             connection.runQuery(sql.lockFinishableCycles, { bind ->

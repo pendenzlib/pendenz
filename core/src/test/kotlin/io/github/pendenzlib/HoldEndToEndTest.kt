@@ -1,6 +1,6 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
@@ -237,7 +237,7 @@ class HoldEndToEndTest {
                 val pendenz = pendenz()
                 startWorker(pendenz)
                 val payloads = List(5) { Refund("customer-$it", 10) }
-                val cycle = pendenz.cycles.start(refund, CycleTasks.of(payloads)) { createdBy = "ada" }
+                val cycle = pendenz.cycles.start(refund, CycleTaskDefinition.of(payloads)) { createdBy = "ada" }
 
                 // Act
                 val resumed = pendenz.cycles.resumeHeld(cycle, SECOND_PAIR_OF_EYES, actor = "bob")
@@ -245,7 +245,7 @@ class HoldEndToEndTest {
                 // Assert
                 assertThat(resumed).isEqualTo(5)
                 await atMost Duration.ofSeconds(10) untilAsserted {
-                    val progress = runBlocking { pendenz.cycles.progress(cycle) }
+                    val progress = runBlocking { pendenz.cycles.readProgress(cycle) }
                     assertThat(progress).containsExactlyEntriesOf(mapOf(TaskStatus.SUCCEEDED to 5))
                 }
                 assertThat(
@@ -258,14 +258,14 @@ class HoldEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val cycle = pendenz.cycles.start(refund, CycleTasks.of(List(3) { Refund("customer-$it", 10) }))
+                val cycle = pendenz.cycles.start(refund, CycleTaskDefinition.of(List(3) { Refund("customer-$it", 10) }))
 
                 // Act
                 val resumed = pendenz.cycles.resumeHeld(cycle, "address unclear", actor = "bob")
 
                 // Assert
                 assertThat(resumed).isZero()
-                assertThat(pendenz.cycles.progress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 3))
+                assertThat(pendenz.cycles.readProgress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 3))
             }
 
         @Test
@@ -273,7 +273,7 @@ class HoldEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val cycle = pendenz.cycles.start(refund, CycleTasks.of(List(3) { Refund("customer-$it", 10) }))
+                val cycle = pendenz.cycles.start(refund, CycleTaskDefinition.of(List(3) { Refund("customer-$it", 10) }))
                 pendenz.cycles.pause(cycle)
 
                 // Act
@@ -295,7 +295,7 @@ class HoldEndToEndTest {
                 val pendenz = pendenz()
 
                 // Act
-                val cycle = pendenz.cycles.start(refund, CycleTasks.of(List(3) { Refund("customer-$it", 10) }))
+                val cycle = pendenz.cycles.start(refund, CycleTaskDefinition.of(List(3) { Refund("customer-$it", 10) }))
 
                 // Assert
                 assertThat(

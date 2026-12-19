@@ -8,7 +8,7 @@ import io.github.pendenzlib.EnqueueRequest;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.WorkerOptions;
-import io.github.pendenzlib.cycle.CycleTasks;
+import io.github.pendenzlib.cycle.CycleTaskDefinition;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
 import io.github.pendenzlib.javaapi.testing.SpinningExecutor;
 import io.github.pendenzlib.schema.IdType;
@@ -208,7 +208,7 @@ class FacadeExceptionsFromJavaTest {
                 SQLException caught = null;
 
                 try {
-                    pendenz.cycles().start(closed, GREET, CycleTasks.of(List.of(new Greeting("Ada"))));
+                    pendenz.cycles().start(closed, GREET, CycleTaskDefinition.of(List.of(new Greeting("Ada"))));
                 } catch (SQLException e) {
                     caught = e;
                 }

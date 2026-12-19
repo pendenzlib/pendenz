@@ -13,7 +13,7 @@ import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.Verdict
 import io.github.pendenzlib.WorkerOptions
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.StoreClaimRequest
@@ -365,7 +365,7 @@ class PendenzMetricsTest {
                 // Arrange
                 val refund = TaskType.json<Greeting>("refund", hold = Hold.always("second pair of eyes"))
                 val pendenz = pendenz { register(refund) { _, _ -> } }
-                val payloads = CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
+                val payloads = CycleTaskDefinition.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
 
                 pendenz.cycles.start(refund, payloads) { createdBy = "ada" }
 
@@ -381,7 +381,7 @@ class PendenzMetricsTest {
                 // Arrange
                 val refund = TaskType.json<Greeting>("refund", hold = Hold.always("second pair of eyes"))
                 val pendenz = pendenz { register(refund) { _, _ -> } }
-                val payloads = CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
+                val payloads = CycleTaskDefinition.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
                 val cycle = pendenz.cycles.start(refund, payloads) { createdBy = "ada" }
 
                 pendenz.cycles.resumeHeld(cycle, "second pair of eyes", actor = "bob")
@@ -397,7 +397,7 @@ class PendenzMetricsTest {
                 val pendenz =
                     pendenz {
                         register(greet) { _, _ -> }
-                        cycleSource(greet) { CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))) }
+                        cycleSource(greet) { CycleTaskDefinition.of(listOf(Greeting("Ada"), Greeting("Bob"))) }
                     }
                 val cycle = pendenz.cycles.plan(greet)
 
@@ -416,7 +416,7 @@ class PendenzMetricsTest {
                 val pendenz =
                     pendenz {
                         register(greet) { _, _ -> }
-                        cycleSource(greet) { CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))) }
+                        cycleSource(greet) { CycleTaskDefinition.of(listOf(Greeting("Ada"), Greeting("Bob"))) }
                     }
                 val cycle = pendenz.cycles.plan(greet) { startsAt = clock.instant().plusSeconds(3600) }
 
@@ -437,7 +437,7 @@ class PendenzMetricsTest {
                 val pendenz =
                     pendenz {
                         register(greet) { _, _ -> }
-                        cycleSource(greet) { CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))) }
+                        cycleSource(greet) { CycleTaskDefinition.of(listOf(Greeting("Ada"), Greeting("Bob"))) }
                     }
                 pendenz.cycles.plan(greet)
 
@@ -457,8 +457,8 @@ class PendenzMetricsTest {
                     pendenz {
                         register(invoice) { _, customer -> check(customer.name != "Cleo") { "no address on file" } }
                     }
-                pendenz.cycles.start(invoice, CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))))
-                pendenz.cycles.start(invoice, CycleTasks.of(listOf(Greeting("Ada"), Greeting("Cleo"))))
+                pendenz.cycles.start(invoice, CycleTaskDefinition.of(listOf(Greeting("Ada"), Greeting("Bob"))))
+                pendenz.cycles.start(invoice, CycleTaskDefinition.of(listOf(Greeting("Ada"), Greeting("Cleo"))))
                 pendenz.runPending()
 
                 pendenz.runMaintenance()
@@ -478,7 +478,7 @@ class PendenzMetricsTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { register(greet) { _, _ -> } }
-                val cycle = pendenz.cycles.start(greet, CycleTasks.of(listOf(Greeting("Ada"))))
+                val cycle = pendenz.cycles.start(greet, CycleTaskDefinition.of(listOf(Greeting("Ada"))))
                 pendenz.cycles.cancel(cycle)
 
                 pendenz.runMaintenance()

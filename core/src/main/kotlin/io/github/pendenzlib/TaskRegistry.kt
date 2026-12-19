@@ -1,6 +1,6 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.cycle.CycleSuccessor
+import io.github.pendenzlib.cycle.CycleSuccessorRule
 import io.github.pendenzlib.cycle.RegisteredCycleSource
 import io.github.pendenzlib.listener.LastErrorFormatter
 import io.github.pendenzlib.listener.TaskInterceptor
@@ -24,7 +24,7 @@ internal class TaskRegistry<ID : Any>(
     /** The sources of planned cycles by the name of their task type (ADR 0057). */
     val cycleSources: Map<String, RegisteredCycleSource<ID, *>> = emptyMap(),
     /** The rules by which a cycle follows another, by the name of the predecessor's task type (ADR 0067). */
-    val cycleSuccessors: Map<String, List<CycleSuccessor>> = emptyMap(),
+    val cycleSuccessors: Map<String, List<CycleSuccessorRule>> = emptyMap(),
 ) {
     private val log = LoggerFactory.getLogger(TaskRegistry::class.java)
     val typeNames: Set<String> = entries.keys

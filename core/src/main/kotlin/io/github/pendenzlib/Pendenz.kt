@@ -2,22 +2,22 @@ package io.github.pendenzlib
 
 import io.github.pendenzlib.connection.ConnectionProvider
 import io.github.pendenzlib.connection.DataSourceConnectionProvider
-import io.github.pendenzlib.cycle.CycleLane
+import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.cycle.CyclePass
 import io.github.pendenzlib.cycle.CyclePlan
 import io.github.pendenzlib.cycle.CycleRecord
 import io.github.pendenzlib.cycle.CycleRecurrence
 import io.github.pendenzlib.cycle.CycleRecurrenceSetting
+import io.github.pendenzlib.cycle.CycleService
 import io.github.pendenzlib.cycle.CycleSource
 import io.github.pendenzlib.cycle.CycleStatus
-import io.github.pendenzlib.cycle.CycleSuccessors
-import io.github.pendenzlib.cycle.CycleTasks
-import io.github.pendenzlib.cycle.Cycles
-import io.github.pendenzlib.cycle.DeclaredSuccessor
+import io.github.pendenzlib.cycle.CycleSuccessorRuleCheck
+import io.github.pendenzlib.cycle.CycleTaskDefinition
+import io.github.pendenzlib.cycle.DeclaredCycleSuccessorRule
 import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.cycle.RegisteredCycleSource
-import io.github.pendenzlib.cycle.ReservedCreators
-import io.github.pendenzlib.cycle.SuccessorMark
+import io.github.pendenzlib.cycle.ReservedCreatorCheck
+import io.github.pendenzlib.cycle.SuccessorCreatorUtils
 import io.github.pendenzlib.listener.CallerContextProvider
 import io.github.pendenzlib.listener.CompositeTaskListener
 import io.github.pendenzlib.listener.LastErrorFormatter
@@ -214,7 +214,7 @@ public class Pendenz<ID : Any> private constructor(
         createdBy: String?,
         defaultCorrelation: String?,
     ): List<ID> {
-        ReservedCreators.requireNone(createdBy)
+        ReservedCreatorCheck.requireNone(createdBy)
         val now = clock.instant()
         val tasks = requests.map { it.newTask(createdBy, defaultCorrelation, now) }
         val stored = store.insertAll(transaction, tasks)
@@ -239,8 +239,8 @@ public class Pendenz<ID : Any> private constructor(
     ): NewTask<ID> {
         requireRegistered(type)
         val lane = options.lane
-        require(!CycleLane.isCycleLane(lane)) { "lane '$lane' belongs to a cycle; start a cycle instead" }
-        ReservedCreators.requireNone(options.createdBy)
+        require(!CycleLaneCodec.isCycleLane(lane)) { "lane '$lane' belongs to a cycle; start a cycle instead" }
+        ReservedCreatorCheck.requireNone(options.createdBy)
         ScheduleCreatorUtils.requireNotReserved("idempotencyKey", options.idempotencyKey)
         val spec =
             NewTaskSpec(
@@ -266,8 +266,10 @@ public class Pendenz<ID : Any> private constructor(
         spec: NewTaskSpec<ID>,
     ): ID {
         requireRegistered(type)
-        require(!CycleLane.isCycleLane(spec.lane)) { "lane '${spec.lane}' belongs to a cycle; start a cycle instead" }
-        ReservedCreators.requireNone(spec.createdBy)
+        require(
+            !CycleLaneCodec.isCycleLane(spec.lane),
+        ) { "lane '${spec.lane}' belongs to a cycle; start a cycle instead" }
+        ReservedCreatorCheck.requireNone(spec.createdBy)
         ScheduleCreatorUtils.requireNotReserved("idempotencyKey", spec.idempotencyKey)
         val stored = insertPermitted(transaction, type, payload, spec)
         if (stored.isNew) events.add { it.onEnqueued(stored.id, type.name) }
@@ -344,7 +346,7 @@ public class Pendenz<ID : Any> private constructor(
             val cycle =
                 task.lane
                     ?.takeIf {
-                        CycleLane.isCycleLane(
+                        CycleLaneCodec.isCycleLane(
                             it,
                         )
                     }?.let { store.cycles?.lockCycle(transaction, it) }
@@ -481,7 +483,7 @@ public class Pendenz<ID : Any> private constructor(
      * The operations on cycles and on the rules by which they recur (ADR 0063). An operation throws an
      * [IllegalStateException] when it is called on a queue without `enableCycles()`.
      */
-    public val cycles: Cycles<ID> = Cycles(store, registry, clock, reporting)
+    public val cycles: CycleService<ID> = CycleService(store, registry, clock, reporting)
 
     private val cycleStore: CycleStore<ID>
         get() = checkNotNull(store.cycles) { "cycles are not enabled; call enableCycles() on the builder" }
@@ -506,7 +508,7 @@ public class Pendenz<ID : Any> private constructor(
                 seededRates = registry.types.mapNotNull { it.resource.defaultRate?.name },
                 describesErrorsByDefault = registry.describesErrorsByDefault,
                 seededRecurrences = declaredRecurrences.map { it.type },
-                successorCreators = registry.cycleSuccessors.keys.map { SuccessorMark.creator(it) },
+                successorCreators = registry.cycleSuccessors.keys.map { SuccessorCreatorUtils.createCreator(it) },
                 recurringTypes =
                     if (store.cycleRecurrences ==
                         null
@@ -650,7 +652,7 @@ public class Pendenz<ID : Any> private constructor(
         private val registrations = LinkedHashMap<String, TaskRegistry.Registration<ID, *>>()
         private val schedules = LinkedHashMap<String, RegisteredSchedule<*>>()
         private val cycleSources = LinkedHashMap<String, RegisteredCycleSource<ID, *>>()
-        private val successors = ArrayList<DeclaredSuccessor>()
+        private val successors = ArrayList<DeclaredCycleSuccessorRule>()
         private val listeners = ArrayList<TaskListener<ID>>()
         private val interceptors = ArrayList<TaskInterceptor<ID>>()
         private var callerContextProvider: CallerContextProvider? = null
@@ -843,7 +845,7 @@ public class Pendenz<ID : Any> private constructor(
         @JvmSynthetic
         public fun <P : Any> cycleSource(
             type: TaskType<P>,
-            tasks: (CycleRecord<ID>) -> CycleTasks<P>,
+            tasks: (CycleRecord<ID>) -> CycleTaskDefinition<P>,
         ): Builder<ID> = cycleSource(type, CycleSource { CyclePlan(tasks(it)) })
 
         /**
@@ -870,7 +872,7 @@ public class Pendenz<ID : Any> private constructor(
                     "a cycle of '${type.name}' follows every cycle of '${predecessor.name}' already; " +
                         "the rule is registered twice"
                 }
-                successors += DeclaredSuccessor(predecessor, type, end)
+                successors += DeclaredCycleSuccessorRule(predecessor, type, end)
             }
 
         public fun build(): Pendenz<ID> {
@@ -992,7 +994,7 @@ public class Pendenz<ID : Any> private constructor(
                 interceptors.toList(),
                 lastErrorFormatter ?: LastErrorFormatter.DEFAULT,
                 cycleSources.toMap(),
-                CycleSuccessors.checked(
+                CycleSuccessorRuleCheck.checkRules(
                     successors,
                     isRegistered = { registrations[it.name]?.type === it },
                     hasSource = { cycleSources[it.name]?.type === it },

@@ -6,7 +6,7 @@ import static org.awaitility.Awaitility.await;
 import io.github.pendenzlib.cycle.CyclePlan;
 import io.github.pendenzlib.cycle.CycleRecord;
 import io.github.pendenzlib.cycle.CycleStatus;
-import io.github.pendenzlib.cycle.CycleTasks;
+import io.github.pendenzlib.cycle.CycleTaskDefinition;
 import io.github.pendenzlib.cycle.PlanOptions;
 import io.github.pendenzlib.cycle.PredecessorEnd;
 import io.github.pendenzlib.TaskStatus;
@@ -29,7 +29,7 @@ class PlannedCyclesFromJavaTest {
         return PendenzJava.builder()
                 .inMemory()
                 .register(GREET, (ctx, p) -> {})
-                .cycleSource(GREET, cycle -> CyclePlan.of(CycleTasks.of(GUESTS)))
+                .cycleSource(GREET, cycle -> CyclePlan.of(CycleTaskDefinition.of(GUESTS)))
                 .build();
     }
 
@@ -49,7 +49,7 @@ class PlannedCyclesFromJavaTest {
             assertThat(planned.getStartedAt()).isNull();
             assertThat(started.getStatus()).isEqualTo(CycleStatus.ACTIVE);
             assertThat(started.getStartedAt()).isNotNull();
-            assertThat(pendenz.cycles().progress(id)).containsEntry(TaskStatus.PENDING, 2);
+            assertThat(pendenz.cycles().readProgress(id)).containsEntry(TaskStatus.PENDING, 2);
         }
     }
 
@@ -57,7 +57,7 @@ class PlannedCyclesFromJavaTest {
     void plan_afterACancelledCycleWithFinished_staysPlanned() {
         try (PendenzJava<Long> pendenz = queue()) {
             // Arrange
-            Long first = pendenz.cycles().start(GREET, CycleTasks.of(GUESTS));
+            Long first = pendenz.cycles().start(GREET, CycleTaskDefinition.of(GUESTS));
             Long second = pendenz.cycles().plan(
                     GREET, PlanOptions.<Long>builder().startsAfter(first).startsAfterEnd(PredecessorEnd.FINISHED).build());
             pendenz.cycles().cancel(first);
@@ -77,7 +77,7 @@ class PlannedCyclesFromJavaTest {
     void plan_afterACancelledCycleWithAny_starts() {
         try (PendenzJava<Long> pendenz = queue()) {
             // Arrange
-            Long first = pendenz.cycles().start(GREET, CycleTasks.of(GUESTS));
+            Long first = pendenz.cycles().start(GREET, CycleTaskDefinition.of(GUESTS));
             Long second =
                     pendenz.cycles().plan(GREET, PlanOptions.<Long>builder().startsAfter(first).startsAfterEnd(PredecessorEnd.ANY).build());
             pendenz.cycles().cancel(first);
@@ -186,7 +186,7 @@ class PlannedCyclesFromJavaTest {
     void plan_everyAttributeThroughTheBuilder_theCycleRecordHasEachOfThem() {
         try (PendenzJava<Long> pendenz = queue()) {
             // Arrange
-            Long first = pendenz.cycles().start(GREET, CycleTasks.of(GUESTS));
+            Long first = pendenz.cycles().start(GREET, CycleTaskDefinition.of(GUESTS));
             Instant nextWeek = Instant.now().plus(Duration.ofDays(7)).truncatedTo(ChronoUnit.MILLIS);
             PlanOptions<Long> options = PlanOptions.<Long>builder()
                     .startsAt(nextWeek)

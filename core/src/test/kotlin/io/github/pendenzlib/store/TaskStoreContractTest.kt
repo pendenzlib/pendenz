@@ -4,7 +4,7 @@ import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskStatusTransitions
-import io.github.pendenzlib.cycle.CycleLane
+import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.testing.StoreContract
 import io.github.pendenzlib.testing.claim
@@ -58,7 +58,7 @@ abstract class TaskStoreContractTest : StoreContract() {
                     NewCycle.started(null, "invoice", "October", t0, "ops"),
                 )
             }
-        val lane = CycleLane.of(cycle)
+        val lane = CycleLaneCodec.encode(cycle)
         val id =
             store.runInTransaction {
                 store
@@ -2380,7 +2380,7 @@ abstract class TaskStoreContractTest : StoreContract() {
                     store.runInTransaction {
                         cycleStore.insertCycle(it, NewCycle.started(null, "invoice-run", "October", t0, "ops"))
                     }
-                val lane = CycleLane.of(cycle)
+                val lane = CycleLaneCodec.encode(cycle)
                 val id =
                     store.runInTransaction { transaction ->
                         store.insert(transaction, pending("greet", "Ada").inLane(lane))

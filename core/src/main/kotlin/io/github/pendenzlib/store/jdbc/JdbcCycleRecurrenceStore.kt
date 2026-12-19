@@ -78,7 +78,7 @@ internal class JdbcCycleRecurrenceStore(
             every = every,
             cron = getString(columns.cron),
             zone = getString(columns.zone),
-            everyByCalendar = getInt(CycleRecurrenceSql.EVERY_MONTHS_ALIAS) != 0,
+            isEveryCalendarBased = getInt(CycleRecurrenceSql.EVERY_MONTHS_ALIAS) != 0,
             anchor = getInstant(columns.anchor),
         )
     }

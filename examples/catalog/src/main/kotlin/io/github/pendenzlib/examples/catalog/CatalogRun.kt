@@ -3,7 +3,7 @@ package io.github.pendenzlib.examples.catalog
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.WorkerOptions
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.examples.support.DatabaseAccess
 import io.github.pendenzlib.micrometer.PendenzMetrics
 import io.micrometer.core.instrument.Tags
@@ -102,7 +102,7 @@ private class Run(
 
     suspend fun play(): CatalogReport {
         val cycle =
-            pendenz.cycles.start(Catalog.CLASSIFY, CycleTasks.query("SELECT id FROM product ORDER BY id")) {
+            pendenz.cycles.start(Catalog.CLASSIFY, CycleTaskDefinition.query("SELECT id FROM product ORDER BY id")) {
                 description = "Categorise the catalogue"
                 createdBy = "catalog-run"
             }
@@ -145,7 +145,7 @@ private class Run(
         )
     }
 
-    private suspend fun progress(cycle: Long): Map<TaskStatus, Int> = pendenz.cycles.progress(cycle)
+    private suspend fun progress(cycle: Long): Map<TaskStatus, Int> = pendenz.cycles.readProgress(cycle)
 
     private fun done(progress: Map<TaskStatus, Int>): Int =
         progress.filterKeys { it !in ACTIVE && it != TaskStatus.ON_HOLD }.values.sum()

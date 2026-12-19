@@ -3,7 +3,7 @@ package io.github.pendenzlib.cycle
 import io.github.pendenzlib.listener.CallerContextProvider
 
 /**
- * The optional attributes of a cycle that is started: what [Cycles.start] takes beside the type and the
+ * The optional attributes of a cycle that is started: what [CycleService.start] takes beside the type and the
  * tasks (ADR 0063). An instance is a value: it can be kept and passed to many calls. Kotlin callers usually
  * set the attributes in a block on the [Builder] instead; Java callers build one with [builder].
  *

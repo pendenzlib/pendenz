@@ -37,7 +37,7 @@ internal class CyclePass<ID : Any>(
 ) {
     private val log = LoggerFactory.getLogger(CyclePass::class.java)
     private val failures = RepeatedFailures(options.failureLogInterval)
-    private val recurrences = RecurrencePlanning(store, registry, clock, listener, failures)
+    private val recurrences = RecurringCyclePlanner(store, registry, clock, listener, failures)
 
     /**
      * Runs the pass every [WorkerOptions.cycleInterval], or every
@@ -57,32 +57,32 @@ internal class CyclePass<ID : Any>(
     /** One pass. A part that fails is logged and the other still runs; the next pass tries again. */
     suspend fun run() {
         val cycles = store.cycles ?: return
-        isolated("finishing cycles") { finish(cycles) }
+        runAndLogFailure("finishing cycles") { finish(cycles) }
         if (registry.cycleSuccessors.isNotEmpty()) {
-            isolated("calling off the successors of cancelled cycles") { callOff(cycles) }
+            runAndLogFailure("calling off the successors of cancelled cycles") { callOff(cycles) }
         }
-        isolated("planning for the recurrences") { recurrences.run(cycles) }
-        isolated("reading the planned cycles that are due") { startDue(cycles) }
+        runAndLogFailure("planning for the recurrences") { recurrences.run(cycles) }
+        runAndLogFailure("reading the planned cycles that are due") { startDue(cycles) }
     }
 
     @Suppress("TooGenericExceptionCaught") // the worker must outlive any failure of a pass
-    private suspend fun isolated(
-        what: String,
+    private suspend fun runAndLogFailure(
+        stepName: String,
         part: suspend () -> Unit,
     ) {
         try {
             part()
-            failures.ran(what)?.let { leftOut ->
-                log.info("the pass for cycles runs again at {}; ${RepeatedFailures.RUNS_AGAIN}", what, leftOut)
+            failures.ran(stepName)?.let { leftOut ->
+                log.info("the pass for cycles runs again at {}; ${RepeatedFailures.RUNS_AGAIN}", stepName, leftOut)
             }
-        } catch (e: Exception) {
-            rethrowWhenStopped(e)
-            failures.failed(what)?.let { leftOut ->
+        } catch (exception: Exception) {
+            rethrowWhenStopped(exception)
+            failures.failed(stepName)?.let { leftOut ->
                 log.error(
                     "the pass for cycles failed at {}, the next pass tries again{}",
-                    what,
+                    stepName,
                     RepeatedFailures.leftOut(leftOut),
-                    e,
+                    exception,
                 )
             }
         }
@@ -114,7 +114,7 @@ internal class CyclePass<ID : Any>(
         withContext(NonCancellable) {
             val calledOff =
                 store.runInTransaction { transaction ->
-                    cycles.callOffSuccessors(transaction, SuccessorMark.PREFIX, clock.instant())
+                    cycles.callOffSuccessors(transaction, SuccessorCreatorUtils.CREATOR_PREFIX, clock.instant())
                 }
             if (calledOff.isEmpty()) return@withContext
             val planned = CycleStatus.PLANNED
@@ -156,21 +156,21 @@ internal class CyclePass<ID : Any>(
         due.forEach { cycle ->
             try {
                 start(cycles, cycle)
-            } catch (e: Exception) {
-                rethrowWhenStopped(e)
+            } catch (exception: Exception) {
+                rethrowWhenStopped(exception)
                 failed++
-                if (first == null) first = cycle to e
+                if (first == null) first = cycle to exception
             }
         }
         val failure = first
         if (failure == null) {
             // Says that no start failed in this pass, not that the cycles of before have started (ADR 0065)
-            failures.ran(STARTS)?.let { leftOut ->
+            failures.ran(START_STEP_NAME)?.let { leftOut ->
                 log.info("no start of a planned cycle failed in this pass; ${RepeatedFailures.RUNS_AGAIN}", leftOut)
             }
             return
         }
-        failures.failed(STARTS)?.let { leftOut ->
+        failures.failed(START_STEP_NAME)?.let { leftOut ->
             log.error(
                 "{} planned cycle(s) could not be started and stay PLANNED, the first is cycle {} of type {}; " +
                     "the next pass tries again{}",
@@ -205,7 +205,7 @@ internal class CyclePass<ID : Any>(
         val source = registry.cycleSources.getValue(due.type)
         // A pass that the source of this cycle runs on its own thread: the cycle is in the hands of the
         // start around it, as a row that is locked is on a database
-        if (CycleBeingStarted.isAsked(store, due.id)) return
+        if (CycleStartReentryGuard.isStarting(store, due.id)) return
         val job = currentCoroutineContext().job
         job.ensureActive()
         withContext(NonCancellable) {
@@ -214,19 +214,23 @@ internal class CyclePass<ID : Any>(
                     cycles.runPlannedCycleStart(transaction, due.id) {
                         val now = clock.instant()
                         val cycle = cycles.lockDueCycle(transaction, due.id, now) ?: return@runPlannedCycleStart null
-                        val start = CycleBeingStarted.during(store, cycle.id) { source.startOf(cycle) }
-                        starter(cycles).startPlanned(transaction, cycle, start, now) { job.ensureActive() }
+                        val start =
+                            CycleStartReentryGuard.runSourceCall(
+                                store,
+                                cycle.id,
+                            ) { source.createStartRequest(cycle) }
+                        createStarter(cycles).startPlanned(transaction, cycle, start, now) { job.ensureActive() }
                     }
                 } ?: return@withContext
             store.runAfterCommit { started.report(listener) }
             val event = started.started
-            log.info("planned cycle {} of type {} started with {} task(s)", event.id, event.type, event.tasks)
+            log.info("planned cycle {} of type {} started with {} task(s)", event.id, event.type, event.taskCount)
         }
     }
 
-    private fun starter(cycles: CycleStore<ID>) = CycleStarter(store, cycles, registry.cycleSuccessors)
+    private fun createStarter(cycles: CycleStore<ID>) = CycleStarter(store, cycles, registry.cycleSuccessors)
 
     private companion object {
-        const val STARTS = "the starts of due cycles"
+        const val START_STEP_NAME = "the starts of due cycles"
     }
 }

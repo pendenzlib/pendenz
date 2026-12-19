@@ -1,9 +1,9 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.cycle.CycleLane
+import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.cycle.CycleOptions
-import io.github.pendenzlib.cycle.CycleStart
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.cycle.CycleStartRequest
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.schedule.ScheduleCreatorUtils
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.NewTask
@@ -23,15 +23,15 @@ internal class Chain<ID : Any>(
     fun <P : Any> cycleStart(
         parent: TaskContext<ID>,
         type: TaskType<P>,
-        tasks: CycleTasks<P>,
+        tasks: CycleTaskDefinition<P>,
         options: CycleOptions<ID>,
-    ): CycleStart<ID, P> {
+    ): CycleStartRequest<ID, P> {
         val cycles = checkNotNull(cycles) { "cycles are not enabled; call enableCycles() on the builder" }
         registry.requireRegistered(type)
         requireNotSet("a cycle started by a handler", "createdBy", options.createdBy, INHERITED)
         requireNotSet("a cycle started by a handler", "correlationId", options.correlationId, INHERITED)
         val start =
-            CycleStart(
+            CycleStartRequest(
                 type,
                 tasks,
                 options.description,
@@ -43,7 +43,7 @@ internal class Chain<ID : Any>(
                 parent.id,
             )
         when (tasks) {
-            is CycleTasks.Query -> {
+            is CycleTaskDefinition.Query -> {
                 if (!cycles.isQueryInsertSupported) {
                     throw UnsupportedOperationException("this store cannot run a query; use CycleTasks.of(payloads)")
                 }
@@ -52,7 +52,7 @@ internal class Chain<ID : Any>(
 
             // A payload the mapping refuses and a reason of the hold rule that cannot be used fail here,
             // not when the outcome is written; the rule is asked again when the tasks are inserted
-            is CycleTasks.Payloads -> {
+            is CycleTaskDefinition.Payloads -> {
                 tasks.payloads.forEach {
                     type.encode(it)
                     type.hold.checkedReason(parent.createdBy, it)
@@ -74,7 +74,7 @@ internal class Chain<ID : Any>(
         requireNotSet("a follow-up", "correlationId", options.correlationId, INHERITED)
         ScheduleCreatorUtils.requireNotReserved("idempotencyKey", options.idempotencyKey)
         val lane = options.lane
-        require(!CycleLane.isCycleLane(lane) || lane == parent.lane) {
+        require(!CycleLaneCodec.isCycleLane(lane) || lane == parent.lane) {
             "lane '$lane' belongs to another cycle; a follow-up may only keep its parent's cycle lane"
         }
         val spec =

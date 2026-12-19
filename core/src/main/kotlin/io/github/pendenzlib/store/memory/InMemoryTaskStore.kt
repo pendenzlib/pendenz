@@ -5,10 +5,10 @@ import io.github.pendenzlib.FINISHED_STATUSES
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskRecord
 import io.github.pendenzlib.TaskStatus
-import io.github.pendenzlib.cycle.CycleLane
+import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.cycle.CycleRecord
 import io.github.pendenzlib.cycle.CycleStatus
-import io.github.pendenzlib.cycle.CycleStatusTransitions
+import io.github.pendenzlib.cycle.CycleStatusTransitionUtils
 import io.github.pendenzlib.cycle.FinishedCycle
 import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.payload.PayloadColumn
@@ -694,7 +694,7 @@ public class InMemoryTaskStore<ID : Any>(
         start: () -> T,
     ): T =
         runLocked(transaction) {
-            val lane = CycleLane.of(id)
+            val lane = CycleLaneCodec.encode(id)
             val before = rows.values.filter { it.lane == lane }.mapTo(HashSet()) { it.id }
             val behind = cycleRows.values.filter { it.startsAfter == id }.mapTo(HashSet()) { it.id }
             var started = false
@@ -798,7 +798,7 @@ public class InMemoryTaskStore<ID : Any>(
 
     /** Whether a task of the cycle [id] is cancelled and still has the lock its handler runs under (ADR 0061). */
     private fun hasRunningHandler(id: ID): Boolean {
-        val lane = CycleLane.of(id)
+        val lane = CycleLaneCodec.encode(id)
         return rows.values.any { it.lane == lane && it.status == TaskStatus.CANCELLED && it.lockedBy != null }
     }
 
@@ -858,7 +858,7 @@ public class InMemoryTaskStore<ID : Any>(
         lane: String,
     ): CycleRecord<ID>? =
         runLocked(transaction) {
-            cycleRows.values.firstOrNull { CycleLane.of(it.id) == lane }?.toRecord()
+            cycleRows.values.firstOrNull { CycleLaneCodec.encode(it.id) == lane }?.toRecord()
         }
 
     override fun updateCycleStatus(
@@ -935,13 +935,14 @@ public class InMemoryTaskStore<ID : Any>(
                 .filter { cycle ->
                     cycle.status in FINISHABLE_STATUSES &&
                         rows.values.none {
-                            it.lane == CycleLane.of(cycle.id) && it.status in OperatorMoveUtils.unfinishedStatuses
+                            it.lane == CycleLaneCodec.encode(cycle.id) &&
+                                it.status in OperatorMoveUtils.unfinishedStatuses
                         }
                 }.map { cycle ->
                     cycle.status = CycleStatus.FINISHED
                     cycle.finishedAt = now
                     cycle.version++
-                    val lane = CycleLane.of(cycle.id)
+                    val lane = CycleLaneCodec.encode(cycle.id)
                     val failed = rows.values.count { it.lane == lane && it.status == TaskStatus.FAILED }
                     FinishedCycle(cycle.id, cycle.type, now, failed)
                 }
@@ -957,7 +958,7 @@ public class InMemoryTaskStore<ID : Any>(
             cycleRows.values
                 .filter { cycle ->
                     cycle.type == type && cycle.status.isFinal && cycle.finishedAt?.isBefore(finishedBefore) == true &&
-                        rows.values.none { it.lane == CycleLane.of(cycle.id) } &&
+                        rows.values.none { it.lane == CycleLaneCodec.encode(cycle.id) } &&
                         cycleRows.values.none { it.status == CycleStatus.PLANNED && it.startsAfter == cycle.id }
                 }.take(limit.coerceAtLeast(0))
                 .onEach { cycleRows.remove(it.id) }
@@ -970,7 +971,7 @@ public class InMemoryTaskStore<ID : Any>(
     ): InMemoryRow<ID>? = rows[id]?.takeIf { it.status == TaskStatus.RUNNING && it.version == version }
 
     private companion object {
-        val FINISHABLE_STATUSES = CycleStatusTransitions.sourcesOf(CycleStatus.FINISHED)
+        val FINISHABLE_STATUSES = CycleStatusTransitionUtils.getSourcesOf(CycleStatus.FINISHED)
     }
 }
 

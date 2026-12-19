@@ -11,7 +11,7 @@ import java.time.Instant
  * @property type the name of the cycle's task type.
  * @property finishedAt the time the pass gave the store for the finish; the row holds it in the precision of
  *   its column.
- * @property failed how many tasks of the cycle were FAILED when it was marked. An operator who completes a
+ * @property failedTaskCount how many tasks of the cycle were FAILED when it was marked. An operator who completes a
  *   failed task and retention, which removes failed tasks by type and age, lower the number: a cycle that ran
  *   longer than the retention of its tasks reports fewer failed tasks than it had.
  * @constructor The store builds the value for the cycles it finished. The constructor is public for a store
@@ -21,7 +21,8 @@ public class FinishedCycle<ID : Any>(
     public val id: ID,
     public val type: String,
     public val finishedAt: Instant,
-    public val failed: Int,
+    public val failedTaskCount: Int,
 ) {
-    override fun toString(): String = "FinishedCycle(id=$id, type=$type, finishedAt=$finishedAt, failed=$failed)"
+    override fun toString(): String =
+        "FinishedCycle(id=$id, type=$type, finishedAt=$finishedAt, failedTaskCount=$failedTaskCount)"
 }

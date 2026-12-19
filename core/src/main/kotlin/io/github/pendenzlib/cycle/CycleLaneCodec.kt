@@ -7,14 +7,14 @@ import java.util.UUID
  * cycle 42 and a tenant lane "42" never meet (ADR 0016, revised). The
  * format is documented for operators in `docs/sql-recipes.md`.
  */
-internal object CycleLane {
-    const val PREFIX: String = "cycle:"
+internal object CycleLaneCodec {
+    const val LANE_PREFIX: String = "cycle:"
 
     /** Whether [lane] is a cycle's lane; only `cycles.start` and follow-ups inside a cycle use those (ADR 0018). */
-    internal fun isCycleLane(lane: String?): Boolean = lane?.startsWith(PREFIX) == true
+    internal fun isCycleLane(lane: String?): Boolean = lane?.startsWith(LANE_PREFIX) == true
 
     /** The lane of the cycle with [id]. */
-    fun of(id: Any): String = PREFIX + id
+    fun encode(id: Any): String = LANE_PREFIX + id
 
     /**
      * The id of the cycle whose lane [lane] is, or null for another lane, for none, and for a cycle lane
@@ -25,12 +25,12 @@ internal object CycleLane {
      * @throws IllegalStateException for an id type of a store of the application that cannot be read from text.
      */
     @Suppress("UNCHECKED_CAST") // the branch is chosen by the class of an ID, so what it returns is an ID
-    fun <ID : Any> idOf(
+    fun <ID : Any> decode(
         lane: String?,
         taskId: ID,
     ): ID? {
         if (!isCycleLane(lane)) return null
-        val text = lane!!.removePrefix(PREFIX)
+        val text = lane!!.removePrefix(LANE_PREFIX)
         return when (taskId) {
             is Long -> text.toLongOrNull()
             is UUID -> runCatching { UUID.fromString(text) }.getOrNull()
@@ -40,5 +40,5 @@ internal object CycleLane {
     }
 
     /** A SQL expression for the lane of the cycle whose id is [idExpression]. */
-    fun sql(idExpression: String): String = "'$PREFIX' || $idExpression::text"
+    fun createLaneSql(idExpression: String): String = "'$LANE_PREFIX' || $idExpression::text"
 }

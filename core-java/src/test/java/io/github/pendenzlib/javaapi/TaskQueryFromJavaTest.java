@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.pendenzlib.EnqueueOptions;
 import io.github.pendenzlib.cycle.CycleOptions;
-import io.github.pendenzlib.cycle.CycleTasks;
+import io.github.pendenzlib.cycle.CycleTaskDefinition;
 import io.github.pendenzlib.TaskQuery;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
@@ -70,7 +70,7 @@ class TaskQueryFromJavaTest {
                 .build()) {
             // Arrange
             List<Greeting> guests = List.of(new Greeting("Ada"), new Greeting("Bob"));
-            Long welcome = pendenz.cycles().start(GREET, CycleTasks.of(guests), new CycleOptions<>());
+            Long welcome = pendenz.cycles().start(GREET, CycleTaskDefinition.of(guests), new CycleOptions<>());
             pendenz.enqueue(GREET, new Greeting("Grace"));
 
             // Act

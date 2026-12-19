@@ -25,14 +25,14 @@ import java.time.Clock
  * One read finds the types without an open cycle; only those get a
  * transaction.
  */
-internal class RecurrencePlanning<ID : Any>(
+internal class RecurringCyclePlanner<ID : Any>(
     private val store: TaskStore<ID>,
     private val registry: TaskRegistry<ID>,
     private val clock: Clock,
     private val listener: TaskListener<ID>,
     private val failures: RepeatedFailures,
 ) {
-    private val log = LoggerFactory.getLogger(RecurrencePlanning::class.java)
+    private val log = LoggerFactory.getLogger(RecurringCyclePlanner::class.java)
 
     /**
      * Plans for every recurrence, one after the other. A row that cannot
@@ -47,27 +47,27 @@ internal class RecurrencePlanning<ID : Any>(
         if (sources.isEmpty()) return
         val types =
             store.runInReadTransaction { transaction ->
-                recurrences.readTypesToPlanFor(transaction, sources, RecurrenceMark.PREFIX)
+                recurrences.readTypesToPlanFor(transaction, sources, RecurrenceCreatorUtils.CREATOR_PREFIX)
             }
         var failed = 0
         var first: Pair<String, Exception>? = null
         types.forEach { type ->
             try {
                 plan(recurrences, cycles, type)
-            } catch (e: Exception) {
-                rethrowWhenStopped(e)
+            } catch (exception: Exception) {
+                rethrowWhenStopped(exception)
                 failed++
-                if (first == null) first = type to e
+                if (first == null) first = type to exception
             }
         }
         val failure = first
         if (failure == null) {
-            failures.ran(PLANS)?.let { leftOut ->
+            failures.ran(PLANNING_STEP_NAME)?.let { leftOut ->
                 log.info("no recurrence of cycles failed in this pass; ${RepeatedFailures.RUNS_AGAIN}", leftOut)
             }
             return
         }
-        failures.failed(PLANS)?.let { leftOut ->
+        failures.failed(PLANNING_STEP_NAME)?.let { leftOut ->
             log.error(
                 "{} recurrence(s) of cycles could not be planned for, the first is that of type {}; " +
                     "the next pass tries again{}",
@@ -93,7 +93,7 @@ internal class RecurrencePlanning<ID : Any>(
         withContext(NonCancellable) {
             val planned =
                 store.runInTransaction { transaction ->
-                    recurrences.runPlanning(transaction, type) { planned(transaction, recurrences, cycles, type) }
+                    recurrences.runPlanning(transaction, type) { planNextCycle(transaction, recurrences, cycles, type) }
                 }
                     ?: return@withContext
             store.runAfterCommit { listener.onCycleMoved(planned) }
@@ -106,15 +106,15 @@ internal class RecurrencePlanning<ID : Any>(
      * the recurrence is PLANNED, ACTIVE or PAUSED, otherwise the next
      * one, waiting for the last ended cycle with [PredecessorEnd.ANY].
      */
-    private fun planned(
+    private fun planNextCycle(
         transaction: StoreTransaction,
         recurrences: CycleRecurrenceStore,
         cycles: CycleStore<ID>,
         type: String,
     ): CycleEvent<ID>? {
         val setting = recurrences.lockEnabled(transaction, type) ?: return null
-        val recurrence = setting.recurrence()
-        val creator = RecurrenceMark.creator(type)
+        val recurrence = setting.toRecurrence()
+        val creator = RecurrenceCreatorUtils.createCreator(type)
         val last = cycles.findNewestCycle(transaction, type, creator)
         if (last != null && !last.status.isFinal) return null
         val now = clock.instant()
@@ -131,7 +131,7 @@ internal class RecurrencePlanning<ID : Any>(
                 createdAt = now,
                 createdBy = creator,
                 status = CycleStatus.PLANNED,
-                startsAt = recurrence.nextStart(last, lastEnd, now),
+                startsAt = recurrence.calculateNextStart(last, lastEnd, now),
                 startsAfter = predecessor?.id,
                 startsAfterEnd = predecessor?.let { PredecessorEnd.ANY },
                 startedAt = null,
@@ -142,6 +142,6 @@ internal class RecurrencePlanning<ID : Any>(
     }
 
     private companion object {
-        const val PLANS = "the plans for recurrences"
+        const val PLANNING_STEP_NAME = "the plans for recurrences"
     }
 }

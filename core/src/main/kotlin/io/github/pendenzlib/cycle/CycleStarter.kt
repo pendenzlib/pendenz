@@ -21,9 +21,9 @@ import java.time.Instant
  * handler started the cycle, null for a start from outside a handler.
  */
 @Suppress("LongParameterList") // one field per aspect of a cycle, by design
-internal class CycleStart<ID : Any, P : Any>(
+internal class CycleStartRequest<ID : Any, P : Any>(
     val type: TaskType<P>,
-    val tasks: CycleTasks<P>,
+    val tasks: CycleTaskDefinition<P>,
     val description: String?,
     val createdBy: String?,
     val priority: Int,
@@ -33,7 +33,7 @@ internal class CycleStart<ID : Any, P : Any>(
     val parentId: ID? = null,
 ) {
     init {
-        CycleTasks.requireOneResource(tasks, resource)
+        CycleTaskDefinition.requireOneResource(tasks, resource)
     }
 }
 
@@ -41,7 +41,7 @@ internal class CycleStart<ID : Any, P : Any>(
  * What a start wrote: the event of the cycle that started, and one event for every cycle a rule planned
  * behind it (ADR 0067).
  */
-internal class StartedCycle<ID : Any>(
+internal class CycleStartResult<ID : Any>(
     val started: CycleEvent<ID>,
     val planned: List<CycleEvent<ID>>,
 ) {
@@ -62,17 +62,17 @@ internal class StartedCycle<ID : Any>(
 internal class CycleStarter<ID : Any>(
     private val store: TaskStore<ID>,
     private val cycles: CycleStore<ID>,
-    private val successors: Map<String, List<CycleSuccessor>>,
+    private val successors: Map<String, List<CycleSuccessorRule>>,
 ) {
     fun <P : Any> start(
         transaction: StoreTransaction,
-        start: CycleStart<ID, P>,
+        start: CycleStartRequest<ID, P>,
         now: Instant,
-    ): StartedCycle<ID> {
+    ): CycleStartResult<ID> {
         val type = start.type
         val row = NewCycle.started(start.id, type.name, start.description, now, start.createdBy)
         val cycleId = cycles.insertCycle(transaction, row)
-        val (inserted, held) = insertTasks(transaction, start, CycleLane.of(cycleId), now)
+        val (inserted, held) = insertTasks(transaction, start, CycleLaneCodec.encode(cycleId), now)
         // Last, so that a store without a rollback keeps no successor of a start that failed before
         val planned = planSuccessors(transaction, cycleId, type.name, now)
         val started =
@@ -86,7 +86,7 @@ internal class CycleStarter<ID : Any>(
                 inserted,
                 held,
             )
-        return StartedCycle(started, planned)
+        return CycleStartResult(started, planned)
     }
 
     /**
@@ -97,11 +97,11 @@ internal class CycleStarter<ID : Any>(
     fun <P : Any> startPlanned(
         transaction: StoreTransaction,
         cycle: CycleRecord<ID>,
-        start: CycleStart<ID, P>,
+        start: CycleStartRequest<ID, P>,
         now: Instant,
         beforeActive: () -> Unit,
-    ): StartedCycle<ID> {
-        val (inserted, held) = insertTasks(transaction, start, CycleLane.of(cycle.id), now)
+    ): CycleStartResult<ID> {
+        val (inserted, held) = insertTasks(transaction, start, CycleLaneCodec.encode(cycle.id), now)
         val planned = planSuccessors(transaction, cycle.id, cycle.type, now)
         beforeActive()
         check(
@@ -119,7 +119,7 @@ internal class CycleStarter<ID : Any>(
                 inserted,
                 held,
             )
-        return StartedCycle(started, planned)
+        return CycleStartResult(started, planned)
     }
 
     /**
@@ -132,7 +132,7 @@ internal class CycleStarter<ID : Any>(
         type: String,
         now: Instant,
     ): List<CycleEvent<ID>> {
-        val creator = SuccessorMark.creator(type)
+        val creator = SuccessorCreatorUtils.createCreator(type)
         return successors[type].orEmpty().map { rule ->
             val plan =
                 NewCycle(
@@ -156,14 +156,14 @@ internal class CycleStarter<ID : Any>(
     /** Inserts the tasks of a cycle into [lane]; returns how many were inserted and how many of them are held. */
     private fun <P : Any> insertTasks(
         transaction: StoreTransaction,
-        start: CycleStart<ID, P>,
+        start: CycleStartRequest<ID, P>,
         lane: String,
         now: Instant,
     ): Pair<Int, Int> {
         val type = start.type
         val own = (start.resource as? CycleResource.Fixed)?.name
         return when (val tasks = start.tasks) {
-            is CycleTasks.Query -> {
+            is CycleTaskDefinition.Query -> {
                 val reason = type.hold.checkedReason(start.createdBy, null)
                 val fixed =
                     NewTask(
@@ -194,7 +194,7 @@ internal class CycleStarter<ID : Any>(
                 count to if (reason != null) count else 0
             }
 
-            is CycleTasks.Payloads -> {
+            is CycleTaskDefinition.Payloads -> {
                 val spec =
                     NewTaskSpec(
                         createdBy = start.createdBy,

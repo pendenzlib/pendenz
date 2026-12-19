@@ -1,6 +1,6 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.cycle.CycleLane
+import io.github.pendenzlib.cycle.CycleLaneCodec
 import java.time.Instant
 
 /**
@@ -95,7 +95,7 @@ public class TaskQuery
              * cycle's tasks share (ADR 0016). Replaces a lane set with
              * [lane].
              */
-            public fun cycle(id: Any): Builder = apply { lane = CycleLane.of(id) }
+            public fun cycle(id: Any): Builder = apply { lane = CycleLaneCodec.encode(id) }
 
             /** Only follow-ups of the task with this id; null does not filter. */
             public fun parentId(id: Any?): Builder = apply { parentId = id }
