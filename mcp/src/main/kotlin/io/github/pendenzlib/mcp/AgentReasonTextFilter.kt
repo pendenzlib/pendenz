@@ -9,23 +9,23 @@ import io.github.pendenzlib.TaskRecord
  * that shows some reasons and keeps others, such as the reason of a
  * hand-over, decides over the status of the task.
  */
-public fun interface ReasonText {
+public fun interface AgentReasonTextFilter {
     /** The reason the agent sees for [task], or null to show none. */
     public fun filter(task: TaskRecord<*>): String?
 
     public companion object {
         /** The column as it is. The default. */
         @JvmField
-        public val EVERYTHING: ReasonText = ReasonText { it.statusReason }
+        public val EVERYTHING: AgentReasonTextFilter = AgentReasonTextFilter { it.statusReason }
 
         /** No reason. */
         @JvmField
-        public val NOTHING: ReasonText = ReasonText { null }
+        public val NOTHING: AgentReasonTextFilter = AgentReasonTextFilter { null }
     }
 }
 
 /** The two rules for the texts of a task an agent may read. */
 internal class AgentTextFilterPair(
     val errorTextFilter: AgentErrorTextFilter = AgentErrorTextFilter.NOTHING,
-    val reasonTextFilter: ReasonText = ReasonText.EVERYTHING,
+    val reasonTextFilter: AgentReasonTextFilter = AgentReasonTextFilter.EVERYTHING,
 )

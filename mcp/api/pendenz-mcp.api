@@ -1,3 +1,23 @@
+public abstract interface class io/github/pendenzlib/mcp/AgentErrorTextFilter {
+	public static final field Companion Lio/github/pendenzlib/mcp/AgentErrorTextFilter$Companion;
+	public static final field EVERYTHING Lio/github/pendenzlib/mcp/AgentErrorTextFilter;
+	public static final field NOTHING Lio/github/pendenzlib/mcp/AgentErrorTextFilter;
+	public abstract fun filter (Lio/github/pendenzlib/TaskRecord;)Ljava/lang/String;
+}
+
+public final class io/github/pendenzlib/mcp/AgentErrorTextFilter$Companion {
+}
+
+public abstract interface class io/github/pendenzlib/mcp/AgentReasonTextFilter {
+	public static final field Companion Lio/github/pendenzlib/mcp/AgentReasonTextFilter$Companion;
+	public static final field EVERYTHING Lio/github/pendenzlib/mcp/AgentReasonTextFilter;
+	public static final field NOTHING Lio/github/pendenzlib/mcp/AgentReasonTextFilter;
+	public abstract fun filter (Lio/github/pendenzlib/TaskRecord;)Ljava/lang/String;
+}
+
+public final class io/github/pendenzlib/mcp/AgentReasonTextFilter$Companion {
+}
+
 public abstract interface class io/github/pendenzlib/mcp/EnqueueGate {
 	public static final field Companion Lio/github/pendenzlib/mcp/EnqueueGate$Companion;
 	public static final field OPEN Lio/github/pendenzlib/mcp/EnqueueGate;
@@ -7,42 +27,32 @@ public abstract interface class io/github/pendenzlib/mcp/EnqueueGate {
 public final class io/github/pendenzlib/mcp/EnqueueGate$Companion {
 }
 
-public abstract interface class io/github/pendenzlib/mcp/ErrorText {
-	public static final field Companion Lio/github/pendenzlib/mcp/ErrorText$Companion;
-	public static final field EVERYTHING Lio/github/pendenzlib/mcp/ErrorText;
-	public static final field NOTHING Lio/github/pendenzlib/mcp/ErrorText;
-	public abstract fun of (Lio/github/pendenzlib/TaskRecord;)Ljava/lang/String;
-}
-
-public final class io/github/pendenzlib/mcp/ErrorText$Companion {
-}
-
-public final class io/github/pendenzlib/mcp/JsonSchema {
-	public static final field INSTANCE Lio/github/pendenzlib/mcp/JsonSchema;
-	public static final fun of (Lkotlinx/serialization/KSerializer;)Ljava/lang/String;
-	public static final fun of (Lkotlinx/serialization/descriptors/SerialDescriptor;)Ljava/lang/String;
+public final class io/github/pendenzlib/mcp/JsonSchemaGenerator {
+	public static final field INSTANCE Lio/github/pendenzlib/mcp/JsonSchemaGenerator;
+	public static final fun generate (Lkotlinx/serialization/KSerializer;)Ljava/lang/String;
+	public static final fun generate (Lkotlinx/serialization/descriptors/SerialDescriptor;)Ljava/lang/String;
 }
 
 public final class io/github/pendenzlib/mcp/PendenzMcp : java/lang/AutoCloseable {
 	public static final field Companion Lio/github/pendenzlib/mcp/PendenzMcp$Companion;
 	public static final fun builder (Lio/github/pendenzlib/Pendenz;Lio/github/pendenzlib/schema/IdType;Ljava/lang/String;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
 	public fun close ()V
+	public final fun createServlet ()Ljakarta/servlet/http/HttpServlet;
+	public final fun createServlet (Ljava/lang/String;)Ljakarta/servlet/http/HttpServlet;
+	public final fun createServlet (Ljava/lang/String;Ljava/util/List;)Ljakarta/servlet/http/HttpServlet;
+	public static synthetic fun createServlet$default (Lio/github/pendenzlib/mcp/PendenzMcp;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Ljakarta/servlet/http/HttpServlet;
 	public final fun getToolNames ()Ljava/util/List;
 	public final fun serveStdio ()V
 	public final fun serveStdio (Ljava/io/InputStream;)V
 	public final fun serveStdio (Ljava/io/InputStream;Ljava/io/OutputStream;)V
 	public static synthetic fun serveStdio$default (Lio/github/pendenzlib/mcp/PendenzMcp;Ljava/io/InputStream;Ljava/io/OutputStream;ILjava/lang/Object;)V
-	public final fun servlet ()Ljakarta/servlet/http/HttpServlet;
-	public final fun servlet (Ljava/lang/String;)Ljakarta/servlet/http/HttpServlet;
-	public final fun servlet (Ljava/lang/String;Ljava/util/List;)Ljakarta/servlet/http/HttpServlet;
-	public static synthetic fun servlet$default (Lio/github/pendenzlib/mcp/PendenzMcp;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Ljakarta/servlet/http/HttpServlet;
 }
 
 public final class io/github/pendenzlib/mcp/PendenzMcp$Builder {
 	public final fun build ()Lio/github/pendenzlib/mcp/PendenzMcp;
-	public final fun enqueueAllowed (Lio/github/pendenzlib/mcp/EnqueueGate;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
-	public final fun errorText (Lio/github/pendenzlib/mcp/ErrorText;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
-	public final fun reasonText (Lio/github/pendenzlib/mcp/ReasonText;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
+	public final fun enqueueGate (Lio/github/pendenzlib/mcp/EnqueueGate;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
+	public final fun errorTextFilter (Lio/github/pendenzlib/mcp/AgentErrorTextFilter;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
+	public final fun reasonTextFilter (Lio/github/pendenzlib/mcp/AgentReasonTextFilter;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
 	public final fun serverName (Ljava/lang/String;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
 	public final fun tool (Lio/github/pendenzlib/TaskType;Ljava/lang/String;Ljava/lang/String;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
 	public final fun tool (Lio/github/pendenzlib/TaskType;Ljava/lang/String;Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadCodec;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
@@ -52,15 +62,5 @@ public final class io/github/pendenzlib/mcp/PendenzMcp$Builder {
 public final class io/github/pendenzlib/mcp/PendenzMcp$Companion {
 	public final fun builder (Lio/github/pendenzlib/Pendenz;Lio/github/pendenzlib/schema/IdType;Ljava/lang/String;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
 	public final fun create (Lio/github/pendenzlib/Pendenz;Lio/github/pendenzlib/schema/IdType;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/mcp/PendenzMcp;
-}
-
-public abstract interface class io/github/pendenzlib/mcp/ReasonText {
-	public static final field Companion Lio/github/pendenzlib/mcp/ReasonText$Companion;
-	public static final field EVERYTHING Lio/github/pendenzlib/mcp/ReasonText;
-	public static final field NOTHING Lio/github/pendenzlib/mcp/ReasonText;
-	public abstract fun of (Lio/github/pendenzlib/TaskRecord;)Ljava/lang/String;
-}
-
-public final class io/github/pendenzlib/mcp/ReasonText$Companion {
 }
 

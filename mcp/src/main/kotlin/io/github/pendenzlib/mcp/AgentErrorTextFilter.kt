@@ -7,7 +7,7 @@ import io.github.pendenzlib.TaskRecord
  * column holds what a failed attempt left, by default the handler's
  * exception text, which may name hosts, queries or data the agent should
  * not see. What somebody said about a task, such as the reason of a hold
- * or of a refused result, is not in this column; see [ReasonText]
+ * or of a refused result, is not in this column; see [AgentReasonTextFilter]
  * (ADR 0056).
  */
 public fun interface AgentErrorTextFilter {

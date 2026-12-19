@@ -6,7 +6,7 @@ import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskResultConfig
 import io.github.pendenzlib.TaskResultVerdict
 import io.github.pendenzlib.TaskType
-import io.github.pendenzlib.mcp.JsonSchema
+import io.github.pendenzlib.mcp.JsonSchemaGenerator
 import io.github.pendenzlib.mcp.PendenzMcp
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.schema.TaskTable
@@ -129,14 +129,14 @@ object Helpdesk {
                 REPLY,
                 "Sends a reply to the customer of a ticket and marks the ticket answered. " +
                     "For questions you can answer from the ticket alone. Never promise refunds.",
-                JsonSchema.of<Reply>(),
+                JsonSchemaGenerator.generate<Reply>(),
             )
             tool(
                 ESCALATE,
                 "Hands a ticket to a second-level team: NETWORK for outages, BILLING for money, " +
                     "SECURITY for breaches. A person releases every escalation before it happens.",
-                JsonSchema.of<Escalation>(),
+                JsonSchemaGenerator.generate<Escalation>(),
             )
-            tool(PRIORITISE, "Sets the priority of a ticket.", JsonSchema.of<Prioritisation>())
+            tool(PRIORITISE, "Sets the priority of a ticket.", JsonSchemaGenerator.generate<Prioritisation>())
         }
 }

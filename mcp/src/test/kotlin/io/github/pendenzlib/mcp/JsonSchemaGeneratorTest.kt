@@ -9,7 +9,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
-class JsonSchemaTest {
+class JsonSchemaGeneratorTest {
     enum class Priority { LOW, HIGH }
 
     @JvmInline
@@ -50,8 +50,8 @@ class JsonSchemaTest {
     )
 
     @Test
-    fun `of - class with defaults - properties for every field, required only those without a default`() {
-        val schema = parse(JsonSchema.of<Customer>())
+    fun `generate - class with defaults - properties for every field, required only those without a default`() {
+        val schema = parse(JsonSchemaGenerator.generate<Customer>())
 
         // Assert
         assertThat(schema.keys).contains("type", "properties", "required", "additionalProperties")
@@ -61,8 +61,8 @@ class JsonSchemaTest {
     }
 
     @Test
-    fun `of - every supported kind - the JSON Schema type each one maps to`() {
-        val properties = parse(JsonSchema.of<Escalation>()).child("properties")
+    fun `generate - every supported kind - the JSON Schema type each one maps to`() {
+        val properties = parse(JsonSchemaGenerator.generate<Escalation>()).child("properties")
 
         // Assert
         val expected =
@@ -81,15 +81,15 @@ class JsonSchemaTest {
     }
 
     @Test
-    fun `of - sealed field - throws IllegalArgumentException asking for a hand-written schema`() {
-        assertThatThrownBy { JsonSchema.of<Holder>() }
+    fun `generate - sealed field - throws IllegalArgumentException asking for a hand-written schema`() {
+        assertThatThrownBy { JsonSchemaGenerator.generate<Holder>() }
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessageContaining("by hand")
     }
 
     @Test
-    fun `of - recursive type - throws IllegalArgumentException`() {
-        assertThatThrownBy { JsonSchema.of<Discussion>() }
+    fun `generate - recursive type - throws IllegalArgumentException`() {
+        assertThatThrownBy { JsonSchemaGenerator.generate<Discussion>() }
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessageContaining("recursive")
     }

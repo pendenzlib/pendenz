@@ -7,8 +7,8 @@ package io.github.pendenzlib.mcp
  * not ask it.
  */
 public fun interface EnqueueGate {
-    /** Whether a task of the type named [taskType] may be enqueued now. */
-    public fun allows(taskType: String): Boolean
+    /** Whether a task of the type named [type] may be enqueued now. */
+    public fun allows(type: String): Boolean
 
     public companion object {
         /** Takes every call. The default. */

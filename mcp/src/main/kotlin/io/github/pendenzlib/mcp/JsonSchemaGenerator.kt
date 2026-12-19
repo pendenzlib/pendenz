@@ -23,7 +23,7 @@ import kotlinx.serialization.serializer
  */
 public object JsonSchemaGenerator {
     /** The schema of [P] as JSON text. */
-    public inline fun <reified P : Any> of(): String = generate(serializer<P>())
+    public inline fun <reified P : Any> generate(): String = generate(serializer<P>())
 
     /** The schema of what [serializer] reads, as JSON text. */
     @JvmStatic

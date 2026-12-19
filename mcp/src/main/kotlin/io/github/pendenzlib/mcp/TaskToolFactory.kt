@@ -45,16 +45,16 @@ private class ToolInputException(
 /** The tools over the exposed task types, all acting as [actor]. See ADR 0021. */
 internal class TaskToolFactory<ID : Any>(
     private val pendenz: Pendenz<ID>,
-    private val ids: IdType<ID>,
+    private val idType: IdType<ID>,
     private val actor: String,
     private val exposed: List<ExposedType<*>>,
-    private val shown: AgentTextFilterPair,
-    private val gate: EnqueueGate,
+    private val textFilterPair: AgentTextFilterPair,
+    private val enqueueGate: EnqueueGate,
 ) {
     fun createAll(): List<McpToolDefinition> =
         exposed.map { createEnqueueTool(it) } +
             exposed.filter { it.type.preview != null }.map { createPreviewTool(it) } +
-            listOf(getTask, listTasks)
+            listOf(getTaskTool, listTasksTool)
 
     private fun <P : Any> createEnqueueTool(exposed: ExposedType<P>): McpToolDefinition =
         McpToolDefinition(
@@ -64,21 +64,28 @@ internal class TaskToolFactory<ID : Any>(
                 createObjectSchema(
                     required = listOf("payload"),
                     "payload" to exposed.payloadSchema,
-                    "runAt" to createStringSchema("When the task is due, ISO-8601 with offset; now when omitted.", "date-time"),
+                    "runAt" to
+                        createStringSchema(
+                            "When the task is due, ISO-8601 with offset; now when omitted.",
+                            "date-time",
+                        ),
                     "idempotencyKey" to
-                        createStringSchema("A key unique per task type; a repeat returns the existing task.", maxLength = keyLength),
+                        createStringSchema(
+                            "A key unique per task type; a repeat returns the existing task.",
+                            maxLength = maxKeyLength,
+                        ),
                     "correlationId" to
                         createStringSchema(
                             "Groups this task with others of the same matter, for list_tasks.",
-                            maxLength = COLUMN_LENGTH,
+                            maxLength = MAX_COLUMN_LENGTH,
                         ),
                 ),
             isReadOnly = false,
         ) { args ->
             runGuarded {
                 val payload = decode(exposed, args)
-                // Outside `refusable`: whatever the gate throws is a failure of the server, not of the input
-                if (!gate.allows(exposed.type.name)) {
+                // Outside `runRefusable`: whatever the gate throws is a failure of the server, not of the input
+                if (!enqueueGate.allows(exposed.type.name)) {
                     throw ToolInputException("task type '${exposed.type.name}' is not accepted at the moment")
                 }
                 val id =
@@ -86,9 +93,13 @@ internal class TaskToolFactory<ID : Any>(
                         runBlocking {
                             pendenz.enqueue(exposed.type, payload) {
                                 runAt = args.getString("runAt")?.let(::parseInstant)
-                                idempotencyKey = args.getString("idempotencyKey")?.let { toOwnKey(it.requireLengthAtMost(keyLength)) }
+                                idempotencyKey =
+                                    args
+                                        .getString(
+                                            "idempotencyKey",
+                                        )?.let { toOwnKey(it.requireLengthAtMost(maxKeyLength)) }
                                 createdBy = actor
-                                correlationId = args.getString("correlationId")?.requireLengthAtMost(COLUMN_LENGTH)
+                                correlationId = args.getString("correlationId")?.requireLengthAtMost(MAX_COLUMN_LENGTH)
                             }
                         }
                     }
@@ -102,7 +113,7 @@ internal class TaskToolFactory<ID : Any>(
                     task.preview?.let { put("preview", it) }
                     // Through the rule get_task shows the reason by: a repeat with a taken key answers with the
                     // existing task, which an operator or its handler may have held or deferred (ADR 0056)
-                    shown.reasonTextFilter.filter(task)?.let { put("reason", it) }
+                    textFilterPair.reasonTextFilter.filter(task)?.let { put("reason", it) }
                     if (task.status == TaskStatus.ON_HOLD) put("note", ON_HOLD_NOTE)
                 }
             }
@@ -116,7 +127,7 @@ internal class TaskToolFactory<ID : Any>(
     private fun toOwnKey(key: String): String = "mcp:$actor:$key"
 
     /** What remains of the key column once the agent's namespace is in front. */
-    private val keyLength = COLUMN_LENGTH - toOwnKey("").length
+    private val maxKeyLength = MAX_COLUMN_LENGTH - toOwnKey("").length
 
     /** Checked here as well as by the schema, so a client that skips the schema gets a readable error too. */
     private fun String.requireLengthAtMost(length: Int): String {
@@ -138,24 +149,28 @@ internal class TaskToolFactory<ID : Any>(
             }
         }
 
-    private val getTask =
+    private val getTaskTool =
         McpToolDefinition(
             name = "get_task",
             description =
                 "Status, attempts, result, provenance and preview of a task you created, and the reason " +
                     "it is held, cancelled, deferred or its result was refused for, when there is one.",
-            inputSchema = createObjectSchema(required = listOf("id"), "id" to createStringSchema("The id an enqueue tool returned.")),
+            inputSchema =
+                createObjectSchema(
+                    required = listOf("id"),
+                    "id" to createStringSchema("The id an enqueue tool returned."),
+                ),
             isReadOnly = true,
         ) { args ->
             runGuarded {
                 val text = args.getString("id") ?: throw ToolInputException("id is missing")
-                val id = runCatching { ids.parse(text) }.getOrElse { throw ToolInputException("no task $text") }
+                val id = runCatching { idType.parse(text) }.getOrElse { throw ToolInputException("no task $text") }
                 val task = runBlocking { pendenz.find(id) }?.takeIf { it.createdBy == actor }
-                task?.toDetailsJson(shown) ?: throw ToolInputException("no task $text")
+                task?.toDetailsJson(textFilterPair) ?: throw ToolInputException("no task $text")
             }
         }
 
-    private val listTasks =
+    private val listTasksTool =
         McpToolDefinition(
             name = "list_tasks",
             description = "The tasks you created and their follow-ups, newest first.",
@@ -168,12 +183,13 @@ internal class TaskToolFactory<ID : Any>(
                             put("type", "string")
                             put("enum", JsonArray(TaskStatus.entries.map { JsonPrimitive(it.name) }))
                         },
-                    "correlationId" to createStringSchema("Only tasks with this correlation id.", maxLength = COLUMN_LENGTH),
+                    "correlationId" to
+                        createStringSchema("Only tasks with this correlation id.", maxLength = MAX_COLUMN_LENGTH),
                     "limit" to
                         buildJsonObject {
                             put("type", "integer")
                             put("minimum", 1)
-                            put("maximum", MAX_LIST)
+                            put("maximum", MAX_LIST_LIMIT)
                         },
                 ),
             isReadOnly = true,
@@ -185,7 +201,7 @@ internal class TaskToolFactory<ID : Any>(
                         types = setOfNotNull(args.getString("type")),
                         statuses = setOfNotNull(args.getString("status")?.let(::parseStatus)),
                         correlationId = args.getString("correlationId"),
-                        limit = args.getInt("limit")?.coerceIn(1, MAX_LIST) ?: DEFAULT_LIST,
+                        limit = args.getInt("limit")?.coerceIn(1, MAX_LIST_LIMIT) ?: DEFAULT_LIST_LIMIT,
                     )
                 val tasks = runBlocking { pendenz.readTasks(query) }
                 buildJsonObject { put("tasks", JsonArray(tasks.map { it.toSummaryJson() })) }
@@ -197,7 +213,7 @@ internal class TaskToolFactory<ID : Any>(
         val names = createAll().map { it.name }
         val duplicates = names.groupBy { it }.filterValues { it.size > 1 }.keys
         require(duplicates.isEmpty()) { "tool names must be unique; taken twice: $duplicates" }
-        names.forEach { require(it.matches(TOOL_NAME)) { "'$it' is not a valid MCP tool name" } }
+        names.forEach { require(it.matches(TOOL_NAME_PATTERN)) { "'$it' is not a valid MCP tool name" } }
     }
 
     private fun <P : Any> decode(
@@ -209,8 +225,8 @@ internal class TaskToolFactory<ID : Any>(
         @Suppress("TooGenericExceptionCaught")
         return try {
             exposed.decode(payload.toString())
-        } catch (e: RuntimeException) {
-            throw ToolInputException("the payload does not fit '${exposed.type.name}': ${e.message}", e)
+        } catch (exception: RuntimeException) {
+            throw ToolInputException("the payload does not fit '${exposed.type.name}': ${exception.message}", exception)
         }
     }
 
@@ -222,9 +238,9 @@ internal class TaskToolFactory<ID : Any>(
     private fun <T> runRefusable(block: () -> T): T =
         try {
             block()
-        } catch (e: IllegalArgumentException) {
-            log.warn("MCP tool call refused for actor {}: {}", actor, e.message)
-            throw ToolInputException("the input was refused: ${e.message}", e)
+        } catch (exception: IllegalArgumentException) {
+            log.warn("MCP tool call refused for actor {}: {}", actor, exception.message)
+            throw ToolInputException("the input was refused: ${exception.message}", exception)
         }
 
     private fun parseStatus(text: String): TaskStatus =
@@ -233,29 +249,29 @@ internal class TaskToolFactory<ID : Any>(
     private fun parseInstant(text: String): Instant =
         try {
             Instant.parse(text)
-        } catch (e: DateTimeParseException) {
-            throw ToolInputException("runAt is not an ISO-8601 instant: ${e.message}", e)
+        } catch (exception: DateTimeParseException) {
+            throw ToolInputException("runAt is not an ISO-8601 instant: ${exception.message}", exception)
         }
 
     @Suppress("TooGenericExceptionCaught") // the last line of defence: an agent gets a reply, never a dead session
     private fun runGuarded(block: () -> JsonObject): ToolReply =
         try {
             ToolReply.ok(block())
-        } catch (e: ToolInputException) {
-            ToolReply.error(e.message.orEmpty())
-        } catch (e: RuntimeException) {
-            log.error("MCP tool call failed", e)
+        } catch (exception: ToolInputException) {
+            ToolReply.error(exception.message.orEmpty())
+        } catch (exception: RuntimeException) {
+            log.error("MCP tool call failed", exception)
             ToolReply.error("the call failed on the server; the error is in its log")
         }
 
     private companion object {
         val log: Logger = LoggerFactory.getLogger(TaskToolFactory::class.java)
-        val TOOL_NAME = Regex("^[A-Za-z0-9_.-]{1,128}$")
-        const val DEFAULT_LIST = 20
-        const val MAX_LIST = 100
+        val TOOL_NAME_PATTERN = Regex("^[A-Za-z0-9_.-]{1,128}$")
+        const val DEFAULT_LIST_LIMIT = 20
+        const val MAX_LIST_LIMIT = 100
 
         /** The length of the queue's text columns in the generated DDL, `varchar(200)`. */
-        const val COLUMN_LENGTH = 200
+        const val MAX_COLUMN_LENGTH = 200
         const val ENQUEUE_NOTE = " Enqueues a task and returns its id and status; it runs later, see get_task."
         const val ON_HOLD_NOTE = "The task is on hold: it does not run until somebody resumes it."
     }

@@ -5,7 +5,7 @@ import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.jackson.JacksonPayloadCodec
 import io.github.pendenzlib.javaapi.PendenzJava
-import io.github.pendenzlib.mcp.JsonSchema
+import io.github.pendenzlib.mcp.JsonSchemaGenerator
 import io.github.pendenzlib.mcp.PendenzMcp
 import io.github.pendenzlib.micrometer.PendenzMetrics
 import io.github.pendenzlib.notify.PostgresNotifyWorkerWakeUpStrategy
@@ -40,7 +40,9 @@ fun listener(dataSource: DataSource): PostgresNotifyWorkerWakeUpStrategy =
     PostgresNotifyWorkerWakeUpStrategy.start(dataSource, TaskTable(name = "greeting_task"))
 
 fun server(pendenz: Pendenz<Long>): PendenzMcp<Long> =
-    PendenzMcp.create(pendenz, IdType.BIGINT, "agent") { tool(greet, "Greets.", JsonSchema.of<String>()) }
+    PendenzMcp.create(pendenz, IdType.BIGINT, "agent") {
+        tool(greet, "Greets.", JsonSchemaGenerator.generate<String>())
+    }
 
 fun provider(
     dataSource: DataSource,

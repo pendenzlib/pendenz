@@ -71,7 +71,7 @@ class PendenzMcpFromJavaTest {
         try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build();
                 PendenzMcp<Long> mcp = PendenzMcp.builder(pendenz.asKotlin(), IdType.BIGINT, "ticket-agent")
                         .tool(GREET, "Greets a customer by name.", SCHEMA)
-                        .enqueueAllowed(type -> !type.equals("greet"))
+                        .enqueueGate(type -> !type.equals("greet"))
                         .build();
                 McpHttpClient client = new McpHttpClient(mcp)) {
 
@@ -86,13 +86,13 @@ class PendenzMcpFromJavaTest {
     }
 
     @Test
-    void servlet_originNotAllowed_isRefusedWith403() {
+    void createServlet_originNotAllowed_isRefusedWith403() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build();
                 PendenzMcp<Long> mcp = PendenzMcp.builder(pendenz.asKotlin(), IdType.BIGINT, "ticket-agent")
                         .tool(GREET, "Greets a customer by name.", SCHEMA)
                         .build();
                 McpHttpClient client =
-                        new McpHttpClient(mcp.servlet(McpHttpClient.ENDPOINT, List.of("https://ops.example.com")))) {
+                        new McpHttpClient(mcp.createServlet(McpHttpClient.ENDPOINT, List.of("https://ops.example.com")))) {
 
             // Act
             int status = client.initializeFrom("https://attacker.example");
@@ -109,8 +109,8 @@ class PendenzMcpFromJavaTest {
         try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(vetted, (ctx, p) -> {}).build();
                 PendenzMcp<Long> mcp = PendenzMcp.builder(pendenz.asKotlin(), IdType.BIGINT, "ticket-agent")
                         .tool(vetted, "Greets a customer by name.", SCHEMA)
-                        .errorText(ErrorText.EVERYTHING)
-                        .reasonText(task -> "held: " + task.getStatusReason())
+                        .errorTextFilter(AgentErrorTextFilter.EVERYTHING)
+                        .reasonTextFilter(task -> "held: " + task.getStatusReason())
                         .build();
                 McpHttpClient client = new McpHttpClient(mcp)) {
             String id = client.call("greet", "{\"payload\": {\"name\": \"Ada\"}}").text("id");
