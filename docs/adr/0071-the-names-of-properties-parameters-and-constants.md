@@ -84,6 +84,12 @@ in time, a length of time or a count. The names that do not fit are
 changed together with those of ADR 0070, in one pass over each
 package.
 
+The tables below hold the names that two reviews and the scripts
+found; they are not complete. The first step of the implementation
+reads every public property, parameter and constant against the
+rules and puts the full list of old and new names before the
+maintainer; nothing public is renamed before that list is accepted.
+
 ### The rules hold for every visibility
 
 Public, internal and private names and local variables follow the
@@ -108,6 +114,13 @@ not the value of the column `every`, and follows the rules below.
 The rules are for every name that carries no column, and for the
 word of a column that is new.
 
+A name that carries the value of a column under another word follows
+the rules too, and takes the word of the column where that fits
+them: the parameter `until` of `Resources.block` becomes
+`blockedUntil`. `RetryLaterException.at` carries the value that is
+written to `run_at`; `runAt` is not a form of the rules, so it
+becomes `nextRunTime`.
+
 ### The words in a name
 
 - **They answer "of what".** `archiveTable`, not `table`;
@@ -124,38 +137,42 @@ word of a column that is new.
 
 | Word | Meaning |
 |---|---|
-| `type` | a `TaskType`, or its name in a record, an event or a statement |
+| `type` | a `TaskType`, or its name in a record, an event or a statement; another type says which (`sqlType`, `idType`) |
 | `createdBy` | who created the task or the cycle, as stored |
 | `actor` | who runs the operation at hand |
 | `reason` | the text somebody gave for a hold, a cancellation, a deferral |
-| `resource` | the name of a resource; on a task type and on the options of a cycle, the attribute that says which resource its tasks run against (ADR 0063) |
+| `resource` | the name of a resource; on a task type, on the options and on the plan of a cycle, the attribute that says which resource its tasks run against (ADR 0063) |
 | `transaction` | a `StoreTransaction` |
 | `connection` | a JDBC connection |
 | `now` | the time of the queue's clock that the caller read once and passes on |
-| `block` | a function the callee runs before it returns, whatever it returns |
+| `block` | as a parameter, a function the callee runs before it returns, whatever it returns; a property that holds a resource block is `resourceBlock` |
 | `action` | a function the callee may run later: `runAfterCommit(action)` |
 | `configure` | a function with a builder as its receiver |
-| `operation` | a `QueueOperation` |
+| `operation` | a `QueueOperation`; its name as text is `operationName` |
+| `request` | what the call at hand takes, where its type ends in `Request` |
 
 A time has three words, each for one thing: the **run time** of a
 task is the value of `runAt`; the **fire time** of a schedule is the
 time an occurrence is for; the **attempt time** is when a retry
-policy lets a failed task run again.
+policy lets a failed task run again, which is then written as the
+run time of the task. `ScheduleState.next` is the run time of the
+open occurrence, which moves with a retry, and not its fire time.
 
 ### Names by the kind of value
 
 | Kind | Form | Examples |
 |---|---|---|
 | yes or no | `is` and what is true; where the name is not public also `has`, `can`, `may` | `isUsable`, `isReplacement`, `isRunning` |
-| a point in time | a participle or an adjective with `At`, `Until` or `Before`; a noun that means a point in time; otherwise a noun with `Time` | `createdAt`, `unavailableUntil`, `finishedBefore`; `deadline`; `retryTime`, `nextFireTime` |
+| a point in time | a participle or an adjective with `At`, `Until` or `Before`; a noun that means a point in time; otherwise a noun with `Time` | `createdAt`, `unavailableUntil`, `finishedBefore`; `deadline`; `nextRunTime`, `nextAttemptTime` |
 | a length of time | ends in `Interval`, `Timeout`, `Delay`, `Period`, `Tolerance` or `Window`; a time that was measured ends in `Duration` | `pollInterval`, `retentionPeriod`, `runDuration` |
 | a number of things | ends in `Count`, `Size` or `Limit`, or begins with `max` or `min` for a bound | `taskCount`, `claimBatchSize`, `maxAttempts` |
 | several of a thing | the plural of the thing | `payloadColumns`, `interceptors`, `fromStatuses` |
+| the store, the table or the service for a thing | the plural of the thing | `TaskStore.cycles`, `QueueSchema.cycles`, `Pendenz.cycles` |
 | a map | the plural of its values, or the value, `By` and the key where the key has to be said | `payloadMigrators`; `countByStatus`, `batchSizeByType` |
 | a function | a verb, or `block`, `action` or `configure` | `rewrite`, `block` |
 | SQL or DDL text | ends in `Sql` or `Ddl` | `resourceSql`, `querySql` |
 
-Three notes on the table:
+Four notes on the table:
 
 - **A public yes or no begins with `is`.** Kotlin gives the getter of
   a property the name of the property only when it begins with
@@ -165,6 +182,8 @@ Three notes on the table:
 - **A verb in its base form with `At` is not a name for a point in
   time**: `retryAt` and `nextRunAt` read as a call that takes one.
   The column `runAt` has this form and stays as a column.
+- **A known word for a number stays**: `parallelism`, `priority`,
+  `attempts`, `version`.
 - **The 78 properties of the types that hold the statements of a
   store** are neither a noun phrase nor end in `Sql`: each is named
   after what its statement does, read with its type
@@ -180,10 +199,13 @@ Three notes on the table:
   alias of a column or of a table in a statement ends in `_ALIAS`, a
   regular expression in `_PATTERN`, a set of statuses in `_STATUSES`,
   a number of things in `_COUNT`, a prefix in `_PREFIX` with what it
-  is the prefix of in front.
+  is the prefix of in front. `MILLIS` and `MICROS` stay as the units
+  they are.
 - A public constant on the companion object of a type is read with
   the type and need not repeat it: `TaskTable.DEFAULT_NAME`,
-  `TaskQuery.MAX_LIMIT`, `CycleStore.PAUSED_REASON`.
+  `TaskQuery.MAX_LIMIT`, `CycleStore.PAUSED_REASON`. The 23
+  constants of `PendenzMetrics` for the names of metrics and tags
+  are of this kind and take no `_METRIC` or `_TAG`.
 - An instance kept on the companion object of its type reads with
   the type, as a function that creates the type does:
   `HoldOnEnqueueRule.NEVER`, `AgentErrorTextFilter.NOTHING`.
@@ -205,11 +227,12 @@ They carry no column and are not already in ADR 0070.
 | `FinishedCycle.failed` | `failedTaskCount` | a count |
 | `Backlog.counts` | `countByStatus` | a map looked up by status |
 | `ClaimRequest.batchSizes` | `batchSizeByType` | a map looked up by type |
-| `RetryLaterException.at` | `retryTime` | a preposition alone |
+| `RetryLaterException.at` | `nextRunTime` | a preposition alone; the value is written to `run_at` |
 | `ResourceUnavailableException.until` | `unavailableUntil` | as above |
 | `Backlog.oldestDue` | `oldestDueAt` | a point in time |
-| `ScheduleState.next` | `nextFireTime` | a point in time; the fire time of the open occurrence |
+| `ScheduleState.next` | `nextRunTime` | a point in time; the run time of the open occurrence |
 | `ScheduleState.latest` | `latestOccurrence` | of what |
+| `ScheduleState.lastSuccess` | `lastSucceededOccurrence` | it is an occurrence, not a point in time |
 | `Retention.Delete.after`, `Retention.Archive.after` | `retentionPeriod` | a length of time named by a preposition |
 | `Retention.Archive.table` | `archiveTable` | of what |
 | `WorkerOptions.refusedWriteRetry`, `TaskType.refusedWriteRetry`, their setters | `refusedWriteRetryPeriod` | a length of time |
@@ -221,9 +244,16 @@ They carry no column and are not already in ADR 0070.
 | `CycleStore.runsQueries` | `isQueryInsertSupported` | as above |
 | `OutcomeNotRecordedException.refused` | `isRefused` | as above; the getter has this name today through `@get:JvmName`, which goes |
 | `all` on the eight mappings | `columnNames` | of what |
+| `TaskType.payload`, the parameter of `TaskType.builder` | `payloadMapping` | it holds the `PayloadMapping`; `payload` is the payload itself |
+| `PayloadColumn.type` | `sqlType` | `type` is the task type |
+| `TaskStatusTransitions.restartable`, `completable`, `holdable`, `cancellable` | `restartableStatuses`, `completableStatuses`, `holdableStatuses`, `cancellableStatuses` | sets of statuses |
+| `ResourceFilter.full` | `fullResources` | of what |
+| `ClaimTerms.resources` | `resourceExclusion` | it holds a `ResourceExclusion` |
+| `TaskQuery.olderThan` | `cursor` | a noun phrase, and the word its setter takes today |
+| `SqlDialect.databaseTime` | `databaseTimeSql` | SQL text |
 
 `TaskContext.deadline` keeps its name: the noun means a point in
-time.
+time. `WorkerOptions.parallelism` keeps its name as a known word.
 
 The 18 properties of the types that hold statements, which follow
 the store function of ADR 0070:
@@ -290,10 +320,11 @@ read for this draft; the others are read during the implementation.
 | `CronSchedule.MINUTES`, `HOURS`, `DAYS_OF_WEEK` | `MINUTES_PER_HOUR`, `HOURS_PER_DAY`, `DAYS_PER_WEEK` | of what; `DAY_OF_WEEK` beside them is a field of the expression |
 | `PostgresMoves.ARGS`, `NOW`, `REASON`, `ID`, `VERSION`, `ACTOR` | `ARGUMENTS_ALIAS`, `NOW_ALIAS`, `REASON_ALIAS`, `ID_ALIAS`, `VERSION_ALIAS`, `ACTOR_ALIAS` | names in the generated SQL |
 | `PostgresMoves.BOUND_ARGS` | `BOUND_ARGUMENTS_SQL` | SQL text |
-| `PostgresOperatorDdl.TASK`, `CYCLE`, `VARS` | `TASK_ALIAS`, `CYCLE_ALIAS`, `VARIABLES_ALIAS` | names in the generated SQL |
+| `PostgresOperatorDdl.TASK`, `CYCLE` | `TASK_ALIAS`, `CYCLE_ALIAS` | names in the generated SQL |
+| `PostgresOperatorDdl.VARS` | `VARIABLE_BLOCK_LABEL` | the label of a block in a generated function |
 | `Catalog.NAME`, `TYPE`, `LENGTH` | `NAME_COLUMN_INDEX`, `TYPE_COLUMN_INDEX`, `LENGTH_COLUMN_INDEX` | positions in a result set |
 | `SqlIdentifiers.MAX_BYTES`, `HASH_CHARS` | `MAX_IDENTIFIER_BYTES`, `HASH_LENGTH` | of what |
-| `HEARTBEATS` in `TaskRunner.kt` | `HEARTBEAT_DISPATCHER` | the dispatcher the heartbeats run on |
+| `HEARTBEATS`, `HEARTBEAT_THREADS` in `TaskRunner.kt` | `HEARTBEAT_DISPATCHER`, `HEARTBEAT_THREAD_COUNT` | the dispatcher the heartbeats run on, and its size |
 | `SWEEP` in `Maintenance.kt`, `RecurrencePlanning.PLANS`, `CyclePass.STARTS`, `Worker.POLL`, `WAIT` | `SWEEP_STEP_NAME`, `PLANNING_STEP_NAME`, `START_STEP_NAME`, `POLL_STEP_NAME`, `WAIT_STEP_NAME` | the name of a step in the log of repeated failures |
 | `SchemaFacts.SAMPLE` | `SAMPLE_TIMESTAMP` | of what |
 
@@ -302,7 +333,7 @@ read for this draft; the others are read during the implementation.
 | Today | New | Where |
 |---|---|---|
 | `tx` | `transaction` | 75 parameters of the seven store interfaces |
-| `from`, `to` (one status each) | `fromStatus`, `toStatus` | `targetsFrom` and `sourcesOf` of the two status transition objects |
+| `from`, `to` (one status each) | `fromStatus`, `toStatus` | `targetsFrom`, `sourcesOf` and `isAllowed` of the two status transition objects |
 | `from` (several statuses), `to` | `fromStatuses`, `toStatus` | `TaskStore.move`, `CycleStore.updateCycleStatus` |
 | `to` in a function type | `toStatus` | `TaskSql.move` |
 | `from` (a version) | `fromVersion` | `TaskType.Builder.upgrade` |
@@ -317,22 +348,50 @@ read for this draft; the others are read during the implementation.
 | `every` (an interval of a poll) | `interval` | `PendenzMetrics.watchBacklog` |
 | `stuckAfter` | `stuckTolerance` | `PostgresOperatorDdl.views` |
 | `except` | `excludedIds` | `TaskStore.dueIds`, `expiredLocks` |
-| `query` (SQL text) | `querySql` | `CycleStore.insertTasksFromQuery` |
+| `query` (SQL text) | `querySql` | `CycleStore.insertTasksFromQuery`, and the function type of `CycleSql.insertTasksFromQuery` |
+| `fixed` | `taskTemplate` | `CycleStore.insertTasksFromQuery`: the values every inserted task gets |
+| `last` | `lastTask` | `TaskQuery.after` |
+| `count` | `taskCount` | `TaskListener.onRetentionApplied` |
+| `resourceOf` | `resolveResource` | `TaskResource.fromPayload`: a function, named by the verb of ADR 0070 |
+| `tasks` (a function) | `createTaskDefinition` | `Pendenz.Builder.cycleSource` |
+| `options` (a `Consumer` of a builder) | `configure` | two functions of `TaskContext` for Java |
+| `ids` | `idType` | two functions of `PendenzMcp` |
+| `table` (the task table) | `taskTable` | 15 parameters, beside `cycleTable`, `limitTable` and `blockTable` |
 | `type` (a class) | `payloadClass`, `payloadType` | the two `JacksonCodec.of` |
 | `block` (with a builder as receiver) | `configure` | eight operations of `Pendenz`, `TaskContext` and `Cycles`; `Pendenz.create` has the word today |
-| `e` | `exception` | two functions that are not public |
+| `e` | `exception` | three functions that are not public |
 
 **A parameter that carries a renamed property or type follows it.**
 The named arguments of `TaskType.json(...)`, `TaskType.columns(...)`
 and the constructor of `TaskType`: `hold` becomes
 `holdOnEnqueueRule`, `onDuplicateKey` `duplicateKeyAction`,
 `upgrades` `payloadMigrators`, `refusedWriteRetry`
-`refusedWriteRetryPeriod`. By type: `claims: Claims` becomes
-`claimContext`, `terms: ClaimTerms` `claimRequest`,
-`defaults: CallerDefaults` `callerContextProvider`,
-`proceed: Proceed` `chain`, and `action: Action` `operation`. Every
-property in the two tables above that is a parameter of a
+`refusedWriteRetryPeriod`, and `write` and `read` of
+`TaskType.columns` `toColumnValues` and `toPayload`. By type:
+
+| Today | New | Where |
+|---|---|---|
+| `claims: Claims` | `claimContext` | `ClaimStrategy.claim` |
+| `terms: ClaimTerms` | `request` | three functions of `TaskStore`, as `ClaimStrategy.claim` names its `ClaimRequest` |
+| `proceed: Proceed` | `chain` | `BlockingTaskInterceptor` |
+| `step: PayloadUpgrade` | `migrator` | `TaskType.Builder.upgrade` |
+| `result: TaskResult` | `resultConfig` | six functions of `Pendenz.Builder`, `PendenzJava.Builder` and `TaskRegistration`; `result` is what a handler returns |
+| `values: PayloadValues` | `row` | `PayloadMapping.read` |
+| `columns: TaskColumns`, `CycleColumns` | `columnMapping` | `TaskTable.invoke`, `CycleTable.invoke` |
+| `action: Action` | `operation` | three functions that are not public |
+| `operation: String` | `operationName` | `CycleBeingStarted.requireNot` |
+
+The parameter of a setter that says the old word of a renamed type
+takes the name of its attribute: `defaults` becomes
+`callerContextProvider`, `description` `lastErrorFormatter`,
+`errorText` `errorTextFilter`, `reasonText` `reasonTextFilter`.
+Every property in the tables of both ADRs that is a parameter of a
 constructor changes the named argument with it.
+
+Not public, named here so that the two ADRs agree:
+`LockExpiry.Decision.nextRunAt`, in the type ADR 0070 names
+`NextAttempt`, becomes `attemptTime`, and the two properties
+`block: DecidedBlock?` become `resourceBlock`.
 
 The other parameters of public functions, 162 names in all, are read
 against the rules while the decision is implemented, and the list of
@@ -345,9 +404,11 @@ As in ADR 0070, a name in a string does not follow a rename. These
 follow by hand:
 
 - `toString()` of `Retention` (`after=`, `table=`), `FinishedCycle`
-  (`failed=`), `CycleEvent` (`tasks=`) and `ScheduleState` (`next=`).
-- The messages "refusedWriteRetry must not be negative" in
-  `TaskType`, `WorkerOptions` and `TaskRegistry`.
+  (`failed=`), `CycleEvent` (`tasks=`), `ScheduleState` (`next=`),
+  `Backlog` (`counts=`, `oldestDue=`) and `ExecutionTimeoutSetting`
+  (`byCalendar=`).
+- Four messages that name `refusedWriteRetry`: one in `TaskType`,
+  two in `WorkerOptions`, one in `TaskRegistry`.
 - The KDoc tags `@property` and `@param` and the links in brackets.
 
 ### How the rules are kept
@@ -387,8 +448,9 @@ follow by hand:
 - The attributes of the options types that ADR 0063 named (`lane`,
   `priority`, `idempotencyKey`, `correlationId`, `runAt`,
   `resource`).
-- The name of the parameter of a setter of a builder. 27 of the 96
-  public ones are named `value`, 38 `column`, the others after their
+- The name of the parameter of a setter of a builder, apart from
+  the four that say the old word of a renamed type. 27 of the public
+  ones are named `value`, 38 `column`, the others after their
   attribute; a caller does not write it.
 - The 60 properties of the types that hold statements which have no
   store function of their name or whose store function keeps its
@@ -406,21 +468,28 @@ follow by hand:
     none;
   - a sample with a parameter `tx` of a lambda, a lambda with `it`,
     a `catch (e: ...)`, a destructuring `val (from, to)` and a type
-    parameter `P`: none.
+    parameter `P`: none;
+  - a sample with a parameter `tx` inside the function type of a
+    parameter: none;
+  - a sample with a parameter `to` of a constructor without `val`:
+    one finding.
 - `apiCheck` differs from the dump after ADR 0070 in the getters of
   the two tables of properties, in the setters
   `refusedWriteRetryPeriod` of two builders, in the 16 public
-  constants, and in nothing else; parameter names are not in the
+  constants, in the four fields of the sets of statuses, and in
+  nothing else; parameter names are not in the
   dump.
-- A test in Java under `core-java` reads `isUsable()`,
-  `isReplacement()`, `getRetryTime()` and `getNextFireTime()`, as
-  proof of the getter names. The tests in Java that read
-  `getNext()`, `getTasks()`, `getFailed()` and `getUsable()` today
-  follow.
+- A test in Java under `core-java` reads `isUsable()` and
+  `getNextRunTime()` of `ScheduleState` and of
+  `RetryLaterException`, as proof of the getter names; a test of a
+  store written in Java reads `isReplacement()`. The tests in Java
+  that read `getNext()`, `getTasks()`, `getFailed()` and
+  `getUsable()` today follow.
 - The tests of every module pass with no change but the names, the
-  line breaks the longer names need, and three assertions on a
-  message that contains `refusedWriteRetry` (`WorkerOptionsTest`
-  twice, `TaskTypeTest`).
+  line breaks the longer names need. Four assertions look for
+  `refusedWriteRetry` in a message (`WorkerOptionsTest` twice,
+  `TaskTypeTest`, `PendenzAutoConfigurationTest`); they would still
+  pass and are tightened to the new name.
 
 ## Rejected alternatives
 
@@ -455,14 +524,21 @@ follow by hand:
   constructors of `OperatorMove`, `CycleEvent`, `FinishedCycle`,
   `RetryLaterException`, `Retention.Delete`. **An application in
   Java** changes the getters of the tables: `getAt()` becomes
-  `getRetryTime()`, `getUsable()` becomes `isUsable()`.
-- **A custom store** renames `tx` in every function it overrides, or
-  keeps it and gets a warning of the compiler for each; where the
+  `getNextRunTime()`, `getUsable()` becomes `isUsable()`.
+- **A custom store** renames the parameters it overrides, `tx` in
+  every function, or keeps them and gets a warning of the compiler
+  for each; where the
   application treats warnings as errors that is a build failure.
   Derived from the rules of the language, not compiled. The same
   holds for a **listener** that overrides `onRetryScheduled`,
   `onResourceBlocked` or `onSucceeded`, a custom **wake-up
   strategy** and a custom **schedule**.
+- **A custom store that overrides `runsQueries`** fails to compile
+  in Kotlin until it is renamed. In Java without `@Override` it
+  compiles, its `getRunsQueries()` is no longer called, and the
+  queue takes the default `true`: a handler that starts a cycle from
+  a query then fails in the store, not at its call. Derived, not
+  tried; the changelog says so.
 - **A custom dialect** renames the 18 named arguments of the
   statement types and the 13 alias constants.
 - **A renamed public constant** breaks the source that names it.
@@ -471,7 +547,7 @@ follow by hand:
   values (`DEFAULT_REFUSED_WRITE_RETRY`, `DEFAULT_STUCK_AFTER`).
   Derived, not tried.
 - **JSON that an application writes from these objects** by
-  reflection changes its keys: `next` becomes `nextFireTime`, `from`
+  reflection changes its keys: `next` becomes `nextRunTime`, `from`
   becomes `fromStatus`; `usable` stays `usable`. The library writes
   none of them itself.
 - **One pass, one break.** The decision is implemented together with
@@ -502,7 +578,7 @@ Each with the proposal this draft follows.
    Java; the adjective alone stays allowed (`usable`, `paused`).
 4. A point in time and a length of time end in one of the listed
    words, and a point in time named by a noun ends in `Time`, not in
-   `At`: `retryTime`, `nextFireTime` (proposed). Alternatives: `At`
+   `At`: `nextRunTime`, `nextAttemptTime` (proposed). Alternatives: `At`
    for every point in time (`retryAt`, `nextRunAt`); no fixed
    endings.
 5. `tx` becomes `transaction` (proposed). Alternative: `tx` stays as
@@ -515,13 +591,17 @@ Each with the proposal this draft follows.
 8. `NameRulesTest` checks the two exact forms on declared properties
    and on the parameters of functions (proposed). Alternative: the
    reviews alone.
-9. The names that are not public, and the parameters not in the
-   table, are chosen during the implementation and listed afterwards
-   (proposed). Alternative: the full list is decided before.
+9. The tables are not complete. The implementation begins with the
+   full list of public names against the rules, which the maintainer
+   accepts before anything public is renamed; the names that are not
+   public are chosen during the implementation and listed afterwards
+   (proposed). Alternative: further reviews of this draft until one
+   finds no name.
 10. A constant says its kind by `_ALIAS`, `_PATTERN`, `_STATUSES`,
     `_COUNT` or `_PREFIX`, and 13 public constants of the types that
-    hold SQL text get `_ALIAS` (proposed). Alternative: the public
-    constants stay, and the rule holds for new ones.
+    hold SQL text get `_ALIAS`; the 23 constants of `PendenzMetrics`
+    stay (proposed). Alternatives: the public constants stay, and
+    the rule holds for new ones; the 23 get `_METRIC` and `_TAG`.
 11. A function with a builder as its receiver is named `configure`,
     and `block` is a function the callee runs before it returns
     (proposed). Alternative: both are `block`, as ADR 0063 says "a
@@ -531,5 +611,16 @@ Each with the proposal this draft follows.
     Alternative: the key follows, which changes the configuration of
     applications.
 13. A schedule has a fire time, a retry an attempt time, a task a
-    run time: `nextFireTime`, `nextAttemptTime`, `runAt` (proposed).
-    Alternative: one word, `nextRunTime`, for all three.
+    run time: `calculateNextFireTime` on `Schedule`,
+    `nextAttemptTime` in `onRetryScheduled`, `nextRunTime` on
+    `ScheduleState` and on `RetryLaterException` (proposed).
+    Alternatives: one word, `nextRunTime`, for all; `runAt` on the
+    exception, the word `onDeferred` has for the same value.
+14. The store, the table or the service for a thing is named by the
+    plural of the thing: `TaskStore.cycles`, `Pendenz.cycles`
+    (proposed). Alternative: the name of the type, `cycleStore`,
+    which renames six properties of the store interface.
+15. The parameter of a setter stays as it is, apart from the four
+    that say the old word of a renamed type (proposed). Alternative:
+    every setter takes `value`, or every setter the name of its
+    attribute.
