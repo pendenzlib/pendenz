@@ -18,14 +18,14 @@ package io.github.pendenzlib.schema
  * @param ID the type of the id column, see [IdType].
  * @property idType the type of the id column and who generates ids.
  * @property name the table, optionally schema-qualified as `schema.table`.
- * @property columns the column names for each concept.
+ * @property columnMapping the column names for each concept.
  */
 public class TaskTable<ID : Any>
     @JvmOverloads
     constructor(
         public val idType: IdType<ID>,
         public val name: String = DEFAULT_NAME,
-        public val columns: TaskColumns = TaskColumns(),
+        public val columnMapping: TaskColumnMapping = TaskColumnMapping(),
     ) {
         init {
             require(name.isNotBlank()) { "table name must not be blank" }
@@ -39,8 +39,8 @@ public class TaskTable<ID : Any>
             /** A mapping with `bigint` ids, the default. */
             public operator fun invoke(
                 name: String = DEFAULT_NAME,
-                columns: TaskColumns = TaskColumns(),
-            ): TaskTable<Long> = TaskTable(IdType.BIGINT, name, columns)
+                columnMapping: TaskColumnMapping = TaskColumnMapping(),
+            ): TaskTable<Long> = TaskTable(IdType.BIGINT, name, columnMapping)
         }
     }
 
@@ -80,7 +80,7 @@ public class TaskTable<ID : Any>
  *   deferred, or why its result was refused; null when nobody did. See ADR 0056.
  */
 @Suppress("LongParameterList") // one parameter per mapped concept, by design
-public class TaskColumns(
+public class TaskColumnMapping(
     public val id: String = "id",
     public val type: String = "task_type",
     public val status: String = "status",
@@ -108,7 +108,7 @@ public class TaskColumns(
     public val statusReason: String = "status_reason",
 ) {
     /** All column names, used to check the mapping for duplicates. */
-    public val all: List<String> =
+    public val columnNames: List<String> =
         listOf(
             id,
             type,
@@ -138,48 +138,48 @@ public class TaskColumns(
         )
 
     init {
-        all.forEach { require(it.isNotBlank()) { "column names must not be blank" } }
-        require(all.toSet().size == all.size) { "column names must be distinct, got $all" }
+        columnNames.forEach { require(it.isNotBlank()) { "column names must not be blank" } }
+        require(columnNames.toSet().size == columnNames.size) { "column names must be distinct, got $columnNames" }
     }
 
     /** A builder that starts from these names, to change some of them. */
     public fun toBuilder(): Builder = Builder(this)
 
     /**
-     * Builds [TaskColumns] one column at a time, for callers without named
+     * Builds [TaskColumnMapping] one column at a time, for callers without named
      * arguments; every column not given keeps the name of the mapping it
-     * started from, the defaults for [TaskColumns.builder]. The names are
+     * started from, the defaults for [TaskColumnMapping.builder]. The names are
      * checked when [build] is called.
      */
     @Suppress("TooManyFunctions") // one setter per mapped concept, the concepts dictate the count
     public class Builder internal constructor(
-        from: TaskColumns,
+        columnMapping: TaskColumnMapping,
     ) {
-        private var id = from.id
-        private var type = from.type
-        private var status = from.status
-        private var runAt = from.runAt
-        private var attempts = from.attempts
-        private var lastError = from.lastError
-        private var lockedBy = from.lockedBy
-        private var lockedUntil = from.lockedUntil
-        private var version = from.version
-        private var createdAt = from.createdAt
-        private var idempotencyKey = from.idempotencyKey
-        private var createdBy = from.createdBy
-        private var payloadVersion = from.payloadVersion
-        private var finishedAt = from.finishedAt
-        private var lane = from.lane
-        private var priority = from.priority
-        private var resource = from.resource
-        private var resumedBy = from.resumedBy
-        private var resumedAt = from.resumedAt
-        private var parentId = from.parentId
-        private var correlationId = from.correlationId
-        private var result = from.result
-        private var provenance = from.provenance
-        private var preview = from.preview
-        private var statusReason = from.statusReason
+        private var id = columnMapping.id
+        private var type = columnMapping.type
+        private var status = columnMapping.status
+        private var runAt = columnMapping.runAt
+        private var attempts = columnMapping.attempts
+        private var lastError = columnMapping.lastError
+        private var lockedBy = columnMapping.lockedBy
+        private var lockedUntil = columnMapping.lockedUntil
+        private var version = columnMapping.version
+        private var createdAt = columnMapping.createdAt
+        private var idempotencyKey = columnMapping.idempotencyKey
+        private var createdBy = columnMapping.createdBy
+        private var payloadVersion = columnMapping.payloadVersion
+        private var finishedAt = columnMapping.finishedAt
+        private var lane = columnMapping.lane
+        private var priority = columnMapping.priority
+        private var resource = columnMapping.resource
+        private var resumedBy = columnMapping.resumedBy
+        private var resumedAt = columnMapping.resumedAt
+        private var parentId = columnMapping.parentId
+        private var correlationId = columnMapping.correlationId
+        private var result = columnMapping.result
+        private var provenance = columnMapping.provenance
+        private var preview = columnMapping.preview
+        private var statusReason = columnMapping.statusReason
 
         public fun id(column: String): Builder = apply { id = column }
 
@@ -231,8 +231,8 @@ public class TaskColumns(
 
         public fun statusReason(column: String): Builder = apply { statusReason = column }
 
-        public fun build(): TaskColumns =
-            TaskColumns(
+        public fun build(): TaskColumnMapping =
+            TaskColumnMapping(
                 id = id,
                 type = type,
                 status = status,
@@ -264,6 +264,6 @@ public class TaskColumns(
     public companion object {
         /** A builder that starts from the default names. */
         @JvmStatic
-        public fun builder(): Builder = Builder(TaskColumns())
+        public fun builder(): Builder = Builder(TaskColumnMapping())
     }
 }

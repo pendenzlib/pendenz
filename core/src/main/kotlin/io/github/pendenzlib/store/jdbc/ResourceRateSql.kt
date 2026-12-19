@@ -10,10 +10,10 @@ import io.github.pendenzlib.store.ResourceRateStore
  * @property setRate binds name, maxStarts, per in milliseconds; inserts or updates.
  * @property seedRate binds name, maxStarts, per in milliseconds; inserts unless the name exists.
  * @property removeRate binds name.
- * @property rates binds nothing; returns the name and maxStarts columns and the window in milliseconds as
- *   [PER_MILLIS], by name.
- * @property startsPerResource binds now twice; returns the resource column of the start table and, as
- *   [STARTS_COUNT], the starts after now minus the window of the longest matching rate name, one row per
+ * @property readRates binds nothing; returns the name and maxStarts columns and the window in milliseconds as
+ *   [PER_MILLIS_ALIAS], by name.
+ * @property countStartsPerResource binds now twice; returns the resource column of the start table and, as
+ *   [STARTS_COUNT_ALIAS], the starts after now minus the window of the longest matching rate name, one row per
  *   resource value with such starts.
  * @property recordStarts binds the resources as a string array and now; inserts one start per array element.
  * @property deleteStartsBefore binds an instant; deletes the starts at or before it.
@@ -22,16 +22,16 @@ public class ResourceRateSql(
     public val setRate: String,
     public val seedRate: String,
     public val removeRate: String,
-    public val rates: String,
-    public val startsPerResource: String,
+    public val readRates: String,
+    public val countStartsPerResource: String,
     public val recordStarts: String,
     public val deleteStartsBefore: String,
 ) {
     public companion object {
-        /** The column alias [ResourceRateSql.rates] returns the window under, in milliseconds. */
-        public const val PER_MILLIS: String = "per_millis"
+        /** The column alias [ResourceRateSql.readRates] returns the window under, in milliseconds. */
+        public const val PER_MILLIS_ALIAS: String = "per_millis"
 
-        /** The column alias [ResourceRateSql.startsPerResource] returns the count under. */
-        public const val STARTS_COUNT: String = "starts_count"
+        /** The column alias [ResourceRateSql.countStartsPerResource] returns the count under. */
+        public const val STARTS_COUNT_ALIAS: String = "starts_count"
     }
 }

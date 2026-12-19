@@ -4,39 +4,44 @@ import java.time.Instant
 
 /**
  * What the table holds for one task type that is not finished yet, as
- * [Pendenz.backlog] reads it. Final rows are not counted: they grow without
+ * [Pendenz.readBacklog] reads it. Final rows are not counted: they grow without
  * bound, and retention removes them (ADR 0011).
  *
  * @property type the task type.
- * @property counts how many tasks are in each status that is not finished; every such status is present, 0 when none.
- * @property oldestDue the run time of the task that has waited longest for a worker: a `PENDING` task, or a
+ * @property countByStatus how many tasks are in each status that is not finished; every such status is present,
+ *   0 when none.
+ * @property oldestDueAt the run time of the task that has waited longest for a worker: a `PENDING` task, or a
  *   `SCHEDULED` one whose run time has passed but that no poll has promoted yet. Null when
  *   nothing is due.
  */
 public class Backlog(
     public val type: String,
-    public val counts: Map<TaskStatus, Long>,
-    public val oldestDue: Instant?,
+    public val countByStatus: Map<TaskStatus, Long>,
+    public val oldestDueAt: Instant?,
 ) {
     /** How many tasks of [type] are in [status]; 0 for a finished status. */
-    public fun count(status: TaskStatus): Long = counts[status] ?: 0
+    public fun getCount(status: TaskStatus): Long = countByStatus[status] ?: 0
 
-    override fun toString(): String = "Backlog(type=$type, counts=$counts, oldestDue=$oldestDue)"
+    override fun toString(): String = "Backlog(type=$type, countByStatus=$countByStatus, oldestDueAt=$oldestDueAt)"
 
     internal companion object {
         /** The statuses a backlog counts: every one that is not finished. */
-        val STATUSES: List<TaskStatus> = TaskStatus.entries.filterNot { it.isFinished }
+        val COUNTED_STATUSES: List<TaskStatus> = TaskStatus.entries.filterNot { it.isFinished }
 
         /** The statuses of a task that waits for a worker once its run time has passed. */
-        val WAITING: Set<TaskStatus> = setOf(TaskStatus.PENDING, TaskStatus.SCHEDULED)
+        val WAITING_STATUSES: Set<TaskStatus> = setOf(TaskStatus.PENDING, TaskStatus.SCHEDULED)
 
         /** Builds one backlog per type from counts per type and status, sorted by type. */
         fun of(rows: List<Row>): List<Backlog> =
             rows.groupBy { it.type }.toSortedMap().map { (type, ofType) ->
                 Backlog(
                     type = type,
-                    counts = STATUSES.associateWith { status -> ofType.countOf(status) },
-                    oldestDue = ofType.filter { it.status in WAITING }.mapNotNull { it.oldestDue }.minOrNull(),
+                    countByStatus = COUNTED_STATUSES.associateWith { status -> ofType.countOf(status) },
+                    oldestDueAt =
+                        ofType
+                            .filter { it.status in WAITING_STATUSES }
+                            .mapNotNull { it.oldestDueAt }
+                            .minOrNull(),
                 )
             }
 
@@ -48,6 +53,6 @@ public class Backlog(
         val type: String,
         val status: TaskStatus,
         val count: Long,
-        val oldestDue: Instant?,
+        val oldestDueAt: Instant?,
     )
 }

@@ -1,12 +1,12 @@
 package io.github.pendenzlib.examples.catalog
 
-import io.github.pendenzlib.ExponentialBackoff
-import io.github.pendenzlib.TaskResult
+import io.github.pendenzlib.ExponentialBackoffRetryPolicy
+import io.github.pendenzlib.TaskResultConfig
+import io.github.pendenzlib.TaskResultVerdict
 import io.github.pendenzlib.TaskType
-import io.github.pendenzlib.Verdict
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
-import io.github.pendenzlib.resource.TaskResource
+import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.TaskTable
@@ -51,19 +51,24 @@ object Catalog {
         TaskType.columns<ClassifyProduct>(
             "classify-product",
             columns = listOf(PayloadColumn("product_id", SqlType.BIGINT)),
-            write = { mapOf("product_id" to it.productId) },
-            read = { ClassifyProduct(it.getLong("product_id")) },
-            retryPolicy = ExponentialBackoff(maxAttempts = MAX_ATTEMPTS, initialDelay = RETRY_DELAY, jitter = 0.0),
-            resource = TaskResource.fixed(MODEL_RESOURCE, maxRunning = MODEL_SLOTS),
+            toColumnValues = { mapOf("product_id" to it.productId) },
+            toPayload = { ClassifyProduct(it.getLong("product_id")) },
+            retryPolicy =
+                ExponentialBackoffRetryPolicy(
+                    maxAttempts = MAX_ATTEMPTS,
+                    initialDelay = RETRY_DELAY,
+                    jitter = 0.0,
+                ),
+            resource = TaskResourceAssignment.fixed(MODEL_RESOURCE, maxRunning = MODEL_SLOTS),
         )
 
     /** A category outside [CATEGORIES] is refused: the task is FAILED with the result kept instead of being retried. */
     val KNOWN_CATEGORY =
-        TaskResult.json<ClassifyProduct, Classification> { _, classification ->
+        TaskResultConfig.json<ClassifyProduct, Classification> { _, classification ->
             if (classification.category in CATEGORIES) {
-                Verdict.accept()
+                TaskResultVerdict.accept()
             } else {
-                Verdict.reject("'${classification.category}' is not a category of this shop")
+                TaskResultVerdict.reject("'${classification.category}' is not a category of this shop")
             }
         }
 }

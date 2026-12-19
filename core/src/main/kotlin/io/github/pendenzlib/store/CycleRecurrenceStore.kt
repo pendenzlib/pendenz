@@ -16,32 +16,32 @@ public interface CycleRecurrenceStore {
      * (ADR 0069).
      */
     public fun setRecurrence(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         setting: CycleRecurrenceSetting,
     )
 
     /** Inserts the row only where its type has none; an operator's change survives a restart. */
     public fun seedRecurrence(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         setting: CycleRecurrenceSetting,
     )
 
     /** Removes the row of [type]; returns whether a row went. */
     public fun removeRecurrence(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         type: String,
     ): Boolean
 
     /** Every row, by type. */
-    public fun recurrences(tx: StoreTransaction): List<CycleRecurrenceSetting>
+    public fun readRecurrences(transaction: StoreTransaction): List<CycleRecurrenceSetting>
 
     /**
      * Those of [types] that a pass has to plan for, by name: their row is switched on, and no cycle of the
      * type with the creator [creatorPrefix] plus the type is PLANNED, ACTIVE or PAUSED. Locks nothing; the
      * planning reads again under the lock of the row.
      */
-    public fun typesToPlanFor(
-        tx: StoreTransaction,
+    public fun readTypesToPlanFor(
+        transaction: StoreTransaction,
         types: Collection<String>,
         creatorPrefix: String,
     ): List<String>
@@ -52,7 +52,7 @@ public interface CycleRecurrenceStore {
      * transaction holds the row.
      */
     public fun lockEnabled(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         type: String,
     ): CycleRecurrenceSetting?
 
@@ -64,8 +64,8 @@ public interface CycleRecurrenceStore {
      * transaction of the caller ends, which is what the default relies on. A store without transactions,
      * as the in-memory store, holds its lock over [plan].
      */
-    public fun <T> planning(
-        tx: StoreTransaction,
+    public fun <T> runPlanning(
+        transaction: StoreTransaction,
         type: String,
         plan: () -> T,
     ): T = plan()

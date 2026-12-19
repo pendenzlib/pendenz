@@ -151,8 +151,8 @@ private object LogEvents : TaskListener<Long> {
     override fun onRetryScheduled(
         task: TaskContext<Long>,
         error: Throwable,
-        nextRunAt: Instant,
-    ) = log.warn("task {} attempt {} failed, retry at {}: {}", task.id, task.attempt, nextRunAt, error.message)
+        nextAttemptTime: Instant,
+    ) = log.warn("task {} attempt {} failed, retry at {}: {}", task.id, task.attempt, nextAttemptTime, error.message)
 
     override fun onFailed(
         task: TaskContext<Long>,
@@ -161,8 +161,8 @@ private object LogEvents : TaskListener<Long> {
 
     override fun onRetentionApplied(
         type: String,
-        count: Int,
-    ) = log.info("retention archived {} task(s) of type {}", count, type)
+        taskCount: Int,
+    ) = log.info("retention archived {} task(s) of type {}", taskCount, type)
 }
 
 private fun dataSource(): HikariDataSource {

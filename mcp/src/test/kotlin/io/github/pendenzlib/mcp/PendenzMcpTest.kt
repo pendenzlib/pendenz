@@ -52,8 +52,8 @@ class PendenzMcpTest {
                 TaskType.columns<Greeting>(
                     "greet-in-columns",
                     columns = listOf(PayloadColumn("name", SqlType.TEXT)),
-                    write = { mapOf("name" to it.name) },
-                    read = { Greeting(it.getString("name")) },
+                    toColumnValues = { mapOf("name" to it.name) },
+                    toPayload = { Greeting(it.getString("name")) },
                 )
 
             val attempt =
@@ -62,7 +62,7 @@ class PendenzMcpTest {
                         pendenz,
                         IdType.BIGINT,
                         AGENT,
-                    ) { tool(columns, "Greets.", JsonSchema.of<Greeting>()) }
+                    ) { tool(columns, "Greets.", JsonSchemaGenerator.generate<Greeting>()) }
                 }
 
             assertThatThrownBy(attempt).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("codec")
@@ -78,7 +78,7 @@ class PendenzMcpTest {
                         pendenz,
                         IdType.BIGINT,
                         AGENT,
-                    ) { tool(stranger, "Greets.", JsonSchema.of<Greeting>()) }
+                    ) { tool(stranger, "Greets.", JsonSchemaGenerator.generate<Greeting>()) }
                 }
 
             assertThatThrownBy(
@@ -91,8 +91,8 @@ class PendenzMcpTest {
             val attempt =
                 ThrowingCallable {
                     PendenzMcp.create(pendenz, IdType.BIGINT, AGENT) {
-                        tool(greet, "Greets.", JsonSchema.of<Greeting>())
-                        tool(greet, "Greets again.", JsonSchema.of<Greeting>())
+                        tool(greet, "Greets.", JsonSchemaGenerator.generate<Greeting>())
+                        tool(greet, "Greets again.", JsonSchemaGenerator.generate<Greeting>())
                     }
                 }
 
@@ -126,7 +126,7 @@ class PendenzMcpTest {
                         pendenz,
                         IdType.BIGINT,
                         AGENT,
-                    ) { tool(clash, "Clashes.", JsonSchema.of<Greeting>()) }
+                    ) { tool(clash, "Clashes.", JsonSchemaGenerator.generate<Greeting>()) }
                 }
 
             assertThatThrownBy(
@@ -160,7 +160,7 @@ class PendenzMcpTest {
                         pendenz,
                         IdType.BIGINT,
                         AGENT,
-                    ) { tool(greet, "Greets.", JsonSchema.of<Greeting>()) }
+                    ) { tool(greet, "Greets.", JsonSchemaGenerator.generate<Greeting>()) }
                 closeables += mcp
                 val agent = StdioAgent()
                 mcp.serveStdio(agent.serverInput, agent.serverOutput)

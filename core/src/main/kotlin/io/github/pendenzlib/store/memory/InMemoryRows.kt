@@ -165,13 +165,16 @@ internal class InMemoryCycleRow<ID : Any>(
 
 private fun InMemoryRow<*>.isDueForPromotion(now: Instant) = status == TaskStatus.SCHEDULED && !runAt.isAfter(now)
 
-/** The ids of up to [limit] rows a promotion at [now] takes, the longest due first, without [except] (ADR 0050). */
-internal fun <ID : Any> Collection<InMemoryRow<ID>>.dueIds(
+/**
+ * The ids of up to [limit] rows a promotion at [now] takes, the longest due first, without [excludedIds]
+ * (ADR 0050).
+ */
+internal fun <ID : Any> Collection<InMemoryRow<ID>>.findDueIds(
     now: Instant,
     limit: Int,
-    except: Collection<ID>,
+    excludedIds: Collection<ID>,
 ): List<ID> {
-    val leftOut = except.toSet()
+    val leftOut = excludedIds.toSet()
     return filter { it.isDueForPromotion(now) && it.id !in leftOut }
         .sortedWith(compareBy<InMemoryRow<ID>> { it.runAt }.thenBy { it.sequence })
         .take(limit.coerceAtLeast(0))
@@ -188,15 +191,15 @@ internal fun Collection<InMemoryRow<*>>.promoteDue(now: Instant): Int =
 
 /**
  * Up to [limit] running rows of these [types] whose lock expired before
- * [now], the longest expired first, without the ids in [except].
+ * [now], the longest expired first, without the ids in [excludedIds].
  */
-internal fun <ID : Any> Collection<InMemoryRow<ID>>.withExpiredLock(
+internal fun <ID : Any> Collection<InMemoryRow<ID>>.findWithExpiredLock(
     types: Collection<String>,
     now: Instant,
     limit: Int,
-    except: Collection<ID>,
+    excludedIds: Collection<ID>,
 ): List<InMemoryRow<ID>> {
-    val leftOut = except.toSet()
+    val leftOut = excludedIds.toSet()
     return filter { it.status == TaskStatus.RUNNING && it.type in types && it.lockedUntil?.isBefore(now) == true }
         .filter { it.id !in leftOut }
         .sortedBy { it.lockedUntil }

@@ -1,0 +1,99 @@
+package io.github.pendenzlib.resource
+
+import io.github.pendenzlib.store.ResourceBlockStore
+import io.github.pendenzlib.store.ResourceLimitStore
+import io.github.pendenzlib.store.ResourceRateStore
+import io.github.pendenzlib.store.TaskStore
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+
+/**
+ * The operations on the resources of a queue: limits, rates and blocks (ADR 0017, ADR 0035, ADR 0040). Read
+ * from [io.github.pendenzlib.Pendenz.resources]; an operation whose table is not enabled on the builder throws
+ * an [IllegalStateException] when it is called (ADR 0063).
+ */
+public class ResourceService internal constructor(
+    private val store: TaskStore<*>,
+    private val clock: Clock,
+    private val onBlocked: (name: String, blockedUntil: Instant, reason: String) -> Unit,
+) {
+    private val limitStore: ResourceLimitStore
+        get() =
+            checkNotNull(
+                store.resourceLimits,
+            ) { "resource limits are not enabled; call enableResourceLimits() on the builder" }
+
+    private val rateStore: ResourceRateStore
+        get() =
+            checkNotNull(
+                store.resourceRates,
+            ) { "resource rates are not enabled; call enableResourceRates() on the builder" }
+
+    private val blockStore: ResourceBlockStore
+        get() =
+            checkNotNull(
+                store.resourceBlocks,
+            ) { "resource blocks are not enabled; call enableResourceBlocks() on the builder" }
+
+    /**
+     * Sets how many tasks of [name], an exact resource or a `LIKE` pattern, may run at once. A limit of 0
+     * stops the resource: its tasks stay PENDING and running ones finish, until the limit is raised or
+     * removed. Of several rows that match a resource the longest name wins, so a longer row with a limit
+     * above 0 keeps its resources running beside a pattern at 0. See ADR 0017.
+     */
+    public suspend fun setLimit(
+        name: String,
+        maxRunning: Int,
+    ): Unit = store.runInTransaction { limitStore.setLimit(it, ResourceLimit(name, maxRunning)) }
+
+    /** Removes the limit for [name]; returns whether there was one. */
+    public suspend fun removeLimit(name: String): Boolean = store.runInTransaction { limitStore.removeLimit(it, name) }
+
+    /** Every resource limit, by name. */
+    public suspend fun readLimits(): List<ResourceLimit> = store.runInReadTransaction { limitStore.readLimits(it) }
+
+    /**
+     * Sets how many tasks of [name], an exact resource or a `LIKE` pattern, may be claimed within any window of
+     * length [per]. See ADR 0040.
+     */
+    public suspend fun setRate(
+        name: String,
+        maxStarts: Int,
+        per: Duration,
+    ) {
+        val rate = ResourceRate(name, maxStarts, per)
+        store.runInTransaction { rateStore.setRate(it, rate) }
+    }
+
+    /** Removes the rate for [name]; returns whether there was one. */
+    public suspend fun removeRate(name: String): Boolean = store.runInTransaction { rateStore.removeRate(it, name) }
+
+    /** Every resource rate, by name. */
+    public suspend fun readRates(): List<ResourceRate> = store.runInReadTransaction { rateStore.readRates(it) }
+
+    /**
+     * Blocks [name], an exact resource or a `LIKE` pattern, until [blockedUntil]:
+     * no task of a matching resource is claimed before then, and running
+     * ones go on. A block of the name that lasts longer stays. A time that
+     * is not ahead blocks nothing and is not refused, because the clocks
+     * of the caller and of the queue may differ (ADR 0058); the next
+     * maintenance sweep deletes the row. The listener hears of the block
+     * once it has committed (ADR 0032). See ADR 0035.
+     */
+    public suspend fun block(
+        name: String,
+        blockedUntil: Instant,
+        reason: String,
+    ) {
+        require(name.isNotBlank()) { "resource name must not be blank" }
+        store.runInTransaction { blockStore.block(it, name, blockedUntil, reason, clock.instant()) }
+        store.runAfterCommit { onBlocked(name, blockedUntil, reason) }
+    }
+
+    /** Lifts the block of [name]; its tasks are claimed again from the next poll on. Returns whether there was one. */
+    public suspend fun unblock(name: String): Boolean = store.runInTransaction { blockStore.unblock(it, name) }
+
+    /** Every resource block, by name, including expired ones the maintenance sweep has not deleted yet. */
+    public suspend fun readBlocks(): List<ResourceBlock> = store.runInReadTransaction { blockStore.readBlocks(it) }
+}

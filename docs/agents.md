@@ -6,17 +6,17 @@ that enqueues, beside `preview_<type>`, `get_task` and `list_tasks`.
 
 ```kotlin
 val mcp = PendenzMcp.create(pendenz, IdType.BIGINT, actor = "ticket-agent") {
-    tool(escalateTicket, "Escalates a ticket to second level.", JsonSchema.of<Escalation>())
+    tool(escalateTicket, "Escalates a ticket to second level.", JsonSchemaGenerator.generate<Escalation>())
 }
 mcp.serveStdio()                         // an agent host starts this application
-servletContext.addServlet("mcp", mcp.servlet("/mcp")).addMapping("/mcp")   // or Streamable HTTP
+servletContext.addServlet("mcp", mcp.createServlet("/mcp")).addMapping("/mcp")   // or Streamable HTTP
 ```
 
 - Every call acts as one actor. A hold rule on the task type can hold
   what the agent creates, and the agent cannot resume it: the server
   has no tool that resumes. The answer of an enqueue that was held
   carries the status `ON_HOLD` and the reason of the hold as `reason`,
-  as far as `reasonText` shows it, which the default does
+  as far as `reasonTextFilter` shows it, which the default does
   ([ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)).
 - The agent sees only its own tasks. Its idempotency keys are stored as
   `mcp:<actor>:<key>`, so they never meet the keys of the application.
@@ -25,19 +25,20 @@ servletContext.addServlet("mcp", mcp.servlet("/mcp")).addMapping("/mcp")   // or
   - `reason` is the status reason, what somebody said about the task:
     why it is held, why it was cancelled when a reason was given, why
     its handler deferred it, and the validator's reason for a `FAILED`
-    task whose result it refused. The default, `ReasonText.EVERYTHING`,
-    shows it; `reasonText(ReasonText.NOTHING)` on the builder shows
-    none. `ReasonText` is a one-method interface, for a rule between
-    the two, such as one that keeps the reason of a hand-over from the
+    task whose result it refused. The default,
+    `AgentReasonTextFilter.EVERYTHING`, shows it;
+    `reasonTextFilter(AgentReasonTextFilter.NOTHING)` on the builder shows
+    none. `AgentReasonTextFilter` is a one-method interface, for a rule
+    between the two, such as one that keeps the reason of a hand-over from the
     agent and decides over `task.status`.
   - `lastError` is what a failed attempt left, by default the handler's
     exception text, which may name hosts or data. The default,
-    `ErrorText.NOTHING`, shows none: the text stays in the log and the
-    table. `errorText(ErrorText.EVERYTHING)` lets it through. What it
-    lets through is the stored `last_error`, so an `ErrorDescription`
+    `AgentErrorTextFilter.NOTHING`, shows none: the text stays in the log
+    and the table. `errorTextFilter(AgentErrorTextFilter.EVERYTHING)` lets
+    it through. What it lets through is the stored `last_error`, so a `LastErrorFormatter`
     on the queue that removes such data before it is written applies
     to the agent as well ([guide](guide.md#what-last_error-says)).
-    `ErrorText` is a one-method interface too.
+    `AgentErrorTextFilter` is a one-method interface too.
 - What a tool may do is what the task type allows; the handler, written
   by the developer, decides what happens. Pendenz has no model client and
   no agent framework (principle 7, [ADR 0021](adr/0021-mcp-module.md)).
@@ -48,7 +49,8 @@ servletContext.addServlet("mcp", mcp.servlet("/mcp")).addMapping("/mcp")   // or
   reaches it acts as the server's actor. Put it behind the application's
   security. It refuses requests from web pages, whose `Origin` header it
   does not know, with 403; list the origins of browser-based clients
-  that should reach it, as in `mcp.servlet("/mcp", listOf("https://ops.example.com"))`.
+  that should reach it, as in
+  `mcp.createServlet("/mcp", listOf("https://ops.example.com"))`.
 
 [`examples/helpdesk`](../examples/helpdesk) is a ticket agent that works
 for a helpdesk this way, see [`examples.md`](examples.md#helpdesk).
@@ -61,7 +63,7 @@ itself. The application decides at four points:
 - **Not on the classpath.** Without the `pendenz-mcp` dependency there
   is no server; the core does not know the module.
 - **Not started.** A server exists only once the application calls
-  `PendenzMcp.create` and then `serveStdio()` or mounts `servlet()`. A
+  `PendenzMcp.create` and then `serveStdio()` or mounts `createServlet()`. A
   configuration flag is a condition around those calls, in Spring for
   example `@ConditionalOnProperty` on the application's own bean. The
   Spring Boot starter configures no MCP server.
@@ -69,7 +71,7 @@ itself. The application decides at four points:
   server the instance started and ends their sessions. A servlet that
   stays mounted in the container answers every further request with
   503, a tool call on an open session included, and writes nothing.
-- **Enqueueing refused.** `enqueueAllowed` on the builder takes a gate
+- **Enqueueing refused.** `enqueueGate` on the builder takes a gate
   that is asked with the type's name before every call of an enqueue
   tool. While it answers false, the tool is a tool error that writes
   nothing, without a restart, for one type or for all. `get_task` and
@@ -80,6 +82,6 @@ itself. The application decides at four points:
   ```kotlin
   val mcp = PendenzMcp.create(pendenz, IdType.BIGINT, actor = "ticket-agent") {
       tool(escalateTicket, description = "...", inputSchema = schema)
-      enqueueAllowed { type -> agentSwitch.isOn(type) }
+      enqueueGate { type -> agentSwitch.isOn(type) }
   }
   ```

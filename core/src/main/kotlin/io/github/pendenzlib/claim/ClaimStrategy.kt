@@ -7,15 +7,15 @@ import io.github.pendenzlib.store.ClaimedTask
  * Which due tasks a worker takes when it has free permits. See ADR 0015.
  *
  * The strategy decides the order and the worker does the claiming through
- * [Claims], inside its poll transaction, which is why the strategy does
+ * [ClaimContext], inside its poll transaction, which is why the strategy does
  * not suspend. Worker id, lock deadline and resource limits are the
  * worker's business, so no strategy can break a limit (ADR 0029).
- * `FairClaim` is the default; `FifoClaim` is arrival order.
+ * `FairClaimStrategy` is the default; `FifoClaimStrategy` is arrival order.
  */
 public interface ClaimStrategy {
-    /** Claims up to [ClaimRequest.limit] due tasks through [claims]. */
+    /** Claims up to [ClaimRequest.limit] due tasks through [claimContext]. */
     public fun <ID : Any> claim(
-        claims: Claims<ID>,
+        claimContext: ClaimContext<ID>,
         request: ClaimRequest,
     ): List<ClaimedTask<ID>>
 }
@@ -25,35 +25,35 @@ public interface ClaimStrategy {
  * polling worker, under its lock deadline, and skips tasks whose resource
  * is at its limit, counting what earlier calls of the same poll claimed.
  */
-public interface Claims<ID : Any> {
+public interface ClaimContext<ID : Any> {
     /** The `(priority, type, lane)` groups with due tasks the worker may take, highest priority first. */
-    public fun dueGroups(): List<ClaimGroup>
+    public fun readDueGroups(): List<ClaimGroup>
 
     /** Claims up to [limit] of the oldest due tasks of [group]. */
-    public fun fromGroup(
+    public fun claimFromGroup(
         group: ClaimGroup,
         limit: Int,
     ): List<ClaimedTask<ID>>
 
     /** Claims up to [limit] of the oldest due tasks of the worker's types, whatever their lane. */
-    public fun oldest(limit: Int): List<ClaimedTask<ID>>
+    public fun claimOldest(limit: Int): List<ClaimedTask<ID>>
 }
 
 /**
  * What a worker asks a [ClaimStrategy] for.
  *
- * @property batchSizes the task types the worker handles, each with the batch size it allows per lane visit.
+ * @property batchSizeByType the task types the worker handles, each with the batch size it allows per lane visit.
  * @property limit how many tasks the worker can take in all: its free permits.
  */
 public class ClaimRequest(
-    public val batchSizes: Map<String, Int>,
+    public val batchSizeByType: Map<String, Int>,
     public val limit: Int,
 ) {
     /** The task types the worker handles. */
-    public val types: Set<String> get() = batchSizes.keys
+    public val types: Set<String> get() = batchSizeByType.keys
 
     /** The batch size of [type], 1 when unknown. */
-    public fun batchSizeOf(type: String): Int = batchSizes[type] ?: 1
+    public fun getBatchSizeOf(type: String): Int = batchSizeByType[type] ?: 1
 }
 
 /**
@@ -62,11 +62,11 @@ public class ClaimRequest(
  * second later wait behind all of them. Choose it only for an ordering
  * requirement that fairness would break; `priority` is still honoured.
  */
-public object FifoClaim : ClaimStrategy {
+public object FifoClaimStrategy : ClaimStrategy {
     override fun <ID : Any> claim(
-        claims: Claims<ID>,
+        claimContext: ClaimContext<ID>,
         request: ClaimRequest,
-    ): List<ClaimedTask<ID>> = claims.oldest(request.limit)
+    ): List<ClaimedTask<ID>> = claimContext.claimOldest(request.limit)
 }
 
 /**
@@ -84,35 +84,35 @@ public object FifoClaim : ClaimStrategy {
  * One instance keeps one cursor. Workers that share options share it,
  * which makes them fairer together.
  */
-public class FairClaim : ClaimStrategy {
+public class FairClaimStrategy : ClaimStrategy {
     @Volatile
     private var lastVisited: ClaimGroup? = null
 
     override fun <ID : Any> claim(
-        claims: Claims<ID>,
+        claimContext: ClaimContext<ID>,
         request: ClaimRequest,
     ): List<ClaimedTask<ID>> {
         if (request.limit <= 0 || request.types.isEmpty()) return emptyList()
-        val poll = Poll<ID>(request.limit)
-        val tiers = claims.dueGroups().groupBy { it.priority }.toSortedMap(reverseOrder())
+        val poll = PollState<ID>(request.limit)
+        val tiers = claimContext.readDueGroups().groupBy { it.priority }.toSortedMap(reverseOrder())
         for (tier in tiers.values) {
-            roundRobin(claims, request, tier, poll)
-            if (poll.done) break
+            claimRoundRobin(claimContext, request, tier, poll)
+            if (poll.isDone) break
         }
         return poll.claimed
     }
 
-    private fun <ID : Any> roundRobin(
-        claims: Claims<ID>,
+    private fun <ID : Any> claimRoundRobin(
+        claimContext: ClaimContext<ID>,
         request: ClaimRequest,
         groups: List<ClaimGroup>,
-        poll: Poll<ID>,
+        poll: PollState<ID>,
     ) {
-        val rotation = ArrayDeque(startAfterCursor(groups))
-        while (!poll.done && rotation.isNotEmpty()) {
+        val rotation = ArrayDeque(rotateAfterLastVisited(groups))
+        while (!poll.isDone && rotation.isNotEmpty()) {
             val group = rotation.removeFirst()
-            val batch = minOf(request.batchSizeOf(group.type), poll.free)
-            val taken = claims.fromGroup(group, batch)
+            val batch = minOf(request.getBatchSizeOf(group.type), poll.freeCount)
+            val taken = claimContext.claimFromGroup(group, batch)
             lastVisited = group
             if (taken.isEmpty()) {
                 poll.emptyVisits++
@@ -124,13 +124,13 @@ public class FairClaim : ClaimStrategy {
     }
 
     /** What one poll has claimed, and how many of its visits claimed nothing; both end it. */
-    private class Poll<ID : Any>(
+    private class PollState<ID : Any>(
         private val limit: Int,
     ) {
         val claimed = ArrayList<ClaimedTask<ID>>(limit)
         var emptyVisits = 0
-        val free get() = limit - claimed.size
-        val done get() = claimed.size >= limit || emptyVisits >= limit
+        val freeCount get() = limit - claimed.size
+        val isDone get() = claimed.size >= limit || emptyVisits >= limit
     }
 
     /**
@@ -139,15 +139,15 @@ public class FairClaim : ClaimStrategy {
      * the rotation starts where it would have stood, so the next lane gets
      * its turn instead of the first.
      */
-    private fun startAfterCursor(groups: List<ClaimGroup>): List<ClaimGroup> {
+    private fun rotateAfterLastVisited(groups: List<ClaimGroup>): List<ClaimGroup> {
         val cursor = lastVisited ?: return groups
-        val after = groups.indexOfFirst { ORDER.compare(it, cursor) > 0 }
+        val after = groups.indexOfFirst { GROUP_ORDER.compare(it, cursor) > 0 }
         if (after <= 0) return groups
         return groups.drop(after) + groups.take(after)
     }
 
     private companion object {
-        /** The order of [Claims.dueGroups] within one tier: type, then lane with the singles last. */
-        val ORDER: Comparator<ClaimGroup> = compareBy<ClaimGroup> { it.type }.thenBy(nullsLast()) { it.lane }
+        /** The order of [ClaimContext.readDueGroups] within one tier: type, then lane with the singles last. */
+        val GROUP_ORDER: Comparator<ClaimGroup> = compareBy<ClaimGroup> { it.type }.thenBy(nullsLast()) { it.lane }
     }
 }

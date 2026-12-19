@@ -2,7 +2,7 @@ package io.github.pendenzlib.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.pendenzlib.Hold;
+import io.github.pendenzlib.HoldOnEnqueueRule;
 import io.github.pendenzlib.payload.PayloadCodec;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
@@ -71,7 +71,7 @@ class PendenzMcpFromJavaTest {
         try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build();
                 PendenzMcp<Long> mcp = PendenzMcp.builder(pendenz.asKotlin(), IdType.BIGINT, "ticket-agent")
                         .tool(GREET, "Greets a customer by name.", SCHEMA)
-                        .enqueueAllowed(type -> !type.equals("greet"))
+                        .enqueueGate(type -> !type.equals("greet"))
                         .build();
                 McpHttpClient client = new McpHttpClient(mcp)) {
 
@@ -81,18 +81,18 @@ class PendenzMcpFromJavaTest {
             // Assert
             assertThat(answer.isError()).isTrue();
             assertThat(answer.text("error")).contains("greet").contains("not accepted");
-            assertThat(pendenz.tasks(new TaskQuery())).isEmpty();
+            assertThat(pendenz.readTasks(new TaskQuery())).isEmpty();
         }
     }
 
     @Test
-    void servlet_originNotAllowed_isRefusedWith403() {
+    void createServlet_originNotAllowed_isRefusedWith403() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build();
                 PendenzMcp<Long> mcp = PendenzMcp.builder(pendenz.asKotlin(), IdType.BIGINT, "ticket-agent")
                         .tool(GREET, "Greets a customer by name.", SCHEMA)
                         .build();
                 McpHttpClient client =
-                        new McpHttpClient(mcp.servlet(McpHttpClient.ENDPOINT, List.of("https://ops.example.com")))) {
+                        new McpHttpClient(mcp.createServlet(McpHttpClient.ENDPOINT, List.of("https://ops.example.com")))) {
 
             // Act
             int status = client.initializeFrom("https://attacker.example");
@@ -105,12 +105,12 @@ class PendenzMcpFromJavaTest {
     @Test
     void getTask_reasonTextFromALambdaAndErrorTextEverything_showsTheReasonTheRuleLetsThrough() {
         // Arrange
-        TaskType<Greeting> vetted = GREET.toBuilder().hold(Hold.always("second pair of eyes")).build();
+        TaskType<Greeting> vetted = GREET.toBuilder().holdOnEnqueueRule(HoldOnEnqueueRule.always("second pair of eyes")).build();
         try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(vetted, (ctx, p) -> {}).build();
                 PendenzMcp<Long> mcp = PendenzMcp.builder(pendenz.asKotlin(), IdType.BIGINT, "ticket-agent")
                         .tool(vetted, "Greets a customer by name.", SCHEMA)
-                        .errorText(ErrorText.EVERYTHING)
-                        .reasonText(task -> "held: " + task.getStatusReason())
+                        .errorTextFilter(AgentErrorTextFilter.EVERYTHING)
+                        .reasonTextFilter(task -> "held: " + task.getStatusReason())
                         .build();
                 McpHttpClient client = new McpHttpClient(mcp)) {
             String id = client.call("greet", "{\"payload\": {\"name\": \"Ada\"}}").text("id");

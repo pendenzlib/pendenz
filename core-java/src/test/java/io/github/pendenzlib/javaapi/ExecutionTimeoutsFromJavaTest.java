@@ -6,7 +6,7 @@ import io.github.pendenzlib.ExecutionTimeoutSetting;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
 import io.github.pendenzlib.schema.ExecutionTimeoutTable;
-import io.github.pendenzlib.schema.PostgresDdl;
+import io.github.pendenzlib.schema.PostgresDdlGenerator;
 import io.github.pendenzlib.schema.TaskTable;
 import io.github.pendenzlib.testing.MutableClock;
 import io.github.pendenzlib.testing.PostgresDatabase;
@@ -48,19 +48,19 @@ class ExecutionTimeoutsFromJavaTest {
     }
 
     @Test
-    void executionTimeouts_typeWithATimeout_listsTheRowAsUsable() {
+    void readExecutionTimeouts_typeWithATimeout_listsTheRowAsUsable() {
         try (PendenzJava<Long> pendenz = inMemory()) {
             // Arrange
             pendenz.setExecutionTimeout(GREET, HALF_AN_HOUR);
 
             // Act
-            List<ExecutionTimeoutSetting> listed = pendenz.executionTimeouts();
+            List<ExecutionTimeoutSetting> listed = pendenz.readExecutionTimeouts();
 
             // Assert
             assertThat(listed).hasSize(1);
             assertThat(listed.get(0).getType()).isEqualTo("greet");
             assertThat(listed.get(0).getTimeout()).isEqualTo(HALF_AN_HOUR);
-            assertThat(listed.get(0).getUsable()).isTrue();
+            assertThat(listed.get(0).isUsable()).isTrue();
         }
     }
 
@@ -75,7 +75,7 @@ class ExecutionTimeoutsFromJavaTest {
 
             // Assert
             assertThat(removed).isTrue();
-            assertThat(pendenz.executionTimeouts()).isEmpty();
+            assertThat(pendenz.readExecutionTimeouts()).isEmpty();
         }
     }
 
@@ -84,7 +84,7 @@ class ExecutionTimeoutsFromJavaTest {
         // Arrange
         TaskTable<Long> table = db.createTable();
         ExecutionTimeoutTable timeouts = new ExecutionTimeoutTable(table.getName() + "_timeout");
-        db.sql(PostgresDdl.createExecutionTimeoutTable(timeouts));
+        db.sql(PostgresDdlGenerator.createExecutionTimeoutTable(timeouts));
         try (PendenzJava<Long> pendenz = PendenzJava.builder(table)
                 .dataSource(db.getDataSource())
                 .enableExecutionTimeouts(timeouts)
@@ -109,7 +109,7 @@ class ExecutionTimeoutsFromJavaTest {
                 .register(GREET, (ctx, greeting) -> {})
                 .build()) {
 
-            ExecutionTimeoutTable table = pendenz.asKotlin().getTables().getExecutionTimeouts();
+            ExecutionTimeoutTable table = pendenz.asKotlin().getSchema().getExecutionTimeouts();
 
             assertThat(table.getName()).isEqualTo("pendenz_execution_timeout");
         }

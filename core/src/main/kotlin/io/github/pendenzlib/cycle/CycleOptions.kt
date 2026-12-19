@@ -1,20 +1,20 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.listener.CallerDefaults
+import io.github.pendenzlib.listener.CallerContextProvider
 
 /**
- * The optional attributes of a cycle that is started: what [Cycles.start] takes beside the type and the
+ * The optional attributes of a cycle that is started: what [CycleService.start] takes beside the type and the
  * tasks (ADR 0063). An instance is a value: it can be kept and passed to many calls. Kotlin callers usually
  * set the attributes in a block on the [Builder] instead; Java callers build one with [builder].
  *
  * @property description a text for operators, stored with the cycle.
- * @property createdBy who or what starts the cycle; its tasks get the same creator. [CallerDefaults.actor]
+ * @property createdBy who or what starts the cycle; its tasks get the same creator. [CallerContextProvider.resolveActor]
  *   when null.
  * @property priority the priority of every task of the cycle; higher runs first.
  * @property id the id to store the cycle under; generated when null.
  * @property resource what the tasks of the cycle run against; see [CycleResource].
  * @property correlationId ties the tasks of the cycle and their follow-ups together; see ADR 0019.
- *   [CallerDefaults.correlationId] when null.
+ *   [CallerContextProvider.resolveCorrelationId] when null.
  */
 @Suppress("LongParameterList") // one property per aspect of a cycle, by design
 public class CycleOptions<ID : Any>(
@@ -38,37 +38,37 @@ public class CycleOptions<ID : Any>(
      * `TaskContext.startCycle` the builder starts with the priority of the running task.
      */
     public class Builder<ID : Any> internal constructor(
-        from: CycleOptions<ID>,
+        options: CycleOptions<ID>,
     ) {
         /** A text for operators, stored with the cycle. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var description: String? = from.description
+        public var description: String? = options.description
 
         /** See [CycleOptions.createdBy]. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var createdBy: String? = from.createdBy
+        public var createdBy: String? = options.createdBy
 
         /** The priority of every task of the cycle; higher runs first. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var priority: Int = from.priority
+        public var priority: Int = options.priority
 
         /** The id to store the cycle under; generated when null. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var id: ID? = from.id
+        public var id: ID? = options.id
 
         /** What the tasks of the cycle run against; see [CycleResource]. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var resource: CycleResource = from.resource
+        public var resource: CycleResource = options.resource
 
         /** See [CycleOptions.correlationId]. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var correlationId: String? = from.correlationId
+        public var correlationId: String? = options.correlationId
 
         /** Sets [CycleOptions.description]. */
         public fun description(description: String?): Builder<ID> = apply { this.description = description }

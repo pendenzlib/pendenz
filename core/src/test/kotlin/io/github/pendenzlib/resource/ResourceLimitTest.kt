@@ -31,11 +31,20 @@ class ResourceLimitTest {
 
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
-    private val mail = TaskType.json<Mail>("mail", resource = TaskResource.fixed("mail-server", maxRunning = 2))
+    private val mail =
+        TaskType.json<Mail>(
+            "mail",
+            resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 2),
+        )
     private val perCustomer =
         TaskType.json<Mail>(
             "notify",
-            resource = TaskResource.fromPayload({ "customer:${it.customer}" }, pattern = "customer:%", maxRunning = 1),
+            resource =
+                TaskResourceAssignment.fromPayload(
+                    { "customer:${it.customer}" },
+                    pattern = "customer:%",
+                    maxRunning = 1,
+                ),
         )
 
     @Nested
@@ -79,7 +88,7 @@ class ResourceLimitTest {
 
                 pendenz.runPending()
 
-                assertThat(pendenz.resources.limits()).containsExactly(ResourceLimit("mail-server", 2))
+                assertThat(pendenz.resources.readLimits()).containsExactly(ResourceLimit("mail-server", 2))
             }
 
         @Test
@@ -93,11 +102,11 @@ class ResourceLimitTest {
                         override val resourceLimits =
                             object : ResourceLimitStore by limits {
                                 override fun seedLimit(
-                                    tx: StoreTransaction,
+                                    transaction: StoreTransaction,
                                     limit: ResourceLimit,
                                 ) {
                                     check(!failOnce.getAndSet(false)) { "pool exhausted" }
-                                    limits.seedLimit(tx, limit)
+                                    limits.seedLimit(transaction, limit)
                                 }
                             }
                     }
@@ -106,7 +115,7 @@ class ResourceLimitTest {
 
                 pendenz.runPending()
 
-                assertThat(pendenz.resources.limits()).containsExactly(ResourceLimit("mail-server", 2))
+                assertThat(pendenz.resources.readLimits()).containsExactly(ResourceLimit("mail-server", 2))
             }
 
         @Test
@@ -132,7 +141,7 @@ class ResourceLimitTest {
         fun `fromPayload - pattern without maxRunning - throws IllegalArgumentException`() {
             val attempt =
                 ThrowingCallable {
-                    TaskResource.fromPayload<Mail>(
+                    TaskResourceAssignment.fromPayload<Mail>(
                         { "customer:${it.customer}" },
                         pattern = "customer:%",
                     )
@@ -150,7 +159,7 @@ class ResourceLimitTest {
 
                 pendenz.runPending()
 
-                assertThat(pendenz.resources.limits()).containsExactly(ResourceLimit("mail-server", 5))
+                assertThat(pendenz.resources.readLimits()).containsExactly(ResourceLimit("mail-server", 5))
             }
 
         @Test
@@ -161,11 +170,11 @@ class ResourceLimitTest {
                 repeat(4) { pendenz.enqueue(mail, Mail(guest(it))) }
                 pendenz.resources.setLimit("mail-server", 2)
 
-                val claimed = store.transaction { store.claim(it, "w1", setOf("mail"), 10, clock.now) }
+                val claimed = store.runInTransaction { store.claim(it, "w1", setOf("mail"), 10, clock.now) }
 
                 // Assert
                 assertThat(claimed).hasSize(2)
-                assertThat(store.tasks().count { it.status == TaskStatus.PENDING }).isEqualTo(2)
+                assertThat(store.getTasks().count { it.status == TaskStatus.PENDING }).isEqualTo(2)
             }
 
         @Test
@@ -175,10 +184,10 @@ class ResourceLimitTest {
                 val pendenz = pendenz { register(mail) { _, _ -> } }
                 repeat(3) { pendenz.enqueue(mail, Mail(guest(it))) { lane = "batch" } }
                 pendenz.resources.setLimit("mail-server", 1)
-                store.transaction { store.claimFromGroup(it, "w1", ClaimGroup(0, "mail", "batch"), 1, clock.now) }
+                store.runInTransaction { store.claimFromGroup(it, "w1", ClaimGroup(0, "mail", "batch"), 1, clock.now) }
 
                 val next =
-                    store.transaction {
+                    store.runInTransaction {
                         store.claimFromGroup(
                             it,
                             "w1",
@@ -201,7 +210,7 @@ class ResourceLimitTest {
                 pendenz.resources.setLimit("customer:%", 1)
                 pendenz.resources.setLimit("customer:globex", 2)
 
-                val claimed = store.transaction { store.claim(it, "w1", setOf("notify"), 10, clock.now) }
+                val claimed = store.runInTransaction { store.claim(it, "w1", setOf("notify"), 10, clock.now) }
 
                 // Assert
                 assertThat(
@@ -219,7 +228,7 @@ class ResourceLimitTest {
                 pendenz.resources.setLimit("customer:%", 2)
                 pendenz.resources.setLimit("""customer:a\_b""", 1)
 
-                val claimed = store.transaction { store.claim(it, "w1", setOf("notify"), 10, clock.now) }
+                val claimed = store.runInTransaction { store.claim(it, "w1", setOf("notify"), 10, clock.now) }
 
                 // Assert: the escaped pattern limits a_b alone; axb falls under the general limit
                 assertThat(
@@ -234,7 +243,7 @@ class ResourceLimitTest {
                 val pendenz = pendenz { register(mail) { _, _ -> } }
                 repeat(3) { pendenz.enqueue(mail, Mail(guest(it))) }
 
-                val claimed = store.transaction { store.claim(it, "w1", setOf("mail"), 10, clock.now) }
+                val claimed = store.runInTransaction { store.claim(it, "w1", setOf("mail"), 10, clock.now) }
 
                 assertThat(claimed).hasSize(3)
             }
@@ -251,7 +260,7 @@ class ResourceLimitTest {
 
                 // Assert
                 assertThat(removed).isTrue()
-                val claimed = store.transaction { store.claim(it, "w1", setOf("mail"), 10, clock.now) }
+                val claimed = store.runInTransaction { store.claim(it, "w1", setOf("mail"), 10, clock.now) }
                 assertThat(claimed).hasSize(3)
             }
 
@@ -262,19 +271,19 @@ class ResourceLimitTest {
                 val pendenz = pendenz { register(mail) { _, _ -> } }
                 repeat(2) { pendenz.enqueue(mail, Mail(guest(it))) }
                 pendenz.resources.setLimit("mail-server", 1)
-                val first = store.transaction { store.claim(it, "w1", setOf("mail"), 10, clock.now) }.single()
-                store.transaction {
+                val first = store.runInTransaction { store.claim(it, "w1", setOf("mail"), 10, clock.now) }.single()
+                store.runInTransaction {
                     store.finish(
                         it,
                         first.id,
                         first.version,
-                        io.github.pendenzlib.store.Outcome
+                        io.github.pendenzlib.store.TaskRunOutcome
                             .Succeeded(),
                         clock.now,
                     )
                 }
 
-                val second = store.transaction { store.claim(it, "w1", setOf("mail"), 10, clock.now) }
+                val second = store.runInTransaction { store.claim(it, "w1", setOf("mail"), 10, clock.now) }
 
                 assertThat(second).hasSize(1)
             }

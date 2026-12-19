@@ -8,7 +8,7 @@ import io.github.pendenzlib.EnqueueRequest;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.WorkerOptions;
-import io.github.pendenzlib.cycle.CycleTasks;
+import io.github.pendenzlib.cycle.CycleTaskDefinition;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
 import io.github.pendenzlib.javaapi.testing.SpinningExecutor;
 import io.github.pendenzlib.schema.IdType;
@@ -60,7 +60,7 @@ class FacadeExceptionsFromJavaTest {
         return PendenzJava.builder(new TaskTable<>(IdType.BIGINT))
                 .connectionProvider(new BlockingConnectionProvider() {
                     @Override
-                    public <T> T inTransaction(Function<Connection, T> block) throws Exception {
+                    public <T> T runInTransaction(Function<Connection, T> block) throws Exception {
                         throw failure;
                     }
                 })
@@ -104,7 +104,7 @@ class FacadeExceptionsFromJavaTest {
                 Throwable find = catchThrowable(() -> pendenz.find(4711L));
                 Throwable runPending = catchThrowable(pendenz::runPending);
                 Throwable cycle = catchThrowable(() -> pendenz.cycles().find(4711L));
-                Throwable limits = catchThrowable(() -> pendenz.resources().limits());
+                Throwable limits = catchThrowable(() -> pendenz.resources().readLimits());
 
                 // Assert
                 assertThat(List.of(find, runPending, cycle, limits))
@@ -208,7 +208,7 @@ class FacadeExceptionsFromJavaTest {
                 SQLException caught = null;
 
                 try {
-                    pendenz.cycles().start(closed, GREET, CycleTasks.of(List.of(new Greeting("Ada"))));
+                    pendenz.cycles().start(closed, GREET, CycleTaskDefinition.of(List.of(new Greeting("Ada"))));
                 } catch (SQLException e) {
                     caught = e;
                 }

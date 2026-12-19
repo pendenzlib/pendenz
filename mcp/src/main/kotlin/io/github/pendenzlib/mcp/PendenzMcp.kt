@@ -2,9 +2,9 @@ package io.github.pendenzlib.mcp
 
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskType
-import io.github.pendenzlib.payload.JsonPayload
+import io.github.pendenzlib.payload.JsonPayloadMapping
 import io.github.pendenzlib.payload.PayloadCodec
-import io.github.pendenzlib.payload.PayloadValues
+import io.github.pendenzlib.payload.PayloadRow
 import io.github.pendenzlib.schema.IdType
 import io.modelcontextprotocol.json.McpJsonDefaults
 import io.modelcontextprotocol.json.McpJsonMapper
@@ -32,21 +32,29 @@ import java.util.concurrent.CopyOnWriteArrayList
  * the tasks it created.
  *
  * The module opens no port and starts no process. [serveStdio] serves the
- * standard streams of an application an agent host starts; [servlet]
+ * standard streams of an application an agent host starts; [createServlet]
  * returns a servlet for Streamable HTTP that the application mounts in
  * its own container. [close] stops every server this instance started.
  */
 public class PendenzMcp<ID : Any> internal constructor(
     pendenz: Pendenz<ID>,
-    ids: IdType<ID>,
+    idType: IdType<ID>,
     actor: String,
     exposed: List<ExposedType<*>>,
     private val serverName: String,
-    shown: ShownTexts,
-    gate: EnqueueGate,
+    textFilterPair: AgentTextFilterPair,
+    enqueueGate: EnqueueGate,
 ) : AutoCloseable {
     private val mapper: McpJsonMapper = McpJsonDefaults.getMapper()
-    private val tools: List<Tool> = TaskTools(pendenz, ids, actor, exposed, shown, gate).all()
+    private val tools: List<McpToolDefinition> =
+        TaskToolFactory(
+            pendenz,
+            idType,
+            actor,
+            exposed,
+            textFilterPair,
+            enqueueGate,
+        ).createAll()
     private val servers = CopyOnWriteArrayList<McpSyncServer>()
 
     /** The names of the tools an agent sees. */
@@ -80,7 +88,7 @@ public class PendenzMcp<ID : Any> internal constructor(
      * entry may end in `:*` for any port, as in `http://localhost:*`.
      */
     @JvmOverloads
-    public fun servlet(
+    public fun createServlet(
         endpoint: String = "/mcp",
         allowedOrigins: List<String> = emptyList(),
     ): HttpServlet {
@@ -112,10 +120,10 @@ public class PendenzMcp<ID : Any> internal constructor(
                     .builder()
                     .tools(false)
                     .build(),
-            ).tools(tools.map { specification(it) })
+            ).tools(tools.map { createToolSpecification(it) })
     }
 
-    private fun specification(tool: Tool): SyncToolSpecification =
+    private fun createToolSpecification(tool: McpToolDefinition): SyncToolSpecification =
         SyncToolSpecification
             .builder()
             .tool(
@@ -125,7 +133,7 @@ public class PendenzMcp<ID : Any> internal constructor(
                     .annotations(
                         McpSchema.ToolAnnotations
                             .builder()
-                            .readOnlyHint(tool.readOnly)
+                            .readOnlyHint(tool.isReadOnly)
                             .build(),
                     ).build(),
             ).callHandler { _, request -> respond(tool.call(arguments(request))) }
@@ -134,7 +142,7 @@ public class PendenzMcp<ID : Any> internal constructor(
     private fun arguments(request: McpSchema.CallToolRequest): JsonObject =
         Json.parseToJsonElement(mapper.writeValueAsString(request.arguments().orEmpty())).jsonObject
 
-    private fun respond(reply: Reply): McpSchema.CallToolResult {
+    private fun respond(reply: ToolReply): McpSchema.CallToolResult {
         val text = reply.body.toString()
         val result =
             McpSchema.CallToolResult
@@ -148,18 +156,18 @@ public class PendenzMcp<ID : Any> internal constructor(
     /** Collects the task types to expose; nothing is exposed that is not named here. */
     public class Builder<ID : Any> internal constructor(
         private val pendenz: Pendenz<ID>,
-        private val ids: IdType<ID>,
+        private val idType: IdType<ID>,
         private val actor: String,
     ) {
         private val exposed = mutableListOf<ExposedType<*>>()
         private var serverName = "pendenz"
-        private var errorText = ErrorText.NOTHING
-        private var reasonText = ReasonText.EVERYTHING
-        private var gate = EnqueueGate.OPEN
+        private var errorTextFilter = AgentErrorTextFilter.NOTHING
+        private var reasonTextFilter = AgentReasonTextFilter.EVERYTHING
+        private var enqueueGate = EnqueueGate.OPEN
 
         /**
          * Exposes [type] as a tool. [inputSchema] is the JSON Schema of the
-         * payload, see [JsonSchema]. [arguments] decodes the payload from
+         * payload, see [JsonSchemaGenerator]. [arguments] decodes the payload from
          * the tool's JSON; by default the type's own codec, which only a
          * type that stores one JSON document has (ADR 0013).
          */
@@ -172,7 +180,8 @@ public class PendenzMcp<ID : Any> internal constructor(
         ): Builder<ID> =
             apply {
                 require(exposed.none { it.type.name == type.name }) { "task type '${type.name}' is exposed twice" }
-                val tool = ExposedType(type, description, schemaObject(type, inputSchema), decoder(type, arguments))
+                val tool =
+                    ExposedType(type, description, parseSchemaObject(type, inputSchema), createDecoder(type, arguments))
                 require(pendenz.isRegistered(type)) {
                     "task type '${type.name}' is not registered at the queue, or as another instance; " +
                         "register it on the queue's builder and expose the same instance"
@@ -184,16 +193,24 @@ public class PendenzMcp<ID : Any> internal constructor(
         public fun serverName(name: String): Builder<ID> = apply { serverName = name }
 
         /**
-         * What `get_task` shows of a task's error as `lastError`; [ErrorText.NOTHING] by default. The reason a
-         * task is held, cancelled or deferred for is not an error, see [reasonText].
+         * What `get_task` shows of a task's error as `lastError`; [AgentErrorTextFilter.NOTHING] by default.
+         * The reason a task is held, cancelled or deferred for is not an error, see [reasonTextFilter].
          */
-        public fun errorText(errorText: ErrorText): Builder<ID> = apply { this.errorText = errorText }
+        public fun errorTextFilter(errorTextFilter: AgentErrorTextFilter): Builder<ID> =
+            apply {
+                this.errorTextFilter =
+                    errorTextFilter
+            }
 
         /**
          * What `get_task` and the answer of an enqueue tool show of a task's status reason as `reason`;
-         * [ReasonText.EVERYTHING] by default. See ADR 0056.
+         * [AgentReasonTextFilter.EVERYTHING] by default. See ADR 0056.
          */
-        public fun reasonText(reasonText: ReasonText): Builder<ID> = apply { this.reasonText = reasonText }
+        public fun reasonTextFilter(reasonTextFilter: AgentReasonTextFilter): Builder<ID> =
+            apply {
+                this.reasonTextFilter =
+                    reasonTextFilter
+            }
 
         /**
          * Asked with the type's name before every call of an enqueue tool,
@@ -202,12 +219,20 @@ public class PendenzMcp<ID : Any> internal constructor(
          * moment. `preview_<type>`, `get_task` and `list_tasks` do not ask
          * it. Every call is taken by default. See ADR 0052.
          */
-        public fun enqueueAllowed(gate: EnqueueGate): Builder<ID> = apply { this.gate = gate }
+        public fun enqueueGate(enqueueGate: EnqueueGate): Builder<ID> = apply { this.enqueueGate = enqueueGate }
 
         public fun build(): PendenzMcp<ID> =
-            PendenzMcp(pendenz, ids, actor, exposed.toList(), serverName, ShownTexts(errorText, reasonText), gate)
+            PendenzMcp(
+                pendenz,
+                idType,
+                actor,
+                exposed.toList(),
+                serverName,
+                AgentTextFilterPair(errorTextFilter, reasonTextFilter),
+                enqueueGate,
+            )
 
-        private fun schemaObject(
+        private fun parseSchemaObject(
             type: TaskType<*>,
             inputSchema: String,
         ): JsonObject =
@@ -215,16 +240,16 @@ public class PendenzMcp<ID : Any> internal constructor(
                 "the input schema of '${type.name}' is not a JSON object"
             }
 
-        private fun <P : Any> decoder(
+        private fun <P : Any> createDecoder(
             type: TaskType<P>,
             arguments: PayloadCodec<P>?,
         ): (String) -> P {
             if (arguments != null) return arguments::decode
-            val mapping = type.payload
-            require(mapping is JsonPayload<P>) {
+            val mapping = type.payloadMapping
+            require(mapping is JsonPayloadMapping<P>) {
                 "task type '${type.name}' stores its payload in columns; name a codec for its tool arguments"
             }
-            return { text -> mapping.read(PayloadValues(mapOf(mapping.column to text))) }
+            return { text -> mapping.toPayload(PayloadRow(mapOf(mapping.column to text))) }
         }
     }
 
@@ -237,25 +262,25 @@ public class PendenzMcp<ID : Any> internal constructor(
                 ?: "unversioned"
         private const val MAX_ACTOR_LENGTH = 100
 
-        /** An MCP server over [pendenz], whose ids are of [ids], acting as [actor]. */
+        /** An MCP server over [pendenz], whose ids are of [idType], acting as [actor]. */
         public fun <ID : Any> create(
             pendenz: Pendenz<ID>,
-            ids: IdType<ID>,
+            idType: IdType<ID>,
             actor: String,
             configure: Builder<ID>.() -> Unit,
-        ): PendenzMcp<ID> = builder(pendenz, ids, actor).apply(configure).build()
+        ): PendenzMcp<ID> = builder(pendenz, idType, actor).apply(configure).build()
 
         /** The builder [create] uses, for Java. */
         @JvmStatic
         public fun <ID : Any> builder(
             pendenz: Pendenz<ID>,
-            ids: IdType<ID>,
+            idType: IdType<ID>,
             actor: String,
         ): Builder<ID> {
             require(actor.isNotBlank()) { "the actor must not be blank" }
             // Stored as creator and in front of the agent's idempotency keys, both columns of 200 characters
             require(actor.length <= MAX_ACTOR_LENGTH) { "the actor is longer than $MAX_ACTOR_LENGTH characters" }
-            return Builder(pendenz, ids, actor)
+            return Builder(pendenz, idType, actor)
         }
     }
 }

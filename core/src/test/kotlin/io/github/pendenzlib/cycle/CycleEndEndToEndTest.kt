@@ -1,6 +1,6 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
@@ -9,15 +9,15 @@ import io.github.pendenzlib.connection.DataSourceConnectionProvider
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
-import io.github.pendenzlib.schema.CycleColumns
+import io.github.pendenzlib.schema.CycleColumnMapping
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.IdType
-import io.github.pendenzlib.schema.PostgresDdl
-import io.github.pendenzlib.schema.TaskColumns
+import io.github.pendenzlib.schema.PostgresDdlGenerator
+import io.github.pendenzlib.schema.TaskColumnMapping
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.store.jdbc.CycleSql
 import io.github.pendenzlib.store.jdbc.JdbcTaskStore
-import io.github.pendenzlib.store.jdbc.PostgresDialect
+import io.github.pendenzlib.store.jdbc.PostgresSqlDialect
 import io.github.pendenzlib.store.jdbc.SqlDialect
 import io.github.pendenzlib.testing.PostgresDatabase
 import kotlinx.coroutines.CoroutineScope
@@ -56,9 +56,9 @@ class CycleEndEndToEndTest {
         TaskType.columns(
             "send-invoice",
             columns,
-            write = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
-            read = { Invoice(it.getLong("invoice_id"), it.getString("customer")) },
-            retryPolicy = NoRetry,
+            toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
+            toPayload = { Invoice(it.getLong("invoice_id"), it.getString("customer")) },
+            retryPolicy = NoRetryPolicy,
         )
 
     private lateinit var suffix: String
@@ -82,8 +82,8 @@ class CycleEndEndToEndTest {
         suffix = db.uniqueSuffix()
         table = TaskTable(name = "task_$suffix")
         cycleTable = CycleTable(name = "cycle_$suffix")
-        db.sql(PostgresDdl.createTable(table, sendInvoice))
-        db.sql(PostgresDdl.createCycleTable(cycleTable))
+        db.sql(PostgresDdlGenerator.createTable(table, sendInvoice))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycleTable))
     }
 
     @AfterEach
@@ -120,7 +120,8 @@ class CycleEndEndToEndTest {
         return pendenz.startWorker(scope, options).also { workers += it }
     }
 
-    private suspend fun Pendenz<Long>.cycleWithoutTasks(): Long = cycles.start(sendInvoice, CycleTasks.of(emptyList()))
+    private suspend fun Pendenz<Long>.cycleWithoutTasks(): Long =
+        cycles.start(sendInvoice, CycleTaskDefinition.of(emptyList()))
 
     private fun statusOf(id: Long): String? = db.string("""SELECT status FROM "${cycleTable.name}" WHERE id = $id""")
 
@@ -155,7 +156,7 @@ class CycleEndEndToEndTest {
                         enableCycles(cycleTable)
                         listener(reading)
                     }
-                val id = pendenz.cycles.start(sendInvoice, CycleTasks.of(threeInvoices))
+                val id = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(threeInvoices))
 
                 // Act
                 startWorker(pendenz)
@@ -166,7 +167,7 @@ class CycleEndEndToEndTest {
                     assertThat(readByTheListener).isNotEmpty()
                 }
                 assertThat(
-                    ends.map { Triple(it.id, it.type, it.failed) },
+                    ends.map { Triple(it.id, it.type, it.failedTaskCount) },
                 ).containsExactly(Triple(id, "send-invoice", 1))
                 assertThat(readByTheListener).containsExactly("FINISHED")
             }
@@ -176,22 +177,22 @@ class CycleEndEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val renamedTasks =
-                    TaskColumns
+                    TaskColumnMapping
                         .builder()
                         .status("state")
                         .lane("track")
                         .build()
-                val renamedCycles = CycleColumns(id = "run_id", type = "kind", status = "state")
+                val renamedCycles = CycleColumnMapping(id = "run_id", type = "kind", status = "state")
                 val tasks = TaskTable(IdType.BIGINT, "task_renamed_$suffix", renamedTasks)
                 val runs = CycleTable(IdType.BIGINT, "cycle_renamed_$suffix", renamedCycles)
-                db.sql(PostgresDdl.createTable(tasks, sendInvoice))
-                db.sql(PostgresDdl.createCycleTable(runs))
+                db.sql(PostgresDdlGenerator.createTable(tasks, sendInvoice))
+                db.sql(PostgresDdlGenerator.createCycleTable(runs))
                 val pendenz =
                     queue(tasks) {
                         dataSource(db.dataSource)
                         enableCycles(runs)
                     }
-                val id = pendenz.cycles.start(sendInvoice, CycleTasks.of(threeInvoices))
+                val id = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(threeInvoices))
                 pendenz.runPending()
 
                 // Act
@@ -199,7 +200,7 @@ class CycleEndEndToEndTest {
 
                 // Assert
                 assertThat(
-                    ends.map { Triple(it.id, it.type, it.failed) },
+                    ends.map { Triple(it.id, it.type, it.failedTaskCount) },
                 ).containsExactly(Triple(id, "send-invoice", 1))
             }
 
@@ -283,7 +284,7 @@ class CycleEndEndToEndTest {
                 val store = JdbcTaskStore(table, connections, columns, LocksEveryActiveCycle, cycleTable)
                 val pendenz = queue { store(store) }
                 val withoutTasks = pendenz.cycleWithoutTasks()
-                val withOpenTasks = pendenz.cycles.start(sendInvoice, CycleTasks.of(threeInvoices))
+                val withOpenTasks = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(threeInvoices))
 
                 // Act
                 pendenz.runMaintenance()
@@ -306,8 +307,8 @@ class CycleEndEndToEndTest {
         private inner class WaitingBeforeTheCommitOfAFinish(
             private val inner: ConnectionProvider,
         ) : ConnectionProvider {
-            override suspend fun <T> inTransaction(block: (Connection) -> T): T =
-                inner.inTransaction { connection ->
+            override suspend fun <T> runInTransaction(block: (Connection) -> T): T =
+                inner.runInTransaction { connection ->
                     block(connection).also { result ->
                         if ((result as? List<*>)?.firstOrNull() is FinishedCycle<*>) {
                             beforeCommit.countDown()
@@ -316,9 +317,10 @@ class CycleEndEndToEndTest {
                     }
                 }
 
-            override suspend fun <T> inReadTransaction(block: (Connection) -> T): T = inner.inReadTransaction(block)
+            override suspend fun <T> runInReadTransaction(block: (Connection) -> T): T =
+                inner.runInReadTransaction(block)
 
-            override fun afterCommit(action: () -> Unit) = inner.afterCommit(action)
+            override fun runAfterCommit(action: () -> Unit) = inner.runAfterCommit(action)
         }
 
         @Test
@@ -346,12 +348,12 @@ class CycleEndEndToEndTest {
     }
 
     /** The PostgreSQL dialect with a statement for the finished cycles that the database refuses when it runs. */
-    private object CountDividedByZero : SqlDialect by PostgresDialect {
-        override fun cycleStatements(
-            table: TaskTable<*>,
+    private object CountDividedByZero : SqlDialect by PostgresSqlDialect {
+        override fun createCycleSql(
+            taskTable: TaskTable<*>,
             cycleTable: CycleTable<*>,
         ): CycleSql {
-            val s = PostgresDialect.cycleStatements(table, cycleTable)
+            val s = PostgresSqlDialect.createCycleSql(taskTable, cycleTable)
             return s.with(finishedCycles = s.finishedCycles.replace("count(*)", "count(*) / 0"))
         }
     }
@@ -361,12 +363,12 @@ class CycleEndEndToEndTest {
      * from, also one with an open task. That is outside the contract of the statement; the test uses it to
      * reach a cycle that is locked and not marked without a second transaction.
      */
-    private object LocksEveryActiveCycle : SqlDialect by PostgresDialect {
-        override fun cycleStatements(
-            table: TaskTable<*>,
+    private object LocksEveryActiveCycle : SqlDialect by PostgresSqlDialect {
+        override fun createCycleSql(
+            taskTable: TaskTable<*>,
             cycleTable: CycleTable<*>,
         ): CycleSql {
-            val s = PostgresDialect.cycleStatements(table, cycleTable)
+            val s = PostgresSqlDialect.createCycleSql(taskTable, cycleTable)
             val lockAll =
                 s.lockFinishableCycles
                     .replace("NOT EXISTS (", "(true OR NOT EXISTS (")
@@ -393,7 +395,7 @@ class CycleEndEndToEndTest {
                 lockCycle = lockCycle,
                 lockPredecessor = lockPredecessor,
                 updateCycleStatus = updateCycleStatus,
-                dueCycles = dueCycles,
+                readDueCycles = readDueCycles,
                 lockDueCycle = lockDueCycle,
                 startPlannedCycle = startPlannedCycle,
                 replanCycle = replanCycle,
@@ -408,8 +410,8 @@ class CycleEndEndToEndTest {
                 lockExpiredCycles = lockExpiredCycles,
                 deleteFinishedCycles = deleteFinishedCycles,
                 callOffSuccessors = callOffSuccessors,
-                newestCycle = newestCycle,
-                latestCycleEnd = latestCycleEnd,
+                findNewestCycle = findNewestCycle,
+                findLatestCycleEnd = findLatestCycleEnd,
             )
     }
 }

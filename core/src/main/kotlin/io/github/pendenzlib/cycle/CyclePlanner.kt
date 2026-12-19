@@ -2,7 +2,7 @@ package io.github.pendenzlib.cycle
 
 import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.TaskType
-import io.github.pendenzlib.listener.Action
+import io.github.pendenzlib.listener.QueueOperation
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.NewCycle
 import io.github.pendenzlib.store.StoreTransaction
@@ -10,7 +10,7 @@ import java.time.Clock
 import java.time.Instant
 
 /** The new plan of a planned cycle: the whole of it, as `Cycles.replan` takes it, and who changes it. */
-internal class PlanChange<ID : Any>(
+internal class CycleReplanRequest<ID : Any>(
     val id: ID,
     val startsAt: Instant?,
     val startsAfter: ID?,
@@ -45,7 +45,7 @@ internal class CyclePlanner<ID : Any>(
         require(type.name in registry.cycleSources) {
             "task type '${type.name}' has no cycle source on this queue; register one with cycleSource()"
         }
-        ReservedCreators.requireNone(createdBy)
+        ReservedCreatorCheck.requireNone(createdBy)
         return NewCycle(
             id = id,
             type = type.name,
@@ -55,7 +55,7 @@ internal class CyclePlanner<ID : Any>(
             status = CycleStatus.PLANNED,
             startsAt = startsAt,
             startsAfter = startsAfter,
-            startsAfterEnd = predecessorEnd(startsAfter, startsAfterEnd),
+            startsAfterEnd = resolveStartsAfterEnd(startsAfter, startsAfterEnd),
             startedAt = null,
             paused = paused,
         )
@@ -63,12 +63,12 @@ internal class CyclePlanner<ID : Any>(
 
     /** Inserts [plan] after the checks that read its predecessor. */
     fun insert(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         plan: NewCycle<ID>,
     ): CycleEvent<ID> {
-        requirePredecessor(tx, plan.startsAfter, plan.startsAfterEnd)
-        val id = cycles().insertCycle(tx, plan)
-        return CycleEvent(id, plan.type, Action.PLAN_CYCLE, null, CycleStatus.PLANNED, plan.createdBy, 0, 0)
+        requirePredecessor(transaction, plan.startsAfter, plan.startsAfterEnd)
+        val id = cycles().insertCycle(transaction, plan)
+        return CycleEvent(id, plan.type, QueueOperation.PLAN_CYCLE, null, CycleStatus.PLANNED, plan.createdBy, 0, 0)
     }
 
     /** The change of a plan, checked as far as that needs no read. */
@@ -78,28 +78,31 @@ internal class CyclePlanner<ID : Any>(
         startsAfter: ID?,
         startsAfterEnd: PredecessorEnd?,
         actor: String?,
-    ): PlanChange<ID> = PlanChange(id, startsAt, startsAfter, predecessorEnd(startsAfter, startsAfterEnd), actor)
+    ): CycleReplanRequest<ID> =
+        CycleReplanRequest(id, startsAt, startsAfter, resolveStartsAfterEnd(startsAfter, startsAfterEnd), actor)
 
     /**
      * Writes [change] if its cycle is still PLANNED; null, with nothing
      * changed, for a cycle that is not or does not exist.
      */
     fun replan(
-        tx: StoreTransaction,
-        change: PlanChange<ID>,
+        transaction: StoreTransaction,
+        change: CycleReplanRequest<ID>,
     ): CycleEvent<ID>? {
         val id = change.id
-        val cycle = cycles().findCycle(tx, id)?.takeIf { it.status == CycleStatus.PLANNED } ?: return null
+        val cycle = cycles().findCycle(transaction, id)?.takeIf { it.status == CycleStatus.PLANNED } ?: return null
         require(change.startsAfter != id) { "cycle $id cannot start after itself" }
-        requirePredecessor(tx, change.startsAfter, change.startsAfterEnd)?.let { requireNotWaitingFor(tx, it, id) }
-        val changed = cycles().replanCycle(tx, id, change.startsAt, change.startsAfter, change.startsAfterEnd)
+        requirePredecessor(transaction, change.startsAfter, change.startsAfterEnd)?.let {
+            requireNotWaitingFor(transaction, it, id)
+        }
+        val changed = cycles().replanCycle(transaction, id, change.startsAt, change.startsAfter, change.startsAfterEnd)
         if (!changed) return null
         val planned = CycleStatus.PLANNED
-        return CycleEvent(id, cycle.type, Action.REPLAN_CYCLE, planned, planned, change.actor, 0, 0)
+        return CycleEvent(id, cycle.type, QueueOperation.REPLAN_CYCLE, planned, planned, change.actor, 0, 0)
     }
 
     /** What is stored as the end asked of a predecessor: FINISHED unless given, nothing without a predecessor. */
-    private fun predecessorEnd(
+    private fun resolveStartsAfterEnd(
         startsAfter: ID?,
         startsAfterEnd: PredecessorEnd?,
     ): PredecessorEnd? {
@@ -115,13 +118,13 @@ internal class CyclePlanner<ID : Any>(
      * names only once it can see that cycle.
      */
     private fun requirePredecessor(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         startsAfter: ID?,
         startsAfterEnd: PredecessorEnd?,
     ): CycleRecord<ID>? {
         if (startsAfter == null) return null
         val predecessor =
-            requireNotNull(cycles().lockPredecessor(tx, startsAfter)) {
+            requireNotNull(cycles().lockPredecessor(transaction, startsAfter)) {
                 "there is no cycle $startsAfter to start after"
             }
         require(predecessor.status != CycleStatus.CANCELLED || startsAfterEnd == PredecessorEnd.ANY) {
@@ -137,7 +140,7 @@ internal class CyclePlanner<ID : Any>(
      * [id], is none of this call's business.
      */
     private fun requireNotWaitingFor(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         predecessor: CycleRecord<ID>,
         id: ID,
     ) {
@@ -146,7 +149,7 @@ internal class CyclePlanner<ID : Any>(
         while (current != null && current.status == CycleStatus.PLANNED && seen.add(current.id)) {
             val next = current.startsAfter ?: return
             require(next != id) { "cycle ${predecessor.id} waits for cycle $id; the two would wait for each other" }
-            current = cycles().findCycle(tx, next)
+            current = cycles().findCycle(transaction, next)
         }
     }
 }

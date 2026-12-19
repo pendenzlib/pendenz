@@ -72,7 +72,7 @@ class InMemoryModeTest {
                 // Arrange
                 val retries = CopyOnWriteArrayList<Instant>()
                 val fiveMinutes =
-                    ExponentialBackoff(maxAttempts = 3, initialDelay = Duration.ofMinutes(5), jitter = 0.0)
+                    ExponentialBackoffRetryPolicy(maxAttempts = 3, initialDelay = Duration.ofMinutes(5), jitter = 0.0)
                 val greet = TaskType.json<Greeting>("greet", retryPolicy = fiveMinutes)
                 val pendenz =
                     pendenz {
@@ -82,9 +82,9 @@ class InMemoryModeTest {
                                 override fun onRetryScheduled(
                                     task: TaskContext<Long>,
                                     error: Throwable,
-                                    nextRunAt: Instant,
+                                    nextAttemptTime: Instant,
                                 ) {
-                                    retries += nextRunAt
+                                    retries += nextAttemptTime
                                 }
                             },
                         )
@@ -106,7 +106,7 @@ class InMemoryModeTest {
     @Nested
     inner class Backlog {
         @Test
-        fun `backlog - task waiting for its next attempt - counted under SCHEDULED`() =
+        fun `readBacklog - task waiting for its next attempt - counted under SCHEDULED`() =
             runBlocking<Unit> {
                 // Arrange
                 val greet = TaskType.json<Greeting>("greet")
@@ -114,9 +114,9 @@ class InMemoryModeTest {
                 pendenz.enqueue(greet, Greeting("Cleo"))
                 pendenz.runPending()
 
-                val backlog = pendenz.backlog().single()
+                val backlog = pendenz.readBacklog().single()
 
-                assertThat(backlog.count(TaskStatus.SCHEDULED)).isEqualTo(1)
+                assertThat(backlog.getCount(TaskStatus.SCHEDULED)).isEqualTo(1)
             }
     }
 
@@ -159,7 +159,7 @@ class InMemoryModeTest {
                 // Arrange
                 val calls = CopyOnWriteArrayList<Int>()
                 val fiveMinutes =
-                    ExponentialBackoff(maxAttempts = 3, initialDelay = Duration.ofMinutes(5), jitter = 0.0)
+                    ExponentialBackoffRetryPolicy(maxAttempts = 3, initialDelay = Duration.ofMinutes(5), jitter = 0.0)
                 val flaky = TaskType.json<Greeting>("flaky", retryPolicy = fiveMinutes)
                 val pendenz =
                     pendenz {

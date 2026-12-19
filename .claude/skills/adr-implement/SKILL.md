@@ -74,7 +74,9 @@ The ADR gets a section "Noted during implementation" with
 
 - every deviation from its text, and the reason;
 - every decision taken without asking: names, defaults, limits, where
-  a class was split and why;
+  a class was split and why. A name chosen without asking follows
+  ADR 0070 and ADR 0071 and is checked against them before the
+  commit; `NameRulesTest` finds only what the text shows exactly;
 - what was found on the way and not changed.
 
 The same list goes into the report to the maintainer, so the review has

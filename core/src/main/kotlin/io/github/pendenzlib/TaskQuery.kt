@@ -1,12 +1,12 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.cycle.CycleLane
+import io.github.pendenzlib.cycle.CycleLaneCodec
 import java.time.Instant
 
 /**
- * Which tasks [Pendenz.tasks] returns: those matching every given filter,
+ * Which tasks [Pendenz.readTasks] returns: those matching every given filter,
  * newest first, at most [limit]. An empty set or a null value does not
- * filter. For the next page, ask with [after] and the last task of this
+ * filter. For the next page, ask with [continueAfter] and the last task of this
  * one; the pages neither skip nor repeat a task while new ones arrive.
  */
 @Suppress("LongParameterList") // one parameter per filter, by design
@@ -23,15 +23,15 @@ public class TaskQuery
         public val lane: String? = null,
         /** Only follow-ups of the task with this id (ADR 0019). */
         public val parentId: Any? = null,
-        /** Only tasks older than this one in the query's order; see [after]. */
-        public val olderThan: TaskCursor? = null,
+        /** Only tasks older than this one in the query's order; see [continueAfter]. */
+        public val cursor: TaskCursor? = null,
     ) {
         init {
             require(limit in 1..MAX_LIMIT) { "limit must be between 1 and $MAX_LIMIT, was $limit" }
         }
 
-        /** The same query for the page after [last], the last task of the page before. */
-        public fun after(last: TaskRecord<*>): TaskQuery =
+        /** The same query for the page after [lastTask], the last task of the page before. */
+        public fun continueAfter(lastTask: TaskRecord<*>): TaskQuery =
             TaskQuery(
                 createdBy,
                 types,
@@ -40,7 +40,7 @@ public class TaskQuery
                 limit,
                 lane,
                 parentId,
-                TaskCursor(last.createdAt, last.id),
+                TaskCursor(lastTask.createdAt, lastTask.id),
             )
 
         /** A builder that starts from this query, to change some of its filters. */
@@ -55,16 +55,16 @@ public class TaskQuery
          */
         @Suppress("TooManyFunctions") // one setter per filter, two for the filters that take several values
         public class Builder internal constructor(
-            from: TaskQuery,
+            query: TaskQuery,
         ) {
-            private var createdBy = from.createdBy
-            private var types = from.types
-            private var statuses = from.statuses
-            private var correlationId = from.correlationId
-            private var limit = from.limit
-            private var lane = from.lane
-            private var parentId = from.parentId
-            private var olderThan = from.olderThan
+            private var createdBy = query.createdBy
+            private var types = query.types
+            private var statuses = query.statuses
+            private var correlationId = query.correlationId
+            private var limit = query.limit
+            private var lane = query.lane
+            private var parentId = query.parentId
+            private var cursor = query.cursor
 
             /** Only tasks this actor created; null does not filter. */
             public fun createdBy(actor: String?): Builder = apply { createdBy = actor }
@@ -95,13 +95,13 @@ public class TaskQuery
              * cycle's tasks share (ADR 0016). Replaces a lane set with
              * [lane].
              */
-            public fun cycle(id: Any): Builder = apply { lane = CycleLane.of(id) }
+            public fun cycle(id: Any): Builder = apply { lane = CycleLaneCodec.encode(id) }
 
             /** Only follow-ups of the task with this id; null does not filter. */
             public fun parentId(id: Any?): Builder = apply { parentId = id }
 
-            /** Only tasks older than this position; [TaskQuery.after] sets it from a task. */
-            public fun olderThan(cursor: TaskCursor?): Builder = apply { olderThan = cursor }
+            /** Only tasks older than this position; [TaskQuery.continueAfter] sets it from a task. */
+            public fun cursor(value: TaskCursor?): Builder = apply { cursor = value }
 
             public fun build(): TaskQuery =
                 TaskQuery(
@@ -112,7 +112,7 @@ public class TaskQuery
                     limit = limit,
                     lane = lane,
                     parentId = parentId,
-                    olderThan = olderThan,
+                    cursor = cursor,
                 )
         }
 

@@ -1,6 +1,6 @@
 package io.github.pendenzlib.worker
 
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskStatus
@@ -48,8 +48,8 @@ class ExpiredLockWriteEndToEndTest {
         val customer: String,
     )
 
-    private val closeInvoice = TaskType.json<CloseInvoice>("close-invoice", retryPolicy = NoRetry)
-    private val archiveInvoice = TaskType.json<CloseInvoice>("archive-invoice", retryPolicy = NoRetry)
+    private val closeInvoice = TaskType.json<CloseInvoice>("close-invoice", retryPolicy = NoRetryPolicy)
+    private val archiveInvoice = TaskType.json<CloseInvoice>("archive-invoice", retryPolicy = NoRetryPolicy)
     private val sendReminder = TaskType.json<Reminder>("send-reminder")
 
     private lateinit var table: TaskTable<Long>

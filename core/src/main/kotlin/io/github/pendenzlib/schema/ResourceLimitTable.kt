@@ -10,7 +10,7 @@ public class ResourceLimitTable
     @JvmOverloads
     constructor(
         public val name: String = DEFAULT_NAME,
-        public val columns: ResourceLimitColumns = ResourceLimitColumns(),
+        public val columnMapping: ResourceLimitColumnMapping = ResourceLimitColumnMapping(),
     ) {
         init {
             require(name.isNotBlank()) { "table name must not be blank" }
@@ -27,12 +27,12 @@ public class ResourceLimitTable
  * @property name the resource name or pattern, the primary key.
  * @property maxRunning how many tasks of matching resources may run at once.
  */
-public class ResourceLimitColumns(
+public class ResourceLimitColumnMapping(
     public val name: String = "name",
     public val maxRunning: String = "max_running",
 ) {
     /** All column names, for a check that the table has them. */
-    public val all: List<String> = listOf(name, maxRunning)
+    public val columnNames: List<String> = listOf(name, maxRunning)
 
     init {
         require(name.isNotBlank() && maxRunning.isNotBlank()) { "column names must not be blank" }

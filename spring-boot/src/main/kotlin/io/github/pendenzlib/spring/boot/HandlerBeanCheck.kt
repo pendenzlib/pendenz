@@ -8,15 +8,15 @@ import org.springframework.beans.factory.SmartInitializingSingleton
  * has exactly one bean, so a mistake fails startup and not the first run.
  */
 internal class HandlerBeanCheck(
-    private val beans: ListableBeanFactory,
+    private val beanFactory: ListableBeanFactory,
 ) : SmartInitializingSingleton {
     override fun afterSingletonsInstantiated() {
-        beans.getBeansOfType(TaskRegistration::class.java).forEach { (name, registration) ->
+        beanFactory.getBeansOfType(TaskRegistration::class.java).forEach { (name, registration) ->
             val type = registration.handlerType ?: return@forEach
-            val found = beans.getBeanNamesForType(type)
+            val found = beanFactory.getBeanNamesForType(type)
             check(found.size == 1) {
                 "the TaskRegistration bean '$name' names the handler type ${type.name} for the task type " +
-                    "'${registration.typeName}', but there are ${found.size} beans of it ${found.toList()}; " +
+                    "'${registration.type}', but there are ${found.size} beans of it ${found.toList()}; " +
                     "declare exactly one"
             }
         }

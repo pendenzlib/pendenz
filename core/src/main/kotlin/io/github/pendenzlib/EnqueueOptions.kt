@@ -1,6 +1,6 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.listener.CallerDefaults
+import io.github.pendenzlib.listener.CallerContextProvider
 import java.time.Instant
 
 /**
@@ -14,13 +14,13 @@ import java.time.Instant
  * @property idempotencyKey a key unique per task type. A repeat enqueue with the same key inserts nothing
  *   and returns the existing task's id; see ADR 0009.
  * @property createdBy who or what enqueues: a user, a system, an agent. Stored for operators and handlers.
- *   [CallerDefaults.actor] when null.
+ *   [CallerContextProvider.resolveActor] when null.
  * @property lane the fairness group within the type, for example a tenant; single tasks leave it null. Lanes
  *   starting with `cycle:` belong to cycles and are refused. Lanes take turns at the workers, see ADR 0015.
  * @property priority higher runs first, strictly; 0 by default.
  * @property resource what the task runs against, for concurrency limits; the type's choice when null. See
  *   ADR 0017.
- * @property correlationId ties the task and its follow-ups together; see ADR 0019. [CallerDefaults.correlationId]
+ * @property correlationId ties the task and its follow-ups together; see ADR 0019. [CallerContextProvider.resolveCorrelationId]
  *   when null.
  */
 @Suppress("LongParameterList") // one property per concept the caller may set, by design
@@ -47,47 +47,47 @@ public class EnqueueOptions<ID : Any>(
      * follow-up, [TaskContext.enqueue], the builder starts with the lane and the priority of the running task.
      */
     public class Builder<ID : Any> internal constructor(
-        from: EnqueueOptions<ID>,
+        options: EnqueueOptions<ID>,
     ) {
         /** When the task is due; now when null. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var runAt: Instant? = from.runAt
+        public var runAt: Instant? = options.runAt
 
         /** The id to store the task under; generated when null. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var id: ID? = from.id
+        public var id: ID? = options.id
 
         /** See [EnqueueOptions.idempotencyKey]. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var idempotencyKey: String? = from.idempotencyKey
+        public var idempotencyKey: String? = options.idempotencyKey
 
         /** See [EnqueueOptions.createdBy]. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var createdBy: String? = from.createdBy
+        public var createdBy: String? = options.createdBy
 
         /** See [EnqueueOptions.lane]. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var lane: String? = from.lane
+        public var lane: String? = options.lane
 
         /** Higher runs first, strictly; 0 by default. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var priority: Int = from.priority
+        public var priority: Int = options.priority
 
         /** See [EnqueueOptions.resource]. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var resource: String? = from.resource
+        public var resource: String? = options.resource
 
         /** See [EnqueueOptions.correlationId]. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var correlationId: String? = from.correlationId
+        public var correlationId: String? = options.correlationId
 
         /** Sets [EnqueueOptions.runAt]. */
         public fun runAt(runAt: Instant?): Builder<ID> = apply { this.runAt = runAt }

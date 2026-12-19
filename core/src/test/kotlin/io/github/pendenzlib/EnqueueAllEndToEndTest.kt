@@ -145,7 +145,7 @@ class EnqueueAllEndToEndTest {
 
                 // Assert
                 await atMost Duration.ofSeconds(10) untilAsserted {
-                    val followUps = runBlocking { pendenz.tasks(TaskQuery(types = setOf("confirm-order"))) }
+                    val followUps = runBlocking { pendenz.readTasks(TaskQuery(types = setOf("confirm-order"))) }
                     assertThat(followUps.map { it.idempotencyKey }).containsExactlyInAnyOrder("A-1001", "A-1002")
                     assertThat(followUps.map { it.parentId }).containsOnly(parent)
                 }

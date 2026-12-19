@@ -14,14 +14,16 @@ abstract class ExecutionTimeoutStoreContractTest : StoreContract() {
         private val timeouts get() = store.executionTimeouts!!
 
         private suspend fun rows(): List<String> =
-            store.transaction { tx -> timeouts.timeouts(tx).map { "${it.type} ${it.timeout} ${it.byCalendar}" } }
+            store.runInTransaction { transaction ->
+                timeouts.readTimeouts(transaction).map { "${it.type} ${it.timeout} ${it.isCalendarBased}" }
+            }
 
         @Test
         fun `setTimeout - two types - timeouts lists both by type, each of a fixed length`() =
             runBlocking<Unit> {
-                store.transaction { tx ->
-                    timeouts.setTimeout(tx, "send-invoice", Duration.ofMinutes(30))
-                    timeouts.setTimeout(tx, "import-orders", Duration.ofMillis(1))
+                store.runInTransaction { transaction ->
+                    timeouts.setTimeout(transaction, "send-invoice", Duration.ofMinutes(30))
+                    timeouts.setTimeout(transaction, "import-orders", Duration.ofMillis(1))
                 }
 
                 assertThat(rows()).containsExactly("import-orders PT0.001S false", "send-invoice PT30M false")
@@ -30,9 +32,9 @@ abstract class ExecutionTimeoutStoreContractTest : StoreContract() {
         @Test
         fun `setTimeout - type that has a row - the row holds the new timeout`() =
             runBlocking<Unit> {
-                store.transaction { timeouts.setTimeout(it, "import-orders", Duration.ofMinutes(30)) }
+                store.runInTransaction { timeouts.setTimeout(it, "import-orders", Duration.ofMinutes(30)) }
 
-                store.transaction { timeouts.setTimeout(it, "import-orders", Duration.ofHours(36)) }
+                store.runInTransaction { timeouts.setTimeout(it, "import-orders", Duration.ofHours(36)) }
 
                 assertThat(rows()).containsExactly("import-orders PT36H false")
             }
@@ -41,12 +43,12 @@ abstract class ExecutionTimeoutStoreContractTest : StoreContract() {
         fun `removeTimeout - type with a row - returns true and leaves the row of the other type`() =
             runBlocking<Unit> {
                 // Arrange
-                store.transaction { tx ->
-                    timeouts.setTimeout(tx, "send-invoice", Duration.ofMinutes(30))
-                    timeouts.setTimeout(tx, "import-orders", Duration.ofMinutes(45))
+                store.runInTransaction { transaction ->
+                    timeouts.setTimeout(transaction, "send-invoice", Duration.ofMinutes(30))
+                    timeouts.setTimeout(transaction, "import-orders", Duration.ofMinutes(45))
                 }
 
-                val removed = store.transaction { timeouts.removeTimeout(it, "import-orders") }
+                val removed = store.runInTransaction { timeouts.removeTimeout(it, "import-orders") }
 
                 // Assert
                 assertThat(removed).isTrue()
@@ -56,7 +58,7 @@ abstract class ExecutionTimeoutStoreContractTest : StoreContract() {
         @Test
         fun `removeTimeout - type without a row - returns false`() =
             runBlocking<Unit> {
-                val removed = store.transaction { timeouts.removeTimeout(it, "import-orders") }
+                val removed = store.runInTransaction { timeouts.removeTimeout(it, "import-orders") }
 
                 assertThat(removed).isFalse()
             }

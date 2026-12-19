@@ -1,22 +1,22 @@
 package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.TaskStatus
-import io.github.pendenzlib.cycle.CycleLane
+import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.cycle.CycleRecord
 import io.github.pendenzlib.cycle.CycleStatus
-import io.github.pendenzlib.cycle.CycleStatusTransitions
+import io.github.pendenzlib.cycle.CycleStatusTransitionUtils
 import io.github.pendenzlib.cycle.FinishedCycle
 import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.payload.PayloadColumn
-import io.github.pendenzlib.schema.CycleColumns
+import io.github.pendenzlib.schema.CycleColumnMapping
 import io.github.pendenzlib.schema.IdType
-import io.github.pendenzlib.schema.TaskColumns
+import io.github.pendenzlib.schema.TaskColumnMapping
 import io.github.pendenzlib.store.CalledOffCycle
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.DueCycle
 import io.github.pendenzlib.store.NewCycle
 import io.github.pendenzlib.store.NewTask
-import io.github.pendenzlib.store.OperatorMoves
+import io.github.pendenzlib.store.OperatorMoveUtils
 import io.github.pendenzlib.store.StoreTransaction
 import java.sql.ResultSet
 import java.time.Instant
@@ -26,326 +26,368 @@ import java.time.Instant
 internal class JdbcCycleStore<ID : Any>(
     private val sql: CycleSql,
     private val idType: IdType<ID>,
-    private val task: TaskColumns,
-    private val cycle: CycleColumns,
+    private val task: TaskColumnMapping,
+    private val cycle: CycleColumnMapping,
 ) : CycleStore<ID> {
     override fun insertCycle(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         cycle: NewCycle<ID>,
     ): ID {
         val id = cycle.id ?: idType.generate()
         val statement = if (id == null) sql.insertCycle else sql.insertCycleWithId
-        return tx.jdbc.query(statement, { bind ->
-            if (id != null) bind.id(id)
-            bind.string(cycle.type)
-            bind.string(cycle.status.name)
-            bind.string(cycle.description)
-            bind.instant(cycle.createdAt)
-            bind.string(cycle.createdBy)
-            bind.instant(cycle.startsAt)
-            bind.idOrNull(cycle.startsAfter)
-            bind.string(cycle.startsAfterEnd?.name)
-            bind.instant(cycle.startedAt)
-            bind.boolean(cycle.paused)
-        }) { rs ->
-            check(rs.next()) { "INSERT ... RETURNING produced no row" }
-            rs.id()
+        return transaction.jdbc.runQuery(statement, { bind ->
+            if (id != null) bind.setId(id)
+            bind.setString(cycle.type)
+            bind.setString(cycle.status.name)
+            bind.setString(cycle.description)
+            bind.setInstant(cycle.createdAt)
+            bind.setString(cycle.createdBy)
+            bind.setInstant(cycle.startsAt)
+            bind.setIdOrNull(cycle.startsAfter)
+            bind.setString(cycle.startsAfterEnd?.name)
+            bind.setInstant(cycle.startedAt)
+            bind.setBoolean(cycle.paused)
+        }) { resultSet ->
+            check(resultSet.next()) { "INSERT ... RETURNING produced no row" }
+            resultSet.readId()
         }
     }
 
     override fun insertTasksFromQuery(
-        tx: StoreTransaction,
-        query: String,
+        transaction: StoreTransaction,
+        querySql: String,
         columns: List<PayloadColumn>,
         lane: String,
-        fixed: NewTask<ID>,
+        taskTemplate: NewTask<ID>,
         resourceSql: String?,
     ): Int =
-        tx.jdbc.update(sql.insertTasksFromQuery(query, columns, resourceSql)) { bind ->
-            bind.string(fixed.type)
-            bind.string(fixed.status.name)
-            bind.instant(fixed.runAt)
-            bind.instant(fixed.createdAt)
-            bind.string(fixed.createdBy)
-            bind.int(fixed.payloadVersion)
-            bind.string(lane)
-            bind.int(fixed.priority)
-            if (resourceSql == null) bind.string(fixed.resource)
-            bind.string(fixed.correlationId)
-            bind.idOrNull(fixed.parentId)
-            bind.string(fixed.statusReason)
+        transaction.jdbc.update(sql.insertTasksFromQuery(querySql, columns, resourceSql)) { bind ->
+            bind.setString(taskTemplate.type)
+            bind.setString(taskTemplate.status.name)
+            bind.setInstant(taskTemplate.runAt)
+            bind.setInstant(taskTemplate.createdAt)
+            bind.setString(taskTemplate.createdBy)
+            bind.setInt(taskTemplate.payloadVersion)
+            bind.setString(lane)
+            bind.setInt(taskTemplate.priority)
+            if (resourceSql == null) bind.setString(taskTemplate.resource)
+            bind.setString(taskTemplate.correlationId)
+            bind.setIdOrNull(taskTemplate.parentId)
+            bind.setString(taskTemplate.statusReason)
         }
 
     override fun findCycle(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         id: ID,
     ): CycleRecord<ID>? =
-        tx.jdbc.query(sql.findCycle, { bind -> bind.id(id) }) { rs -> if (rs.next()) rs.cycle() else null }
+        transaction.jdbc.runQuery(
+            sql.findCycle,
+            { bind -> bind.setId(id) },
+        ) { resultSet -> if (resultSet.next()) resultSet.readCycle() else null }
 
-    override fun newestCycle(
-        tx: StoreTransaction,
+    override fun findNewestCycle(
+        transaction: StoreTransaction,
         type: String,
         createdBy: String,
     ): CycleRecord<ID>? {
         val statement =
-            sql.newestCycle ?: throw UnsupportedOperationException("the dialect has no statement for recurring cycles")
-        return tx.jdbc.query(statement, { bind ->
-            bind.string(type)
-            bind.string(createdBy)
-        }) { rs -> if (rs.next()) rs.cycle() else null }
+            sql.findNewestCycle
+                ?: throw UnsupportedOperationException("the dialect has no statement for recurring cycles")
+        return transaction.jdbc.runQuery(statement, { bind ->
+            bind.setString(type)
+            bind.setString(createdBy)
+        }) { resultSet -> if (resultSet.next()) resultSet.readCycle() else null }
     }
 
-    override fun latestCycleEnd(
-        tx: StoreTransaction,
+    override fun findLatestCycleEnd(
+        transaction: StoreTransaction,
         type: String,
         createdBy: String,
     ): Instant? {
         val statement =
-            sql.latestCycleEnd
+            sql.findLatestCycleEnd
                 ?: throw UnsupportedOperationException("the dialect has no statement for recurring cycles")
-        return tx.jdbc.query(statement, { bind ->
-            bind.string(type)
-            bind.string(createdBy)
-        }) { rs -> if (rs.next()) rs.instant(CycleSql.LATEST_END) else null }
+        return transaction.jdbc.runQuery(statement, { bind ->
+            bind.setString(type)
+            bind.setString(createdBy)
+        }) { resultSet -> if (resultSet.next()) resultSet.getInstant(CycleSql.LATEST_END_ALIAS) else null }
     }
 
     override fun lockPredecessor(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         id: ID,
     ): CycleRecord<ID>? =
-        tx.jdbc.query(sql.lockPredecessor, { bind -> bind.id(id) }) { rs -> if (rs.next()) rs.cycle() else null }
+        transaction.jdbc.runQuery(
+            sql.lockPredecessor,
+            { bind -> bind.setId(id) },
+        ) { resultSet -> if (resultSet.next()) resultSet.readCycle() else null }
 
     override fun lockCycle(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         lane: String,
     ): CycleRecord<ID>? {
-        val id = cycleIdOf(lane) ?: return null
-        return tx.jdbc.query(sql.lockCycle, { bind -> bind.id(id) }) { rs -> if (rs.next()) rs.cycle() else null }
+        val id = parseCycleId(lane) ?: return null
+        return transaction.jdbc.runQuery(
+            sql.lockCycle,
+            { bind -> bind.setId(id) },
+        ) { resultSet -> if (resultSet.next()) resultSet.readCycle() else null }
     }
 
     /** The id in a cycle's lane; null for another lane, and for text after the prefix that is no id. */
-    private fun cycleIdOf(lane: String): ID? =
-        if (!CycleLane.isCycleLane(lane)) {
+    private fun parseCycleId(lane: String): ID? =
+        if (!CycleLaneCodec.isCycleLane(lane)) {
             null
         } else {
             try {
-                idType.parse(lane.removePrefix(CycleLane.PREFIX))
+                idType.parse(lane.removePrefix(CycleLaneCodec.LANE_PREFIX))
             } catch (_: IllegalArgumentException) {
                 null
             }
         }
 
     override fun updateCycleStatus(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         id: ID,
-        from: Collection<CycleStatus>,
-        to: CycleStatus,
+        fromStatuses: Collection<CycleStatus>,
+        toStatus: CycleStatus,
         now: Instant,
     ): CycleStatus? {
-        val connection = tx.jdbc
-        return connection.query(sql.updateCycleStatus, { bind ->
-            bind.string(to.name)
-            bind.instant(now.takeIf { to.isFinal })
-            bind.id(id)
-            bind.stringArray(connection, from.map { it.name })
-        }) { rs -> if (rs.next()) CycleStatus.valueOf(rs.getString(CycleSql.MOVED_FROM)) else null }
+        val connection = transaction.jdbc
+        return connection.runQuery(sql.updateCycleStatus, { bind ->
+            bind.setString(toStatus.name)
+            bind.setInstant(now.takeIf { toStatus.isFinal })
+            bind.setId(id)
+            bind.setStringArray(connection, fromStatuses.map { it.name })
+        }) { resultSet ->
+            if (resultSet.next()) {
+                CycleStatus.valueOf(
+                    resultSet.getString(CycleSql.MOVED_FROM_ALIAS),
+                )
+            } else {
+                null
+            }
+        }
     }
 
-    override fun dueCycles(
-        tx: StoreTransaction,
+    override fun readDueCycles(
+        transaction: StoreTransaction,
         types: Collection<String>,
         now: Instant,
     ): List<DueCycle<ID>> {
         if (types.isEmpty()) return emptyList()
-        val connection = tx.jdbc
-        return connection.query(sql.dueCycles, { bind ->
-            bind.stringArray(connection, types)
-            bind.instant(now)
-        }) { rs -> buildList { while (rs.next()) add(DueCycle(rs.id(), rs.getString(cycle.type))) } }
+        val connection = transaction.jdbc
+        return connection.runQuery(sql.readDueCycles, { bind ->
+            bind.setStringArray(connection, types)
+            bind.setInstant(now)
+        }) { resultSet ->
+            buildList {
+                while (resultSet.next()) add(DueCycle(resultSet.readId(), resultSet.getString(cycle.type)))
+            }
+        }
     }
 
     override fun lockDueCycle(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         id: ID,
         now: Instant,
     ): CycleRecord<ID>? =
-        tx.jdbc.query(sql.lockDueCycle, { bind ->
-            bind.id(id)
-            bind.instant(now)
-        }) { rs -> if (rs.next()) rs.cycle() else null }
+        transaction.jdbc.runQuery(sql.lockDueCycle, { bind ->
+            bind.setId(id)
+            bind.setInstant(now)
+        }) { resultSet -> if (resultSet.next()) resultSet.readCycle() else null }
 
     override fun startPlannedCycle(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         id: ID,
         now: Instant,
     ): Boolean =
-        tx.jdbc.update(sql.startPlannedCycle) { bind ->
-            bind.instant(now)
-            bind.id(id)
+        transaction.jdbc.update(sql.startPlannedCycle) { bind ->
+            bind.setInstant(now)
+            bind.setId(id)
         } == 1
 
     override fun pausePlannedCycle(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         id: ID,
         paused: Boolean,
     ): Boolean =
-        tx.jdbc.update(sql.pausePlannedCycle) { bind ->
-            bind.boolean(paused)
-            bind.id(id)
-            bind.boolean(paused)
+        transaction.jdbc.update(sql.pausePlannedCycle) { bind ->
+            bind.setBoolean(paused)
+            bind.setId(id)
+            bind.setBoolean(paused)
         } == 1
 
     override fun replanCycle(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         id: ID,
         startsAt: Instant?,
         startsAfter: ID?,
         startsAfterEnd: PredecessorEnd?,
     ): Boolean =
-        tx.jdbc.update(sql.replanCycle) { bind ->
-            bind.instant(startsAt)
-            bind.idOrNull(startsAfter)
-            bind.string(startsAfterEnd?.name)
-            bind.id(id)
+        transaction.jdbc.update(sql.replanCycle) { bind ->
+            bind.setInstant(startsAt)
+            bind.setIdOrNull(startsAfter)
+            bind.setString(startsAfterEnd?.name)
+            bind.setId(id)
         } == 1
 
     override fun holdLane(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         lane: String,
         reason: String,
         now: Instant,
     ): Int {
-        val connection = tx.jdbc
+        val connection = transaction.jdbc
         return connection.update(sql.holdLane) { bind ->
-            bind.instant(now)
-            bind.string(reason)
-            bind.string(lane)
-            bind.stringArray(connection, OperatorMoves.pausable.map { it.name })
+            bind.setInstant(now)
+            bind.setString(reason)
+            bind.setString(lane)
+            bind.setStringArray(connection, OperatorMoveUtils.pausableStatuses.map { it.name })
         }
     }
 
     override fun releaseLane(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         lane: String,
         reason: String,
         now: Instant,
     ): Int =
-        tx.jdbc.update(sql.releaseLane) { bind ->
-            bind.instant(now)
-            bind.string(reason)
-            bind.string(lane)
+        transaction.jdbc.update(sql.releaseLane) { bind ->
+            bind.setInstant(now)
+            bind.setString(reason)
+            bind.setString(lane)
         }
 
     override fun cancelLane(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         lane: String,
         now: Instant,
     ): Int {
-        val connection = tx.jdbc
+        val connection = transaction.jdbc
         return connection.update(sql.cancelLane) { bind ->
-            bind.instant(now)
-            bind.string(null)
-            bind.string(lane)
-            bind.stringArray(connection, OperatorMoves.cancellable.map { it.name })
+            bind.setInstant(now)
+            bind.setString(null)
+            bind.setString(lane)
+            bind.setStringArray(connection, OperatorMoveUtils.cancellableStatuses.map { it.name })
         }
     }
 
     override fun countLane(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         lane: String,
     ): Map<TaskStatus, Int> =
-        tx.jdbc.query(sql.countLane, { bind -> bind.string(lane) }) { rs ->
+        transaction.jdbc.runQuery(sql.countLane, { bind -> bind.setString(lane) }) { resultSet ->
             buildMap {
-                while (rs.next()) put(TaskStatus.valueOf(rs.getString(task.status)), rs.getInt("count"))
+                while (resultSet.next()) {
+                    put(
+                        TaskStatus.valueOf(resultSet.getString(task.status)),
+                        resultSet.getInt("count"),
+                    )
+                }
             }
         }
 
     override fun finishCycles(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         now: Instant,
     ): List<FinishedCycle<ID>> {
-        val connection = tx.jdbc
-        val finishable = CycleStatusTransitions.sourcesOf(CycleStatus.FINISHED).map { it.name }
-        val unfinished = OperatorMoves.unfinished.map { it.name }
+        val connection = transaction.jdbc
+        val finishable = CycleStatusTransitionUtils.getSourcesOf(CycleStatus.FINISHED).map { it.name }
+        val unfinished = OperatorMoveUtils.unfinishedStatuses.map { it.name }
         val locked =
-            connection.query(sql.lockFinishableCycles, { bind ->
-                bind.stringArray(connection, finishable)
-                bind.stringArray(connection, unfinished)
-            }) { rs -> buildList<Any> { while (rs.next()) add(rs.id()) } }
+            connection.runQuery(sql.lockFinishableCycles, { bind ->
+                bind.setStringArray(connection, finishable)
+                bind.setStringArray(connection, unfinished)
+            }) { resultSet -> buildList<Any> { while (resultSet.next()) add(resultSet.readId()) } }
         if (locked.isEmpty()) return emptyList()
         val changed =
             connection.update(sql.finishCycles) { bind ->
-                bind.string(CycleStatus.FINISHED.name)
-                bind.instant(now)
-                bind.idArray(connection, idType.sqlType, locked)
-                bind.stringArray(connection, unfinished)
+                bind.setString(CycleStatus.FINISHED.name)
+                bind.setInstant(now)
+                bind.setIdArray(connection, idType.sqlType, locked)
+                bind.setStringArray(connection, unfinished)
             }
         if (changed == 0) return emptyList()
         // FINISHED is no status the first statement locks: a locked cycle that is FINISHED now was finished
         // by this transaction (ADR 0068)
-        return connection.query(sql.finishedCycles, { bind ->
-            bind.string(TaskStatus.FAILED.name)
-            bind.idArray(connection, idType.sqlType, locked)
-            bind.string(CycleStatus.FINISHED.name)
-        }) { rs ->
+        return connection.runQuery(sql.finishedCycles, { bind ->
+            bind.setString(TaskStatus.FAILED.name)
+            bind.setIdArray(connection, idType.sqlType, locked)
+            bind.setString(CycleStatus.FINISHED.name)
+        }) { resultSet ->
             buildList {
-                while (rs.next()) {
-                    add(FinishedCycle(rs.id(), rs.getString(cycle.type), now, rs.getInt(CycleSql.FAILED)))
+                while (resultSet.next()) {
+                    add(
+                        FinishedCycle(
+                            resultSet.readId(),
+                            resultSet.getString(cycle.type),
+                            now,
+                            resultSet.getInt(CycleSql.FAILED_COUNT_ALIAS),
+                        ),
+                    )
                 }
             }
         }
     }
 
     override fun deleteFinishedCycles(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         type: String,
         finishedBefore: Instant,
         limit: Int,
     ): Int {
-        val connection = tx.jdbc
+        val connection = transaction.jdbc
         val locked =
-            connection.query(sql.lockExpiredCycles, { bind ->
-                bind.string(type)
-                bind.string(CycleStatus.FINISHED.name)
-                bind.string(CycleStatus.CANCELLED.name)
-                bind.instant(finishedBefore)
-                bind.int(limit)
-            }) { rs -> buildList<Any> { while (rs.next()) add(rs.id()) } }
+            connection.runQuery(sql.lockExpiredCycles, { bind ->
+                bind.setString(type)
+                bind.setString(CycleStatus.FINISHED.name)
+                bind.setString(CycleStatus.CANCELLED.name)
+                bind.setInstant(finishedBefore)
+                bind.setInt(limit)
+            }) { resultSet -> buildList<Any> { while (resultSet.next()) add(resultSet.readId()) } }
         if (locked.isEmpty()) return 0
         return connection.update(sql.deleteFinishedCycles) { bind ->
-            bind.idArray(connection, idType.sqlType, locked)
+            bind.setIdArray(connection, idType.sqlType, locked)
         }
     }
 
     override fun callOffSuccessors(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         creatorPrefix: String,
         now: Instant,
     ): List<CalledOffCycle<ID>> =
-        tx.jdbc.query(sql.callOffSuccessors, { bind ->
-            bind.string(CycleStatus.CANCELLED.name)
-            bind.instant(now)
-            bind.string(creatorPrefix)
-        }) { rs ->
+        transaction.jdbc.runQuery(sql.callOffSuccessors, { bind ->
+            bind.setString(CycleStatus.CANCELLED.name)
+            bind.setInstant(now)
+            bind.setString(creatorPrefix)
+        }) { resultSet ->
             buildList {
-                while (rs.next()) add(CalledOffCycle(rs.id(), rs.getString(cycle.type), rs.getString(cycle.createdBy)))
+                while (resultSet.next()) {
+                    add(
+                        CalledOffCycle(
+                            resultSet.readId(),
+                            resultSet.getString(cycle.type),
+                            resultSet.getString(cycle.createdBy),
+                        ),
+                    )
+                }
             }
         }
 
-    private fun ResultSet.cycle(): CycleRecord<ID> =
+    private fun ResultSet.readCycle(): CycleRecord<ID> =
         CycleRecord(
-            id = id(),
+            id = readId(),
             type = getString(cycle.type),
             status = CycleStatus.valueOf(getString(cycle.status)),
             description = getString(cycle.description),
-            createdAt = instant(cycle.createdAt)!!,
+            createdAt = getInstant(cycle.createdAt)!!,
             createdBy = getString(cycle.createdBy),
-            finishedAt = instant(cycle.finishedAt),
+            finishedAt = getInstant(cycle.finishedAt),
             version = getLong(cycle.version),
-            startsAt = instant(cycle.startsAt),
+            startsAt = getInstant(cycle.startsAt),
             startsAfter = getObject(cycle.startsAfter, idType.javaType),
-            startsAfterEnd = getString(cycle.startsAfterEnd)?.let { predecessorEnd(it) },
-            startedAt = instant(cycle.startedAt),
+            startsAfterEnd = getString(cycle.startsAfterEnd)?.let { parsePredecessorEnd(it) },
+            startedAt = getInstant(cycle.startedAt),
             // NULL, in a table whose column allows it, reads as false (ADR 0064)
             paused = getBoolean(cycle.paused),
         )
@@ -355,8 +397,8 @@ internal class JdbcCycleStore<ID : Any>(
      * as FINISHED, which is how the statement that finds the due cycles treats it; the row stays readable,
      * so the cycle can be replanned or cancelled (ADR 0057).
      */
-    private fun predecessorEnd(stored: String): PredecessorEnd =
+    private fun parsePredecessorEnd(stored: String): PredecessorEnd =
         PredecessorEnd.entries.firstOrNull { it.name == stored } ?: PredecessorEnd.FINISHED
 
-    private fun ResultSet.id(): ID = getObject(cycle.id, idType.javaType)
+    private fun ResultSet.readId(): ID = getObject(cycle.id, idType.javaType)
 }

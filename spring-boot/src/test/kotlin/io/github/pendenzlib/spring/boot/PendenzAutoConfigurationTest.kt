@@ -2,26 +2,26 @@ package io.github.pendenzlib.spring.boot
 
 import io.github.pendenzlib.EnqueueOptions
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.ResultHandler
+import io.github.pendenzlib.ResultProducingTaskHandler
 import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskHandler
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.claim.ClaimContext
 import io.github.pendenzlib.claim.ClaimRequest
 import io.github.pendenzlib.claim.ClaimStrategy
-import io.github.pendenzlib.claim.Claims
-import io.github.pendenzlib.claim.FairClaim
+import io.github.pendenzlib.claim.FairClaimStrategy
 import io.github.pendenzlib.javaapi.BlockingTaskInterceptor
 import io.github.pendenzlib.javaapi.PendenzJava
-import io.github.pendenzlib.listener.CallerDefaults
-import io.github.pendenzlib.listener.ErrorDescription
+import io.github.pendenzlib.listener.CallerContextProvider
+import io.github.pendenzlib.listener.LastErrorFormatter
 import io.github.pendenzlib.listener.TaskInterceptor
 import io.github.pendenzlib.micrometer.PendenzMetrics
-import io.github.pendenzlib.notify.PostgresNotify
+import io.github.pendenzlib.notify.PostgresNotifyWorkerWakeUpStrategy
 import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.IdType
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.ResourceRateTable
@@ -205,7 +205,7 @@ class PendenzAutoConfigurationTest {
         }
 
         @Test
-        fun `caller defaults bean - enqueue without a creator - the task carries the bean's actor`() {
+        fun `caller context provider bean - enqueue without a creator - the task carries the bean's actor`() {
             // Arrange
             val app = app.withPropertyValues("pendenz.worker.enabled=false")
 
@@ -225,7 +225,7 @@ class PendenzAutoConfigurationTest {
         }
 
         @Test
-        fun `caller defaults beans - two of them - startup fails naming both`() {
+        fun `caller context provider beans - two of them - startup fails naming both`() {
             // Act
             app.withUserConfiguration(SignedInUserBean::class.java, SystemUserBean::class.java).run { context ->
                 // Assert
@@ -235,7 +235,7 @@ class PendenzAutoConfigurationTest {
         }
 
         @Test
-        fun `error description bean - handler throws - last_error holds the bean's text`() {
+        fun `last error formatter bean - handler throws - last_error holds the bean's text`() {
             app.withUserConfiguration(ClassNameOnlyErrors::class.java, RefusingMailServer::class.java).run { context ->
                 // Act
                 val id = context.queue<Long>().enqueue(SEND_INVOICE, Invoice("2026-0123"))
@@ -254,7 +254,7 @@ class PendenzAutoConfigurationTest {
         }
 
         @Test
-        fun `error description beans - two of them - startup fails naming both`() {
+        fun `last error formatter beans - two of them - startup fails naming both`() {
             // Act
             app.withUserConfiguration(ClassNameOnlyErrors::class.java, MessageOnlyErrors::class.java).run { context ->
                 // Assert
@@ -338,21 +338,22 @@ class PendenzAutoConfigurationTest {
                 val cycle =
                     generateSequence(
                         context.startupFailure,
-                    ) { it.cause }.filterIsInstance<QueueCycleException>()
+                    ) { it.cause }.filterIsInstance<CircularQueueDependencyException>()
                 assertThat(cycle.firstOrNull()?.message).contains("'booking'", "TaskRegistration.of(type, MyHandler")
             }
         }
 
         @Test
-        fun `caller defaults bean - depends on a bean that injects the queue - startup fails explaining the circle`() {
+        fun `caller context provider bean - depends on a bean injecting the queue - startup fails explaining it`() {
             // Act
             app.withUserConfiguration(DefaultsByLedger::class.java).run { context ->
                 // Assert
                 val cycle =
                     generateSequence(
                         context.startupFailure,
-                    ) { it.cause }.filterIsInstance<QueueCycleException>()
-                assertThat(cycle.firstOrNull()?.message).contains("CallerDefaults bean 'ledgerDefaults'", "@Lazy")
+                    ) { it.cause }.filterIsInstance<CircularQueueDependencyException>()
+                assertThat(cycle.firstOrNull()?.message)
+                    .contains("CallerContextProvider bean 'ledgerDefaults'", "@Lazy")
             }
         }
 
@@ -360,7 +361,7 @@ class PendenzAutoConfigurationTest {
         fun `failure analysis - circle through the queue - names the registration and the ways out`() {
             app.withUserConfiguration(BookingByLambda::class.java).run { context ->
                 // Act
-                val analysis = QueueCycleFailureAnalyzer().analyze(context.startupFailure!!)
+                val analysis = CircularQueueDependencyFailureAnalyzer().analyze(context.startupFailure!!)
 
                 // Assert
                 assertThat(analysis?.description).contains("'booking'")
@@ -380,9 +381,9 @@ class PendenzAutoConfigurationTest {
                 context.queue<Long>().runPending()
 
                 // Assert
-                val state = context.queue<Long>().schedules().single()
+                val state = context.queue<Long>().readSchedules().single()
                 assertThat(state.name).isEqualTo("daily-statement")
-                assertThat(state.next?.atZone(ZoneOffset.UTC)?.toLocalTime()).isEqualTo(LocalTime.of(12, 30))
+                assertThat(state.nextRunTime?.atZone(ZoneOffset.UTC)?.toLocalTime()).isEqualTo(LocalTime.of(12, 30))
             }
         }
 
@@ -415,7 +416,7 @@ class PendenzAutoConfigurationTest {
             app.withUserConfiguration(MailHandler::class.java, DailyStatementBean::class.java).run { context ->
                 // Assert
                 assertThat(context).hasNotFailed()
-                assertThat(context.queue<Long>().schedules()).isEmpty()
+                assertThat(context.queue<Long>().readSchedules()).isEmpty()
             }
         }
 
@@ -436,9 +437,9 @@ class PendenzAutoConfigurationTest {
                 val next =
                     context
                         .queue<Long>()
-                        .schedules()
+                        .readSchedules()
                         .single()
-                        .next
+                        .nextRunTime
                 assertThat(next?.atZone(ZoneOffset.UTC)?.toLocalTime()).isEqualTo(LocalTime.of(3, 15))
             }
         }
@@ -610,7 +611,7 @@ class PendenzAutoConfigurationTest {
             app.run { context ->
                 // Assert: the lock timeout is left at its 60 seconds
                 assertThat(context).hasFailed()
-                assertThat(context.failureChain()).contains("refusedWriteRetry", "PT31S")
+                assertThat(context.failureChain()).contains("refusedWriteRetryPeriod", "PT31S")
             }
         }
 
@@ -713,7 +714,7 @@ class PendenzAutoConfigurationTest {
         fun `schema check - table named in mixed case, as the core quotes it - finds it and starts`() {
             // Arrange
             val mixed = TaskTable(name = "Invoice_Task_${db.uniqueSuffix()}")
-            db.sql(PostgresDdl.createTable(mixed))
+            db.sql(PostgresDdlGenerator.createTable(mixed))
 
             // Act
             application(db, mixed.name).withPropertyValues("pendenz.worker.enabled=false").run { context ->
@@ -735,7 +736,7 @@ class PendenzAutoConfigurationTest {
             optionalTables(kind to missing).run { context ->
                 // Assert
                 assertThat(context).hasFailed()
-                assertThat(context.failure()).contains(missing, "PostgresDdl.$ddl")
+                assertThat(context.failure()).contains(missing, "PostgresDdlGenerator.$ddl")
             }
         }
 
@@ -747,11 +748,11 @@ class PendenzAutoConfigurationTest {
             val blocks = ResourceBlockTable(db.uniqueName("block"))
             val rates = ResourceRateTable(db.uniqueName("rate"))
             val starts = ResourceStartTable(db.uniqueName("start"))
-            db.sql(PostgresDdl.createCycleTable(cycles))
-            db.sql(PostgresDdl.createResourceLimitTable(limits))
-            db.sql(PostgresDdl.createResourceBlockTable(blocks))
-            db.sql(PostgresDdl.createResourceRateTable(rates))
-            db.sql(PostgresDdl.createResourceStartTable(starts))
+            db.sql(PostgresDdlGenerator.createCycleTable(cycles))
+            db.sql(PostgresDdlGenerator.createResourceLimitTable(limits))
+            db.sql(PostgresDdlGenerator.createResourceBlockTable(blocks))
+            db.sql(PostgresDdlGenerator.createResourceRateTable(rates))
+            db.sql(PostgresDdlGenerator.createResourceStartTable(starts))
             val app =
                 optionalTables(
                     "cycle" to cycles.name,
@@ -778,16 +779,16 @@ class PendenzAutoConfigurationTest {
             val limits = ResourceLimitTable(db.uniqueName("limit"))
             val rates = ResourceRateTable(db.uniqueName("rate"))
             val starts = ResourceStartTable(db.uniqueName("start"))
-            db.sql(PostgresDdl.createResourceLimitTable(limits))
-            if (missingKind != "rate") db.sql(PostgresDdl.createResourceRateTable(rates))
-            if (missingKind != "start") db.sql(PostgresDdl.createResourceStartTable(starts))
+            db.sql(PostgresDdlGenerator.createResourceLimitTable(limits))
+            if (missingKind != "rate") db.sql(PostgresDdlGenerator.createResourceRateTable(rates))
+            if (missingKind != "start") db.sql(PostgresDdlGenerator.createResourceStartTable(starts))
             val missing = if (missingKind == "rate") rates.name else starts.name
 
             // Act
             optionalTables("limit" to limits.name, "rate" to rates.name, "start" to starts.name).run { context ->
                 // Assert
                 assertThat(context).hasFailed()
-                assertThat(context.failure()).contains(missing, "PostgresDdl.$ddl")
+                assertThat(context.failure()).contains(missing, "PostgresDdlGenerator.$ddl")
             }
         }
 
@@ -795,7 +796,7 @@ class PendenzAutoConfigurationTest {
         fun `schema check - block table without a mapped column - startup fails naming the column`() {
             // Arrange
             val blocks = ResourceBlockTable(db.uniqueName("block"))
-            db.sql(PostgresDdl.createResourceBlockTable(blocks))
+            db.sql(PostgresDdlGenerator.createResourceBlockTable(blocks))
             db.sql("ALTER TABLE ${blocks.name} DROP COLUMN blocked_at")
 
             // Act
@@ -940,7 +941,7 @@ class PendenzAutoConfigurationTest {
         // Act
         app.withPropertyValues("pendenz.worker.notify=true", "pendenz.worker.enabled=false").run { context ->
             // Assert
-            assertThat(context).doesNotHaveBean(PostgresNotify::class.java)
+            assertThat(context).doesNotHaveBean(PostgresNotifyWorkerWakeUpStrategy::class.java)
         }
     }
 
@@ -949,7 +950,7 @@ class PendenzAutoConfigurationTest {
         // Act
         app.withPropertyValues("pendenz.worker.notify=true").run { context ->
             // Assert
-            assertThat(context).hasSingleBean(PostgresNotify::class.java)
+            assertThat(context).hasSingleBean(PostgresNotifyWorkerWakeUpStrategy::class.java)
         }
     }
 
@@ -969,7 +970,7 @@ class PendenzAutoConfigurationTest {
             TaskRegistration.of(SEND_WITH_RECEIPT, RECEIPT) { _, invoice -> Receipt(invoice.number) }
     }
 
-    class ReceiptHandler : ResultHandler<Long, Invoice, Receipt> {
+    class ReceiptHandler : ResultProducingTaskHandler<Long, Invoice, Receipt> {
         override suspend fun handle(
             context: TaskContext<Long>,
             payload: Invoice,
@@ -986,15 +987,15 @@ class PendenzAutoConfigurationTest {
             TaskRegistration.of(SEND_WITH_RECEIPT, RECEIPT, ReceiptHandler::class.java)
     }
 
-    /** FairClaim, counting the tasks it claims, to show the worker uses the bean. */
+    /** FairClaimStrategy, counting the tasks it claims, to show the worker uses the bean. */
     class CountingClaim : ClaimStrategy {
         val claimed = AtomicInteger()
-        private val fair = FairClaim()
+        private val fair = FairClaimStrategy()
 
         override fun <ID : Any> claim(
-            claims: Claims<ID>,
+            claimContext: ClaimContext<ID>,
             request: ClaimRequest,
-        ): List<ClaimedTask<ID>> = fair.claim(claims, request).also { claimed.addAndGet(it.size) }
+        ): List<ClaimedTask<ID>> = fair.claim(claimContext, request).also { claimed.addAndGet(it.size) }
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -1191,31 +1192,31 @@ class PendenzAutoConfigurationTest {
     @Configuration(proxyBeanMethods = false)
     class SignedInUserBean {
         @Bean
-        fun signedInUser(): CallerDefaults =
-            object : CallerDefaults {
-                override fun actor() = "ada@example.com"
+        fun signedInUser(): CallerContextProvider =
+            object : CallerContextProvider {
+                override fun resolveActor() = "ada@example.com"
             }
     }
 
     @Configuration(proxyBeanMethods = false)
     class SystemUserBean {
         @Bean
-        fun systemUser(): CallerDefaults =
-            object : CallerDefaults {
-                override fun actor() = "system"
+        fun systemUser(): CallerContextProvider =
+            object : CallerContextProvider {
+                override fun resolveActor() = "system"
             }
     }
 
     @Configuration(proxyBeanMethods = false)
     class ClassNameOnlyErrors {
         @Bean
-        fun classNameOnly(): ErrorDescription = ErrorDescription { _, error -> error.javaClass.name }
+        fun classNameOnly(): LastErrorFormatter = LastErrorFormatter { _, error -> error.javaClass.name }
     }
 
     @Configuration(proxyBeanMethods = false)
     class MessageOnlyErrors {
         @Bean
-        fun messageOnly(): ErrorDescription = ErrorDescription { _, error -> error.message.orEmpty() }
+        fun messageOnly(): LastErrorFormatter = LastErrorFormatter { _, error -> error.message.orEmpty() }
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -1245,9 +1246,9 @@ class PendenzAutoConfigurationTest {
         fun ledger(pendenz: PendenzJava<Long>): Ledger = Ledger(pendenz)
 
         @Bean
-        fun ledgerDefaults(ledger: Ledger): CallerDefaults =
-            object : CallerDefaults {
-                override fun actor(): String = "ledger-${ledger.booked.size}"
+        fun ledgerDefaults(ledger: Ledger): CallerContextProvider =
+            object : CallerContextProvider {
+                override fun resolveActor(): String = "ledger-${ledger.booked.size}"
             }
     }
 

@@ -115,7 +115,7 @@ class StatusReasonEndToEndTest {
                 val refund =
                     TaskType.json<Invoice>(
                         "refund-invoice",
-                        hold = Hold.always("second pair of eyes"),
+                        holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
                         retention = Retention.archive(Duration.ofDays(1), archive),
                     )
                 val pendenz = pendenz { register(refund) { _, _ -> } }
@@ -141,7 +141,7 @@ class StatusReasonEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 db.sql("""ALTER TABLE "${table.name}" ALTER COLUMN status_reason TYPE varchar(20)""")
-                val check = TaskType.json<Invoice>("check-invoice", retryPolicy = NoRetry)
+                val check = TaskType.json<Invoice>("check-invoice", retryPolicy = NoRetryPolicy)
                 val pendenz =
                     pendenz {
                         register(check) { _, _ -> throw HandOverException("total 120.00 does not match lines 112.00") }
@@ -164,7 +164,7 @@ class StatusReasonEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 db.sql("""ALTER TABLE "${table.name}" ALTER COLUMN status_reason TYPE varchar(20)""")
-                val check = TaskType.json<Invoice>("check-invoice", retryPolicy = NoRetry)
+                val check = TaskType.json<Invoice>("check-invoice", retryPolicy = NoRetryPolicy)
                 val pendenz = pendenz { register(check) { _, _ -> throw HandOverException("total does not match") } }
                 val id = pendenz.enqueue(check, Invoice("R-1"))
 
@@ -193,7 +193,7 @@ class StatusReasonEndToEndTest {
 
     companion object {
         private val retryAfterAMinute =
-            ExponentialBackoff(maxAttempts = 5, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
+            ExponentialBackoffRetryPolicy(maxAttempts = 5, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
 
         @JvmField
         @RegisterExtension

@@ -1,8 +1,8 @@
 package io.github.pendenzlib.worker
 
-import io.github.pendenzlib.ExponentialBackoff
+import io.github.pendenzlib.ExponentialBackoffRetryPolicy
 import io.github.pendenzlib.LockExpiredException
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.RetryPolicy
 import io.github.pendenzlib.TaskStatus
@@ -34,7 +34,7 @@ class ExpiredLockTest {
 
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
-    private val noJitter = ExponentialBackoff(maxAttempts = 3, jitter = 0.0)
+    private val noJitter = ExponentialBackoffRetryPolicy(maxAttempts = 3, jitter = 0.0)
 
     @Test
     fun `expired lock - attempts left - task waits SCHEDULED for the backoff, naming the dead worker`() =
@@ -61,7 +61,7 @@ class ExpiredLockTest {
     fun `expired lock - last attempt - task ends FAILED`() =
         runBlocking<Unit> {
             // Arrange
-            val greet = TaskType.json<Greeting>("greet", retryPolicy = NoRetry)
+            val greet = TaskType.json<Greeting>("greet", retryPolicy = NoRetryPolicy)
             val pendenz = pendenz { register(greet) { _, _ -> } }
             val id = pendenz.enqueue(greet, Greeting("Bob"))
             claimByDeadWorker()
@@ -84,7 +84,7 @@ class ExpiredLockTest {
                 clock.advance(Duration.ofMinutes(2))
                 pendenz.runPending()
                 clock.advance(Duration.ofMinutes(10))
-                store.transaction { store.promoteDue(it, clock.now) }
+                store.runInTransaction { store.promoteDue(it, clock.now) }
             }
             claimByDeadWorker()
             clock.advance(Duration.ofMinutes(2))
@@ -146,7 +146,7 @@ class ExpiredLockTest {
 
     /** Claims the next due task as a worker that dies right after; returns the lock deadline it left behind. */
     private suspend fun claimByDeadWorker(type: String = "greet"): Instant {
-        val claimed = store.transaction { store.claim(it, "dead-worker", setOf(type), 1, clock.now) }
+        val claimed = store.runInTransaction { store.claim(it, "dead-worker", setOf(type), 1, clock.now) }
         assertThat(claimed).describedAs("a due task of type %s to claim", type).hasSize(1)
         return clock.now.plus(WorkerOptions.DEFAULT_LOCK_TIMEOUT)
     }

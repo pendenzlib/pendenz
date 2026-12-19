@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 import io.github.pendenzlib.TaskStatus;
-import io.github.pendenzlib.TaskStatusTransitions;
+import io.github.pendenzlib.TaskStatusTransitionUtils;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -15,12 +15,12 @@ class TaskStatusFromJavaTest {
 
     @Test
     void transitions_pendingTask_mayBecomeRunningWithoutInstanceAccess() {
-        assertThat(TaskStatusTransitions.isAllowed(TaskStatus.PENDING, TaskStatus.RUNNING)).isTrue();
+        assertThat(TaskStatusTransitionUtils.isAllowed(TaskStatus.PENDING, TaskStatus.RUNNING)).isTrue();
     }
 
     @Test
     void transitions_succeededTask_mayOnlyBeRestarted() {
-        assertThat(TaskStatusTransitions.targetsFrom(TaskStatus.SUCCEEDED)).containsExactly(TaskStatus.PENDING);
+        assertThat(TaskStatusTransitionUtils.getTargetsFrom(TaskStatus.SUCCEEDED)).containsExactly(TaskStatus.PENDING);
     }
 
     @Test
@@ -31,7 +31,7 @@ class TaskStatusFromJavaTest {
 
     @Test
     void restartable_changedFromJava_throwsUnsupportedOperationException() {
-        Throwable thrown = catchThrowable(() -> TaskStatusTransitions.restartable.add(TaskStatus.RUNNING));
+        Throwable thrown = catchThrowable(() -> TaskStatusTransitionUtils.restartableStatuses.add(TaskStatus.RUNNING));
 
         assertThat(thrown).isInstanceOf(UnsupportedOperationException.class);
     }

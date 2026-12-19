@@ -3,7 +3,7 @@ package io.github.pendenzlib.schema
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.store.jdbc.CycleSql
-import io.github.pendenzlib.store.jdbc.PostgresDialect
+import io.github.pendenzlib.store.jdbc.PostgresSqlDialect
 import io.github.pendenzlib.store.jdbc.TaskSql
 import io.github.pendenzlib.testing.PostgresDatabase
 import org.assertj.core.api.Assertions.assertThat
@@ -29,8 +29,8 @@ class IndexUseEndToEndTest {
     @BeforeEach
     fun createFilledTable() {
         table = db.createTable("indexed")
-        sql = PostgresDialect.statements(table, payloadColumnsOf(emptyList()), null)
-        cycleSql = PostgresDialect.cycleStatements(table, CycleTable(IdType.BIGINT, name = "${table.name}_cycle"))
+        sql = PostgresSqlDialect.createTaskSql(table, payloadColumnsOf(emptyList()), null)
+        cycleSql = PostgresSqlDialect.createCycleSql(table, CycleTable(IdType.BIGINT, name = "${table.name}_cycle"))
         // A mix of states, lanes and creators, analysed, so the planner has statistics to weigh the indexes by
         db.sql(
             """
@@ -69,9 +69,9 @@ class IndexUseEndToEndTest {
     }
 
     @Test
-    fun `dueIds - every poll, no id to leave out - walks the due index in order, no sort`() {
+    fun `lockDueIds - every poll, no id to leave out - walks the due index in order, no sort`() {
         // Act
-        val plan = plan(sql.dueIds, "SCHEDULED", now, emptyArray<Long>(), 100)
+        val plan = plan(sql.lockDueIds, "SCHEDULED", now, emptyArray<Long>(), 100)
 
         // Assert
         assertThat(plan.indexes()).contains(index("_due_idx"))
@@ -79,9 +79,9 @@ class IndexUseEndToEndTest {
     }
 
     @Test
-    fun `dueIds - three ids to leave out - walks the due index in order, no sort`() {
+    fun `lockDueIds - three ids to leave out - walks the due index in order, no sort`() {
         // Act
-        val plan = plan(sql.dueIds, "SCHEDULED", now, arrayOf(1L, 2L, 3L), 100)
+        val plan = plan(sql.lockDueIds, "SCHEDULED", now, arrayOf(1L, 2L, 3L), 100)
 
         // Assert
         assertThat(plan.indexes()).contains(index("_due_idx"))
@@ -99,9 +99,9 @@ class IndexUseEndToEndTest {
     }
 
     @Test
-    fun `expiredLocks - every poll - the index of running tasks`() {
+    fun `lockTasksWithExpiredLock - every poll - the index of running tasks`() {
         // Act
-        val plan = plan(sql.expiredLocks, RUNNING, now, arrayOf("greet"), arrayOf(1L, 2L), 100)
+        val plan = plan(sql.lockTasksWithExpiredLock, RUNNING, now, arrayOf("greet"), arrayOf(1L, 2L), 100)
 
         // Assert
         assertThat(plan.indexes()).contains(index("_running_idx"))
@@ -109,9 +109,9 @@ class IndexUseEndToEndTest {
     }
 
     @Test
-    fun `runningPerResource - every poll with limits - the running index and the index of held cancelled tasks`() {
+    fun `countRunningPerResource - every poll with limits - the running index and the index of held cancelled tasks`() {
         // Act
-        val plan = plan(sql.runningPerResource, RUNNING, "CANCELLED", now)
+        val plan = plan(sql.countRunningPerResource, RUNNING, "CANCELLED", now)
 
         // Assert
         assertThat(plan.indexes()).contains(index("_running_idx"), index("_held_idx"))
@@ -137,10 +137,10 @@ class IndexUseEndToEndTest {
     }
 
     @Test
-    fun `dueCycles - pass for cycles, 20 of 5000 cycles planned - the index of planned cycles`() {
+    fun `readDueCycles - pass for cycles, 20 of 5000 cycles planned - the index of planned cycles`() {
         // Arrange
         val cycles = CycleTable(IdType.BIGINT, name = "${table.name}_cycle")
-        db.sql(PostgresDdl.createCycleTable(cycles))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycles))
         db.sql(
             """
             INSERT INTO "${cycles.name}" (task_type, status, starts_at, starts_after, starts_after_end, finished_at)
@@ -155,7 +155,7 @@ class IndexUseEndToEndTest {
         db.sql("""ANALYZE "${cycles.name}"""")
 
         // Act
-        val plan = plan(cycleSql.dueCycles, arrayOf("greet"), now)
+        val plan = plan(cycleSql.readDueCycles, arrayOf("greet"), now)
 
         // Assert
         assertThat(plan.indexes()).contains("${cycles.name}_planned_idx")
@@ -165,7 +165,7 @@ class IndexUseEndToEndTest {
     fun `callOffSuccessors - pass for cycles, 20 of 5000 cycles planned - the index of planned cycles`() {
         // Arrange
         val cycles = CycleTable(IdType.BIGINT, name = "${table.name}_cycle")
-        db.sql(PostgresDdl.createCycleTable(cycles))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycles))
         db.sql(
             """
             INSERT INTO "${cycles.name}" (task_type, status, created_by, starts_after, starts_after_end, finished_at)
@@ -192,7 +192,7 @@ class IndexUseEndToEndTest {
      */
     private fun plannedBehindCancelledCycles(): Long {
         val cycles = CycleTable(IdType.BIGINT, name = "${table.name}_cycle")
-        db.sql(PostgresDdl.createCycleTable(cycles))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycles))
         db.sql(
             """
             INSERT INTO "${cycles.name}" (id, task_type, status, starts_after, starts_after_end, finished_at)
@@ -216,12 +216,12 @@ class IndexUseEndToEndTest {
     }
 
     @Test
-    fun `dueCycles - planned cycles behind cancelled ones with 2000 cancelled tasks - the held index`() {
+    fun `readDueCycles - planned cycles behind cancelled ones with 2000 cancelled tasks - the held index`() {
         // Arrange
         plannedBehindCancelledCycles()
 
         // Act
-        val plan = plan(cycleSql.dueCycles, arrayOf("greet"), now)
+        val plan = plan(cycleSql.readDueCycles, arrayOf("greet"), now)
 
         // Assert
         assertThat(plan.indexes()).contains(index("_held_idx")).doesNotContain(index("_lane_idx"))

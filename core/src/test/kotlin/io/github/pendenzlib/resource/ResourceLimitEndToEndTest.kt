@@ -5,11 +5,11 @@ import io.github.pendenzlib.TaskHandler
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.schema.CycleTable
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.PostgresDatabase
@@ -47,9 +47,9 @@ class ResourceLimitEndToEndTest {
         TaskType.columns<Mail>(
             "mail",
             listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),
-            write = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
-            read = { Mail(it.getLong("invoice_id"), it.getString("customer")) },
-            resource = TaskResource.fixed("mail-server", maxRunning = 2),
+            toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
+            toPayload = { Mail(it.getLong("invoice_id"), it.getString("customer")) },
+            resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 2),
         )
 
     private lateinit var table: TaskTable<Long>
@@ -64,9 +64,9 @@ class ResourceLimitEndToEndTest {
         table = TaskTable(name = "task_$suffix")
         cycleTable = CycleTable(name = "cycle_$suffix")
         limitTable = ResourceLimitTable(name = "limit_$suffix")
-        db.sql(PostgresDdl.createTable(table, mail))
-        db.sql(PostgresDdl.createCycleTable(cycleTable))
-        db.sql(PostgresDdl.createResourceLimitTable(limitTable))
+        db.sql(PostgresDdlGenerator.createTable(table, mail))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycleTable))
+        db.sql(PostgresDdlGenerator.createResourceLimitTable(limitTable))
     }
 
     /** Lets a handler that ignores cancellation return; opened at the latest when the test ends. */
@@ -151,7 +151,7 @@ class ResourceLimitEndToEndTest {
                 }
 
                 // Act
-                val c = limitTable.columns
+                val c = limitTable.columnMapping
                 db.sql("""UPDATE "${limitTable.name}" SET "${c.maxRunning}" = 4 WHERE "${c.name}" = 'mail-server'""")
 
                 // Assert
@@ -262,7 +262,7 @@ class ResourceLimitEndToEndTest {
                 val cycle =
                     pendenz.cycles.start(
                         mail,
-                        CycleTasks.query(
+                        CycleTaskDefinition.query(
                             """SELECT id, customer FROM "$invoices" ORDER BY id""",
                             resource = "'customer:' || q.customer",
                         ),
@@ -271,7 +271,9 @@ class ResourceLimitEndToEndTest {
 
                 // Assert
                 await atMost Duration.ofSeconds(10) untilAsserted {
-                    assertThat(runBlocking { pendenz.cycles.progress(cycle) }[TaskStatus.SUCCEEDED] ?: 0).isEqualTo(6)
+                    assertThat(
+                        runBlocking { pendenz.cycles.readProgress(cycle) }[TaskStatus.SUCCEEDED] ?: 0,
+                    ).isEqualTo(6)
                 }
                 assertThat(overlap.get()).isZero()
                 assertThat(db.count("""SELECT count(DISTINCT resource) FROM "${table.name}"""")).isEqualTo(2)
@@ -297,8 +299,8 @@ class ResourceLimitEndToEndTest {
         }
 
         @Test
-        fun `rates - queue without the rate table - throws IllegalStateException naming the builder call`() {
-            val attempt = ThrowingCallable { runBlocking { withoutTables.resources.rates() } }
+        fun `readRates - queue without the rate table - throws IllegalStateException naming the builder call`() {
+            val attempt = ThrowingCallable { runBlocking { withoutTables.resources.readRates() } }
 
             assertThatThrownBy(attempt)
                 .isInstanceOf(IllegalStateException::class.java)

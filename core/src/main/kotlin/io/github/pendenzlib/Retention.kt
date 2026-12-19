@@ -13,31 +13,32 @@ public sealed class Retention {
         override fun toString(): String = "Retention.keep()"
     }
 
-    /** Finished rows are deleted [after] they finished. */
+    /** Finished rows are deleted [retentionPeriod] they finished. */
     public class Delete(
-        public val after: Duration,
+        public val retentionPeriod: Duration,
     ) : Retention() {
         init {
-            require(!after.isNegative) { "retention period must not be negative" }
+            require(!retentionPeriod.isNegative) { "retention period must not be negative" }
         }
 
-        override fun toString(): String = "Retention.delete(after=$after)"
+        override fun toString(): String = "Retention.delete(retentionPeriod=$retentionPeriod)"
     }
 
     /**
-     * Finished rows are moved to [table] [after] they finished. The archive
+     * Finished rows are moved to [archiveTable] [retentionPeriod] they finished. The archive
      * table has the same columns in the same order as the task table.
      */
     public class Archive(
-        public val after: Duration,
-        public val table: String,
+        public val retentionPeriod: Duration,
+        public val archiveTable: String,
     ) : Retention() {
         init {
-            require(!after.isNegative) { "retention period must not be negative" }
-            require(table.isNotBlank()) { "archive table must not be blank" }
+            require(!retentionPeriod.isNegative) { "retention period must not be negative" }
+            require(archiveTable.isNotBlank()) { "archive table must not be blank" }
         }
 
-        override fun toString(): String = "Retention.archive(after=$after, table=$table)"
+        override fun toString(): String =
+            "Retention.archive(retentionPeriod=$retentionPeriod, archiveTable=$archiveTable)"
     }
 
     /**
@@ -64,13 +65,13 @@ public sealed class Retention {
         public fun keep(): Retention = Keep
 
         @JvmStatic
-        public fun delete(after: Duration): Retention = Delete(after)
+        public fun delete(retentionPeriod: Duration): Retention = Delete(retentionPeriod)
 
         @JvmStatic
         public fun archive(
-            after: Duration,
-            table: String,
-        ): Retention = Archive(after, table)
+            retentionPeriod: Duration,
+            archiveTable: String,
+        ): Retention = Archive(retentionPeriod, archiveTable)
 
         /**
          * [succeeded] for SUCCEEDED rows, [failed] for FAILED rows, [cancelled] for CANCELLED rows

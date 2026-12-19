@@ -138,7 +138,12 @@ Before the draft is handed over:
 - every number is marked as measured, read or derived, and agrees
   wherever it is repeated;
 - the prose follows the language rules of CLAUDE.md: English, factual,
-  other projects described by what they do.
+  other projects described by what they do;
+- every new public name the draft gives follows ADR 0070 and ADR 0071:
+  a type ends in a word of one of the two lists and the words in front
+  say of what and whose, a function begins with a verb of the table,
+  a value has the form for its kind; where a name needs a new last
+  word or verb, the draft says so as an open decision.
 
 ## 6. Hand over
 

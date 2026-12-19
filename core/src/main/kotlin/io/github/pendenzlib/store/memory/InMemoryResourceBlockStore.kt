@@ -2,7 +2,7 @@ package io.github.pendenzlib.store.memory
 
 import io.github.pendenzlib.resource.ResourceBlock
 import io.github.pendenzlib.store.ResourceBlockStore
-import io.github.pendenzlib.store.ResourceFilter
+import io.github.pendenzlib.store.ResourceExclusion
 import io.github.pendenzlib.store.StoreTransaction
 import java.time.Instant
 import java.util.TreeMap
@@ -10,7 +10,7 @@ import java.util.TreeMap
 /**
  * The block half of [InMemoryTaskStore] (ADR 0035). The claims do not read
  * it: the poll reads the active blocks and hands them to the claims in
- * their [ResourceFilter], as with the database.
+ * their [ResourceExclusion], as with the database.
  *
  * @param requireOwn refuses a transaction handle of another store.
  */
@@ -19,45 +19,48 @@ internal class InMemoryResourceBlockStore(
 ) : ResourceBlockStore {
     private val rows = TreeMap<String, ResourceBlock>()
 
-    private inline fun <T> locked(
-        tx: StoreTransaction,
+    private inline fun <T> runLocked(
+        transaction: StoreTransaction,
         block: () -> T,
     ): T {
-        requireOwn(tx)
+        requireOwn(transaction)
         return synchronized(rows, block)
     }
 
     override fun block(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         name: String,
-        until: Instant,
+        blockedUntil: Instant,
         reason: String,
         now: Instant,
     ): Unit =
-        locked(tx) {
+        runLocked(transaction) {
             val existing = rows[name]
-            if (existing == null || !existing.blockedUntil.isAfter(until)) {
-                rows[name] = ResourceBlock(name, until, reason, now)
+            if (existing == null || !existing.blockedUntil.isAfter(blockedUntil)) {
+                rows[name] = ResourceBlock(name, blockedUntil, reason, now)
             }
         }
 
     override fun unblock(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         name: String,
-    ): Boolean = locked(tx) { rows.remove(name) != null }
+    ): Boolean = runLocked(transaction) { rows.remove(name) != null }
 
-    override fun blocks(tx: StoreTransaction): List<ResourceBlock> = locked(tx) { rows.values.toList() }
+    override fun readBlocks(transaction: StoreTransaction): List<ResourceBlock> =
+        runLocked(transaction) {
+            rows.values.toList()
+        }
 
-    override fun activeBlocks(
-        tx: StoreTransaction,
+    override fun readActiveBlocks(
+        transaction: StoreTransaction,
         now: Instant,
-    ): List<String> = locked(tx) { rows.values.filter { it.blockedUntil.isAfter(now) }.map { it.name } }
+    ): List<String> = runLocked(transaction) { rows.values.filter { it.blockedUntil.isAfter(now) }.map { it.name } }
 
     override fun deleteExpired(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         now: Instant,
     ): Int =
-        locked(tx) {
+        runLocked(transaction) {
             val expired = rows.values.filterNot { it.blockedUntil.isAfter(now) }.map { it.name }
             expired.forEach { rows.remove(it) }
             expired.size

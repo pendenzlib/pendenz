@@ -35,7 +35,7 @@ so a scrape never queries the database:
 ```kotlin
 val metrics = PendenzMetrics<Long>(meterRegistry, Tags.of("queue", "billing"))
 // on the builder: listener(metrics)
-metrics.watchBacklog(pendenz, applicationScope, every = Duration.ofSeconds(30))  // the worker's scope
+metrics.watchBacklog(pendenz, applicationScope, interval = Duration.ofSeconds(30))  // the worker's scope
 ```
 
 The gauge `pendenz.tasks.backlog` has one series per task type and

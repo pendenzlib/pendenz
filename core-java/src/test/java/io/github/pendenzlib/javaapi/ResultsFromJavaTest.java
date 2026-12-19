@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.pendenzlib.payload.PayloadCodec;
 import io.github.pendenzlib.TaskRecord;
-import io.github.pendenzlib.TaskResult;
+import io.github.pendenzlib.TaskResultConfig;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
-import io.github.pendenzlib.Verdict;
+import io.github.pendenzlib.TaskResultVerdict;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
 import org.junit.jupiter.api.Test;
 
@@ -29,8 +29,8 @@ class ResultsFromJavaTest {
         }
     };
 
-    static final TaskResult<Greeting, String> POLITE = new TaskResult<>(TEXT, (greeting, reply) ->
-            reply.startsWith("Dear") ? Verdict.accept() : Verdict.reject("not polite: " + reply));
+    static final TaskResultConfig<Greeting, String> POLITE = new TaskResultConfig<>(TEXT, (greeting, reply) ->
+            reply.startsWith("Dear") ? TaskResultVerdict.accept() : TaskResultVerdict.reject("not polite: " + reply));
 
     @Test
     void resultHandler_politeReply_succeedsWithTheResultStored() {

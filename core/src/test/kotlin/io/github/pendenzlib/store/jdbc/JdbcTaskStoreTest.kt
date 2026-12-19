@@ -2,7 +2,7 @@ package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.connection.DataSourceConnectionProvider
-import io.github.pendenzlib.cycle.CycleLane
+import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.schema.IdType
@@ -64,7 +64,7 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
             val columns = mapOf("payload" to "{}", "amount" to 42)
             val task = NewTask<Long>(null, "refund", columns, now, TaskStatus.PENDING, now)
 
-            val thrown = catchThrowable { runBlocking { store.transaction { store.insert(it, task).id } } }
+            val thrown = catchThrowable { runBlocking { store.runInTransaction { store.insert(it, task).id } } }
 
             assertThat(thrown).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("amount")
         }
@@ -76,7 +76,7 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
             val store = newStore()
             val now = Instant.parse("2026-10-25T09:00:00Z")
             val id =
-                store.transaction {
+                store.runInTransaction {
                     store
                         .insert(
                             it,
@@ -88,7 +88,7 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
                    WHERE id = $id""",
             )
 
-            val record = store.transaction { store.find(it, id) }!!
+            val record = store.runInTransaction { store.find(it, id) }!!
 
             assertThat(record.provenance).containsExactlyInAnyOrderEntriesOf(
                 mapOf("model" to "small", "tokens" to "1200", "cost" to """{"eur":2}"""),
@@ -115,7 +115,7 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
 
                 // Act: on its own thread, so a lock that is not shared shows as a claim that does not wait
                 val second =
-                    async(Dispatchers.IO) { qualified.transaction { qualified.resourceLimits!!.lockClaims(it) } }
+                    async(Dispatchers.IO) { qualified.runInTransaction { qualified.resourceLimits!!.lockClaims(it) } }
 
                 // Assert: a fixed wait, to show the second does not get the lock while the first holds it
                 assertThat(withTimeoutOrNull(500) { second.await() }).isNull()
@@ -131,8 +131,8 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
             val store = newStore()
             val due = Instant.parse("2026-10-25T09:00:00Z")
             val scheduled = { NewTask<Long>(null, "greet", mapOf("payload" to "{}"), due, TaskStatus.SCHEDULED, due) }
-            val held = store.transaction { store.insert(it, scheduled()).id }
-            val free = store.transaction { store.insert(it, scheduled()).id }
+            val held = store.runInTransaction { store.insert(it, scheduled()).id }
+            val free = store.runInTransaction { store.insert(it, scheduled()).id }
             db.dataSource.connection.use { operator ->
                 operator.autoCommit = false
                 operator.createStatement().use {
@@ -144,15 +144,15 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
                 // Act: on its own thread, so a promotion that waits for the lock fails the test instead of hanging
                 val promoting =
                     async(Dispatchers.IO) {
-                        store.transaction { store.promote(it, listOf(held, free), due.plusSeconds(1)) }
+                        store.runInTransaction { store.promote(it, listOf(held, free), due.plusSeconds(1)) }
                     }
                 val promoted = withTimeoutOrNull(5_000) { promoting.await() }
                 operator.rollback()
 
                 // Assert
                 assertThat(promoted).describedAs("promote waited for the locked row").isEqualTo(1)
-                assertThat(store.transaction { store.find(it, free) }!!.status).isEqualTo(TaskStatus.PENDING)
-                assertThat(store.transaction { store.find(it, held) }!!.status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(store.runInTransaction { store.find(it, free) }!!.status).isEqualTo(TaskStatus.PENDING)
+                assertThat(store.runInTransaction { store.find(it, held) }!!.status).isEqualTo(TaskStatus.SCHEDULED)
                 promoting.await()
             }
         }
@@ -165,21 +165,31 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
             val cycles = store.cycles!!
             val now = Instant.parse("2026-10-25T09:00:00Z")
             val (open, done) =
-                store.transaction { tx ->
-                    List(2) { cycles.insertCycle(tx, NewCycle.started(null, "invoice-run", "October", now, "ops")) }
+                store.runInTransaction { transaction ->
+                    List(
+                        2,
+                    ) { cycles.insertCycle(transaction, NewCycle.started(null, "invoice-run", "October", now, "ops")) }
                 }
             val task = { cycle: Long, status: TaskStatus ->
-                NewTask<Long>(null, "greet", mapOf("payload" to "{}"), now, status, now, lane = CycleLane.of(cycle))
+                NewTask<Long>(
+                    null,
+                    "greet",
+                    mapOf("payload" to "{}"),
+                    now,
+                    status,
+                    now,
+                    lane = CycleLaneCodec.encode(cycle),
+                )
             }
-            store.transaction { tx ->
-                store.insert(tx, task(open, TaskStatus.PENDING))
-                store.insert(tx, task(done, TaskStatus.SUCCEEDED))
+            store.runInTransaction { transaction ->
+                store.insert(transaction, task(open, TaskStatus.PENDING))
+                store.insert(transaction, task(done, TaskStatus.SUCCEEDED))
             }
 
             // Act: the sweep's transaction stays open while another connection asks for each row
             val free =
-                store.transaction { tx ->
-                    cycles.finishCycles(tx, now)
+                store.runInTransaction { transaction ->
+                    cycles.finishCycles(transaction, now)
                     listOf(open, done).map { lockableElsewhere(it) }
                 }
 

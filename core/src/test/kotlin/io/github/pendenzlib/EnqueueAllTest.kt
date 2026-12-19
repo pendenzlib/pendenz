@@ -1,6 +1,6 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.listener.CallerDefaults
+import io.github.pendenzlib.listener.CallerContextProvider
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
@@ -35,7 +35,13 @@ class EnqueueAllTest {
     private val refund =
         TaskType.json<Refund>(
             "refund",
-            hold = Hold.rule { _, refund -> "more than 1000".takeIf { refund!!.amount > 1000 } },
+            holdOnEnqueueRule =
+                HoldOnEnqueueRule.of {
+                    _,
+                    refund,
+                    ->
+                    "more than 1000".takeIf { refund!!.amount > 1000 }
+                },
         )
     private val unregistered = TaskType.json<Order>("archive-order")
 
@@ -115,10 +121,10 @@ class EnqueueAllTest {
             runBlocking<Unit> {
                 // Arrange
                 val defaults =
-                    object : CallerDefaults {
-                        override fun actor() = "ada@example.com"
+                    object : CallerContextProvider {
+                        override fun resolveActor() = "ada@example.com"
 
-                        override fun correlationId() = "trace-4bf92f35"
+                        override fun resolveCorrelationId() = "trace-4bf92f35"
                     }
                 val pendenz = pendenz(defaults = defaults)
 
@@ -139,7 +145,7 @@ class EnqueueAllTest {
 
                 // Assert
                 assertThat(ids).isEmpty()
-                assertThat(store.tasks()).isEmpty()
+                assertThat(store.getTasks()).isEmpty()
             }
     }
 
@@ -181,8 +187,8 @@ class EnqueueAllTest {
             runBlocking<Unit> {
                 // Arrange
                 val clerk =
-                    object : CallerDefaults {
-                        override fun actor() = "signed-in-clerk"
+                    object : CallerContextProvider {
+                        override fun resolveActor() = "signed-in-clerk"
                     }
                 val pendenz = pendenz(clerk)
                 val requests =
@@ -216,7 +222,7 @@ class EnqueueAllTest {
                 assertThatThrownBy(attempt)
                     .isInstanceOf(IllegalArgumentException::class.java)
                     .hasMessageContaining("archive-order")
-                assertThat(store.tasks()).isEmpty()
+                assertThat(store.getTasks()).isEmpty()
             }
 
         @Test
@@ -240,7 +246,7 @@ class EnqueueAllTest {
                 assertThatThrownBy(
                     attempt,
                 ).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("cycle")
-                assertThat(store.tasks()).isEmpty()
+                assertThat(store.getTasks()).isEmpty()
             }
     }
 
@@ -272,11 +278,11 @@ class EnqueueAllTest {
             }
     }
 
-    private fun pendenz(defaults: CallerDefaults = CallerDefaults.NONE): Pendenz<Long> =
+    private fun pendenz(defaults: CallerContextProvider = CallerContextProvider.NONE): Pendenz<Long> =
         Pendenz.create {
             store(store)
             clock(clock)
-            callerDefaults(defaults)
+            callerContextProvider(defaults)
             listener(
                 object : TaskListener<Long> {
                     override fun onEnqueued(

@@ -1,6 +1,6 @@
 package io.github.pendenzlib.worker
 
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
@@ -35,7 +35,7 @@ class ClockComparisonEndToEndTest {
         val number: String,
     )
 
-    private val closeInvoice = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetry)
+    private val closeInvoice = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
     private lateinit var table: TaskTable<Long>
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()
@@ -52,13 +52,13 @@ class ClockComparisonEndToEndTest {
         }
 
     @Test
-    fun `clockDifference - queue on the system clock - less than a second either way`() =
+    fun `measureClockDifference - queue on the system clock - less than a second either way`() =
         runBlocking<Unit> {
             // Arrange
             val pendenz = queueOn(Clock.systemUTC())
 
             // Act
-            val difference = pendenz.clockDifference()
+            val difference = pendenz.measureClockDifference()
 
             // Assert
             assertThat(difference).isNotNull()
@@ -66,26 +66,26 @@ class ClockComparisonEndToEndTest {
         }
 
     @Test
-    fun `clockDifference - queue on a clock one hour ahead - one hour, to within a second`() =
+    fun `measureClockDifference - queue on a clock one hour ahead - one hour, to within a second`() =
         runBlocking<Unit> {
             // Arrange
             val pendenz = queueOn(Clock.offset(Clock.systemUTC(), Duration.ofHours(1)))
 
             // Act
-            val difference = pendenz.clockDifference()
+            val difference = pendenz.measureClockDifference()
 
             // Assert
             assertThat(difference).isBetween(Duration.ofSeconds(3599), Duration.ofSeconds(3601))
         }
 
     @Test
-    fun `clockDifference - queue on a clock one hour behind - minus one hour, to within a second`() =
+    fun `measureClockDifference - queue on a clock one hour behind - minus one hour, to within a second`() =
         runBlocking<Unit> {
             // Arrange
             val pendenz = queueOn(Clock.offset(Clock.systemUTC(), Duration.ofHours(-1)))
 
             // Act
-            val difference = pendenz.clockDifference()
+            val difference = pendenz.measureClockDifference()
 
             // Assert
             assertThat(difference).isBetween(Duration.ofSeconds(-3601), Duration.ofSeconds(-3599))

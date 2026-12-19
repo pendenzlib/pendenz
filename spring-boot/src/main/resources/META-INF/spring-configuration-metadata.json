@@ -147,7 +147,7 @@
       "name": "pendenz.worker.notify",
       "type": "java.lang.Boolean",
       "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
-      "description": "Wake the worker through LISTEN/NOTIFY instead of waiting for the poll interval. Needs pendenz-postgres-notify and the trigger from PostgresDdl.notifyTrigger.",
+      "description": "Wake the worker through LISTEN/NOTIFY instead of waiting for the poll interval. Needs pendenz-postgres-notify and the trigger from PostgresDdlGenerator.createNotifyTrigger.",
       "defaultValue": false
     },
     {

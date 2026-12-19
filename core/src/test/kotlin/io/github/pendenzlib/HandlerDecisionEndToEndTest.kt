@@ -1,6 +1,6 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.TaskTable
@@ -24,7 +24,7 @@ class HandlerDecisionEndToEndTest {
         val customer: String,
     )
 
-    private val sync = TaskType.json<Sync>("sync-customer", retryPolicy = NoRetry)
+    private val sync = TaskType.json<Sync>("sync-customer", retryPolicy = NoRetryPolicy)
     private val clock = MutableClock(Instant.parse("2026-11-04T09:00:00Z"))
     private val inAnHour = Instant.parse("2026-11-04T10:00:00Z")
     private val ran = CopyOnWriteArrayList<String>()
@@ -35,7 +35,7 @@ class HandlerDecisionEndToEndTest {
     fun createTables() {
         table = db.createTable("decision")
         blockTable = ResourceBlockTable(db.uniqueName("block"))
-        db.sql(PostgresDdl.createResourceBlockTable(blockTable))
+        db.sql(PostgresDdlGenerator.createResourceBlockTable(blockTable))
     }
 
     @Nested
@@ -83,7 +83,8 @@ class HandlerDecisionEndToEndTest {
         fun `failed attempt - retry's run time reached - promoted and run to SUCCEEDED on the second attempt`() =
             runBlocking<Unit> {
                 // Arrange
-                val aMinute = ExponentialBackoff(maxAttempts = 2, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
+                val aMinute =
+                    ExponentialBackoffRetryPolicy(maxAttempts = 2, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
                 val flaky = sync.toBuilder().retryPolicy(aMinute).build()
                 val pendenz =
                     Pendenz.create(table) {
@@ -169,7 +170,7 @@ class HandlerDecisionEndToEndTest {
                 pendenz.resources.block("partner-api", inAnHour, "hourly quota")
 
                 // Assert
-                val block = pendenz.resources.blocks().single()
+                val block = pendenz.resources.readBlocks().single()
                 assertThat(block.blockedUntil).isEqualTo(Instant.parse("2026-11-04T12:00:00Z"))
                 assertThat(block.reason).isEqualTo("daily quota")
             }
@@ -185,7 +186,7 @@ class HandlerDecisionEndToEndTest {
 
                 assertThat(
                     pendenz.resources
-                        .blocks()
+                        .readBlocks()
                         .single()
                         .blockedUntil,
                 ).isEqualTo(Instant.parse("2026-11-04T12:00:00Z"))
@@ -258,7 +259,7 @@ class HandlerDecisionEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val limitTable = ResourceLimitTable(db.uniqueName("limit"))
-                db.sql(PostgresDdl.createResourceLimitTable(limitTable))
+                db.sql(PostgresDdlGenerator.createResourceLimitTable(limitTable))
                 val pendenz = pendenz(limitTable) { _, s -> ran += s.customer }
                 pendenz.resources.setLimit("ledger", 1)
                 pendenz.resources.block("partner-api", inAnHour, "quota used up")

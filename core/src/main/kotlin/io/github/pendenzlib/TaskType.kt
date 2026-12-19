@@ -1,15 +1,15 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.payload.ColumnsPayload
-import io.github.pendenzlib.payload.JsonPayload
-import io.github.pendenzlib.payload.KotlinxJsonCodec
+import io.github.pendenzlib.payload.ColumnPayloadMapping
+import io.github.pendenzlib.payload.JsonPayloadMapping
+import io.github.pendenzlib.payload.KotlinxJsonPayloadCodec
 import io.github.pendenzlib.payload.PayloadCodec
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.PayloadMapping
-import io.github.pendenzlib.payload.PayloadUpgrade
-import io.github.pendenzlib.payload.PayloadValues
+import io.github.pendenzlib.payload.PayloadMigrator
+import io.github.pendenzlib.payload.PayloadRow
 import io.github.pendenzlib.payload.UnsupportedPayloadVersionException
-import io.github.pendenzlib.resource.TaskResource
+import io.github.pendenzlib.resource.TaskResourceAssignment
 import kotlinx.serialization.json.Json
 import java.time.Duration
 
@@ -25,25 +25,25 @@ import java.time.Duration
  * at registration (ADR 0018).
  *
  * @property name stored in the type column; stable, part of the schema contract.
- * @property payload how the payload is laid out in the table, see [PayloadMapping] and ADR 0013.
+ * @property payloadMapping how the payload is laid out in the table, see [PayloadMapping] and ADR 0013.
  * @property retryPolicy what happens after the handler throws.
  * @property version the payload schema version this type writes and its handler reads, starting at 1.
- * @property upgrades how to rewrite stored payloads of older versions, keyed by the version they upgrade
+ * @property payloadMigrators how to rewrite stored payloads of older versions, keyed by the version they migrate
  *   from; every step from the oldest supported version up to [version] needs one. See ADR 0010.
  * @property retention what happens to final rows of this type; kept forever by default. See ADR 0011.
  * @property resource what the tasks run against, for concurrency limits; none by default. See ADR 0017.
  * @property claimBatchSize how many tasks of this type a worker takes from one lane per visit; 1 by default.
  *   Larger batches save polls for cheap tasks; lanes still take turns, see ADR 0015.
- * @property hold whether a task is held when it is enqueued, and why; never by default. See ADR 0054.
+ * @property holdOnEnqueueRule whether a task is held when it is enqueued, and why; never by default. See ADR 0054.
  * @property preview what running a task would do, as text for the person who resumes it, computed at
  *   enqueue without side effects; none by default. See ADR 0020.
  * @property executionTimeout how long one run of this type's handler may take; null, the default, leaves it to
  *   [WorkerOptions.executionTimeout]. Either way the timeout ends the attempt as a failure. See ADR 0039. On a
  *   queue with `enableExecutionTimeouts()`, a row of the type in the timeout table goes before both (ADR 0060).
- * @property onDuplicateKey what an enqueue with a taken idempotency key does: keep the existing task, the
- *   default, or replace it while it waits. See [OnDuplicateKey] and ADR 0044.
- * @property refusedWriteRetry how long the worker repeats the write of an outcome the database refuses, before
- *   it records the attempt as failed; null, the default, leaves it to [WorkerOptions.refusedWriteRetry]. A long
+ * @property duplicateKeyAction what an enqueue with a taken idempotency key does: keep the existing task, the
+ *   default, or replace it while it waits. See [DuplicateKeyAction] and ADR 0044.
+ * @property refusedWriteRetryPeriod how long the worker repeats the write of an outcome the database refuses, before
+ *   it records the attempt as failed; null, the default, leaves it to [WorkerOptions.refusedWriteRetryPeriod]. A long
  *   value keeps the handler's result while someone removes the cause, and the task's place in the worker with
  *   it. See ADR 0048.
  */
@@ -52,49 +52,49 @@ public class TaskType<P : Any>
     @JvmOverloads
     constructor(
         public val name: String,
-        public val payload: PayloadMapping<P>,
-        public val retryPolicy: RetryPolicy = ExponentialBackoff(),
+        public val payloadMapping: PayloadMapping<P>,
+        public val retryPolicy: RetryPolicy = ExponentialBackoffRetryPolicy(),
         public val version: Int = 1,
-        public val upgrades: Map<Int, PayloadUpgrade> = emptyMap(),
+        public val payloadMigrators: Map<Int, PayloadMigrator> = emptyMap(),
         public val retention: Retention = Retention.Keep,
-        public val resource: TaskResource<P> = TaskResource.None,
+        public val resource: TaskResourceAssignment<P> = TaskResourceAssignment.None,
         public val claimBatchSize: Int = 1,
-        public val hold: Hold<P> = Hold.NEVER,
+        public val holdOnEnqueueRule: HoldOnEnqueueRule<P> = HoldOnEnqueueRule.NEVER,
         public val preview: ((P) -> String)? = null,
         public val executionTimeout: Duration? = null,
-        public val onDuplicateKey: OnDuplicateKey = OnDuplicateKey.KEEP,
-        public val refusedWriteRetry: Duration? = null,
+        public val duplicateKeyAction: DuplicateKeyAction = DuplicateKeyAction.KEEP,
+        public val refusedWriteRetryPeriod: Duration? = null,
     ) {
         /** A task type whose payload is one JSON document encoded by [codec], in the column `payload`. */
         @JvmOverloads
         public constructor(
             name: String,
             codec: PayloadCodec<P>,
-            retryPolicy: RetryPolicy = ExponentialBackoff(),
+            retryPolicy: RetryPolicy = ExponentialBackoffRetryPolicy(),
             version: Int = 1,
-            upgrades: Map<Int, PayloadUpgrade> = emptyMap(),
+            payloadMigrators: Map<Int, PayloadMigrator> = emptyMap(),
             retention: Retention = Retention.Keep,
-            resource: TaskResource<P> = TaskResource.None,
+            resource: TaskResourceAssignment<P> = TaskResourceAssignment.None,
             claimBatchSize: Int = 1,
-            hold: Hold<P> = Hold.NEVER,
+            holdOnEnqueueRule: HoldOnEnqueueRule<P> = HoldOnEnqueueRule.NEVER,
             preview: ((P) -> String)? = null,
             executionTimeout: Duration? = null,
-            onDuplicateKey: OnDuplicateKey = OnDuplicateKey.KEEP,
-            refusedWriteRetry: Duration? = null,
+            duplicateKeyAction: DuplicateKeyAction = DuplicateKeyAction.KEEP,
+            refusedWriteRetryPeriod: Duration? = null,
         ) : this(
             name,
-            JsonPayload(codec),
+            JsonPayloadMapping(codec),
             retryPolicy,
             version,
-            upgrades,
+            payloadMigrators,
             retention,
             resource,
             claimBatchSize,
-            hold,
+            holdOnEnqueueRule,
             preview,
             executionTimeout,
-            onDuplicateKey,
-            refusedWriteRetry,
+            duplicateKeyAction,
+            refusedWriteRetryPeriod,
         )
 
         init {
@@ -105,22 +105,22 @@ public class TaskType<P : Any>
             require(executionTimeout == null || executionTimeout.toMillis() >= 1) {
                 "executionTimeout must be at least 1 ms, was $executionTimeout"
             }
-            require(refusedWriteRetry == null || !refusedWriteRetry.isNegative) {
-                "refusedWriteRetry must not be negative, was $refusedWriteRetry"
+            require(refusedWriteRetryPeriod == null || !refusedWriteRetryPeriod.isNegative) {
+                "refusedWriteRetryPeriod must not be negative, was $refusedWriteRetryPeriod"
             }
-            upgrades.keys.forEach {
+            payloadMigrators.keys.forEach {
                 require(it in 1 until version) {
-                    "upgrade from version $it makes no sense for version $version; " +
-                        "an upgrade starts at a version from 1 to ${version - 1}"
+                    "a payload migrator from version $it makes no sense for version $version; " +
+                        "a migrator starts at a version from 1 to ${version - 1}"
                 }
             }
         }
 
-        private val columnNames: Set<String> = payload.columns.map { it.name }.toSet()
+        private val columnNames: Set<String> = payloadMapping.columns.map { it.name }.toSet()
 
         /** The column values of [value], checked against the declared columns. */
         public fun encode(value: P): Map<String, Any?> {
-            val values = payload.write(value)
+            val values = payloadMapping.toColumnValues(value)
             val unknown = values.keys - columnNames
             require(unknown.isEmpty()) {
                 "task type '$name' wrote undeclared payload columns $unknown; " +
@@ -130,10 +130,10 @@ public class TaskType<P : Any>
         }
 
         /**
-         * Decodes stored column values, upgrading them first when they are
+         * Decodes stored column values, migrating them first when they are
          * older than [version].
          *
-         * @throws UnsupportedPayloadVersionException when no upgrade path exists, or when an upgrade step
+         * @throws UnsupportedPayloadVersionException when no migrator path exists, or when a migrator
          *   fails: the stored payload cannot be read, and trying again changes nothing.
          */
         public fun decode(
@@ -141,25 +141,27 @@ public class TaskType<P : Any>
             storedVersion: Int,
         ): P {
             var current = values
-            for (from in storedVersion until version) {
-                val step = upgrades[from] ?: throw UnsupportedPayloadVersionException(name, storedVersion, version)
-                current = upgradeStep(step, current, storedVersion)
+            for (fromVersion in storedVersion until version) {
+                val migrator =
+                    payloadMigrators[fromVersion]
+                        ?: throw UnsupportedPayloadVersionException(name, storedVersion, version)
+                current = migratePayload(migrator, current, storedVersion)
             }
             if (storedVersion > version) throw UnsupportedPayloadVersionException(name, storedVersion, version)
-            return payload.read(PayloadValues(current))
+            return payloadMapping.toPayload(PayloadRow(current))
         }
 
-        // An upgrade step may throw anything its JSON library throws; all of it means "this payload cannot be read"
+        // A migrator may throw anything its JSON library throws; all of it means "this payload cannot be read"
         @Suppress("TooGenericExceptionCaught")
-        private fun upgradeStep(
-            step: PayloadUpgrade,
+        private fun migratePayload(
+            migrator: PayloadMigrator,
             values: Map<String, Any?>,
             storedVersion: Int,
         ): Map<String, Any?> =
             try {
-                step.upgrade(values)
-            } catch (e: RuntimeException) {
-                throw UnsupportedPayloadVersionException(name, storedVersion, version, e)
+                migrator.migrate(values)
+            } catch (exception: RuntimeException) {
+                throw UnsupportedPayloadVersionException(name, storedVersion, version, exception)
             }
 
         override fun toString(): String = "TaskType($name, v$version)"
@@ -176,32 +178,32 @@ public class TaskType<P : Any>
         @Suppress("TooManyFunctions") // one setter per aspect of a task type, the constructor dictates the count
         public class Builder<P : Any> internal constructor(
             private var name: String,
-            private val payload: PayloadMapping<P>,
+            private val payloadMapping: PayloadMapping<P>,
         ) {
-            private var retryPolicy: RetryPolicy = ExponentialBackoff()
+            private var retryPolicy: RetryPolicy = ExponentialBackoffRetryPolicy()
             private var version: Int = 1
-            private val upgrades = LinkedHashMap<Int, PayloadUpgrade>()
+            private val payloadMigrators = LinkedHashMap<Int, PayloadMigrator>()
             private var retention: Retention = Retention.Keep
-            private var resource: TaskResource<P> = TaskResource.None
+            private var resource: TaskResourceAssignment<P> = TaskResourceAssignment.None
             private var claimBatchSize: Int = 1
-            private var hold: Hold<P> = Hold.NEVER
+            private var holdOnEnqueueRule: HoldOnEnqueueRule<P> = HoldOnEnqueueRule.NEVER
             private var preview: ((P) -> String)? = null
             private var executionTimeout: Duration? = null
-            private var onDuplicateKey: OnDuplicateKey = OnDuplicateKey.KEEP
-            private var refusedWriteRetry: Duration? = null
+            private var duplicateKeyAction: DuplicateKeyAction = DuplicateKeyAction.KEEP
+            private var refusedWriteRetryPeriod: Duration? = null
 
-            internal constructor(from: TaskType<P>) : this(from.name, from.payload) {
-                retryPolicy = from.retryPolicy
-                version = from.version
-                upgrades.putAll(from.upgrades)
-                retention = from.retention
-                resource = from.resource
-                claimBatchSize = from.claimBatchSize
-                hold = from.hold
-                preview = from.preview
-                executionTimeout = from.executionTimeout
-                onDuplicateKey = from.onDuplicateKey
-                refusedWriteRetry = from.refusedWriteRetry
+            internal constructor(taskType: TaskType<P>) : this(taskType.name, taskType.payloadMapping) {
+                retryPolicy = taskType.retryPolicy
+                version = taskType.version
+                payloadMigrators.putAll(taskType.payloadMigrators)
+                retention = taskType.retention
+                resource = taskType.resource
+                claimBatchSize = taskType.claimBatchSize
+                holdOnEnqueueRule = taskType.holdOnEnqueueRule
+                preview = taskType.preview
+                executionTimeout = taskType.executionTimeout
+                duplicateKeyAction = taskType.duplicateKeyAction
+                refusedWriteRetryPeriod = taskType.refusedWriteRetryPeriod
             }
 
             /** The name stored in the type column, for a variant built with [toBuilder]. */
@@ -211,26 +213,26 @@ public class TaskType<P : Any>
 
             public fun version(value: Int): Builder<P> = apply { version = value }
 
-            /** Adds the step that upgrades stored payloads of version [from] to the next one. */
-            public fun upgrade(
-                from: Int,
-                step: PayloadUpgrade,
-            ): Builder<P> = apply { upgrades[from] = step }
+            /** Adds the migrator that rewrites stored payloads of version [fromVersion] to the next one. */
+            public fun payloadMigrator(
+                fromVersion: Int,
+                migrator: PayloadMigrator,
+            ): Builder<P> = apply { payloadMigrators[fromVersion] = migrator }
 
-            /** Replaces all upgrade steps, keyed by the version they upgrade from. */
-            public fun upgrades(value: Map<Int, PayloadUpgrade>): Builder<P> =
+            /** Replaces all migrators, keyed by the version they migrate from. */
+            public fun payloadMigrators(value: Map<Int, PayloadMigrator>): Builder<P> =
                 apply {
-                    upgrades.clear()
-                    upgrades.putAll(value)
+                    payloadMigrators.clear()
+                    payloadMigrators.putAll(value)
                 }
 
             public fun retention(value: Retention): Builder<P> = apply { retention = value }
 
-            public fun resource(value: TaskResource<P>): Builder<P> = apply { resource = value }
+            public fun resource(value: TaskResourceAssignment<P>): Builder<P> = apply { resource = value }
 
             public fun claimBatchSize(value: Int): Builder<P> = apply { claimBatchSize = value }
 
-            public fun hold(value: Hold<P>): Builder<P> = apply { hold = value }
+            public fun holdOnEnqueueRule(value: HoldOnEnqueueRule<P>): Builder<P> = apply { holdOnEnqueueRule = value }
 
             /** What running a task would do, as text for the person who resumes it; null for none. */
             public fun preview(value: ((P) -> String)?): Builder<P> = apply { preview = value }
@@ -238,26 +240,26 @@ public class TaskType<P : Any>
             /** How long one run of the handler may take; null leaves it to the worker. */
             public fun executionTimeout(value: Duration?): Builder<P> = apply { executionTimeout = value }
 
-            public fun onDuplicateKey(value: OnDuplicateKey): Builder<P> = apply { onDuplicateKey = value }
+            public fun duplicateKeyAction(value: DuplicateKeyAction): Builder<P> = apply { duplicateKeyAction = value }
 
             /** How long a write the database refuses is repeated; null leaves it to the worker (ADR 0048). */
-            public fun refusedWriteRetry(value: Duration?): Builder<P> = apply { refusedWriteRetry = value }
+            public fun refusedWriteRetryPeriod(value: Duration?): Builder<P> = apply { refusedWriteRetryPeriod = value }
 
             public fun build(): TaskType<P> =
                 TaskType(
                     name,
-                    payload,
+                    payloadMapping,
                     retryPolicy,
                     version,
-                    upgrades.toMap(),
+                    payloadMigrators.toMap(),
                     retention,
                     resource,
                     claimBatchSize,
-                    hold,
+                    holdOnEnqueueRule,
                     preview,
                     executionTimeout,
-                    onDuplicateKey,
-                    refusedWriteRetry,
+                    duplicateKeyAction,
+                    refusedWriteRetryPeriod,
                 )
         }
 
@@ -267,50 +269,53 @@ public class TaskType<P : Any>
             public fun <P : Any> builder(
                 name: String,
                 codec: PayloadCodec<P>,
-            ): Builder<P> = Builder(name, JsonPayload(codec))
+            ): Builder<P> = Builder(name, JsonPayloadMapping(codec))
 
-            /** A builder for a type whose payload is laid out by [payload], for example a [ColumnsPayload]. */
+            /**
+             * A builder for a type whose payload is laid out by [payloadMapping], for example a
+             * [ColumnPayloadMapping].
+             */
             @JvmStatic
             public fun <P : Any> builder(
                 name: String,
-                payload: PayloadMapping<P>,
-            ): Builder<P> = Builder(name, payload)
+                payloadMapping: PayloadMapping<P>,
+            ): Builder<P> = Builder(name, payloadMapping)
 
             /** A task type whose payload is a `@Serializable` class stored as JSON in the column `payload`. */
             public inline fun <reified P : Any> json(
                 name: String,
-                retryPolicy: RetryPolicy = ExponentialBackoff(),
+                retryPolicy: RetryPolicy = ExponentialBackoffRetryPolicy(),
                 json: Json = Json,
                 version: Int = 1,
-                upgrades: Map<Int, PayloadUpgrade> = emptyMap(),
+                payloadMigrators: Map<Int, PayloadMigrator> = emptyMap(),
                 retention: Retention = Retention.Keep,
-                resource: TaskResource<P> = TaskResource.None,
+                resource: TaskResourceAssignment<P> = TaskResourceAssignment.None,
                 claimBatchSize: Int = 1,
-                hold: Hold<P> = Hold.NEVER,
+                holdOnEnqueueRule: HoldOnEnqueueRule<P> = HoldOnEnqueueRule.NEVER,
                 noinline preview: ((P) -> String)? = null,
                 executionTimeout: Duration? = null,
-                onDuplicateKey: OnDuplicateKey = OnDuplicateKey.KEEP,
-                refusedWriteRetry: Duration? = null,
+                duplicateKeyAction: DuplicateKeyAction = DuplicateKeyAction.KEEP,
+                refusedWriteRetryPeriod: Duration? = null,
             ): TaskType<P> =
                 TaskType(
                     name,
-                    JsonPayload(KotlinxJsonCodec.of<P>(json)),
+                    JsonPayloadMapping(KotlinxJsonPayloadCodec.of<P>(json)),
                     retryPolicy,
                     version,
-                    upgrades,
+                    payloadMigrators,
                     retention,
                     resource,
                     claimBatchSize,
-                    hold,
+                    holdOnEnqueueRule,
                     preview,
                     executionTimeout,
-                    onDuplicateKey,
-                    refusedWriteRetry,
+                    duplicateKeyAction,
+                    refusedWriteRetryPeriod,
                 )
 
             /**
-             * A task type whose payload is spread over typed columns. [write]
-             * turns a payload into column values, [read] turns them back.
+             * A task type whose payload is spread over typed columns. [toColumnValues]
+             * turns a payload into column values, [toPayload] turns them back.
              */
             @JvmStatic
             @JvmOverloads
@@ -318,34 +323,34 @@ public class TaskType<P : Any>
             public fun <P : Any> columns(
                 name: String,
                 columns: List<PayloadColumn>,
-                write: (P) -> Map<String, Any?>,
-                read: (PayloadValues) -> P,
-                retryPolicy: RetryPolicy = ExponentialBackoff(),
+                toColumnValues: (P) -> Map<String, Any?>,
+                toPayload: (PayloadRow) -> P,
+                retryPolicy: RetryPolicy = ExponentialBackoffRetryPolicy(),
                 version: Int = 1,
-                upgrades: Map<Int, PayloadUpgrade> = emptyMap(),
+                payloadMigrators: Map<Int, PayloadMigrator> = emptyMap(),
                 retention: Retention = Retention.Keep,
-                resource: TaskResource<P> = TaskResource.None,
+                resource: TaskResourceAssignment<P> = TaskResourceAssignment.None,
                 claimBatchSize: Int = 1,
-                hold: Hold<P> = Hold.NEVER,
+                holdOnEnqueueRule: HoldOnEnqueueRule<P> = HoldOnEnqueueRule.NEVER,
                 preview: ((P) -> String)? = null,
                 executionTimeout: Duration? = null,
-                onDuplicateKey: OnDuplicateKey = OnDuplicateKey.KEEP,
-                refusedWriteRetry: Duration? = null,
+                duplicateKeyAction: DuplicateKeyAction = DuplicateKeyAction.KEEP,
+                refusedWriteRetryPeriod: Duration? = null,
             ): TaskType<P> =
                 TaskType(
                     name,
-                    ColumnsPayload(columns, write, read),
+                    ColumnPayloadMapping(columns, toColumnValues, toPayload),
                     retryPolicy,
                     version,
-                    upgrades,
+                    payloadMigrators,
                     retention,
                     resource,
                     claimBatchSize,
-                    hold,
+                    holdOnEnqueueRule,
                     preview,
                     executionTimeout,
-                    onDuplicateKey,
-                    refusedWriteRetry,
+                    duplicateKeyAction,
+                    refusedWriteRetryPeriod,
                 )
         }
     }

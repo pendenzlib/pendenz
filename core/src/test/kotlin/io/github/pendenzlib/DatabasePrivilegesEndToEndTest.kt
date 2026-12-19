@@ -1,12 +1,12 @@
 package io.github.pendenzlib
 
 import io.github.pendenzlib.cycle.CycleRecurrence
-import io.github.pendenzlib.cycle.CycleTasks
-import io.github.pendenzlib.resource.TaskResource
+import io.github.pendenzlib.cycle.CycleTaskDefinition
+import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ExecutionTimeoutTable
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.ResourceRateTable
@@ -47,7 +47,7 @@ class DatabasePrivilegesEndToEndTest {
     )
 
     private val sendInvoice = TaskType.json<Invoice>("send-invoice")
-    private val mailServer = TaskResource.fixed("mail-server")
+    private val mailServer = TaskResourceAssignment.fixed("mail-server")
     private val shortly = Duration.ofMillis(100)
 
     private lateinit var table: TaskTable<Long>
@@ -71,13 +71,13 @@ class DatabasePrivilegesEndToEndTest {
         startTable = ResourceStartTable("${table.name}_start")
         blockTable = ResourceBlockTable("${table.name}_block")
         timeoutTable = ExecutionTimeoutTable("${table.name}_timeout")
-        db.sql(PostgresDdl.createCycleTable(cycleTable))
-        db.sql(PostgresDdl.createCycleRecurrenceTable(recurrenceTable))
-        db.sql(PostgresDdl.createResourceLimitTable(limitTable))
-        db.sql(PostgresDdl.createResourceRateTable(rateTable))
-        db.sql(PostgresDdl.createResourceStartTable(startTable))
-        db.sql(PostgresDdl.createResourceBlockTable(blockTable))
-        db.sql(PostgresDdl.createExecutionTimeoutTable(timeoutTable))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycleTable))
+        db.sql(PostgresDdlGenerator.createCycleRecurrenceTable(recurrenceTable))
+        db.sql(PostgresDdlGenerator.createResourceLimitTable(limitTable))
+        db.sql(PostgresDdlGenerator.createResourceRateTable(rateTable))
+        db.sql(PostgresDdlGenerator.createResourceStartTable(startTable))
+        db.sql(PostgresDdlGenerator.createResourceBlockTable(blockTable))
+        db.sql(PostgresDdlGenerator.createExecutionTimeoutTable(timeoutTable))
     }
 
     @AfterEach
@@ -194,7 +194,7 @@ class DatabasePrivilegesEndToEndTest {
                         enableCycles(cycleTable)
                         enableRecurringCycles(recurrenceTable)
                         register(sendInvoice) { _, _ -> }
-                        cycleSource(sendInvoice) { CycleTasks.of(invoices) }
+                        cycleSource(sendInvoice) { CycleTaskDefinition.of(invoices) }
                     }
 
                 // Act
@@ -225,7 +225,7 @@ class DatabasePrivilegesEndToEndTest {
                     }
 
                 // Act
-                val cycleId = pendenz.cycles.start(fleeting, CycleTasks.of(invoices))
+                val cycleId = pendenz.cycles.start(fleeting, CycleTaskDefinition.of(invoices))
                 startWorker(pendenz)
 
                 // Assert
@@ -320,7 +320,10 @@ class DatabasePrivilegesEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val limited =
-                    TaskType.json<Invoice>("send-mail", resource = TaskResource.fixed("mail-server", maxRunning = 2))
+                    TaskType.json<Invoice>(
+                        "send-mail",
+                        resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 2),
+                    )
                 val asRole =
                     roleWith(
                         table.name to "SELECT, INSERT, UPDATE",
@@ -481,7 +484,7 @@ class DatabasePrivilegesEndToEndTest {
                     enableResourceBlocks(blockTable)
                     enableExecutionTimeouts(timeoutTable)
                     register(sendInvoice) { _, _ -> }
-                    cycleSource(sendInvoice) { CycleTasks.of(listOf(Invoice(4711))) }
+                    cycleSource(sendInvoice) { CycleTaskDefinition.of(listOf(Invoice(4711))) }
                 }
 
             // Act

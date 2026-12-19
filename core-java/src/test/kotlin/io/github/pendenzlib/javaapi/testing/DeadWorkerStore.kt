@@ -1,9 +1,9 @@
 package io.github.pendenzlib.javaapi.testing
 
 import io.github.pendenzlib.schema.IdType
-import io.github.pendenzlib.store.ClaimTerms
-import io.github.pendenzlib.store.Outcome
+import io.github.pendenzlib.store.StoreClaimRequest
 import io.github.pendenzlib.store.StoreTransaction
+import io.github.pendenzlib.store.TaskRunOutcome
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
 import kotlinx.coroutines.runBlocking
@@ -21,14 +21,18 @@ class DeadWorkerStore private constructor(
     constructor() : this(InMemoryTaskStore(IdType.BIGINT))
 
     override fun finish(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         id: Long,
         expectedVersion: Long,
-        outcome: Outcome,
+        outcome: TaskRunOutcome,
         now: Instant,
     ): Boolean {
-        if (outcome is Outcome.Failed || outcome is Outcome.Retry) throw SQLException("this row is closed", "P0001")
-        return inner.finish(tx, id, expectedVersion, outcome, now)
+        if (outcome is TaskRunOutcome.Failed ||
+            outcome is TaskRunOutcome.Retry
+        ) {
+            throw SQLException("this row is closed", "P0001")
+        }
+        return inner.finish(transaction, id, expectedVersion, outcome, now)
     }
 
     /** Claims the next due task of [type] at [now] as a worker that dies right after. */
@@ -37,7 +41,7 @@ class DeadWorkerStore private constructor(
         now: Instant,
     ) {
         runBlocking {
-            inner.transaction { inner.claim(it, setOf(type), 1, ClaimTerms("dead-worker", now, now)) }
+            inner.runInTransaction { inner.claim(it, setOf(type), 1, StoreClaimRequest("dead-worker", now, now)) }
         }
     }
 }

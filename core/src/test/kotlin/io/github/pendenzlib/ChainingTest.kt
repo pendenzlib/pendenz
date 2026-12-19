@@ -40,7 +40,7 @@ class ChainingTest {
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val reminded = CopyOnWriteArrayList<Reminder>()
     private val events = CopyOnWriteArrayList<String>()
-    private val sendInvoice = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetry)
+    private val sendInvoice = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
     private val remind = TaskType.json<Reminder>("remind")
 
     @Nested
@@ -64,7 +64,7 @@ class ChainingTest {
                 pendenz.runPending()
 
                 // Assert
-                val child = store.tasks().single { it.type == "remind" }
+                val child = store.getTasks().single { it.type == "remind" }
                 assertThat(child.parentId).isEqualTo(parent)
                 assertThat(child.correlationId).isEqualTo("inv-42")
                 assertThat(child.createdBy).isEqualTo("billing")
@@ -94,7 +94,7 @@ class ChainingTest {
                 pendenz.runPending()
 
                 // Assert
-                val child = store.tasks().single { it.type == "remind" }
+                val child = store.getTasks().single { it.type == "remind" }
                 assertThat(child.lane).isEqualTo("reminders")
                 assertThat(child.priority).isEqualTo(7)
                 assertThat(child.resource).isEqualTo("mail-server")
@@ -118,15 +118,21 @@ class ChainingTest {
 
                 pendenz.runPending()
 
-                assertThat(store.tasks().filter { it.type == "remind" }).hasSize(1)
+                assertThat(store.getTasks().filter { it.type == "remind" }).hasSize(1)
             }
 
         @Test
         fun `result handler - result rejected by the validator - the follow-ups it enqueued are dropped`() =
             runBlocking<Unit> {
                 // Arrange
-                val draft = TaskType.json<Invoice>("draft", retryPolicy = NoRetry)
-                val refused = TaskResult.json<Invoice, Reminder> { _, _ -> Verdict.reject("not this one") }
+                val draft = TaskType.json<Invoice>("draft", retryPolicy = NoRetryPolicy)
+                val refused =
+                    TaskResultConfig.json<Invoice, Reminder> {
+                        _,
+                        _,
+                        ->
+                        TaskResultVerdict.reject("not this one")
+                    }
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -143,7 +149,7 @@ class ChainingTest {
 
                 // Assert
                 assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.FAILED)
-                assertThat(store.tasks().filter { it.type == "remind" }).isEmpty()
+                assertThat(store.getTasks().filter { it.type == "remind" }).isEmpty()
             }
 
         @Test
@@ -161,7 +167,7 @@ class ChainingTest {
 
                 // Assert
                 assertThat(pendenz.find(parent)!!.status).isEqualTo(TaskStatus.FAILED)
-                assertThat(store.tasks().map { it.type }).containsExactly("send-invoice")
+                assertThat(store.getTasks().map { it.type }).containsExactly("send-invoice")
             }
 
         @Test
@@ -193,7 +199,11 @@ class ChainingTest {
         fun `context enqueue - type that holds - the follow-up is ON_HOLD with the reason`() =
             runBlocking<Unit> {
                 // Arrange
-                val vetted = TaskType.json<Reminder>("vetted-remind", hold = Hold.always("second pair of eyes"))
+                val vetted =
+                    TaskType.json<Reminder>(
+                        "vetted-remind",
+                        holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
+                    )
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -206,7 +216,7 @@ class ChainingTest {
                 pendenz.runPending()
 
                 // Assert
-                val followUp = store.tasks().single { it.type == "vetted-remind" }
+                val followUp = store.getTasks().single { it.type == "vetted-remind" }
                 assertThat(followUp.status).isEqualTo(TaskStatus.ON_HOLD)
                 assertThat(followUp.statusReason).isEqualTo("second pair of eyes")
             }
@@ -225,7 +235,7 @@ class ChainingTest {
                 val record = pendenz.find(parent)!!
                 assertThat(record.status).isEqualTo(TaskStatus.FAILED)
                 assertThat(record.lastError).contains("stranger")
-                assertThat(store.tasks().map { it.type }).containsExactly(sendInvoice.name)
+                assertThat(store.getTasks().map { it.type }).containsExactly(sendInvoice.name)
             }
 
         @Test
@@ -245,7 +255,7 @@ class ChainingTest {
 
                 // Assert
                 assertThat(pendenz.find(parent)!!.status).isEqualTo(TaskStatus.FAILED)
-                assertThat(store.tasks().map { it.type }).containsExactly(sendInvoice.name)
+                assertThat(store.getTasks().map { it.type }).containsExactly(sendInvoice.name)
             }
 
         @Test
@@ -260,7 +270,7 @@ class ChainingTest {
 
                 // Assert
                 assertThat(pendenz.find(parent)!!.status).isEqualTo(TaskStatus.FAILED)
-                assertThat(store.tasks().map { it.type }).containsExactly(sendInvoice.name)
+                assertThat(store.getTasks().map { it.type }).containsExactly(sendInvoice.name)
             }
 
         @Test
@@ -276,7 +286,7 @@ class ChainingTest {
                 pendenz.runPending()
 
                 // Assert
-                val child = store.tasks().single { it.type == "remind" }
+                val child = store.getTasks().single { it.type == "remind" }
                 assertThat(child.lane).isEqualTo("october")
                 assertThat(child.priority).isEqualTo(3)
             }
@@ -294,7 +304,7 @@ class ChainingTest {
                 pendenz.runPending()
 
                 // Assert
-                val child = store.tasks().single { it.type == "remind" }
+                val child = store.getTasks().single { it.type == "remind" }
                 assertThat(child.lane).isNull()
                 assertThat(child.priority).isEqualTo(3)
             }
@@ -314,7 +324,7 @@ class ChainingTest {
             val record = pendenz.find(parent)!!
             assertThat(record.status).isEqualTo(TaskStatus.FAILED)
             assertThat(record.lastError).contains("a follow-up cannot set ${case.attribute}")
-            assertThat(store.tasks().map { it.type }).containsExactly(sendInvoice.name)
+            assertThat(store.getTasks().map { it.type }).containsExactly(sendInvoice.name)
         }
     }
 

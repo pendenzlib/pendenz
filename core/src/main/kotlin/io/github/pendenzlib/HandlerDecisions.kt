@@ -1,7 +1,7 @@
 package io.github.pendenzlib
 
 import io.github.pendenzlib.store.ClaimedTask
-import io.github.pendenzlib.store.Outcome
+import io.github.pendenzlib.store.TaskRunOutcome
 import io.github.pendenzlib.store.TaskStore
 import org.slf4j.LoggerFactory
 import java.time.Clock
@@ -25,29 +25,29 @@ public sealed class HandlerDecisionException(
 
 /**
  * The work cannot be done yet, and that is not a failure: the task runs
- * again at [at] and the attempt does not count. A time that is not after
+ * again at [nextRunTime] and the attempt does not count. A time that is not after
  * now is a programming error; it counts as a failed attempt for the retry
  * policy, so that a handler cannot make a task loop at the poll rate.
  */
 public class RetryLaterException
     @JvmOverloads
     constructor(
-        public val at: Instant,
+        public val nextRunTime: Instant,
         public val reason: String,
         cause: Throwable? = null,
     ) : HandlerDecisionException(reason, cause)
 
 /**
  * The resource is unavailable, not only this task: the task runs again at
- * [until], the attempt does not count, and no task of [resource], or of the
- * task's own resource when that is null, is claimed before [until]. The
+ * [unavailableUntil], the attempt does not count, and no task of [resource], or of the
+ * task's own resource when that is null, is claimed before [unavailableUntil]. The
  * block needs `enableResourceBlocks()`; without it, or for a task with no
  * resource and none named here, the task is only deferred.
  */
 public class ResourceUnavailableException
     @JvmOverloads
     constructor(
-        public val until: Instant,
+        public val unavailableUntil: Instant,
         public val reason: String,
         public val resource: String? = null,
         cause: Throwable? = null,
@@ -65,11 +65,11 @@ public class HandOverException
     ) : HandlerDecisionException(reason, cause)
 
 /** Turns a decision the handler threw into the outcome to record (ADR 0035). */
-internal class Decisions<ID : Any>(
+internal class HandlerDecisionMapper<ID : Any>(
     private val store: TaskStore<ID>,
     private val clock: Clock,
 ) {
-    private val log = LoggerFactory.getLogger(Decisions::class.java)
+    private val log = LoggerFactory.getLogger(HandlerDecisionMapper::class.java)
 
     /** Resources whose block was asked for without `enableResourceBlocks()`, warned about once each. */
     private val unblockable = ConcurrentHashMap.newKeySet<String>()
@@ -79,50 +79,59 @@ internal class Decisions<ID : Any>(
      * is none, or when its time is not after now and it counts as a failed
      * attempt for the retry policy.
      */
-    fun outcomeOf(
+    fun resolveOutcome(
         task: ClaimedTask<ID>,
         context: TaskContext<ID>,
         cause: Throwable,
-    ): Decided? {
-        val decision = decisionIn(cause) ?: return null
+    ): HandlerDecisionResult? {
+        val decision = findDecision(cause) ?: return null
         val provenance = context.provenance
         return when (decision) {
             is HandOverException -> {
                 log.info("task {} handed over to a person: {}", task.id, decision.reason)
-                Decided(Outcome.HandedOver(decision.reason, provenance))
+                HandlerDecisionResult(TaskRunOutcome.HandedOver(decision.reason, provenance))
             }
 
             is RetryLaterException -> {
-                deferral(task, decision.at, decision.reason, provenance) { null }
+                createDeferral(task, decision.nextRunTime, decision.reason, provenance) { null }
             }
 
             is ResourceUnavailableException -> {
-                deferral(task, decision.until, decision.reason, provenance) { blockFor(task, decision) }
+                createDeferral(
+                    task,
+                    decision.unavailableUntil,
+                    decision.reason,
+                    provenance,
+                ) { resolveResourceBlock(task, decision) }
             }
         }
     }
 
-    /** A deferral to [at], with the block [block] asks for; null when [at] is not after now. */
-    private fun deferral(
+    /** A deferral to [nextRunTime], with the block [block] asks for; null when [nextRunTime] is not after now. */
+    private fun createDeferral(
         task: ClaimedTask<ID>,
-        at: Instant,
+        nextRunTime: Instant,
         reason: String,
         provenance: Map<String, String>,
-        block: () -> DecidedBlock?,
-    ): Decided? {
-        if (!at.isAfter(clock.instant())) {
-            log.warn("task {} deferred to {}, which is not after now; counted as a failed attempt", task.id, at)
+        block: () -> RequestedResourceBlock?,
+    ): HandlerDecisionResult? {
+        if (!nextRunTime.isAfter(clock.instant())) {
+            log.warn(
+                "task {} deferred to {}, which is not after now; counted as a failed attempt",
+                task.id,
+                nextRunTime,
+            )
             return null
         }
-        log.debug("task {} deferred until {}: {}", task.id, at, reason)
-        return Decided(Outcome.Deferred(at, reason, provenance), block(), reason)
+        log.debug("task {} deferred until {}: {}", task.id, nextRunTime, reason)
+        return HandlerDecisionResult(TaskRunOutcome.Deferred(nextRunTime, reason, provenance), block(), reason)
     }
 
     /** The block a [decision] asks for, or null when there is no resource or blocks are not enabled. */
-    private fun blockFor(
+    private fun resolveResourceBlock(
         task: ClaimedTask<ID>,
         decision: ResourceUnavailableException,
-    ): DecidedBlock? {
+    ): RequestedResourceBlock? {
         val resource = decision.resource ?: task.resource ?: return null
         if (store.resourceBlocks == null) {
             if (unblockable.add(resource)) {
@@ -135,26 +144,26 @@ internal class Decisions<ID : Any>(
             }
             return null
         }
-        return DecidedBlock(resource, decision.until, decision.reason)
+        return RequestedResourceBlock(resource, decision.unavailableUntil, decision.reason)
     }
 }
 
 /** What a decision records: the outcome, the block it asks for, and the reason the handler gave for a deferral. */
-internal class Decided(
-    val outcome: Outcome,
-    val block: DecidedBlock? = null,
+internal class HandlerDecisionResult(
+    val outcome: TaskRunOutcome,
+    val resourceBlock: RequestedResourceBlock? = null,
     val reason: String? = null,
 )
 
 /** A resource to block in the transaction that records the outcome. */
-internal class DecidedBlock(
+internal class RequestedResourceBlock(
     val resource: String,
-    val until: Instant,
+    val blockedUntil: Instant,
     val reason: String,
 )
 
 /** The first decision in [error] and its causes, or null when the chain holds none. */
-internal fun decisionIn(error: Throwable): HandlerDecisionException? =
+internal fun findDecision(error: Throwable): HandlerDecisionException? =
     generateSequence(error) { it.cause.takeIf { cause -> cause !== it } }
         .take(MAX_CAUSE_DEPTH)
         .filterIsInstance<HandlerDecisionException>()

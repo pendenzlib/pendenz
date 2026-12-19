@@ -1,0 +1,172 @@
+package io.github.pendenzlib.worker
+
+import io.github.pendenzlib.LockExpiredException
+import io.github.pendenzlib.TaskRegistry
+import io.github.pendenzlib.listener.TaskListener
+import io.github.pendenzlib.store.ClaimedTask
+import io.github.pendenzlib.store.ExpiredLock
+import io.github.pendenzlib.store.StoreTransaction
+import io.github.pendenzlib.store.TaskRunOutcome
+import io.github.pendenzlib.store.TaskStore
+import io.github.pendenzlib.toContext
+import kotlinx.coroutines.CancellationException
+import org.slf4j.LoggerFactory
+import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * A lock of one of the worker's types that expired means its worker died
+ * with the task: the attempt failed, and the type's retry policy decides
+ * what comes next (ADR 0026). Types the worker does not handle are left
+ * to a worker that does.
+ *
+ * The poll records expired locks in its own transaction. When a write
+ * there throws, an [ExpiredLockPass] records them one by one, and a row
+ * that cannot be recorded is set aside here (ADR 0049).
+ */
+internal class ExpiredLockRecorder<ID : Any>(
+    private val workerId: String,
+    private val store: TaskStore<ID>,
+    private val registry: TaskRegistry<ID>,
+    private val listener: TaskListener<ID>,
+) {
+    private val log = LoggerFactory.getLogger(ExpiredLockRecorder::class.java)
+
+    /** Rows whose expired lock could not be recorded, and when each is tried again. */
+    private val setAside = ConcurrentHashMap<ID, Instant>()
+
+    /**
+     * Records expired locks as failed attempts inside the poll's transaction;
+     * report them after the commit. A write that throws ends the poll with
+     * an [ExpiredLockWriteException].
+     */
+    fun failExpired(
+        transaction: StoreTransaction,
+        now: Instant,
+    ): List<Failed<ID>> =
+        lockExpired(transaction, now).mapNotNull { expired ->
+            val decision = decideNextAttempt(expired, now)
+            runMarkingFailure { record(transaction, expired.task, decision, now) }
+        }
+
+    fun report(failed: List<Failed<ID>>) {
+        failed.forEach { (task, cause, nextRunAt) ->
+            log.warn("worker {} found the lock of task {} expired: {}", workerId, task.id, cause.message)
+            if (nextRunAt == null) {
+                listener.onFailed(task.toContext(), cause)
+            } else {
+                listener.onRetryScheduled(task.toContext(), cause, nextRunAt)
+            }
+        }
+    }
+
+    /**
+     * Up to [limit] expired locks to record, oldest first, each read with
+     * its row lock. The read leaves out the rows set aside, so they are
+     * neither read nor locked and take no place of another (ADR 0050); a
+     * row whose time aside has passed is among the returned ones.
+     */
+    fun lockExpired(
+        transaction: StoreTransaction,
+        now: Instant,
+        limit: Int = MAX_RECORDED_PER_POLL,
+    ): List<ExpiredLock<ID>> {
+        setAside.values.removeIf { !it.isAfter(now) }
+        return store.lockTasksWithExpiredLock(transaction, registry.typeNames, now, limit, setAside.keys.toList())
+    }
+
+    /** Asks the retry policy and the last error formatter about [expired]. */
+    fun decideNextAttempt(
+        expired: ExpiredLock<ID>,
+        now: Instant,
+    ): NextAttempt {
+        val cause = LockExpiredException(expired.lockedBy, expired.lockedUntil)
+        val next = registry.calculateNextAttemptTime(expired.task, now, cause)
+        return NextAttempt(cause, next, registry.describe(expired.task.toContext(), cause))
+    }
+
+    /** Writes the failed attempt of [task] as decided; null when the row moved on meanwhile. */
+    fun record(
+        transaction: StoreTransaction,
+        task: ClaimedTask<ID>,
+        decision: NextAttempt,
+        now: Instant,
+    ): Failed<ID>? {
+        val next = decision.attemptTime
+        val outcome =
+            if (next ==
+                null
+            ) {
+                TaskRunOutcome.Failed(decision.error)
+            } else {
+                TaskRunOutcome.Retry(next, decision.error)
+            }
+        return if (store.finish(
+                transaction,
+                task.id,
+                task.version,
+                outcome,
+                now,
+            )
+        ) {
+            Failed(task, decision.cause, next)
+        } else {
+            null
+        }
+    }
+
+    /** Leaves the row with this [id] out of [lockExpired] until [setAsideUntil]. */
+    fun setAside(
+        id: ID,
+        setAsideUntil: Instant,
+    ) {
+        setAside[id] = setAsideUntil
+    }
+
+    /** Marks what [write] throws as a failure of the expired locks, so the poll can tell it from its other steps. */
+    @Suppress("TooGenericExceptionCaught")
+    private inline fun <T> runMarkingFailure(write: () -> T): T =
+        try {
+            write()
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            throw ExpiredLockWriteException(exception)
+        }
+
+    /** A task whose expired lock was recorded as a failed attempt, and when it runs again, if at all. */
+    data class Failed<ID : Any>(
+        val task: ClaimedTask<ID>,
+        val cause: LockExpiredException,
+        val nextAttemptTime: Instant?,
+    )
+
+    /** What the retry policy and the description said about an expired lock. */
+    data class NextAttempt(
+        val cause: LockExpiredException,
+        val attemptTime: Instant?,
+        val error: String,
+    )
+
+    companion object {
+        /** How many expired locks one poll records at most, so a poll after a mass failure stays short. */
+        const val MAX_RECORDED_PER_POLL = 100
+    }
+}
+
+/** A poll failed while it recorded expired locks; [failure] is what the store threw (ADR 0049). */
+internal class ExpiredLockWriteException(
+    val failure: Exception,
+) : RuntimeException(failure) {
+    companion object {
+        private const val MAX_CAUSE_DEPTH = 20
+
+        /** What the store threw for an expired lock, when [thrown] or one of its causes is the marker. */
+        fun findFailure(thrown: Throwable): Exception? =
+            generateSequence(thrown) { it.cause }
+                .take(MAX_CAUSE_DEPTH)
+                .filterIsInstance<ExpiredLockWriteException>()
+                .firstOrNull()
+                ?.failure
+    }
+}

@@ -1,10 +1,10 @@
 package io.github.pendenzlib.resource
 
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.ResourceRateTable
 import io.github.pendenzlib.schema.ResourceStartTable
@@ -42,7 +42,14 @@ class ResourceRateEndToEndTest {
     )
 
     private val callPartner =
-        TaskType.json<Call>("call-partner", retryPolicy = NoRetry, resource = TaskResource.fromPayload({ it.partner }))
+        TaskType.json<Call>(
+            "call-partner",
+            retryPolicy = NoRetryPolicy,
+            resource =
+                TaskResourceAssignment.fromPayload({
+                    it.partner
+                }),
+        )
 
     private lateinit var table: TaskTable<Long>
     private lateinit var limitTable: ResourceLimitTable
@@ -58,10 +65,10 @@ class ResourceRateEndToEndTest {
         limitTable = ResourceLimitTable(name = "limit_$suffix")
         rateTable = ResourceRateTable(name = "rate_$suffix")
         startTable = ResourceStartTable(name = "start_$suffix")
-        db.sql(PostgresDdl.createTable(table, callPartner))
-        db.sql(PostgresDdl.createResourceLimitTable(limitTable))
-        db.sql(PostgresDdl.createResourceRateTable(rateTable))
-        db.sql(PostgresDdl.createResourceStartTable(startTable))
+        db.sql(PostgresDdlGenerator.createTable(table, callPartner))
+        db.sql(PostgresDdlGenerator.createResourceLimitTable(limitTable))
+        db.sql(PostgresDdlGenerator.createResourceRateTable(rateTable))
+        db.sql(PostgresDdlGenerator.createResourceStartTable(startTable))
     }
 
     @AfterEach
@@ -126,7 +133,7 @@ class ResourceRateEndToEndTest {
                 pendenz.resources.setRate("partner-api", 100, Duration.ofSeconds(90))
 
                 // Assert
-                val listed = pendenz.resources.rates()
+                val listed = pendenz.resources.readRates()
                 assertThat(listed).containsExactly(ResourceRate("partner-api", 100, Duration.ofSeconds(90)))
                 assertThat(db.string("""SELECT per::text FROM "${rateTable.name}"""")).isEqualTo("00:01:30")
             }
@@ -171,8 +178,8 @@ class ResourceRateEndToEndTest {
         }
 
         @Test
-        fun `tables - rates enabled - reports the rate table and the start table`() {
-            val tables = pendenz().tables!!
+        fun `schema - rates enabled - reports the rate table and the start table`() {
+            val tables = pendenz().schema!!
 
             // Assert
             assertThat(tables.resourceRates).isSameAs(rateTable)

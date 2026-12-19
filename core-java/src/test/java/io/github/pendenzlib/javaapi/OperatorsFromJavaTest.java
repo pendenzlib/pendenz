@@ -2,12 +2,12 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.pendenzlib.NoRetry;
+import io.github.pendenzlib.NoRetryPolicy;
 import io.github.pendenzlib.resource.ResourceLimit;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
-import io.github.pendenzlib.listener.Action;
+import io.github.pendenzlib.listener.QueueOperation;
 import io.github.pendenzlib.listener.OperatorMove;
 import io.github.pendenzlib.listener.TaskListener;
 import java.util.List;
@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 class OperatorsFromJavaTest {
 
     static final TaskType<Greeting> GREET =
-            new TaskType<>("greet", GreetingCodec.INSTANCE, NoRetry.INSTANCE);
+            new TaskType<>("greet", GreetingCodec.INSTANCE, NoRetryPolicy.INSTANCE);
 
     @Test
     void operatorMove_builtInTheTestOfAListener_theListenerHandlesIt() {
@@ -27,11 +27,11 @@ class OperatorsFromJavaTest {
         TaskListener<Long> listener = new TaskListener<>() {
             @Override
             public void onOperatorMove(OperatorMove<Long> move) {
-                heard.add(move.getAction() + " of " + move.getType() + " by " + move.getActor());
+                heard.add(move.getOperation() + " of " + move.getType() + " by " + move.getActor());
             }
         };
         OperatorMove<Long> move = new OperatorMove<>(
-                7L, "greet", Action.RESTART, TaskStatus.FAILED, TaskStatus.PENDING, "ada", "mail server is back");
+                7L, "greet", QueueOperation.RESTART, TaskStatus.FAILED, TaskStatus.PENDING, "ada", "mail server is back");
 
         // Act
         listener.onOperatorMove(move);
@@ -107,7 +107,7 @@ class OperatorsFromJavaTest {
 
             // Assert
             assertThat(removed).isTrue();
-            assertThat(pendenz.resources().limits()).doesNotContain(new ResourceLimit("mail-server", 2));
+            assertThat(pendenz.resources().readLimits()).doesNotContain(new ResourceLimit("mail-server", 2));
         }
     }
 }

@@ -11,6 +11,6 @@ import kotlinx.coroutines.isActive
  * other and is left to the caller: it must not end a part of a worker
  * for good.
  */
-internal suspend fun rethrowWhenStopped(e: Exception) {
-    if (e is CancellationException && !currentCoroutineContext().isActive) throw e
+internal suspend fun rethrowWhenStopped(exception: Exception) {
+    if (exception is CancellationException && !currentCoroutineContext().isActive) throw exception
 }

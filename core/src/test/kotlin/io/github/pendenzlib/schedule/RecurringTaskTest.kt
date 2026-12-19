@@ -1,8 +1,8 @@
 package io.github.pendenzlib.schedule
 
-import io.github.pendenzlib.ExponentialBackoff
-import io.github.pendenzlib.Hold
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.ExponentialBackoffRetryPolicy
+import io.github.pendenzlib.HoldOnEnqueueRule
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.Retention
 import io.github.pendenzlib.TaskHandler
@@ -38,9 +38,13 @@ class RecurringTaskTest {
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val sentAt = CopyOnWriteArrayList<Instant>()
     private val events = CopyOnWriteArrayList<String>()
-    private val digest = TaskType.json<Digest>("send-digest", retryPolicy = NoRetry)
+    private val digest = TaskType.json<Digest>("send-digest", retryPolicy = NoRetryPolicy)
     private val mail = TaskType.json<Mail>("send-mail")
-    private val heldDigest = TaskType.json<Digest>("send-digest", hold = Hold.always("second pair of eyes"))
+    private val heldDigest =
+        TaskType.json<Digest>(
+            "send-digest",
+            holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
+        )
     private val hourly = Schedule.every(Duration.ofHours(1))
 
     @Nested
@@ -53,7 +57,7 @@ class RecurringTaskTest {
                 pendenz.runPending()
 
                 // Assert
-                val occurrence = store.tasks().single()
+                val occurrence = store.getTasks().single()
                 assertThat(occurrence.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(occurrence.runAt).isEqualTo(Instant.parse("2026-10-19T10:00:00Z"))
                 assertThat(occurrence.createdBy).isEqualTo("schedule:hourly-digest")
@@ -72,7 +76,7 @@ class RecurringTaskTest {
 
                 pendenz.runPending()
 
-                assertThat(store.tasks()).hasSize(1)
+                assertThat(store.getTasks()).hasSize(1)
             }
 
         @Test
@@ -82,7 +86,7 @@ class RecurringTaskTest {
 
                 pendenz.runMaintenance()
 
-                assertThat(store.tasks().single().runAt).isEqualTo(Instant.parse("2026-10-19T10:00:00Z"))
+                assertThat(store.getTasks().single().runAt).isEqualTo(Instant.parse("2026-10-19T10:00:00Z"))
             }
 
         @Test
@@ -92,7 +96,7 @@ class RecurringTaskTest {
 
                 pendenz.runPending()
 
-                assertThat(store.tasks()).isEmpty()
+                assertThat(store.getTasks()).isEmpty()
             }
     }
 
@@ -111,7 +115,7 @@ class RecurringTaskTest {
                 // Assert
                 assertThat(ran).isEqualTo(1)
                 assertThat(sentAt).containsExactly(Instant.parse("2026-10-19T10:00:00Z"))
-                assertThat(store.tasks().map { it.status to it.runAt }).containsExactly(
+                assertThat(store.getTasks().map { it.status to it.runAt }).containsExactly(
                     TaskStatus.SUCCEEDED to Instant.parse("2026-10-19T10:00:00Z"),
                     TaskStatus.SCHEDULED to Instant.parse("2026-10-19T11:00:00Z"),
                 )
@@ -127,7 +131,7 @@ class RecurringTaskTest {
 
                 pendenz.runPending()
 
-                assertThat(store.tasks().map { it.status to it.runAt }).containsExactly(
+                assertThat(store.getTasks().map { it.status to it.runAt }).containsExactly(
                     TaskStatus.FAILED to Instant.parse("2026-10-19T10:00:00Z"),
                     TaskStatus.SCHEDULED to Instant.parse("2026-10-19T11:00:00Z"),
                 )
@@ -137,14 +141,18 @@ class RecurringTaskTest {
         fun `occurrence - handler fails with retries left - SCHEDULED, and no next occurrence yet`() =
             runBlocking<Unit> {
                 // Arrange
-                val retried = TaskType.json<Digest>("send-digest", retryPolicy = ExponentialBackoff(jitter = 0.0))
+                val retried =
+                    TaskType.json<Digest>(
+                        "send-digest",
+                        retryPolicy = ExponentialBackoffRetryPolicy(jitter = 0.0),
+                    )
                 val pendenz = pendenz(type = retried) { _, _ -> error("mail server down") }
                 pendenz.runPending()
                 clock.now = Instant.parse("2026-10-19T10:00:00Z")
 
                 pendenz.runPending()
 
-                assertThat(store.tasks().map { it.status }).containsExactly(TaskStatus.SCHEDULED)
+                assertThat(store.getTasks().map { it.status }).containsExactly(TaskStatus.SCHEDULED)
             }
 
         @Test
@@ -158,9 +166,9 @@ class RecurringTaskTest {
                 pendenz.runPending()
 
                 // Assert: the follow-up carries the schedule as creator, but only occurrences hold the series
-                val next = store.tasks().single { it.type == "send-digest" && it.status == TaskStatus.SCHEDULED }
+                val next = store.getTasks().single { it.type == "send-digest" && it.status == TaskStatus.SCHEDULED }
                 assertThat(next.runAt).isEqualTo(Instant.parse("2026-10-19T11:00:00Z"))
-                val followUp = store.tasks().single { it.type == "send-mail" }
+                val followUp = store.getTasks().single { it.type == "send-mail" }
                 assertThat(followUp.createdBy).isEqualTo("schedule:hourly-digest")
             }
 
@@ -176,7 +184,7 @@ class RecurringTaskTest {
 
                 // Assert
                 assertThat(sentAt).containsExactly(Instant.parse("2026-10-19T10:00:00Z"))
-                assertThat(store.tasks().map { it.status to it.runAt }).containsExactly(
+                assertThat(store.getTasks().map { it.status to it.runAt }).containsExactly(
                     TaskStatus.SUCCEEDED to Instant.parse("2026-10-19T10:00:00Z"),
                     TaskStatus.SCHEDULED to Instant.parse("2026-10-19T14:00:00Z"),
                 )
@@ -193,7 +201,7 @@ class RecurringTaskTest {
                 pendenz.runPending()
 
                 // Assert
-                val occurrence = store.tasks().single()
+                val occurrence = store.getTasks().single()
                 assertThat(occurrence.status).isEqualTo(TaskStatus.ON_HOLD)
                 assertThat(occurrence.runAt).isEqualTo(Instant.parse("2026-10-19T10:00:00Z"))
                 assertThat(sentAt).isEmpty()
@@ -208,11 +216,11 @@ class RecurringTaskTest {
                 clock.now = Instant.parse("2026-10-19T10:05:00Z")
 
                 // Act
-                pendenz.resume(store.tasks().single().id, actor = "ops")
+                pendenz.resume(store.getTasks().single().id, actor = "ops")
                 pendenz.runPending()
 
                 // Assert
-                assertThat(store.tasks().map { it.status to it.runAt }).containsExactly(
+                assertThat(store.getTasks().map { it.status to it.runAt }).containsExactly(
                     TaskStatus.SUCCEEDED to Instant.parse("2026-10-19T10:00:00Z"),
                     TaskStatus.ON_HOLD to Instant.parse("2026-10-19T11:00:00Z"),
                 )
@@ -227,12 +235,12 @@ class RecurringTaskTest {
                 clock.now = Instant.parse("2026-10-19T10:05:00Z")
 
                 // Act
-                pendenz.cancel(store.tasks().single().id, actor = "ops", reason = "no digest today")
+                pendenz.cancel(store.getTasks().single().id, actor = "ops", reason = "no digest today")
                 pendenz.runPending()
 
                 // Assert
                 assertThat(sentAt).isEmpty()
-                assertThat(store.tasks().map { it.status to it.runAt }).containsExactly(
+                assertThat(store.getTasks().map { it.status to it.runAt }).containsExactly(
                     TaskStatus.CANCELLED to Instant.parse("2026-10-19T10:00:00Z"),
                     TaskStatus.ON_HOLD to Instant.parse("2026-10-19T11:00:00Z"),
                 )
@@ -247,12 +255,12 @@ class RecurringTaskTest {
                 // Arrange
                 val pendenz = pendenz()
                 pendenz.runPending()
-                pendenz.cancel(store.tasks().single().id, actor = "ops")
+                pendenz.cancel(store.getTasks().single().id, actor = "ops")
                 clock.now = Instant.parse("2026-10-19T09:40:00Z")
 
                 pendenz.runPending()
 
-                assertThat(store.tasks().map { it.status }).containsExactly(TaskStatus.CANCELLED)
+                assertThat(store.getTasks().map { it.status }).containsExactly(TaskStatus.CANCELLED)
             }
 
         @Test
@@ -261,14 +269,14 @@ class RecurringTaskTest {
                 // Arrange
                 val pendenz = pendenz()
                 pendenz.runPending()
-                pendenz.cancel(store.tasks().single().id, actor = "ops")
+                pendenz.cancel(store.getTasks().single().id, actor = "ops")
                 clock.now = Instant.parse("2026-10-19T10:05:00Z")
 
                 pendenz.runPending()
 
                 // Assert
                 assertThat(sentAt).isEmpty()
-                assertThat(store.tasks().map { it.status to it.runAt }).containsExactly(
+                assertThat(store.getTasks().map { it.status to it.runAt }).containsExactly(
                     TaskStatus.CANCELLED to Instant.parse("2026-10-19T10:00:00Z"),
                     TaskStatus.SCHEDULED to Instant.parse("2026-10-19T11:00:00Z"),
                 )
@@ -280,12 +288,12 @@ class RecurringTaskTest {
                 // Arrange
                 val pendenz = pendenz()
                 pendenz.runPending()
-                pendenz.hold(store.tasks().single().id, "report template broken", actor = "ops")
+                pendenz.hold(store.getTasks().single().id, "report template broken", actor = "ops")
                 clock.now = Instant.parse("2026-10-19T10:05:00Z")
 
                 pendenz.runMaintenance()
 
-                assertThat(store.tasks().map { it.status to it.runAt }).containsExactly(
+                assertThat(store.getTasks().map { it.status to it.runAt }).containsExactly(
                     TaskStatus.ON_HOLD to Instant.parse("2026-10-19T10:00:00Z"),
                 )
             }
@@ -296,7 +304,7 @@ class RecurringTaskTest {
                 // Arrange
                 val pendenz = pendenz()
                 pendenz.runPending()
-                val id = store.tasks().single().id
+                val id = store.getTasks().single().id
                 pendenz.hold(id, "report template broken", actor = "ops")
                 clock.now = Instant.parse("2026-10-19T10:05:00Z")
 
@@ -305,7 +313,7 @@ class RecurringTaskTest {
                 pendenz.runPending()
 
                 // Assert
-                assertThat(store.tasks().map { it.status to it.runAt }).containsExactly(
+                assertThat(store.getTasks().map { it.status to it.runAt }).containsExactly(
                     TaskStatus.SUCCEEDED to Instant.parse("2026-10-19T10:00:00Z"),
                     TaskStatus.SCHEDULED to Instant.parse("2026-10-19T11:00:00Z"),
                 )
@@ -317,7 +325,7 @@ class RecurringTaskTest {
                 // Arrange
                 val pendenz = pendenz()
                 pendenz.runPending()
-                val id = store.tasks().single().id
+                val id = store.getTasks().single().id
                 pendenz.hold(id, "report template broken", actor = "ops")
                 clock.now = Instant.parse("2026-10-19T10:05:00Z")
 
@@ -326,7 +334,7 @@ class RecurringTaskTest {
                 pendenz.runPending()
 
                 // Assert
-                assertThat(store.tasks().map { it.status to it.runAt }).containsExactly(
+                assertThat(store.getTasks().map { it.status to it.runAt }).containsExactly(
                     TaskStatus.CANCELLED to Instant.parse("2026-10-19T10:00:00Z"),
                     TaskStatus.SCHEDULED to Instant.parse("2026-10-19T11:00:00Z"),
                 )
@@ -336,34 +344,34 @@ class RecurringTaskTest {
     @Nested
     inner class States {
         @Test
-        fun `schedules - before the first check - no occurrence, next and lastSuccess null`() =
+        fun `readSchedules - before the first check - no occurrence, next and lastSuccess null`() =
             runBlocking<Unit> {
                 val pendenz = pendenz()
 
-                val state = pendenz.schedules().single()
+                val state = pendenz.readSchedules().single()
 
                 assertThat(state.name).isEqualTo("hourly-digest")
                 assertThat(state.type).isEqualTo("send-digest")
-                assertThat(state.latest).isNull()
-                assertThat(state.next).isNull()
-                assertThat(state.lastSuccess).isNull()
+                assertThat(state.latestOccurrence).isNull()
+                assertThat(state.nextRunTime).isNull()
+                assertThat(state.lastSucceededOccurrence).isNull()
             }
 
         @Test
-        fun `schedules - after the first check - next is the run time of the open occurrence`() =
+        fun `readSchedules - after the first check - next is the run time of the open occurrence`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
                 pendenz.runPending()
 
-                val state = pendenz.schedules().single()
+                val state = pendenz.readSchedules().single()
 
-                assertThat(state.next).isEqualTo(Instant.parse("2026-10-19T10:00:00Z"))
-                assertThat(state.latest?.status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(state.nextRunTime).isEqualTo(Instant.parse("2026-10-19T10:00:00Z"))
+                assertThat(state.latestOccurrence?.status).isEqualTo(TaskStatus.SCHEDULED)
             }
 
         @Test
-        fun `schedules - occurrence succeeded - lastSuccess is it, next the following fire time`() =
+        fun `readSchedules - occurrence succeeded - lastSuccess is it, next the following fire time`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
@@ -371,15 +379,15 @@ class RecurringTaskTest {
                 clock.now = Instant.parse("2026-10-19T10:00:00Z")
                 pendenz.runPending()
 
-                val state = pendenz.schedules().single()
+                val state = pendenz.readSchedules().single()
 
-                assertThat(state.lastSuccess?.runAt).isEqualTo(Instant.parse("2026-10-19T10:00:00Z"))
-                assertThat(state.lastSuccess?.status).isEqualTo(TaskStatus.SUCCEEDED)
-                assertThat(state.next).isEqualTo(Instant.parse("2026-10-19T11:00:00Z"))
+                assertThat(state.lastSucceededOccurrence?.runAt).isEqualTo(Instant.parse("2026-10-19T10:00:00Z"))
+                assertThat(state.lastSucceededOccurrence?.status).isEqualTo(TaskStatus.SUCCEEDED)
+                assertThat(state.nextRunTime).isEqualTo(Instant.parse("2026-10-19T11:00:00Z"))
             }
 
         @Test
-        fun `schedules - success, then a failed occurrence - lastSuccess stays on the success`() =
+        fun `readSchedules - success, then a failed occurrence - lastSuccess stays on the success`() =
             runBlocking<Unit> {
                 // Arrange
                 var failing = false
@@ -391,28 +399,28 @@ class RecurringTaskTest {
                 clock.now = Instant.parse("2026-10-19T11:00:00Z")
                 pendenz.runPending()
 
-                val state = pendenz.schedules().single()
+                val state = pendenz.readSchedules().single()
 
-                assertThat(state.lastSuccess?.runAt).isEqualTo(Instant.parse("2026-10-19T10:00:00Z"))
-                assertThat(state.next).isEqualTo(Instant.parse("2026-10-19T12:00:00Z"))
+                assertThat(state.lastSucceededOccurrence?.runAt).isEqualTo(Instant.parse("2026-10-19T10:00:00Z"))
+                assertThat(state.nextRunTime).isEqualTo(Instant.parse("2026-10-19T12:00:00Z"))
             }
 
         @Test
-        fun `schedules - open occurrence cancelled by an operator - next is null until the check repairs it`() =
+        fun `readSchedules - open occurrence cancelled by an operator - next is null until the check repairs it`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
                 pendenz.runPending()
-                pendenz.cancel(store.tasks().single().id, actor = "ops")
+                pendenz.cancel(store.getTasks().single().id, actor = "ops")
 
-                val state = pendenz.schedules().single()
+                val state = pendenz.readSchedules().single()
 
-                assertThat(state.latest?.status).isEqualTo(TaskStatus.CANCELLED)
-                assertThat(state.next).isNull()
+                assertThat(state.latestOccurrence?.status).isEqualTo(TaskStatus.CANCELLED)
+                assertThat(state.nextRunTime).isNull()
             }
 
         @Test
-        fun `schedules - retention removed the successful occurrence - lastSuccess null`() =
+        fun `readSchedules - retention removed the successful occurrence - lastSuccess null`() =
             runBlocking<Unit> {
                 // Arrange
                 val deleted = TaskType.json<Digest>("send-digest", retention = Retention.Delete(Duration.ZERO))
@@ -423,14 +431,14 @@ class RecurringTaskTest {
                 clock.advance(Duration.ofMinutes(1))
                 pendenz.runMaintenance()
 
-                val state = pendenz.schedules().single()
+                val state = pendenz.readSchedules().single()
 
-                assertThat(state.lastSuccess).isNull()
-                assertThat(state.next).isEqualTo(Instant.parse("2026-10-19T11:00:00Z"))
+                assertThat(state.lastSucceededOccurrence).isNull()
+                assertThat(state.nextRunTime).isEqualTo(Instant.parse("2026-10-19T11:00:00Z"))
             }
 
         @Test
-        fun `schedules - queue without schedules - empty list`() =
+        fun `readSchedules - queue without schedules - empty list`() =
             runBlocking<Unit> {
                 val pendenz =
                     Pendenz.create {
@@ -438,7 +446,7 @@ class RecurringTaskTest {
                         register(digest) { _, _ -> }
                     }
 
-                val states = pendenz.schedules()
+                val states = pendenz.readSchedules()
 
                 assertThat(states).isEmpty()
             }
@@ -496,7 +504,7 @@ class RecurringTaskTest {
 
                 pendenz.runPending()
 
-                assertThat(store.tasks().map { it.createdBy to it.runAt }).containsExactlyInAnyOrder(
+                assertThat(store.getTasks().map { it.createdBy to it.runAt }).containsExactlyInAnyOrder(
                     "schedule:team-digest" to Instant.parse("2026-10-19T10:00:00Z"),
                     "schedule:board-digest" to Instant.parse("2026-10-19T10:00:00Z"),
                 )

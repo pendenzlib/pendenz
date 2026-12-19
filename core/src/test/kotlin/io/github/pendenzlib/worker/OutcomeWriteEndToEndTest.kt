@@ -1,6 +1,6 @@
 package io.github.pendenzlib.worker
 
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.OutcomeNotRecordedException
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.RetryPolicy
@@ -13,7 +13,7 @@ import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.schedule.Schedule
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.PostgresDatabase
 import io.github.pendenzlib.testing.awaitStatus
@@ -66,8 +66,8 @@ class OutcomeWriteEndToEndTest {
         TaskType.columns<NotifyCustomer>(
             "notify-customer",
             listOf(PayloadColumn("invoice_id", SqlType.BIGINT)),
-            write = { mapOf("invoice_id" to it.invoiceId) },
-            read = { NotifyCustomer(it.getLong("invoice_id")) },
+            toColumnValues = { mapOf("invoice_id" to it.invoiceId) },
+            toPayload = { NotifyCustomer(it.getLong("invoice_id")) },
         )
     private val sendReminder = TaskType.json<Reminder>("send-reminder")
 
@@ -83,7 +83,7 @@ class OutcomeWriteEndToEndTest {
         val suffix = db.uniqueSuffix()
         table = TaskTable(name = "task_$suffix")
         invoices = "invoice_$suffix"
-        db.sql(PostgresDdl.createTable(table, notifyCustomer, sendReminder))
+        db.sql(PostgresDdlGenerator.createTable(table, notifyCustomer, sendReminder))
         db.sql("""CREATE TABLE "$invoices" (id bigint PRIMARY KEY)""")
         db.sql("""INSERT INTO "$invoices" VALUES (7)""")
         db.sql(
@@ -187,7 +187,7 @@ class OutcomeWriteEndToEndTest {
                 val closeInvoice = TaskType.json<CloseInvoice>("close-invoice")
                 val pendenz =
                     pendenz(closeInvoice) {
-                        errorDescription { _, error ->
+                        lastErrorFormatter { _, error ->
                             described.set(error)
                             "follow-up refused"
                         }
@@ -208,14 +208,14 @@ class OutcomeWriteEndToEndTest {
     @Nested
     inner class RefusedWriteRetry {
         @Test
-        fun `refusedWriteRetry - long on one type, constraint dropped meanwhile - SUCCEEDED after one run`() =
+        fun `refusedWriteRetryPeriod - long on one type, constraint dropped meanwhile - SUCCEEDED after one run`() =
             runBlocking<Unit> {
                 // Arrange: the type without a value has failed by the time the constraint goes
                 val quick = TaskType.json<CloseInvoice>("close-invoice")
                 val patient =
                     TaskType.json<CloseInvoice>(
                         "close-audited-invoice",
-                        refusedWriteRetry = Duration.ofSeconds(5),
+                        refusedWriteRetryPeriod = Duration.ofSeconds(5),
                     )
                 val patientRuns = AtomicInteger()
                 val pendenz =
@@ -243,7 +243,7 @@ class OutcomeWriteEndToEndTest {
     @Nested
     inner class RefusedWriteRetryOfTheWorker {
         @Test
-        fun `refusedWriteRetry - long on the worker, constraint dropped meanwhile - SUCCEEDED after one run`() =
+        fun `refusedWriteRetryPeriod - long on the worker, constraint dropped meanwhile - SUCCEEDED after one run`() =
             runBlocking<Unit> {
                 // Arrange
                 val closeInvoice = TaskType.json<CloseInvoice>("close-invoice")
@@ -254,7 +254,7 @@ class OutcomeWriteEndToEndTest {
                         pollInterval = Duration.ofMillis(50),
                         heartbeatInterval = Duration.ofMillis(100),
                         lockTimeout = Duration.ofSeconds(10),
-                        refusedWriteRetry = Duration.ofSeconds(5),
+                        refusedWriteRetryPeriod = Duration.ofSeconds(5),
                     )
                 workers += pendenz.startWorker(scope, options)
                 await atMost Duration.ofSeconds(10) untilAsserted { assertThat(runs).hasValue(1) }
@@ -300,7 +300,7 @@ class OutcomeWriteEndToEndTest {
                     """ALTER TABLE "${table.name}" ADD CONSTRAINT only_expired_locks """ +
                         "CHECK (last_error IS NULL OR last_error LIKE '%lock expired%')",
                 )
-                val closeInvoice = TaskType.json<CloseInvoice>("close-invoice", retryPolicy = NoRetry)
+                val closeInvoice = TaskType.json<CloseInvoice>("close-invoice", retryPolicy = NoRetryPolicy)
                 val pendenz = pendenz(closeInvoice)
                 val id = pendenz.enqueue(closeInvoice, CloseInvoice(4711))
 
@@ -343,7 +343,7 @@ class OutcomeWriteEndToEndTest {
         fun `outcome write - handler threw, next occurrence fails by a trigger without a code - handler's text kept`() =
             runBlocking<Unit> {
                 // Arrange: the first occurrence exists before the trigger refuses every further one
-                val reconcile = TaskType.json<Reminder>("reconcile-ledger", retryPolicy = NoRetry)
+                val reconcile = TaskType.json<Reminder>("reconcile-ledger", retryPolicy = NoRetryPolicy)
                 val pendenz =
                     Pendenz.create(table) {
                         dataSource(db.dataSource)
@@ -359,7 +359,12 @@ class OutcomeWriteEndToEndTest {
 
                 // Assert
                 await atMost Duration.ofSeconds(10) untilAsserted {
-                    val occurrence = runBlocking { pendenz.tasks(TaskQuery(createdBy = "schedule:reconcile")) }.single()
+                    val occurrence =
+                        runBlocking {
+                            pendenz.readTasks(
+                                TaskQuery(createdBy = "schedule:reconcile"),
+                            )
+                        }.single()
                     assertThat(occurrence.status).isEqualTo(TaskStatus.FAILED)
                     assertThat(occurrence.lastError).contains("ledger is closed for the month")
                 }
@@ -391,7 +396,7 @@ class OutcomeWriteEndToEndTest {
                 await atMost Duration.ofSeconds(10) untilAsserted {
                     val statuses =
                         runBlocking {
-                            pendenz.tasks(
+                            pendenz.readTasks(
                                 TaskQuery(createdBy = "schedule:close-month"),
                             )
                         }.map { it.status }
@@ -407,7 +412,11 @@ class OutcomeWriteEndToEndTest {
             runBlocking<Unit> {
                 // Arrange: a sequence keeps its value through a rollback, so it shows that a write was refused
                 val writes = countFollowUpInserts()
-                val patient = TaskType.json<CloseInvoice>("close-invoice", refusedWriteRetry = Duration.ofSeconds(5))
+                val patient =
+                    TaskType.json<CloseInvoice>(
+                        "close-invoice",
+                        refusedWriteRetryPeriod = Duration.ofSeconds(5),
+                    )
                 val pendenz = pendenz(patient)
                 val id = pendenz.enqueue(patient, CloseInvoice(4711))
                 startWorker(pendenz, lockTimeout = Duration.ofSeconds(10))
@@ -509,7 +518,7 @@ class OutcomeWriteEndToEndTest {
         override fun onRetryScheduled(
             task: TaskContext<Long>,
             error: Throwable,
-            nextRunAt: Instant,
+            nextAttemptTime: Instant,
         ) {
             events += "retry ${describe(error)}"
         }
@@ -528,7 +537,7 @@ class OutcomeWriteEndToEndTest {
         private fun describe(error: Throwable): String {
             val name = error.javaClass.simpleName
             if (error !is OutcomeNotRecordedException) return name
-            return "$name ${if (error.refused) "refused" else "other"}"
+            return "$name ${if (error.isRefused) "refused" else "other"}"
         }
     }
 

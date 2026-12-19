@@ -1,7 +1,7 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.payload.KotlinxJsonCodec
-import io.github.pendenzlib.payload.PayloadUpgrade
+import io.github.pendenzlib.payload.KotlinxJsonPayloadCodec
+import io.github.pendenzlib.payload.PayloadMigrator
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
@@ -24,35 +24,35 @@ class TaskTypeTest {
     }
 
     @Test
-    fun `task type - negative refusedWriteRetry - throws IllegalArgumentException naming it`() {
-        assertThatThrownBy { TaskType.json<Greeting>("greet", refusedWriteRetry = Duration.ofMillis(-1)) }
+    fun `task type - negative refusedWriteRetryPeriod - throws IllegalArgumentException naming it`() {
+        assertThatThrownBy { TaskType.json<Greeting>("greet", refusedWriteRetryPeriod = Duration.ofMillis(-1)) }
             .isInstanceOf(IllegalArgumentException::class.java)
-            .hasMessageContaining("refusedWriteRetry")
+            .hasMessageContaining("refusedWriteRetryPeriod")
     }
 
     @Test
-    fun `task type - upgrade from its own version - throws IllegalArgumentException naming the versions that fit`() {
+    fun `task type - migrator from its own version - throws IllegalArgumentException naming the versions that fit`() {
         assertThatThrownBy {
             TaskType.json<Greeting>(
                 "greet",
                 version = 3,
-                upgrades = mapOf(3 to PayloadUpgrade { it }),
+                payloadMigrators = mapOf(3 to PayloadMigrator { it }),
             )
         }.isInstanceOf(IllegalArgumentException::class.java)
-            .hasMessageContaining("an upgrade starts at a version from 1 to 2")
+            .hasMessageContaining("a migrator starts at a version from 1 to 2")
     }
 
     @Nested
     inner class Builder {
-        private val codec = KotlinxJsonCodec.of<Greeting>()
+        private val codec = KotlinxJsonPayloadCodec.of<Greeting>()
 
         @Test
-        fun `toBuilder - type with a refusedWriteRetry, name changed - the variant keeps the value`() {
-            val patient = TaskType.builder("greet", codec).refusedWriteRetry(Duration.ofSeconds(20)).build()
+        fun `toBuilder - type with a refusedWriteRetryPeriod, name changed - the variant keeps the value`() {
+            val patient = TaskType.builder("greet", codec).refusedWriteRetryPeriod(Duration.ofSeconds(20)).build()
 
             val variant = patient.toBuilder().name("greet-again").build()
 
-            assertThat(variant.refusedWriteRetry).isEqualTo(Duration.ofSeconds(20))
+            assertThat(variant.refusedWriteRetryPeriod).isEqualTo(Duration.ofSeconds(20))
         }
 
         @Test
@@ -65,10 +65,10 @@ class TaskTypeTest {
         }
 
         @Test
-        fun `toBuilder - variant under another name - fails without retry like the original with NoRetry`() =
+        fun `toBuilder - variant under another name - fails without retry like the original with NoRetryPolicy`() =
             runBlocking<Unit> {
                 // Arrange
-                val greet = TaskType.builder("greet", codec).retryPolicy(NoRetry).build()
+                val greet = TaskType.builder("greet", codec).retryPolicy(NoRetryPolicy).build()
                 val remind = greet.toBuilder().name("remind").build()
                 val pendenz =
                     Pendenz.create {

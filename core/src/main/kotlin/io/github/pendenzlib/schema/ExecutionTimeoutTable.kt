@@ -10,7 +10,7 @@ public class ExecutionTimeoutTable
     @JvmOverloads
     constructor(
         public val name: String = DEFAULT_NAME,
-        public val columns: ExecutionTimeoutColumns = ExecutionTimeoutColumns(),
+        public val columnMapping: ExecutionTimeoutColumnMapping = ExecutionTimeoutColumnMapping(),
     ) {
         init {
             require(name.isNotBlank()) { "table name must not be blank" }
@@ -27,17 +27,17 @@ public class ExecutionTimeoutTable
  * @property type the name of the task type, the primary key.
  * @property timeout how long one run of a handler of the type may take, an `interval`.
  */
-public class ExecutionTimeoutColumns
+public class ExecutionTimeoutColumnMapping
     @JvmOverloads
     constructor(
         public val type: String = "task_type",
         public val timeout: String = "execution_timeout",
     ) {
         /** All column names, for a check that the table has them. */
-        public val all: List<String> = listOf(type, timeout)
+        public val columnNames: List<String> = listOf(type, timeout)
 
         init {
-            require(all.all { it.isNotBlank() }) { "column names must not be blank" }
-            require(all.toSet().size == all.size) { "column names must be distinct" }
+            require(columnNames.all { it.isNotBlank() }) { "column names must not be blank" }
+            require(columnNames.toSet().size == columnNames.size) { "column names must be distinct" }
         }
     }

@@ -24,7 +24,7 @@ public sealed interface CycleRecurrence {
     public class AfterEnd internal constructor(
         every: Duration,
     ) : CycleRecurrence {
-        public val every: Duration = every.wholeMillis()
+        public val every: Duration = every.truncateToMillis()
 
         init {
             require(this.every.toMillis() >= 1) { "every must be at least 1 ms, was $every" }
@@ -48,7 +48,7 @@ public sealed interface CycleRecurrence {
         interval: Duration,
         anchor: Instant,
     ) : CycleRecurrence {
-        public val interval: Duration = interval.wholeMillis()
+        public val interval: Duration = interval.truncateToMillis()
         public val anchor: Instant = anchor.truncatedTo(ChronoUnit.MICROS)
 
         private val grid: Schedule
@@ -58,9 +58,9 @@ public sealed interface CycleRecurrence {
             grid = Schedule.every(this.interval, this.anchor)
         }
 
-        /** The first start after [after]: the anchor while it lies ahead, a time on the grid from then on. */
-        internal fun next(after: Instant): Instant =
-            if (anchor.isAfter(after)) anchor else checkNotNull(grid.next(after))
+        /** The first start after [referenceTime]: the anchor while it lies ahead, a time on the grid from then on. */
+        internal fun calculateNextStart(referenceTime: Instant): Instant =
+            if (anchor.isAfter(referenceTime)) anchor else checkNotNull(grid.calculateNextFireTime(referenceTime))
 
         override fun equals(other: Any?): Boolean =
             other is AtInterval && other.interval == interval && other.anchor == anchor
@@ -126,14 +126,14 @@ public sealed interface CycleRecurrence {
 /**
  * One row of the recurrence table as it stands (ADR 0059, ADR 0069). Operators write
  * the table with SQL, so a row can hold what no rule can be read from;
- * [recurrence] tells.
+ * [toRecurrence] tells.
  *
  * @property type the name of the task type.
  * @property enabled whether the recurrence plans cycles.
  * @property every the interval of the row, or null.
  * @property cron the cron expression of the row, or null.
  * @property zone the time zone of the row, or null.
- * @property everyByCalendar whether the interval of the row has months or years, whose length depends on a
+ * @property isEveryCalendarBased whether the interval of the row has months or years, whose length depends on a
  *   date; [every] is then not what the row means.
  * @property anchor the anchor of the row, or null. Beside an [every] it makes the rule "at the anchor and
  *   every interval after it" (ADR 0069); an [every] without it is "so long after the end".
@@ -146,7 +146,7 @@ public class CycleRecurrenceSetting
         public val every: Duration?,
         public val cron: String?,
         public val zone: String?,
-        public val everyByCalendar: Boolean = false,
+        public val isEveryCalendarBased: Boolean = false,
         public val anchor: Instant? = null,
     ) {
         /**
@@ -156,8 +156,8 @@ public class CycleRecurrenceSetting
          *   neither, an interval with months or years or shorter than a millisecond, an anchor beside a cron
          *   expression, a cron expression that [Schedule.cron] refuses or a zone that is none.
          */
-        public fun recurrence(): CycleRecurrence {
-            require(!everyByCalendar) {
+        public fun toRecurrence(): CycleRecurrence {
+            require(!isEveryCalendarBased) {
                 "the recurrence of '$type' has an interval with months or years, which has no fixed length; " +
                     "use a cron expression"
             }
@@ -173,11 +173,11 @@ public class CycleRecurrenceSetting
             val zoneId =
                 try {
                     zone?.let { ZoneId.of(it) } ?: ZoneOffset.UTC
-                } catch (e: DateTimeException) {
+                } catch (exception: DateTimeException) {
                     throw IllegalArgumentException(
                         "the recurrence of '$type' has the zone '$zone', which is none; " +
                             "write an id that java.time.ZoneId knows, such as 'Europe/Berlin'",
-                        e,
+                        exception,
                     )
                 }
             return CycleRecurrence.cron(checkNotNull(cron), zoneId)
@@ -216,24 +216,24 @@ public class CycleRecurrenceSetting
     }
 
 /** What a row of the recurrence table keeps of an interval: the column is read and written in milliseconds. */
-private fun Duration.wholeMillis(): Duration = Duration.ofMillis(toMillis())
+private fun Duration.truncateToMillis(): Duration = Duration.ofMillis(toMillis())
 
 /**
  * The `recurrence:` prefix that marks the cycles of a recurrence, and
  * their tasks, in `created_by`; nobody else may use it (ADR 0059).
  */
-internal object RecurrenceMark {
-    const val PREFIX: String = "recurrence:"
+internal object RecurrenceCreatorUtils {
+    const val CREATOR_PREFIX: String = "recurrence:"
 
     /** The creator of every cycle the recurrence of [type] plans; it finds them in the table. */
-    fun creator(type: String): String = PREFIX + type
+    fun createCreator(type: String): String = CREATOR_PREFIX + type
 
     fun requireNotReserved(
-        what: String,
+        valueName: String,
         value: String?,
     ) {
-        require(value?.startsWith(PREFIX) != true) {
-            "$what '$value' starts with '$PREFIX', which the recurrences of cycles reserve"
+        require(value?.startsWith(CREATOR_PREFIX) != true) {
+            "$valueName '$value' starts with '$CREATOR_PREFIX', which the recurrences of cycles reserve"
         }
     }
 }
@@ -244,24 +244,26 @@ internal object RecurrenceMark {
  * cycle. The two can come from different cycles: one that a restart made ACTIVE again ends after a
  * cycle that was planned behind it and called off.
  */
-internal fun CycleRecurrence.nextStart(
+internal fun CycleRecurrence.calculateNextStart(
     last: CycleRecord<*>?,
     lastEnd: Instant?,
     now: Instant,
 ): Instant {
     // After the time the last cycle was planned for, so one that was called off is not planned again
-    val after = last?.startsAt?.takeIf { it.isAfter(now) } ?: now
+    val referenceTime = last?.startsAt?.takeIf { it.isAfter(now) } ?: now
     return when (this) {
         is CycleRecurrence.AfterEnd -> {
             lastEnd?.plus(every) ?: now
         }
 
         is CycleRecurrence.AtInterval -> {
-            next(after)
+            calculateNextStart(referenceTime)
         }
 
         is CycleRecurrence.Cron -> {
-            checkNotNull(schedule.next(after)) { "the cron expression '$expression' has no fire time after $after" }
+            checkNotNull(schedule.calculateNextFireTime(referenceTime)) {
+                "the cron expression '$expression' has no fire time after $referenceTime"
+            }
         }
     }
 }

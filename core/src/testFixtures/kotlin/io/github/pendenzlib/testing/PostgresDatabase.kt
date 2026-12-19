@@ -2,7 +2,7 @@ package io.github.pendenzlib.testing
 
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.schema.IdType
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
 import org.junit.jupiter.api.extension.BeforeAllCallback
@@ -67,7 +67,7 @@ class PostgresDatabase : BeforeAllCallback {
         vararg types: TaskType<*>,
     ): TaskTable<Long> {
         val table = TaskTable(name = uniqueName(prefix))
-        sql(PostgresDdl.createTable(table, *types))
+        sql(PostgresDdlGenerator.createTable(table, *types))
         return table
     }
 
@@ -89,7 +89,7 @@ class PostgresDatabase : BeforeAllCallback {
     ): TaskTable<ID> {
         val table = TaskTable(idType, name = uniqueName(prefix))
         dataSource.connection.use { connection ->
-            connection.createStatement().use { it.execute(PostgresDdl.createTable(table)) }
+            connection.createStatement().use { it.execute(PostgresDdlGenerator.createTable(table)) }
         }
         return table
     }

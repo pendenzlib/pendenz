@@ -7,14 +7,14 @@ package io.github.pendenzlib.schema
  *
  * @property idType the type of the id column, the same as the task table's.
  * @property name the table, optionally schema-qualified.
- * @property columns the column names for each concept.
+ * @property columnMapping the column names for each concept.
  */
 public class CycleTable<ID : Any>
     @JvmOverloads
     constructor(
         public val idType: IdType<ID>,
         public val name: String = DEFAULT_NAME,
-        public val columns: CycleColumns = CycleColumns(),
+        public val columnMapping: CycleColumnMapping = CycleColumnMapping(),
     ) {
         init {
             require(name.isNotBlank()) { "table name must not be blank" }
@@ -28,8 +28,8 @@ public class CycleTable<ID : Any>
             /** A mapping with `bigint` ids, the default. */
             public operator fun invoke(
                 name: String = DEFAULT_NAME,
-                columns: CycleColumns = CycleColumns(),
-            ): CycleTable<Long> = CycleTable(IdType.BIGINT, name, columns)
+                columnMapping: CycleColumnMapping = CycleColumnMapping(),
+            ): CycleTable<Long> = CycleTable(IdType.BIGINT, name, columnMapping)
         }
     }
 
@@ -52,7 +52,7 @@ public class CycleTable<ID : Any>
  * @property paused whether a planned cycle is kept from starting (ADR 0064); NULL reads as false.
  */
 @Suppress("LongParameterList") // one parameter per mapped concept, by design
-public class CycleColumns(
+public class CycleColumnMapping(
     public val id: String = "id",
     public val type: String = "task_type",
     public val status: String = "status",
@@ -67,7 +67,7 @@ public class CycleColumns(
     public val startedAt: String = "started_at",
     public val paused: String = "paused",
 ) {
-    public val all: List<String> =
+    public val columnNames: List<String> =
         listOf(
             id,
             type,
@@ -85,36 +85,36 @@ public class CycleColumns(
         )
 
     init {
-        all.forEach { require(it.isNotBlank()) { "column names must not be blank" } }
-        require(all.toSet().size == all.size) { "column names must be distinct, got $all" }
+        columnNames.forEach { require(it.isNotBlank()) { "column names must not be blank" } }
+        require(columnNames.toSet().size == columnNames.size) { "column names must be distinct, got $columnNames" }
     }
 
     /** A builder that starts from these names, to change some of them. */
     public fun toBuilder(): Builder = Builder(this)
 
     /**
-     * Builds [CycleColumns] one column at a time, for callers without named
+     * Builds [CycleColumnMapping] one column at a time, for callers without named
      * arguments; every column not given keeps the name of the mapping it
-     * started from, the defaults for [CycleColumns.builder]. The names are
+     * started from, the defaults for [CycleColumnMapping.builder]. The names are
      * checked when [build] is called.
      */
     @Suppress("TooManyFunctions") // one setter per mapped concept, the concepts dictate the count
     public class Builder internal constructor(
-        from: CycleColumns,
+        columnMapping: CycleColumnMapping,
     ) {
-        private var id = from.id
-        private var type = from.type
-        private var status = from.status
-        private var description = from.description
-        private var createdAt = from.createdAt
-        private var createdBy = from.createdBy
-        private var finishedAt = from.finishedAt
-        private var version = from.version
-        private var startsAt = from.startsAt
-        private var startsAfter = from.startsAfter
-        private var startsAfterEnd = from.startsAfterEnd
-        private var startedAt = from.startedAt
-        private var paused = from.paused
+        private var id = columnMapping.id
+        private var type = columnMapping.type
+        private var status = columnMapping.status
+        private var description = columnMapping.description
+        private var createdAt = columnMapping.createdAt
+        private var createdBy = columnMapping.createdBy
+        private var finishedAt = columnMapping.finishedAt
+        private var version = columnMapping.version
+        private var startsAt = columnMapping.startsAt
+        private var startsAfter = columnMapping.startsAfter
+        private var startsAfterEnd = columnMapping.startsAfterEnd
+        private var startedAt = columnMapping.startedAt
+        private var paused = columnMapping.paused
 
         public fun id(column: String): Builder = apply { id = column }
 
@@ -142,8 +142,8 @@ public class CycleColumns(
 
         public fun paused(column: String): Builder = apply { paused = column }
 
-        public fun build(): CycleColumns =
-            CycleColumns(
+        public fun build(): CycleColumnMapping =
+            CycleColumnMapping(
                 id = id,
                 type = type,
                 status = status,
@@ -163,6 +163,6 @@ public class CycleColumns(
     public companion object {
         /** A builder that starts from the default names. */
         @JvmStatic
-        public fun builder(): Builder = Builder(CycleColumns())
+        public fun builder(): Builder = Builder(CycleColumnMapping())
     }
 }

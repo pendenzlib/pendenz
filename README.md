@@ -44,7 +44,7 @@ In your own code, a task type, its table, a queue and a worker:
 ```kotlin
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskType
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import kotlinx.coroutines.*
 import kotlinx.serialization.Serializable
@@ -54,7 +54,7 @@ data class SendInvoice(val invoiceId: Long, val customer: String)
 
 val sendInvoice = TaskType.json<SendInvoice>("send-invoice")
 val table = TaskTable(name = "billing_task")
-println(PostgresDdl.createTable(table, sendInvoice))     // into your migration
+println(PostgresDdlGenerator.createTable(table, sendInvoice))     // into your migration
 
 val pendenz = Pendenz.create(table) {
     dataSource(dataSource)

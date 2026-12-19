@@ -28,7 +28,7 @@ import java.time.Duration
 class McpHttpClient(
     servlet: HttpServlet,
 ) : AutoCloseable {
-    constructor(mcp: PendenzMcp<*>) : this(mcp.servlet(ENDPOINT))
+    constructor(mcp: PendenzMcp<*>) : this(mcp.createServlet(ENDPOINT))
 
     private val server = Server(0)
     private val client: McpSyncClient

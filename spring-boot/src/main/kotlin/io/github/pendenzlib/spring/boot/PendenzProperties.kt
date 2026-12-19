@@ -1,7 +1,7 @@
 package io.github.pendenzlib.spring.boot
 
-import io.github.pendenzlib.WakeUp
 import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.WorkerWakeUpStrategy
 import io.github.pendenzlib.claim.ClaimStrategy
 import io.github.pendenzlib.schema.TaskTable
 import org.springframework.boot.context.properties.ConfigurationProperties
@@ -72,7 +72,7 @@ public class PendenzProperties {
         public var notify: Boolean = false
 
         internal fun toOptions(
-            wakeUp: WakeUp,
+            wakeUp: WorkerWakeUpStrategy,
             claimStrategy: ClaimStrategy,
         ): WorkerOptions =
             WorkerOptions(
@@ -84,9 +84,9 @@ public class PendenzProperties {
                 shutdownTimeout = shutdownTimeout,
                 maintenanceInterval = maintenanceInterval,
                 retentionBatchSize = retentionBatchSize,
-                wakeUp = wakeUp,
+                wakeUpStrategy = wakeUp,
                 claimStrategy = claimStrategy,
-                refusedWriteRetry = refusedWriteRetry,
+                refusedWriteRetryPeriod = refusedWriteRetry,
                 promotionBatchSize = promotionBatchSize,
                 cycleInterval = cycleInterval,
                 clockTolerance = clockTolerance,

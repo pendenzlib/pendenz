@@ -30,7 +30,7 @@ class FollowUpsFromJavaTest {
             pendenz.runPending();
 
             // Assert
-            List<TaskRecord<Long>> reminders = pendenz.tasks(new TaskQuery(null, Set.of("remind")));
+            List<TaskRecord<Long>> reminders = pendenz.readTasks(new TaskQuery(null, Set.of("remind")));
             assertThat(reminders).singleElement().extracting(TaskRecord::getLane).isEqualTo("tenant-a");
         }
     }
@@ -48,7 +48,7 @@ class FollowUpsFromJavaTest {
             pendenz.runPending();
 
             // Assert
-            TaskRecord<Long> reminder = pendenz.tasks(new TaskQuery(null, Set.of("remind"))).get(0);
+            TaskRecord<Long> reminder = pendenz.readTasks(new TaskQuery(null, Set.of("remind"))).get(0);
             assertThat(reminder.getPriority()).isEqualTo(4);
             assertThat(reminder.getLane()).isEqualTo("tenant-a");
         }

@@ -17,7 +17,7 @@ class InMemoryTaskStoreTest : TaskStoreContractTest() {
 
     override fun createArchiveTable(): String = "task_archive"
 
-    override fun archivedCount(archiveTable: String): Long = inMemory.archived().size.toLong()
+    override fun archivedCount(archiveTable: String): Long = inMemory.getArchivedTasks().size.toLong()
 
     @Test
     fun `insert - caller changes its payload map afterwards - the stored task keeps what was inserted`() =
@@ -27,7 +27,7 @@ class InMemoryTaskStoreTest : TaskStoreContractTest() {
             val now = Instant.parse("2026-10-25T09:00:00Z")
             val payload = mutableMapOf<String, Any?>("payload" to """{"name":"Ada"}""")
             val id =
-                store.transaction {
+                store.runInTransaction {
                     store
                         .insert(
                             it,
@@ -37,6 +37,8 @@ class InMemoryTaskStoreTest : TaskStoreContractTest() {
 
             payload["payload"] = """{"name":"Mallory"}"""
 
-            assertThat(store.transaction { store.find(it, id) }!!.payload["payload"]).isEqualTo("""{"name":"Ada"}""")
+            assertThat(
+                store.runInTransaction { store.find(it, id) }!!.payload["payload"],
+            ).isEqualTo("""{"name":"Ada"}""")
         }
 }

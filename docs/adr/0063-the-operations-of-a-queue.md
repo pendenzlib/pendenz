@@ -526,3 +526,17 @@ Found and not changed, the first excepted:
 
 The general review of the diff (2026-12-15) found nothing in this
 change.
+
+## Amended by ADR 0070 (2026-12-19)
+
+ADR 0070 gives every function a verb. The operations that read keep
+their place and their parameters and change their names: `tasks`
+becomes `readTasks`, `backlog` `readBacklog`, `schedules`
+`readSchedules`, `executionTimeouts` `readExecutionTimeouts`,
+`clockDifference` `measureClockDifference`, and on the services
+`progress`, `recurrences`, `limits`, `rates` and `blocks` get `read`
+in front. The types `Cycles` and `Resources` become `CycleService`
+and `ResourceService`; the properties `pendenz.cycles` and
+`pendenz.resources` and the operations that write keep their names.
+ADR 0071 names a function with a builder as its receiver `configure`
+where this decision said "a block".

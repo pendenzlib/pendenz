@@ -10,7 +10,7 @@ public class ResourceRateTable
     @JvmOverloads
     constructor(
         public val name: String = DEFAULT_NAME,
-        public val columns: ResourceRateColumns = ResourceRateColumns(),
+        public val columnMapping: ResourceRateColumnMapping = ResourceRateColumnMapping(),
     ) {
         init {
             require(name.isNotBlank()) { "table name must not be blank" }
@@ -28,7 +28,7 @@ public class ResourceRateTable
  * @property maxStarts how many tasks of a matching resource may be claimed within [per].
  * @property per the length of the window, an `interval`.
  */
-public class ResourceRateColumns
+public class ResourceRateColumnMapping
     @JvmOverloads
     constructor(
         public val name: String = "name",
@@ -36,11 +36,11 @@ public class ResourceRateColumns
         public val per: String = "per",
     ) {
         /** All column names, for a check that the table has them. */
-        public val all: List<String> = listOf(name, maxStarts, per)
+        public val columnNames: List<String> = listOf(name, maxStarts, per)
 
         init {
-            require(all.all { it.isNotBlank() }) { "column names must not be blank" }
-            require(all.toSet().size == all.size) { "column names must be distinct" }
+            require(columnNames.all { it.isNotBlank() }) { "column names must not be blank" }
+            require(columnNames.toSet().size == columnNames.size) { "column names must be distinct" }
         }
     }
 
@@ -54,7 +54,7 @@ public class ResourceStartTable
     @JvmOverloads
     constructor(
         public val name: String = DEFAULT_NAME,
-        public val columns: ResourceStartColumns = ResourceStartColumns(),
+        public val columnMapping: ResourceStartColumnMapping = ResourceStartColumnMapping(),
     ) {
         init {
             require(name.isNotBlank()) { "table name must not be blank" }
@@ -71,17 +71,17 @@ public class ResourceStartTable
  * @property resource the resource value of the claimed task.
  * @property startedAt when the task was claimed, on the worker's clock.
  */
-public class ResourceStartColumns
+public class ResourceStartColumnMapping
     @JvmOverloads
     constructor(
         public val resource: String = "resource",
         public val startedAt: String = "started_at",
     ) {
         /** All column names, for a check that the table has them. */
-        public val all: List<String> = listOf(resource, startedAt)
+        public val columnNames: List<String> = listOf(resource, startedAt)
 
         init {
-            require(all.all { it.isNotBlank() }) { "column names must not be blank" }
-            require(all.toSet().size == all.size) { "column names must be distinct" }
+            require(columnNames.all { it.isNotBlank() }) { "column names must not be blank" }
+            require(columnNames.toSet().size == columnNames.size) { "column names must be distinct" }
         }
     }

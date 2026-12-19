@@ -43,20 +43,23 @@ public interface TaskStore<ID : Any> {
         get() = null
 
     /** Runs [block] inside a transaction this store manages and returns its result. */
-    public suspend fun <T> transaction(block: (StoreTransaction) -> T): T
-
-    /** Like [transaction] for a [block] that only reads; see [io.github.pendenzlib.connection.ConnectionProvider]. */
-    public suspend fun <T> readTransaction(block: (StoreTransaction) -> T): T = transaction(block)
+    public suspend fun <T> runInTransaction(block: (StoreTransaction) -> T): T
 
     /**
-     * Runs [action] once the transaction that [transaction] has just
+     * Like [runInTransaction] for a [block] that only reads; see
+     * [io.github.pendenzlib.connection.ConnectionProvider].
+     */
+    public suspend fun <T> runInReadTransaction(block: (StoreTransaction) -> T): T = runInTransaction(block)
+
+    /**
+     * Runs [action] once the transaction that [runInTransaction] has just
      * returned from is committed, and never when it rolls back. Called
-     * right after [transaction] returns, on the same thread. The default
-     * runs it at once, which is right for every store whose [transaction]
+     * right after [runInTransaction] returns, on the same thread. The default
+     * runs it at once, which is right for every store whose [runInTransaction]
      * commits before it returns; a store that may join a transaction it
      * does not commit defers it to that commit (ADR 0032).
      */
-    public fun afterCommit(action: () -> Unit) {
+    public fun runAfterCommit(action: () -> Unit) {
         action()
     }
 
@@ -71,7 +74,7 @@ public interface TaskStore<ID : Any> {
      * in-memory store, or a store written before this function. A worker compares it with the clock of its
      * queue (ADR 0058).
      */
-    public fun databaseTime(tx: StoreTransaction): Instant? = null
+    public fun readDatabaseTime(transaction: StoreTransaction): Instant? = null
 
     /**
      * Inserts a task and returns its id, generated unless [NewTask.id] was
@@ -80,20 +83,20 @@ public interface TaskStore<ID : Any> {
      * as not new (ADR 0009, ADR 0032).
      */
     public fun insert(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         task: NewTask<ID>,
     ): InsertedTask<ID>
 
     /**
      * Inserts [tasks] in order and returns what [insert] would have
      * returned for each, in the same order: the result of calling [insert]
-     * for every task in turn within [tx]. A store may batch the writes. The
+     * for every task in turn within [transaction]. A store may batch the writes. The
      * default calls [insert] for each task. See ADR 0046.
      */
     public fun insertAll(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         tasks: List<NewTask<ID>>,
-    ): List<InsertedTask<ID>> = tasks.map { insert(tx, it) }
+    ): List<InsertedTask<ID>> = tasks.map { insert(transaction, it) }
 
     /**
      * Takes a lock on the schedule [name] of this table that lasts until the
@@ -102,33 +105,33 @@ public interface TaskStore<ID : Any> {
      * idempotency key of an occurrence still keeps a fire time to one row.
      */
     public fun lockSchedule(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         name: String,
     ) {
     }
 
     /**
      * The ids of up to [limit] due [TaskStatus.SCHEDULED] tasks, the longest
-     * due first, without the ids in [except]. The rows stay locked for this transaction and are
+     * due first, without the ids in [excludedIds]. The rows stay locked for this transaction and are
      * skipped by every other one, but are not changed: [promote] moves
      * them (ADR 0050).
      */
-    public fun dueIds(
-        tx: StoreTransaction,
+    public fun lockDueIds(
+        transaction: StoreTransaction,
         now: Instant,
         limit: Int,
-        except: Collection<ID>,
+        excludedIds: Collection<ID>,
     ): List<ID>
 
     /**
      * Moves the tasks with these [ids] to [TaskStatus.PENDING], as far as
      * they are still [TaskStatus.SCHEDULED] and due at [now]. A row another transaction holds is skipped, not
      * waited for. Returns how many rows changed. The worker calls it after
-     * [dueIds] in the poll, and alone when it looks for the rows a failed
+     * [lockDueIds] in the poll, and alone when it looks for the rows a failed
      * promotion is due to (ADR 0050).
      */
     public fun promote(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         ids: Collection<ID>,
         now: Instant,
     ): Int
@@ -136,61 +139,61 @@ public interface TaskStore<ID : Any> {
     /**
      * Up to [limit] [TaskStatus.RUNNING] tasks of the given [types] whose
      * lock expired before [now] (ADR 0027), the longest expired first,
-     * without the ids in [except]: the rows whose expired lock the worker
+     * without the ids in [excludedIds]: the rows whose expired lock the worker
      * could not record and has set aside (ADR 0049, ADR 0050). The rows
      * stay locked for this transaction and are skipped by every other one,
      * but are not changed: the worker records each as a failed attempt
      * through [finish] (ADR 0026).
      */
-    public fun expiredLocks(
-        tx: StoreTransaction,
+    public fun lockTasksWithExpiredLock(
+        transaction: StoreTransaction,
         types: Collection<String>,
         now: Instant,
         limit: Int,
-        except: Collection<ID>,
+        excludedIds: Collection<ID>,
     ): List<ExpiredLock<ID>>
 
     /**
      * The `(priority, type, lane)` groups that have due pending tasks of
      * the given types, highest priority first, leaving out tasks whose
-     * resource [terms] excludes. See ADR 0015 and ADR 0029.
+     * resource [request] excludes. See ADR 0015 and ADR 0029.
      */
-    public fun dueGroups(
-        tx: StoreTransaction,
+    public fun readDueGroups(
+        transaction: StoreTransaction,
         types: Collection<String>,
-        terms: ClaimTerms,
+        request: StoreClaimRequest,
     ): List<ClaimGroup>
 
     /**
-     * Claims up to [limit] due pending tasks of one [group], oldest first, on [terms]; tasks due at the same
+     * Claims up to [limit] due pending tasks of one [group], oldest first, on [request]; tasks due at the same
      * instant come in no promised order. The store does not
      * count what it claims against resource limits; with limits, the caller claims one task per call and
      * excludes what became full (ADR 0029).
      */
     public fun claimFromGroup(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         group: ClaimGroup,
         limit: Int,
-        terms: ClaimTerms,
+        request: StoreClaimRequest,
     ): List<ClaimedTask<ID>>
 
     /**
      * Claims up to [limit] due pending tasks of the given types, highest priority and oldest first, whatever
-     * their lane, on [terms]; tasks due at the same instant come in no promised order.
+     * their lane, on [request]; tasks due at the same instant come in no promised order.
      */
     public fun claim(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         types: Collection<String>,
         limit: Int,
-        terms: ClaimTerms,
+        request: StoreClaimRequest,
     ): List<ClaimedTask<ID>>
 
     /**
      * How many tasks run per resource, for resources with at least one (ADR 0029): running tasks,
      * and cancelled ones whose lock is alive at [now], since their handler has not returned (ADR 0031).
      */
-    public fun runningPerResource(
-        tx: StoreTransaction,
+    public fun countRunningPerResource(
+        transaction: StoreTransaction,
         now: Instant,
     ): Map<String, Int>
 
@@ -198,8 +201,8 @@ public interface TaskStore<ID : Any> {
      * Moves the lock of a running task on to [lockedUntil], if [expectedVersion] still matches.
      * Returns false if the row moved on without us.
      */
-    public fun heartbeat(
-        tx: StoreTransaction,
+    public fun extendLock(
+        transaction: StoreTransaction,
         id: ID,
         expectedVersion: Long,
         lockedUntil: Instant,
@@ -211,8 +214,8 @@ public interface TaskStore<ID : Any> {
      * handler has not returned (ADR 0031). Returns false when the row is no
      * such task any more.
      */
-    public fun holdCancelled(
-        tx: StoreTransaction,
+    public fun extendCancelledTaskLock(
+        transaction: StoreTransaction,
         id: ID,
         workerId: String,
         lockedUntil: Instant,
@@ -220,14 +223,14 @@ public interface TaskStore<ID : Any> {
 
     /** Clears the lock [workerId] kept on a cancelled task, once its handler has returned (ADR 0031). */
     public fun unlockCancelled(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         id: ID,
         workerId: String,
     ): Boolean
 
     /** Clears the locks of cancelled tasks that expired before [now], left by workers that died; returns how many. */
     public fun unlockExpiredCancelled(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         now: Instant,
     ): Int
 
@@ -250,10 +253,10 @@ public interface TaskStore<ID : Any> {
      * status reason column; every other outcome clears it (ADR 0056).
      */
     public fun finish(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         id: ID,
         expectedVersion: Long,
-        outcome: Outcome,
+        outcome: TaskRunOutcome,
         now: Instant,
     ): Boolean
 
@@ -262,20 +265,20 @@ public interface TaskStore<ID : Any> {
      * because the worker is stopping. Same version check as [finish].
      */
     public fun release(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         id: ID,
         expectedVersion: Long,
     ): Boolean
 
     /** Reads one task, mainly for operations and tests. */
     public fun find(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         id: ID,
     ): TaskRecord<ID>?
 
     /** The tasks matching [query], newest first by creation time, at most [TaskQuery.limit]. */
     public fun search(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         query: TaskQuery,
     ): List<TaskRecord<ID>>
 
@@ -283,15 +286,15 @@ public interface TaskStore<ID : Any> {
      * One [Backlog] per task type that has rows in a status that is not finished, sorted by type; due means
      * by [now].
      */
-    public fun backlog(
-        tx: StoreTransaction,
+    public fun readBacklog(
+        transaction: StoreTransaction,
         now: Instant,
     ): List<Backlog>
 
     /**
-     * An operator's move: from one of [from] to [to], clearing the lock
-     * unless [to] is CANCELLED (a running handler holds its slot until it
-     * returns, ADR 0031), setting the finish time for a finished [to] and clearing it otherwise,
+     * An operator's move: from one of [fromStatuses] to [toStatus], clearing the lock
+     * unless [toStatus] is CANCELLED (a running handler holds its slot until it
+     * returns, ADR 0031), setting the finish time for a finished [toStatus] and clearing it otherwise,
      * and writing the status reason column: [reason] for a move to ON_HOLD,
      * [reason] when given for one to CANCELLED, null for every other. The
      * error column is left as it is (ADR 0056). A move to
@@ -303,10 +306,10 @@ public interface TaskStore<ID : Any> {
      */
     @Suppress("LongParameterList") // one parameter per aspect of the move, by design
     public fun move(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         id: ID,
-        from: Collection<TaskStatus>,
-        to: TaskStatus,
+        fromStatuses: Collection<TaskStatus>,
+        toStatus: TaskStatus,
         reason: String?,
         now: Instant,
     ): TaskStatus?
@@ -318,7 +321,7 @@ public interface TaskStore<ID : Any> {
      * Returns whether the row changed. See ADR 0054.
      */
     public fun resume(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         id: ID,
         actor: String,
         now: Instant,
@@ -329,7 +332,7 @@ public interface TaskStore<ID : Any> {
      * [reason], of whatever type, as [resume] does one; returns how many.
      */
     public fun resumeLane(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         lane: String,
         reason: String,
         actor: String,
@@ -342,7 +345,7 @@ public interface TaskStore<ID : Any> {
      * time. Returns how many rows went.
      */
     public fun deleteFinished(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         type: String,
         finishedBefore: Instant,
         limit: Int,
@@ -350,7 +353,7 @@ public interface TaskStore<ID : Any> {
 
     /** Like [deleteFinished], but moves the rows to [archiveTable] instead. */
     public fun archiveFinished(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         type: String,
         finishedBefore: Instant,
         limit: Int,
@@ -362,14 +365,14 @@ public interface TaskStore<ID : Any> {
      * them (ADR 0045, ADR 0053). The default handles all three through [deleteFinished] and refuses fewer.
      */
     public fun deleteFinished(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         type: String,
         statuses: Set<TaskStatus>,
         finishedBefore: Instant,
         limit: Int,
     ): Int {
         requireAllFinished(statuses)
-        return deleteFinished(tx, type, finishedBefore, limit)
+        return deleteFinished(transaction, type, finishedBefore, limit)
     }
 
     /**
@@ -377,7 +380,7 @@ public interface TaskStore<ID : Any> {
      * three through [archiveFinished] and refuses fewer.
      */
     public fun archiveFinished(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         type: String,
         statuses: Set<TaskStatus>,
         finishedBefore: Instant,
@@ -385,7 +388,7 @@ public interface TaskStore<ID : Any> {
         archiveTable: String,
     ): Int {
         requireAllFinished(statuses)
-        return archiveFinished(tx, type, finishedBefore, limit, archiveTable)
+        return archiveFinished(transaction, type, finishedBefore, limit, archiveTable)
     }
 
     private fun requireAllFinished(statuses: Set<TaskStatus>) {
@@ -409,15 +412,15 @@ public interface StoreTransaction
  *
  * @property id the task's id, of the new row or of the one that holds the idempotency key.
  * @property isNew false when a task with the same idempotency key existed and no row was inserted.
- * @property replaced true when that existing task was waiting and took the new values, because
- *   [NewTask.replaceWaiting] asked for it (ADR 0044).
+ * @property isReplacement true when that existing task was waiting and took the new values, because
+ *   [NewTask.isReplacingWaiting] asked for it (ADR 0044).
  */
 public class InsertedTask<ID : Any>
     @JvmOverloads
     constructor(
         public val id: ID,
         public val isNew: Boolean,
-        public val replaced: Boolean = false,
+        public val isReplacement: Boolean = false,
     )
 
 /**
@@ -435,7 +438,7 @@ public class InsertedTask<ID : Any>
  * @property parentId the task whose handler enqueued this one, or null. See ADR 0019.
  * @property correlationId the chain this task belongs to, or null.
  * @property preview what running the task would do, computed by the type at enqueue, or null. See ADR 0020.
- * @property replaceWaiting when [idempotencyKey] is taken: replace the existing row if it is PENDING or
+ * @property isReplacingWaiting when [idempotencyKey] is taken: replace the existing row if it is PENDING or
  *   SCHEDULED, instead of leaving it. See ADR 0044.
  * @property statusReason why the task is held, written to the status reason column; set exactly when
  *   [status] is ON_HOLD. See ADR 0054 and ADR 0056.
@@ -457,7 +460,7 @@ public class NewTask<ID : Any>(
     public val parentId: ID? = null,
     public val correlationId: String? = null,
     public val preview: String? = null,
-    public val replaceWaiting: Boolean = false,
+    public val isReplacingWaiting: Boolean = false,
     public val statusReason: String? = null,
 ) {
     init {
@@ -473,15 +476,15 @@ public class NewTask<ID : Any>(
  * @property workerId who claims.
  * @property now the worker's clock; tasks due at or before it may be claimed.
  * @property lockedUntil the deadline written into each claimed row (ADR 0027).
- * @property resources the resources to leave alone (ADR 0029).
+ * @property resourceExclusion the resources to leave alone (ADR 0029).
  */
-public class ClaimTerms
+public class StoreClaimRequest
     @JvmOverloads
     constructor(
         public val workerId: String,
         public val now: Instant,
         public val lockedUntil: Instant,
-        public val resources: ResourceFilter = ResourceFilter.NONE,
+        public val resourceExclusion: ResourceExclusion = ResourceExclusion.NONE,
     )
 
 /**
@@ -490,15 +493,15 @@ public class ClaimTerms
  * matches them too (the longest match wins, ADR 0017), and those a block
  * holds (ADR 0035), whatever else matches.
  *
- * @property full resource values whose running tasks reached their limit, and those an exact block names.
+ * @property fullResources resource values whose running tasks reached their limit, and those an exact block names.
  * @property pausedPatterns `LIKE` patterns of limit rows with a limit of zero.
  * @property otherPatterns `LIKE` patterns of the remaining limit rows, which may override a shorter paused one.
  * @property blockedPatterns `LIKE` patterns of active blocks; no other pattern overrides them.
  */
-public class ResourceFilter
+public class ResourceExclusion
     @JvmOverloads
     constructor(
-        public val full: Set<String>,
+        public val fullResources: Set<String>,
         public val pausedPatterns: List<String>,
         public val otherPatterns: List<String>,
         public val blockedPatterns: List<String> = emptyList(),
@@ -506,7 +509,7 @@ public class ResourceFilter
         public companion object {
             /** Leaves no resource alone, for stores without limits or blocks. */
             @JvmField
-            public val NONE: ResourceFilter = ResourceFilter(emptySet(), emptyList(), emptyList())
+            public val NONE: ResourceExclusion = ResourceExclusion(emptySet(), emptyList(), emptyList())
         }
     }
 
@@ -566,7 +569,7 @@ public class ExpiredLock<ID : Any>(
  * How a claimed task ended. Every outcome carries the provenance pairs
  * the handler attached (ADR 0020).
  */
-public sealed interface Outcome {
+public sealed interface TaskRunOutcome {
     public val provenance: Map<String, String>
 
     /** The handler returned and the result, if any, was accepted. */
@@ -575,7 +578,7 @@ public sealed interface Outcome {
         constructor(
             public val result: String? = null,
             override val provenance: Map<String, String> = emptyMap(),
-        ) : Outcome
+        ) : TaskRunOutcome
 
     /**
      * The handler returned, but the validator refused the result: FAILED with [reason] in the status reason
@@ -587,7 +590,7 @@ public sealed interface Outcome {
             public val result: String?,
             public val reason: String,
             override val provenance: Map<String, String> = emptyMap(),
-        ) : Outcome
+        ) : TaskRunOutcome
 
     /** The handler threw and the retry policy wants another attempt at [runAt]. */
     public class Retry
@@ -596,7 +599,7 @@ public sealed interface Outcome {
             public val runAt: Instant,
             public val error: String,
             override val provenance: Map<String, String> = emptyMap(),
-        ) : Outcome
+        ) : TaskRunOutcome
 
     /**
      * The handler reported that the task cannot run before [runAt] (ADR 0035): like [Retry], but the attempt
@@ -609,7 +612,7 @@ public sealed interface Outcome {
             public val runAt: Instant,
             public val reason: String,
             override val provenance: Map<String, String> = emptyMap(),
-        ) : Outcome
+        ) : TaskRunOutcome
 
     /** The handler handed the task over to a person: ON_HOLD with [reason] (ADR 0035, ADR 0054). */
     public class HandedOver
@@ -617,7 +620,7 @@ public sealed interface Outcome {
         constructor(
             public val reason: String,
             override val provenance: Map<String, String> = emptyMap(),
-        ) : Outcome
+        ) : TaskRunOutcome
 
     /** The handler threw and the retry policy gave up, or the failure is not one to retry. */
     public class Failed
@@ -625,5 +628,5 @@ public sealed interface Outcome {
         constructor(
             public val error: String,
             override val provenance: Map<String, String> = emptyMap(),
-        ) : Outcome
+        ) : TaskRunOutcome
 }

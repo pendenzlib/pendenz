@@ -3,14 +3,14 @@ package compatibility
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
-import io.github.pendenzlib.jackson.JacksonCodec
+import io.github.pendenzlib.jackson.JacksonPayloadCodec
 import io.github.pendenzlib.javaapi.PendenzJava
-import io.github.pendenzlib.mcp.JsonSchema
+import io.github.pendenzlib.mcp.JsonSchemaGenerator
 import io.github.pendenzlib.mcp.PendenzMcp
 import io.github.pendenzlib.micrometer.PendenzMetrics
-import io.github.pendenzlib.notify.PostgresNotify
+import io.github.pendenzlib.notify.PostgresNotifyWorkerWakeUpStrategy
 import io.github.pendenzlib.schema.IdType
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.spring.SpringConnectionProvider
 import io.github.pendenzlib.spring.boot.TaskRegistration
@@ -34,12 +34,15 @@ fun queue(): Pendenz<Long> =
 
 fun registration(): TaskRegistration<Long> = TaskRegistration.of(greet) { _, name -> println(name) }
 
-val invoice = TaskType("send-invoice", JacksonCodec.of(String::class.java))
+val invoice = TaskType("send-invoice", JacksonPayloadCodec.of(String::class.java))
 
-fun listener(dataSource: DataSource): PostgresNotify = PostgresNotify.start(dataSource, TaskTable(name = "greeting_task"))
+fun listener(dataSource: DataSource): PostgresNotifyWorkerWakeUpStrategy =
+    PostgresNotifyWorkerWakeUpStrategy.start(dataSource, TaskTable(name = "greeting_task"))
 
 fun server(pendenz: Pendenz<Long>): PendenzMcp<Long> =
-    PendenzMcp.create(pendenz, IdType.BIGINT, "agent") { tool(greet, "Greets.", JsonSchema.of<String>()) }
+    PendenzMcp.create(pendenz, IdType.BIGINT, "agent") {
+        tool(greet, "Greets.", JsonSchemaGenerator.generate<String>())
+    }
 
 fun provider(
     dataSource: DataSource,
@@ -52,6 +55,6 @@ fun main() {
         pendenz.enqueue(greet, "Ada")
         pendenz.runPending(WorkerOptions(pollInterval = Duration.ofMillis(10)))
     }
-    PendenzJava.wrap(pendenz).use { println(it.backlog()) }
-    println(PostgresDdl.createTable(TaskTable(name = "greeting_task"), greet))
+    PendenzJava.wrap(pendenz).use { println(it.readBacklog()) }
+    println(PostgresDdlGenerator.createTable(TaskTable(name = "greeting_task"), greet))
 }

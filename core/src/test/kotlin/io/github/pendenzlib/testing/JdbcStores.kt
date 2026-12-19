@@ -7,7 +7,7 @@ import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ExecutionTimeoutTable
 import io.github.pendenzlib.schema.IdType
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.ResourceRateTable
@@ -26,18 +26,18 @@ fun PostgresDatabase.createJdbcStore(
 ): JdbcTaskStore<Long> {
     val limits = ResourceLimitTable(name = "${table.name}_limit")
     val cycles = CycleTable(IdType.BIGINT, "${table.name}_cycle")
-    sql(PostgresDdl.createResourceLimitTable(limits))
-    sql(PostgresDdl.createCycleTable(cycles))
+    sql(PostgresDdlGenerator.createResourceLimitTable(limits))
+    sql(PostgresDdlGenerator.createCycleTable(cycles))
     val blocks = ResourceBlockTable(name = "${table.name}_block")
-    sql(PostgresDdl.createResourceBlockTable(blocks))
+    sql(PostgresDdlGenerator.createResourceBlockTable(blocks))
     val rates = ResourceRateTable(name = "${table.name}_rate")
     val starts = ResourceStartTable(name = "${table.name}_start")
-    sql(PostgresDdl.createResourceRateTable(rates))
-    sql(PostgresDdl.createResourceStartTable(starts))
+    sql(PostgresDdlGenerator.createResourceRateTable(rates))
+    sql(PostgresDdlGenerator.createResourceStartTable(starts))
     val recurrences = CycleRecurrenceTable(name = "${table.name}_recurrence")
-    sql(PostgresDdl.createCycleRecurrenceTable(recurrences))
+    sql(PostgresDdlGenerator.createCycleRecurrenceTable(recurrences))
     val timeouts = ExecutionTimeoutTable(name = "${table.name}_timeout")
-    sql(PostgresDdl.createExecutionTimeoutTable(timeouts))
+    sql(PostgresDdlGenerator.createExecutionTimeoutTable(timeouts))
     return JdbcTaskStore(
         table,
         DataSourceConnectionProvider(dataSource),

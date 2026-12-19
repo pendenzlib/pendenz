@@ -7,9 +7,9 @@ import ch.qos.logback.core.read.ListAppender
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.Retention
 import io.github.pendenzlib.TaskType
-import io.github.pendenzlib.WakeUp
 import io.github.pendenzlib.WorkerOptions
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.WorkerWakeUpStrategy
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
@@ -52,10 +52,10 @@ class RepeatedFailureLogTest {
         val failing = AtomicBoolean(true)
         val transactions = AtomicInteger()
 
-        override suspend fun <T> transaction(block: (StoreTransaction) -> T): T {
+        override suspend fun <T> runInTransaction(block: (StoreTransaction) -> T): T {
             transactions.incrementAndGet()
             if (failing.get()) throw SQLException("the database system is starting up", "57P03")
-            return inner.transaction(block)
+            return inner.runInTransaction(block)
         }
     }
 
@@ -93,7 +93,7 @@ class RepeatedFailureLogTest {
         failureLogInterval: Duration,
         maintenanceInterval: Duration = Duration.ZERO,
         cycleInterval: Duration? = null,
-        wakeUp: WakeUp = WakeUp.POLLING,
+        wakeUpStrategy: WorkerWakeUpStrategy = WorkerWakeUpStrategy.POLLING,
     ) {
         val options =
             WorkerOptions(
@@ -101,7 +101,7 @@ class RepeatedFailureLogTest {
                 maintenanceInterval = maintenanceInterval,
                 cycleInterval = cycleInterval,
                 failureLogInterval = failureLogInterval,
-                wakeUp = wakeUp,
+                wakeUpStrategy = wakeUpStrategy,
             )
         workers += startWorker(scope, options)
     }
@@ -173,17 +173,17 @@ class RepeatedFailureLogTest {
         }
 
         @Test
-        fun `wait for work - WakeUp throws at every wait - one entry within the interval`() {
+        fun `wait for work - wake-up strategy throws at every wait - one entry within the interval`() {
             // Arrange
             store.failing.set(false)
             val waits = AtomicInteger()
             val broken =
-                WakeUp { _, _ ->
+                WorkerWakeUpStrategy { _, _ ->
                     waits.incrementAndGet()
                     error("the listener connection is closed")
                 }
 
-            pendenz().work(failureLogInterval = longerThanTheTest, wakeUp = broken)
+            pendenz().work(failureLogInterval = longerThanTheTest, wakeUpStrategy = broken)
 
             // Assert
             await atMost tenSeconds untilAsserted { assertThat(waits.get()).isGreaterThanOrEqualTo(10) }
@@ -226,7 +226,7 @@ class RepeatedFailureLogTest {
                         cycleSource(greet) { _ ->
                             asked.incrementAndGet()
                             check(!sourceFails.get()) { "no connection to the ledger" }
-                            CycleTasks.of(listOf(Greeting("Ada")))
+                            CycleTaskDefinition.of(listOf(Greeting("Ada")))
                         }
                     }
                 pendenz.cycles.plan(greet)

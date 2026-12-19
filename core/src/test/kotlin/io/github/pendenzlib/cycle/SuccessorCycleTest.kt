@@ -1,6 +1,6 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskStatus
@@ -42,18 +42,20 @@ class SuccessorCycleTest {
     private val scan = TaskType.json<Repository>("scan-repositories")
     private val trends = TaskType.json<Repository>("compute-trends")
     private val report = TaskType.json<Repository>("publish-report")
-    private val startScan = TaskType.json<Repository>("start-scan", retryPolicy = NoRetry)
+    private val startScan = TaskType.json<Repository>("start-scan", retryPolicy = NoRetryPolicy)
     private val repositories = listOf(Repository("pendenz"), Repository("pruefstand"))
     private val bySuccessor = "successor:scan-repositories"
 
     private val recording =
         object : TaskListener<Long> {
-            override fun onCycleStarted(cycle: CycleEvent<Long>) {
-                events += "START_CYCLE #${cycle.id} ${cycle.type}"
+            override fun onCycleStarted(event: CycleEvent<Long>) {
+                events += "START_CYCLE #${event.id} ${event.type}"
             }
 
-            override fun onCycleMoved(cycle: CycleEvent<Long>) {
-                events += "${cycle.action} #${cycle.id} ${cycle.type} ${cycle.from} -> ${cycle.to} by ${cycle.actor}"
+            override fun onCycleMoved(event: CycleEvent<Long>) {
+                events +=
+                    "${event.operation} #${event.id} ${event.type} ${event.fromStatus} -> ${event.toStatus} " +
+                    "by ${event.actor}"
             }
         }
 
@@ -68,9 +70,9 @@ class SuccessorCycleTest {
             register(scan) { _, repository -> ran += "scan ${repository.name}" }
             register(trends) { _, repository -> ran += "trends ${repository.name}" }
             register(report) { _, repository -> ran += "report ${repository.name}" }
-            cycleSource(scan) { CycleTasks.of(repositories) }
-            cycleSource(trends) { CycleTasks.of(repositories) }
-            cycleSource(report) { CycleTasks.of(repositories) }
+            cycleSource(scan) { CycleTaskDefinition.of(repositories) }
+            cycleSource(trends) { CycleTaskDefinition.of(repositories) }
+            cycleSource(report) { CycleTaskDefinition.of(repositories) }
             listener(recording)
             rules()
         }
@@ -83,7 +85,7 @@ class SuccessorCycleTest {
 
     private suspend fun Pendenz<Long>.statusOf(id: Long): CycleStatus = cycles.find(id)!!.status
 
-    private suspend fun Pendenz<Long>.startScan(): Long = cycles.start(scan, CycleTasks.of(repositories))
+    private suspend fun Pendenz<Long>.startScan(): Long = cycles.start(scan, CycleTaskDefinition.of(repositories))
 
     /** Runs the tasks that are due, then one pass: a cycle whose tasks have all run is finished by it. */
     private suspend fun Pendenz<Long>.runAndPass() {
@@ -116,7 +118,7 @@ class SuccessorCycleTest {
             runBlocking<Unit> {
                 val pendenz = pendenz()
 
-                pendenz.cycles.start(report, CycleTasks.of(repositories))
+                pendenz.cycles.start(report, CycleTaskDefinition.of(repositories))
 
                 assertThat(pendenz.allCycles().map { it.type }).containsExactly("publish-report")
             }
@@ -205,9 +207,9 @@ class SuccessorCycleTest {
                         // The stop arrives while the source answers; the pass asks for it after the inserts
                         cycleSource(scan) {
                             pass.get().cancel()
-                            CycleTasks.of(repositories)
+                            CycleTaskDefinition.of(repositories)
                         }
-                        cycleSource(trends) { CycleTasks.of(repositories) }
+                        cycleSource(trends) { CycleTaskDefinition.of(repositories) }
                         cycleAfter(scan, trends)
                     }
                 val planned = pendenz.cycles.plan(scan)
@@ -217,7 +219,7 @@ class SuccessorCycleTest {
 
                 // Assert
                 assertThat(pendenz.statusOf(planned)).isEqualTo(CycleStatus.PLANNED)
-                assertThat(store.tasks()).isEmpty()
+                assertThat(store.getTasks()).isEmpty()
                 assertThat(pendenz.cyclesOf(trends)).isEmpty()
             }
 
@@ -252,7 +254,7 @@ class SuccessorCycleTest {
         fun `context startCycle - handler of a type with a rule succeeds - the successor is planned`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = queueWhoseHandler { ctx -> ctx.startCycle(scan, CycleTasks.of(repositories)) }
+                val pendenz = queueWhoseHandler { ctx -> ctx.startCycle(scan, CycleTaskDefinition.of(repositories)) }
                 val starting = pendenz.enqueue(startScan, Repository("pendenz"))
 
                 pendenz.runPending()
@@ -269,7 +271,7 @@ class SuccessorCycleTest {
                 // Arrange
                 val pendenz =
                     queueWhoseHandler { ctx ->
-                        ctx.startCycle(scan, CycleTasks.of(repositories))
+                        ctx.startCycle(scan, CycleTaskDefinition.of(repositories))
                         error("the scan cannot be started today")
                     }
                 val starting = pendenz.enqueue(startScan, Repository("pendenz"))
@@ -297,7 +299,7 @@ class SuccessorCycleTest {
                 // Assert
                 val successor = pendenz.cyclesOf(trends).single()
                 assertThat(successor.status).isEqualTo(CycleStatus.ACTIVE)
-                val tasks = store.tasks().filter { it.type == "compute-trends" }
+                val tasks = store.getTasks().filter { it.type == "compute-trends" }
                 assertThat(tasks).hasSize(2).allSatisfy { task ->
                     assertThat(task.lane).isEqualTo("cycle:${successor.id}")
                     assertThat(task.createdBy).isEqualTo(bySuccessor)
@@ -351,7 +353,7 @@ class SuccessorCycleTest {
                         cycleAfter(trends, report)
                     }
 
-                val started = pendenz.cycles.start(trends, CycleTasks.of(repositories))
+                val started = pendenz.cycles.start(trends, CycleTaskDefinition.of(repositories))
 
                 // Assert
                 val others = pendenz.allCycles().filter { it.id != started }
@@ -364,7 +366,7 @@ class SuccessorCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val empty = pendenz.cycles.start(scan, CycleTasks.of(emptyList()))
+                val empty = pendenz.cycles.start(scan, CycleTaskDefinition.of(emptyList()))
 
                 pendenz.runMaintenance()
 
@@ -397,7 +399,7 @@ class SuccessorCycleTest {
                 pendenz.cycles.replan(successor, startsAt = inAnHour, startsAfter = started)
                 pendenz.runAndPass()
                 val finished = pendenz.statusOf(started)
-                pendenz.restart(store.tasks().first().id)
+                pendenz.restart(store.getTasks().first().id)
                 clock.advance(Duration.ofHours(1))
 
                 pendenz.runMaintenance()
@@ -452,7 +454,7 @@ class SuccessorCycleTest {
                 assertThat(after.status).isEqualTo(CycleStatus.CANCELLED)
                 assertThat(after.finishedAt).isEqualTo(clock.now)
                 assertThat(after.version).isGreaterThan(before.version)
-                assertThat(store.tasks().filter { it.type == "compute-trends" }).isEmpty()
+                assertThat(store.getTasks().filter { it.type == "compute-trends" }).isEmpty()
             }
 
         @Test
@@ -509,7 +511,7 @@ class SuccessorCycleTest {
                 val pendenz = pendenz()
                 pendenz.startScan()
                 val successor = pendenz.cyclesOf(trends).single().id
-                val other = pendenz.cycles.start(report, CycleTasks.of(repositories))
+                val other = pendenz.cycles.start(report, CycleTaskDefinition.of(repositories))
                 pendenz.cycles.replan(successor, startsAfter = other)
                 pendenz.cycles.cancel(other)
 
@@ -577,15 +579,16 @@ class SuccessorCycleTest {
             val thrown = refused { it.enqueue(scan, Repository("pendenz")) { createdBy = reserved } }
 
             assertThat(thrown).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("successor:")
-            assertThat(store.tasks()).isEmpty()
+            assertThat(store.getTasks()).isEmpty()
         }
 
         @Test
         fun `start - createdBy that starts with the successor prefix - throws IllegalArgumentException`() {
-            val thrown = refused { it.cycles.start(report, CycleTasks.of(repositories)) { createdBy = reserved } }
+            val thrown =
+                refused { it.cycles.start(report, CycleTaskDefinition.of(repositories)) { createdBy = reserved } }
 
             assertThat(thrown).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("successor:")
-            assertThat(store.tasks()).isEmpty()
+            assertThat(store.getTasks()).isEmpty()
         }
 
         @Test
@@ -616,7 +619,7 @@ class SuccessorCycleTest {
                 // Arrange
                 val pendenz =
                     pendenz {
-                        register(startScan) { ctx, _ -> ctx.startCycle(scan, CycleTasks.of(repositories)) }
+                        register(startScan) { ctx, _ -> ctx.startCycle(scan, CycleTaskDefinition.of(repositories)) }
                         cycleAfter(scan, trends)
                     }
                 pendenz.enqueue(startScan, Repository("pendenz"))

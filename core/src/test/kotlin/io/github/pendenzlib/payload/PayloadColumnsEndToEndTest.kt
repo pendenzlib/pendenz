@@ -46,8 +46,8 @@ class PayloadColumnsEndToEndTest {
         TaskType.columns<SendInvoice>(
             "send-invoice",
             listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),
-            write = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
-            read = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
+            toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
+            toPayload = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
         )
     private val greet = TaskType.json<Greeting>("greet")
 
@@ -191,8 +191,8 @@ class PayloadColumnsEndToEndTest {
             TaskType.columns(
                 "every-type",
                 SqlType.entries.map { PayloadColumn("c_${it.name.lowercase()}", it) },
-                write = { it },
-                read = { it.toMap() },
+                toColumnValues = { it },
+                toPayload = { it.toMap() },
             )
     }
 }

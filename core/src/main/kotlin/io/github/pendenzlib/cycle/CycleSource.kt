@@ -43,18 +43,18 @@ public fun interface CycleSource<ID : Any, P : Any> {
 public class CyclePlan<P : Any>
     @JvmOverloads
     constructor(
-        public val tasks: CycleTasks<P>,
+        public val tasks: CycleTaskDefinition<P>,
         public val priority: Int = 0,
         public val resource: CycleResource = CycleResource.Default,
     ) {
         init {
-            CycleTasks.requireOneResource(tasks, resource)
+            CycleTaskDefinition.requireOneResource(tasks, resource)
         }
 
         public companion object {
             /** A plan with [tasks], priority 0 and the resource the task type chooses. */
             @JvmStatic
-            public fun <P : Any> of(tasks: CycleTasks<P>): CyclePlan<P> = CyclePlan(tasks)
+            public fun <P : Any> of(tasks: CycleTaskDefinition<P>): CyclePlan<P> = CyclePlan(tasks)
         }
     }
 
@@ -64,9 +64,9 @@ internal class RegisteredCycleSource<ID : Any, P : Any>(
     private val source: CycleSource<ID, P>,
 ) {
     /** Asks the source for the tasks of [cycle]: a start with the row's id, description and creator. */
-    fun startOf(cycle: CycleRecord<ID>): CycleStart<ID, P> {
+    fun createStartRequest(cycle: CycleRecord<ID>): CycleStartRequest<ID, P> {
         val plan = source.plan(cycle)
-        return CycleStart(
+        return CycleStartRequest(
             type = type,
             tasks = plan.tasks,
             description = cycle.description,

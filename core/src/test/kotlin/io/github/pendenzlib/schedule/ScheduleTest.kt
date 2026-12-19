@@ -22,7 +22,7 @@ class ScheduleTest {
         fun `every - after lies between two fire times - the next fire time counted from the anchor`() {
             val quarterHour = Schedule.every(Duration.ofMinutes(15))
 
-            val next = quarterHour.next(at("2026-10-29T10:07:30Z"))
+            val next = quarterHour.calculateNextFireTime(at("2026-10-29T10:07:30Z"))
 
             assertThat(next).isEqualTo(at("2026-10-29T10:15:00Z"))
         }
@@ -31,7 +31,7 @@ class ScheduleTest {
         fun `every - after is a fire time - the following fire time`() {
             val quarterHour = Schedule.every(Duration.ofMinutes(15))
 
-            val next = quarterHour.next(at("2026-10-29T10:15:00Z"))
+            val next = quarterHour.calculateNextFireTime(at("2026-10-29T10:15:00Z"))
 
             assertThat(next).isEqualTo(at("2026-10-29T10:30:00Z"))
         }
@@ -40,7 +40,7 @@ class ScheduleTest {
         fun `every - after lies before the anchor - the first fire time after it`() {
             val hourly = Schedule.every(Duration.ofHours(1), anchor = at("2026-10-29T12:20:00Z"))
 
-            val next = hourly.next(at("2026-10-29T09:30:00Z"))
+            val next = hourly.calculateNextFireTime(at("2026-10-29T09:30:00Z"))
 
             assertThat(next).isEqualTo(at("2026-10-29T10:20:00Z"))
         }
@@ -59,14 +59,14 @@ class ScheduleTest {
 
         @Test
         fun `daily - before today's time - today at that local time`() {
-            val next = atThree.next(at("2026-10-29T01:00:00Z"))
+            val next = atThree.calculateNextFireTime(at("2026-10-29T01:00:00Z"))
 
             assertThat(next).isEqualTo(at("2026-10-29T02:00:00Z"))
         }
 
         @Test
         fun `daily - at today's fire time - tomorrow at that local time`() {
-            val next = atThree.next(at("2026-10-29T02:00:00Z"))
+            val next = atThree.calculateNextFireTime(at("2026-10-29T02:00:00Z"))
 
             assertThat(next).isEqualTo(at("2026-10-30T02:00:00Z"))
         }
@@ -98,7 +98,7 @@ class ScheduleTest {
         fun `cron - step over the whole range - the next quarter hour`() {
             val quarterHour = Schedule.cron("*/15 * * * *", ZoneOffset.UTC)
 
-            val next = quarterHour.next(at("2026-10-29T10:07:30Z"))
+            val next = quarterHour.calculateNextFireTime(at("2026-10-29T10:07:30Z"))
 
             assertThat(next).isEqualTo(at("2026-10-29T10:15:00Z"))
         }
@@ -107,7 +107,7 @@ class ScheduleTest {
         fun `cron - after is a fire time - the following one`() {
             val nightly = Schedule.cron("0 3 * * *", berlin)
 
-            val next = nightly.next(at("2026-10-29T02:00:00Z"))
+            val next = nightly.calculateNextFireTime(at("2026-10-29T02:00:00Z"))
 
             assertThat(next).isEqualTo(at("2026-10-30T02:00:00Z"))
         }
@@ -133,7 +133,7 @@ class ScheduleTest {
         fun `cron - weekdays by name - Friday is followed by Monday`() {
             val weekdays = Schedule.cron("0 9 * * mon-FRI", ZoneOffset.UTC)
 
-            val next = weekdays.next(at("2026-10-30T09:00:00Z"))
+            val next = weekdays.calculateNextFireTime(at("2026-10-30T09:00:00Z"))
 
             assertThat(next).isEqualTo(at("2026-11-02T09:00:00Z"))
         }
@@ -143,11 +143,11 @@ class ScheduleTest {
             val asSeven = Schedule.cron("0 0 * * 7", ZoneOffset.UTC)
             val asZero = Schedule.cron("0 0 * * 0", ZoneOffset.UTC)
 
-            val next = asSeven.next(at("2026-10-29T00:00:00Z"))
+            val next = asSeven.calculateNextFireTime(at("2026-10-29T00:00:00Z"))
 
             // Assert
             assertThat(next).isEqualTo(at("2026-11-01T00:00:00Z"))
-            assertThat(asZero.next(at("2026-10-29T00:00:00Z"))).isEqualTo(next)
+            assertThat(asZero.calculateNextFireTime(at("2026-10-29T00:00:00Z"))).isEqualTo(next)
         }
 
         @Test
@@ -173,7 +173,7 @@ class ScheduleTest {
         fun `cron - day of week restricted, day of month a step from star - both must match`() {
             val earlyMondays = Schedule.cron("0 0 */10 * MON", ZoneOffset.UTC)
 
-            val next = earlyMondays.next(at("2026-10-29T00:00:00Z"))
+            val next = earlyMondays.calculateNextFireTime(at("2026-10-29T00:00:00Z"))
 
             // The days 1, 11, 21 and 31 that are Mondays: 21 December 2026
             assertThat(next).isEqualTo(at("2026-12-21T00:00:00Z"))
@@ -183,7 +183,7 @@ class ScheduleTest {
         fun `cron - 29 February - the next leap year`() {
             val leapDay = Schedule.cron("0 0 29 2 *", ZoneOffset.UTC)
 
-            val next = leapDay.next(at("2026-10-29T00:00:00Z"))
+            val next = leapDay.calculateNextFireTime(at("2026-10-29T00:00:00Z"))
 
             assertThat(next).isEqualTo(at("2028-02-29T00:00:00Z"))
         }
@@ -220,7 +220,7 @@ class ScheduleTest {
         @Test
         fun `cron - after lies in the second pass of the repeated hour - the next fire time after it`() {
             // 02:10 CET, after the clocks went back
-            val next = hourly.next(at("2026-10-25T01:10:00Z"))
+            val next = hourly.calculateNextFireTime(at("2026-10-25T01:10:00Z"))
 
             assertThat(next).isEqualTo(at("2026-10-25T02:30:00Z"))
         }
@@ -257,5 +257,8 @@ class ScheduleTest {
         schedule: Schedule,
         after: Instant,
         count: Int,
-    ): List<Instant> = generateSequence(schedule.next(after)) { schedule.next(it) }.take(count).toList()
+    ): List<Instant> =
+        generateSequence(schedule.calculateNextFireTime(after)) {
+            schedule.calculateNextFireTime(it)
+        }.take(count).toList()
 }

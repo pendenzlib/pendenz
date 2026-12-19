@@ -9,7 +9,7 @@ import io.github.pendenzlib.store.ResourceLimitStore
  * @property setLimit binds name, maxRunning; inserts or updates.
  * @property seedLimit binds name, maxRunning; inserts unless the name exists.
  * @property removeLimit binds name.
- * @property limits binds nothing; returns the name and maxRunning columns.
+ * @property readLimits binds nothing; returns the name and maxRunning columns.
  * @property lockClaims binds nothing; takes a lock for the transaction that every store over the same task
  *   table shares, however its name is spelled.
  */
@@ -17,6 +17,6 @@ public class ResourceLimitSql(
     public val setLimit: String,
     public val seedLimit: String,
     public val removeLimit: String,
-    public val limits: String,
+    public val readLimits: String,
     public val lockClaims: String,
 )

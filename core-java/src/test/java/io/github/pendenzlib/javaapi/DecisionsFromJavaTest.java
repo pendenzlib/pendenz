@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.pendenzlib.EnqueueOptions;
 import io.github.pendenzlib.HandOverException;
-import io.github.pendenzlib.NoRetry;
+import io.github.pendenzlib.NoRetryPolicy;
 import io.github.pendenzlib.resource.ResourceBlock;
 import io.github.pendenzlib.ResourceUnavailableException;
 import io.github.pendenzlib.RetryLaterException;
@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 /** Decisions a blocking Java handler reports by throwing, and the resource blocks of the facade (ADR 0035). */
 class DecisionsFromJavaTest {
 
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE, NoRetry.INSTANCE);
+    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE, NoRetryPolicy.INSTANCE);
 
     final MutableClock clock = new MutableClock(Instant.parse("2026-11-04T09:00:00Z"));
 
@@ -42,6 +42,38 @@ class DecisionsFromJavaTest {
             assertThat(task.getStatus()).isEqualTo(TaskStatus.SCHEDULED);
             assertThat(task.getRunAt()).isEqualTo(inAnHour);
             assertThat(task.getAttempts()).isZero();
+        }
+    }
+
+    @Test
+    void retryLater_runTimeCappedByAJavaInterceptor_deferredToTheCap() {
+        // Arrange
+        Instant inADay = Instant.parse("2026-11-05T09:00:00Z");
+        BlockingTaskInterceptor<Long> atMostAnHour = (context, chain) -> {
+            try {
+                chain.proceed();
+            } catch (RetryLaterException exception) {
+                if (!exception.getNextRunTime().isAfter(inAnHour)) throw exception;
+                throw new RetryLaterException(inAnHour, exception.getReason(), exception);
+            }
+        };
+        try (PendenzJava<Long> pendenz = PendenzJava.builder()
+                .inMemory()
+                .clock(clock)
+                .interceptor(atMostAnHour)
+                .register(GREET, (ctx, p) -> {
+                    throw new RetryLaterException(inADay, "mail server in maintenance");
+                })
+                .build()) {
+            Long id = pendenz.enqueue(GREET, new Greeting("Ada"));
+
+            // Act
+            pendenz.runPending();
+
+            // Assert
+            TaskRecord<Long> task = pendenz.find(id).orElseThrow();
+            assertThat(task.getStatus()).isEqualTo(TaskStatus.SCHEDULED);
+            assertThat(task.getRunAt()).isEqualTo(inAnHour);
         }
     }
 
@@ -81,7 +113,7 @@ class DecisionsFromJavaTest {
             pendenz.runPending();
 
             // Assert
-            List<ResourceBlock> blocks = pendenz.resources().blocks();
+            List<ResourceBlock> blocks = pendenz.resources().readBlocks();
             assertThat(blocks).extracting(ResourceBlock::getName).containsExactly("mail-server");
             assertThat(blocks).extracting(ResourceBlock::getBlockedUntil).containsExactly(inAnHour);
         }

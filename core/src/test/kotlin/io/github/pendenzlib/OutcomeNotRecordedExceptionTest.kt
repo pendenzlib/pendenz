@@ -1,6 +1,6 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.store.Outcome
+import io.github.pendenzlib.store.TaskRunOutcome
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -23,40 +23,44 @@ class OutcomeNotRecordedExceptionTest {
         @ParameterizedTest
         @ValueSource(strings = ["23503", "23514", "23502", "23505", "22001", "22P02", "42P01", "42501"])
         fun `refused - SQL state of class 22, 23 or 42 - true`(state: String) {
-            val notRecorded = OutcomeNotRecordedException.of(Outcome.Succeeded(), SQLException("refused", state))
+            val notRecorded = OutcomeNotRecordedException.of(TaskRunOutcome.Succeeded(), SQLException("refused", state))
 
-            assertThat(notRecorded.refused).describedAs(state).isTrue()
+            assertThat(notRecorded.isRefused).describedAs(state).isTrue()
         }
 
         @ParameterizedTest
         @ValueSource(strings = ["P0001", "40001", "40P01", "08006", "53300", "57014"])
         fun `refused - SQL state of another class - false`(state: String) {
-            val notRecorded = OutcomeNotRecordedException.of(Outcome.Succeeded(), SQLException("failed", state))
+            val notRecorded = OutcomeNotRecordedException.of(TaskRunOutcome.Succeeded(), SQLException("failed", state))
 
-            assertThat(notRecorded.refused).describedAs(state).isFalse()
+            assertThat(notRecorded.isRefused).describedAs(state).isFalse()
         }
 
         @Test
         fun `refused - no SQL exception in the chain, or one without a state - false`() {
             val poolExhausted =
                 OutcomeNotRecordedException.of(
-                    Outcome.Succeeded(),
+                    TaskRunOutcome.Succeeded(),
                     IllegalStateException("pool exhausted"),
                 )
-            val stateless = OutcomeNotRecordedException.of(Outcome.Succeeded(), SQLException("connection closed"))
+            val stateless =
+                OutcomeNotRecordedException.of(
+                    TaskRunOutcome.Succeeded(),
+                    SQLException("connection closed"),
+                )
 
             // Assert
-            assertThat(poolExhausted.refused).isFalse()
-            assertThat(stateless.refused).isFalse()
+            assertThat(poolExhausted.isRefused).isFalse()
+            assertThat(stateless.isRefused).isFalse()
         }
 
         @Test
         fun `refused - violation wrapped by the store's own exception - true`() {
             val wrapped = IllegalStateException("could not write", foreignKey)
 
-            val notRecorded = OutcomeNotRecordedException.of(Outcome.Succeeded(), wrapped)
+            val notRecorded = OutcomeNotRecordedException.of(TaskRunOutcome.Succeeded(), wrapped)
 
-            assertThat(notRecorded.refused).isTrue()
+            assertThat(notRecorded.isRefused).isTrue()
         }
     }
 
@@ -64,7 +68,7 @@ class OutcomeNotRecordedExceptionTest {
     inner class Message {
         @Test
         fun `message - constraint violation with a detail line - names outcome and constraint, not the key`() {
-            val notRecorded = OutcomeNotRecordedException.of(Outcome.Succeeded(), foreignKey)
+            val notRecorded = OutcomeNotRecordedException.of(TaskRunOutcome.Succeeded(), foreignKey)
 
             assertThat(notRecorded.message)
                 .startsWith("outcome SUCCEEDED could not be recorded: java.sql.SQLException: ERROR: insert or update")
@@ -83,7 +87,7 @@ class OutcomeNotRecordedExceptionTest {
                     foreignKey,
                 )
 
-            val notRecorded = OutcomeNotRecordedException.of(Outcome.Succeeded(), batch)
+            val notRecorded = OutcomeNotRecordedException.of(TaskRunOutcome.Succeeded(), batch)
 
             // Assert
             assertThat(notRecorded.message).contains("invoice_fk").doesNotContain("Batch entry", "4711")
@@ -96,10 +100,10 @@ class OutcomeNotRecordedExceptionTest {
                 BatchUpdateException("Batch entry 0 INSERT INTO billing_task VALUES (4711) was aborted", intArrayOf())
             batch.nextException = foreignKey
 
-            val notRecorded = OutcomeNotRecordedException.of(Outcome.Succeeded(), batch)
+            val notRecorded = OutcomeNotRecordedException.of(TaskRunOutcome.Succeeded(), batch)
 
             // Assert
-            assertThat(notRecorded.refused).isTrue()
+            assertThat(notRecorded.isRefused).isTrue()
             assertThat(notRecorded.message).contains("invoice_fk").doesNotContain("Batch entry", "4711")
         }
 
@@ -108,8 +112,8 @@ class OutcomeNotRecordedExceptionTest {
             val failure = IllegalStateException("pool exhausted")
             val until = Instant.parse("2026-11-17T12:00:00Z")
 
-            val deferral = OutcomeNotRecordedException.of(Outcome.Deferred(until, "partner is down"), failure)
-            val handOver = OutcomeNotRecordedException.of(Outcome.HandedOver("needs a person"), failure)
+            val deferral = OutcomeNotRecordedException.of(TaskRunOutcome.Deferred(until, "partner is down"), failure)
+            val handOver = OutcomeNotRecordedException.of(TaskRunOutcome.HandedOver("needs a person"), failure)
 
             // Assert
             assertThat(deferral.message).startsWith("outcome deferral could not be recorded: ")

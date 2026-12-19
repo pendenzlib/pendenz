@@ -1,12 +1,12 @@
 package io.github.pendenzlib.examples.helpdesk
 
-import io.github.pendenzlib.Hold
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.HoldOnEnqueueRule
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.TaskResult
+import io.github.pendenzlib.TaskResultConfig
+import io.github.pendenzlib.TaskResultVerdict
 import io.github.pendenzlib.TaskType
-import io.github.pendenzlib.Verdict
-import io.github.pendenzlib.mcp.JsonSchema
+import io.github.pendenzlib.mcp.JsonSchemaGenerator
 import io.github.pendenzlib.mcp.PendenzMcp
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.schema.TaskTable
@@ -64,7 +64,7 @@ object Helpdesk {
     val REPLY =
         TaskType.json<Reply>(
             "reply-to-ticket",
-            retryPolicy = NoRetry,
+            retryPolicy = NoRetryPolicy,
             preview = { "Reply to ticket #${it.ticketId}: ${it.text.take(PREVIEW_LENGTH)}" },
         )
 
@@ -72,12 +72,12 @@ object Helpdesk {
     val ESCALATE =
         TaskType.json<Escalation>(
             "escalate-ticket",
-            retryPolicy = NoRetry,
-            hold = Hold.rule { createdBy, _ -> AGENT_ESCALATION.takeIf { createdBy == AGENT } },
+            retryPolicy = NoRetryPolicy,
+            holdOnEnqueueRule = HoldOnEnqueueRule.of { createdBy, _ -> AGENT_ESCALATION.takeIf { createdBy == AGENT } },
             preview = { "Escalate ticket #${it.ticketId} to ${it.team}: ${it.reason}" },
         )
 
-    val PRIORITISE = TaskType.json<Prioritisation>("set-ticket-priority", retryPolicy = NoRetry)
+    val PRIORITISE = TaskType.json<Prioritisation>("set-ticket-priority", retryPolicy = NoRetryPolicy)
 
     /**
      * Sends a reply that passed the check. Not a tool: only reply-to-ticket
@@ -94,11 +94,11 @@ object Helpdesk {
      * person with a hold rule.
      */
     private val NO_PROMISES =
-        TaskResult.json<Reply, Draft> { reply, _ ->
+        TaskResultConfig.json<Reply, Draft> { reply, _ ->
             if (Regex("\\brefund", RegexOption.IGNORE_CASE).containsMatchIn(reply.text)) {
-                Verdict.reject("replies may not promise refunds")
+                TaskResultVerdict.reject("replies may not promise refunds")
             } else {
-                Verdict.accept()
+                TaskResultVerdict.accept()
             }
         }
 
@@ -112,7 +112,7 @@ object Helpdesk {
             register(REPLY, NO_PROMISES) { ctx, reply ->
                 // An agent can be talked into anything by a ticket's text; the helpdesk replies to open tickets only
                 check(desk.find(reply.ticketId)?.status == "OPEN") { "ticket #${reply.ticketId} is not open" }
-                ctx.provenance("rules", "helpdesk-2026-10")
+                ctx.addProvenance("rules", "helpdesk-2026-10")
                 ctx.enqueue(SEND_REPLY, reply)
                 Draft(reply.text.length)
             }
@@ -129,14 +129,14 @@ object Helpdesk {
                 REPLY,
                 "Sends a reply to the customer of a ticket and marks the ticket answered. " +
                     "For questions you can answer from the ticket alone. Never promise refunds.",
-                JsonSchema.of<Reply>(),
+                JsonSchemaGenerator.generate<Reply>(),
             )
             tool(
                 ESCALATE,
                 "Hands a ticket to a second-level team: NETWORK for outages, BILLING for money, " +
                     "SECURITY for breaches. A person releases every escalation before it happens.",
-                JsonSchema.of<Escalation>(),
+                JsonSchemaGenerator.generate<Escalation>(),
             )
-            tool(PRIORITISE, "Sets the priority of a ticket.", JsonSchema.of<Prioritisation>())
+            tool(PRIORITISE, "Sets the priority of a ticket.", JsonSchemaGenerator.generate<Prioritisation>())
         }
 }

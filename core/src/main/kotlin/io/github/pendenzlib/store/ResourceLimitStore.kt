@@ -10,28 +10,28 @@ import io.github.pendenzlib.resource.ResourceLimit
 public interface ResourceLimitStore {
     /** Inserts or updates the limit for [limit].name. */
     public fun setLimit(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         limit: ResourceLimit,
     )
 
     /** Inserts the limit only where no row for its name exists; an operator's change survives a restart. */
     public fun seedLimit(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         limit: ResourceLimit,
     )
 
     /** Removes the limit for [name]; returns whether a row went. */
     public fun removeLimit(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         name: String,
     ): Boolean
 
     /** Every limit, by name. */
-    public fun limits(tx: StoreTransaction): List<ResourceLimit>
+    public fun readLimits(transaction: StoreTransaction): List<ResourceLimit>
 
     /**
      * Serialises claims across workers for the rest of the transaction, so
      * that two polls cannot both count below a limit and both claim.
      */
-    public fun lockClaims(tx: StoreTransaction)
+    public fun lockClaims(transaction: StoreTransaction)
 }

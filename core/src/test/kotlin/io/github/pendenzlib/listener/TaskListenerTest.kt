@@ -1,8 +1,8 @@
 package io.github.pendenzlib.listener
 
-import io.github.pendenzlib.ExponentialBackoff
-import io.github.pendenzlib.Hold
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.ExponentialBackoffRetryPolicy
+import io.github.pendenzlib.HoldOnEnqueueRule
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.Retention
 import io.github.pendenzlib.TaskContext
@@ -10,7 +10,7 @@ import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.cycle.CycleEvent
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
@@ -56,17 +56,17 @@ class TaskListenerTest {
 
         override fun onSucceeded(
             task: TaskContext<Long>,
-            duration: Duration,
+            runDuration: Duration,
         ) {
-            events += "succeeded #${task.id} after $duration"
+            events += "succeeded #${task.id} after $runDuration"
         }
 
         override fun onRetryScheduled(
             task: TaskContext<Long>,
             error: Throwable,
-            nextRunAt: Instant,
+            nextAttemptTime: Instant,
         ) {
-            events += "retry #${task.id} at $nextRunAt because ${error.message}"
+            events += "retry #${task.id} at $nextAttemptTime because ${error.message}"
         }
 
         override fun onFailed(
@@ -86,9 +86,9 @@ class TaskListenerTest {
 
         override fun onRetentionApplied(
             type: String,
-            count: Int,
+            taskCount: Int,
         ) {
-            events += "retention $type removed $count"
+            events += "retention $type removed $taskCount"
         }
 
         override fun onHeld(
@@ -100,31 +100,33 @@ class TaskListenerTest {
         }
 
         override fun onOperatorMove(move: OperatorMove<Long>) {
-            events += "${move.action} #${move.id} ${move.from} -> ${move.to} by ${move.actor}: ${move.reason}"
+            events +=
+                "${move.operation} #${move.id} ${move.fromStatus} -> ${move.toStatus} by ${move.actor}: ${move.reason}"
         }
 
-        override fun onCycleStarted(cycle: CycleEvent<Long>) {
+        override fun onCycleStarted(event: CycleEvent<Long>) {
             events +=
-                "cycle started ${cycle.type} #${cycle.id}: ${cycle.tasks} tasks, ${cycle.held} held"
+                "cycle started ${event.type} #${event.id}: ${event.taskCount} tasks, ${event.heldTaskCount} held"
         }
 
-        override fun onCycleMoved(cycle: CycleEvent<Long>) {
+        override fun onCycleMoved(event: CycleEvent<Long>) {
             events +=
-                "${cycle.action} #${cycle.id} ${cycle.from} -> ${cycle.to} by ${cycle.actor}: ${cycle.tasks} tasks"
+                "${event.operation} #${event.id} ${event.fromStatus} -> ${event.toStatus} by ${event.actor}: " +
+                "${event.taskCount} tasks"
         }
     }
 
     /** The in-memory store, recording when a transaction of its own has committed. */
     private inner class CommitRecording : TaskStore<Long> by store {
-        override suspend fun <T> transaction(block: (StoreTransaction) -> T): T =
-            store.transaction(block).also { recording.events += "committed" }
+        override suspend fun <T> runInTransaction(block: (StoreTransaction) -> T): T =
+            store.runInTransaction(block).also { recording.events += "committed" }
     }
 
     /** The in-memory store as one that joined a transaction it does not commit: it keeps what runs after it. */
     private inner class JoinedTransaction : TaskStore<Long> by store {
         val afterCommit = ArrayList<() -> Unit>()
 
-        override fun afterCommit(action: () -> Unit) {
+        override fun runAfterCommit(action: () -> Unit) {
             afterCommit += action
         }
     }
@@ -155,7 +157,8 @@ class TaskListenerTest {
         fun `listener - handler throws with attempts left - sees retry with the next run time and the cause`() =
             runBlocking<Unit> {
                 // Arrange
-                val backoff = ExponentialBackoff(maxAttempts = 2, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
+                val backoff =
+                    ExponentialBackoffRetryPolicy(maxAttempts = 2, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
                 val type = TaskType.json<Greeting>("greet", retryPolicy = backoff)
                 val pendenz = pendenz { register(type) { _, _ -> error("mail server down") } }
                 val id = pendenz.enqueue(type, Greeting("Bob"))
@@ -171,7 +174,7 @@ class TaskListenerTest {
         fun `listener - attempts exhausted - sees failed with the cause`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet", retryPolicy = NoRetry)
+                val type = TaskType.json<Greeting>("greet", retryPolicy = NoRetryPolicy)
                 val pendenz = pendenz { register(type) { _, _ -> error("mail server down") } }
                 val id = pendenz.enqueue(type, Greeting("Cleo"))
 
@@ -184,10 +187,10 @@ class TaskListenerTest {
         fun `listener - lock of a dead worker expired - sees a retry caused by the expired lock`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet", retryPolicy = ExponentialBackoff(jitter = 0.0))
+                val type = TaskType.json<Greeting>("greet", retryPolicy = ExponentialBackoffRetryPolicy(jitter = 0.0))
                 val pendenz = pendenz { register(type) { _, _ -> } }
                 val id = pendenz.enqueue(type, Greeting("Dan"))
-                store.transaction { store.claim(it, "dead-worker", setOf("greet"), 1, clock.now) }
+                store.runInTransaction { store.claim(it, "dead-worker", setOf("greet"), 1, clock.now) }
                 clock.advance(Duration.ofMinutes(5))
 
                 pendenz.runPending()
@@ -256,7 +259,7 @@ class TaskListenerTest {
                         "greets ${it.name}"
                     })
                 val pendenz = pendenz { register(type) { _, _ -> } }
-                val payloads = CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
+                val payloads = CycleTaskDefinition.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
 
                 val attempt = catchThrowable { runBlocking { pendenz.cycles.start(type, payloads) } }
 
@@ -285,7 +288,11 @@ class TaskListenerTest {
         fun `listener - repeat of a resumed task under its key - hears no second hold`() =
             runBlocking<Unit> {
                 // Arrange
-                val refund = TaskType.json<Greeting>("refund", hold = Hold.always("second pair of eyes"))
+                val refund =
+                    TaskType.json<Greeting>(
+                        "refund",
+                        holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
+                    )
                 val pendenz = pendenz { register(refund) { _, _ -> } }
                 val id =
                     pendenz.enqueue(refund, Greeting("Ada")) {
@@ -325,8 +332,8 @@ class TaskListenerTest {
             }
 
         @ParameterizedTest
-        @EnumSource(Action::class, names = ["RESUME", "COMPLETE", "CANCEL"])
-        fun `listener - operator action on a held task - hears one move of that action`(action: Action) =
+        @EnumSource(QueueOperation::class, names = ["RESUME", "COMPLETE", "CANCEL"])
+        fun `listener - operator action on a held task - hears one move of that action`(action: QueueOperation) =
             runBlocking<Unit> {
                 // Arrange
                 val type = TaskType.json<Greeting>("greet")
@@ -336,8 +343,8 @@ class TaskListenerTest {
                 recording.events.clear()
 
                 when (action) {
-                    Action.RESUME -> pendenz.resume(id, actor = "ops")
-                    Action.COMPLETE -> pendenz.complete(id, actor = "ops")
+                    QueueOperation.RESUME -> pendenz.resume(id, actor = "ops")
+                    QueueOperation.COMPLETE -> pendenz.complete(id, actor = "ops")
                     else -> pendenz.cancel(id, actor = "ops")
                 }
 
@@ -363,8 +370,12 @@ class TaskListenerTest {
 
     @Nested
     inner class Cycles {
-        private val refund = TaskType.json<Greeting>("refund", hold = Hold.always("second pair of eyes"))
-        private val payloads = CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
+        private val refund =
+            TaskType.json<Greeting>(
+                "refund",
+                holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
+            )
+        private val payloads = CycleTaskDefinition.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
 
         @Test
         fun `listener - cycle of three payloads held by the rule - hears one start and no single enqueue`() =

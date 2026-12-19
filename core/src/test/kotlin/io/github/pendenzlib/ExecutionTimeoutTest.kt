@@ -40,7 +40,7 @@ class ExecutionTimeoutTest {
     fun stopWorkers() = runBlocking<Unit> { workers.forEach { it.cancelAndJoin() } }
 
     private fun importOrders(inCode: Duration? = null): TaskType<Orders> =
-        TaskType.json<Orders>("import-orders", retryPolicy = NoRetry, executionTimeout = inCode)
+        TaskType.json<Orders>("import-orders", retryPolicy = NoRetryPolicy, executionTimeout = inCode)
 
     private fun queue(
         type: TaskType<Orders>,
@@ -278,7 +278,7 @@ class ExecutionTimeoutTest {
                 .describedAs(timeout)
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("at least 1 ms")
-            assertThat(runBlocking { pendenz.executionTimeouts() }).describedAs(timeout).isEmpty()
+            assertThat(runBlocking { pendenz.readExecutionTimeouts() }).describedAs(timeout).isEmpty()
         }
 
         @Test
@@ -322,7 +322,7 @@ class ExecutionTimeoutTest {
                 pendenz.setExecutionTimeout(type, Duration.ofMinutes(45))
 
                 // Assert
-                val rows = pendenz.executionTimeouts().map { "${it.type} ${it.timeout} ${it.usable}" }
+                val rows = pendenz.readExecutionTimeouts().map { "${it.type} ${it.timeout} ${it.isUsable}" }
                 assertThat(rows).containsExactly("import-orders PT45M true")
             }
     }
@@ -341,7 +341,7 @@ class ExecutionTimeoutTest {
 
                 // Assert
                 assertThat(removed).isTrue()
-                assertThat(pendenz.executionTimeouts()).isEmpty()
+                assertThat(pendenz.readExecutionTimeouts()).isEmpty()
             }
 
         @Test

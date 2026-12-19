@@ -39,8 +39,8 @@ public enum class CycleStatus {
  * the finishing pass take their source states from it, in the API and in
  * the generated SQL (ADR 0031, ADR 0057).
  */
-public object CycleStatusTransitions {
-    private val allowed: Map<CycleStatus, Set<CycleStatus>> =
+public object CycleStatusTransitionUtils {
+    private val allowedTargets: Map<CycleStatus, Set<CycleStatus>> =
         mapOf(
             // Started by the pass for cycles, or called off (ADR 0057).
             CycleStatus.PLANNED to setOf(CycleStatus.ACTIVE, CycleStatus.CANCELLED),
@@ -52,18 +52,18 @@ public object CycleStatusTransitions {
         ).mapValues { (_, targets) -> Collections.unmodifiableSet(targets) }
 
     @JvmStatic
-    public fun targetsFrom(from: CycleStatus): Set<CycleStatus> = allowed.getValue(from)
+    public fun getTargetsFrom(fromStatus: CycleStatus): Set<CycleStatus> = allowedTargets.getValue(fromStatus)
 
-    /** All states a cycle may move to [to] from. */
+    /** All states a cycle may move to [toStatus] from. */
     @JvmStatic
-    public fun sourcesOf(to: CycleStatus): Set<CycleStatus> =
-        Collections.unmodifiableSet(CycleStatus.entries.filterTo(LinkedHashSet()) { isAllowed(it, to) })
+    public fun getSourcesOf(toStatus: CycleStatus): Set<CycleStatus> =
+        Collections.unmodifiableSet(CycleStatus.entries.filterTo(LinkedHashSet()) { isAllowed(it, toStatus) })
 
     @JvmStatic
     public fun isAllowed(
-        from: CycleStatus,
-        to: CycleStatus,
-    ): Boolean = to in targetsFrom(from)
+        fromStatus: CycleStatus,
+        toStatus: CycleStatus,
+    ): Boolean = toStatus in getTargetsFrom(fromStatus)
 }
 
 /**

@@ -15,11 +15,10 @@ import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.ResourceRateTable
 import io.github.pendenzlib.schema.ResourceStartTable
-import io.github.pendenzlib.schema.TaskColumns
+import io.github.pendenzlib.schema.TaskColumnMapping
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.schema.requireApartFromQueueColumns
 import io.github.pendenzlib.store.ClaimGroup
-import io.github.pendenzlib.store.ClaimTerms
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.CycleRecurrenceStore
 import io.github.pendenzlib.store.CycleStore
@@ -27,12 +26,13 @@ import io.github.pendenzlib.store.ExecutionTimeoutStore
 import io.github.pendenzlib.store.ExpiredLock
 import io.github.pendenzlib.store.InsertedTask
 import io.github.pendenzlib.store.NewTask
-import io.github.pendenzlib.store.Outcome
 import io.github.pendenzlib.store.ResourceBlockStore
-import io.github.pendenzlib.store.ResourceFilter
+import io.github.pendenzlib.store.ResourceExclusion
 import io.github.pendenzlib.store.ResourceLimitStore
 import io.github.pendenzlib.store.ResourceRateStore
+import io.github.pendenzlib.store.StoreClaimRequest
 import io.github.pendenzlib.store.StoreTransaction
+import io.github.pendenzlib.store.TaskRunOutcome
 import io.github.pendenzlib.store.TaskStore
 import java.sql.Connection
 import java.sql.ResultSet
@@ -44,7 +44,7 @@ import java.time.OffsetDateTime
  * column names from the [TaskTable] mapping; this class binds parameters
  * and reads rows.
  *
- * @param table the mapping onto the application's table.
+ * @param taskTable the mapping onto the application's table.
  * @param connections where transactions of its own come from.
  * @param payloadColumns the payload columns of every task type that uses the table: the union of their
  *   `payload.columns`, a column shared by two types listed once.
@@ -65,10 +65,10 @@ import java.time.OffsetDateTime
 public class JdbcTaskStore<ID : Any>
     @JvmOverloads
     constructor(
-        table: TaskTable<ID>,
+        taskTable: TaskTable<ID>,
         private val connections: ConnectionProvider,
         private val payloadColumns: List<PayloadColumn>,
-        dialect: SqlDialect = PostgresDialect,
+        dialect: SqlDialect = PostgresSqlDialect,
         cycleTable: CycleTable<ID>? = null,
         limitTable: ResourceLimitTable? = null,
         blockTable: ResourceBlockTable? = null,
@@ -77,14 +77,14 @@ public class JdbcTaskStore<ID : Any>
         recurrenceTable: CycleRecurrenceTable? = null,
         timeoutTable: ExecutionTimeoutTable? = null,
     ) : TaskStore<ID> {
-        private val sql: TaskSql = dialect.statements(table, payloadColumns, limitTable, blockTable)
-        private val idType: IdType<ID> = table.idType
-        private val names: TaskColumns = table.columns
-        private val inserts = JdbcTaskInserts(sql, payloadColumns, idType, names)
-        private val databaseTimeSql: String? = dialect.databaseTime
+        private val sql: TaskSql = dialect.createTaskSql(taskTable, payloadColumns, limitTable, blockTable)
+        private val idType: IdType<ID> = taskTable.idType
+        private val names: TaskColumnMapping = taskTable.columnMapping
+        private val inserts = JdbcTaskInserter(sql, payloadColumns, idType, names)
+        private val databaseTimeSql: String? = dialect.databaseTimeSql
 
         init {
-            requireApartFromQueueColumns(table, payloadColumns)
+            requireApartFromQueueColumns(taskTable, payloadColumns)
             require(rateTable == null || limitTable != null) {
                 "rate limits use the claim lock of the resource limits; give a limitTable with the rateTable"
             }
@@ -98,117 +98,121 @@ public class JdbcTaskStore<ID : Any>
 
         override val resourceLimits: ResourceLimitStore? =
             limitTable?.let {
-                JdbcResourceLimitStore(dialect.resourceLimitStatements(table, it), it.columns)
+                JdbcResourceLimitStore(dialect.createResourceLimitSql(taskTable, it), it.columnMapping)
             }
 
         override val resourceRates: ResourceRateStore? =
             rateTable?.let {
                 val starts = startTable ?: ResourceStartTable()
-                JdbcResourceRateStore(dialect.resourceRateStatements(it, starts), it.columns, starts.columns)
+                JdbcResourceRateStore(
+                    dialect.createResourceRateSql(it, starts),
+                    it.columnMapping,
+                    starts.columnMapping,
+                )
             }
 
         override val resourceBlocks: ResourceBlockStore? =
-            blockTable?.let { JdbcResourceBlockStore(dialect.resourceBlockStatements(it), it.columns) }
+            blockTable?.let { JdbcResourceBlockStore(dialect.createResourceBlockSql(it), it.columnMapping) }
 
         /** Whether the claim statements carry the resource filter: with limits or blocks (ADR 0029, ADR 0035). */
         private val filtersResources = limitTable != null || blockTable != null
 
         override val cycles: CycleStore<ID>? =
             cycleTable?.let {
-                JdbcCycleStore(dialect.cycleStatements(table, it), idType, table.columns, it.columns)
+                JdbcCycleStore(dialect.createCycleSql(taskTable, it), idType, taskTable.columnMapping, it.columnMapping)
             }
 
         override val executionTimeouts: ExecutionTimeoutStore? =
-            timeoutTable?.let { JdbcExecutionTimeoutStore(dialect.executionTimeoutStatements(it), it.columns) }
+            timeoutTable?.let { JdbcExecutionTimeoutStore(dialect.createExecutionTimeoutSql(it), it.columnMapping) }
 
         override val cycleRecurrences: CycleRecurrenceStore? =
             recurrenceTable?.let {
-                val statements = dialect.cycleRecurrenceStatements(it, checkNotNull(cycleTable))
-                JdbcCycleRecurrenceStore(statements, it.columns)
+                val statements = dialect.createCycleRecurrenceSql(it, checkNotNull(cycleTable))
+                JdbcCycleRecurrenceStore(statements, it.columnMapping)
             }
 
-        override suspend fun <T> transaction(block: (StoreTransaction) -> T): T =
-            connections.inTransaction { block(JdbcTransaction(it)) }
+        override suspend fun <T> runInTransaction(block: (StoreTransaction) -> T): T =
+            connections.runInTransaction { block(JdbcStoreTransaction(it)) }
 
-        override suspend fun <T> readTransaction(block: (StoreTransaction) -> T): T =
-            connections.inReadTransaction { block(JdbcTransaction(it)) }
+        override suspend fun <T> runInReadTransaction(block: (StoreTransaction) -> T): T =
+            connections.runInReadTransaction { block(JdbcStoreTransaction(it)) }
 
-        override fun afterCommit(action: () -> Unit): Unit = connections.afterCommit(action)
+        override fun runAfterCommit(action: () -> Unit): Unit = connections.runAfterCommit(action)
 
-        override fun adopt(connection: Connection): StoreTransaction = JdbcTransaction(connection)
+        override fun adopt(connection: Connection): StoreTransaction = JdbcStoreTransaction(connection)
 
-        override fun databaseTime(tx: StoreTransaction): Instant? =
+        override fun readDatabaseTime(transaction: StoreTransaction): Instant? =
             databaseTimeSql?.let { statement ->
-                tx.jdbc.query(statement, {}) { rows ->
+                transaction.jdbc.runQuery(statement, {}) { rows ->
                     check(rows.next()) { "the statement for the database's time returned no row" }
                     rows.getObject(1, OffsetDateTime::class.java)?.toInstant()
                 }
             }
 
         override fun insert(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             task: NewTask<ID>,
-        ): InsertedTask<ID> = inserts.insert(tx, task)
+        ): InsertedTask<ID> = inserts.insert(transaction, task)
 
         override fun insertAll(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             tasks: List<NewTask<ID>>,
-        ): List<InsertedTask<ID>> = inserts.insertAll(tx, tasks)
+        ): List<InsertedTask<ID>> = inserts.insertAll(transaction, tasks)
 
-        override fun dueIds(
-            tx: StoreTransaction,
+        override fun lockDueIds(
+            transaction: StoreTransaction,
             now: Instant,
             limit: Int,
-            except: Collection<ID>,
+            excludedIds: Collection<ID>,
         ): List<ID> {
             if (limit <= 0) return emptyList()
-            val connection = tx.jdbc
-            return connection.query(sql.dueIds, { bind ->
-                bind.string(TaskStatus.SCHEDULED.name)
-                bind.instant(now)
-                bind.idArray(connection, idType.sqlType, except)
-                bind.int(limit)
-            }) { rs -> buildList { while (rs.next()) add(rs.id()) } }
+            val connection = transaction.jdbc
+            return connection.runQuery(sql.lockDueIds, { bind ->
+                bind.setString(TaskStatus.SCHEDULED.name)
+                bind.setInstant(now)
+                bind.setIdArray(connection, idType.sqlType, excludedIds)
+                bind.setInt(limit)
+            }) { resultSet -> buildList { while (resultSet.next()) add(resultSet.readId()) } }
         }
 
         override fun promote(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             ids: Collection<ID>,
             now: Instant,
         ): Int {
             if (ids.isEmpty()) return 0
-            val connection = tx.jdbc
+            val connection = transaction.jdbc
             return connection.update(sql.promote) { bind ->
-                bind.string(TaskStatus.PENDING.name)
-                bind.idArray(connection, idType.sqlType, ids)
-                bind.string(TaskStatus.SCHEDULED.name)
-                bind.instant(now)
+                bind.setString(TaskStatus.PENDING.name)
+                bind.setIdArray(connection, idType.sqlType, ids)
+                bind.setString(TaskStatus.SCHEDULED.name)
+                bind.setInstant(now)
             }
         }
 
-        override fun expiredLocks(
-            tx: StoreTransaction,
+        override fun lockTasksWithExpiredLock(
+            transaction: StoreTransaction,
             types: Collection<String>,
             now: Instant,
             limit: Int,
-            except: Collection<ID>,
+            excludedIds: Collection<ID>,
         ): List<ExpiredLock<ID>> {
             if (types.isEmpty() || limit <= 0) return emptyList()
-            val connection = tx.jdbc
-            return connection.query(sql.expiredLocks, { bind ->
-                bind.string(TaskStatus.RUNNING.name)
-                bind.instant(now)
-                bind.stringArray(connection, types)
-                bind.idArray(connection, idType.sqlType, except)
-                bind.int(limit)
-            }) { rs ->
+            val connection = transaction.jdbc
+            return connection.runQuery(sql.lockTasksWithExpiredLock, { bind ->
+                bind.setString(TaskStatus.RUNNING.name)
+                bind.setInstant(now)
+                bind.setStringArray(connection, types)
+                bind.setIdArray(connection, idType.sqlType, excludedIds)
+                bind.setInt(limit)
+            }) { resultSet ->
                 buildList {
-                    while (rs.next()) {
+                    while (resultSet.next()) {
                         add(
                             ExpiredLock(
-                                rs.claimedTask(now),
-                                rs.getString(names.lockedBy),
-                                rs.instant(names.lockedUntil)!!,
+                                resultSet.readClaimedTask(now),
+                                resultSet.getString(names.lockedBy),
+                                resultSet.getInstant(names.lockedUntil)!!,
                             ),
                         )
                     }
@@ -217,107 +221,118 @@ public class JdbcTaskStore<ID : Any>
         }
 
         override fun claim(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             types: Collection<String>,
             limit: Int,
-            terms: ClaimTerms,
+            request: StoreClaimRequest,
         ): List<ClaimedTask<ID>> {
             if (types.isEmpty() || limit <= 0) return emptyList()
-            val connection = tx.jdbc
-            return connection.query(sql.claim, { bind ->
-                bind.string(TaskStatus.PENDING.name)
-                bind.instant(terms.now)
-                bind.stringArray(connection, types)
-                bind.resourceFilter(connection, terms.resources)
-                bind.int(limit)
-                bind.claimFor(terms)
-            }) { rs -> rs.claimedTasks(terms.now) }
+            val connection = transaction.jdbc
+            return connection.runQuery(sql.claim, { bind ->
+                bind.setString(TaskStatus.PENDING.name)
+                bind.setInstant(request.now)
+                bind.setStringArray(connection, types)
+                bind.setResourceExclusion(connection, request.resourceExclusion)
+                bind.setInt(limit)
+                bind.setClaimRequest(request)
+            }) { resultSet -> resultSet.readClaimedTasks(request.now) }
         }
 
-        override fun dueGroups(
-            tx: StoreTransaction,
+        override fun readDueGroups(
+            transaction: StoreTransaction,
             types: Collection<String>,
-            terms: ClaimTerms,
+            request: StoreClaimRequest,
         ): List<ClaimGroup> {
             if (types.isEmpty()) return emptyList()
-            val connection = tx.jdbc
-            return connection.query(sql.dueGroups, { bind ->
-                bind.string(TaskStatus.PENDING.name)
-                bind.instant(terms.now)
-                bind.stringArray(connection, types)
-                bind.resourceFilter(connection, terms.resources)
-            }) { rs ->
+            val connection = transaction.jdbc
+            return connection.runQuery(sql.readDueGroups, { bind ->
+                bind.setString(TaskStatus.PENDING.name)
+                bind.setInstant(request.now)
+                bind.setStringArray(connection, types)
+                bind.setResourceExclusion(connection, request.resourceExclusion)
+            }) { resultSet ->
                 buildList {
-                    while (rs.next()) {
-                        add(ClaimGroup(rs.getInt(names.priority), rs.getString(names.type), rs.getString(names.lane)))
+                    while (resultSet.next()) {
+                        add(
+                            ClaimGroup(
+                                resultSet.getInt(names.priority),
+                                resultSet.getString(names.type),
+                                resultSet.getString(names.lane),
+                            ),
+                        )
                     }
                 }
             }
         }
 
         override fun claimFromGroup(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             group: ClaimGroup,
             limit: Int,
-            terms: ClaimTerms,
+            request: StoreClaimRequest,
         ): List<ClaimedTask<ID>> {
             if (limit <= 0) return emptyList()
-            val connection = tx.jdbc
+            val connection = transaction.jdbc
             val lane = group.lane
-            return connection.query(if (lane == null) sql.claimWithoutLane else sql.claimFromLane, { bind ->
-                bind.string(TaskStatus.PENDING.name)
-                bind.instant(terms.now)
-                bind.string(group.type)
-                if (lane != null) bind.string(lane)
-                bind.int(group.priority)
-                bind.resourceFilter(connection, terms.resources)
-                bind.int(limit)
-                bind.claimFor(terms)
-            }) { rs -> rs.claimedTasks(terms.now) }
+            return connection.runQuery(if (lane == null) sql.claimWithoutLane else sql.claimFromLane, { bind ->
+                bind.setString(TaskStatus.PENDING.name)
+                bind.setInstant(request.now)
+                bind.setString(group.type)
+                if (lane != null) bind.setString(lane)
+                bind.setInt(group.priority)
+                bind.setResourceExclusion(connection, request.resourceExclusion)
+                bind.setInt(limit)
+                bind.setClaimRequest(request)
+            }) { resultSet -> resultSet.readClaimedTasks(request.now) }
         }
 
-        override fun runningPerResource(
-            tx: StoreTransaction,
+        override fun countRunningPerResource(
+            transaction: StoreTransaction,
             now: Instant,
         ): Map<String, Int> =
-            tx.jdbc.query(sql.runningPerResource, { bind ->
-                bind.string(TaskStatus.RUNNING.name)
-                bind.string(TaskStatus.CANCELLED.name)
-                bind.instant(now)
-            }) { rs ->
+            transaction.jdbc.runQuery(sql.countRunningPerResource, { bind ->
+                bind.setString(TaskStatus.RUNNING.name)
+                bind.setString(TaskStatus.CANCELLED.name)
+                bind.setInstant(now)
+            }) { resultSet ->
                 buildMap {
-                    while (rs.next()) put(rs.getString(names.resource), rs.getInt(TaskSql.RUNNING_COUNT))
+                    while (resultSet.next()) {
+                        put(
+                            resultSet.getString(names.resource),
+                            resultSet.getInt(TaskSql.RUNNING_COUNT_ALIAS),
+                        )
+                    }
                 }
             }
 
         /** The resource filter's four arrays, bound only where the statements carry the condition. */
-        private fun Binder.resourceFilter(
+        private fun SqlParameterBinder.setResourceExclusion(
             connection: Connection,
-            filter: ResourceFilter,
+            filter: ResourceExclusion,
         ) {
             if (!filtersResources) return
-            stringArray(connection, filter.full)
-            stringArray(connection, filter.pausedPatterns)
-            stringArray(connection, filter.otherPatterns)
-            stringArray(connection, filter.blockedPatterns)
+            setStringArray(connection, filter.fullResources)
+            setStringArray(connection, filter.pausedPatterns)
+            setStringArray(connection, filter.otherPatterns)
+            setStringArray(connection, filter.blockedPatterns)
         }
 
-        private fun Binder.claimFor(terms: ClaimTerms) {
-            string(TaskStatus.RUNNING.name)
-            string(terms.workerId)
-            instant(terms.lockedUntil)
+        private fun SqlParameterBinder.setClaimRequest(request: StoreClaimRequest) {
+            setString(TaskStatus.RUNNING.name)
+            setString(request.workerId)
+            setInstant(request.lockedUntil)
         }
 
-        private fun ResultSet.claimedTasks(claimedAt: Instant): List<ClaimedTask<ID>> =
+        private fun ResultSet.readClaimedTasks(claimedAt: Instant): List<ClaimedTask<ID>> =
             buildList {
-                while (next()) add(claimedTask(claimedAt))
+                while (next()) add(readClaimedTask(claimedAt))
             }
 
-        private fun ResultSet.claimedTask(claimedAt: Instant): ClaimedTask<ID> =
+        private fun ResultSet.readClaimedTask(claimedAt: Instant): ClaimedTask<ID> =
             ClaimedTask(
-                id = id(),
+                id = readId(),
                 type = getString(names.type),
-                payload = payload(payloadColumns),
+                payload = readPayload(payloadColumns),
                 attempt = getInt(names.attempts),
                 version = getLong(names.version),
                 createdBy = getString(names.createdBy),
@@ -325,195 +340,201 @@ public class JdbcTaskStore<ID : Any>
                 lane = getString(names.lane),
                 priority = getInt(names.priority),
                 resource = getString(names.resource),
-                parentId = idOrNull(names.parentId),
+                parentId = readIdOrNull(names.parentId),
                 correlationId = getString(names.correlationId),
-                runAt = instant(names.runAt)!!,
+                runAt = getInstant(names.runAt)!!,
                 claimedAt = claimedAt,
-                createdAt = instant(names.createdAt)!!,
+                createdAt = getInstant(names.createdAt)!!,
             )
 
-        override fun heartbeat(
-            tx: StoreTransaction,
+        override fun extendLock(
+            transaction: StoreTransaction,
             id: ID,
             expectedVersion: Long,
             lockedUntil: Instant,
         ): Boolean {
             val updated =
-                tx.jdbc.update(sql.heartbeat) { bind ->
-                    bind.instant(lockedUntil)
-                    bind.id(id)
-                    bind.long(expectedVersion)
-                    bind.string(TaskStatus.RUNNING.name)
+                transaction.jdbc.update(sql.extendLock) { bind ->
+                    bind.setInstant(lockedUntil)
+                    bind.setId(id)
+                    bind.setLong(expectedVersion)
+                    bind.setString(TaskStatus.RUNNING.name)
                 }
             return updated == 1
         }
 
-        override fun holdCancelled(
-            tx: StoreTransaction,
+        override fun extendCancelledTaskLock(
+            transaction: StoreTransaction,
             id: ID,
             workerId: String,
             lockedUntil: Instant,
         ): Boolean =
-            tx.jdbc.update(sql.holdCancelled) { bind ->
-                bind.instant(lockedUntil)
-                bind.id(id)
-                bind.string(workerId)
-                bind.string(TaskStatus.CANCELLED.name)
+            transaction.jdbc.update(sql.extendCancelledTaskLock) { bind ->
+                bind.setInstant(lockedUntil)
+                bind.setId(id)
+                bind.setString(workerId)
+                bind.setString(TaskStatus.CANCELLED.name)
             } == 1
 
         override fun unlockCancelled(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             id: ID,
             workerId: String,
         ): Boolean =
-            tx.jdbc.update(sql.unlockCancelled) { bind ->
-                bind.id(id)
-                bind.string(workerId)
-                bind.string(TaskStatus.CANCELLED.name)
+            transaction.jdbc.update(sql.unlockCancelled) { bind ->
+                bind.setId(id)
+                bind.setString(workerId)
+                bind.setString(TaskStatus.CANCELLED.name)
             } == 1
 
         override fun unlockExpiredCancelled(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             now: Instant,
         ): Int =
-            tx.jdbc.update(sql.unlockExpiredCancelled) { bind ->
-                bind.string(TaskStatus.CANCELLED.name)
-                bind.instant(now)
+            transaction.jdbc.update(sql.unlockExpiredCancelled) { bind ->
+                bind.setString(TaskStatus.CANCELLED.name)
+                bind.setInstant(now)
             }
 
         override fun finish(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             id: ID,
             expectedVersion: Long,
-            outcome: Outcome,
+            outcome: TaskRunOutcome,
             now: Instant,
         ): Boolean {
-            if (outcome is Outcome.Deferred) return defer(tx, id, expectedVersion, outcome)
+            if (outcome is TaskRunOutcome.Deferred) return defer(transaction, id, expectedVersion, outcome)
             // The error is what a failed attempt left; what somebody said about the outcome is the status
             // reason (ADR 0056)
             val (status, runAt, error) =
                 when (outcome) {
-                    is Outcome.Succeeded -> Triple(TaskStatus.SUCCEEDED, null, null)
-                    is Outcome.Rejected -> Triple(TaskStatus.FAILED, null, null)
-                    is Outcome.Retry -> Triple(TaskStatus.SCHEDULED, outcome.runAt, outcome.error)
-                    is Outcome.Failed -> Triple(TaskStatus.FAILED, null, outcome.error)
-                    is Outcome.HandedOver -> Triple(TaskStatus.ON_HOLD, null, null)
-                    is Outcome.Deferred -> error("handled above")
+                    is TaskRunOutcome.Succeeded -> Triple(TaskStatus.SUCCEEDED, null, null)
+                    is TaskRunOutcome.Rejected -> Triple(TaskStatus.FAILED, null, null)
+                    is TaskRunOutcome.Retry -> Triple(TaskStatus.SCHEDULED, outcome.runAt, outcome.error)
+                    is TaskRunOutcome.Failed -> Triple(TaskStatus.FAILED, null, outcome.error)
+                    is TaskRunOutcome.HandedOver -> Triple(TaskStatus.ON_HOLD, null, null)
+                    is TaskRunOutcome.Deferred -> error("handled above")
                 }
             val reason =
                 when (outcome) {
-                    is Outcome.Rejected -> outcome.reason
-                    is Outcome.HandedOver -> outcome.reason
+                    is TaskRunOutcome.Rejected -> outcome.reason
+                    is TaskRunOutcome.HandedOver -> outcome.reason
                     else -> null
                 }
             // A refused result is a failure that keeps its result (ADR 0053)
             val result =
                 when (outcome) {
-                    is Outcome.Succeeded -> outcome.result
-                    is Outcome.Rejected -> outcome.result
+                    is TaskRunOutcome.Succeeded -> outcome.result
+                    is TaskRunOutcome.Rejected -> outcome.result
                     else -> null
                 }
             val updated =
-                tx.jdbc.update(sql.finish) { bind ->
-                    bind.string(status.name)
-                    bind.instant(runAt)
+                transaction.jdbc.update(sql.finish) { bind ->
+                    bind.setString(status.name)
+                    bind.setInstant(runAt)
                     // A hand-over did not fail: the error of an earlier attempt stays
-                    bind.boolean(outcome is Outcome.HandedOver)
-                    bind.string(error)
-                    bind.string(reason)
+                    bind.setBoolean(outcome is TaskRunOutcome.HandedOver)
+                    bind.setString(error)
+                    bind.setString(reason)
                     // A retry and a hand-over leave the task open, so it has no finish time
-                    bind.instant(now.takeIf { status.isFinished })
-                    bind.string(result)
-                    bind.string(ProvenanceJson.encode(outcome.provenance))
-                    bind.id(id)
-                    bind.long(expectedVersion)
-                    bind.string(TaskStatus.RUNNING.name)
+                    bind.setInstant(now.takeIf { status.isFinished })
+                    bind.setString(result)
+                    bind.setString(ProvenanceJsonCodec.encode(outcome.provenance))
+                    bind.setId(id)
+                    bind.setLong(expectedVersion)
+                    bind.setString(TaskStatus.RUNNING.name)
                 }
             return updated == 1
         }
 
         private fun defer(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             id: ID,
             expectedVersion: Long,
-            outcome: Outcome.Deferred,
+            outcome: TaskRunOutcome.Deferred,
         ): Boolean =
-            tx.jdbc.update(sql.defer) { bind ->
-                bind.string(TaskStatus.SCHEDULED.name)
-                bind.instant(outcome.runAt)
-                bind.string(outcome.reason)
-                bind.string(ProvenanceJson.encode(outcome.provenance))
-                bind.id(id)
-                bind.long(expectedVersion)
-                bind.string(TaskStatus.RUNNING.name)
+            transaction.jdbc.update(sql.defer) { bind ->
+                bind.setString(TaskStatus.SCHEDULED.name)
+                bind.setInstant(outcome.runAt)
+                bind.setString(outcome.reason)
+                bind.setString(ProvenanceJsonCodec.encode(outcome.provenance))
+                bind.setId(id)
+                bind.setLong(expectedVersion)
+                bind.setString(TaskStatus.RUNNING.name)
             } == 1
 
         override fun release(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             id: ID,
             expectedVersion: Long,
         ): Boolean {
             val updated =
-                tx.jdbc.update(sql.release) { bind ->
-                    bind.string(TaskStatus.PENDING.name)
-                    bind.id(id)
-                    bind.long(expectedVersion)
-                    bind.string(TaskStatus.RUNNING.name)
+                transaction.jdbc.update(sql.release) { bind ->
+                    bind.setString(TaskStatus.PENDING.name)
+                    bind.setId(id)
+                    bind.setLong(expectedVersion)
+                    bind.setString(TaskStatus.RUNNING.name)
                 }
             return updated == 1
         }
 
         override fun lockSchedule(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             name: String,
         ) {
-            tx.jdbc.query(sql.lockSchedule, { bind -> bind.string(name) }) { rs -> rs.next() }
+            transaction.jdbc.runQuery(
+                sql.lockSchedule,
+                { bind -> bind.setString(name) },
+            ) { resultSet -> resultSet.next() }
         }
 
         override fun find(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             id: ID,
         ): TaskRecord<ID>? =
-            tx.jdbc.query(sql.find, { bind -> bind.id(id) }) { rs -> if (rs.next()) rs.record() else null }
+            transaction.jdbc.runQuery(
+                sql.find,
+                { bind -> bind.setId(id) },
+            ) { resultSet -> if (resultSet.next()) resultSet.record() else null }
 
         override fun search(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             query: TaskQuery,
         ): List<TaskRecord<ID>> {
-            val connection = tx.jdbc
-            return connection.query(sql.search(query), { bind ->
-                query.createdBy?.let { bind.string(it) }
-                if (query.types.isNotEmpty()) bind.stringArray(connection, query.types.toList())
-                if (query.statuses.isNotEmpty()) bind.stringArray(connection, query.statuses.map { it.name })
-                query.correlationId?.let { bind.string(it) }
-                query.lane?.let { bind.string(it) }
-                query.parentId?.let { bind.id(it) }
-                query.olderThan?.let {
-                    bind.instant(it.createdAt)
-                    bind.id(it.id)
+            val connection = transaction.jdbc
+            return connection.runQuery(sql.search(query), { bind ->
+                query.createdBy?.let { bind.setString(it) }
+                if (query.types.isNotEmpty()) bind.setStringArray(connection, query.types.toList())
+                if (query.statuses.isNotEmpty()) bind.setStringArray(connection, query.statuses.map { it.name })
+                query.correlationId?.let { bind.setString(it) }
+                query.lane?.let { bind.setString(it) }
+                query.parentId?.let { bind.setId(it) }
+                query.cursor?.let {
+                    bind.setInstant(it.createdAt)
+                    bind.setId(it.id)
                 }
-                bind.int(query.limit)
-            }) { rs -> generateSequence { if (rs.next()) rs.record() else null }.toList() }
+                bind.setInt(query.limit)
+            }) { resultSet -> generateSequence { if (resultSet.next()) resultSet.record() else null }.toList() }
         }
 
-        override fun backlog(
-            tx: StoreTransaction,
+        override fun readBacklog(
+            transaction: StoreTransaction,
             now: Instant,
         ): List<Backlog> {
-            val connection = tx.jdbc
+            val connection = transaction.jdbc
             val rows =
-                connection.query(sql.backlog, { bind ->
-                    bind.instant(now)
-                    bind.stringArray(connection, Backlog.STATUSES.map { it.name })
-                }) { rs ->
+                connection.runQuery(sql.readBacklog, { bind ->
+                    bind.setInstant(now)
+                    bind.setStringArray(connection, Backlog.COUNTED_STATUSES.map { it.name })
+                }) { resultSet ->
                     buildList {
-                        while (rs.next()) {
+                        while (resultSet.next()) {
                             add(
                                 Backlog.Row(
-                                    type = rs.getString(names.type),
-                                    status = TaskStatus.valueOf(rs.getString(names.status)),
-                                    count = rs.getLong(TaskSql.BACKLOG_COUNT),
-                                    oldestDue = rs.instant(TaskSql.BACKLOG_OLDEST_DUE),
+                                    type = resultSet.getString(names.type),
+                                    status = TaskStatus.valueOf(resultSet.getString(names.status)),
+                                    count = resultSet.getLong(TaskSql.BACKLOG_COUNT_ALIAS),
+                                    oldestDueAt = resultSet.getInstant(TaskSql.BACKLOG_OLDEST_DUE_ALIAS),
                                 ),
                             )
                         }
@@ -524,118 +545,126 @@ public class JdbcTaskStore<ID : Any>
 
         private fun ResultSet.record(): TaskRecord<ID> =
             TaskRecord(
-                id = id(),
+                id = readId(),
                 type = getString(names.type),
                 status = TaskStatus.valueOf(getString(names.status)),
-                payload = payload(payloadColumns),
-                runAt = instant(names.runAt)!!,
+                payload = readPayload(payloadColumns),
+                runAt = getInstant(names.runAt)!!,
                 attempts = getInt(names.attempts),
                 lastError = getString(names.lastError),
                 statusReason = getString(names.statusReason),
                 lockedBy = getString(names.lockedBy),
-                lockedUntil = instant(names.lockedUntil),
+                lockedUntil = getInstant(names.lockedUntil),
                 version = getLong(names.version),
-                createdAt = instant(names.createdAt)!!,
+                createdAt = getInstant(names.createdAt)!!,
                 idempotencyKey = getString(names.idempotencyKey),
                 createdBy = getString(names.createdBy),
                 payloadVersion = getInt(names.payloadVersion),
-                finishedAt = instant(names.finishedAt),
+                finishedAt = getInstant(names.finishedAt),
                 lane = getString(names.lane),
                 priority = getInt(names.priority),
                 resource = getString(names.resource),
                 resumedBy = getString(names.resumedBy),
-                resumedAt = instant(names.resumedAt),
-                parentId = idOrNull(names.parentId),
+                resumedAt = getInstant(names.resumedAt),
+                parentId = readIdOrNull(names.parentId),
                 correlationId = getString(names.correlationId),
                 result = getString(names.result),
-                provenance = ProvenanceJson.decode(getString(names.provenance)),
+                provenance = ProvenanceJsonCodec.decode(getString(names.provenance)),
                 preview = getString(names.preview),
             )
 
         override fun move(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             id: ID,
-            from: Collection<TaskStatus>,
-            to: TaskStatus,
+            fromStatuses: Collection<TaskStatus>,
+            toStatus: TaskStatus,
             reason: String?,
             now: Instant,
         ): TaskStatus? {
-            val connection = tx.jdbc
-            return connection.query(sql.move(to), { bind ->
-                bind.instant(now)
-                bind.string(reason)
-                bind.id(id)
-                bind.stringArray(connection, from.map { it.name })
-            }) { rs -> if (rs.next()) TaskStatus.valueOf(rs.getString(TaskSql.MOVED_FROM)) else null }
+            val connection = transaction.jdbc
+            return connection.runQuery(sql.move(toStatus), { bind ->
+                bind.setInstant(now)
+                bind.setString(reason)
+                bind.setId(id)
+                bind.setStringArray(connection, fromStatuses.map { it.name })
+            }) { resultSet ->
+                if (resultSet.next()) {
+                    TaskStatus.valueOf(
+                        resultSet.getString(TaskSql.MOVED_FROM_ALIAS),
+                    )
+                } else {
+                    null
+                }
+            }
         }
 
         override fun resume(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             id: ID,
             actor: String,
             now: Instant,
         ): Boolean =
-            tx.jdbc.update(sql.resume) { bind ->
-                bind.string(actor)
-                bind.instant(now)
-                bind.string(null)
-                bind.id(id)
+            transaction.jdbc.update(sql.resume) { bind ->
+                bind.setString(actor)
+                bind.setInstant(now)
+                bind.setString(null)
+                bind.setId(id)
             } == 1
 
         override fun resumeLane(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             lane: String,
             reason: String,
             actor: String,
             now: Instant,
         ): Int =
-            tx.jdbc.update(sql.resumeLane) { bind ->
-                bind.string(actor)
-                bind.instant(now)
-                bind.string(reason)
-                bind.string(lane)
+            transaction.jdbc.update(sql.resumeLane) { bind ->
+                bind.setString(actor)
+                bind.setInstant(now)
+                bind.setString(reason)
+                bind.setString(lane)
             }
 
         override fun deleteFinished(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             type: String,
             finishedBefore: Instant,
             limit: Int,
-        ): Int = deleteFinished(tx, type, FINISHED_STATUSES, finishedBefore, limit)
+        ): Int = deleteFinished(transaction, type, FINISHED_STATUSES, finishedBefore, limit)
 
         override fun deleteFinished(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             type: String,
             statuses: Set<TaskStatus>,
             finishedBefore: Instant,
             limit: Int,
         ): Int =
-            tx.jdbc.update(sql.deleteFinished) { bind ->
-                bind.expired(tx.jdbc, type, statuses, finishedBefore, limit)
+            transaction.jdbc.update(sql.deleteFinished) { bind ->
+                bind.setExpiredParameters(transaction.jdbc, type, statuses, finishedBefore, limit)
             }
 
         override fun archiveFinished(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             type: String,
             finishedBefore: Instant,
             limit: Int,
             archiveTable: String,
-        ): Int = archiveFinished(tx, type, FINISHED_STATUSES, finishedBefore, limit, archiveTable)
+        ): Int = archiveFinished(transaction, type, FINISHED_STATUSES, finishedBefore, limit, archiveTable)
 
         override fun archiveFinished(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             type: String,
             statuses: Set<TaskStatus>,
             finishedBefore: Instant,
             limit: Int,
             archiveTable: String,
         ): Int =
-            tx.jdbc.update(
+            transaction.jdbc.update(
                 sql.archiveFinished(archiveTable),
-            ) { bind -> bind.expired(tx.jdbc, type, statuses, finishedBefore, limit) }
+            ) { bind -> bind.setExpiredParameters(transaction.jdbc, type, statuses, finishedBefore, limit) }
 
         /** The statement takes the finished statuses to remove as one array (ADR 0053). */
-        private fun Binder.expired(
+        private fun SqlParameterBinder.setExpiredParameters(
             connection: Connection,
             type: String,
             statuses: Set<TaskStatus>,
@@ -643,14 +672,14 @@ public class JdbcTaskStore<ID : Any>
             limit: Int,
         ) {
             require(statuses.isNotEmpty() && statuses.all { it.isFinished }) { "retention removes finished rows only" }
-            string(type)
-            stringArray(connection, statuses.map { it.name })
-            instant(finishedBefore)
-            instant(finishedBefore)
-            int(limit)
+            setString(type)
+            setStringArray(connection, statuses.map { it.name })
+            setInstant(finishedBefore)
+            setInstant(finishedBefore)
+            setInt(limit)
         }
 
-        private fun ResultSet.id(): ID = getObject(names.id, idType.javaType)
+        private fun ResultSet.readId(): ID = getObject(names.id, idType.javaType)
 
-        private fun ResultSet.idOrNull(column: String): ID? = getObject(column, idType.javaType)
+        private fun ResultSet.readIdOrNull(column: String): ID? = getObject(column, idType.javaType)
     }

@@ -1,0 +1,493 @@
+package io.github.pendenzlib.cycle
+
+import io.github.pendenzlib.ListenerEventBuffer
+import io.github.pendenzlib.QueueOperationRunner
+import io.github.pendenzlib.TaskRegistry
+import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.listener.CallerContextProvider
+import io.github.pendenzlib.listener.QueueOperation
+import io.github.pendenzlib.store.CycleRecurrenceStore
+import io.github.pendenzlib.store.CycleStore
+import io.github.pendenzlib.store.NewCycle
+import io.github.pendenzlib.store.StoreTransaction
+import io.github.pendenzlib.store.TaskStore
+import java.sql.Connection
+import java.time.Clock
+import java.time.Instant
+
+/**
+ * The operations on the cycles of a queue: starting, planning, reading, pausing, resuming and cancelling
+ * them, and the rules by which they recur (ADR 0016, ADR 0057, ADR 0059). Read from
+ * [io.github.pendenzlib.Pendenz.cycles]; an operation throws an [IllegalStateException] when it is called on
+ * a queue without `enableCycles()`, or without `enableRecurringCycles()` for a recurrence (ADR 0063).
+ */
+@Suppress("TooManyFunctions") // one function per operation on a cycle
+public class CycleService<ID : Any> internal constructor(
+    private val store: TaskStore<ID>,
+    private val registry: TaskRegistry<ID>,
+    private val clock: Clock,
+    private val operationRunner: QueueOperationRunner<ID>,
+) {
+    private val cycleStore: CycleStore<ID>
+        get() = checkNotNull(store.cycles) { "cycles are not enabled; call enableCycles() on the builder" }
+
+    /** Plans cycles and changes plans (ADR 0057); reads the cycle store when it is used, not before. */
+    private val planner = CyclePlanner(registry, clock) { cycleStore }
+
+    /**
+     * Starts a cycle: inserts the cycle row and its tasks in one transaction
+     * of its own. The tasks come from a query or a list, see [CycleTaskDefinition];
+     * they share the cycle's id as their lane, and the priority and the
+     * resource of [options]. See ADR 0016 and ADR 0017.
+     *
+     * For every rule of `cycleAfter` whose predecessor is [type], the same
+     * transaction inserts a planned cycle of the rule's type behind this
+     * one; the listener hears of each plan after the start (ADR 0067).
+     *
+     * @param options the optional attributes of the cycle; see [CycleOptions].
+     * @return the cycle's id.
+     */
+    public suspend fun <P : Any> start(
+        type: TaskType<P>,
+        tasks: CycleTaskDefinition<P>,
+        options: CycleOptions<ID> = CycleOptions(),
+    ): ID {
+        val start = createStartRequest(type, tasks, options)
+        return operationRunner.runReported { transaction, events -> startInTransaction(transaction, events, start) }
+    }
+
+    /** Starts a cycle with the attributes [configure] sets on the builder of [CycleOptions]. */
+    @JvmSynthetic
+    public suspend inline fun <P : Any> start(
+        type: TaskType<P>,
+        tasks: CycleTaskDefinition<P>,
+        configure: CycleOptions.Builder<ID>.() -> Unit,
+    ): ID = start(type, tasks, CycleOptions<ID>().toBuilder().apply(configure).build())
+
+    /**
+     * Starts a cycle inside the caller's transaction; the query runs there
+     * too. The listener hears of it when this returns, before the caller's
+     * commit (ADR 0032).
+     */
+    public fun <P : Any> start(
+        connection: Connection,
+        type: TaskType<P>,
+        tasks: CycleTaskDefinition<P>,
+        options: CycleOptions<ID> = CycleOptions(),
+    ): ID {
+        val start = createStartRequest(type, tasks, options)
+        return operationRunner.runReportedIn(
+            connection,
+        ) { transaction, events -> startInTransaction(transaction, events, start) }
+    }
+
+    /**
+     * Starts a cycle inside the caller's transaction, with the attributes [configure] sets on the builder of
+     * [CycleOptions].
+     */
+    @JvmSynthetic
+    public inline fun <P : Any> start(
+        connection: Connection,
+        type: TaskType<P>,
+        tasks: CycleTaskDefinition<P>,
+        configure: CycleOptions.Builder<ID>.() -> Unit,
+    ): ID = start(connection, type, tasks, CycleOptions<ID>().toBuilder().apply(configure).build())
+
+    /** The cycle start of the overloads, with the caller's identity read on the caller's thread. */
+    private fun <P : Any> createStartRequest(
+        type: TaskType<P>,
+        tasks: CycleTaskDefinition<P>,
+        options: CycleOptions<ID>,
+    ): CycleStartRequest<ID, P> {
+        registry.requireRegistered(type)
+        val start =
+            CycleStartRequest(
+                type,
+                tasks,
+                options.description,
+                operationRunner.resolveActor(options.createdBy),
+                options.priority,
+                options.id,
+                options.resource,
+                operationRunner.resolveCorrelationId(options.correlationId),
+            )
+        ReservedCreatorCheck.requireNone(start.createdBy)
+        return start
+    }
+
+    private fun startInTransaction(
+        transaction: StoreTransaction,
+        events: ListenerEventBuffer<ID>,
+        start: CycleStartRequest<ID, *>,
+    ): ID {
+        val started =
+            CycleStarter(
+                store,
+                cycleStore,
+                registry.cycleSuccessors,
+            ).start(transaction, start, clock.instant())
+        events.add { started.report(it) }
+        return started.started.id
+    }
+
+    /**
+     * Plans a cycle (ADR 0057): inserts a cycle row as `PLANNED`, without
+     * tasks, in a transaction of its own. The pass for cycles of a worker
+     * starts it once [PlanOptions.startsAt] has come and the cycle
+     * [PlanOptions.startsAfter] has ended, with the tasks of the source
+     * registered for [type] with
+     * [io.github.pendenzlib.Pendenz.Builder.cycleSource]. Without either
+     * condition it starts with the next pass.
+     *
+     * The predecessor may be planned, running or finished, and several
+     * cycles may name the same one. The tasks get the creator of the plan
+     * as theirs.
+     *
+     * @param options the optional attributes of the plan; see [PlanOptions].
+     * @return the cycle's id.
+     * @throws IllegalArgumentException for a type that is not registered or has no cycle source on this queue,
+     *   a predecessor that names no cycle or names a cancelled one while [PredecessorEnd.FINISHED] is asked
+     *   for, and a [PlanOptions.startsAfterEnd] without a [PlanOptions.startsAfter].
+     */
+    public suspend fun plan(
+        type: TaskType<*>,
+        options: PlanOptions<ID> = PlanOptions(),
+    ): ID {
+        val plan = createPlan(type, options)
+        return operationRunner.runReported {
+            transaction,
+            events,
+            ->
+            planner.insert(transaction, plan).also { events.addCycleMoved(it) }.id
+        }
+    }
+
+    /** Plans a cycle with the attributes [configure] sets on the builder of [PlanOptions]. */
+    @JvmSynthetic
+    public suspend inline fun plan(
+        type: TaskType<*>,
+        configure: PlanOptions.Builder<ID>.() -> Unit,
+    ): ID = plan(type, PlanOptions<ID>().toBuilder().apply(configure).build())
+
+    /**
+     * Plans a cycle inside the caller's transaction. The listener hears of
+     * it when this returns, before the caller's commit (ADR 0032).
+     */
+    public fun plan(
+        connection: Connection,
+        type: TaskType<*>,
+        options: PlanOptions<ID> = PlanOptions(),
+    ): ID {
+        val plan = createPlan(type, options)
+        return operationRunner.runReportedIn(connection) { transaction, events ->
+            planner
+                .insert(transaction, plan)
+                .also {
+                    events.addCycleMoved(it)
+                }.id
+        }
+    }
+
+    /**
+     * Plans a cycle inside the caller's transaction, with the attributes [configure] sets on the builder of
+     * [PlanOptions].
+     */
+    @JvmSynthetic
+    public inline fun plan(
+        connection: Connection,
+        type: TaskType<*>,
+        configure: PlanOptions.Builder<ID>.() -> Unit,
+    ): ID = plan(connection, type, PlanOptions<ID>().toBuilder().apply(configure).build())
+
+    /** The plan of the overloads, checked, with the caller's identity read on the caller's thread. */
+    private fun createPlan(
+        type: TaskType<*>,
+        options: PlanOptions<ID>,
+    ): NewCycle<ID> {
+        CycleStartReentryGuard.requireNotStarting(store, options.startsAfter, "cycles.plan behind it")
+        return planner.plan(
+            type,
+            options.startsAt,
+            options.startsAfter,
+            options.startsAfterEnd,
+            options.description,
+            operationRunner.resolveActor(options.createdBy),
+            options.id,
+            options.paused,
+        )
+    }
+
+    /**
+     * Changes the plan of a cycle that is `PLANNED` (ADR 0057), in a
+     * transaction of its own. The call gives the whole plan: a condition
+     * that is left out is removed, and a call without any makes the cycle
+     * due at once, so that the next pass starts it. A cycle that is paused
+     * keeps its mark and waits for [resume] (ADR 0064).
+     *
+     * Returns false and changes nothing for a cycle that is not `PLANNED`
+     * any more or does not exist. The listener hears [QueueOperation.REPLAN_CYCLE]
+     * with [CallerContextProvider.resolveActor] as the actor.
+     *
+     * @throws IllegalArgumentException for what [plan] refuses about a predecessor, and for a
+     *   [startsAfter] that is the cycle itself or a cycle that waits for it.
+     */
+    public suspend fun replan(
+        id: ID,
+        startsAt: Instant? = null,
+        startsAfter: ID? = null,
+        startsAfterEnd: PredecessorEnd? = null,
+    ): Boolean {
+        CycleStartReentryGuard.requireNotStarting(store, id, "cycles.replan")
+        CycleStartReentryGuard.requireNotStarting(store, startsAfter, "cycles.replan of a cycle behind it")
+        val change =
+            planner.change(
+                id,
+                startsAt,
+                startsAfter,
+                startsAfterEnd,
+                operationRunner.callerContextProvider.resolveActor(),
+            )
+        return operationRunner.runReported { transaction, events ->
+            planner.replan(transaction, change)?.also { events.addCycleMoved(it) } !=
+                null
+        }
+    }
+
+    /**
+     * Changes the plan of a cycle inside the caller's transaction. The
+     * listener hears of it when this returns, before the caller's commit
+     * (ADR 0032).
+     */
+    public fun replan(
+        connection: Connection,
+        id: ID,
+        startsAt: Instant? = null,
+        startsAfter: ID? = null,
+        startsAfterEnd: PredecessorEnd? = null,
+    ): Boolean {
+        CycleStartReentryGuard.requireNotStarting(store, id, "cycles.replan")
+        CycleStartReentryGuard.requireNotStarting(store, startsAfter, "cycles.replan of a cycle behind it")
+        val change =
+            planner.change(
+                id,
+                startsAt,
+                startsAfter,
+                startsAfterEnd,
+                operationRunner.callerContextProvider.resolveActor(),
+            )
+        return operationRunner.runReportedIn(connection) { transaction, events ->
+            planner.replan(transaction, change)?.also { events.addCycleMoved(it) } !=
+                null
+        }
+    }
+
+    private val recurrenceStore: CycleRecurrenceStore
+        get() =
+            checkNotNull(
+                store.cycleRecurrences,
+            ) { "recurring cycles are not enabled; call enableRecurringCycles() on the builder" }
+
+    /**
+     * Writes the rule by which the cycles of [type] recur, replacing the one the type has (ADR 0059,
+     * ADR 0069). While the recurrence is [enabled], the pass for cycles keeps one planned cycle ahead for it,
+     * created by `recurrence:` and the name of the type; switched off, it plans nothing further. A cycle
+     * that is planned already stays as it is: a changed rule holds for the cycle after it.
+     *
+     * The first cycle of a recurrence that counts from an end is due at once, also beside a cycle of the
+     * type that was started by hand and still runs: such a cycle is not counted, and the two overlap. The
+     * source is asked once, at the start, and its rows are inserted without a look at tasks that exist.
+     *
+     * The core checks no permission and records no actor for this call (ADR 0052).
+     *
+     * @throws IllegalArgumentException when [type] is not registered or has no cycle source on this queue.
+     */
+    public suspend fun setRecurrence(
+        type: TaskType<*>,
+        recurrence: CycleRecurrence,
+        enabled: Boolean = true,
+    ) {
+        requireCycleSource(type)
+        val setting = CycleRecurrenceSetting.of(type.name, recurrence, enabled)
+        store.runInTransaction { recurrenceStore.setRecurrence(it, setting) }
+    }
+
+    /**
+     * Removes the recurrence of the task type named [type], also that of a type this queue does not know;
+     * returns whether there was one. A cycle that is planned already stays (ADR 0059).
+     */
+    public suspend fun removeRecurrence(type: String): Boolean =
+        store.runInTransaction { recurrenceStore.removeRecurrence(it, type) }
+
+    /** Every recurrence as its row stands, by type, also rows that no rule can be read from (ADR 0059). */
+    public suspend fun readRecurrences(): List<CycleRecurrenceSetting> =
+        store.runInReadTransaction { recurrenceStore.readRecurrences(it) }
+
+    private fun requireCycleSource(type: TaskType<*>) {
+        registry.requireRegistered(type)
+        require(type.name in registry.cycleSources) {
+            "task type '${type.name}' has no cycle source on this queue; register one with cycleSource()"
+        }
+    }
+
+    /** Reads a cycle back. */
+    public suspend fun find(id: ID): CycleRecord<ID>? = store.runInReadTransaction { cycleStore.findCycle(it, id) }
+
+    /** How many tasks of the cycle are in each status; statuses without tasks are absent. */
+    public suspend fun readProgress(id: ID): Map<TaskStatus, Int> =
+        store.runInReadTransaction { cycleStore.countLane(it, CycleLaneCodec.encode(id)) }
+
+    /**
+     * Pauses a cycle. An ACTIVE cycle becomes PAUSED: its waiting tasks are
+     * ON_HOLD with the reason [CycleStore.PAUSED_REASON], running ones
+     * finish, and tasks that are held already keep their reason. A PLANNED
+     * cycle stays PLANNED and is marked ([CycleRecord.paused]): the pass
+     * does not start it until [resume], whatever its conditions (ADR 0064).
+     *
+     * Returns false when nothing changed: the cycle is paused already, has
+     * ended or does not exist. A pause that meets the start of a planned
+     * cycle waits for it, as long as the cycle's source takes, and then
+     * pauses the started cycle; the listener's event says which it was by
+     * the status before.
+     *
+     * @throws IllegalStateException when called from the cycle source of this cycle while it is started.
+     */
+    public suspend fun pause(
+        id: ID,
+        actor: String? = null,
+    ): Boolean {
+        CycleStartReentryGuard.requireNotStarting(store, id, "cycles.pause")
+        return setPausedMark(id, actor, QueueOperation.PAUSE_CYCLE, paused = true) ||
+            move(id, actor, QueueOperation.PAUSE_CYCLE, CycleStatus.PAUSED) { transaction, now ->
+                cycleStore.holdLane(transaction, CycleLaneCodec.encode(id), CycleStore.PAUSED_REASON, now)
+            }
+    }
+
+    /**
+     * Resumes a cycle. A PAUSED cycle becomes ACTIVE: the tasks the pause
+     * held are PENDING again, or SCHEDULED when their run time lies ahead;
+     * tasks held for another reason stay held. A PLANNED cycle that is
+     * paused loses the mark and is due when its conditions hold, at the
+     * next pass at the earliest (ADR 0064). Returns false when nothing
+     * changed: the cycle is not paused or does not exist.
+     */
+    public suspend fun resume(
+        id: ID,
+        actor: String? = null,
+    ): Boolean =
+        setPausedMark(id, actor, QueueOperation.RESUME_CYCLE, paused = false) ||
+            move(
+                id,
+                actor,
+                QueueOperation.RESUME_CYCLE,
+                CycleStatus.ACTIVE,
+                setOf(CycleStatus.PAUSED),
+            ) { transaction, now ->
+                cycleStore.releaseLane(transaction, CycleLaneCodec.encode(id), CycleStore.PAUSED_REASON, now)
+            }
+
+    /**
+     * Cancels an ACTIVE or PAUSED cycle and every task of it that is not finished, or calls a PLANNED cycle
+     * off, which has no tasks (ADR 0057). Returns false otherwise, also for an id that does not exist.
+     *
+     * The cycle is CANCELLED at once, and so are the rows of its running tasks. Their handlers go on until the
+     * next heartbeat cancels them, or until they return when they do not react to the cancellation (see
+     * [io.github.pendenzlib.Pendenz.cancel]). A cycle planned behind this one with [PredecessorEnd.ANY] waits
+     * until they have returned (ADR 0061); one whose handler never returns keeps it PLANNED until its worker
+     * is stopped or [replan] takes the predecessor out of the plan.
+     *
+     * A cycle a rule of `cycleAfter` planned behind this one is not cancelled by this call. The next pass for
+     * cycles of a queue with a rule calls it off, unless the rule says [PredecessorEnd.ANY] or the successor
+     * is paused (ADR 0067).
+     */
+    public suspend fun cancel(
+        id: ID,
+        actor: String? = null,
+    ): Boolean {
+        CycleStartReentryGuard.requireNotStarting(store, id, "cycles.cancel")
+        return move(id, actor, QueueOperation.CANCEL_CYCLE, CycleStatus.CANCELLED) { transaction, now ->
+            cycleStore.cancelLane(transaction, CycleLaneCodec.encode(id), now)
+        }
+    }
+
+    /**
+     * Resumes every task of an ACTIVE cycle that is held with exactly
+     * [reason], of whatever type, in one statement, records [actor] and
+     * returns how many; a cycle in another status gets 0. Tasks held for
+     * another reason stay held (ADR 0054).
+     */
+    public suspend fun resumeHeld(
+        id: ID,
+        reason: String,
+        actor: String,
+    ): Int =
+        operationRunner.runReported { transaction, events ->
+            val cycle = cycleStore.findCycle(transaction, id) ?: return@runReported 0
+            if (cycle.status != CycleStatus.ACTIVE) return@runReported 0
+            val resumed = store.resumeLane(transaction, CycleLaneCodec.encode(id), reason, actor, clock.instant())
+            if (resumed > 0) {
+                val event =
+                    CycleEvent(
+                        id,
+                        cycle.type,
+                        QueueOperation.RESUME_HELD,
+                        cycle.status,
+                        cycle.status,
+                        actor,
+                        resumed,
+                        0,
+                    )
+                events.add { it.onCycleMoved(event) }
+            }
+            resumed
+        }
+
+    /**
+     * Writes the mark of a planned cycle and reports it once committed (ADR 0064). False, with nothing
+     * reported, for a cycle that is not PLANNED or has the mark as asked. The statement is the first of the
+     * two a pause or a resume runs: a cycle goes from planned to started and never back, so the move of the
+     * status that follows a false meets every cycle this one missed.
+     */
+    private suspend fun setPausedMark(
+        id: ID,
+        actor: String?,
+        operation: QueueOperation,
+        paused: Boolean,
+    ): Boolean {
+        val who = operationRunner.resolveActor(actor)
+        return operationRunner.runReported { transaction, events ->
+            if (!cycleStore.pausePlannedCycle(transaction, id, paused)) return@runReported false
+            val type = cycleStore.findCycle(transaction, id)?.type ?: return@runReported true
+            val planned = CycleStatus.PLANNED
+            val event = CycleEvent(id, type, operation, planned, planned, who, 0, 0)
+            events.add { it.onCycleMoved(event) }
+            true
+        }
+    }
+
+    /**
+     * Moves a cycle to [toStatus] from [fromStatuses], by default any state the transitions allow it from (ADR 0031),
+     * moves its tasks with [moveTasks], which returns how many, and reports both once committed (ADR 0032).
+     */
+    @Suppress("LongParameterList") // one parameter per aspect of the move
+    private suspend fun move(
+        id: ID,
+        actor: String?,
+        operation: QueueOperation,
+        toStatus: CycleStatus,
+        fromStatuses: Set<CycleStatus> = CycleStatusTransitionUtils.getSourcesOf(toStatus),
+        moveTasks: (StoreTransaction, Instant) -> Int,
+    ): Boolean {
+        val who = operationRunner.resolveActor(actor)
+        return operationRunner.runReported { transaction, events ->
+            val cycle = cycleStore.findCycle(transaction, id) ?: return@runReported false
+            val now = clock.instant()
+            val left =
+                cycleStore.updateCycleStatus(transaction, id, fromStatuses, toStatus, now)
+                    ?: return@runReported false
+            val event = CycleEvent(id, cycle.type, operation, left, toStatus, who, moveTasks(transaction, now), 0)
+            events.add { it.onCycleMoved(event) }
+            true
+        }
+    }
+}

@@ -1,6 +1,6 @@
 package io.github.pendenzlib.testing
 
-import io.github.pendenzlib.ExponentialBackoff
+import io.github.pendenzlib.ExponentialBackoffRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskRecord
 import io.github.pendenzlib.TaskStatus
@@ -26,5 +26,5 @@ fun <ID : Any> awaitStatus(
 }
 
 /** A retry policy that retries within milliseconds and without randomness, for tests. */
-fun fastBackoff(maxAttempts: Int): ExponentialBackoff =
-    ExponentialBackoff(maxAttempts = maxAttempts, initialDelay = Duration.ofMillis(20), jitter = 0.0)
+fun fastBackoff(maxAttempts: Int): ExponentialBackoffRetryPolicy =
+    ExponentialBackoffRetryPolicy(maxAttempts = maxAttempts, initialDelay = Duration.ofMillis(20), jitter = 0.0)

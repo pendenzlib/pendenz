@@ -30,6 +30,15 @@ tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileKotlin") {
     }
 }
 
+// NameRulesTest reads the main sources as text, and a change to a name in a comment or a string
+// leaves the compiled classes alone; naming the sources as an input makes such a change rerun the tests.
+tasks.withType<Test>().configureEach {
+    inputs
+        .dir(layout.projectDirectory.dir("src/main/kotlin"))
+        .withPropertyName("mainSources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 // The version a running application can read from the jar, as the MCP server reports it to its clients
 tasks.named<Jar>("jar") {
     manifest {

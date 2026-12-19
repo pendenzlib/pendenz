@@ -1,0 +1,124 @@
+package io.github.pendenzlib.spring.boot
+
+import io.github.pendenzlib.Pendenz
+import io.github.pendenzlib.connection.ConnectionProvider
+import io.github.pendenzlib.javaapi.BlockingTaskInterceptor
+import io.github.pendenzlib.listener.CallerContextProvider
+import io.github.pendenzlib.listener.LastErrorFormatter
+import io.github.pendenzlib.listener.TaskInterceptor
+import io.github.pendenzlib.listener.TaskListener
+import io.github.pendenzlib.schema.IdType
+import io.github.pendenzlib.schema.TaskTable
+import org.springframework.beans.BeansException
+import org.springframework.beans.factory.ListableBeanFactory
+import org.springframework.core.ResolvableType
+
+/** Builds the queue from the application's beans, for one id type; see ADR 0023. */
+internal class PendenzQueueFactory<ID : Any>(
+    private val beanFactory: ListableBeanFactory,
+    private val idType: IdType<ID>,
+    private val idClass: Class<ID>,
+    private val idTypeProperty: PendenzProperties.IdType,
+    private val scheduleSettings: Map<String, PendenzProperties.ScheduleSettings>,
+) {
+    @Suppress("UNCHECKED_CAST") // findOfThisIdType returns only beans declared with this id type
+    fun build(
+        taskTable: TaskTable<*>,
+        connections: ConnectionProvider,
+    ): Pendenz<ID> {
+        val builder = Pendenz.builder(castTableToIdType(taskTable)).connectionProvider(connections)
+        lateinit var scheduleBeanRegistrar: ScheduleBeanRegistrar
+        runExplainingCycles {
+            findCallerContextProvider()?.let(builder::callerContextProvider)
+            findLastErrorFormatter()?.let(builder::lastErrorFormatter)
+            findOfThisIdType(TaskListener::class.java).forEach { builder.listener(it as TaskListener<ID>) }
+            findOfThisIdType(TaskInterceptor::class.java).forEach { builder.interceptor(it as TaskInterceptor<ID>) }
+            val blockingInterceptors =
+                findOfThisIdType(
+                    BlockingTaskInterceptor::class.java,
+                ) as List<BlockingTaskInterceptor<ID>>
+            findOfThisIdType(TaskRegistration::class.java).forEach {
+                (it as TaskRegistration<ID>).registerOn(builder, beanFactory, blockingInterceptors)
+            }
+            scheduleBeanRegistrar = ScheduleBeanRegistrar(beanFactory, scheduleSettings).also { it.registerOn(builder) }
+            findOfThisIdType(PendenzCustomizer::class.java).forEach { (it as PendenzCustomizer<ID>).customize(builder) }
+        }
+        return try {
+            builder.build()
+        } catch (exception: IllegalArgumentException) {
+            throw scheduleBeanRegistrar.explain(exception) ?: exception
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST") // the id type is compared right before
+    private fun castTableToIdType(taskTable: TaskTable<*>): TaskTable<ID> {
+        check(taskTable.idType == idType) {
+            "the TaskTable bean $taskTable has the id type ${taskTable.idType}, but pendenz.id-type is " +
+                "${idTypeProperty.name.lowercase()}; set the property to the table's id type"
+        }
+        return taskTable as TaskTable<ID>
+    }
+
+    /**
+     * Collects the beans; a circle through the queue fails with an explanation of its own, not only Spring's
+     * report on circular references.
+     */
+    private fun runExplainingCycles(collect: () -> Unit) {
+        try {
+            collect()
+        } catch (exception: BeansException) {
+            val queueBeans =
+                QUEUE_BEAN_KINDS
+                    .flatMap { kind -> beanFactory.getBeanNamesForType(kind).map { it to kind.simpleName } }
+                    .toMap()
+            throw CircularQueueDependencyException.from(exception, queueBeans) ?: exception
+        }
+    }
+
+    private fun findCallerContextProvider(): CallerContextProvider? = findSingle(CallerContextProvider::class.java)
+
+    private fun findLastErrorFormatter(): LastErrorFormatter? = findSingle(LastErrorFormatter::class.java)
+
+    /** The one bean of [type], null when there is none; several fail startup, naming them. */
+    private fun <T : Any> findSingle(type: Class<T>): T? {
+        val names = beanFactory.getBeanNamesForType(type)
+        check(names.size <= 1) {
+            "found ${names.size} ${type.simpleName} beans ${names.toList()}; Pendenz uses one, " +
+                "combine them into one bean"
+        }
+        return names.firstOrNull()?.let { beanFactory.getBean(it, type) }
+    }
+
+    private companion object {
+        val QUEUE_BEAN_KINDS =
+            listOf(
+                CallerContextProvider::class.java,
+                LastErrorFormatter::class.java,
+                TaskListener::class.java,
+                TaskInterceptor::class.java,
+                BlockingTaskInterceptor::class.java,
+                TaskRegistration::class.java,
+                ScheduleRegistration::class.java,
+                PendenzCustomizer::class.java,
+            )
+    }
+
+    /**
+     * The beans of [type] whose type argument is this queue's id type, in
+     * their declared order. A bean declared for another id type fails
+     * startup instead of being left out without a word.
+     */
+    private fun <T : Any> findOfThisIdType(type: Class<T>): List<T> {
+        val matching = beanFactory.getBeanNamesForType(ResolvableType.forClassWithGenerics(type, idClass))
+        val foreign = beanFactory.getBeanNamesForType(type).filterNot { it in matching }
+        check(foreign.isEmpty()) {
+            "the ${type.simpleName} beans $foreign are declared for another id type than the queue's " +
+                "${idTypeProperty.name.lowercase()}; declare them as ${type.simpleName}<${idClass.simpleName}>"
+        }
+        @Suppress("UNCHECKED_CAST") // matched by their declared type argument
+        return beanFactory
+            .getBeanProvider<T>(ResolvableType.forClassWithGenerics(type, idClass))
+            .orderedStream()
+            .toList() as List<T>
+    }
+}

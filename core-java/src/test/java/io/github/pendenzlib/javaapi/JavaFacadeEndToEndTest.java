@@ -4,13 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
-import io.github.pendenzlib.cycle.CycleTasks;
+import io.github.pendenzlib.cycle.CycleTaskDefinition;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.WorkerOptions;
 import io.github.pendenzlib.schema.CycleTable;
 import io.github.pendenzlib.schema.IdType;
-import io.github.pendenzlib.schema.PostgresDdl;
+import io.github.pendenzlib.schema.PostgresDdlGenerator;
 import io.github.pendenzlib.schema.TaskTable;
 import io.github.pendenzlib.testing.PostgresDatabase;
 import java.sql.Connection;
@@ -109,7 +109,7 @@ class JavaFacadeEndToEndTest {
         void start_callersTransactionRolledBack_leavesNeitherCycleNorTasks() throws Exception {
             // Arrange
             CycleTable<Long> cycles = new CycleTable<>(IdType.BIGINT, table.getName() + "_cycle");
-            db.sql(PostgresDdl.createCycleTable(cycles));
+            db.sql(PostgresDdlGenerator.createCycleTable(cycles));
             try (PendenzJava<Long> pendenz = PendenzJava.builder(table)
                     .dataSource(db.getDataSource())
                     .enableCycles(cycles)
@@ -120,7 +120,8 @@ class JavaFacadeEndToEndTest {
                 // Act
                 try (Connection connection = db.getDataSource().getConnection()) {
                     connection.setAutoCommit(false);
-                    id = pendenz.cycles().start(connection, GREET, CycleTasks.of(List.of(new Greeting("Ada"))));
+                    id = pendenz.cycles()
+                            .start(connection, GREET, CycleTaskDefinition.of(List.of(new Greeting("Ada"))));
                     connection.rollback();
                 }
 
@@ -138,7 +139,7 @@ class JavaFacadeEndToEndTest {
             final AtomicInteger transactions = new AtomicInteger();
 
             @Override
-            public <T> T inTransaction(Function<Connection, T> block) throws Exception {
+            public <T> T runInTransaction(Function<Connection, T> block) throws Exception {
                 transactions.incrementAndGet();
                 try (Connection connection = db.getDataSource().getConnection()) {
                     connection.setAutoCommit(false);

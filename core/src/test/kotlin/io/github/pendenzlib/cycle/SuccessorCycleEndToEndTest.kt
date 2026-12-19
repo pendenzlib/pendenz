@@ -1,6 +1,6 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.Retention
 import io.github.pendenzlib.TaskStatus
@@ -10,8 +10,8 @@ import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.schema.CycleTable
-import io.github.pendenzlib.schema.PostgresDdl
-import io.github.pendenzlib.schema.PostgresOperatorDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
+import io.github.pendenzlib.schema.PostgresOperatorDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.PostgresDatabase
@@ -66,16 +66,16 @@ class SuccessorCycleEndToEndTest {
         TaskType.columns(
             name,
             columns,
-            write = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
-            read = { Invoice(it.getLong("invoice_id"), it.getString("customer")) },
-            retryPolicy = NoRetry,
+            toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
+            toPayload = { Invoice(it.getLong("invoice_id"), it.getString("customer")) },
+            retryPolicy = NoRetryPolicy,
             retention = retention,
         )
 
     private val sendInvoice = type("send-invoice")
     private val sendReminder = type("send-reminder")
     private val archive = type("archive-invoice")
-    private val startRun = TaskType.json<InvoiceRun>("start-invoice-run", retryPolicy = NoRetry)
+    private val startRun = TaskType.json<InvoiceRun>("start-invoice-run", retryPolicy = NoRetryPolicy)
     private val bySuccessor = "successor:send-invoice"
 
     private lateinit var suffix: String
@@ -89,8 +89,8 @@ class SuccessorCycleEndToEndTest {
 
     private val recording =
         object : TaskListener<Long> {
-            override fun onCycleMoved(cycle: CycleEvent<Long>) {
-                events += "${cycle.action} #${cycle.id} ${cycle.type} by ${cycle.actor}"
+            override fun onCycleMoved(event: CycleEvent<Long>) {
+                events += "${event.operation} #${event.id} ${event.type} by ${event.actor}"
             }
         }
 
@@ -100,9 +100,9 @@ class SuccessorCycleEndToEndTest {
         table = TaskTable(name = "task_$suffix")
         cycleTable = CycleTable(name = "cycle_$suffix")
         invoices = "invoice_$suffix"
-        db.sql(PostgresDdl.createTable(table, sendInvoice, startRun))
-        db.sql(PostgresDdl.createCycleTable(cycleTable))
-        db.sql(PostgresOperatorDdl.functions(table, cycleTable))
+        db.sql(PostgresDdlGenerator.createTable(table, sendInvoice, startRun))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycleTable))
+        db.sql(PostgresOperatorDdlGenerator.createFunctions(table, cycleTable))
         db.sql("""CREATE TABLE "$invoices" (id bigint PRIMARY KEY, customer text NOT NULL)""")
         (1..3).forEach { db.sql("""INSERT INTO "$invoices" VALUES ($it, 'customer-$it')""") }
     }
@@ -132,8 +132,8 @@ class SuccessorCycleEndToEndTest {
             clock(clock)
             register(invoiceType) { _, _ -> }
             register(reminderType) { _, _ -> }
-            cycleSource(invoiceType) { CycleTasks.query(openInvoices) }
-            cycleSource(reminderType) { CycleTasks.query(openInvoices) }
+            cycleSource(invoiceType) { CycleTaskDefinition.query(openInvoices) }
+            cycleSource(reminderType) { CycleTaskDefinition.query(openInvoices) }
             listener(recording)
             rules()
         }
@@ -189,7 +189,7 @@ class SuccessorCycleEndToEndTest {
 
     /** A cycle of invoices that was started and cancelled, and the successor its start planned. */
     private suspend fun Pendenz<Long>.cancelledCycle(): Pair<Long, Long> {
-        val started = cycles.start(sendInvoice, CycleTasks.query(openInvoices))
+        val started = cycles.start(sendInvoice, CycleTaskDefinition.query(openInvoices))
         cycles.cancel(started)
         return started to successorOf(started)
     }
@@ -204,7 +204,7 @@ class SuccessorCycleEndToEndTest {
             // Act
             db.dataSource.connection.use { connection ->
                 connection.autoCommit = false
-                pendenz.cycles.start(connection, sendInvoice, CycleTasks.query(openInvoices))
+                pendenz.cycles.start(connection, sendInvoice, CycleTaskDefinition.query(openInvoices))
                 connection.rollback()
             }
 
@@ -220,7 +220,7 @@ class SuccessorCycleEndToEndTest {
             val started =
                 db.dataSource.connection.use { connection ->
                     connection.autoCommit = false
-                    pendenz.cycles.start(connection, sendInvoice, CycleTasks.query(openInvoices)).also {
+                    pendenz.cycles.start(connection, sendInvoice, CycleTaskDefinition.query(openInvoices)).also {
                         connection.commit()
                     }
                 }
@@ -271,7 +271,9 @@ class SuccessorCycleEndToEndTest {
                 // Arrange
                 val pendenz =
                     queue {
-                        register(startRun) { ctx, _ -> ctx.startCycle(sendInvoice, CycleTasks.query(openInvoices)) }
+                        register(
+                            startRun,
+                        ) { ctx, _ -> ctx.startCycle(sendInvoice, CycleTaskDefinition.query(openInvoices)) }
                         cycleAfter(sendInvoice, sendReminder)
                     }
                 db.sql("""ALTER TABLE "${cycleTable.name}" ADD CHECK (task_type <> 'send-reminder')""")
@@ -325,7 +327,7 @@ class SuccessorCycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = queue()
-                val started = pendenz.cycles.start(sendInvoice, CycleTasks.query(openInvoices))
+                val started = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.query(openInvoices))
                 val successor = successorOf(started)
                 db.long("""SELECT "${cycleTable.name}_cancel"($started, 0)::int""")
                 events.clear()
@@ -345,7 +347,7 @@ class SuccessorCycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = fleeting()
-                val started = pendenz.cycles.start(fleetingInvoice, CycleTasks.of(emptyList()))
+                val started = pendenz.cycles.start(fleetingInvoice, CycleTaskDefinition.of(emptyList()))
                 val successor = successorOf(started)
                 db.sql(
                     """UPDATE "${cycleTable.name}" SET status = 'CANCELLED', finished_at = now() WHERE id = $started""",
@@ -461,7 +463,7 @@ class SuccessorCycleEndToEndTest {
                         enableCycles(cycleTable)
                         register(archive) { _, _ -> }
                         register(startRun) { _, _ -> }
-                        cycleSource(archive) { CycleTasks.query(openInvoices) }
+                        cycleSource(archive) { CycleTaskDefinition.query(openInvoices) }
                         listener(recording)
                         cycleAfter(startRun, archive)
                     }
@@ -533,10 +535,14 @@ class SuccessorCycleEndToEndTest {
                             released.await(10, TimeUnit.SECONDS)
                         }
                         register(sendReminder) { _, _ -> }
-                        cycleSource(sendReminder) { CycleTasks.query(openInvoices) }
+                        cycleSource(sendReminder) { CycleTaskDefinition.query(openInvoices) }
                         cycleAfter(sendInvoice, sendReminder)
                     }
-                val started = pendenz.cycles.start(sendInvoice, CycleTasks.of(listOf(Invoice(1, "customer-1"))))
+                val started =
+                    pendenz.cycles.start(
+                        sendInvoice,
+                        CycleTaskDefinition.of(listOf(Invoice(1, "customer-1"))),
+                    )
                 val successor = successorOf(started)
                 startWorker(pendenz)
                 check(running.await(10, TimeUnit.SECONDS)) { "the handler did not start" }

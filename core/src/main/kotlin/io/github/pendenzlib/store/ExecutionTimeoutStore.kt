@@ -11,17 +11,17 @@ import java.time.Duration
 public interface ExecutionTimeoutStore {
     /** Inserts or updates the timeout of [type]. */
     public fun setTimeout(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         type: String,
         timeout: Duration,
     )
 
     /** Removes the row of [type]; returns whether a row went. */
     public fun removeTimeout(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         type: String,
     ): Boolean
 
     /** Every row, by type, also those a worker cannot use. */
-    public fun timeouts(tx: StoreTransaction): List<ExecutionTimeoutSetting>
+    public fun readTimeouts(transaction: StoreTransaction): List<ExecutionTimeoutSetting>
 }

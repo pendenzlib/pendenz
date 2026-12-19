@@ -1,6 +1,6 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
@@ -36,7 +36,7 @@ class TaskQueryTest {
                 val reminder = pendenz.enqueue(sendReminder, Invoice(1))
 
                 // Act
-                val found = pendenz.tasks(TaskQuery.builder().build())
+                val found = pendenz.readTasks(TaskQuery.builder().build())
 
                 // Assert
                 assertThat(found.map { it.id }).containsExactlyInAnyOrder(invoice, reminder)
@@ -81,7 +81,7 @@ class TaskQueryTest {
                         .build()
 
                 // Act
-                val found = pendenz.tasks(query)
+                val found = pendenz.readTasks(query)
 
                 // Assert
                 assertThat(found.map { it.id }).containsExactly(wanted)
@@ -104,7 +104,7 @@ class TaskQueryTest {
                         .build()
 
                 // Act
-                val found = pendenz.tasks(query)
+                val found = pendenz.readTasks(query)
 
                 // Assert
                 assertThat(found.map { it.id }).containsExactlyInAnyOrder(invoice, reminder)
@@ -115,12 +115,12 @@ class TaskQueryTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val october = pendenz.cycles.start(sendInvoice, CycleTasks.of(listOf(Invoice(1), Invoice(2))))
-                pendenz.cycles.start(sendInvoice, CycleTasks.of(listOf(Invoice(3))))
+                val october = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(listOf(Invoice(1), Invoice(2))))
+                pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(listOf(Invoice(3))))
                 pendenz.enqueue(sendInvoice, Invoice(4))
 
                 // Act
-                val found = pendenz.tasks(TaskQuery.builder().cycle(october).build())
+                val found = pendenz.readTasks(TaskQuery.builder().cycle(october).build())
 
                 // Assert
                 assertThat(found).hasSize(2).allSatisfy({ assertThat(it.lane).isEqualTo("cycle:$october") })
@@ -131,7 +131,7 @@ class TaskQueryTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val october = pendenz.cycles.start(sendInvoice, CycleTasks.of(listOf(Invoice(1))))
+                val october = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(listOf(Invoice(1))))
                 val tenant = pendenz.enqueue(sendInvoice, Invoice(2)) { lane = "tenant-7" }
                 val query =
                     TaskQuery
@@ -141,7 +141,7 @@ class TaskQueryTest {
                         .build()
 
                 // Act
-                val found = pendenz.tasks(query)
+                val found = pendenz.readTasks(query)
 
                 // Assert
                 assertThat(found.map { it.id }).containsExactly(tenant)
@@ -162,7 +162,7 @@ class TaskQueryTest {
                 pendenz.runPending()
 
                 // Act
-                val found = pendenz.tasks(TaskQuery.builder().parentId(parent).build())
+                val found = pendenz.readTasks(TaskQuery.builder().parentId(parent).build())
 
                 // Assert
                 assertThat(found).singleElement().satisfies({ assertThat(it.parentId).isEqualTo(parent) })
@@ -176,16 +176,16 @@ class TaskQueryTest {
                 val oldest = pendenz.enqueue(sendInvoice, Invoice(1))
                 val middle = pendenz.enqueue(sendInvoice, Invoice(2))
                 pendenz.enqueue(sendInvoice, Invoice(3))
-                val newest = pendenz.tasks(TaskQuery.builder().limit(1).build()).single()
+                val newest = pendenz.readTasks(TaskQuery.builder().limit(1).build()).single()
                 val query =
                     TaskQuery
                         .builder()
                         .limit(1)
-                        .olderThan(TaskCursor(newest.createdAt, newest.id))
+                        .cursor(TaskCursor(newest.createdAt, newest.id))
                         .build()
 
                 // Act
-                val found = pendenz.tasks(query)
+                val found = pendenz.readTasks(query)
 
                 // Assert
                 assertThat(found.map { it.id }).containsExactly(middle).doesNotContain(oldest)
@@ -211,7 +211,7 @@ class TaskQueryTest {
                 val byClerk = TaskQuery(createdBy = "billing-clerk", limit = 1)
 
                 // Act
-                val found = pendenz.tasks(byClerk.toBuilder().limit(10).build())
+                val found = pendenz.readTasks(byClerk.toBuilder().limit(10).build())
 
                 // Assert
                 assertThat(found.map { it.id }).containsExactlyInAnyOrder(first, second)

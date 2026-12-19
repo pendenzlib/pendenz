@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.pendenzlib.EnqueueOptions;
 import io.github.pendenzlib.cycle.CycleOptions;
-import io.github.pendenzlib.cycle.CycleTasks;
+import io.github.pendenzlib.cycle.CycleTaskDefinition;
 import io.github.pendenzlib.TaskQuery;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
@@ -20,7 +20,7 @@ class TaskQueryFromJavaTest {
     static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE);
 
     @Test
-    void tasks_filteredByCreatorAndStatus_returnsOnlyThatCreatorsPendingTasks() {
+    void readTasks_filteredByCreatorAndStatus_returnsOnlyThatCreatorsPendingTasks() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
                 .register(GREET, (ctx, p) -> {})
@@ -31,7 +31,7 @@ class TaskQueryFromJavaTest {
             TaskQuery query = new TaskQuery("ticket-agent", Set.of(), Set.of(TaskStatus.PENDING));
 
             // Act
-            List<TaskRecord<Long>> found = pendenz.tasks(query);
+            List<TaskRecord<Long>> found = pendenz.readTasks(query);
 
             // Assert
             assertThat(found).extracting(TaskRecord::getId).containsExactly(own);
@@ -39,7 +39,7 @@ class TaskQueryFromJavaTest {
     }
 
     @Test
-    void tasks_builderWithTypeStatusAndCreator_returnsOnlyThatCreatorsPendingTasks() {
+    void readTasks_builderWithTypeStatusAndCreator_returnsOnlyThatCreatorsPendingTasks() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
                 .register(GREET, (ctx, p) -> {})
@@ -55,7 +55,7 @@ class TaskQueryFromJavaTest {
                     .build();
 
             // Act
-            List<TaskRecord<Long>> found = pendenz.tasks(query);
+            List<TaskRecord<Long>> found = pendenz.readTasks(query);
 
             // Assert
             assertThat(found).extracting(TaskRecord::getId).containsExactly(own);
@@ -63,18 +63,18 @@ class TaskQueryFromJavaTest {
     }
 
     @Test
-    void tasks_builderWithCycle_returnsOnlyTheTasksOfThatCycle() {
+    void readTasks_builderWithCycle_returnsOnlyTheTasksOfThatCycle() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
                 .register(GREET, (ctx, p) -> {})
                 .build()) {
             // Arrange
             List<Greeting> guests = List.of(new Greeting("Ada"), new Greeting("Bob"));
-            Long welcome = pendenz.cycles().start(GREET, CycleTasks.of(guests), new CycleOptions<>());
+            Long welcome = pendenz.cycles().start(GREET, CycleTaskDefinition.of(guests), new CycleOptions<>());
             pendenz.enqueue(GREET, new Greeting("Grace"));
 
             // Act
-            List<TaskRecord<Long>> found = pendenz.tasks(TaskQuery.builder().cycle(welcome).build());
+            List<TaskRecord<Long>> found = pendenz.readTasks(TaskQuery.builder().cycle(welcome).build());
 
             // Assert
             assertThat(found).hasSize(2).allSatisfy(task -> assertThat(task.getLane()).isEqualTo("cycle:" + welcome));
@@ -82,7 +82,7 @@ class TaskQueryFromJavaTest {
     }
 
     @Test
-    void tasks_secondPageAfterTheFirst_returnsTheOlderTask() {
+    void readTasks_secondPageAfterTheFirst_returnsTheOlderTask() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
                 .register(GREET, (ctx, p) -> {})
@@ -91,10 +91,10 @@ class TaskQueryFromJavaTest {
             Long older = pendenz.enqueue(GREET, new Greeting("Ada"));
             pendenz.enqueue(GREET, new Greeting("Bob"));
             TaskQuery onePerPage = new TaskQuery(null, Set.of(), Set.of(), null, 1);
-            List<TaskRecord<Long>> first = pendenz.tasks(onePerPage);
+            List<TaskRecord<Long>> first = pendenz.readTasks(onePerPage);
 
             // Act
-            List<TaskRecord<Long>> second = pendenz.tasks(onePerPage.after(first.get(0)));
+            List<TaskRecord<Long>> second = pendenz.readTasks(onePerPage.continueAfter(first.get(0)));
 
             // Assert
             assertThat(second).extracting(TaskRecord::getId).containsExactly(older);

@@ -1,7 +1,7 @@
 package io.github.pendenzlib
 
 import io.github.pendenzlib.listener.TaskListener
-import io.github.pendenzlib.resource.TaskResource
+import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
 import io.github.pendenzlib.testing.MutableClock
@@ -29,9 +29,9 @@ class DuplicateKeyTest {
     private val reindex =
         TaskType.json<Reindex>(
             "reindex-product",
-            resource = TaskResource.fixed("search-index"),
+            resource = TaskResourceAssignment.fixed("search-index"),
             preview = { "reindex ${it.product}: ${it.fields}" },
-            onDuplicateKey = OnDuplicateKey.REPLACE,
+            duplicateKeyAction = DuplicateKeyAction.REPLACE,
         )
 
     @Nested
@@ -121,7 +121,7 @@ class DuplicateKeyTest {
                 }
 
                 // Assert
-                assertThat(pendenz.tasks()).hasSize(1)
+                assertThat(pendenz.readTasks()).hasSize(1)
                 assertThat(pendenz.find(id)!!.runAt).isEqualTo(later())
             }
 
@@ -176,7 +176,7 @@ class DuplicateKeyTest {
                 // Arrange
                 val pendenz = pendenz { register(reindex) { _, _ -> } }
                 val id = pendenz.enqueue(reindex, Reindex("P-42", listOf("price"))) { idempotencyKey = "P-42" }
-                store.transaction { store.claim(it, "worker-1", setOf("reindex-product"), 1, clock.now) }
+                store.runInTransaction { store.claim(it, "worker-1", setOf("reindex-product"), 1, clock.now) }
 
                 pendenz.enqueue(reindex, Reindex("P-42", listOf("title"))) { idempotencyKey = "P-42" }
 
@@ -205,8 +205,8 @@ class DuplicateKeyTest {
                 val held =
                     TaskType.json<Reindex>(
                         "reindex-product",
-                        hold = Hold.always("second pair of eyes"),
-                        onDuplicateKey = OnDuplicateKey.REPLACE,
+                        holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
+                        duplicateKeyAction = DuplicateKeyAction.REPLACE,
                     )
                 val pendenz = pendenz { register(held) { _, _ -> } }
                 val id = pendenz.enqueue(held, Reindex("P-42", listOf("price"))) { idempotencyKey = "P-42" }
@@ -230,9 +230,15 @@ class DuplicateKeyTest {
                 val guarded =
                     TaskType.json<Reindex>(
                         "reindex-product",
-                        hold = Hold.rule { _, payload -> "price change".takeIf { "price" in payload!!.fields } },
-                        onDuplicateKey = OnDuplicateKey.REPLACE,
-                        retryPolicy = NoRetry,
+                        holdOnEnqueueRule =
+                            HoldOnEnqueueRule.of { _, payload ->
+                                "price change".takeIf {
+                                    "price" in
+                                        payload!!.fields
+                                }
+                            },
+                        duplicateKeyAction = DuplicateKeyAction.REPLACE,
+                        retryPolicy = NoRetryPolicy,
                     )
                 val pendenz = pendenz { register(guarded) { _, _ -> error("index unreachable") } }
                 val id = pendenz.enqueue(guarded, Reindex("P-42", listOf("title"))) { idempotencyKey = "P-42" }
@@ -255,8 +261,14 @@ class DuplicateKeyTest {
                 val guarded =
                     TaskType.json<Reindex>(
                         "reindex-product",
-                        hold = Hold.rule { _, payload -> "price change".takeIf { "price" in payload!!.fields } },
-                        onDuplicateKey = OnDuplicateKey.REPLACE,
+                        holdOnEnqueueRule =
+                            HoldOnEnqueueRule.of { _, payload ->
+                                "price change".takeIf {
+                                    "price" in
+                                        payload!!.fields
+                                }
+                            },
+                        duplicateKeyAction = DuplicateKeyAction.REPLACE,
                     )
                 val pendenz = pendenz { register(guarded) { _, _ -> } }
                 val id =
@@ -284,8 +296,8 @@ class DuplicateKeyTest {
                 val held =
                     TaskType.json<Reindex>(
                         "reindex-product",
-                        hold = Hold.always("second pair of eyes"),
-                        onDuplicateKey = OnDuplicateKey.REPLACE,
+                        holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
+                        duplicateKeyAction = DuplicateKeyAction.REPLACE,
                     )
                 val pendenz = pendenz { register(held) { _, _ -> } }
                 val id = pendenz.enqueue(held, Reindex("P-42", listOf("price"))) { idempotencyKey = "P-42" }
@@ -329,7 +341,7 @@ class DuplicateKeyTest {
     }
 
     private val oneRetryAfterAMinute =
-        ExponentialBackoff(maxAttempts = 2, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
+        ExponentialBackoffRetryPolicy(maxAttempts = 2, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
 
     private fun later() = clock.now.plusSeconds(30)
 

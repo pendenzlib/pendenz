@@ -9,14 +9,14 @@ import io.github.pendenzlib.store.ResourceBlockStore
  * @property block binds name, blockedUntil, reason, blockedAt; inserts, or keeps the later of the two
  *   times and writes the reason and blockedAt.
  * @property unblock binds name.
- * @property blocks binds nothing; returns the name, blockedUntil, reason and blockedAt columns, by name.
- * @property activeBlocks binds now; returns the name column of the blocks that last beyond it.
+ * @property readBlocks binds nothing; returns the name, blockedUntil, reason and blockedAt columns, by name.
+ * @property readActiveBlocks binds now; returns the name column of the blocks that last beyond it.
  * @property deleteExpired binds now; deletes the blocks that ended at or before it.
  */
 public class ResourceBlockSql(
     public val block: String,
     public val unblock: String,
-    public val blocks: String,
-    public val activeBlocks: String,
+    public val readBlocks: String,
+    public val readActiveBlocks: String,
     public val deleteExpired: String,
 )

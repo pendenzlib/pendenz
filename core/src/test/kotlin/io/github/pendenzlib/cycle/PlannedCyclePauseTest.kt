@@ -45,15 +45,15 @@ class PlannedCyclePauseTest {
 
     private val recording =
         object : TaskListener<Long> {
-            override fun onCycleMoved(cycle: CycleEvent<Long>) {
-                events +=
-                    "${cycle.action} #${cycle.id} ${cycle.from} -> ${cycle.to} by ${cycle.actor}, ${cycle.tasks} tasks"
+            override fun onCycleMoved(event: CycleEvent<Long>) {
+                events += "${event.operation} #${event.id} ${event.fromStatus} -> ${event.toStatus} " +
+                    "by ${event.actor}, ${event.taskCount} tasks"
             }
         }
 
     /** A queue with three task types, each with a source of three payloads; [invoiceSource] replaces the first. */
     private fun pendenz(
-        invoiceSource: CycleSource<Long, Invoice> = CycleSource { CyclePlan(CycleTasks.of(invoices)) },
+        invoiceSource: CycleSource<Long, Invoice> = CycleSource { CyclePlan(CycleTaskDefinition.of(invoices)) },
     ) = Pendenz.create {
         store(store)
         clock(clock)
@@ -61,8 +61,8 @@ class PlannedCyclePauseTest {
         register(sendReminder) { _, _ -> ran += "reminder" }
         register(archive) { _, _ -> ran += "archive" }
         cycleSource(sendInvoice, invoiceSource)
-        cycleSource(sendReminder) { CycleTasks.of(invoices) }
-        cycleSource(archive) { CycleTasks.of(invoices) }
+        cycleSource(sendReminder) { CycleTaskDefinition.of(invoices) }
+        cycleSource(archive) { CycleTaskDefinition.of(invoices) }
         listener(recording)
     }
 
@@ -90,7 +90,7 @@ class PlannedCyclePauseTest {
                 val cycle = pendenz.cycle(id)
                 assertThat(cycle.status).isEqualTo(CycleStatus.PLANNED)
                 assertThat(cycle.paused).isTrue()
-                assertThat(pendenz.cycles.progress(id)).isEmpty()
+                assertThat(pendenz.cycles.readProgress(id)).isEmpty()
             }
 
         @Test
@@ -140,7 +140,7 @@ class PlannedCyclePauseTest {
                 assertThat(resumed).isTrue()
                 assertThat(cycle.status).isEqualTo(CycleStatus.ACTIVE)
                 assertThat(cycle.paused).isFalse()
-                assertThat(pendenz.cycles.progress(id)).containsEntry(TaskStatus.PENDING, 3)
+                assertThat(pendenz.cycles.readProgress(id)).containsEntry(TaskStatus.PENDING, 3)
             }
 
         @Test
@@ -215,7 +215,7 @@ class PlannedCyclePauseTest {
                 assertThat(paused).isTrue()
                 assertThat(cycle.status).isEqualTo(CycleStatus.PAUSED)
                 assertThat(cycle.paused).isFalse()
-                assertThat(pendenz.cycles.progress(id)).containsEntry(TaskStatus.ON_HOLD, 3)
+                assertThat(pendenz.cycles.readProgress(id)).containsEntry(TaskStatus.ON_HOLD, 3)
             }
 
         @Test
@@ -444,7 +444,7 @@ class PlannedCyclePauseTest {
         private fun pendenzCalling(call: suspend (Pendenz<Long>, Long) -> Unit): Pendenz<Long> =
             pendenz { cycle ->
                 runBlocking { call(queue.get(), cycle.id) }
-                CyclePlan(CycleTasks.of(invoices))
+                CyclePlan(CycleTaskDefinition.of(invoices))
             }.also { queue.set(it) }
 
         @Test
@@ -481,7 +481,7 @@ class PlannedCyclePauseTest {
                 val cycle = pendenz.cycle(id)
                 assertThat(cycle.status).isEqualTo(CycleStatus.PLANNED)
                 assertThat(cycle.paused).isFalse()
-                assertThat(pendenz.cycles.progress(id)).isEmpty()
+                assertThat(pendenz.cycles.readProgress(id)).isEmpty()
             }
 
         @Test
@@ -550,13 +550,13 @@ class PlannedCyclePauseTest {
 
         @Test
         fun `pause - sent while the cycle's start runs, the start succeeds - true, PAUSED with its tasks ON_HOLD`() {
-            val (paused, pendenz, id) = pausedDuringTheStart { CyclePlan(CycleTasks.of(invoices)) }
+            val (paused, pendenz, id) = pausedDuringTheStart { CyclePlan(CycleTaskDefinition.of(invoices)) }
 
             // Assert
             assertThat(paused).isTrue()
             runBlocking {
                 assertThat(pendenz.cycle(id).status).isEqualTo(CycleStatus.PAUSED)
-                assertThat(pendenz.cycles.progress(id)).containsEntry(TaskStatus.ON_HOLD, 3)
+                assertThat(pendenz.cycles.readProgress(id)).containsEntry(TaskStatus.ON_HOLD, 3)
             }
             assertThat(events).contains("PAUSE_CYCLE #$id ACTIVE -> PAUSED by null, 3 tasks")
         }

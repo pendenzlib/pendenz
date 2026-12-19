@@ -1,24 +1,24 @@
 package io.github.pendenzlib.micrometer
 
-import io.github.pendenzlib.ExponentialBackoff
+import io.github.pendenzlib.ExponentialBackoffRetryPolicy
 import io.github.pendenzlib.HandOverException
-import io.github.pendenzlib.Hold
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.HoldOnEnqueueRule
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.ResourceUnavailableException
 import io.github.pendenzlib.Retention
 import io.github.pendenzlib.RetryLaterException
-import io.github.pendenzlib.TaskResult
+import io.github.pendenzlib.TaskResultConfig
+import io.github.pendenzlib.TaskResultVerdict
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
-import io.github.pendenzlib.Verdict
 import io.github.pendenzlib.WorkerOptions
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.IdType
-import io.github.pendenzlib.store.ClaimTerms
-import io.github.pendenzlib.store.Outcome
+import io.github.pendenzlib.store.StoreClaimRequest
 import io.github.pendenzlib.store.StoreTransaction
+import io.github.pendenzlib.store.TaskRunOutcome
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
 import io.github.pendenzlib.testing.MutableClock
@@ -92,7 +92,8 @@ class PendenzMetricsTest {
         fun `execution timer - handler throws with attempts left - records a retry with the exception and duration`() =
             runBlocking<Unit> {
                 // Arrange
-                val backoff = ExponentialBackoff(maxAttempts = 2, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
+                val backoff =
+                    ExponentialBackoffRetryPolicy(maxAttempts = 2, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
                 val flaky = TaskType.json<Greeting>("greet", retryPolicy = backoff)
                 val pendenz =
                     pendenz {
@@ -116,7 +117,7 @@ class PendenzMetricsTest {
         fun `execution timer - attempts exhausted - records a failed run with the exception`() =
             runBlocking<Unit> {
                 // Arrange
-                val once = TaskType.json<Greeting>("greet", retryPolicy = NoRetry)
+                val once = TaskType.json<Greeting>("greet", retryPolicy = NoRetryPolicy)
                 val pendenz = pendenz { register(once) { _, _ -> throw IllegalArgumentException("no such mailbox") } }
 
                 // Act
@@ -131,8 +132,14 @@ class PendenzMetricsTest {
             runBlocking<Unit> {
                 // Arrange
                 val inRange =
-                    TaskResult.json<Greeting, Score> { _, score ->
-                        if (score.value in 0..100) Verdict.accept() else Verdict.reject("out of range")
+                    TaskResultConfig.json<Greeting, Score> { _, score ->
+                        if (score.value in
+                            0..100
+                        ) {
+                            TaskResultVerdict.accept()
+                        } else {
+                            TaskResultVerdict.reject("out of range")
+                        }
                     }
                 val pendenz = pendenz { register(greet, inRange) { _, _ -> Score(400) } }
 
@@ -156,12 +163,12 @@ class PendenzMetricsTest {
                         register(greet) { _, _ -> }
                     }
                 pendenz.enqueue(greet, Greeting("Fay"))
-                store.transaction {
+                store.runInTransaction {
                     store.claim(
                         it,
                         setOf("greet"),
                         1,
-                        ClaimTerms("dead-worker", clock.now, clock.now),
+                        StoreClaimRequest("dead-worker", clock.now, clock.now),
                     )
                 }
                 clock.advance(Duration.ofSeconds(1))
@@ -179,10 +186,10 @@ class PendenzMetricsTest {
                 val refusing =
                     object : TaskStore<Long> by inner {
                         override fun finish(
-                            tx: StoreTransaction,
+                            transaction: StoreTransaction,
                             id: Long,
                             expectedVersion: Long,
-                            outcome: Outcome,
+                            outcome: TaskRunOutcome,
                             now: Instant,
                         ): Boolean = throw SQLException("this row is closed", "P0001")
                     }
@@ -194,8 +201,8 @@ class PendenzMetricsTest {
                         register(greet) { _, _ -> }
                     }
                 pendenz.enqueue(greet, Greeting("Gus"))
-                inner.transaction {
-                    inner.claim(it, setOf("greet"), 1, ClaimTerms("dead-worker", clock.now, clock.now))
+                inner.runInTransaction {
+                    inner.claim(it, setOf("greet"), 1, StoreClaimRequest("dead-worker", clock.now, clock.now))
                 }
                 clock.advance(Duration.ofSeconds(1))
 
@@ -363,9 +370,13 @@ class PendenzMetricsTest {
         fun `cycle start - three tasks held by the rule - counts 3 enqueued, 3 held and one start`() =
             runBlocking<Unit> {
                 // Arrange
-                val refund = TaskType.json<Greeting>("refund", hold = Hold.always("second pair of eyes"))
+                val refund =
+                    TaskType.json<Greeting>(
+                        "refund",
+                        holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
+                    )
                 val pendenz = pendenz { register(refund) { _, _ -> } }
-                val payloads = CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
+                val payloads = CycleTaskDefinition.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
 
                 pendenz.cycles.start(refund, payloads) { createdBy = "ada" }
 
@@ -379,9 +390,13 @@ class PendenzMetricsTest {
         fun `resumeHeld - three held tasks of a cycle resumed at once - counts one resume_held operation`() =
             runBlocking<Unit> {
                 // Arrange
-                val refund = TaskType.json<Greeting>("refund", hold = Hold.always("second pair of eyes"))
+                val refund =
+                    TaskType.json<Greeting>(
+                        "refund",
+                        holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
+                    )
                 val pendenz = pendenz { register(refund) { _, _ -> } }
-                val payloads = CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
+                val payloads = CycleTaskDefinition.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
                 val cycle = pendenz.cycles.start(refund, payloads) { createdBy = "ada" }
 
                 pendenz.cycles.resumeHeld(cycle, "second pair of eyes", actor = "bob")
@@ -397,7 +412,7 @@ class PendenzMetricsTest {
                 val pendenz =
                     pendenz {
                         register(greet) { _, _ -> }
-                        cycleSource(greet) { CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))) }
+                        cycleSource(greet) { CycleTaskDefinition.of(listOf(Greeting("Ada"), Greeting("Bob"))) }
                     }
                 val cycle = pendenz.cycles.plan(greet)
 
@@ -416,7 +431,7 @@ class PendenzMetricsTest {
                 val pendenz =
                     pendenz {
                         register(greet) { _, _ -> }
-                        cycleSource(greet) { CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))) }
+                        cycleSource(greet) { CycleTaskDefinition.of(listOf(Greeting("Ada"), Greeting("Bob"))) }
                     }
                 val cycle = pendenz.cycles.plan(greet) { startsAt = clock.instant().plusSeconds(3600) }
 
@@ -437,7 +452,7 @@ class PendenzMetricsTest {
                 val pendenz =
                     pendenz {
                         register(greet) { _, _ -> }
-                        cycleSource(greet) { CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))) }
+                        cycleSource(greet) { CycleTaskDefinition.of(listOf(Greeting("Ada"), Greeting("Bob"))) }
                     }
                 pendenz.cycles.plan(greet)
 
@@ -452,13 +467,13 @@ class PendenzMetricsTest {
         fun `cycles finished - one cycle without and one with a failed task - counts each under its failures tag`() =
             runBlocking<Unit> {
                 // Arrange
-                val invoice = TaskType.json<Greeting>("send-invoice", retryPolicy = NoRetry)
+                val invoice = TaskType.json<Greeting>("send-invoice", retryPolicy = NoRetryPolicy)
                 val pendenz =
                     pendenz {
                         register(invoice) { _, customer -> check(customer.name != "Cleo") { "no address on file" } }
                     }
-                pendenz.cycles.start(invoice, CycleTasks.of(listOf(Greeting("Ada"), Greeting("Bob"))))
-                pendenz.cycles.start(invoice, CycleTasks.of(listOf(Greeting("Ada"), Greeting("Cleo"))))
+                pendenz.cycles.start(invoice, CycleTaskDefinition.of(listOf(Greeting("Ada"), Greeting("Bob"))))
+                pendenz.cycles.start(invoice, CycleTaskDefinition.of(listOf(Greeting("Ada"), Greeting("Cleo"))))
                 pendenz.runPending()
 
                 pendenz.runMaintenance()
@@ -478,7 +493,7 @@ class PendenzMetricsTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { register(greet) { _, _ -> } }
-                val cycle = pendenz.cycles.start(greet, CycleTasks.of(listOf(Greeting("Ada"))))
+                val cycle = pendenz.cycles.start(greet, CycleTaskDefinition.of(listOf(Greeting("Ada"))))
                 pendenz.cycles.cancel(cycle)
 
                 pendenz.runMaintenance()
@@ -510,7 +525,11 @@ class PendenzMetricsTest {
         fun `held counter - two tasks held at the enqueue, one enqueued freely - counts two for the type`() =
             runBlocking<Unit> {
                 // Arrange
-                val refund = TaskType.json<Greeting>("refund", hold = Hold.always("second pair of eyes"))
+                val refund =
+                    TaskType.json<Greeting>(
+                        "refund",
+                        holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
+                    )
                 val pendenz =
                     pendenz {
                         register(refund) { _, _ -> }
@@ -531,7 +550,11 @@ class PendenzMetricsTest {
         fun `operator counter - held task resumed, another cancelled, a third held - counts each action once`() =
             runBlocking<Unit> {
                 // Arrange
-                val refund = TaskType.json<Greeting>("refund", hold = Hold.always("second pair of eyes"))
+                val refund =
+                    TaskType.json<Greeting>(
+                        "refund",
+                        holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
+                    )
                 val pendenz =
                     pendenz {
                         register(refund) { _, _ -> }
@@ -604,7 +627,11 @@ class PendenzMetricsTest {
         fun `backlog gauge - two pending and one held - reports the count per type and status`() =
             runBlocking<Unit> {
                 // Arrange
-                val refund = TaskType.json<Greeting>("refund", hold = Hold.always("second pair of eyes"))
+                val refund =
+                    TaskType.json<Greeting>(
+                        "refund",
+                        holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
+                    )
                 val pendenz =
                     pendenz {
                         register(greet) { _, _ -> }
@@ -626,7 +653,7 @@ class PendenzMetricsTest {
         fun `backlog gauge - a failed task beside a pending one - no series for FAILED, it is finished`() =
             runBlocking<Unit> {
                 // Arrange
-                val fragile = TaskType.json<Greeting>("fragile", retryPolicy = NoRetry)
+                val fragile = TaskType.json<Greeting>("fragile", retryPolicy = NoRetryPolicy)
                 val pendenz = pendenz { register(fragile) { _, greeting -> check(greeting.name != "Mallory") } }
                 pendenz.enqueue(fragile, Greeting("Mallory"))
                 pendenz.runPending()
@@ -683,12 +710,12 @@ class PendenzMetricsTest {
                 val inner = InMemoryTaskStore(IdType.BIGINT)
                 val flaky =
                     object : TaskStore<Long> by inner {
-                        override fun backlog(
-                            tx: StoreTransaction,
+                        override fun readBacklog(
+                            transaction: StoreTransaction,
                             now: Instant,
                         ): List<io.github.pendenzlib.Backlog> {
                             check(!failOnce.getAndSet(false)) { "pool exhausted" }
-                            return inner.backlog(tx, now)
+                            return inner.readBacklog(transaction, now)
                         }
                     }
                 val pendenz =
@@ -763,7 +790,7 @@ class PendenzMetricsTest {
                 // Arrange
                 val pendenz = scheduled()
                 pendenz.runPending()
-                pendenz.cancel(pendenz.tasks().single().id, actor = "ops")
+                pendenz.cancel(pendenz.readTasks().single().id, actor = "ops")
 
                 metrics.refreshBacklog(pendenz)
 

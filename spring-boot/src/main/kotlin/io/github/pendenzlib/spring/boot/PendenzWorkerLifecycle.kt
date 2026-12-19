@@ -23,7 +23,7 @@ import org.springframework.context.SmartLifecycle
 internal class PendenzWorkerLifecycle(
     private val pendenz: Pendenz<*>,
     private val options: WorkerOptions,
-    private val companions: List<WorkerCompanion>,
+    private val backgroundJobs: List<WorkerBackgroundJob>,
 ) : SmartLifecycle {
     @Volatile
     private var scope: CoroutineScope? = null
@@ -31,7 +31,7 @@ internal class PendenzWorkerLifecycle(
     override fun start() {
         val started = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineName("pendenz-worker"))
         pendenz.startWorker(started, options)
-        companions.forEach { it.start(started) }
+        backgroundJobs.forEach { it.start(started) }
         scope = started
     }
 
@@ -55,6 +55,6 @@ internal class PendenzWorkerLifecycle(
 }
 
 /** Something that runs in the worker's scope and ends with it, such as the backlog refresh of ADR 0022. */
-internal fun interface WorkerCompanion {
+internal fun interface WorkerBackgroundJob {
     fun start(scope: CoroutineScope)
 }

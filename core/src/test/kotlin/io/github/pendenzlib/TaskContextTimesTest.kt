@@ -111,7 +111,7 @@ class TaskContextTimesTest {
 
                         override fun onSucceeded(
                             task: TaskContext<Long>,
-                            duration: Duration,
+                            runDuration: Duration,
                         ) {
                             deadlines += "succeeded: ${task.deadline}"
                         }

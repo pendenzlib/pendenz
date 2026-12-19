@@ -6,7 +6,7 @@ import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.PostgresDatabase
@@ -71,8 +71,8 @@ class RecurringCycleEndToEndTest {
         table = db.createTable()
         cycleTable = CycleTable(name = "${table.name}_cycle")
         recurrenceTable = CycleRecurrenceTable("${table.name}_recurrence")
-        db.sql(PostgresDdl.createCycleTable(cycleTable))
-        db.sql(PostgresDdl.createCycleRecurrenceTable(recurrenceTable))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycleTable))
+        db.sql(PostgresDdlGenerator.createCycleRecurrenceTable(recurrenceTable))
     }
 
     @AfterEach
@@ -91,8 +91,8 @@ class RecurringCycleEndToEndTest {
             clock(clock)
             register(sendInvoice) { _, _ -> }
             register(sendReminder) { _, _ -> }
-            cycleSource(sendInvoice) { CycleTasks.of(invoices) }
-            cycleSource(sendReminder) { CycleTasks.of(invoices) }
+            cycleSource(sendInvoice) { CycleTaskDefinition.of(invoices) }
+            cycleSource(sendReminder) { CycleTaskDefinition.of(invoices) }
         }
 
     private fun cycles(where: String = "true"): Long =
@@ -216,7 +216,7 @@ class RecurringCycleEndToEndTest {
                         enableCycles(cycleTable)
                         enableRecurringCycles(recurrenceTable)
                         register(sendInvoice) { _, _ -> }
-                        cycleSource(sendInvoice) { CycleTasks.of(invoices) }
+                        cycleSource(sendInvoice) { CycleTaskDefinition.of(invoices) }
                         cycleRecurrence(sendInvoice, atThree)
                     }
 
@@ -242,12 +242,12 @@ class RecurringCycleEndToEndTest {
                 clock(clock)
                 register(sendInvoice) { _, _ -> }
                 register(sendReminder) { _, _ -> }
-                cycleSource(sendInvoice) { CycleTasks.of(invoices) }
-                cycleSource(sendReminder) { CycleTasks.of(invoices) }
+                cycleSource(sendInvoice) { CycleTaskDefinition.of(invoices) }
+                cycleSource(sendReminder) { CycleTaskDefinition.of(invoices) }
                 listener(
                     object : TaskListener<Long> {
-                        override fun onCycleMoved(cycle: CycleEvent<Long>) {
-                            events += "${cycle.action} ${cycle.type} ${cycle.to} by ${cycle.actor}"
+                        override fun onCycleMoved(event: CycleEvent<Long>) {
+                            events += "${event.operation} ${event.type} ${event.toStatus} by ${event.actor}"
                         }
                     },
                 )
@@ -300,8 +300,8 @@ class RecurringCycleEndToEndTest {
                 enableRecurringCycles(recurrenceTable)
                 register(sendInvoice) { _, _ -> }
                 register(sendReminder) { _, _ -> }
-                cycleSource(sendInvoice) { CycleTasks.of(invoices) }
-                cycleSource(sendReminder) { CycleTasks.of(invoices) }
+                cycleSource(sendInvoice) { CycleTaskDefinition.of(invoices) }
+                cycleSource(sendReminder) { CycleTaskDefinition.of(invoices) }
                 cycleRecurrence(sendInvoice, atThree)
             }
 
@@ -326,7 +326,7 @@ class RecurringCycleEndToEndTest {
                 db.sql("""DROP TABLE "${recurrenceTable.name}"""")
                 val pendenz = declaring()
                 pendenz.runMaintenance()
-                db.sql(PostgresDdl.createCycleRecurrenceTable(recurrenceTable))
+                db.sql(PostgresDdlGenerator.createCycleRecurrenceTable(recurrenceTable))
 
                 // Act
                 pendenz.runMaintenance()
@@ -343,7 +343,7 @@ class RecurringCycleEndToEndTest {
                         dataSource(db.dataSource)
                         enableCycles(cycleTable)
                         register(sendInvoice) { _, _ -> }
-                        cycleSource(sendInvoice) { CycleTasks.of(invoices) }
+                        cycleSource(sendInvoice) { CycleTaskDefinition.of(invoices) }
                     }
 
                 val refused = runCatching { pendenz.cycles.setRecurrence(sendInvoice, twoHours) }
@@ -427,15 +427,15 @@ class RecurringCycleEndToEndTest {
             }
 
         @Test
-        fun `recurrences - table without checks, interval of one month - marked as one by the calendar`() =
+        fun `readRecurrences - table without checks, interval of one month - marked as one by the calendar`() =
             runBlocking<Unit> {
                 // Arrange
                 withoutChecks()
                 insertRow("'send-invoice', true, interval '1 month', NULL, NULL")
 
-                val listed = queue().cycles.recurrences()
+                val listed = queue().cycles.readRecurrences()
 
-                assertThat(listed.single().everyByCalendar).isTrue()
+                assertThat(listed.single().isEveryCalendarBased).isTrue()
             }
 
         @ParameterizedTest
@@ -496,8 +496,8 @@ class RecurringCycleEndToEndTest {
                 clock(clock)
                 register(sendInvoice) { _, _ -> }
                 register(sendReminder) { _, _ -> }
-                cycleSource(sendInvoice) { CycleTasks.of(invoices) }
-                cycleSource(sendReminder) { CycleTasks.of(invoices) }
+                cycleSource(sendInvoice) { CycleTaskDefinition.of(invoices) }
+                cycleSource(sendReminder) { CycleTaskDefinition.of(invoices) }
                 cycleRecurrence(sendInvoice, atThree)
             }
 
@@ -609,9 +609,9 @@ class RecurringCycleEndToEndTest {
                 // Assert
                 assertThat(
                     pendenz.cycles
-                        .recurrences()
+                        .readRecurrences()
                         .single()
-                        .recurrence(),
+                        .toRecurrence(),
                 ).isEqualTo(atThree)
             }
 
@@ -708,9 +708,9 @@ class RecurringCycleEndToEndTest {
 
                 assertThat(
                     pendenz.cycles
-                        .recurrences()
+                        .readRecurrences()
                         .single()
-                        .recurrence(),
+                        .toRecurrence(),
                 ).isEqualTo(everySecondMonday)
             }
     }
@@ -757,7 +757,7 @@ class RecurringCycleEndToEndTest {
                     running.countDown()
                     released.await(10, TimeUnit.SECONDS)
                 }
-                cycleSource(sendInvoice) { CycleTasks.of(listOf(Invoice(1))) }
+                cycleSource(sendInvoice) { CycleTaskDefinition.of(listOf(Invoice(1))) }
             }
 
         @Test

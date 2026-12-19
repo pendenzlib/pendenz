@@ -17,7 +17,7 @@ class PackageStructureTest {
     @Test
     fun `package rules - the sources of the core as they are - no finding`() {
         // Act
-        val findings = PackageRules.violations(PackageRules.coreSources())
+        val findings = PackageRules.findViolations(SourceFile.readMainSources())
 
         // Assert
         assertThat(findings).isEmpty()
@@ -37,9 +37,9 @@ class PackageStructureTest {
         "store, store.jdbc.JdbcTaskStore",
         "store, store.memory.InMemoryTaskStore",
         "store, worker.Worker",
-        "schema, store.jdbc.PostgresDialect",
+        "schema, store.jdbc.PostgresSqlDialect",
         "schema, store.memory.InMemoryTaskStore",
-        "schema, worker.Maintenance",
+        "schema, worker.MaintenancePass",
         "store.jdbc, worker.Worker",
         "store.memory, worker.Worker",
     )
@@ -51,7 +51,7 @@ class PackageStructureTest {
         val sample = source(below, "import io.github.pendenzlib.$imported")
 
         // Act
-        val findings = PackageRules.violations(listOf(sample))
+        val findings = PackageRules.findViolations(listOf(sample))
 
         // Assert
         assertThat(findings).describedAs("$below imports $imported").hasSize(1)
@@ -75,7 +75,7 @@ class PackageStructureTest {
         val sample = source(below, "import io.github.pendenzlib.$imported")
 
         // Act
-        val findings = PackageRules.violations(listOf(sample))
+        val findings = PackageRules.findViolations(listOf(sample))
 
         // Assert
         assertThat(findings).describedAs("$below imports $imported").isEmpty()
@@ -88,7 +88,7 @@ class PackageStructureTest {
         val facade = SourceFile("Sample.kt", lines)
 
         // Act
-        val findings = PackageRules.violations(listOf(facade))
+        val findings = PackageRules.findViolations(listOf(facade))
 
         // Assert
         assertThat(findings).isEmpty()
@@ -100,7 +100,7 @@ class PackageStructureTest {
         val sample = source("archive", "import io.github.pendenzlib.worker.Worker")
 
         // Act
-        val findings = PackageRules.violations(listOf(sample))
+        val findings = PackageRules.findViolations(listOf(sample))
 
         // Assert
         assertThat(findings).hasSize(1)
@@ -113,7 +113,7 @@ class PackageStructureTest {
         val sample = source("worker", "internal class Poll {", "    public fun once() {}", "}")
 
         // Act
-        val findings = PackageRules.violations(listOf(sample))
+        val findings = PackageRules.findViolations(listOf(sample))
 
         // Assert
         assertThat(findings).containsExactly("worker/Sample.kt:4: the package worker declares nothing public")

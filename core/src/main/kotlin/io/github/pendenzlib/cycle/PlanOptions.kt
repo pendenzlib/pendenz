@@ -1,10 +1,10 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.listener.CallerDefaults
+import io.github.pendenzlib.listener.CallerContextProvider
 import java.time.Instant
 
 /**
- * The optional attributes of a cycle that is planned: what [Cycles.plan] takes beside the type (ADR 0057,
+ * The optional attributes of a cycle that is planned: what [CycleService.plan] takes beside the type (ADR 0057,
  * ADR 0063). An instance is a value: it can be kept and passed to many calls. Kotlin callers usually set the
  * attributes in a block on the [Builder] instead; Java callers build one with [builder].
  *
@@ -13,9 +13,9 @@ import java.time.Instant
  * @property startsAfterEnd which end of the predecessor counts; [PredecessorEnd.FINISHED] when null and
  *   [startsAfter] is set.
  * @property description a text for operators, stored with the cycle.
- * @property createdBy who or what plans the cycle. [CallerDefaults.actor] when null.
+ * @property createdBy who or what plans the cycle. [CallerContextProvider.resolveActor] when null.
  * @property id the id to store the cycle under; generated when null.
- * @property paused whether the cycle is planned paused: the pass does not start it until [Cycles.resume]
+ * @property paused whether the cycle is planned paused: the pass does not start it until [CycleService.resume]
  *   (ADR 0064). The mark is written with the row, so no pass sees the cycle without it.
  */
 @Suppress("LongParameterList") // one property per aspect of a plan, by design
@@ -40,42 +40,42 @@ public class PlanOptions<ID : Any>(
      * `cycles.plan(type) { ... }`; in Java the functions of the same names are chained.
      */
     public class Builder<ID : Any> internal constructor(
-        from: PlanOptions<ID>,
+        options: PlanOptions<ID>,
     ) {
         /** The cycle starts no earlier than this; no such condition when null. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var startsAt: Instant? = from.startsAt
+        public var startsAt: Instant? = options.startsAt
 
         /** The cycle starts after this cycle has ended; no predecessor when null. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var startsAfter: ID? = from.startsAfter
+        public var startsAfter: ID? = options.startsAfter
 
         /** See [PlanOptions.startsAfterEnd]. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var startsAfterEnd: PredecessorEnd? = from.startsAfterEnd
+        public var startsAfterEnd: PredecessorEnd? = options.startsAfterEnd
 
         /** A text for operators, stored with the cycle. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var description: String? = from.description
+        public var description: String? = options.description
 
-        /** Who or what plans the cycle. [CallerDefaults.actor] when null. */
+        /** Who or what plans the cycle. [CallerContextProvider.resolveActor] when null. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var createdBy: String? = from.createdBy
+        public var createdBy: String? = options.createdBy
 
         /** The id to store the cycle under; generated when null. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var id: ID? = from.id
+        public var id: ID? = options.id
 
         /** See [PlanOptions.paused]. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var paused: Boolean = from.paused
+        public var paused: Boolean = options.paused
 
         /** Sets [PlanOptions.startsAt]. */
         public fun startsAt(startsAt: Instant?): Builder<ID> = apply { this.startsAt = startsAt }

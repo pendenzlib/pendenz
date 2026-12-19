@@ -1,9 +1,9 @@
 package io.github.pendenzlib.spring.boot
 
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.WakeUp
+import io.github.pendenzlib.WorkerWakeUpStrategy
 import io.github.pendenzlib.claim.ClaimStrategy
-import io.github.pendenzlib.claim.FairClaim
+import io.github.pendenzlib.claim.FairClaimStrategy
 import io.github.pendenzlib.connection.ConnectionProvider
 import io.github.pendenzlib.javaapi.PendenzJava
 import io.github.pendenzlib.schema.IdType
@@ -64,9 +64,9 @@ public class PendenzAutoConfiguration {
     public fun pendenzConnectionProvider(
         dataSource: DataSource,
         properties: PendenzProperties,
-        beans: ListableBeanFactory,
+        beanFactory: ListableBeanFactory,
     ): SpringConnectionProvider =
-        SpringConnectionProvider(dataSource, transactionManager(beans, properties.transactionManager))
+        SpringConnectionProvider(dataSource, findTransactionManager(beanFactory, properties.transactionManager))
 
     @Bean
     @ConditionalOnBooleanProperty(name = ["pendenz.schema-check"], matchIfMissing = true)
@@ -76,7 +76,8 @@ public class PendenzAutoConfiguration {
     ): SmartInitializingSingleton = SchemaCheck(dataSource, pendenz)
 
     @Bean
-    public fun pendenzHandlerBeanCheck(beans: ListableBeanFactory): SmartInitializingSingleton = HandlerBeanCheck(beans)
+    public fun pendenzHandlerBeanCheck(beanFactory: ListableBeanFactory): SmartInitializingSingleton =
+        HandlerBeanCheck(beanFactory)
 
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnProperty(name = ["pendenz.id-type"], havingValue = "bigint", matchIfMissing = true)
@@ -89,18 +90,18 @@ public class PendenzAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean(Pendenz::class)
         fun pendenz(
-            table: TaskTable<*>,
+            taskTable: TaskTable<*>,
             connections: ConnectionProvider,
-            beans: ListableBeanFactory,
+            beanFactory: ListableBeanFactory,
             properties: PendenzProperties,
         ): Pendenz<Long> =
-            QueueBeans(
-                beans,
+            PendenzQueueFactory(
+                beanFactory,
                 IdType.BIGINT,
                 Long::class.javaObjectType,
                 PendenzProperties.IdType.BIGINT,
                 properties.schedules,
-            ).build(table, connections)
+            ).build(taskTable, connections)
 
         @Bean
         @ConditionalOnMissingBean(PendenzJava::class)
@@ -117,13 +118,18 @@ public class PendenzAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean(Pendenz::class)
         fun pendenz(
-            table: TaskTable<*>,
+            taskTable: TaskTable<*>,
             connections: ConnectionProvider,
-            beans: ListableBeanFactory,
+            beanFactory: ListableBeanFactory,
             properties: PendenzProperties,
         ): Pendenz<UUID> =
-            QueueBeans(beans, IdType.UUID, UUID::class.java, PendenzProperties.IdType.UUID, properties.schedules)
-                .build(table, connections)
+            PendenzQueueFactory(
+                beanFactory,
+                IdType.UUID,
+                UUID::class.java,
+                PendenzProperties.IdType.UUID,
+                properties.schedules,
+            ).build(taskTable, connections)
 
         @Bean
         @ConditionalOnMissingBean(PendenzJava::class)
@@ -138,27 +144,27 @@ public class PendenzAutoConfiguration {
         fun pendenzWorkerLifecycle(
             pendenz: Pendenz<*>,
             properties: PendenzProperties,
-            wakeUp: ObjectProvider<WakeUp>,
+            wakeUp: ObjectProvider<WorkerWakeUpStrategy>,
             claimStrategy: ObjectProvider<ClaimStrategy>,
-            companions: ObjectProvider<WorkerCompanion>,
+            backgroundJobs: ObjectProvider<WorkerBackgroundJob>,
             environment: Environment,
         ): PendenzWorkerLifecycle {
-            val shutdown = properties.worker.shutdownTimeout
+            val shutdownTimeout = properties.worker.shutdownTimeout
             val phase =
                 Binder
                     .get(environment)
                     .bind(SHUTDOWN_PHASE_PROPERTY, Duration::class.java)
                     .orElse(DEFAULT_SHUTDOWN_PHASE)
-            check(shutdown < phase) {
-                "pendenz.worker.shutdown-timeout ($shutdown) must be below $SHUTDOWN_PHASE_PROPERTY ($phase), " +
+            check(shutdownTimeout < phase) {
+                "pendenz.worker.shutdown-timeout ($shutdownTimeout) must be below $SHUTDOWN_PHASE_PROPERTY ($phase), " +
                     "or Spring stops waiting before the worker has released the tasks it cancelled"
             }
             val options =
                 properties.worker.toOptions(
-                    wakeUp.getIfAvailable { WakeUp.POLLING },
-                    claimStrategy.getIfAvailable { FairClaim() },
+                    wakeUp.getIfAvailable { WorkerWakeUpStrategy.POLLING },
+                    claimStrategy.getIfAvailable { FairClaimStrategy() },
                 )
-            return PendenzWorkerLifecycle(pendenz, options, companions.orderedStream().toList())
+            return PendenzWorkerLifecycle(pendenz, options, backgroundJobs.orderedStream().toList())
         }
 
         private companion object {
@@ -177,15 +183,15 @@ public class PendenzAutoConfiguration {
         public const val WORKER_PHASE: Int = SmartLifecycle.DEFAULT_PHASE - 512
 
         /** The transaction manager named by `pendenz.transaction-manager`, or the application's only one. */
-        internal fun transactionManager(
-            beans: ListableBeanFactory,
+        internal fun findTransactionManager(
+            beanFactory: ListableBeanFactory,
             name: String?,
         ): PlatformTransactionManager =
             if (name != null) {
-                beans.getBean(name, PlatformTransactionManager::class.java)
+                beanFactory.getBean(name, PlatformTransactionManager::class.java)
             } else {
-                checkNotNull(beans.getBeanProvider(PlatformTransactionManager::class.java).getIfUnique()) {
-                    val found = beans.getBeanNamesForType(PlatformTransactionManager::class.java).toList()
+                checkNotNull(beanFactory.getBeanProvider(PlatformTransactionManager::class.java).getIfUnique()) {
+                    val found = beanFactory.getBeanNamesForType(PlatformTransactionManager::class.java).toList()
                     "Pendenz needs one PlatformTransactionManager to join, found $found; " +
                         "name one with pendenz.transaction-manager"
                 }

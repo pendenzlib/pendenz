@@ -1,6 +1,6 @@
 package io.github.pendenzlib.examples.spring
 
-import io.github.pendenzlib.ExponentialBackoff
+import io.github.pendenzlib.ExponentialBackoffRetryPolicy
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
@@ -25,8 +25,13 @@ object Billing {
         TaskType.columns<SendInvoice>(
             "send-invoice",
             columns = listOf(PayloadColumn("invoice_id", SqlType.BIGINT)),
-            write = { mapOf("invoice_id" to it.invoiceId) },
-            read = { SendInvoice(it.getLong("invoice_id")) },
-            retryPolicy = ExponentialBackoff(maxAttempts = MAX_ATTEMPTS, initialDelay = RETRY_DELAY, jitter = 0.0),
+            toColumnValues = { mapOf("invoice_id" to it.invoiceId) },
+            toPayload = { SendInvoice(it.getLong("invoice_id")) },
+            retryPolicy =
+                ExponentialBackoffRetryPolicy(
+                    maxAttempts = MAX_ATTEMPTS,
+                    initialDelay = RETRY_DELAY,
+                    jitter = 0.0,
+                ),
         )
 }

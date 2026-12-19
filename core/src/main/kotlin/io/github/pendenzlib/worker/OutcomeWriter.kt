@@ -1,19 +1,19 @@
 package io.github.pendenzlib.worker
 
-import io.github.pendenzlib.DecidedBlock
 import io.github.pendenzlib.OutcomeNotRecordedException
-import io.github.pendenzlib.RefusedWrite
+import io.github.pendenzlib.RefusedWriteDetector
+import io.github.pendenzlib.RequestedResourceBlock
 import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.cycle.CycleStarter
 import io.github.pendenzlib.listener.TaskListener
-import io.github.pendenzlib.schedule.Occurrence
-import io.github.pendenzlib.schedule.Occurrences
+import io.github.pendenzlib.schedule.InsertedScheduleOccurrence
+import io.github.pendenzlib.schedule.ScheduleOccurrencePlanner
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.InsertedTask
 import io.github.pendenzlib.store.NewTask
-import io.github.pendenzlib.store.Outcome
+import io.github.pendenzlib.store.TaskRunOutcome
 import io.github.pendenzlib.store.TaskStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -26,9 +26,9 @@ import java.time.Instant
  * threw, the block it asked for, and the reason it gave for a deferral.
  */
 internal class EndedRun(
-    val outcome: Outcome,
+    val outcome: TaskRunOutcome,
     val cause: Throwable?,
-    val block: DecidedBlock? = null,
+    val resourceBlock: RequestedResourceBlock? = null,
     val reason: String? = null,
 )
 
@@ -36,9 +36,9 @@ internal class EndedRun(
  * What was written for a run: how it ended as far as the row says, when,
  * and the events of what was written with it, in their order.
  */
-internal class Recorded<ID : Any>(
+internal class RecordedRunOutcome<ID : Any>(
     val ended: EndedRun,
-    val at: Instant,
+    val recordedAt: Instant,
     private val events: List<(TaskListener<ID>) -> Unit>,
 ) {
     /** Reports the follow-ups, cycles and the occurrence written with the outcome. */
@@ -63,7 +63,7 @@ internal class OutcomeWriter<ID : Any>(
     private val options: WorkerOptions,
 ) {
     private val log = LoggerFactory.getLogger(OutcomeWriter::class.java)
-    private val occurrences = Occurrences(store, registry.schedules)
+    private val occurrences = ScheduleOccurrencePlanner(store, registry.schedules)
     private val cycleStarter = store.cycles?.let { CycleStarter(store, it, registry.cycleSuccessors) }
 
     /**
@@ -76,14 +76,14 @@ internal class OutcomeWriter<ID : Any>(
         task: ClaimedTask<ID>,
         context: TaskContext<ID>,
         ended: EndedRun,
-    ): Recorded<ID>? {
+    ): RecordedRunOutcome<ID>? {
         val now = clock.instant()
         return try {
-            repeatedly(task) { writeAll(task, context, ended, now) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            writeRowAlone(task, context, ended, e)
+            writeWithRetries(task) { writeAll(task, context, ended, now) }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            writeRowAlone(task, context, ended, exception)
         }
     }
 
@@ -100,7 +100,7 @@ internal class OutcomeWriter<ID : Any>(
             followUps.zip(inserted).forEach { (followUp, stored) ->
                 if (stored.isNew) add { it.onEnqueued(stored.id, followUp.type) }
                 val reason = followUp.statusReason
-                if ((stored.isNew || stored.replaced) && reason != null) {
+                if ((stored.isNew || stored.isReplacement) && reason != null) {
                     add { it.onHeld(stored.id, followUp.type, reason) }
                 }
             }
@@ -112,26 +112,36 @@ internal class OutcomeWriter<ID : Any>(
         context: TaskContext<ID>,
         ended: EndedRun,
         now: Instant,
-    ): Recorded<ID>? {
+    ): RecordedRunOutcome<ID>? {
         val outcome = ended.outcome
-        val followUps = if (outcome is Outcome.Succeeded) context.followUps else emptyList()
-        val cycleStarts = if (outcome is Outcome.Succeeded) context.cycleStarts else emptyList()
-        return store.transaction { tx ->
-            if (!store.finish(tx, task.id, task.version, outcome, now)) return@transaction null
+        val followUps = if (outcome is TaskRunOutcome.Succeeded) context.followUps else emptyList()
+        val cycleStarts = if (outcome is TaskRunOutcome.Succeeded) context.cycleStarts else emptyList()
+        return store.runInTransaction { transaction ->
+            if (!store.finish(transaction, task.id, task.version, outcome, now)) return@runInTransaction null
             val events = ArrayList<(TaskListener<ID>) -> Unit>()
-            events += followUpEvents(followUps, store.insertAll(tx, followUps))
+            events += followUpEvents(followUps, store.insertAll(transaction, followUps))
             // The handler could only collect a start with cycles enabled, so the starter exists
             cycleStarts.forEach { start ->
-                val started = cycleStarter!!.start(tx, start, now)
+                val started = cycleStarter!!.start(transaction, start, now)
                 events += { started.report(it) }
             }
             // A task that waits for its next attempt or is held is still open: its series gets no occurrence
-            if (outcome !is Outcome.Retry && outcome !is Outcome.Deferred && outcome !is Outcome.HandedOver) {
-                val next = occurrences.afterOutcome(tx, task.createdBy, task.type, now)
+            if (outcome !is TaskRunOutcome.Retry && outcome !is TaskRunOutcome.Deferred &&
+                outcome !is TaskRunOutcome.HandedOver
+            ) {
+                val next = occurrences.ensureOpenOccurrenceAfterOutcome(transaction, task.createdBy, task.type, now)
                 if (next != null) events += { next.report(it) }
             }
-            ended.block?.let { store.resourceBlocks?.block(tx, it.resource, it.until, it.reason, now) }
-            Recorded(ended, now, events)
+            ended.resourceBlock?.let {
+                store.resourceBlocks?.block(
+                    transaction,
+                    it.resource,
+                    it.blockedUntil,
+                    it.reason,
+                    now,
+                )
+            }
+            RecordedRunOutcome(ended, now, events)
         }
     }
 
@@ -140,34 +150,39 @@ internal class OutcomeWriter<ID : Any>(
      * half the lock timeout has not passed: the work is done, and losing the
      * outcome to a brief database hiccup would let the lock expire and the
      * work run once more. A write the database refuses is repeated only while
-     * its pauses fit into the type's or the worker's `refusedWriteRetry`,
+     * its pauses fit into the type's or the worker's `refusedWriteRetryPeriod`,
      * since waiting does not change a refusal. Past that point the failure
      * propagates.
      */
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun <T> repeatedly(
+    private suspend fun <T> writeWithRetries(
         task: ClaimedTask<ID>,
         write: suspend () -> T,
     ): T {
         val giveUpAt = System.nanoTime() + options.lockTimeout.toNanos() / 2
-        val refusedRetry = registry.refusedWriteRetry(task.type, options.refusedWriteRetry).toMillis()
+        val refusedRetry =
+            registry
+                .resolveRefusedWriteRetryPeriod(
+                    task.type,
+                    options.refusedWriteRetryPeriod,
+                ).toMillis()
         var paused = 0L
         var pause = FIRST_PAUSE_MILLIS
         while (true) {
             try {
                 return write()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
                 val outOfTime = System.nanoTime() + pause * NANOS_PER_MILLI > giveUpAt
-                val refusedLongEnough = RefusedWrite.isRefused(e) && paused + pause > refusedRetry
-                if (outOfTime || refusedLongEnough) throw e
+                val refusedLongEnough = RefusedWriteDetector.isRefused(exception) && paused + pause > refusedRetry
+                if (outOfTime || refusedLongEnough) throw exception
                 log.warn(
                     "worker {} could not record the outcome of task {}, again in {} ms",
                     workerId,
                     task.id,
                     pause,
-                    e,
+                    exception,
                 )
                 delay(pause)
                 paused += pause
@@ -186,7 +201,7 @@ internal class OutcomeWriter<ID : Any>(
         context: TaskContext<ID>,
         ended: EndedRun,
         failure: Exception,
-    ): Recorded<ID>? {
+    ): RecordedRunOutcome<ID>? {
         log.error(
             "worker {} could not record outcome {} of task {}, recording the attempt without it",
             workerId,
@@ -195,10 +210,10 @@ internal class OutcomeWriter<ID : Any>(
             failure,
         )
         val now = clock.instant()
-        val second = withoutOutcome(task, context, ended, failure, now)
-        if (!store.transaction { store.finish(it, task.id, task.version, second.outcome, now) }) return null
-        val next = if (second.outcome is Outcome.Failed) nextOccurrence(task, now) else null
-        return Recorded(second, now, listOfNotNull(next).map { occurrence -> { occurrence.report(it) } })
+        val second = createReplacementRun(task, context, ended, failure, now)
+        if (!store.runInTransaction { store.finish(it, task.id, task.version, second.outcome, now) }) return null
+        val next = if (second.outcome is TaskRunOutcome.Failed) insertNextOccurrence(task, now) else null
+        return RecordedRunOutcome(second, now, listOfNotNull(next).map { occurrence -> { occurrence.report(it) } })
     }
 
     /**
@@ -208,7 +223,7 @@ internal class OutcomeWriter<ID : Any>(
      * failed attempt with an [OutcomeNotRecordedException], and the policy
      * is asked.
      */
-    private fun withoutOutcome(
+    private fun createReplacementRun(
         task: ClaimedTask<ID>,
         context: TaskContext<ID>,
         ended: EndedRun,
@@ -217,35 +232,48 @@ internal class OutcomeWriter<ID : Any>(
     ): EndedRun {
         val outcome = ended.outcome
         val provenance = outcome.provenance
-        if (outcome is Outcome.Retry || outcome is Outcome.Failed) {
-            if (!RefusedWrite.isRefused(failure)) return ended
+        if (outcome is TaskRunOutcome.Retry || outcome is TaskRunOutcome.Failed) {
+            if (!RefusedWriteDetector.isRefused(failure)) return ended
             // Of what this write contains, the text is what a constraint most likely refused: the class name fits
             val cause = checkNotNull(ended.cause) { "a failed attempt has a cause" }
             val name = cause.javaClass.name
-            val retryAt = (outcome as? Outcome.Retry)?.runAt
+            val retryAt = (outcome as? TaskRunOutcome.Retry)?.runAt
             val shortened =
-                if (retryAt == null) Outcome.Failed(name, provenance) else Outcome.Retry(retryAt, name, provenance)
+                if (retryAt ==
+                    null
+                ) {
+                    TaskRunOutcome.Failed(name, provenance)
+                } else {
+                    TaskRunOutcome.Retry(retryAt, name, provenance)
+                }
             return EndedRun(shortened, cause)
         }
         val notRecorded = OutcomeNotRecordedException.of(outcome, failure)
         val error = registry.describe(context, notRecorded)
-        val next = registry.nextAttemptAt(task, now, notRecorded)
-        val failed = if (next == null) Outcome.Failed(error, provenance) else Outcome.Retry(next, error, provenance)
+        val next = registry.calculateNextAttemptTime(task, now, notRecorded)
+        val failed =
+            if (next ==
+                null
+            ) {
+                TaskRunOutcome.Failed(error, provenance)
+            } else {
+                TaskRunOutcome.Retry(next, error, provenance)
+            }
         return EndedRun(failed, notRecorded)
     }
 
     /** A failure is logged; the maintenance sweep inserts the occurrence later (ADR 0033). */
     @Suppress("TooGenericExceptionCaught") // the task has its outcome; the sweep covers whatever goes wrong here
-    private suspend fun nextOccurrence(
+    private suspend fun insertNextOccurrence(
         task: ClaimedTask<ID>,
         now: Instant,
-    ): Occurrence<ID>? =
+    ): InsertedScheduleOccurrence<ID>? =
         try {
-            store.transaction { occurrences.afterOutcome(it, task.createdBy, task.type, now) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            log.warn("worker {} could not insert the next occurrence after task {}", workerId, task.id, e)
+            store.runInTransaction { occurrences.ensureOpenOccurrenceAfterOutcome(it, task.createdBy, task.type, now) }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            log.warn("worker {} could not insert the next occurrence after task {}", workerId, task.id, exception)
             null
         }
 

@@ -1,6 +1,6 @@
 package io.github.pendenzlib.worker
 
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
@@ -82,15 +82,15 @@ class PromotionTest {
         fun triedAlone(id: Long): Int = promotions.count { it == listOf(id) }
 
         @Suppress("TooGenericExceptionCaught") // a store that wraps does so for whatever its transaction throws
-        override suspend fun <T> transaction(block: (StoreTransaction) -> T): T =
+        override suspend fun <T> runInTransaction(block: (StoreTransaction) -> T): T =
             try {
-                inner.transaction(block)
+                inner.runInTransaction(block)
             } catch (e: Exception) {
                 throw if (wrapsFailures) IllegalStateException("transaction failed", e) else e
             }
 
         override fun promote(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             ids: Collection<Long>,
             now: Instant,
         ): Int {
@@ -103,15 +103,15 @@ class PromotionTest {
             }
             failure(ids)?.let { throw it }
             if (ids.any { it in refusingRows }) throw refusal()
-            return inner.promote(tx, ids, now)
+            return inner.promote(transaction, ids, now)
         }
     }
 
     private val clock = MutableClock()
     private val inner = InMemoryTaskStore(IdType.BIGINT)
     private val store = Refusing(inner)
-    private val closeInvoice = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetry)
-    private val archiveInvoice = TaskType.json<Invoice>("archive-invoice", retryPolicy = NoRetry)
+    private val closeInvoice = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
+    private val archiveInvoice = TaskType.json<Invoice>("archive-invoice", retryPolicy = NoRetryPolicy)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()
 
@@ -200,7 +200,7 @@ class PromotionTest {
 
             // Assert
             assertThat(ran).describedAs("refusing rows at %s", positions).isEqualTo(16 - refusing.size)
-            assertThat(pendenz.tasks().filter { it.status == TaskStatus.SCHEDULED }.map { it.id })
+            assertThat(pendenz.readTasks().filter { it.status == TaskStatus.SCHEDULED }.map { it.id })
                 .describedAs("refusing rows at %s", positions)
                 .containsExactlyInAnyOrderElementsOf(refusing)
         }
@@ -477,7 +477,11 @@ class PromotionTest {
                 // Assert
                 await atMost Duration.ofSeconds(10) untilAsserted {
                     val succeeded =
-                        runBlocking { pendenz.tasks(TaskQuery(statuses = setOf(TaskStatus.SUCCEEDED), limit = 300)) }
+                        runBlocking {
+                            pendenz.readTasks(
+                                TaskQuery(statuses = setOf(TaskStatus.SUCCEEDED), limit = 300),
+                            )
+                        }
                     assertThat(succeeded).hasSize(150)
                 }
             }
@@ -509,7 +513,12 @@ class PromotionTest {
 
             // Assert
             assertThatThrownBy(run).isInstanceOf(SQLException::class.java).hasMessage("deadlock detected")
-            val statuses = runBlocking { pendenz.tasks(TaskQuery(limit = 100)) }.groupingBy { it.status }.eachCount()
+            val statuses =
+                runBlocking {
+                    pendenz.readTasks(
+                        TaskQuery(limit = 100),
+                    )
+                }.groupingBy { it.status }.eachCount()
             assertThat(statuses).containsEntry(TaskStatus.PENDING, 20).containsEntry(TaskStatus.SCHEDULED, 10)
         }
     }

@@ -1,6 +1,6 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
@@ -31,10 +31,10 @@ class StatusReasonTest {
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val post = TaskType.json<Invoice>("post-invoice", retryPolicy = retryAfterAMinute)
     private val sum = TaskType.json<Invoice>("sum-invoice", retryPolicy = retryAfterAMinute)
-    private val sumOnce = TaskType.json<Invoice>("sum-invoice-once", retryPolicy = NoRetry)
+    private val sumOnce = TaskType.json<Invoice>("sum-invoice-once", retryPolicy = NoRetryPolicy)
     private val positive =
-        TaskResult.json<Invoice, Total> { _, total ->
-            if (total.cents > 0) Verdict.accept() else Verdict.reject(NOT_POSITIVE)
+        TaskResultConfig.json<Invoice, Total> { _, total ->
+            if (total.cents > 0) TaskResultVerdict.accept() else TaskResultVerdict.reject(NOT_POSITIVE)
         }
 
     /** What the handler of [post] does on the attempts after the first, which always fails. */
@@ -117,13 +117,17 @@ class StatusReasonTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val cycle = pendenz.cycles.start(post, CycleTasks.of(listOf(Invoice("R-1")))) { createdBy = "ada" }
+                val cycle =
+                    pendenz.cycles.start(post, CycleTaskDefinition.of(listOf(Invoice("R-1")))) {
+                        createdBy =
+                            "ada"
+                    }
                 pendenz.runPending()
 
                 pendenz.cycles.pause(cycle)
 
                 // Assert
-                val task = store.tasks().single()
+                val task = store.getTasks().single()
                 assertThat(task.status).isEqualTo(TaskStatus.ON_HOLD)
                 assertThat(task.statusReason).isEqualTo(CycleStore.PAUSED_REASON)
                 assertThat(task.lastError).contains(LEDGER_DOWN)
@@ -134,14 +138,18 @@ class StatusReasonTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val cycle = pendenz.cycles.start(post, CycleTasks.of(listOf(Invoice("R-1")))) { createdBy = "ada" }
+                val cycle =
+                    pendenz.cycles.start(post, CycleTaskDefinition.of(listOf(Invoice("R-1")))) {
+                        createdBy =
+                            "ada"
+                    }
                 pendenz.runPending()
                 pendenz.cycles.pause(cycle)
 
                 pendenz.cycles.resume(cycle)
 
                 // Assert
-                val task = store.tasks().single()
+                val task = store.getTasks().single()
                 assertThat(task.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(task.statusReason).isNull()
                 assertThat(task.lastError).contains(LEDGER_DOWN)
@@ -440,6 +448,7 @@ class StatusReasonTest {
         const val LEDGER_DOWN = "ledger unreachable"
         const val EXPORT_NOT_READY = "export not ready"
         const val NOT_POSITIVE = "total is not positive"
-        val retryAfterAMinute = ExponentialBackoff(maxAttempts = 5, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
+        val retryAfterAMinute =
+            ExponentialBackoffRetryPolicy(maxAttempts = 5, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
     }
 }

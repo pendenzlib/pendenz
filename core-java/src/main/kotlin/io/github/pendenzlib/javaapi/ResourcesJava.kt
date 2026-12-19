@@ -3,55 +3,55 @@ package io.github.pendenzlib.javaapi
 import io.github.pendenzlib.resource.ResourceBlock
 import io.github.pendenzlib.resource.ResourceLimit
 import io.github.pendenzlib.resource.ResourceRate
-import io.github.pendenzlib.resource.Resources
+import io.github.pendenzlib.resource.ResourceService
 import java.time.Duration
 import java.time.Instant
 
 /**
- * The operations on the resources of a queue for Java callers: [Resources] with blocking methods. Read from
+ * The operations on the resources of a queue for Java callers: [ResourceService] with blocking methods. Read from
  * [PendenzJava.resources].
  */
 public class ResourcesJava internal constructor(
-    private val resources: Resources,
+    private val resources: ResourceService,
 ) {
-    /** Sets how many tasks of a resource, or of a `LIKE` pattern, may run at once. See [Resources.setLimit]. */
+    /** Sets how many tasks of a resource, or of a `LIKE` pattern, may run at once. See [ResourceService.setLimit]. */
     public fun setLimit(
         name: String,
         maxRunning: Int,
-    ): Unit = blocking { resources.setLimit(name, maxRunning) }
+    ): Unit = runBlockingUnchecked { resources.setLimit(name, maxRunning) }
 
-    /** Removes the limit for [name]. See [Resources.removeLimit]. */
-    public fun removeLimit(name: String): Boolean = blocking { resources.removeLimit(name) }
+    /** Removes the limit for [name]. See [ResourceService.removeLimit]. */
+    public fun removeLimit(name: String): Boolean = runBlockingUnchecked { resources.removeLimit(name) }
 
-    /** Every resource limit. See [Resources.limits]. */
-    public fun limits(): List<ResourceLimit> = blocking { resources.limits() }
+    /** Every resource limit. See [ResourceService.readLimits]. */
+    public fun readLimits(): List<ResourceLimit> = runBlockingUnchecked { resources.readLimits() }
 
     /**
      * Sets how many tasks of a resource, or of a `LIKE` pattern, may be claimed within any window of length
-     * [per]. See [Resources.setRate].
+     * [per]. See [ResourceService.setRate].
      */
     public fun setRate(
         name: String,
         maxStarts: Int,
         per: Duration,
-    ): Unit = blocking { resources.setRate(name, maxStarts, per) }
+    ): Unit = runBlockingUnchecked { resources.setRate(name, maxStarts, per) }
 
-    /** Removes the rate for [name]. See [Resources.removeRate]. */
-    public fun removeRate(name: String): Boolean = blocking { resources.removeRate(name) }
+    /** Removes the rate for [name]. See [ResourceService.removeRate]. */
+    public fun removeRate(name: String): Boolean = runBlockingUnchecked { resources.removeRate(name) }
 
-    /** Every resource rate. See [Resources.rates]. */
-    public fun rates(): List<ResourceRate> = blocking { resources.rates() }
+    /** Every resource rate. See [ResourceService.readRates]. */
+    public fun readRates(): List<ResourceRate> = runBlockingUnchecked { resources.readRates() }
 
-    /** Blocks a resource, or a `LIKE` pattern, until [until]. See [Resources.block]. */
+    /** Blocks a resource, or a `LIKE` pattern, until [blockedUntil]. See [ResourceService.block]. */
     public fun block(
         name: String,
-        until: Instant,
+        blockedUntil: Instant,
         reason: String,
-    ): Unit = blocking { resources.block(name, until, reason) }
+    ): Unit = runBlockingUnchecked { resources.block(name, blockedUntil, reason) }
 
-    /** Lifts the block of [name]. See [Resources.unblock]. */
-    public fun unblock(name: String): Boolean = blocking { resources.unblock(name) }
+    /** Lifts the block of [name]. See [ResourceService.unblock]. */
+    public fun unblock(name: String): Boolean = runBlockingUnchecked { resources.unblock(name) }
 
-    /** Every resource block. See [Resources.blocks]. */
-    public fun blocks(): List<ResourceBlock> = blocking { resources.blocks() }
+    /** Every resource block. See [ResourceService.readBlocks]. */
+    public fun readBlocks(): List<ResourceBlock> = runBlockingUnchecked { resources.readBlocks() }
 }

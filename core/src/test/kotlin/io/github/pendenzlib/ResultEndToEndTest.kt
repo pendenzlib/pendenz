@@ -33,10 +33,16 @@ class ResultEndToEndTest {
         val value: Int,
     )
 
-    private val scoreTicket = TaskType.json<Ticket>("score-ticket", retryPolicy = NoRetry)
+    private val scoreTicket = TaskType.json<Ticket>("score-ticket", retryPolicy = NoRetryPolicy)
     private val inRange =
-        TaskResult.json<Ticket, Score> { _, score ->
-            if (score.value in 0..100) Verdict.accept() else Verdict.reject("score ${score.value} out of range")
+        TaskResultConfig.json<Ticket, Score> { _, score ->
+            if (score.value in
+                0..100
+            ) {
+                TaskResultVerdict.accept()
+            } else {
+                TaskResultVerdict.reject("score ${score.value} out of range")
+            }
         }
 
     private lateinit var table: TaskTable<Long>
@@ -123,8 +129,8 @@ class ResultEndToEndTest {
                 // Arrange
                 val pendenz =
                     pendenz { ctx, _ ->
-                        ctx.provenance("model", "claude-sonnet-5-5")
-                        ctx.provenance("rules", "2026-10")
+                        ctx.addProvenance("model", "claude-sonnet-5-5")
+                        ctx.addProvenance("rules", "2026-10")
                         Score(1)
                     }
                 startWorker(pendenz)
@@ -171,7 +177,7 @@ class ResultEndToEndTest {
     /** The row holds the result as jsonb, which PostgreSQL re-serialises in its own spacing, so decode it. */
     private fun score(result: String?): Score = Json.decodeFromString(Score.serializer(), result!!)
 
-    private fun pendenz(handler: ResultHandler<Long, Ticket, Score>): Pendenz<Long> =
+    private fun pendenz(handler: ResultProducingTaskHandler<Long, Ticket, Score>): Pendenz<Long> =
         Pendenz.create(table) {
             dataSource(db.dataSource)
             register(scoreTicket, inRange, handler)

@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import io.github.pendenzlib.EnqueueOptions;
-import io.github.pendenzlib.ExponentialBackoff;
+import io.github.pendenzlib.ExponentialBackoffRetryPolicy;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
 import io.github.pendenzlib.javaapi.testing.DeadWorkerStore;
 import io.github.pendenzlib.Retention;
@@ -118,7 +118,7 @@ class PendenzJavaTest {
         void startWorker_blockingHandlerThatThrows_recordsRetryPendingWithTheMessage() {
             // Arrange
             TaskType<Greeting> flaky =
-                    new TaskType<>("flaky", GreetingCodec.INSTANCE, new ExponentialBackoff(3, Duration.ofMinutes(1)));
+                    new TaskType<>("flaky", GreetingCodec.INSTANCE, new ExponentialBackoffRetryPolicy(3, Duration.ofMinutes(1)));
             try (PendenzJava<Long> pendenz = PendenzJava.builder()
                     .inMemory()
                     .register(flaky, (ctx, p) -> {
@@ -191,7 +191,7 @@ class PendenzJavaTest {
             final List<Long> succeeded = new CopyOnWriteArrayList<>();
 
             @Override
-            public void onSucceeded(TaskContext<Long> task, Duration duration) {
+            public void onSucceeded(TaskContext<Long> task, Duration runDuration) {
                 succeeded.add(task.getId());
             }
         }
@@ -268,7 +268,7 @@ class PendenzJavaTest {
             // Assert
             assertThat(built.getPollInterval()).isEqualTo(Duration.ofSeconds(2));
             assertThat(built.getHeartbeatInterval()).isEqualTo(WorkerOptions.DEFAULT_HEARTBEAT_INTERVAL);
-            assertThat(built.getWakeUp()).isSameAs(WorkerOptions.DEFAULT_WAKE_UP);
+            assertThat(built.getWakeUpStrategy()).isSameAs(WorkerOptions.DEFAULT_WAKE_UP_STRATEGY);
         }
     }
 
@@ -278,7 +278,7 @@ class PendenzJavaTest {
         void runMaintenance_retentionFromJavaPassed_deletesTheSucceededTask() {
             // Arrange
             TaskType<Greeting> type = new TaskType<>(
-                    "greet", GreetingCodec.INSTANCE, new ExponentialBackoff(), 2, java.util.Map.of(), Retention.delete(Duration.ofDays(7)));
+                    "greet", GreetingCodec.INSTANCE, new ExponentialBackoffRetryPolicy(), 2, java.util.Map.of(), Retention.delete(Duration.ofDays(7)));
             MutableClock clock = new MutableClock();
             try (PendenzJava<Long> pendenz =
                     PendenzJava.builder().inMemory().clock(clock).register(type, (ctx, p) -> {}).build()) {

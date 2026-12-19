@@ -1,26 +1,26 @@
 package io.github.pendenzlib.worker
 
-import io.github.pendenzlib.ExponentialBackoff
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.ExponentialBackoffRetryPolicy
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.Retention
 import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskHandler
-import io.github.pendenzlib.TaskResult
+import io.github.pendenzlib.TaskResultConfig
+import io.github.pendenzlib.TaskResultVerdict
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
-import io.github.pendenzlib.Verdict
-import io.github.pendenzlib.WakeUp
 import io.github.pendenzlib.WorkerOptions
-import io.github.pendenzlib.claim.FairClaim
+import io.github.pendenzlib.WorkerWakeUpStrategy
+import io.github.pendenzlib.claim.FairClaimStrategy
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.payload.PayloadCodec
 import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.ClaimGroup
-import io.github.pendenzlib.store.ClaimTerms
-import io.github.pendenzlib.store.Outcome
+import io.github.pendenzlib.store.StoreClaimRequest
 import io.github.pendenzlib.store.StoreTransaction
+import io.github.pendenzlib.store.TaskRunOutcome
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
 import io.github.pendenzlib.testing.awaitStatus
@@ -70,14 +70,14 @@ class WorkerResilienceTest {
         val failNextFinish = AtomicBoolean(false)
 
         override fun finish(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             id: Long,
             expectedVersion: Long,
-            outcome: Outcome,
+            outcome: TaskRunOutcome,
             now: Instant,
         ): Boolean {
             if (failNextFinish.compareAndSet(true, false)) error("connection reset")
-            return inner.finish(tx, id, expectedVersion, outcome, now)
+            return inner.finish(transaction, id, expectedVersion, outcome, now)
         }
 
         /** Runs once before the next release, in its transaction: what an operator did since the claim. */
@@ -85,12 +85,12 @@ class WorkerResilienceTest {
         var beforeNextRelease: (() -> Unit)? = null
 
         override fun release(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             id: Long,
             expectedVersion: Long,
         ): Boolean {
             beforeNextRelease?.also { beforeNextRelease = null }?.invoke()
-            return inner.release(tx, id, expectedVersion)
+            return inner.release(transaction, id, expectedVersion)
         }
 
         /** When set, a claim announces itself on [claimStarted] and then blocks until [claimMayFinish]. */
@@ -99,14 +99,14 @@ class WorkerResilienceTest {
         val claimStarted = CountDownLatch(1)
         val claimMayFinish = CountDownLatch(1)
 
-        override fun heartbeat(
-            tx: StoreTransaction,
+        override fun extendLock(
+            transaction: StoreTransaction,
             id: Long,
             expectedVersion: Long,
             lockedUntil: Instant,
         ): Boolean {
             if (failNextHeartbeat.compareAndSet(true, false)) error("pool exhausted")
-            return inner.heartbeat(tx, id, expectedVersion, lockedUntil).also {
+            return inner.extendLock(transaction, id, expectedVersion, lockedUntil).also {
                 if (refreshes.incrementAndGet() >= 2) twoRefreshes.complete(Unit)
             }
         }
@@ -123,7 +123,7 @@ class WorkerResilienceTest {
         val sweeps = AtomicInteger()
 
         override fun deleteFinished(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             type: String,
             statuses: Set<TaskStatus>,
             finishedBefore: Instant,
@@ -136,7 +136,7 @@ class WorkerResilienceTest {
                 // Longer than any wait of a test, so a claim blocked behind the sweep shows as a failure
                 check(sweepMayFinish.await(30, TimeUnit.SECONDS)) { "the stalled sweep was never let go" }
             }
-            return inner.deleteFinished(tx, type, statuses, finishedBefore, limit)
+            return inner.deleteFinished(transaction, type, statuses, finishedBefore, limit)
         }
 
         /** When set, the next lock of a schedule or retention statement throws a cancellation of the store's own. */
@@ -144,30 +144,30 @@ class WorkerResilienceTest {
         val timeOutNextSweep = AtomicBoolean(false)
 
         override fun lockSchedule(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             name: String,
         ) {
             if (timeOutNextScheduleLock.compareAndSet(true, false)) throw CancellationException("the lock timed out")
-            inner.lockSchedule(tx, name)
+            inner.lockSchedule(transaction, name)
         }
 
-        /** The first step of every poll under the default [FairClaim], so a stall here is a stall of the claim. */
-        override fun dueGroups(
-            tx: StoreTransaction,
+        /** The first step of every poll under the default [FairClaimStrategy]; a stall here stalls the claim. */
+        override fun readDueGroups(
+            transaction: StoreTransaction,
             types: Collection<String>,
-            terms: ClaimTerms,
+            request: StoreClaimRequest,
         ): List<ClaimGroup> {
             if (stallClaims) {
                 claimStarted.countDown()
                 check(claimMayFinish.await(10, TimeUnit.SECONDS)) { "the stalled claim was never let go" }
             }
-            return inner.dueGroups(tx, types, terms)
+            return inner.readDueGroups(transaction, types, request)
         }
     }
 
     private val inner = InMemoryTaskStore(IdType.BIGINT)
     private val store = Misbehaving(inner)
-    private val greet = TaskType.json<Greeting>("greet", retryPolicy = NoRetry)
+    private val greet = TaskType.json<Greeting>("greet", retryPolicy = NoRetryPolicy)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()
 
@@ -180,7 +180,7 @@ class WorkerResilienceTest {
     @Nested
     inner class Heartbeat {
         @Test
-        fun `heartbeat - one refresh fails - the next refreshes go on and the task finishes under its lock`() =
+        fun `extendLock - one refresh fails - the next refreshes go on and the task finishes under its lock`() =
             runBlocking<Unit> {
                 // Arrange: the handler runs until two refreshes got through after the failed one; without them it
                 // times out and the attempt FAILS
@@ -198,7 +198,7 @@ class WorkerResilienceTest {
             }
 
         @Test
-        fun `heartbeat - handler blocks the only thread of its worker - the lock still holds, the task runs once`() =
+        fun `extendLock - handler blocks the only thread of its worker - the lock still holds, the task runs once`() =
             runBlocking<Unit> {
                 // Arrange: the owner's dispatcher has one thread, which the handler blocks for a while
                 val runs = AtomicInteger()
@@ -289,7 +289,12 @@ class WorkerResilienceTest {
         fun `worker - type's own timeout shorter than the worker's - cancelled after the type's, attempt fails`() =
             runBlocking<Unit> {
                 // Arrange
-                val quick = TaskType.json<Greeting>("greet-quickly", retryPolicy = NoRetry, executionTimeout = 100.ms)
+                val quick =
+                    TaskType.json<Greeting>(
+                        "greet-quickly",
+                        retryPolicy = NoRetryPolicy,
+                        executionTimeout = 100.ms,
+                    )
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -308,7 +313,7 @@ class WorkerResilienceTest {
             runBlocking<Unit> {
                 // Arrange
                 val patient =
-                    TaskType.json<Greeting>("greet-patiently", retryPolicy = NoRetry, executionTimeout = 5_000.ms)
+                    TaskType.json<Greeting>("greet-patiently", retryPolicy = NoRetryPolicy, executionTimeout = 5_000.ms)
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -366,7 +371,11 @@ class WorkerResilienceTest {
         fun `runPending - handler overflows its stack - the retry policy schedules the next attempt`() =
             runBlocking<Unit> {
                 // Arrange
-                val retried = TaskType.json<Greeting>("retried", retryPolicy = ExponentialBackoff(jitter = 0.0))
+                val retried =
+                    TaskType.json<Greeting>(
+                        "retried",
+                        retryPolicy = ExponentialBackoffRetryPolicy(jitter = 0.0),
+                    )
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -387,15 +396,15 @@ class WorkerResilienceTest {
         fun `runPending - result that is not JSON - the attempt fails instead of the write`() =
             runBlocking<Unit> {
                 // Arrange: a result codec that writes plain text
-                val text = TaskType.json<Greeting>("text", retryPolicy = NoRetry)
+                val text = TaskType.json<Greeting>("text", retryPolicy = NoRetryPolicy)
                 val plain =
-                    TaskResult<Greeting, Greeting>(
+                    TaskResultConfig<Greeting, Greeting>(
                         object : PayloadCodec<Greeting> {
                             override fun encode(payload: Greeting) = "hello ${payload.name}"
 
                             override fun decode(text: String) = Greeting(text)
                         },
-                    ) { _, _ -> Verdict.accept() }
+                    ) { _, _ -> TaskResultVerdict.accept() }
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -517,7 +526,7 @@ class WorkerResilienceTest {
                 val id = pendenz.enqueue(greet, Greeting("Dan"))
                 store.stallClaims = true
                 val worker = startWorker(pendenz)
-                // The poll under the default FairClaim starts with dueGroups, where the store stalls it
+                // The poll under the default FairClaimStrategy starts with dueGroups, where the store stalls it
                 assertThat(store.claimStarted.await(10, TimeUnit.SECONDS)).describedAs("claim started").isTrue()
 
                 // Act: cancelled while the claim is in flight, then the claim is let through
@@ -583,7 +592,7 @@ class WorkerResilienceTest {
                 val mostRunning = AtomicInteger()
                 val pendenz =
                     pendenz { _, _ ->
-                        val running = inner.tasks().count { it.status == TaskStatus.RUNNING }
+                        val running = inner.getTasks().count { it.status == TaskStatus.RUNNING }
                         mostRunning.accumulateAndGet(running, ::maxOf)
                     }
                 repeat(4) { pendenz.enqueue(greet, Greeting(guest(it))) }
@@ -601,7 +610,7 @@ class WorkerResilienceTest {
         private val fleeting =
             TaskType.json<Greeting>(
                 "greet",
-                retryPolicy = NoRetry,
+                retryPolicy = NoRetryPolicy,
                 retention = Retention.delete(Duration.ZERO),
             )
 
@@ -652,17 +661,17 @@ class WorkerResilienceTest {
     @Nested
     inner class WakeUpFailures {
         @Test
-        fun `worker - WakeUp that throws - keeps polling and runs the task`() =
+        fun `worker - wake-up strategy that throws - keeps polling and runs the task`() =
             runBlocking<Unit> {
                 // Arrange: the task comes only after the worker hit the broken wake-up
                 val pendenz = pendenz { _, _ -> }
                 val calls = AtomicInteger()
                 val broken =
-                    WakeUp { _, _ ->
+                    WorkerWakeUpStrategy { _, _ ->
                         calls.incrementAndGet()
                         error("listener down")
                     }
-                startWorker(pendenz, wakeUp = broken)
+                startWorker(pendenz, wakeUpStrategy = broken)
                 await atMost Duration.ofSeconds(10) untilAsserted { assertThat(calls.get()).isPositive() }
 
                 // Act
@@ -676,21 +685,21 @@ class WorkerResilienceTest {
     @Nested
     inner class ForeignCancellation {
         @Test
-        fun `worker - WakeUp that times out with its own withTimeout - keeps polling and runs the task`() =
+        fun `worker - wake-up strategy that times out with its own withTimeout - keeps polling and runs the task`() =
             runBlocking<Unit> {
-                // Arrange: a WakeUp written the natural way, throwing TimeoutCancellationException when nothing came;
-                // the task comes only after it timed out a few times
+                // Arrange: a wake-up strategy written the natural way, throwing TimeoutCancellationException when
+                // nothing came; the task comes only after it timed out a few times
                 val pendenz = pendenz { _, _ -> }
                 val timeouts = AtomicInteger()
                 val timingOut =
-                    WakeUp { _, atMost ->
+                    WorkerWakeUpStrategy { _, atMost ->
                         try {
                             withTimeout(atMost.toMillis()) { awaitCancellation() }
                         } finally {
                             timeouts.incrementAndGet()
                         }
                     }
-                startWorker(pendenz, wakeUp = timingOut)
+                startWorker(pendenz, wakeUpStrategy = timingOut)
                 await atMost Duration.ofSeconds(10) untilAsserted { assertThat(timeouts.get()).isGreaterThan(2) }
 
                 // Act
@@ -748,7 +757,7 @@ class WorkerResilienceTest {
         heartbeat: Duration = Duration.ofMillis(50),
         lockTimeout: Duration = Duration.ofSeconds(5),
         shutdownTimeout: Duration = Duration.ofSeconds(5),
-        wakeUp: WakeUp = WakeUp.POLLING,
+        wakeUpStrategy: WorkerWakeUpStrategy = WorkerWakeUpStrategy.POLLING,
         maintenanceInterval: Duration = WorkerOptions.DEFAULT_MAINTENANCE_INTERVAL,
         executionTimeout: Duration = WorkerOptions.DEFAULT_EXECUTION_TIMEOUT,
     ): Job {
@@ -759,7 +768,7 @@ class WorkerResilienceTest {
                 heartbeatInterval = heartbeat,
                 lockTimeout = lockTimeout,
                 shutdownTimeout = shutdownTimeout,
-                wakeUp = wakeUp,
+                wakeUpStrategy = wakeUpStrategy,
                 maintenanceInterval = maintenanceInterval,
                 executionTimeout = executionTimeout,
             )

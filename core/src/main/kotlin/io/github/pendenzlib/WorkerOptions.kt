@@ -1,7 +1,7 @@
 package io.github.pendenzlib
 
 import io.github.pendenzlib.claim.ClaimStrategy
-import io.github.pendenzlib.claim.FairClaim
+import io.github.pendenzlib.claim.FairClaimStrategy
 import java.time.Duration
 
 /**
@@ -23,10 +23,10 @@ import java.time.Duration
  *   interval after the start; zero means no maintenance on this worker, which then still checks the
  *   schedules at its start. See ADR 0011, ADR 0029 and ADR 0033.
  * @property retentionBatchSize how many rows one retention statement removes at most.
- * @property wakeUp how the worker waits when a poll found nothing; polling by default. See ADR 0014.
+ * @property wakeUpStrategy how the worker waits when a poll found nothing; polling by default. See ADR 0014.
  * @property claimStrategy which due tasks a poll takes; fair across lanes by default. See ADR 0015.
- * @property refusedWriteRetry how long the write of an outcome is repeated when the database refuses it, before
- *   the attempt is recorded as failed, for task types that do not set their own `TaskType.refusedWriteRetry`;
+ * @property refusedWriteRetryPeriod how long the write of an outcome is repeated when the database refuses it, before
+ *   the attempt is recorded as failed, for task types that do not set their own `TaskType.refusedWriteRetryPeriod`;
  *   never more than half of [lockTimeout]. Zero writes once. Not given, or null, it is 300 ms, or half of
  *   [lockTimeout] where that is shorter. See ADR 0048.
  * @property promotionBatchSize how many due tasks one poll moves to `PENDING` at most, the longest due first.
@@ -56,19 +56,19 @@ public class WorkerOptions(
     public val shutdownTimeout: Duration = DEFAULT_SHUTDOWN_TIMEOUT,
     public val maintenanceInterval: Duration = DEFAULT_MAINTENANCE_INTERVAL,
     public val retentionBatchSize: Int = DEFAULT_RETENTION_BATCH_SIZE,
-    public val wakeUp: WakeUp = DEFAULT_WAKE_UP,
-    public val claimStrategy: ClaimStrategy = FairClaim(),
-    refusedWriteRetry: Duration? = null,
+    public val wakeUpStrategy: WorkerWakeUpStrategy = DEFAULT_WAKE_UP_STRATEGY,
+    public val claimStrategy: ClaimStrategy = FairClaimStrategy(),
+    refusedWriteRetryPeriod: Duration? = null,
     public val promotionBatchSize: Int = DEFAULT_PROMOTION_BATCH_SIZE,
     public val cycleInterval: Duration? = null,
     public val clockTolerance: Duration? = null,
     public val failureLogInterval: Duration = DEFAULT_FAILURE_LOG_INTERVAL,
 ) {
     /** What the caller gave, null for the default: a builder keeps a given value and lets the default follow. */
-    private val givenRefusedWriteRetry: Duration? = refusedWriteRetry
+    private val givenRefusedWriteRetryPeriod: Duration? = refusedWriteRetryPeriod
 
-    public val refusedWriteRetry: Duration =
-        refusedWriteRetry ?: minOf(DEFAULT_REFUSED_WRITE_RETRY, lockTimeout.dividedBy(2))
+    public val refusedWriteRetryPeriod: Duration =
+        refusedWriteRetryPeriod ?: minOf(DEFAULT_REFUSED_WRITE_RETRY_PERIOD, lockTimeout.dividedBy(2))
 
     /** How often the pass for cycles runs: [cycleInterval], or [maintenanceInterval] when that is not given. */
     internal val cyclePassInterval: Duration = cycleInterval ?: maintenanceInterval
@@ -105,12 +105,13 @@ public class WorkerOptions(
         }
         require(retentionBatchSize >= 1) { "retentionBatchSize must be at least 1" }
         require(promotionBatchSize >= 1) { "promotionBatchSize must be at least 1, was $promotionBatchSize" }
-        require(!this.refusedWriteRetry.isNegative) {
-            "refusedWriteRetry must not be negative, was ${this.refusedWriteRetry}"
+        require(!this.refusedWriteRetryPeriod.isNegative) {
+            "refusedWriteRetryPeriod must not be negative, was ${this.refusedWriteRetryPeriod}"
         }
         // A stopping worker waits for a write in progress; half the lock timeout bounds every repeated write
-        require(this.refusedWriteRetry <= lockTimeout.dividedBy(2)) {
-            "refusedWriteRetry must be at most half the lockTimeout, was ${this.refusedWriteRetry} and $lockTimeout"
+        require(this.refusedWriteRetryPeriod <= lockTimeout.dividedBy(2)) {
+            "refusedWriteRetryPeriod must be at most half the lockTimeout, " +
+                "was ${this.refusedWriteRetryPeriod} and $lockTimeout"
         }
     }
 
@@ -124,25 +125,25 @@ public class WorkerOptions(
      */
     @Suppress("TooManyFunctions") // one setter per option, the options dictate the count
     public class Builder internal constructor(
-        from: WorkerOptions,
+        options: WorkerOptions,
     ) {
-        private var parallelism = from.parallelism
-        private var pollInterval = from.pollInterval
-        private var heartbeatInterval = from.heartbeatInterval
-        private var lockTimeout = from.lockTimeout
-        private var executionTimeout = from.executionTimeout
-        private var shutdownTimeout = from.shutdownTimeout
-        private var maintenanceInterval = from.maintenanceInterval
-        private var retentionBatchSize = from.retentionBatchSize
-        private var wakeUp = from.wakeUp
-        private var claimStrategy = from.claimStrategy
-        private var promotionBatchSize = from.promotionBatchSize
-        private var cycleInterval = from.cycleInterval
-        private var clockTolerance = from.clockTolerance
-        private var failureLogInterval = from.failureLogInterval
+        private var parallelism = options.parallelism
+        private var pollInterval = options.pollInterval
+        private var heartbeatInterval = options.heartbeatInterval
+        private var lockTimeout = options.lockTimeout
+        private var executionTimeout = options.executionTimeout
+        private var shutdownTimeout = options.shutdownTimeout
+        private var maintenanceInterval = options.maintenanceInterval
+        private var retentionBatchSize = options.retentionBatchSize
+        private var wakeUpStrategy = options.wakeUpStrategy
+        private var claimStrategy = options.claimStrategy
+        private var promotionBatchSize = options.promotionBatchSize
+        private var cycleInterval = options.cycleInterval
+        private var clockTolerance = options.clockTolerance
+        private var failureLogInterval = options.failureLogInterval
 
         // Null unless given: the default follows the lock timeout this builder ends up with
-        private var refusedWriteRetry: Duration? = from.givenRefusedWriteRetry
+        private var refusedWriteRetryPeriod: Duration? = options.givenRefusedWriteRetryPeriod
 
         public fun parallelism(value: Int): Builder = apply { parallelism = value }
 
@@ -160,14 +161,14 @@ public class WorkerOptions(
 
         public fun retentionBatchSize(value: Int): Builder = apply { retentionBatchSize = value }
 
-        /** How the worker waits when a poll found nothing, for example `PostgresNotify`. */
-        public fun wakeUp(value: WakeUp): Builder = apply { wakeUp = value }
+        /** How the worker waits when a poll found nothing, for example `PostgresNotifyWorkerWakeUpStrategy`. */
+        public fun wakeUpStrategy(value: WorkerWakeUpStrategy): Builder = apply { wakeUpStrategy = value }
 
-        /** Which due tasks a poll takes; `FairClaim` by default, `FifoClaim` for arrival order. */
+        /** Which due tasks a poll takes; `FairClaimStrategy` by default, `FifoClaimStrategy` for arrival order. */
         public fun claimStrategy(value: ClaimStrategy): Builder = apply { claimStrategy = value }
 
         /** How long a write the database refuses is repeated, at most half the lock timeout (ADR 0048). */
-        public fun refusedWriteRetry(value: Duration): Builder = apply { refusedWriteRetry = value }
+        public fun refusedWriteRetryPeriod(value: Duration): Builder = apply { refusedWriteRetryPeriod = value }
 
         /** How many due tasks one poll moves to `PENDING` at most (ADR 0050). */
         public fun promotionBatchSize(value: Int): Builder = apply { promotionBatchSize = value }
@@ -191,9 +192,9 @@ public class WorkerOptions(
                 shutdownTimeout = shutdownTimeout,
                 maintenanceInterval = maintenanceInterval,
                 retentionBatchSize = retentionBatchSize,
-                wakeUp = wakeUp,
+                wakeUpStrategy = wakeUpStrategy,
                 claimStrategy = claimStrategy,
-                refusedWriteRetry = refusedWriteRetry,
+                refusedWriteRetryPeriod = refusedWriteRetryPeriod,
                 promotionBatchSize = promotionBatchSize,
                 cycleInterval = cycleInterval,
                 clockTolerance = clockTolerance,
@@ -235,13 +236,13 @@ public class WorkerOptions(
         public const val DEFAULT_PROMOTION_BATCH_SIZE: Int = 10_000
 
         @JvmField
-        public val DEFAULT_WAKE_UP: WakeUp = WakeUp.POLLING
+        public val DEFAULT_WAKE_UP_STRATEGY: WorkerWakeUpStrategy = WorkerWakeUpStrategy.POLLING
 
         /** The part of [lockTimeout] that is the default of [clockTolerance]: a tenth. */
         private const val CLOCK_TOLERANCE_DIVISOR = 10L
 
-        /** The default of [refusedWriteRetry] where half the lock timeout is not shorter. */
+        /** The default of [refusedWriteRetryPeriod] where half the lock timeout is not shorter. */
         @JvmField
-        public val DEFAULT_REFUSED_WRITE_RETRY: Duration = Duration.ofMillis(300)
+        public val DEFAULT_REFUSED_WRITE_RETRY_PERIOD: Duration = Duration.ofMillis(300)
     }
 }

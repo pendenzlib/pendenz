@@ -10,7 +10,7 @@ public class ResourceBlockTable
     @JvmOverloads
     constructor(
         public val name: String = DEFAULT_NAME,
-        public val columns: ResourceBlockColumns = ResourceBlockColumns(),
+        public val columnMapping: ResourceBlockColumnMapping = ResourceBlockColumnMapping(),
     ) {
         init {
             require(name.isNotBlank()) { "table name must not be blank" }
@@ -29,7 +29,7 @@ public class ResourceBlockTable
  * @property reason why, as the handler or the operator gave it.
  * @property blockedAt when the block was last set or extended.
  */
-public class ResourceBlockColumns
+public class ResourceBlockColumnMapping
     @JvmOverloads
     constructor(
         public val name: String = "name",
@@ -38,10 +38,10 @@ public class ResourceBlockColumns
         public val blockedAt: String = "blocked_at",
     ) {
         /** All column names, for a check that the table has them. */
-        public val all: List<String> = listOf(name, blockedUntil, reason, blockedAt)
+        public val columnNames: List<String> = listOf(name, blockedUntil, reason, blockedAt)
 
         init {
-            require(all.all { it.isNotBlank() }) { "column names must not be blank" }
-            require(all.toSet().size == all.size) { "column names must be distinct" }
+            require(columnNames.all { it.isNotBlank() }) { "column names must not be blank" }
+            require(columnNames.toSet().size == columnNames.size) { "column names must be distinct" }
         }
     }

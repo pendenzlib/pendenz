@@ -20,7 +20,7 @@ public fun interface RetryPolicy {
      * @param failure the attempt that just failed: the task, when and why.
      * @return when to try again, or `null` to give up.
      */
-    public fun nextAttemptAt(failure: FailedAttempt): Instant?
+    public fun calculateNextAttemptTime(failure: FailedAttempt): Instant?
 }
 
 /**
@@ -44,8 +44,8 @@ public class FailedAttempt(
 }
 
 /** Never retry. The first failure is final. */
-public object NoRetry : RetryPolicy {
-    override fun nextAttemptAt(failure: FailedAttempt): Instant? = null
+public object NoRetryPolicy : RetryPolicy {
+    override fun calculateNextAttemptTime(failure: FailedAttempt): Instant? = null
 }
 
 /**
@@ -64,7 +64,7 @@ public object NoRetry : RetryPolicy {
  * @property maxDelay upper bound for a single delay.
  * @property jitter fraction of the delay that is randomised in both directions, 0 to 1.
  */
-public class ExponentialBackoff
+public class ExponentialBackoffRetryPolicy
     @JvmOverloads
     constructor(
         public val maxAttempts: Int = 5,
@@ -82,9 +82,9 @@ public class ExponentialBackoff
             require(maxDelay >= initialDelay) { "maxDelay must not be shorter than initialDelay" }
         }
 
-        override fun nextAttemptAt(failure: FailedAttempt): Instant? {
+        override fun calculateNextAttemptTime(failure: FailedAttempt): Instant? {
             val cause = failure.cause
-            if (cause is OutcomeNotRecordedException && cause.refused) return null
+            if (cause is OutcomeNotRecordedException && cause.isRefused) return null
             val attempt = failure.attempt
             if (attempt >= maxAttempts) return null
             val exponent = attempt - 1

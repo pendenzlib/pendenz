@@ -4,8 +4,8 @@ import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
-import io.github.pendenzlib.notify.testing.CountingWakeUp
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.notify.testing.CountingWakeUpStrategy
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.PostgresDatabase
 import io.github.pendenzlib.testing.awaitStatus
@@ -46,15 +46,15 @@ class PostgresNotifyEndToEndTest {
     )
 
     private lateinit var table: TaskTable<Long>
-    private lateinit var notify: PostgresNotify
+    private lateinit var notify: PostgresNotifyWorkerWakeUpStrategy
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()
 
     @BeforeEach
     fun createTableWithTrigger() {
         table = db.createTable()
-        db.sql(PostgresDdl.notifyTrigger(table))
-        notify = PostgresNotify.start(db.dataSource, table)
+        db.sql(PostgresDdlGenerator.createNotifyTrigger(table))
+        notify = PostgresNotifyWorkerWakeUpStrategy.start(db.dataSource, table)
     }
 
     @AfterEach
@@ -74,7 +74,7 @@ class PostgresNotifyEndToEndTest {
                 awaitListening()
 
                 // Act
-                db.sql("NOTIFY ${PostgresDdl.notifyChannel(table)}, 'greet'")
+                db.sql("NOTIFY ${PostgresDdlGenerator.resolveNotifyChannel(table)}, 'greet'")
 
                 // Assert
                 assertThat(waiting.await()).isLessThan(5_000)
@@ -88,7 +88,7 @@ class PostgresNotifyEndToEndTest {
                 awaitListening()
 
                 // Act
-                db.sql("NOTIFY ${PostgresDdl.notifyChannel(table)}, 'other'")
+                db.sql("NOTIFY ${PostgresDdlGenerator.resolveNotifyChannel(table)}, 'other'")
 
                 // Assert: the full timeout elapses, which shows the notification was ignored
                 assertThat(waiting.await()).isGreaterThanOrEqualTo(500)
@@ -104,9 +104,9 @@ class PostgresNotifyEndToEndTest {
                         name =
                             "customer_onboarding_document_verification_".padEnd(60 - unique.length, 'x') + unique,
                     )
-                db.sql(PostgresDdl.createTable(long))
-                db.sql(PostgresDdl.notifyTrigger(long))
-                val listening = PostgresNotify.start(db.dataSource, long)
+                db.sql(PostgresDdlGenerator.createTable(long))
+                db.sql(PostgresDdlGenerator.createNotifyTrigger(long))
+                val listening = PostgresNotifyWorkerWakeUpStrategy.start(db.dataSource, long)
                 try {
                     val waiting =
                         scope.async {
@@ -117,7 +117,7 @@ class PostgresNotifyEndToEndTest {
                                 )
                             }
                         }
-                    awaitListening(channel = PostgresDdl.notifyChannel(long))
+                    awaitListening(channel = PostgresDdlGenerator.resolveNotifyChannel(long))
 
                     // Act
                     db.sql(
@@ -140,7 +140,7 @@ class PostgresNotifyEndToEndTest {
                 awaitListening()
 
                 // Act
-                db.sql("NOTIFY ${PostgresDdl.notifyChannel(table)}")
+                db.sql("NOTIFY ${PostgresDdlGenerator.resolveNotifyChannel(table)}")
 
                 // Assert
                 assertThat(waiting.await()).isLessThan(5_000)
@@ -161,7 +161,7 @@ class PostgresNotifyEndToEndTest {
                                     false
                             }
                     }
-                val late = PostgresNotify.start(inTransaction, table)
+                val late = PostgresNotifyWorkerWakeUpStrategy.start(inTransaction, table)
                 try {
                     val waiting =
                         scope.async {
@@ -175,7 +175,7 @@ class PostgresNotifyEndToEndTest {
                     awaitListening(2)
 
                     // Act
-                    db.sql("NOTIFY ${PostgresDdl.notifyChannel(table)}, 'greet'")
+                    db.sql("NOTIFY ${PostgresDdlGenerator.resolveNotifyChannel(table)}, 'greet'")
 
                     // Assert
                     assertThat(waiting.await()).isLessThan(5_000)
@@ -188,7 +188,7 @@ class PostgresNotifyEndToEndTest {
         @ValueSource(strings = ["", " ", "pendenz\"task"])
         fun `start - blank channel or one with a double quote - throws IllegalArgumentException`(channel: String) {
             // Act
-            val attempt = ThrowingCallable { PostgresNotify.start(db.dataSource, channel).close() }
+            val attempt = ThrowingCallable { PostgresNotifyWorkerWakeUpStrategy.start(db.dataSource, channel).close() }
 
             // Assert
             assertThatThrownBy(attempt).isInstanceOf(IllegalArgumentException::class.java)
@@ -208,7 +208,7 @@ class PostgresNotifyEndToEndTest {
                         return db.dataSource.connection.also { opened.set(it) }
                     }
                 }
-            val late = PostgresNotify.start(slow, table)
+            val late = PostgresNotifyWorkerWakeUpStrategy.start(slow, table)
             assertThat(opening.await(10, TimeUnit.SECONDS)).isTrue()
 
             // Act
@@ -247,7 +247,12 @@ class PostgresNotifyEndToEndTest {
             val firstGoesSilent = silentFirstConnection(opened)
 
             // Act
-            val replaced = PostgresNotify.start(firstGoesSilent, table, livenessInterval = Duration.ofMillis(200))
+            val replaced =
+                PostgresNotifyWorkerWakeUpStrategy.start(
+                    firstGoesSilent,
+                    table,
+                    livenessInterval = Duration.ofMillis(200),
+                )
 
             // Assert
             try {
@@ -263,7 +268,11 @@ class PostgresNotifyEndToEndTest {
                 // Act
                 // Arrange
                 val replaced =
-                    PostgresNotify.start(silentFirstConnection(AtomicInteger()), table, Duration.ofMillis(200))
+                    PostgresNotifyWorkerWakeUpStrategy.start(
+                        silentFirstConnection(AtomicInteger()),
+                        table,
+                        Duration.ofMillis(200),
+                    )
                 try {
                     // Act
                     val waiting =
@@ -297,7 +306,9 @@ class PostgresNotifyEndToEndTest {
             db
                 .count(
                     "SELECT coalesce(max(pid), 0) FROM pg_stat_activity " +
-                        "WHERE query = 'LISTEN \"${PostgresDdl.notifyChannel(table)}\"' AND state = 'idle'",
+                        "WHERE query = 'LISTEN \"${PostgresDdlGenerator.resolveNotifyChannel(
+                            table,
+                        )}\"' AND state = 'idle'",
                 ).takeIf { it != 0L }
     }
 
@@ -316,11 +327,11 @@ class PostgresNotifyEndToEndTest {
                 // Arrange
                 val type = TaskType.json<Greeting>("greet")
                 val pendenz = pendenz { register(type) { _, _ -> } }
-                val wakeUp = CountingWakeUp(notify)
-                val options = WorkerOptions(pollInterval = Duration.ofMinutes(5), wakeUp = wakeUp)
+                val wakeUpStrategy = CountingWakeUpStrategy(notify)
+                val options = WorkerOptions(pollInterval = Duration.ofMinutes(5), wakeUpStrategy = wakeUpStrategy)
                 workers += pendenz.startWorker(scope, options)
                 awaitListening()
-                awaitWaiting(wakeUp)
+                awaitWaiting(wakeUpStrategy)
 
                 // Act
                 val id = pendenz.enqueue(type, Greeting("Ada"))
@@ -335,11 +346,11 @@ class PostgresNotifyEndToEndTest {
                 // Arrange
                 val type = TaskType.json<Greeting>("greet")
                 val pendenz = pendenz { register(type) { _, _ -> } }
-                val wakeUp = CountingWakeUp(notify)
-                val options = WorkerOptions(pollInterval = Duration.ofMinutes(5), wakeUp = wakeUp)
+                val wakeUpStrategy = CountingWakeUpStrategy(notify)
+                val options = WorkerOptions(pollInterval = Duration.ofMinutes(5), wakeUpStrategy = wakeUpStrategy)
                 workers += pendenz.startWorker(scope, options)
                 awaitListening()
-                awaitWaiting(wakeUp)
+                awaitWaiting(wakeUpStrategy)
 
                 // Act
                 db.sql(
@@ -360,7 +371,7 @@ class PostgresNotifyEndToEndTest {
                 // Arrange
                 val type = TaskType.json<Greeting>("greet")
                 val pendenz = pendenz { register(type) { _, _ -> } }
-                val options = WorkerOptions(pollInterval = Duration.ofMillis(200), wakeUp = notify)
+                val options = WorkerOptions(pollInterval = Duration.ofMillis(200), wakeUpStrategy = notify)
                 workers += pendenz.startWorker(scope, options)
                 notify.close()
 
@@ -379,8 +390,8 @@ class PostgresNotifyEndToEndTest {
         }
 
     /** The worker has polled once and waits for an announcement; one that came earlier would be lost. */
-    private fun awaitWaiting(wakeUp: CountingWakeUp) {
-        await atMost Duration.ofSeconds(10) untilAsserted { assertThat(wakeUp.waiting.get()).isEqualTo(1) }
+    private fun awaitWaiting(wakeUpStrategy: CountingWakeUpStrategy) {
+        await atMost Duration.ofSeconds(10) untilAsserted { assertThat(wakeUpStrategy.waiting.get()).isEqualTo(1) }
     }
 
     /**
@@ -389,7 +400,7 @@ class PostgresNotifyEndToEndTest {
      */
     private fun awaitListening(
         atLeast: Long = 1,
-        channel: String = PostgresDdl.notifyChannel(table),
+        channel: String = PostgresDdlGenerator.resolveNotifyChannel(table),
     ) {
         await atMost Duration.ofSeconds(10) untilAsserted {
             val listeners =

@@ -23,7 +23,7 @@ class CycleOptionsTest {
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val sendInvoice = TaskType.json<Invoice>("send-invoice")
     private val sendReminder = TaskType.json<Invoice>("send-reminder")
-    private val october = CycleTasks.of(listOf(Invoice(41), Invoice(42)))
+    private val october = CycleTaskDefinition.of(listOf(Invoice(41), Invoice(42)))
     private val nextWeek = clock.now.plus(Duration.ofDays(7))
 
     @Nested
@@ -50,7 +50,7 @@ class CycleOptionsTest {
                 assertThat(cycle.id).isEqualTo(900L)
                 assertThat(cycle.description).isEqualTo("October invoices")
                 assertThat(cycle.createdBy).isEqualTo("billing-run")
-                assertThat(store.tasks()).hasSize(2).allSatisfy { task ->
+                assertThat(store.getTasks()).hasSize(2).allSatisfy { task ->
                     assertThat(task.priority).isEqualTo(2)
                     assertThat(task.resource).isEqualTo("mail-server")
                     assertThat(task.correlationId).isEqualTo("run-october")
@@ -77,7 +77,7 @@ class CycleOptionsTest {
                 assertThat(cycle.id).isEqualTo(900L)
                 assertThat(cycle.description).isEqualTo("October invoices")
                 assertThat(cycle.createdBy).isEqualTo("billing-run")
-                assertThat(store.tasks()).hasSize(2).allSatisfy { task ->
+                assertThat(store.getTasks()).hasSize(2).allSatisfy { task ->
                     assertThat(task.priority).isEqualTo(2)
                     assertThat(task.resource).isEqualTo("mail-server")
                     assertThat(task.correlationId).isEqualTo("run-october")
@@ -151,6 +151,6 @@ class CycleOptionsTest {
             clock(clock)
             register(sendInvoice) { _, _ -> }
             register(sendReminder) { _, _ -> }
-            cycleSource(sendReminder) { CycleTasks.of(listOf(Invoice(41))) }
+            cycleSource(sendReminder) { CycleTaskDefinition.of(listOf(Invoice(41))) }
         }
 }

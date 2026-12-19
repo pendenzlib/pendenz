@@ -1,10 +1,10 @@
 package io.github.pendenzlib
 
 import io.github.pendenzlib.cycle.CycleStatus
-import io.github.pendenzlib.cycle.CycleTasks
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.schema.CycleTable
-import io.github.pendenzlib.schema.PostgresDdl
-import io.github.pendenzlib.schema.PostgresOperatorDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
+import io.github.pendenzlib.schema.PostgresOperatorDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.PostgresDatabase
 import kotlinx.coroutines.CompletableDeferred
@@ -46,11 +46,15 @@ class RestartEndToEndTest {
     )
 
     /** Invoice 3 cannot be printed: its task fails on the first attempt. */
-    private val send = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetry)
+    private val send = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
 
     /** Finished rows of this type are due for retention at once. */
     private val fleeting = TaskType.json<Invoice>("fleeting-invoice", retention = Retention.delete(Duration.ZERO))
-    private val vetted = TaskType.json<Invoice>("vetted-invoice", hold = Hold.always("second pair of eyes"))
+    private val vetted =
+        TaskType.json<Invoice>(
+            "vetted-invoice",
+            holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
+        )
 
     private lateinit var suffix: String
     private lateinit var table: TaskTable<Long>
@@ -65,9 +69,9 @@ class RestartEndToEndTest {
         suffix = db.uniqueSuffix()
         table = TaskTable(name = "task_$suffix")
         cycleTable = CycleTable(name = "cycle_$suffix")
-        db.sql(PostgresDdl.createTable(table, send, fleeting, vetted))
-        db.sql(PostgresDdl.createCycleTable(cycleTable))
-        db.sql(PostgresOperatorDdl.functions(table, cycleTable))
+        db.sql(PostgresDdlGenerator.createTable(table, send, fleeting, vetted))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycleTable))
+        db.sql(PostgresOperatorDdlGenerator.createFunctions(table, cycleTable))
         pendenz = queue(table) { _, invoice -> check(invoice.number != 3) { "printer jam" } }
     }
 
@@ -135,7 +139,7 @@ class RestartEndToEndTest {
                 // Assert
                 assertThat(restart.await()).isFalse()
                 assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.CANCELLED)
-                assertThat(pendenz.cycles.progress(cycle))
+                assertThat(pendenz.cycles.readProgress(cycle))
                     .containsExactlyInAnyOrderEntriesOf(mapOf(TaskStatus.SUCCEEDED to 2, TaskStatus.FAILED to 1))
             }
 
@@ -154,7 +158,7 @@ class RestartEndToEndTest {
                 // Assert
                 assertThat(cancel.await()).isTrue()
                 assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.CANCELLED)
-                assertThat(pendenz.cycles.progress(cycle))
+                assertThat(pendenz.cycles.readProgress(cycle))
                     .containsExactlyInAnyOrderEntriesOf(mapOf(TaskStatus.SUCCEEDED to 2, TaskStatus.CANCELLED to 1))
             }
     }
@@ -174,7 +178,7 @@ class RestartEndToEndTest {
                 // Assert
                 restart.commit()
                 assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.ACTIVE)
-                assertThat(pendenz.cycles.progress(cycle)).containsEntry(TaskStatus.PENDING, 1)
+                assertThat(pendenz.cycles.readProgress(cycle)).containsEntry(TaskStatus.PENDING, 1)
             }
 
         @Test
@@ -240,7 +244,9 @@ class RestartEndToEndTest {
                 pendenz.runPending()
                 pendenz.runMaintenance()
                 assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.FINISHED)
-                assertThat(pendenz.cycles.progress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.SUCCEEDED to 3))
+                assertThat(
+                    pendenz.cycles.readProgress(cycle),
+                ).containsExactlyEntriesOf(mapOf(TaskStatus.SUCCEEDED to 3))
             }
     }
 
@@ -460,8 +466,8 @@ class RestartEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val plain = TaskTable(name = "plain_$suffix")
-                db.sql(PostgresDdl.createTable(plain, send))
-                db.sql(PostgresOperatorDdl.functions(plain))
+                db.sql(PostgresDdlGenerator.createTable(plain, send))
+                db.sql(PostgresOperatorDdlGenerator.createFunctions(plain))
                 val queue = queue(plain, cycles = false) { _, invoice -> check(invoice.number != 3) { "printer jam" } }
                 val reference = taskIn(queue, status)
                 val id = taskIn(queue, status)
@@ -481,8 +487,8 @@ class RestartEndToEndTest {
             cycleStatus: CycleStatus,
         ): Pair<Long, Long> {
             val invoice = Invoice(if (status == TaskStatus.FAILED) 3 else 1)
-            val cycle = pendenz.cycles.start(send, CycleTasks.of(listOf(invoice)))
-            val id = pendenz.tasks(TaskQuery(lane = "cycle:$cycle")).single().id
+            val cycle = pendenz.cycles.start(send, CycleTaskDefinition.of(listOf(invoice)))
+            val id = pendenz.readTasks(TaskQuery(lane = "cycle:$cycle")).single().id
             if (status == TaskStatus.CANCELLED) pendenz.cancel(id) else pendenz.runPending()
             when (cycleStatus) {
                 CycleStatus.FINISHED -> pendenz.runMaintenance()
@@ -507,13 +513,13 @@ class RestartEndToEndTest {
 
     /** A cycle of three invoices that ran: two SUCCEEDED, the third FAILED, the cycle not yet swept. */
     private suspend fun cycleWithAFailure(): Long {
-        val cycle = pendenz.cycles.start(send, CycleTasks.of((1..3).map { Invoice(it) }))
+        val cycle = pendenz.cycles.start(send, CycleTaskDefinition.of((1..3).map { Invoice(it) }))
         pendenz.runPending()
         return cycle
     }
 
     private suspend fun failedTaskOf(cycle: Long): Long =
-        pendenz.tasks(TaskQuery(lane = "cycle:$cycle", statuses = setOf(TaskStatus.FAILED))).single().id
+        pendenz.readTasks(TaskQuery(lane = "cycle:$cycle", statuses = setOf(TaskStatus.FAILED))).single().id
 
     /** The generated restart function for the row as it is now, returning 1 when it changed the row. */
     private suspend fun restartBySql(

@@ -1,6 +1,6 @@
 package io.github.pendenzlib.examples.demo
 
-import io.github.pendenzlib.ExponentialBackoff
+import io.github.pendenzlib.ExponentialBackoffRetryPolicy
 import io.github.pendenzlib.Retention
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.payload.PayloadColumn
@@ -28,10 +28,10 @@ object Billing {
         TaskType.columns<SendInvoice>(
             "send-invoice",
             columns = listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),
-            write = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
-            read = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
+            toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
+            toPayload = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
             retryPolicy =
-                ExponentialBackoff(
+                ExponentialBackoffRetryPolicy(
                     maxAttempts = MAX_ATTEMPTS,
                     initialDelay = Duration.ofMillis(RETRY_DELAY_MILLIS),
                     jitter = 0.0,
@@ -39,9 +39,17 @@ object Billing {
             // Sent and cancelled invoices go to the archive; a failed one stays until an operator has seen it
             retention =
                 Retention.byStatus(
-                    succeeded = Retention.archive(after = Duration.ofSeconds(ARCHIVE_AFTER_SECONDS), table = ARCHIVE),
+                    succeeded =
+                        Retention.archive(
+                            retentionPeriod = Duration.ofSeconds(ARCHIVE_AFTER_SECONDS),
+                            archiveTable = ARCHIVE,
+                        ),
                     failed = Retention.keep(),
-                    cancelled = Retention.archive(after = Duration.ofSeconds(ARCHIVE_AFTER_SECONDS), table = ARCHIVE),
+                    cancelled =
+                        Retention.archive(
+                            retentionPeriod = Duration.ofSeconds(ARCHIVE_AFTER_SECONDS),
+                            archiveTable = ARCHIVE,
+                        ),
                 ),
         )
 }

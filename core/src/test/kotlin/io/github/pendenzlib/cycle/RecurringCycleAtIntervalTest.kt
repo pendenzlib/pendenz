@@ -48,7 +48,7 @@ class RecurringCycleAtIntervalTest {
             store(store)
             clock(clock)
             register(scanRepositories) { _, _ -> }
-            cycleSource(scanRepositories) { CycleTasks.of(repositories) }
+            cycleSource(scanRepositories) { CycleTaskDefinition.of(repositories) }
             configure()
         }
 
@@ -130,24 +130,24 @@ class RecurringCycleAtIntervalTest {
         }
 
         @Test
-        fun `recurrence - row with an interval and an anchor - the rule at that interval`() {
+        fun `toRecurrence - row with an interval and an anchor - the rule at that interval`() {
             val row = CycleRecurrenceSetting("scan-repositories", true, fourteenDays, null, null, anchor = firstMonday)
 
-            assertThat(row.recurrence()).isEqualTo(everySecondMonday)
+            assertThat(row.toRecurrence()).isEqualTo(everySecondMonday)
         }
 
         @Test
-        fun `recurrence - row with an interval alone - the rule after the end`() {
+        fun `toRecurrence - row with an interval alone - the rule after the end`() {
             val row = CycleRecurrenceSetting("scan-repositories", true, fourteenDays, null, null)
 
-            assertThat(row.recurrence()).isEqualTo(CycleRecurrence.afterEnd(fourteenDays))
+            assertThat(row.toRecurrence()).isEqualTo(CycleRecurrence.afterEnd(fourteenDays))
         }
 
         @Test
-        fun `recurrence - row with a cron and an anchor - IllegalArgumentException naming the anchor`() {
+        fun `toRecurrence - row with a cron and an anchor - IllegalArgumentException naming the anchor`() {
             val row = CycleRecurrenceSetting("scan-repositories", true, null, "0 3 * * *", null, anchor = firstMonday)
 
-            assertThatThrownBy { row.recurrence() }
+            assertThatThrownBy { row.toRecurrence() }
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("anchor")
         }
@@ -245,7 +245,9 @@ class RecurringCycleAtIntervalTest {
                 pendenz.runMaintenance()
 
                 // Assert
-                assertThat(pendenz.cycles.recurrences().map { it.recurrence() }).containsExactly(everySecondMonday)
+                assertThat(
+                    pendenz.cycles.readRecurrences().map { it.toRecurrence() },
+                ).containsExactly(everySecondMonday)
                 assertThat(pendenz.allCycles().single().startsAt).isEqualTo(firstMonday)
             }
     }
@@ -494,13 +496,13 @@ class RecurringCycleAtIntervalTest {
     @Nested
     inner class ChangingTheRule {
         @Test
-        fun `recurrences - rule at an interval set - lists the interval and the anchor`() =
+        fun `readRecurrences - rule at an interval set - lists the interval and the anchor`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
                 pendenz.cycles.setRecurrence(scanRepositories, everySecondMonday)
 
-                val listed = pendenz.cycles.recurrences().single()
+                val listed = pendenz.cycles.readRecurrences().single()
 
                 // Assert
                 assertThat(listed.every).isEqualTo(fourteenDays)
@@ -579,7 +581,7 @@ class RecurringCycleAtIntervalTest {
                 val pendenz =
                     pendenz {
                         register(weekly) { _, _ -> }
-                        cycleSource(weekly) { CycleTasks.of(repositories) }
+                        cycleSource(weekly) { CycleTaskDefinition.of(repositories) }
                     }
                 val rule = CycleRecurrence.atInterval(fourteenDays, Instant.parse("2027-02-01T03:00:00Z"))
                 pendenz.cycles.setRecurrence(weekly, rule)

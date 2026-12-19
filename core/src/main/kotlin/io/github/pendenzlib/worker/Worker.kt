@@ -1,17 +1,17 @@
 package io.github.pendenzlib.worker
 
 import io.github.pendenzlib.ExecutionTimeoutSetting
-import io.github.pendenzlib.RefusedWrite
-import io.github.pendenzlib.RepeatedFailures
+import io.github.pendenzlib.FailureLogLimiter
+import io.github.pendenzlib.RefusedWriteDetector
 import io.github.pendenzlib.TaskRegistry
-import io.github.pendenzlib.WakeUp
 import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.WorkerWakeUpStrategy
 import io.github.pendenzlib.claim.ClaimRequest
-import io.github.pendenzlib.context
 import io.github.pendenzlib.cycle.CyclePass
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.TaskStore
+import io.github.pendenzlib.toContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -62,32 +62,33 @@ internal class Worker<ID : Any>(
     /** Signalled when one of this worker's handlers ends: a permit and perhaps a resource slot are free. */
     private val handlerEnded = Channel<Unit>(Channel.CONFLATED)
     private val runner = TaskRunner(workerId, store, registry, clock, options, listener)
-    private val maintenance = Maintenance(store, registry, clock, options, listener)
+    private val maintenance = MaintenancePass(store, registry, clock, options, listener)
     private val cyclePass = CyclePass(store, registry, clock, options, listener)
-    private val failures = RepeatedFailures(options.failureLogInterval)
+    private val failureLogLimiter = FailureLogLimiter(options.failureLogInterval)
     private val pause get() = options.pollInterval
     private val clockWatch =
-        ClockWatch(
+        DatabaseClockMonitor(
             workerId,
-            ClockComparison(store, clock, onWritePath = true),
+            DatabaseClockReader(store, clock, onWritePath = true),
             options.allowedClockDifference,
             options.maintenanceInterval,
         )
-    private val promotion = Promotion(workerId, store, options.promotionBatchSize, options.lockTimeout)
-    private val promotionPass = PromotionPass(store, promotion, clock)
-    private val lockExpiry = LockExpiry(workerId, store, registry, listener)
-    private val polledTimeouts = PolledTimeouts(workerId, store, registry)
+    private val promoter = TaskPromoter(workerId, store, options.promotionBatchSize, options.lockTimeout)
+    private val promotionPass = PromotionPass(store, promoter, clock)
+    private val expiredLockRecorder = ExpiredLockRecorder(workerId, store, registry, listener)
+    private val timeoutReader = ExecutionTimeoutReader(workerId, store, registry)
 
     /** Whether the last poll promoted a full batch: more may be due, so the next poll follows at once (ADR 0050). */
     @Volatile
     private var promotedFullBatch = false
-    private val expiredLockPass = ExpiredLockPass(workerId, store, lockExpiry, listener, options.lockTimeout, clock)
+    private val expiredLockPass =
+        ExpiredLockPass(workerId, store, expiredLockRecorder, listener, options.lockTimeout, clock)
 
     /** Runs until the coroutine is cancelled, then drains running handlers before returning. */
     suspend fun run() {
         val uncaught =
-            CoroutineExceptionHandler { _, e ->
-                log.error("worker {} lost a handler coroutine to an uncaught exception", workerId, e)
+            CoroutineExceptionHandler { _, exception ->
+                log.error("worker {} lost a handler coroutine to an uncaught exception", workerId, exception)
             }
         val handlers = CoroutineScope(currentCoroutineContext().minusKey(Job) + SupervisorJob() + uncaught)
         log.info("worker {} started for task types {}", workerId, registry.typeNames)
@@ -105,7 +106,7 @@ internal class Worker<ID : Any>(
                 claimLoop(handlers)
             }
         } finally {
-            withContext(NonCancellable) { shutdown(handlers) }
+            withContext(NonCancellable) { stopHandlers(handlers) }
         }
     }
 
@@ -164,27 +165,27 @@ internal class Worker<ID : Any>(
      * claims nothing more.
      */
     @Suppress("TooGenericExceptionCaught") // the markers of the two steps may be anywhere among the causes
-    internal suspend fun pollOnce(limit: Int): Polled<ID> {
-        val promotions = promotionPass.forOnePoll()
+    internal suspend fun pollOnce(limit: Int): PollClaimResult<ID> {
+        val promotions = promotionPass.createRepair()
         var expiredLocksRecorded = false
         while (true) {
             try {
                 return pollInOneTransaction(limit)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
                 // A store or connection provider of the application may wrap what its transaction throws
-                val promotionFailure = PromotionWriteException.failureIn(e)
-                val expiredLockFailure = ExpiredLockWriteException.failureIn(e)
+                val promotionFailure = PromotionWriteException.findFailure(exception)
+                val expiredLockFailure = ExpiredLockWriteException.findFailure(exception)
                 val repeat =
                     when {
                         promotionFailure != null -> {
-                            promotions.afterFailedPoll(promotionFailure)
+                            promotions.runAfterFailedPoll(promotionFailure)
                         }
 
                         expiredLockFailure == null || expiredLocksRecorded ||
-                            !RefusedWrite.isAnswer(expiredLockFailure) -> {
-                            throw expiredLockFailure ?: e
+                            !RefusedWriteDetector.isAnswer(expiredLockFailure) -> {
+                            throw expiredLockFailure ?: exception
                         }
 
                         else -> {
@@ -197,7 +198,7 @@ internal class Worker<ID : Any>(
                             expiredLockPass.run(clock.instant())
                         }
                     }
-                if (!repeat) return Polled.nothing()
+                if (!repeat) return PollClaimResult.nothing()
             }
         }
     }
@@ -210,39 +211,57 @@ internal class Worker<ID : Any>(
      * when the worker is being cancelled, because its claim commits either
      * way; the caller gives the tasks back when it finds itself stopping.
      */
-    private suspend fun pollInOneTransaction(limit: Int): Polled<ID> {
+    private suspend fun pollInOneTransaction(limit: Int): PollClaimResult<ID> {
         val now = clock.instant()
         promotedFullBatch = false
         var fullBatch = false
         var timeoutRows: List<ExecutionTimeoutSetting>? = null
         val (expired, claimed) =
             withContext(NonCancellable) {
-                store.transaction { tx ->
-                    fullBatch = promotion.promote(tx, now)
-                    val expired = lockExpiry.failExpired(tx, now)
-                    val tally =
+                store.runInTransaction { transaction ->
+                    fullBatch = promoter.promote(transaction, now)
+                    val expired = expiredLockRecorder.failExpired(transaction, now)
+                    val limitTracker =
                         store.resourceLimits?.let { limits ->
-                            limits.lockClaims(tx)
-                            ResourceTally(store.runningPerResource(tx, now), limits.limits(tx))
+                            limits.lockClaims(transaction)
+                            ResourceLimitTracker(
+                                store.countRunningPerResource(transaction, now),
+                                limits.readLimits(transaction),
+                            )
                         }
                     // Rates count under the claim lock the limits take (ADR 0040)
-                    val rateStore = store.resourceRates?.takeIf { tally != null }
-                    val rates = rateStore?.let { RateTally(it.startsPerResource(tx, now), it.rates(tx)) }
-                    val blocked = store.resourceBlocks?.activeBlocks(tx, now).orEmpty()
+                    val rateStore = store.resourceRates?.takeIf { limitTracker != null }
+                    val rateTracker =
+                        rateStore?.let {
+                            ResourceRateTracker(
+                                it.countStartsPerResource(transaction, now),
+                                it.readRates(transaction),
+                            )
+                        }
+                    val blocked = store.resourceBlocks?.readActiveBlocks(transaction, now).orEmpty()
                     val lockedUntil = now.plus(options.lockTimeout)
-                    val resources = PollResources(tally, blocked, rates)
-                    val claims = PollClaims(store, tx, registry.typeNames, workerId, now, lockedUntil, resources)
-                    val claimed = options.claimStrategy.claim(claims, ClaimRequest(registry.batchSizes, limit))
-                    rateStore?.recordStarts(tx, resources.starts, now)
+                    val resourceState = PollResourceState(limitTracker, blocked, rateTracker)
+                    val claimContext =
+                        PollClaimContext(
+                            store,
+                            transaction,
+                            registry.typeNames,
+                            workerId,
+                            now,
+                            lockedUntil,
+                            resourceState,
+                        )
+                    val claimed = options.claimStrategy.claim(claimContext, ClaimRequest(registry.batchSizes, limit))
+                    rateStore?.recordStarts(transaction, resourceState.starts, now)
                     // Read with the claim, so the tasks run under what applied when they were claimed (ADR 0060)
-                    if (claimed.isNotEmpty()) timeoutRows = polledTimeouts.read(tx)
+                    if (claimed.isNotEmpty()) timeoutRows = timeoutReader.read(transaction)
                     expired to claimed
                 }
             }
         promotedFullBatch = fullBatch
-        lockExpiry.report(expired)
-        claimed.forEach { listener.onClaimed(it.context()) }
-        return Polled(claimed, timeoutRows?.let { polledTimeouts.usable(it) }.orEmpty())
+        expiredLockRecorder.report(expired)
+        claimed.forEach { listener.onClaimed(it.toContext()) }
+        return PollClaimResult(claimed, timeoutRows?.let { timeoutReader.filterUsable(it) }.orEmpty())
     }
 
     /**
@@ -255,22 +274,22 @@ internal class Worker<ID : Any>(
         log.info("worker {} stopping, giving back {} task(s) it had just claimed", workerId, claimed.size)
         withContext(NonCancellable) {
             val released =
-                store.transaction { tx ->
-                    val (released, changed) = claimed.partition { store.release(tx, it.id, it.version) }
-                    changed.forEach { store.unlockCancelled(tx, it.id, workerId) }
+                store.runInTransaction { transaction ->
+                    val (released, changed) = claimed.partition { store.release(transaction, it.id, it.version) }
+                    changed.forEach { store.unlockCancelled(transaction, it.id, workerId) }
                     released
                 }
-            released.forEach { listener.onReleased(it.context()) }
+            released.forEach { listener.onReleased(it.toContext()) }
         }
         return emptyList()
     }
 
     /**
-     * Waits for the configured [WakeUp], or for one of this worker's own
+     * Waits for the configured [WorkerWakeUpStrategy], or for one of this worker's own
      * handlers to end, whichever comes first. A handler that ends may have
      * freed a resource slot (ADR 0017) that a pending task was waiting for,
      * and nothing else would announce that before the poll interval. A
-     * [WakeUp] that throws is logged and stood in for by the poll interval.
+     * [WorkerWakeUpStrategy] that throws is logged and stood in for by the poll interval.
      */
     @Suppress("TooGenericExceptionCaught")
     private suspend fun awaitWork() =
@@ -278,27 +297,28 @@ internal class Worker<ID : Any>(
             val external =
                 async {
                     try {
-                        options.wakeUp.await(registry.typeNames, options.pollInterval)
+                        options.wakeUpStrategy.await(registry.typeNames, options.pollInterval)
                         // A wait that a handler's end cancels is neither a failure nor a run (ADR 0065)
-                        failures.ran(WAIT)?.let {
-                            log.info("worker {} waits for work again; ${RepeatedFailures.RUNS_AGAIN}", workerId, it)
+                        failureLogLimiter.recordSuccess(WAIT_STEP_NAME)?.let {
+                            log.info("worker {} waits for work again; ${FailureLogLimiter.RUNS_AGAIN}", workerId, it)
                         }
-                    } catch (e: CancellationException) {
-                        // Someone else's cancellation, say a timeout inside the WakeUp, is a failure, not a stop
-                        if (!currentCoroutineContext().isActive) throw e
-                        failures.logFailure(
+                    } catch (exception: CancellationException) {
+                        // Someone else's cancellation, say a timeout inside the wake-up strategy, is a failure,
+                        // not a stop
+                        if (!currentCoroutineContext().isActive) throw exception
+                        failureLogLimiter.logFailure(
                             log,
-                            WAIT,
+                            WAIT_STEP_NAME,
                             "worker $workerId could not wait for work, polling after $pause",
-                            e,
+                            exception,
                         )
                         delay(options.pollInterval.toMillis())
-                    } catch (e: Exception) {
-                        failures.logFailure(
+                    } catch (exception: Exception) {
+                        failureLogLimiter.logFailure(
                             log,
-                            WAIT,
+                            WAIT_STEP_NAME,
                             "worker $workerId could not wait for work, polling after $pause",
-                            e,
+                            exception,
                         )
                         delay(options.pollInterval.toMillis())
                     }
@@ -318,7 +338,7 @@ internal class Worker<ID : Any>(
         return reserved
     }
 
-    private suspend fun shutdown(handlers: CoroutineScope) {
+    private suspend fun stopHandlers(handlers: CoroutineScope) {
         val supervisor = handlers.coroutineContext.job
         val running = supervisor.children.toList()
         if (running.isNotEmpty()) {
@@ -336,25 +356,35 @@ internal class Worker<ID : Any>(
 
     // The worker must outlive any single failure, so it catches everything but cancellation.
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun pollSafely(limit: Int): Polled<ID> =
+    private suspend fun pollSafely(limit: Int): PollClaimResult<ID> =
         try {
             pollOnce(limit).also {
-                failures.ran(POLL)?.let { leftOut ->
-                    log.info("worker {} polls again; ${RepeatedFailures.RUNS_AGAIN}", workerId, leftOut)
+                failureLogLimiter.recordSuccess(POLL_STEP_NAME)?.let { leftOut ->
+                    log.info("worker {} polls again; ${FailureLogLimiter.RUNS_AGAIN}", workerId, leftOut)
                 }
             }
-        } catch (e: CancellationException) {
-            if (!currentCoroutineContext().isActive) throw e
-            failures.logFailure(log, POLL, "worker $workerId could not poll, retrying after $pause", e)
-            Polled.nothing()
-        } catch (e: Exception) {
-            failures.logFailure(log, POLL, "worker $workerId could not poll, retrying after $pause", e)
-            Polled.nothing()
+        } catch (exception: CancellationException) {
+            if (!currentCoroutineContext().isActive) throw exception
+            failureLogLimiter.logFailure(
+                log,
+                POLL_STEP_NAME,
+                "worker $workerId could not poll, retrying after $pause",
+                exception,
+            )
+            PollClaimResult.nothing()
+        } catch (exception: Exception) {
+            failureLogLimiter.logFailure(
+                log,
+                POLL_STEP_NAME,
+                "worker $workerId could not poll, retrying after $pause",
+                exception,
+            )
+            PollClaimResult.nothing()
         }
 
     private companion object {
-        const val POLL = "poll"
-        const val WAIT = "wait"
+        const val POLL_STEP_NAME = "poll"
+        const val WAIT_STEP_NAME = "wait"
     }
 }
 
@@ -362,11 +392,11 @@ internal class Worker<ID : Any>(
  * Logs [text] with [e] at ERROR, unless [step] has its entry for this interval; the entry ends with the number
  * of failures left out before it (ADR 0065).
  */
-private fun RepeatedFailures.logFailure(
+private fun FailureLogLimiter.logFailure(
     log: Logger,
     step: String,
     text: String,
-    e: Exception,
+    exception: Exception,
 ) {
-    failed(step)?.let { leftOut -> log.error("{}{}", text, RepeatedFailures.leftOut(leftOut), e) }
+    recordFailure(step)?.let { leftOut -> log.error("{}{}", text, FailureLogLimiter.formatLeftOut(leftOut), exception) }
 }

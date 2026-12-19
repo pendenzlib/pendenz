@@ -17,25 +17,25 @@ internal class InMemoryExecutionTimeoutStore(
 ) : ExecutionTimeoutStore {
     private val rows = TreeMap<String, Duration>()
 
-    private inline fun <T> locked(
-        tx: StoreTransaction,
+    private inline fun <T> runLocked(
+        transaction: StoreTransaction,
         block: () -> T,
     ): T {
-        requireOwn(tx)
+        requireOwn(transaction)
         return synchronized(rows, block)
     }
 
     override fun setTimeout(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         type: String,
         timeout: Duration,
-    ): Unit = locked(tx) { rows[type] = timeout }
+    ): Unit = runLocked(transaction) { rows[type] = timeout }
 
     override fun removeTimeout(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         type: String,
-    ): Boolean = locked(tx) { rows.remove(type) != null }
+    ): Boolean = runLocked(transaction) { rows.remove(type) != null }
 
-    override fun timeouts(tx: StoreTransaction): List<ExecutionTimeoutSetting> =
-        locked(tx) { rows.map { (type, timeout) -> ExecutionTimeoutSetting(type, timeout) } }
+    override fun readTimeouts(transaction: StoreTransaction): List<ExecutionTimeoutSetting> =
+        runLocked(transaction) { rows.map { (type, timeout) -> ExecutionTimeoutSetting(type, timeout) } }
 }

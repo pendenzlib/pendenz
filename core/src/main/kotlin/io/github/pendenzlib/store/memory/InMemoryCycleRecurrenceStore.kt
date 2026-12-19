@@ -21,50 +21,53 @@ internal class InMemoryCycleRecurrenceStore(
 ) : CycleRecurrenceStore {
     private val rows = TreeMap<String, CycleRecurrenceSetting>()
 
-    private inline fun <T> locked(
-        tx: StoreTransaction,
+    private inline fun <T> runLocked(
+        transaction: StoreTransaction,
         block: () -> T,
     ): T {
-        requireOwn(tx)
+        requireOwn(transaction)
         return synchronized(lock, block)
     }
 
     override fun setRecurrence(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         setting: CycleRecurrenceSetting,
-    ): Unit = locked(tx) { rows[setting.type] = setting }
+    ): Unit = runLocked(transaction) { rows[setting.type] = setting }
 
     override fun seedRecurrence(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         setting: CycleRecurrenceSetting,
-    ): Unit = locked(tx) { rows.putIfAbsent(setting.type, setting) }
+    ): Unit = runLocked(transaction) { rows.putIfAbsent(setting.type, setting) }
 
     override fun removeRecurrence(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         type: String,
-    ): Boolean = locked(tx) { rows.remove(type) != null }
+    ): Boolean = runLocked(transaction) { rows.remove(type) != null }
 
-    override fun recurrences(tx: StoreTransaction): List<CycleRecurrenceSetting> = locked(tx) { rows.values.toList() }
+    override fun readRecurrences(transaction: StoreTransaction): List<CycleRecurrenceSetting> =
+        runLocked(transaction) {
+            rows.values.toList()
+        }
 
-    override fun typesToPlanFor(
-        tx: StoreTransaction,
+    override fun readTypesToPlanFor(
+        transaction: StoreTransaction,
         types: Collection<String>,
         creatorPrefix: String,
     ): List<String> =
-        locked(tx) {
+        runLocked(transaction) {
             rows.values
                 .filter { it.enabled && it.type in types && !hasOpenCycle(it.type, creatorPrefix + it.type) }
                 .map { it.type }
         }
 
     override fun lockEnabled(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         type: String,
-    ): CycleRecurrenceSetting? = locked(tx) { rows[type]?.takeIf { it.enabled } }
+    ): CycleRecurrenceSetting? = runLocked(transaction) { rows[type]?.takeIf { it.enabled } }
 
-    override fun <T> planning(
-        tx: StoreTransaction,
+    override fun <T> runPlanning(
+        transaction: StoreTransaction,
         type: String,
         plan: () -> T,
-    ): T = locked(tx) { plan() }
+    ): T = runLocked(transaction) { plan() }
 }

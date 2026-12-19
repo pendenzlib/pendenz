@@ -3,7 +3,7 @@ package io.github.pendenzlib.javaapi;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.pendenzlib.cycle.CycleResource;
-import io.github.pendenzlib.cycle.CycleTasks;
+import io.github.pendenzlib.cycle.CycleTaskDefinition;
 import io.github.pendenzlib.TaskQuery;
 import io.github.pendenzlib.TaskRecord;
 import io.github.pendenzlib.TaskType;
@@ -23,7 +23,7 @@ class HandlerCycleFromJavaTest {
     void startCycle_onTheContextWithTypeAndTasksOnly_cycleTasksNameTheStartingTaskAsParent() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(START_MAILING, (ctx, p) -> ctx.startCycle(GREET, CycleTasks.of(GUESTS)))
+                .register(START_MAILING, (ctx, p) -> ctx.startCycle(GREET, CycleTaskDefinition.of(GUESTS)))
                 .register(GREET, (ctx, p) -> {})
                 .build()) {
             Long starting = pendenz.enqueue(START_MAILING, new Greeting("autumn"));
@@ -32,7 +32,7 @@ class HandlerCycleFromJavaTest {
             pendenz.runPending();
 
             // Assert
-            List<TaskRecord<Long>> greetings = pendenz.tasks(new TaskQuery(null, Set.of("greet")));
+            List<TaskRecord<Long>> greetings = pendenz.readTasks(new TaskQuery(null, Set.of("greet")));
             assertThat(greetings).hasSize(2).extracting(TaskRecord::getParentId).containsOnly(starting);
         }
     }
@@ -41,7 +41,7 @@ class HandlerCycleFromJavaTest {
     void startCycle_onTheContextWithDescriptionPriorityIdAndResource_cycleAndTasksCarryThem() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(START_MAILING, (ctx, p) -> ctx.startCycle(GREET, CycleTasks.of(GUESTS), o -> o
+                .register(START_MAILING, (ctx, p) -> ctx.startCycle(GREET, CycleTaskDefinition.of(GUESTS), o -> o
                         .description("autumn mailing")
                         .priority(5)
                         .id(4711L)
@@ -55,7 +55,7 @@ class HandlerCycleFromJavaTest {
 
             // Assert
             assertThat(pendenz.cycles().find(4711L).orElseThrow().getDescription()).isEqualTo("autumn mailing");
-            List<TaskRecord<Long>> greetings = pendenz.tasks(new TaskQuery(null, Set.of("greet")));
+            List<TaskRecord<Long>> greetings = pendenz.readTasks(new TaskQuery(null, Set.of("greet")));
             assertThat(greetings).extracting(TaskRecord::getPriority).containsOnly(5);
             assertThat(greetings).extracting(TaskRecord::getResource).containsOnly("mail-server");
         }

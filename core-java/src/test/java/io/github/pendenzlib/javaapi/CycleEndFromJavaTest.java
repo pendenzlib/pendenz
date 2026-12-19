@@ -3,7 +3,7 @@ package io.github.pendenzlib.javaapi;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.pendenzlib.TaskType;
-import io.github.pendenzlib.cycle.CycleTasks;
+import io.github.pendenzlib.cycle.CycleTaskDefinition;
 import io.github.pendenzlib.cycle.FinishedCycle;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
 import io.github.pendenzlib.listener.TaskListener;
@@ -24,7 +24,7 @@ class CycleEndFromJavaTest {
 
         @Override
         public void onCycleFinished(FinishedCycle<Long> cycle) {
-            lines.add(cycle.getType() + " #" + cycle.getId() + ": " + cycle.getFailed() + " failed");
+            lines.add(cycle.getType() + " #" + cycle.getId() + ": " + cycle.getFailedTaskCount() + " failed");
         }
     }
 
@@ -37,7 +37,7 @@ class CycleEndFromJavaTest {
                 .listener(report)
                 .build()) {
             // Arrange
-            Long invitations = pendenz.cycles().start(INVITE, CycleTasks.of(GUESTS));
+            Long invitations = pendenz.cycles().start(INVITE, CycleTaskDefinition.of(GUESTS));
             pendenz.runPending();
 
             // Act

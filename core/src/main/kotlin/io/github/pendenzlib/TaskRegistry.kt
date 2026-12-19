@@ -1,11 +1,11 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.cycle.CycleSuccessor
+import io.github.pendenzlib.cycle.CycleSuccessorRule
 import io.github.pendenzlib.cycle.RegisteredCycleSource
-import io.github.pendenzlib.listener.ErrorDescription
-import io.github.pendenzlib.listener.InterceptedRun
+import io.github.pendenzlib.listener.LastErrorFormatter
 import io.github.pendenzlib.listener.TaskInterceptor
-import io.github.pendenzlib.schedule.ScheduledTask
+import io.github.pendenzlib.listener.TaskInterceptorRunner
+import io.github.pendenzlib.schedule.RegisteredSchedule
 import io.github.pendenzlib.store.ClaimedTask
 import kotlinx.coroutines.CancellationException
 import org.slf4j.LoggerFactory
@@ -16,46 +16,47 @@ import java.time.Instant
 internal class TaskRegistry<ID : Any>(
     private val entries: Map<String, Registration<ID, *>>,
     /** The schedules, each of a registered type (ADR 0033). */
-    val schedules: List<ScheduledTask<*>> = emptyList(),
+    val schedules: List<RegisteredSchedule<*>> = emptyList(),
     /** What encloses every handler run, outermost first (ADR 0036). */
     private val interceptors: List<TaskInterceptor<ID>> = emptyList(),
     /** What turns the exception of a failed attempt into `last_error` (ADR 0043). */
-    private val errorDescription: ErrorDescription = ErrorDescription.DEFAULT,
+    private val lastErrorFormatter: LastErrorFormatter = LastErrorFormatter.DEFAULT,
     /** The sources of planned cycles by the name of their task type (ADR 0057). */
     val cycleSources: Map<String, RegisteredCycleSource<ID, *>> = emptyMap(),
     /** The rules by which a cycle follows another, by the name of the predecessor's task type (ADR 0067). */
-    val cycleSuccessors: Map<String, List<CycleSuccessor>> = emptyMap(),
+    val cycleSuccessors: Map<String, List<CycleSuccessorRule>> = emptyMap(),
 ) {
     private val log = LoggerFactory.getLogger(TaskRegistry::class.java)
     val typeNames: Set<String> = entries.keys
 
     /** False when the application writes the text of `last_error` itself (ADR 0043). */
-    val describesErrorsByDefault: Boolean = errorDescription === ErrorDescription.DEFAULT
+    val describesErrorsByDefault: Boolean = lastErrorFormatter === LastErrorFormatter.DEFAULT
     val types: List<TaskType<*>> = entries.values.map { it.type }
     val batchSizes: Map<String, Int> = entries.mapValues { it.value.type.claimBatchSize }
 
     /** How long one run of [type]'s handler may take: the type's own timeout, or [default] (ADR 0039). */
-    fun executionTimeout(
+    fun resolveExecutionTimeout(
         type: String,
         default: Duration,
-    ): Duration = registration(type).type.executionTimeout ?: default
+    ): Duration = getRegistration(type).type.executionTimeout ?: default
 
     /** How long a refused write of [type]'s outcome is repeated: the type's own value, or [default] (ADR 0048). */
-    fun refusedWriteRetry(
+    fun resolveRefusedWriteRetryPeriod(
         type: String,
         default: Duration,
-    ): Duration = registration(type).type.refusedWriteRetry ?: default
+    ): Duration = getRegistration(type).type.refusedWriteRetryPeriod ?: default
 
     /**
-     * Refuses [options] whose lock timeout a type's own `refusedWriteRetry`
+     * Refuses [options] whose lock timeout a type's own `refusedWriteRetryPeriod`
      * does not fit: half the lock timeout bounds every repeated write (ADR 0048).
      */
     fun requireFits(options: WorkerOptions) {
         val longest = options.lockTimeout.dividedBy(2)
         types.forEach { type ->
-            val retry = type.refusedWriteRetry
+            val retry = type.refusedWriteRetryPeriod
             require(retry == null || retry <= longest) {
-                "refusedWriteRetry of task type '${type.name}' is $retry, more than half the worker's lockTimeout " +
+                "refusedWriteRetryPeriod of task type '${type.name}' is $retry, " +
+                    "more than half the worker's lockTimeout " +
                     "of ${options.lockTimeout}"
             }
         }
@@ -67,17 +68,19 @@ internal class TaskRegistry<ID : Any>(
      * exception is logged and the answer is `null` (ADR 0038).
      */
     @Suppress("TooGenericExceptionCaught") // whatever the policy throws, the task must still get an outcome
-    fun nextAttemptAt(
+    fun calculateNextAttemptTime(
         task: ClaimedTask<ID>,
         failedAt: Instant,
         cause: Throwable,
     ): Instant? =
         try {
-            registration(task.type).type.retryPolicy.nextAttemptAt(FailedAttempt(task.context(), failedAt, cause))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            log.error("retry policy of task type '{}' threw for task {}, giving up", task.type, task.id, e)
+            getRegistration(
+                task.type,
+            ).type.retryPolicy.calculateNextAttemptTime(FailedAttempt(task.toContext(), failedAt, cause))
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Throwable) {
+            log.error("retry policy of task type '{}' threw for task {}, giving up", task.type, task.id, exception)
             null
         }
 
@@ -92,11 +95,11 @@ internal class TaskRegistry<ID : Any>(
         error: Throwable,
     ): String =
         try {
-            errorDescription.describe(context, error)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            log.error("error description threw for task {}, storing the class name only", context.id, e)
+            lastErrorFormatter.format(context, error)
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Throwable) {
+            log.error("last error formatter threw for task {}, storing the class name only", context.id, exception)
             error.javaClass.name
         }
 
@@ -104,10 +107,10 @@ internal class TaskRegistry<ID : Any>(
     suspend fun run(
         task: ClaimedTask<ID>,
         context: TaskContext<ID>,
-    ): Produced {
-        val registration = registration(task.type)
+    ): ValidatedTaskResult {
+        val registration = getRegistration(task.type)
         if (interceptors.isEmpty()) return registration.run(task, context)
-        return InterceptedRun(interceptors, context) { registration.run(task, context) }.run()
+        return TaskInterceptorRunner(interceptors, context) { registration.run(task, context) }.run()
     }
 
     /**
@@ -127,42 +130,45 @@ internal class TaskRegistry<ID : Any>(
         }
     }
 
-    private fun registration(type: String): Registration<ID, *> =
+    private fun getRegistration(type: String): Registration<ID, *> =
         entries[type] ?: error("no handler registered for task type '$type'")
 
     /** A task type with the code that runs it: a plain handler, or one that produces a validated result. */
     class Registration<ID : Any, P : Any> private constructor(
         val type: TaskType<P>,
-        private val run: suspend (TaskContext<ID>, P) -> Produced,
+        private val run: suspend (TaskContext<ID>, P) -> ValidatedTaskResult,
     ) {
         constructor(type: TaskType<P>, handler: TaskHandler<ID, P>) : this(
             type,
             { context, payload ->
                 handler.handle(context, payload)
-                Produced(null, Verdict.Accept)
+                ValidatedTaskResult(null, TaskResultVerdict.Accept)
             },
         )
 
         constructor(
             type: TaskType<P>,
-            result: TaskResult<P, *>,
-            handler: ResultHandler<ID, P, *>,
-        ) : this(type, producing(result, handler))
+            resultConfig: TaskResultConfig<P, *>,
+            handler: ResultProducingTaskHandler<ID, P, *>,
+        ) : this(type, createResultRunner(resultConfig, handler))
 
         suspend fun run(
             task: ClaimedTask<ID>,
             context: TaskContext<ID>,
-        ): Produced = run(context, type.decode(task.payload, task.payloadVersion))
+        ): ValidatedTaskResult = run(context, type.decode(task.payload, task.payloadVersion))
 
         private companion object {
-            fun <ID : Any, P : Any, R : Any> producing(
-                result: TaskResult<P, R>,
-                handler: ResultHandler<ID, P, *>,
-            ): suspend (TaskContext<ID>, P) -> Produced =
+            fun <ID : Any, P : Any, R : Any> createResultRunner(
+                resultConfig: TaskResultConfig<P, R>,
+                handler: ResultProducingTaskHandler<ID, P, *>,
+            ): suspend (TaskContext<ID>, P) -> ValidatedTaskResult =
                 { context, payload ->
                     @Suppress("UNCHECKED_CAST") // registered together, so the handler's R is the result's R
-                    val produced = handler.handle(context, payload) as R
-                    Produced(result.codec.encode(produced), result.validator.validate(payload, produced))
+                    val handlerResult = handler.handle(context, payload) as R
+                    ValidatedTaskResult(
+                        resultConfig.codec.encode(handlerResult),
+                        resultConfig.validator.validate(payload, handlerResult),
+                    )
                 }
         }
     }

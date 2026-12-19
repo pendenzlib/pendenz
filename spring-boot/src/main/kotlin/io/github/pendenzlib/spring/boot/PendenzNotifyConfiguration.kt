@@ -1,6 +1,6 @@
 package io.github.pendenzlib.spring.boot
 
-import io.github.pendenzlib.notify.PostgresNotify
+import io.github.pendenzlib.notify.PostgresNotifyWorkerWakeUpStrategy
 import io.github.pendenzlib.schema.TaskTable
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass
@@ -18,14 +18,14 @@ import javax.sql.DataSource
  * connection is taken.
  */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnClass(name = ["io.github.pendenzlib.notify.PostgresNotify"])
+@ConditionalOnClass(name = ["io.github.pendenzlib.notify.PostgresNotifyWorkerWakeUpStrategy"])
 @ConditionalOnBooleanProperty(name = ["pendenz.worker.notify"])
 internal class PendenzNotifyConfiguration {
     @Bean
-    @ConditionalOnMissingBean(PostgresNotify::class)
+    @ConditionalOnMissingBean(PostgresNotifyWorkerWakeUpStrategy::class)
     @ConditionalOnBooleanProperty(name = ["pendenz.worker.enabled"], matchIfMissing = true)
     fun pendenzNotify(
         dataSource: DataSource,
-        table: TaskTable<*>,
-    ): PostgresNotify = PostgresNotify.start(dataSource, table)
+        taskTable: TaskTable<*>,
+    ): PostgresNotifyWorkerWakeUpStrategy = PostgresNotifyWorkerWakeUpStrategy.start(dataSource, taskTable)
 }

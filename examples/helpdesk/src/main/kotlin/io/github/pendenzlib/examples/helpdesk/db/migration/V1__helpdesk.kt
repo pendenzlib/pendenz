@@ -1,8 +1,8 @@
 package io.github.pendenzlib.examples.helpdesk.db.migration
 
 import io.github.pendenzlib.examples.helpdesk.Helpdesk
-import io.github.pendenzlib.schema.PostgresDdl
-import io.github.pendenzlib.schema.PostgresOperatorDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
+import io.github.pendenzlib.schema.PostgresOperatorDdlGenerator
 import org.flywaydb.core.api.migration.BaseJavaMigration
 import org.flywaydb.core.api.migration.Context
 
@@ -35,7 +35,7 @@ class V1__helpdesk : BaseJavaMigration() {
                 """.trimIndent(),
             )
             statement.execute(
-                PostgresDdl.createTable(
+                PostgresDdlGenerator.createTable(
                     Helpdesk.TABLE,
                     Helpdesk.REPLY,
                     Helpdesk.SEND_REPLY,
@@ -43,8 +43,8 @@ class V1__helpdesk : BaseJavaMigration() {
                     Helpdesk.PRIORITISE,
                 ),
             )
-            statement.execute(PostgresOperatorDdl.views(Helpdesk.TABLE))
-            statement.execute(PostgresOperatorDdl.functions(Helpdesk.TABLE))
+            statement.execute(PostgresOperatorDdlGenerator.createViews(Helpdesk.TABLE))
+            statement.execute(PostgresOperatorDdlGenerator.createFunctions(Helpdesk.TABLE))
         }
     }
 }

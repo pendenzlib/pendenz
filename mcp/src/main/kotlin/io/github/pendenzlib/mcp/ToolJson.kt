@@ -13,7 +13,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /** What `list_tasks` shows of a task. */
-internal fun TaskRecord<*>.summary(): JsonObject =
+internal fun TaskRecord<*>.toSummaryJson(): JsonObject =
     buildJsonObject {
         put("id", id.toString())
         put("type", type)
@@ -25,9 +25,9 @@ internal fun TaskRecord<*>.summary(): JsonObject =
 /**
  * What `get_task` shows of a task: everything an agent may act on, nothing
  * about locks or versions, and of the error and the status reason what
- * [shown] lets through.
+ * [textFilterPair] lets through.
  */
-internal fun TaskRecord<*>.details(shown: ShownTexts): JsonObject =
+internal fun TaskRecord<*>.toDetailsJson(textFilterPair: AgentTextFilterPair): JsonObject =
     buildJsonObject {
         put("id", id.toString())
         put("type", type)
@@ -36,25 +36,25 @@ internal fun TaskRecord<*>.details(shown: ShownTexts): JsonObject =
         put("runAt", runAt.toString())
         put("createdAt", createdAt.toString())
         finishedAt?.let { put("finishedAt", it.toString()) }
-        shown.reason.of(this@details)?.let { put("reason", it) }
-        shown.error.of(this@details)?.let { put("lastError", it) }
+        textFilterPair.reasonTextFilter.filter(this@toDetailsJson)?.let { put("reason", it) }
+        textFilterPair.errorTextFilter.filter(this@toDetailsJson)?.let { put("lastError", it) }
         preview?.let { put("preview", it) }
-        result?.let { put("result", parsedOrText(it)) }
+        result?.let { put("result", parseOrKeepText(it)) }
         if (provenance.isNotEmpty()) put("provenance", JsonObject(provenance.mapValues { JsonPrimitive(it.value) }))
         correlationId?.let { put("correlationId", it) }
         parentId?.let { put("parentId", it.toString()) }
     }
 
 /** A result column holds JSON; should a codec have written something else, it goes out as text. */
-private fun parsedOrText(json: String): JsonElement =
+private fun parseOrKeepText(json: String): JsonElement =
     runCatching { Json.parseToJsonElement(json) }.getOrElse { JsonPrimitive(json) }
 
-internal fun JsonObject.string(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull
+internal fun JsonObject.getString(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull
 
-internal fun JsonObject.int(key: String): Int? = get(key)?.jsonPrimitive?.intOrNull
+internal fun JsonObject.getInt(key: String): Int? = get(key)?.jsonPrimitive?.intOrNull
 
 /** The schema of a string argument. */
-internal fun text(
+internal fun createStringSchema(
     description: String,
     format: String? = null,
     maxLength: Int? = null,
@@ -67,7 +67,7 @@ internal fun text(
     }
 
 /** The schema of a tool's arguments: an object with exactly these properties. */
-internal fun objectSchema(
+internal fun createObjectSchema(
     required: List<String>,
     vararg properties: Pair<String, JsonObject>,
 ): JsonObject =
