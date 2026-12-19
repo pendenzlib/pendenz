@@ -299,7 +299,7 @@ class QueueEndToEndTest {
                 broken.set(0)
 
                 // Act
-                val c = table.columns
+                val c = table.columnMapping
                 val restarted =
                     db.sql(
                         """UPDATE "${table.name}" SET "${c.status}" = 'PENDING', "${c.version}" = "${c.version}" + 1
@@ -328,7 +328,7 @@ class QueueEndToEndTest {
                 awaitStatus(pendenz, id, TaskStatus.RUNNING)
 
                 // Act
-                val c = table.columns
+                val c = table.columnMapping
                 db.sql(
                     """UPDATE "${table.name}" SET "${c.status}" = 'CANCELLED', "${c.version}" = "${c.version}" + 1
                        WHERE "${c.id}" = $id""",
@@ -363,7 +363,7 @@ class QueueEndToEndTest {
                 awaitStatus(pendenz, id, TaskStatus.RUNNING)
 
                 // Act
-                val c = table.columns
+                val c = table.columnMapping
                 db.sql(
                     """UPDATE "${table.name}" SET "${c.status}" = 'CANCELLED', "${c.version}" = "${c.version}" + 1
                        WHERE "${c.id}" = $id""",

@@ -9,7 +9,7 @@ import io.github.pendenzlib.cycle.CycleTasks
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.schema.CycleTable
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.PostgresDatabase
@@ -64,9 +64,9 @@ class ResourceLimitEndToEndTest {
         table = TaskTable(name = "task_$suffix")
         cycleTable = CycleTable(name = "cycle_$suffix")
         limitTable = ResourceLimitTable(name = "limit_$suffix")
-        db.sql(PostgresDdl.createTable(table, mail))
-        db.sql(PostgresDdl.createCycleTable(cycleTable))
-        db.sql(PostgresDdl.createResourceLimitTable(limitTable))
+        db.sql(PostgresDdlGenerator.createTable(table, mail))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycleTable))
+        db.sql(PostgresDdlGenerator.createResourceLimitTable(limitTable))
     }
 
     /** Lets a handler that ignores cancellation return; opened at the latest when the test ends. */
@@ -151,7 +151,7 @@ class ResourceLimitEndToEndTest {
                 }
 
                 // Act
-                val c = limitTable.columns
+                val c = limitTable.columnMapping
                 db.sql("""UPDATE "${limitTable.name}" SET "${c.maxRunning}" = 4 WHERE "${c.name}" = 'mail-server'""")
 
                 // Assert

@@ -23,7 +23,7 @@ import java.time.Duration
 import java.time.Instant
 
 /** The generated operator views and functions against PostgreSQL, driven through runPending and SQL. */
-class PostgresOperatorDdlEndToEndTest {
+class PostgresOperatorDdlGeneratorEndToEndTest {
     @Serializable
     data class Greeting(
         val name: String,
@@ -49,10 +49,10 @@ class PostgresOperatorDdlEndToEndTest {
         val suffix = db.uniqueSuffix()
         table = TaskTable(name = "task_$suffix")
         cycleTable = CycleTable(name = "cycle_$suffix")
-        db.sql(PostgresDdl.createTable(table, greet, vetted, previewed, scored))
-        db.sql(PostgresDdl.createCycleTable(cycleTable))
-        db.sql(PostgresOperatorDdl.views(table, stuckAfter = Duration.ofMinutes(2)))
-        db.sql(PostgresOperatorDdl.functions(table, cycleTable))
+        db.sql(PostgresDdlGenerator.createTable(table, greet, vetted, previewed, scored))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycleTable))
+        db.sql(PostgresOperatorDdlGenerator.createViews(table, stuckTolerance = Duration.ofMinutes(2)))
+        db.sql(PostgresOperatorDdlGenerator.createFunctions(table, cycleTable))
         pendenz =
             Pendenz.create(table) {
                 dataSource(db.dataSource)

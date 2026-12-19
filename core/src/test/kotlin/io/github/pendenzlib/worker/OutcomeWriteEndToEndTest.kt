@@ -13,7 +13,7 @@ import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.schedule.Schedule
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.PostgresDatabase
 import io.github.pendenzlib.testing.awaitStatus
@@ -83,7 +83,7 @@ class OutcomeWriteEndToEndTest {
         val suffix = db.uniqueSuffix()
         table = TaskTable(name = "task_$suffix")
         invoices = "invoice_$suffix"
-        db.sql(PostgresDdl.createTable(table, notifyCustomer, sendReminder))
+        db.sql(PostgresDdlGenerator.createTable(table, notifyCustomer, sendReminder))
         db.sql("""CREATE TABLE "$invoices" (id bigint PRIMARY KEY)""")
         db.sql("""INSERT INTO "$invoices" VALUES (7)""")
         db.sql(

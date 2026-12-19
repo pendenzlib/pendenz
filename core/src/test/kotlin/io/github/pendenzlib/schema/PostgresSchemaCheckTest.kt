@@ -67,11 +67,11 @@ class PostgresSchemaCheckTest {
         blocks = ResourceBlockTable(db.uniqueName("checked_block"))
         rates = ResourceRateTable(db.uniqueName("checked_rate"))
         starts = ResourceStartTable(db.uniqueName("checked_start"))
-        db.sql(PostgresDdl.createCycleTable(cycles))
-        db.sql(PostgresDdl.createResourceLimitTable(limits))
-        db.sql(PostgresDdl.createResourceBlockTable(blocks))
-        db.sql(PostgresDdl.createResourceRateTable(rates))
-        db.sql(PostgresDdl.createResourceStartTable(starts))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycles))
+        db.sql(PostgresDdlGenerator.createResourceLimitTable(limits))
+        db.sql(PostgresDdlGenerator.createResourceBlockTable(blocks))
+        db.sql(PostgresDdlGenerator.createResourceRateTable(rates))
+        db.sql(PostgresDdlGenerator.createResourceStartTable(starts))
     }
 
     @Nested
@@ -433,7 +433,7 @@ class PostgresSchemaCheckTest {
             assertThat(finding.severity).isEqualTo(Severity.ERROR)
             assertThat(finding.table).isEqualTo(missing.name)
             assertThat(finding.column).isNull()
-            assertThat(finding.message).contains(missing.name, "does not exist", "PostgresDdl.createTable")
+            assertThat(finding.message).contains(missing.name, "does not exist", "PostgresDdlGenerator.createTable")
         }
 
         @Test
@@ -518,7 +518,9 @@ class PostgresSchemaCheckTest {
             val findings = PostgresSchemaCheck.check(asRole, single(task))
 
             // Assert
-            assertThat(findings.map { it.column }).containsExactlyInAnyOrderElementsOf(task.columns.all + "payload")
+            assertThat(
+                findings.map { it.column },
+            ).containsExactlyInAnyOrderElementsOf(task.columnMapping.columnNames + "payload")
             assertThat(findings).allSatisfy { assertThat(it.message).doesNotContain("does not exist") }
         }
 
@@ -527,7 +529,7 @@ class PostgresSchemaCheckTest {
             // Arrange: a role that may read every column of the task table but one
             val role = db.uniqueName("auditor")
             db.sql("CREATE ROLE $role LOGIN PASSWORD 'auditor-secret'")
-            val granted = task.columns.all.filterNot { it == "preview" } + "payload"
+            val granted = task.columnMapping.columnNames.filterNot { it == "preview" } + "payload"
             db.sql("""GRANT SELECT (${granted.joinToString()}) ON "${task.name}" TO $role""")
             val asRole = db.dataSourceAs(user = role, password = "auditor-secret")
             val pendenz =
@@ -575,7 +577,7 @@ class PostgresSchemaCheckTest {
             val schema = db.uniqueName("billing")
             db.sql("CREATE SCHEMA $schema")
             val qualified = TaskTable(name = "$schema.Invoice_Task")
-            db.sql(PostgresDdl.createTable(qualified, archiveInvoice))
+            db.sql(PostgresDdlGenerator.createTable(qualified, archiveInvoice))
             db.sql("""ALTER TABLE $schema."Invoice_Task" ALTER COLUMN locked_by TYPE varchar(8)""")
             val pendenz = single(qualified)
 
@@ -599,7 +601,9 @@ class PostgresSchemaCheckTest {
             val unqualified = TaskTable(name = db.uniqueName("shared_name"))
             listOf(first, second).forEach { schema ->
                 db.sql("CREATE SCHEMA $schema")
-                db.sql(PostgresDdl.createTable(TaskTable(name = "$schema.${unqualified.name}"), archiveInvoice))
+                db.sql(
+                    PostgresDdlGenerator.createTable(TaskTable(name = "$schema.${unqualified.name}"), archiveInvoice),
+                )
             }
             val schemaOfNarrow = if (narrowed == "first") first else second
             db.sql("""ALTER TABLE $schemaOfNarrow."${unqualified.name}" ALTER COLUMN locked_by TYPE varchar(8)""")
@@ -623,7 +627,7 @@ class PostgresSchemaCheckTest {
 
         @Test
         fun `check - timeout table as the generated DDL creates it - no finding`() {
-            db.sql(PostgresDdl.createExecutionTimeoutTable(timeouts))
+            db.sql(PostgresDdlGenerator.createExecutionTimeoutTable(timeouts))
 
             val findings = PostgresSchemaCheck.check(db.dataSource, withTimeouts())
 
@@ -642,7 +646,7 @@ class PostgresSchemaCheckTest {
         @Test
         fun `check - timeout table without the timeout column - one error naming the column`() {
             // Arrange
-            db.sql(PostgresDdl.createExecutionTimeoutTable(timeouts))
+            db.sql(PostgresDdlGenerator.createExecutionTimeoutTable(timeouts))
             alter("DROP COLUMN execution_timeout")
 
             // Act
@@ -660,7 +664,7 @@ class PostgresSchemaCheckTest {
             named: String,
         ) {
             // Arrange
-            db.sql(PostgresDdl.createExecutionTimeoutTable(timeouts))
+            db.sql(PostgresDdlGenerator.createExecutionTimeoutTable(timeouts))
             alter("DROP COLUMN execution_timeout")
             alter("ADD COLUMN execution_timeout $type")
 
@@ -678,7 +682,7 @@ class PostgresSchemaCheckTest {
             // Arrange
             val domain = db.uniqueName("timeout_length")
             db.sql("CREATE DOMAIN $domain AS interval")
-            db.sql(PostgresDdl.createExecutionTimeoutTable(timeouts))
+            db.sql(PostgresDdlGenerator.createExecutionTimeoutTable(timeouts))
             alter("DROP COLUMN execution_timeout")
             alter("ADD COLUMN execution_timeout $domain")
 
@@ -695,7 +699,7 @@ class PostgresSchemaCheckTest {
             warnings: Int,
         ) {
             // Arrange
-            db.sql(PostgresDdl.createExecutionTimeoutTable(timeouts))
+            db.sql(PostgresDdlGenerator.createExecutionTimeoutTable(timeouts))
             alter("ALTER COLUMN task_type TYPE varchar($width)")
 
             // Act
@@ -766,7 +770,7 @@ class PostgresSchemaCheckTest {
 
         @Test
         fun `check - recurrence table as the generated DDL creates it - no finding`() {
-            db.sql(PostgresDdl.createCycleRecurrenceTable(recurrences))
+            db.sql(PostgresDdlGenerator.createCycleRecurrenceTable(recurrences))
 
             val findings = PostgresSchemaCheck.check(db.dataSource, recurring())
 
@@ -785,7 +789,7 @@ class PostgresSchemaCheckTest {
         @Test
         fun `check - every of the recurrence table is a bigint - one error naming the column and its type`() {
             // Arrange
-            db.sql(PostgresDdl.createCycleRecurrenceTable(recurrences))
+            db.sql(PostgresDdlGenerator.createCycleRecurrenceTable(recurrences))
             db.sql("ALTER TABLE \"${recurrences.name}\" DROP COLUMN every")
             db.sql("ALTER TABLE \"${recurrences.name}\" ADD COLUMN every bigint")
 
@@ -800,7 +804,7 @@ class PostgresSchemaCheckTest {
         @Test
         fun `check - recurrence table without the anchor column - one error naming the column`() {
             // Arrange
-            db.sql(PostgresDdl.createCycleRecurrenceTable(recurrences))
+            db.sql(PostgresDdlGenerator.createCycleRecurrenceTable(recurrences))
             db.sql("""ALTER TABLE "${recurrences.name}" DROP COLUMN anchor""")
 
             // Act
@@ -814,7 +818,7 @@ class PostgresSchemaCheckTest {
         @Test
         fun `check - anchor of the recurrence table is a timestamp without time zone - one warning naming it`() {
             // Arrange
-            db.sql(PostgresDdl.createCycleRecurrenceTable(recurrences))
+            db.sql(PostgresDdlGenerator.createCycleRecurrenceTable(recurrences))
             db.sql("""ALTER TABLE "${recurrences.name}" ALTER COLUMN anchor TYPE timestamp""")
 
             // Act
@@ -827,7 +831,7 @@ class PostgresSchemaCheckTest {
         @Test
         fun `check - recurrence table without the zone column - one error naming the column`() {
             // Arrange
-            db.sql(PostgresDdl.createCycleRecurrenceTable(recurrences))
+            db.sql(PostgresDdlGenerator.createCycleRecurrenceTable(recurrences))
             db.sql("""ALTER TABLE "${recurrences.name}" DROP COLUMN zone""")
 
             // Act
@@ -841,7 +845,7 @@ class PostgresSchemaCheckTest {
         @Test
         fun `check - type column one character too narrow for the declared recurrence - one error`() {
             // Arrange
-            db.sql(PostgresDdl.createCycleRecurrenceTable(recurrences))
+            db.sql(PostgresDdlGenerator.createCycleRecurrenceTable(recurrences))
             db.sql("""ALTER TABLE "${recurrences.name}" ALTER COLUMN task_type TYPE varchar(12)""")
 
             // Act
@@ -855,7 +859,7 @@ class PostgresSchemaCheckTest {
         @Test
         fun `check - no recurrence declared, type column too narrow for a type with a cycle source - one warning`() {
             // Arrange
-            db.sql(PostgresDdl.createCycleRecurrenceTable(recurrences))
+            db.sql(PostgresDdlGenerator.createCycleRecurrenceTable(recurrences))
             db.sql("""ALTER TABLE "${recurrences.name}" ALTER COLUMN task_type TYPE varchar(12)""")
             val pendenz =
                 queue {
@@ -879,7 +883,7 @@ class PostgresSchemaCheckTest {
             expected: Int,
         ) {
             // Arrange
-            db.sql(PostgresDdl.createCycleRecurrenceTable(recurrences))
+            db.sql(PostgresDdlGenerator.createCycleRecurrenceTable(recurrences))
             db.sql("""ALTER TABLE "${nameOf(table)}" ALTER COLUMN created_by TYPE varchar($width)""")
 
             // Act

@@ -153,7 +153,7 @@ public final class io/github/pendenzlib/OutcomeNotRecordedException : java/lang/
 
 public final class io/github/pendenzlib/Pendenz {
 	public static final field Companion Lio/github/pendenzlib/Pendenz$Companion;
-	public synthetic fun <init> (Lio/github/pendenzlib/store/TaskStore;Lio/github/pendenzlib/TaskRegistry;Ljava/time/Clock;Ljava/lang/String;Lio/github/pendenzlib/listener/TaskListener;Lio/github/pendenzlib/listener/CallerContextProvider;Lio/github/pendenzlib/schema/QueueTables;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lio/github/pendenzlib/store/TaskStore;Lio/github/pendenzlib/TaskRegistry;Ljava/time/Clock;Ljava/lang/String;Lio/github/pendenzlib/listener/TaskListener;Lio/github/pendenzlib/listener/CallerContextProvider;Lio/github/pendenzlib/schema/QueueSchema;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun backlog (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun builder (Lio/github/pendenzlib/schema/TaskTable;)Lio/github/pendenzlib/Pendenz$Builder;
 	public final fun cancel (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -178,7 +178,7 @@ public final class io/github/pendenzlib/Pendenz {
 	public final fun getCallerContextProvider ()Lio/github/pendenzlib/listener/CallerContextProvider;
 	public final fun getCycles ()Lio/github/pendenzlib/cycle/Cycles;
 	public final fun getResources ()Lio/github/pendenzlib/resource/ResourceService;
-	public final fun getTables ()Lio/github/pendenzlib/schema/QueueTables;
+	public final fun getSchema ()Lio/github/pendenzlib/schema/QueueSchema;
 	public final fun hold (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun hold$default (Lio/github/pendenzlib/Pendenz;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun isRegistered (Lio/github/pendenzlib/TaskType;)Z
@@ -1335,13 +1335,13 @@ public final class io/github/pendenzlib/schedule/ScheduleState {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/github/pendenzlib/schema/CycleColumns {
-	public static final field Companion Lio/github/pendenzlib/schema/CycleColumns$Companion;
+public final class io/github/pendenzlib/schema/CycleColumnMapping {
+	public static final field Companion Lio/github/pendenzlib/schema/CycleColumnMapping$Companion;
 	public fun <init> ()V
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public static final fun builder ()Lio/github/pendenzlib/schema/CycleColumns$Builder;
-	public final fun getAll ()Ljava/util/List;
+	public static final fun builder ()Lio/github/pendenzlib/schema/CycleColumnMapping$Builder;
+	public final fun getColumnNames ()Ljava/util/List;
 	public final fun getCreatedAt ()Ljava/lang/String;
 	public final fun getCreatedBy ()Ljava/lang/String;
 	public final fun getDescription ()Ljava/lang/String;
@@ -1355,31 +1355,31 @@ public final class io/github/pendenzlib/schema/CycleColumns {
 	public final fun getStatus ()Ljava/lang/String;
 	public final fun getType ()Ljava/lang/String;
 	public final fun getVersion ()Ljava/lang/String;
-	public final fun toBuilder ()Lio/github/pendenzlib/schema/CycleColumns$Builder;
+	public final fun toBuilder ()Lio/github/pendenzlib/schema/CycleColumnMapping$Builder;
 }
 
-public final class io/github/pendenzlib/schema/CycleColumns$Builder {
-	public final fun build ()Lio/github/pendenzlib/schema/CycleColumns;
-	public final fun createdAt (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumns$Builder;
-	public final fun createdBy (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumns$Builder;
-	public final fun description (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumns$Builder;
-	public final fun finishedAt (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumns$Builder;
-	public final fun id (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumns$Builder;
-	public final fun paused (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumns$Builder;
-	public final fun startedAt (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumns$Builder;
-	public final fun startsAfter (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumns$Builder;
-	public final fun startsAfterEnd (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumns$Builder;
-	public final fun startsAt (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumns$Builder;
-	public final fun status (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumns$Builder;
-	public final fun type (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumns$Builder;
-	public final fun version (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumns$Builder;
+public final class io/github/pendenzlib/schema/CycleColumnMapping$Builder {
+	public final fun build ()Lio/github/pendenzlib/schema/CycleColumnMapping;
+	public final fun createdAt (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumnMapping$Builder;
+	public final fun createdBy (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumnMapping$Builder;
+	public final fun description (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumnMapping$Builder;
+	public final fun finishedAt (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumnMapping$Builder;
+	public final fun id (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumnMapping$Builder;
+	public final fun paused (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumnMapping$Builder;
+	public final fun startedAt (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumnMapping$Builder;
+	public final fun startsAfter (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumnMapping$Builder;
+	public final fun startsAfterEnd (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumnMapping$Builder;
+	public final fun startsAt (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumnMapping$Builder;
+	public final fun status (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumnMapping$Builder;
+	public final fun type (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumnMapping$Builder;
+	public final fun version (Ljava/lang/String;)Lio/github/pendenzlib/schema/CycleColumnMapping$Builder;
 }
 
-public final class io/github/pendenzlib/schema/CycleColumns$Companion {
-	public final fun builder ()Lio/github/pendenzlib/schema/CycleColumns$Builder;
+public final class io/github/pendenzlib/schema/CycleColumnMapping$Companion {
+	public final fun builder ()Lio/github/pendenzlib/schema/CycleColumnMapping$Builder;
 }
 
-public final class io/github/pendenzlib/schema/CycleRecurrenceColumns {
+public final class io/github/pendenzlib/schema/CycleRecurrenceColumnMapping {
 	public fun <init> ()V
 	public fun <init> (Ljava/lang/String;)V
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
@@ -1388,8 +1388,8 @@ public final class io/github/pendenzlib/schema/CycleRecurrenceColumns {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getAll ()Ljava/util/List;
 	public final fun getAnchor ()Ljava/lang/String;
+	public final fun getColumnNames ()Ljava/util/List;
 	public final fun getCron ()Ljava/lang/String;
 	public final fun getEnabled ()Ljava/lang/String;
 	public final fun getEvery ()Ljava/lang/String;
@@ -1402,9 +1402,9 @@ public final class io/github/pendenzlib/schema/CycleRecurrenceTable {
 	public static final field DEFAULT_NAME Ljava/lang/String;
 	public fun <init> ()V
 	public fun <init> (Ljava/lang/String;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/CycleRecurrenceColumns;)V
-	public synthetic fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/CycleRecurrenceColumns;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getColumns ()Lio/github/pendenzlib/schema/CycleRecurrenceColumns;
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/CycleRecurrenceColumnMapping;)V
+	public synthetic fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/CycleRecurrenceColumnMapping;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getColumnMapping ()Lio/github/pendenzlib/schema/CycleRecurrenceColumnMapping;
 	public final fun getName ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
@@ -1417,25 +1417,25 @@ public final class io/github/pendenzlib/schema/CycleTable {
 	public static final field DEFAULT_NAME Ljava/lang/String;
 	public fun <init> (Lio/github/pendenzlib/schema/IdType;)V
 	public fun <init> (Lio/github/pendenzlib/schema/IdType;Ljava/lang/String;)V
-	public fun <init> (Lio/github/pendenzlib/schema/IdType;Ljava/lang/String;Lio/github/pendenzlib/schema/CycleColumns;)V
-	public synthetic fun <init> (Lio/github/pendenzlib/schema/IdType;Ljava/lang/String;Lio/github/pendenzlib/schema/CycleColumns;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getColumns ()Lio/github/pendenzlib/schema/CycleColumns;
+	public fun <init> (Lio/github/pendenzlib/schema/IdType;Ljava/lang/String;Lio/github/pendenzlib/schema/CycleColumnMapping;)V
+	public synthetic fun <init> (Lio/github/pendenzlib/schema/IdType;Ljava/lang/String;Lio/github/pendenzlib/schema/CycleColumnMapping;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getColumnMapping ()Lio/github/pendenzlib/schema/CycleColumnMapping;
 	public final fun getIdType ()Lio/github/pendenzlib/schema/IdType;
 	public final fun getName ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/pendenzlib/schema/CycleTable$Companion {
-	public final fun invoke (Ljava/lang/String;Lio/github/pendenzlib/schema/CycleColumns;)Lio/github/pendenzlib/schema/CycleTable;
-	public static synthetic fun invoke$default (Lio/github/pendenzlib/schema/CycleTable$Companion;Ljava/lang/String;Lio/github/pendenzlib/schema/CycleColumns;ILjava/lang/Object;)Lio/github/pendenzlib/schema/CycleTable;
+	public final fun invoke (Ljava/lang/String;Lio/github/pendenzlib/schema/CycleColumnMapping;)Lio/github/pendenzlib/schema/CycleTable;
+	public static synthetic fun invoke$default (Lio/github/pendenzlib/schema/CycleTable$Companion;Ljava/lang/String;Lio/github/pendenzlib/schema/CycleColumnMapping;ILjava/lang/Object;)Lio/github/pendenzlib/schema/CycleTable;
 }
 
-public final class io/github/pendenzlib/schema/ExecutionTimeoutColumns {
+public final class io/github/pendenzlib/schema/ExecutionTimeoutColumnMapping {
 	public fun <init> ()V
 	public fun <init> (Ljava/lang/String;)V
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getAll ()Ljava/util/List;
+	public final fun getColumnNames ()Ljava/util/List;
 	public final fun getTimeout ()Ljava/lang/String;
 	public final fun getType ()Ljava/lang/String;
 }
@@ -1445,9 +1445,9 @@ public final class io/github/pendenzlib/schema/ExecutionTimeoutTable {
 	public static final field DEFAULT_NAME Ljava/lang/String;
 	public fun <init> ()V
 	public fun <init> (Ljava/lang/String;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/ExecutionTimeoutColumns;)V
-	public synthetic fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/ExecutionTimeoutColumns;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getColumns ()Lio/github/pendenzlib/schema/ExecutionTimeoutColumns;
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/ExecutionTimeoutColumnMapping;)V
+	public synthetic fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/ExecutionTimeoutColumnMapping;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getColumnMapping ()Lio/github/pendenzlib/schema/ExecutionTimeoutColumnMapping;
 	public final fun getName ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
@@ -1465,32 +1465,32 @@ public abstract class io/github/pendenzlib/schema/IdType {
 public final class io/github/pendenzlib/schema/IdType$Companion {
 }
 
-public final class io/github/pendenzlib/schema/PostgresDdl {
-	public static final field INSTANCE Lio/github/pendenzlib/schema/PostgresDdl;
+public final class io/github/pendenzlib/schema/PostgresDdlGenerator {
+	public static final field INSTANCE Lio/github/pendenzlib/schema/PostgresDdlGenerator;
+	public static final fun createCycleProgressView (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/CycleTable;)Ljava/lang/String;
 	public static final fun createCycleRecurrenceTable (Lio/github/pendenzlib/schema/CycleRecurrenceTable;)Ljava/lang/String;
 	public static final fun createCycleTable (Lio/github/pendenzlib/schema/CycleTable;)Ljava/lang/String;
 	public static final fun createExecutionTimeoutTable (Lio/github/pendenzlib/schema/ExecutionTimeoutTable;)Ljava/lang/String;
+	public static final fun createIndexes (Lio/github/pendenzlib/schema/TaskTable;)Ljava/lang/String;
+	public static final fun createNotifyTrigger (Lio/github/pendenzlib/schema/TaskTable;)Ljava/lang/String;
 	public static final fun createResourceBlockTable (Lio/github/pendenzlib/schema/ResourceBlockTable;)Ljava/lang/String;
 	public static final fun createResourceLimitTable (Lio/github/pendenzlib/schema/ResourceLimitTable;)Ljava/lang/String;
 	public static final fun createResourceRateTable (Lio/github/pendenzlib/schema/ResourceRateTable;)Ljava/lang/String;
 	public static final fun createResourceStartTable (Lio/github/pendenzlib/schema/ResourceStartTable;)Ljava/lang/String;
 	public static final fun createTable (Lio/github/pendenzlib/schema/TaskTable;Ljava/util/Collection;)Ljava/lang/String;
 	public static final fun createTable (Lio/github/pendenzlib/schema/TaskTable;[Lio/github/pendenzlib/TaskType;)Ljava/lang/String;
-	public static final fun cycleProgressView (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/CycleTable;)Ljava/lang/String;
-	public static final fun indexes (Lio/github/pendenzlib/schema/TaskTable;)Ljava/lang/String;
-	public static final fun notifyChannel (Lio/github/pendenzlib/schema/TaskTable;)Ljava/lang/String;
-	public static final fun notifyTrigger (Lio/github/pendenzlib/schema/TaskTable;)Ljava/lang/String;
+	public static final fun resolveNotifyChannel (Lio/github/pendenzlib/schema/TaskTable;)Ljava/lang/String;
 }
 
-public final class io/github/pendenzlib/schema/PostgresOperatorDdl {
-	public static final field DEFAULT_STUCK_AFTER Ljava/time/Duration;
-	public static final field INSTANCE Lio/github/pendenzlib/schema/PostgresOperatorDdl;
-	public static final fun functions (Lio/github/pendenzlib/schema/TaskTable;)Ljava/lang/String;
-	public static final fun functions (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/CycleTable;)Ljava/lang/String;
-	public static synthetic fun functions$default (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/CycleTable;ILjava/lang/Object;)Ljava/lang/String;
-	public static final fun views (Lio/github/pendenzlib/schema/TaskTable;)Ljava/lang/String;
-	public static final fun views (Lio/github/pendenzlib/schema/TaskTable;Ljava/time/Duration;)Ljava/lang/String;
-	public static synthetic fun views$default (Lio/github/pendenzlib/schema/TaskTable;Ljava/time/Duration;ILjava/lang/Object;)Ljava/lang/String;
+public final class io/github/pendenzlib/schema/PostgresOperatorDdlGenerator {
+	public static final field DEFAULT_STUCK_TOLERANCE Ljava/time/Duration;
+	public static final field INSTANCE Lio/github/pendenzlib/schema/PostgresOperatorDdlGenerator;
+	public static final fun createFunctions (Lio/github/pendenzlib/schema/TaskTable;)Ljava/lang/String;
+	public static final fun createFunctions (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/CycleTable;)Ljava/lang/String;
+	public static synthetic fun createFunctions$default (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/CycleTable;ILjava/lang/Object;)Ljava/lang/String;
+	public static final fun createViews (Lio/github/pendenzlib/schema/TaskTable;)Ljava/lang/String;
+	public static final fun createViews (Lio/github/pendenzlib/schema/TaskTable;Ljava/time/Duration;)Ljava/lang/String;
+	public static synthetic fun createViews$default (Lio/github/pendenzlib/schema/TaskTable;Ljava/time/Duration;ILjava/lang/Object;)Ljava/lang/String;
 }
 
 public final class io/github/pendenzlib/schema/PostgresSchemaCheck {
@@ -1498,7 +1498,7 @@ public final class io/github/pendenzlib/schema/PostgresSchemaCheck {
 	public static final fun check (Ljavax/sql/DataSource;Lio/github/pendenzlib/Pendenz;)Ljava/util/List;
 }
 
-public final class io/github/pendenzlib/schema/QueueTables {
+public final class io/github/pendenzlib/schema/QueueSchema {
 	public fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/CycleTable;Lio/github/pendenzlib/schema/ResourceLimitTable;Lio/github/pendenzlib/schema/ResourceBlockTable;)V
 	public fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/CycleTable;Lio/github/pendenzlib/schema/ResourceLimitTable;Lio/github/pendenzlib/schema/ResourceBlockTable;Lio/github/pendenzlib/schema/ResourceRateTable;)V
 	public fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/schema/CycleTable;Lio/github/pendenzlib/schema/ResourceLimitTable;Lio/github/pendenzlib/schema/ResourceBlockTable;Lio/github/pendenzlib/schema/ResourceRateTable;Lio/github/pendenzlib/schema/ResourceStartTable;)V
@@ -1512,20 +1512,20 @@ public final class io/github/pendenzlib/schema/QueueTables {
 	public final fun getResourceLimits ()Lio/github/pendenzlib/schema/ResourceLimitTable;
 	public final fun getResourceRates ()Lio/github/pendenzlib/schema/ResourceRateTable;
 	public final fun getResourceStarts ()Lio/github/pendenzlib/schema/ResourceStartTable;
-	public final fun getTask ()Lio/github/pendenzlib/schema/TaskTable;
+	public final fun getTasks ()Lio/github/pendenzlib/schema/TaskTable;
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/github/pendenzlib/schema/ResourceBlockColumns {
+public final class io/github/pendenzlib/schema/ResourceBlockColumnMapping {
 	public fun <init> ()V
 	public fun <init> (Ljava/lang/String;)V
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getAll ()Ljava/util/List;
 	public final fun getBlockedAt ()Ljava/lang/String;
 	public final fun getBlockedUntil ()Ljava/lang/String;
+	public final fun getColumnNames ()Ljava/util/List;
 	public final fun getName ()Ljava/lang/String;
 	public final fun getReason ()Ljava/lang/String;
 }
@@ -1535,9 +1535,9 @@ public final class io/github/pendenzlib/schema/ResourceBlockTable {
 	public static final field DEFAULT_NAME Ljava/lang/String;
 	public fun <init> ()V
 	public fun <init> (Ljava/lang/String;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/ResourceBlockColumns;)V
-	public synthetic fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/ResourceBlockColumns;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getColumns ()Lio/github/pendenzlib/schema/ResourceBlockColumns;
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/ResourceBlockColumnMapping;)V
+	public synthetic fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/ResourceBlockColumnMapping;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getColumnMapping ()Lio/github/pendenzlib/schema/ResourceBlockColumnMapping;
 	public final fun getName ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
@@ -1545,11 +1545,11 @@ public final class io/github/pendenzlib/schema/ResourceBlockTable {
 public final class io/github/pendenzlib/schema/ResourceBlockTable$Companion {
 }
 
-public final class io/github/pendenzlib/schema/ResourceLimitColumns {
+public final class io/github/pendenzlib/schema/ResourceLimitColumnMapping {
 	public fun <init> ()V
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getAll ()Ljava/util/List;
+	public final fun getColumnNames ()Ljava/util/List;
 	public final fun getMaxRunning ()Ljava/lang/String;
 	public final fun getName ()Ljava/lang/String;
 }
@@ -1559,9 +1559,9 @@ public final class io/github/pendenzlib/schema/ResourceLimitTable {
 	public static final field DEFAULT_NAME Ljava/lang/String;
 	public fun <init> ()V
 	public fun <init> (Ljava/lang/String;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/ResourceLimitColumns;)V
-	public synthetic fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/ResourceLimitColumns;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getColumns ()Lio/github/pendenzlib/schema/ResourceLimitColumns;
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/ResourceLimitColumnMapping;)V
+	public synthetic fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/ResourceLimitColumnMapping;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getColumnMapping ()Lio/github/pendenzlib/schema/ResourceLimitColumnMapping;
 	public final fun getName ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
@@ -1569,13 +1569,13 @@ public final class io/github/pendenzlib/schema/ResourceLimitTable {
 public final class io/github/pendenzlib/schema/ResourceLimitTable$Companion {
 }
 
-public final class io/github/pendenzlib/schema/ResourceRateColumns {
+public final class io/github/pendenzlib/schema/ResourceRateColumnMapping {
 	public fun <init> ()V
 	public fun <init> (Ljava/lang/String;)V
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getAll ()Ljava/util/List;
+	public final fun getColumnNames ()Ljava/util/List;
 	public final fun getMaxStarts ()Ljava/lang/String;
 	public final fun getName ()Ljava/lang/String;
 	public final fun getPer ()Ljava/lang/String;
@@ -1586,9 +1586,9 @@ public final class io/github/pendenzlib/schema/ResourceRateTable {
 	public static final field DEFAULT_NAME Ljava/lang/String;
 	public fun <init> ()V
 	public fun <init> (Ljava/lang/String;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/ResourceRateColumns;)V
-	public synthetic fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/ResourceRateColumns;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getColumns ()Lio/github/pendenzlib/schema/ResourceRateColumns;
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/ResourceRateColumnMapping;)V
+	public synthetic fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/ResourceRateColumnMapping;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getColumnMapping ()Lio/github/pendenzlib/schema/ResourceRateColumnMapping;
 	public final fun getName ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
@@ -1596,12 +1596,12 @@ public final class io/github/pendenzlib/schema/ResourceRateTable {
 public final class io/github/pendenzlib/schema/ResourceRateTable$Companion {
 }
 
-public final class io/github/pendenzlib/schema/ResourceStartColumns {
+public final class io/github/pendenzlib/schema/ResourceStartColumnMapping {
 	public fun <init> ()V
 	public fun <init> (Ljava/lang/String;)V
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getAll ()Ljava/util/List;
+	public final fun getColumnNames ()Ljava/util/List;
 	public final fun getResource ()Ljava/lang/String;
 	public final fun getStartedAt ()Ljava/lang/String;
 }
@@ -1611,9 +1611,9 @@ public final class io/github/pendenzlib/schema/ResourceStartTable {
 	public static final field DEFAULT_NAME Ljava/lang/String;
 	public fun <init> ()V
 	public fun <init> (Ljava/lang/String;)V
-	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/ResourceStartColumns;)V
-	public synthetic fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/ResourceStartColumns;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getColumns ()Lio/github/pendenzlib/schema/ResourceStartColumns;
+	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/ResourceStartColumnMapping;)V
+	public synthetic fun <init> (Ljava/lang/String;Lio/github/pendenzlib/schema/ResourceStartColumnMapping;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getColumnMapping ()Lio/github/pendenzlib/schema/ResourceStartColumnMapping;
 	public final fun getName ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
@@ -1637,14 +1637,14 @@ public final class io/github/pendenzlib/schema/SchemaFinding$Severity : java/lan
 	public static fun values ()[Lio/github/pendenzlib/schema/SchemaFinding$Severity;
 }
 
-public final class io/github/pendenzlib/schema/TaskColumns {
-	public static final field Companion Lio/github/pendenzlib/schema/TaskColumns$Companion;
+public final class io/github/pendenzlib/schema/TaskColumnMapping {
+	public static final field Companion Lio/github/pendenzlib/schema/TaskColumnMapping$Companion;
 	public fun <init> ()V
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public static final fun builder ()Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun getAll ()Ljava/util/List;
+	public static final fun builder ()Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
 	public final fun getAttempts ()Ljava/lang/String;
+	public final fun getColumnNames ()Ljava/util/List;
 	public final fun getCorrelationId ()Ljava/lang/String;
 	public final fun getCreatedAt ()Ljava/lang/String;
 	public final fun getCreatedBy ()Ljava/lang/String;
@@ -1669,40 +1669,40 @@ public final class io/github/pendenzlib/schema/TaskColumns {
 	public final fun getStatusReason ()Ljava/lang/String;
 	public final fun getType ()Ljava/lang/String;
 	public final fun getVersion ()Ljava/lang/String;
-	public final fun toBuilder ()Lio/github/pendenzlib/schema/TaskColumns$Builder;
+	public final fun toBuilder ()Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
 }
 
-public final class io/github/pendenzlib/schema/TaskColumns$Builder {
-	public final fun attempts (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun build ()Lio/github/pendenzlib/schema/TaskColumns;
-	public final fun correlationId (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun createdAt (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun createdBy (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun finishedAt (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun id (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun idempotencyKey (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun lane (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun lastError (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun lockedBy (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun lockedUntil (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun parentId (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun payloadVersion (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun preview (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun priority (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun provenance (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun resource (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun result (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun resumedAt (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun resumedBy (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun runAt (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun status (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun statusReason (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun type (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
-	public final fun version (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumns$Builder;
+public final class io/github/pendenzlib/schema/TaskColumnMapping$Builder {
+	public final fun attempts (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun build ()Lio/github/pendenzlib/schema/TaskColumnMapping;
+	public final fun correlationId (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun createdAt (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun createdBy (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun finishedAt (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun id (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun idempotencyKey (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun lane (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun lastError (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun lockedBy (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun lockedUntil (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun parentId (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun payloadVersion (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun preview (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun priority (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun provenance (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun resource (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun result (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun resumedAt (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun resumedBy (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun runAt (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun status (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun statusReason (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun type (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
+	public final fun version (Ljava/lang/String;)Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
 }
 
-public final class io/github/pendenzlib/schema/TaskColumns$Companion {
-	public final fun builder ()Lio/github/pendenzlib/schema/TaskColumns$Builder;
+public final class io/github/pendenzlib/schema/TaskColumnMapping$Companion {
+	public final fun builder ()Lio/github/pendenzlib/schema/TaskColumnMapping$Builder;
 }
 
 public final class io/github/pendenzlib/schema/TaskTable {
@@ -1710,17 +1710,17 @@ public final class io/github/pendenzlib/schema/TaskTable {
 	public static final field DEFAULT_NAME Ljava/lang/String;
 	public fun <init> (Lio/github/pendenzlib/schema/IdType;)V
 	public fun <init> (Lio/github/pendenzlib/schema/IdType;Ljava/lang/String;)V
-	public fun <init> (Lio/github/pendenzlib/schema/IdType;Ljava/lang/String;Lio/github/pendenzlib/schema/TaskColumns;)V
-	public synthetic fun <init> (Lio/github/pendenzlib/schema/IdType;Ljava/lang/String;Lio/github/pendenzlib/schema/TaskColumns;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getColumns ()Lio/github/pendenzlib/schema/TaskColumns;
+	public fun <init> (Lio/github/pendenzlib/schema/IdType;Ljava/lang/String;Lio/github/pendenzlib/schema/TaskColumnMapping;)V
+	public synthetic fun <init> (Lio/github/pendenzlib/schema/IdType;Ljava/lang/String;Lio/github/pendenzlib/schema/TaskColumnMapping;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getColumnMapping ()Lio/github/pendenzlib/schema/TaskColumnMapping;
 	public final fun getIdType ()Lio/github/pendenzlib/schema/IdType;
 	public final fun getName ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/pendenzlib/schema/TaskTable$Companion {
-	public final fun invoke (Ljava/lang/String;Lio/github/pendenzlib/schema/TaskColumns;)Lio/github/pendenzlib/schema/TaskTable;
-	public static synthetic fun invoke$default (Lio/github/pendenzlib/schema/TaskTable$Companion;Ljava/lang/String;Lio/github/pendenzlib/schema/TaskColumns;ILjava/lang/Object;)Lio/github/pendenzlib/schema/TaskTable;
+	public final fun invoke (Ljava/lang/String;Lio/github/pendenzlib/schema/TaskColumnMapping;)Lio/github/pendenzlib/schema/TaskTable;
+	public static synthetic fun invoke$default (Lio/github/pendenzlib/schema/TaskTable$Companion;Ljava/lang/String;Lio/github/pendenzlib/schema/TaskColumnMapping;ILjava/lang/Object;)Lio/github/pendenzlib/schema/TaskTable;
 }
 
 public final class io/github/pendenzlib/store/CalledOffCycle {

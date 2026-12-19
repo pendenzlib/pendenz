@@ -3,8 +3,8 @@ package io.github.pendenzlib
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.CycleTasks
 import io.github.pendenzlib.schema.CycleTable
-import io.github.pendenzlib.schema.PostgresDdl
-import io.github.pendenzlib.schema.PostgresOperatorDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
+import io.github.pendenzlib.schema.PostgresOperatorDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.PostgresDatabase
 import kotlinx.coroutines.CompletableDeferred
@@ -65,9 +65,9 @@ class RestartEndToEndTest {
         suffix = db.uniqueSuffix()
         table = TaskTable(name = "task_$suffix")
         cycleTable = CycleTable(name = "cycle_$suffix")
-        db.sql(PostgresDdl.createTable(table, send, fleeting, vetted))
-        db.sql(PostgresDdl.createCycleTable(cycleTable))
-        db.sql(PostgresOperatorDdl.functions(table, cycleTable))
+        db.sql(PostgresDdlGenerator.createTable(table, send, fleeting, vetted))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycleTable))
+        db.sql(PostgresOperatorDdlGenerator.createFunctions(table, cycleTable))
         pendenz = queue(table) { _, invoice -> check(invoice.number != 3) { "printer jam" } }
     }
 
@@ -460,8 +460,8 @@ class RestartEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val plain = TaskTable(name = "plain_$suffix")
-                db.sql(PostgresDdl.createTable(plain, send))
-                db.sql(PostgresOperatorDdl.functions(plain))
+                db.sql(PostgresDdlGenerator.createTable(plain, send))
+                db.sql(PostgresOperatorDdlGenerator.createFunctions(plain))
                 val queue = queue(plain, cycles = false) { _, invoice -> check(invoice.number != 3) { "printer jam" } }
                 val reference = taskIn(queue, status)
                 val id = taskIn(queue, status)

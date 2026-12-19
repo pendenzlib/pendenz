@@ -1,6 +1,6 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.TaskTable
@@ -35,7 +35,7 @@ class HandlerDecisionEndToEndTest {
     fun createTables() {
         table = db.createTable("decision")
         blockTable = ResourceBlockTable(db.uniqueName("block"))
-        db.sql(PostgresDdl.createResourceBlockTable(blockTable))
+        db.sql(PostgresDdlGenerator.createResourceBlockTable(blockTable))
     }
 
     @Nested
@@ -258,7 +258,7 @@ class HandlerDecisionEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val limitTable = ResourceLimitTable(db.uniqueName("limit"))
-                db.sql(PostgresDdl.createResourceLimitTable(limitTable))
+                db.sql(PostgresDdlGenerator.createResourceLimitTable(limitTable))
                 val pendenz = pendenz(limitTable) { _, s -> ran += s.customer }
                 pendenz.resources.setLimit("ledger", 1)
                 pendenz.resources.block("partner-api", inAnHour, "quota used up")

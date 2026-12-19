@@ -10,7 +10,7 @@ public class CycleRecurrenceTable
     @JvmOverloads
     constructor(
         public val name: String = DEFAULT_NAME,
-        public val columns: CycleRecurrenceColumns = CycleRecurrenceColumns(),
+        public val columnMapping: CycleRecurrenceColumnMapping = CycleRecurrenceColumnMapping(),
     ) {
         init {
             require(name.isNotBlank()) { "table name must not be blank" }
@@ -33,7 +33,7 @@ public class CycleRecurrenceTable
  * @property anchor the first start of a recurrence at a fixed interval, a `timestamptz`; with it, cycles start
  *   at the anchor and every [every] after it (ADR 0069). Null for the other rules.
  */
-public class CycleRecurrenceColumns
+public class CycleRecurrenceColumnMapping
     @JvmOverloads
     constructor(
         public val type: String = "task_type",
@@ -44,10 +44,10 @@ public class CycleRecurrenceColumns
         public val anchor: String = "anchor",
     ) {
         /** All column names, for a check that the table has them. */
-        public val all: List<String> = listOf(type, enabled, every, cron, zone, anchor)
+        public val columnNames: List<String> = listOf(type, enabled, every, cron, zone, anchor)
 
         init {
-            require(all.all { it.isNotBlank() }) { "column names must not be blank" }
-            require(all.toSet().size == all.size) { "column names must be distinct" }
+            require(columnNames.all { it.isNotBlank() }) { "column names must not be blank" }
+            require(columnNames.toSet().size == columnNames.size) { "column names must be distinct" }
         }
     }

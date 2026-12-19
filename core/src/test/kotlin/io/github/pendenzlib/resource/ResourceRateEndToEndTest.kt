@@ -4,7 +4,7 @@ import io.github.pendenzlib.NoRetry
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.ResourceRateTable
 import io.github.pendenzlib.schema.ResourceStartTable
@@ -65,10 +65,10 @@ class ResourceRateEndToEndTest {
         limitTable = ResourceLimitTable(name = "limit_$suffix")
         rateTable = ResourceRateTable(name = "rate_$suffix")
         startTable = ResourceStartTable(name = "start_$suffix")
-        db.sql(PostgresDdl.createTable(table, callPartner))
-        db.sql(PostgresDdl.createResourceLimitTable(limitTable))
-        db.sql(PostgresDdl.createResourceRateTable(rateTable))
-        db.sql(PostgresDdl.createResourceStartTable(startTable))
+        db.sql(PostgresDdlGenerator.createTable(table, callPartner))
+        db.sql(PostgresDdlGenerator.createResourceLimitTable(limitTable))
+        db.sql(PostgresDdlGenerator.createResourceRateTable(rateTable))
+        db.sql(PostgresDdlGenerator.createResourceStartTable(startTable))
     }
 
     @AfterEach
@@ -178,8 +178,8 @@ class ResourceRateEndToEndTest {
         }
 
         @Test
-        fun `tables - rates enabled - reports the rate table and the start table`() {
-            val tables = pendenz().tables!!
+        fun `schema - rates enabled - reports the rate table and the start table`() {
+            val tables = pendenz().schema!!
 
             // Assert
             assertThat(tables.resourceRates).isSameAs(rateTable)

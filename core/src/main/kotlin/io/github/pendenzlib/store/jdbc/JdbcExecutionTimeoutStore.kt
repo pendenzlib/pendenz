@@ -1,7 +1,7 @@
 package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.ExecutionTimeoutSetting
-import io.github.pendenzlib.schema.ExecutionTimeoutColumns
+import io.github.pendenzlib.schema.ExecutionTimeoutColumnMapping
 import io.github.pendenzlib.store.ExecutionTimeoutStore
 import io.github.pendenzlib.store.StoreTransaction
 import java.time.Duration
@@ -10,7 +10,7 @@ import java.time.temporal.ChronoUnit
 /** The [ExecutionTimeoutStore] half of [JdbcTaskStore] (ADR 0060). */
 internal class JdbcExecutionTimeoutStore(
     private val sql: ExecutionTimeoutSql,
-    private val columns: ExecutionTimeoutColumns,
+    private val columns: ExecutionTimeoutColumnMapping,
 ) : ExecutionTimeoutStore {
     override fun setTimeout(
         tx: StoreTransaction,

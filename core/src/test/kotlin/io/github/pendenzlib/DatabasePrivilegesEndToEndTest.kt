@@ -6,7 +6,7 @@ import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ExecutionTimeoutTable
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.ResourceRateTable
@@ -71,13 +71,13 @@ class DatabasePrivilegesEndToEndTest {
         startTable = ResourceStartTable("${table.name}_start")
         blockTable = ResourceBlockTable("${table.name}_block")
         timeoutTable = ExecutionTimeoutTable("${table.name}_timeout")
-        db.sql(PostgresDdl.createCycleTable(cycleTable))
-        db.sql(PostgresDdl.createCycleRecurrenceTable(recurrenceTable))
-        db.sql(PostgresDdl.createResourceLimitTable(limitTable))
-        db.sql(PostgresDdl.createResourceRateTable(rateTable))
-        db.sql(PostgresDdl.createResourceStartTable(startTable))
-        db.sql(PostgresDdl.createResourceBlockTable(blockTable))
-        db.sql(PostgresDdl.createExecutionTimeoutTable(timeoutTable))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycleTable))
+        db.sql(PostgresDdlGenerator.createCycleRecurrenceTable(recurrenceTable))
+        db.sql(PostgresDdlGenerator.createResourceLimitTable(limitTable))
+        db.sql(PostgresDdlGenerator.createResourceRateTable(rateTable))
+        db.sql(PostgresDdlGenerator.createResourceStartTable(startTable))
+        db.sql(PostgresDdlGenerator.createResourceBlockTable(blockTable))
+        db.sql(PostgresDdlGenerator.createExecutionTimeoutTable(timeoutTable))
     }
 
     @AfterEach

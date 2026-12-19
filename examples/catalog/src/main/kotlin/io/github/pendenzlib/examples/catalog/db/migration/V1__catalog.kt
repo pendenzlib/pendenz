@@ -1,8 +1,8 @@
 package io.github.pendenzlib.examples.catalog.db.migration
 
 import io.github.pendenzlib.examples.catalog.Catalog
-import io.github.pendenzlib.schema.PostgresDdl
-import io.github.pendenzlib.schema.PostgresOperatorDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
+import io.github.pendenzlib.schema.PostgresOperatorDdlGenerator
 import org.flywaydb.core.api.migration.BaseJavaMigration
 import org.flywaydb.core.api.migration.Context
 
@@ -28,12 +28,12 @@ class V1__catalog : BaseJavaMigration() {
                 );
                 """.trimIndent(),
             )
-            statement.execute(PostgresDdl.createTable(Catalog.TABLE, Catalog.CLASSIFY))
-            statement.execute(PostgresDdl.createCycleTable(Catalog.CYCLES))
-            statement.execute(PostgresDdl.cycleProgressView(Catalog.TABLE, Catalog.CYCLES))
-            statement.execute(PostgresDdl.createResourceLimitTable(Catalog.LIMITS))
-            statement.execute(PostgresOperatorDdl.views(Catalog.TABLE))
-            statement.execute(PostgresOperatorDdl.functions(Catalog.TABLE, Catalog.CYCLES))
+            statement.execute(PostgresDdlGenerator.createTable(Catalog.TABLE, Catalog.CLASSIFY))
+            statement.execute(PostgresDdlGenerator.createCycleTable(Catalog.CYCLES))
+            statement.execute(PostgresDdlGenerator.createCycleProgressView(Catalog.TABLE, Catalog.CYCLES))
+            statement.execute(PostgresDdlGenerator.createResourceLimitTable(Catalog.LIMITS))
+            statement.execute(PostgresOperatorDdlGenerator.createViews(Catalog.TABLE))
+            statement.execute(PostgresOperatorDdlGenerator.createFunctions(Catalog.TABLE, Catalog.CYCLES))
         }
     }
 }

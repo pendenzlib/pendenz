@@ -8,9 +8,9 @@ import io.github.pendenzlib.cycle.CycleStatusTransitions
 import io.github.pendenzlib.cycle.FinishedCycle
 import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.payload.PayloadColumn
-import io.github.pendenzlib.schema.CycleColumns
+import io.github.pendenzlib.schema.CycleColumnMapping
 import io.github.pendenzlib.schema.IdType
-import io.github.pendenzlib.schema.TaskColumns
+import io.github.pendenzlib.schema.TaskColumnMapping
 import io.github.pendenzlib.store.CalledOffCycle
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.DueCycle
@@ -26,8 +26,8 @@ import java.time.Instant
 internal class JdbcCycleStore<ID : Any>(
     private val sql: CycleSql,
     private val idType: IdType<ID>,
-    private val task: TaskColumns,
-    private val cycle: CycleColumns,
+    private val task: TaskColumnMapping,
+    private val cycle: CycleColumnMapping,
 ) : CycleStore<ID> {
     override fun insertCycle(
         tx: StoreTransaction,

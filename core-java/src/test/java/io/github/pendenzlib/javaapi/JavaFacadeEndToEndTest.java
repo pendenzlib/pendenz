@@ -10,7 +10,7 @@ import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.WorkerOptions;
 import io.github.pendenzlib.schema.CycleTable;
 import io.github.pendenzlib.schema.IdType;
-import io.github.pendenzlib.schema.PostgresDdl;
+import io.github.pendenzlib.schema.PostgresDdlGenerator;
 import io.github.pendenzlib.schema.TaskTable;
 import io.github.pendenzlib.testing.PostgresDatabase;
 import java.sql.Connection;
@@ -109,7 +109,7 @@ class JavaFacadeEndToEndTest {
         void start_callersTransactionRolledBack_leavesNeitherCycleNorTasks() throws Exception {
             // Arrange
             CycleTable<Long> cycles = new CycleTable<>(IdType.BIGINT, table.getName() + "_cycle");
-            db.sql(PostgresDdl.createCycleTable(cycles));
+            db.sql(PostgresDdlGenerator.createCycleTable(cycles));
             try (PendenzJava<Long> pendenz = PendenzJava.builder(table)
                     .dataSource(db.getDataSource())
                     .enableCycles(cycles)

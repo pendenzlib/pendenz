@@ -1,7 +1,7 @@
 package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.cycle.CycleRecurrenceSetting
-import io.github.pendenzlib.schema.CycleRecurrenceColumns
+import io.github.pendenzlib.schema.CycleRecurrenceColumnMapping
 import io.github.pendenzlib.store.CycleRecurrenceStore
 import io.github.pendenzlib.store.StoreTransaction
 import java.sql.ResultSet
@@ -10,7 +10,7 @@ import java.time.Duration
 /** The [CycleRecurrenceStore] half of [JdbcTaskStore] (ADR 0059). */
 internal class JdbcCycleRecurrenceStore(
     private val sql: CycleRecurrenceSql,
-    private val columns: CycleRecurrenceColumns,
+    private val columns: CycleRecurrenceColumnMapping,
 ) : CycleRecurrenceStore {
     override fun setRecurrence(
         tx: StoreTransaction,

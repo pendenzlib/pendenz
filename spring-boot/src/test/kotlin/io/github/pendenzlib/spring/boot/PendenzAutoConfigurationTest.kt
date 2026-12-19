@@ -21,7 +21,7 @@ import io.github.pendenzlib.notify.PostgresNotify
 import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.IdType
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.ResourceRateTable
@@ -714,7 +714,7 @@ class PendenzAutoConfigurationTest {
         fun `schema check - table named in mixed case, as the core quotes it - finds it and starts`() {
             // Arrange
             val mixed = TaskTable(name = "Invoice_Task_${db.uniqueSuffix()}")
-            db.sql(PostgresDdl.createTable(mixed))
+            db.sql(PostgresDdlGenerator.createTable(mixed))
 
             // Act
             application(db, mixed.name).withPropertyValues("pendenz.worker.enabled=false").run { context ->
@@ -736,7 +736,7 @@ class PendenzAutoConfigurationTest {
             optionalTables(kind to missing).run { context ->
                 // Assert
                 assertThat(context).hasFailed()
-                assertThat(context.failure()).contains(missing, "PostgresDdl.$ddl")
+                assertThat(context.failure()).contains(missing, "PostgresDdlGenerator.$ddl")
             }
         }
 
@@ -748,11 +748,11 @@ class PendenzAutoConfigurationTest {
             val blocks = ResourceBlockTable(db.uniqueName("block"))
             val rates = ResourceRateTable(db.uniqueName("rate"))
             val starts = ResourceStartTable(db.uniqueName("start"))
-            db.sql(PostgresDdl.createCycleTable(cycles))
-            db.sql(PostgresDdl.createResourceLimitTable(limits))
-            db.sql(PostgresDdl.createResourceBlockTable(blocks))
-            db.sql(PostgresDdl.createResourceRateTable(rates))
-            db.sql(PostgresDdl.createResourceStartTable(starts))
+            db.sql(PostgresDdlGenerator.createCycleTable(cycles))
+            db.sql(PostgresDdlGenerator.createResourceLimitTable(limits))
+            db.sql(PostgresDdlGenerator.createResourceBlockTable(blocks))
+            db.sql(PostgresDdlGenerator.createResourceRateTable(rates))
+            db.sql(PostgresDdlGenerator.createResourceStartTable(starts))
             val app =
                 optionalTables(
                     "cycle" to cycles.name,
@@ -779,16 +779,16 @@ class PendenzAutoConfigurationTest {
             val limits = ResourceLimitTable(db.uniqueName("limit"))
             val rates = ResourceRateTable(db.uniqueName("rate"))
             val starts = ResourceStartTable(db.uniqueName("start"))
-            db.sql(PostgresDdl.createResourceLimitTable(limits))
-            if (missingKind != "rate") db.sql(PostgresDdl.createResourceRateTable(rates))
-            if (missingKind != "start") db.sql(PostgresDdl.createResourceStartTable(starts))
+            db.sql(PostgresDdlGenerator.createResourceLimitTable(limits))
+            if (missingKind != "rate") db.sql(PostgresDdlGenerator.createResourceRateTable(rates))
+            if (missingKind != "start") db.sql(PostgresDdlGenerator.createResourceStartTable(starts))
             val missing = if (missingKind == "rate") rates.name else starts.name
 
             // Act
             optionalTables("limit" to limits.name, "rate" to rates.name, "start" to starts.name).run { context ->
                 // Assert
                 assertThat(context).hasFailed()
-                assertThat(context.failure()).contains(missing, "PostgresDdl.$ddl")
+                assertThat(context.failure()).contains(missing, "PostgresDdlGenerator.$ddl")
             }
         }
 
@@ -796,7 +796,7 @@ class PendenzAutoConfigurationTest {
         fun `schema check - block table without a mapped column - startup fails naming the column`() {
             // Arrange
             val blocks = ResourceBlockTable(db.uniqueName("block"))
-            db.sql(PostgresDdl.createResourceBlockTable(blocks))
+            db.sql(PostgresDdlGenerator.createResourceBlockTable(blocks))
             db.sql("ALTER TABLE ${blocks.name} DROP COLUMN blocked_at")
 
             // Act

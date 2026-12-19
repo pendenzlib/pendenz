@@ -140,7 +140,7 @@ class IndexUseEndToEndTest {
     fun `dueCycles - pass for cycles, 20 of 5000 cycles planned - the index of planned cycles`() {
         // Arrange
         val cycles = CycleTable(IdType.BIGINT, name = "${table.name}_cycle")
-        db.sql(PostgresDdl.createCycleTable(cycles))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycles))
         db.sql(
             """
             INSERT INTO "${cycles.name}" (task_type, status, starts_at, starts_after, starts_after_end, finished_at)
@@ -165,7 +165,7 @@ class IndexUseEndToEndTest {
     fun `callOffSuccessors - pass for cycles, 20 of 5000 cycles planned - the index of planned cycles`() {
         // Arrange
         val cycles = CycleTable(IdType.BIGINT, name = "${table.name}_cycle")
-        db.sql(PostgresDdl.createCycleTable(cycles))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycles))
         db.sql(
             """
             INSERT INTO "${cycles.name}" (task_type, status, created_by, starts_after, starts_after_end, finished_at)
@@ -192,7 +192,7 @@ class IndexUseEndToEndTest {
      */
     private fun plannedBehindCancelledCycles(): Long {
         val cycles = CycleTable(IdType.BIGINT, name = "${table.name}_cycle")
-        db.sql(PostgresDdl.createCycleTable(cycles))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycles))
         db.sql(
             """
             INSERT INTO "${cycles.name}" (id, task_type, status, starts_after, starts_after_end, finished_at)

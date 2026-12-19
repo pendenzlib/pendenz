@@ -10,14 +10,14 @@ import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ExecutionTimeoutTable
-import io.github.pendenzlib.schema.PostgresMoves
-import io.github.pendenzlib.schema.QuotedColumns
-import io.github.pendenzlib.schema.QuotedCycleColumns
+import io.github.pendenzlib.schema.PostgresOperatorMoveSql
+import io.github.pendenzlib.schema.QuotedCycleColumnMapping
+import io.github.pendenzlib.schema.QuotedTaskColumnMapping
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.ResourceRateTable
 import io.github.pendenzlib.schema.ResourceStartTable
-import io.github.pendenzlib.schema.SqlIdentifiers
+import io.github.pendenzlib.schema.SqlIdentifierQuoter
 import io.github.pendenzlib.schema.TaskTable
 
 /** The [SqlDialect] for PostgreSQL: `SKIP LOCKED`, `jsonb`, arrays and `RETURNING`. */
@@ -68,9 +68,9 @@ public object PostgresDialect : SqlDialect {
         table: TaskTable<*>,
         limitTable: ResourceLimitTable,
     ): ResourceLimitSql {
-        val lt = SqlIdentifiers.table(limitTable.name)
-        val name = SqlIdentifiers.column(limitTable.columns.name)
-        val max = SqlIdentifiers.column(limitTable.columns.maxRunning)
+        val lt = SqlIdentifierQuoter.quoteTable(limitTable.name)
+        val name = SqlIdentifierQuoter.quoteColumn(limitTable.columnMapping.name)
+        val max = SqlIdentifierQuoter.quoteColumn(limitTable.columnMapping.maxRunning)
         return ResourceLimitSql(
             setLimit =
                 "INSERT INTO $lt ($name, $max) VALUES (?, ?) ON CONFLICT ($name) DO UPDATE SET $max = EXCLUDED.$max",
@@ -82,11 +82,11 @@ public object PostgresDialect : SqlDialect {
     }
 
     override fun resourceBlockStatements(blockTable: ResourceBlockTable): ResourceBlockSql {
-        val bt = SqlIdentifiers.table(blockTable.name)
-        val name = SqlIdentifiers.column(blockTable.columns.name)
-        val until = SqlIdentifiers.column(blockTable.columns.blockedUntil)
-        val reason = SqlIdentifiers.column(blockTable.columns.reason)
-        val at = SqlIdentifiers.column(blockTable.columns.blockedAt)
+        val bt = SqlIdentifierQuoter.quoteTable(blockTable.name)
+        val name = SqlIdentifierQuoter.quoteColumn(blockTable.columnMapping.name)
+        val until = SqlIdentifierQuoter.quoteColumn(blockTable.columnMapping.blockedUntil)
+        val reason = SqlIdentifierQuoter.quoteColumn(blockTable.columnMapping.reason)
+        val at = SqlIdentifierQuoter.quoteColumn(blockTable.columnMapping.blockedAt)
         return ResourceBlockSql(
             // An earlier time leaves the row alone: a block is never shortened by a second report.
             block =
@@ -107,13 +107,13 @@ public object PostgresDialect : SqlDialect {
         rateTable: ResourceRateTable,
         startTable: ResourceStartTable,
     ): ResourceRateSql {
-        val rt = SqlIdentifiers.table(rateTable.name)
-        val name = SqlIdentifiers.column(rateTable.columns.name)
-        val max = SqlIdentifiers.column(rateTable.columns.maxStarts)
-        val per = SqlIdentifiers.column(rateTable.columns.per)
-        val st = SqlIdentifiers.table(startTable.name)
-        val resource = SqlIdentifiers.column(startTable.columns.resource)
-        val at = SqlIdentifiers.column(startTable.columns.startedAt)
+        val rt = SqlIdentifierQuoter.quoteTable(rateTable.name)
+        val name = SqlIdentifierQuoter.quoteColumn(rateTable.columnMapping.name)
+        val max = SqlIdentifierQuoter.quoteColumn(rateTable.columnMapping.maxStarts)
+        val per = SqlIdentifierQuoter.quoteColumn(rateTable.columnMapping.per)
+        val st = SqlIdentifierQuoter.quoteTable(startTable.name)
+        val resource = SqlIdentifierQuoter.quoteColumn(startTable.columnMapping.resource)
+        val at = SqlIdentifierQuoter.quoteColumn(startTable.columnMapping.startedAt)
         val values = "VALUES (?, ?, ? * interval '1 millisecond')"
         return ResourceRateSql(
             setRate =
@@ -150,7 +150,7 @@ public object PostgresDialect : SqlDialect {
      * application. The name is a literal because there is nothing to bind.
      */
     private fun lockClaims(table: TaskTable<*>): String {
-        val name = SqlIdentifiers.table(table.name).replace("'", "''")
+        val name = SqlIdentifierQuoter.quoteTable(table.name).replace("'", "''")
         return "SELECT pg_advisory_xact_lock($ADVISORY_LOCK_CLASS, '$name'::regclass::oid::int)"
     }
 
@@ -161,7 +161,7 @@ public object PostgresDialect : SqlDialect {
      * makes two schedules wait for each other.
      */
     private fun lockSchedule(table: TaskTable<*>): String {
-        val name = SqlIdentifiers.table(table.name).replace("'", "''")
+        val name = SqlIdentifierQuoter.quoteTable(table.name).replace("'", "''")
         return "SELECT pg_advisory_xact_lock($SCHEDULE_LOCK_CLASS, " +
             "hashtext('$name'::regclass::oid::text || '/' || ?))"
     }
@@ -209,9 +209,9 @@ public object PostgresDialect : SqlDialect {
     }
 
     override fun executionTimeoutStatements(timeoutTable: ExecutionTimeoutTable): ExecutionTimeoutSql {
-        val t = SqlIdentifiers.table(timeoutTable.name)
-        val type = SqlIdentifiers.column(timeoutTable.columns.type)
-        val timeout = SqlIdentifiers.column(timeoutTable.columns.timeout)
+        val t = SqlIdentifierQuoter.quoteTable(timeoutTable.name)
+        val type = SqlIdentifierQuoter.quoteColumn(timeoutTable.columnMapping.type)
+        val timeout = SqlIdentifierQuoter.quoteColumn(timeoutTable.columnMapping.timeout)
         val max = ExecutionTimeoutSql.MAXIMUM_SECONDS
         return ExecutionTimeoutSql(
             setTimeout =
@@ -235,18 +235,18 @@ public object PostgresDialect : SqlDialect {
         recurrenceTable: CycleRecurrenceTable,
         cycleTable: CycleTable<*>,
     ): CycleRecurrenceSql {
-        val c = recurrenceTable.columns
-        val t = SqlIdentifiers.table(recurrenceTable.name)
-        val ct = SqlIdentifiers.table(cycleTable.name)
-        val cycleType = SqlIdentifiers.column(cycleTable.columns.type)
-        val cycleCreator = SqlIdentifiers.column(cycleTable.columns.createdBy)
-        val cycleStatus = SqlIdentifiers.column(cycleTable.columns.status)
-        val type = SqlIdentifiers.column(c.type)
-        val enabled = SqlIdentifiers.column(c.enabled)
-        val every = SqlIdentifiers.column(c.every)
-        val cron = SqlIdentifiers.column(c.cron)
-        val zone = SqlIdentifiers.column(c.zone)
-        val anchor = SqlIdentifiers.column(c.anchor)
+        val c = recurrenceTable.columnMapping
+        val t = SqlIdentifierQuoter.quoteTable(recurrenceTable.name)
+        val ct = SqlIdentifierQuoter.quoteTable(cycleTable.name)
+        val cycleType = SqlIdentifierQuoter.quoteColumn(cycleTable.columnMapping.type)
+        val cycleCreator = SqlIdentifierQuoter.quoteColumn(cycleTable.columnMapping.createdBy)
+        val cycleStatus = SqlIdentifierQuoter.quoteColumn(cycleTable.columnMapping.status)
+        val type = SqlIdentifierQuoter.quoteColumn(c.type)
+        val enabled = SqlIdentifierQuoter.quoteColumn(c.enabled)
+        val every = SqlIdentifierQuoter.quoteColumn(c.every)
+        val cron = SqlIdentifierQuoter.quoteColumn(c.cron)
+        val zone = SqlIdentifierQuoter.quoteColumn(c.zone)
+        val anchor = SqlIdentifierQuoter.quoteColumn(c.anchor)
         val insert =
             "INSERT INTO $t ($type, $enabled, $every, $cron, $zone, $anchor) " +
                 "VALUES (?, ?, CAST(? AS bigint) * interval '1 millisecond', ?, ?, ?)"
@@ -283,12 +283,12 @@ public object PostgresDialect : SqlDialect {
         table: TaskTable<*>,
         cycleTable: CycleTable<*>,
     ) {
-        private val t = SqlIdentifiers.table(table.name)
-        private val c = QuotedColumns(table)
-        private val ct = SqlIdentifiers.table(cycleTable.name)
-        private val cc = QuotedCycleColumns(cycleTable)
-        private val moves = PostgresMoves(c, t)
-        private val args = PostgresMoves.BOUND_ARGS
+        private val t = SqlIdentifierQuoter.quoteTable(table.name)
+        private val c = QuotedTaskColumnMapping(table)
+        private val ct = SqlIdentifierQuoter.quoteTable(cycleTable.name)
+        private val cc = QuotedCycleColumnMapping(cycleTable)
+        private val moves = PostgresOperatorMoveSql(c, t)
+        private val args = PostgresOperatorMoveSql.BOUND_ARGUMENTS_SQL
         private val idSqlType = table.idType.sqlType
         private val cycleColumns =
             "${cc.type}, ${cc.status}, ${cc.description}, ${cc.createdAt}, ${cc.createdBy}, ${cc.startsAt}, " +
@@ -397,7 +397,7 @@ public object PostgresDialect : SqlDialect {
             columns: List<PayloadColumn>,
             resourceSql: String?,
         ): String {
-            val payload = columns.joinToString("") { ", ${SqlIdentifiers.column(it.name)}" }
+            val payload = columns.joinToString("") { ", ${SqlIdentifierQuoter.quoteColumn(it.name)}" }
             return """
                 INSERT INTO $t (${c.type}, ${c.status}, ${c.runAt}, ${c.attempts}, ${c.version}, ${c.createdAt},
                                 ${c.createdBy}, ${c.payloadVersion}, ${c.lane}, ${c.priority}, ${c.resource},
@@ -450,22 +450,22 @@ public object PostgresDialect : SqlDialect {
 
         val holdLane =
             """
-            UPDATE $t SET ${moves.to(TaskStatus.ON_HOLD)}
+            UPDATE $t SET ${moves.createSetClause(TaskStatus.ON_HOLD)}
             FROM $args
             WHERE ${c.lane} = ? AND ${c.status} = ANY (?)
             """.trimIndent()
 
         val releaseLane =
             """
-            UPDATE $t SET ${moves.release()}
+            UPDATE $t SET ${moves.createReleaseClause()}
             FROM $args
             WHERE ${c.lane} = ? AND ${c.status} = '${TaskStatus.ON_HOLD.name}'
-              AND ${c.statusReason} = ${PostgresMoves.ARGS}.${PostgresMoves.REASON}
+              AND ${c.statusReason} = ${PostgresOperatorMoveSql.ARGUMENTS_ALIAS}.${PostgresOperatorMoveSql.REASON_ALIAS}
             """.trimIndent()
 
         val cancelLane =
             """
-            UPDATE $t SET ${moves.to(TaskStatus.CANCELLED)}
+            UPDATE $t SET ${moves.createSetClause(TaskStatus.CANCELLED)}
             FROM $args
             WHERE ${c.lane} = ? AND ${c.status} = ANY (?)
             """.trimIndent()
@@ -541,10 +541,10 @@ public object PostgresDialect : SqlDialect {
         payloadColumns: List<PayloadColumn>,
         filtersResources: Boolean,
     ) {
-        private val t = SqlIdentifiers.table(table.name)
-        private val c = QuotedColumns(table)
-        private val moves = PostgresMoves(c, t)
-        private val args = PostgresMoves.BOUND_ARGS
+        private val t = SqlIdentifierQuoter.quoteTable(table.name)
+        private val c = QuotedTaskColumnMapping(table)
+        private val moves = PostgresOperatorMoveSql(c, t)
+        private val args = PostgresOperatorMoveSql.BOUND_ARGUMENTS_SQL
 
         /**
          * With a limit or a block table: the candidate's resource is null, or not full, not paused by a limit
@@ -572,8 +572,11 @@ public object PostgresDialect : SqlDialect {
                 |))
                 """.trimMargin().prependIndent("      ")
             }
-        private val payload = payloadColumns.joinToString("") { ", ${SqlIdentifiers.column(it.name)}" }
-        private val payloadInTask = payloadColumns.joinToString("") { ", task.${SqlIdentifiers.column(it.name)}" }
+        private val payload = payloadColumns.joinToString("") { ", ${SqlIdentifierQuoter.quoteColumn(it.name)}" }
+        private val payloadInTask =
+            payloadColumns.joinToString(
+                "",
+            ) { ", task.${SqlIdentifierQuoter.quoteColumn(it.name)}" }
         private val payloadValues =
             payloadColumns.joinToString("") { if (it.sqlType == SqlType.JSONB) ", ?::jsonb" else ", ?" }
         private val insertColumns =
@@ -609,7 +612,8 @@ public object PostgresDialect : SqlDialect {
 
         private val payloadSet =
             payloadColumns.joinToString("") {
-                ", ${SqlIdentifiers.column(it.name)} = " + if (it.sqlType == SqlType.JSONB) "?::jsonb" else "?"
+                ", ${SqlIdentifierQuoter.quoteColumn(it.name)} = " +
+                    if (it.sqlType == SqlType.JSONB) "?::jsonb" else "?"
             }
 
         // Who resumed belonged to the old payload; the rule of the type holds the new one again, with its reason
@@ -807,10 +811,10 @@ public object PostgresDialect : SqlDialect {
 
         fun move(to: TaskStatus): String =
             """
-            UPDATE $t SET ${moves.to(to)}
+            UPDATE $t SET ${moves.createSetClause(to)}
             FROM $args, (
                 SELECT ${c.id} AS moved_id, ${c.status} AS ${TaskSql.MOVED_FROM} FROM $t
-                WHERE ${c.id} = ? AND ${c.status} = ANY (?) AND ${moves.movable()} FOR UPDATE
+                WHERE ${c.id} = ? AND ${c.status} = ANY (?) AND ${moves.createMovableCondition()} FOR UPDATE
             ) AS moved
             WHERE ${c.id} = moved.moved_id
             RETURNING moved.${TaskSql.MOVED_FROM}
@@ -818,8 +822,8 @@ public object PostgresDialect : SqlDialect {
 
         private val resumeSet =
             """
-            SET ${moves.release()}, ${c.resumedBy} = ?,
-                ${c.resumedAt} = ${PostgresMoves.ARGS}.${PostgresMoves.NOW}
+            SET ${moves.createReleaseClause()}, ${c.resumedBy} = ?,
+                ${c.resumedAt} = ${PostgresOperatorMoveSql.ARGUMENTS_ALIAS}.${PostgresOperatorMoveSql.NOW_ALIAS}
             FROM $args
             """.trimIndent()
 
@@ -835,7 +839,7 @@ public object PostgresDialect : SqlDialect {
             UPDATE $t
             $resumeSet
             WHERE ${c.lane} = ? AND ${c.status} = '${TaskStatus.ON_HOLD.name}'
-              AND ${c.statusReason} = ${PostgresMoves.ARGS}.${PostgresMoves.REASON}
+              AND ${c.statusReason} = ${PostgresOperatorMoveSql.ARGUMENTS_ALIAS}.${PostgresOperatorMoveSql.REASON_ALIAS}
             """.trimIndent()
 
         private val expired =
@@ -855,7 +859,7 @@ public object PostgresDialect : SqlDialect {
         fun archiveFinished(archiveTable: String): String =
             """
             WITH moved AS (DELETE FROM $t WHERE ${c.id} IN ($expired) RETURNING *)
-            INSERT INTO ${SqlIdentifiers.table(archiveTable)} SELECT * FROM moved
+            INSERT INTO ${SqlIdentifierQuoter.quoteTable(archiveTable)} SELECT * FROM moved
             """.trimIndent()
     }
 }

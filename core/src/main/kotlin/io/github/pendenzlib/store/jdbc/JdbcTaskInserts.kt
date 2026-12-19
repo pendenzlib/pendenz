@@ -2,7 +2,7 @@ package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.schema.IdType
-import io.github.pendenzlib.schema.TaskColumns
+import io.github.pendenzlib.schema.TaskColumnMapping
 import io.github.pendenzlib.store.InsertedTask
 import io.github.pendenzlib.store.NewTask
 import io.github.pendenzlib.store.StoreTransaction
@@ -17,7 +17,7 @@ internal class JdbcTaskInserts<ID : Any>(
     private val sql: TaskSql,
     private val payloadColumns: List<PayloadColumn>,
     private val idType: IdType<ID>,
-    private val names: TaskColumns,
+    private val names: TaskColumnMapping,
 ) {
     fun insert(
         tx: StoreTransaction,

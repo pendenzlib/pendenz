@@ -1,7 +1,7 @@
 package io.github.pendenzlib.examples.demo.db.migration
 
 import io.github.pendenzlib.examples.demo.Billing
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import org.flywaydb.core.api.migration.BaseJavaMigration
 import org.flywaydb.core.api.migration.Context
 
@@ -14,7 +14,7 @@ import org.flywaydb.core.api.migration.Context
 class V1__billing_task : BaseJavaMigration() {
     override fun migrate(context: Context) {
         context.connection.createStatement().use { statement ->
-            statement.execute(PostgresDdl.createTable(Billing.TABLE, Billing.SEND_INVOICE))
+            statement.execute(PostgresDdlGenerator.createTable(Billing.TABLE, Billing.SEND_INVOICE))
             statement.execute(
                 """CREATE TABLE "${Billing.ARCHIVE}" (LIKE "${Billing.TABLE.name}" INCLUDING ALL EXCLUDING INDEXES)""",
             )

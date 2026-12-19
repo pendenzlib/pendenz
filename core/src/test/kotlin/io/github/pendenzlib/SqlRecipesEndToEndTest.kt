@@ -3,8 +3,8 @@ package io.github.pendenzlib
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ExecutionTimeoutTable
-import io.github.pendenzlib.schema.PostgresDdl
-import io.github.pendenzlib.schema.PostgresOperatorDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
+import io.github.pendenzlib.schema.PostgresOperatorDdlGenerator
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.ResourceRateTable
@@ -100,17 +100,17 @@ class SqlRecipesEndToEndTest {
         val cycle = CycleTable()
         val generated =
             listOf(
-                PostgresDdl.createTable(task),
-                PostgresDdl.createCycleTable(cycle),
-                PostgresDdl.createCycleRecurrenceTable(CycleRecurrenceTable()),
-                PostgresDdl.createResourceLimitTable(ResourceLimitTable()),
-                PostgresDdl.createResourceBlockTable(ResourceBlockTable()),
-                PostgresDdl.createResourceRateTable(ResourceRateTable()),
-                PostgresDdl.createResourceStartTable(ResourceStartTable()),
-                PostgresDdl.createExecutionTimeoutTable(ExecutionTimeoutTable()),
-                PostgresDdl.cycleProgressView(task, cycle),
-                PostgresOperatorDdl.views(task),
-                PostgresOperatorDdl.functions(task, cycle),
+                PostgresDdlGenerator.createTable(task),
+                PostgresDdlGenerator.createCycleTable(cycle),
+                PostgresDdlGenerator.createCycleRecurrenceTable(CycleRecurrenceTable()),
+                PostgresDdlGenerator.createResourceLimitTable(ResourceLimitTable()),
+                PostgresDdlGenerator.createResourceBlockTable(ResourceBlockTable()),
+                PostgresDdlGenerator.createResourceRateTable(ResourceRateTable()),
+                PostgresDdlGenerator.createResourceStartTable(ResourceStartTable()),
+                PostgresDdlGenerator.createExecutionTimeoutTable(ExecutionTimeoutTable()),
+                PostgresDdlGenerator.createCycleProgressView(task, cycle),
+                PostgresOperatorDdlGenerator.createViews(task),
+                PostgresOperatorDdlGenerator.createFunctions(task, cycle),
             )
         val ofTheApplication =
             listOf(

@@ -18,14 +18,14 @@ package io.github.pendenzlib.schema
  * @param ID the type of the id column, see [IdType].
  * @property idType the type of the id column and who generates ids.
  * @property name the table, optionally schema-qualified as `schema.table`.
- * @property columns the column names for each concept.
+ * @property columnMapping the column names for each concept.
  */
 public class TaskTable<ID : Any>
     @JvmOverloads
     constructor(
         public val idType: IdType<ID>,
         public val name: String = DEFAULT_NAME,
-        public val columns: TaskColumns = TaskColumns(),
+        public val columnMapping: TaskColumnMapping = TaskColumnMapping(),
     ) {
         init {
             require(name.isNotBlank()) { "table name must not be blank" }
@@ -39,8 +39,8 @@ public class TaskTable<ID : Any>
             /** A mapping with `bigint` ids, the default. */
             public operator fun invoke(
                 name: String = DEFAULT_NAME,
-                columns: TaskColumns = TaskColumns(),
-            ): TaskTable<Long> = TaskTable(IdType.BIGINT, name, columns)
+                columnMapping: TaskColumnMapping = TaskColumnMapping(),
+            ): TaskTable<Long> = TaskTable(IdType.BIGINT, name, columnMapping)
         }
     }
 
@@ -80,7 +80,7 @@ public class TaskTable<ID : Any>
  *   deferred, or why its result was refused; null when nobody did. See ADR 0056.
  */
 @Suppress("LongParameterList") // one parameter per mapped concept, by design
-public class TaskColumns(
+public class TaskColumnMapping(
     public val id: String = "id",
     public val type: String = "task_type",
     public val status: String = "status",
@@ -108,7 +108,7 @@ public class TaskColumns(
     public val statusReason: String = "status_reason",
 ) {
     /** All column names, used to check the mapping for duplicates. */
-    public val all: List<String> =
+    public val columnNames: List<String> =
         listOf(
             id,
             type,
@@ -138,22 +138,22 @@ public class TaskColumns(
         )
 
     init {
-        all.forEach { require(it.isNotBlank()) { "column names must not be blank" } }
-        require(all.toSet().size == all.size) { "column names must be distinct, got $all" }
+        columnNames.forEach { require(it.isNotBlank()) { "column names must not be blank" } }
+        require(columnNames.toSet().size == columnNames.size) { "column names must be distinct, got $columnNames" }
     }
 
     /** A builder that starts from these names, to change some of them. */
     public fun toBuilder(): Builder = Builder(this)
 
     /**
-     * Builds [TaskColumns] one column at a time, for callers without named
+     * Builds [TaskColumnMapping] one column at a time, for callers without named
      * arguments; every column not given keeps the name of the mapping it
-     * started from, the defaults for [TaskColumns.builder]. The names are
+     * started from, the defaults for [TaskColumnMapping.builder]. The names are
      * checked when [build] is called.
      */
     @Suppress("TooManyFunctions") // one setter per mapped concept, the concepts dictate the count
     public class Builder internal constructor(
-        from: TaskColumns,
+        from: TaskColumnMapping,
     ) {
         private var id = from.id
         private var type = from.type
@@ -231,8 +231,8 @@ public class TaskColumns(
 
         public fun statusReason(column: String): Builder = apply { statusReason = column }
 
-        public fun build(): TaskColumns =
-            TaskColumns(
+        public fun build(): TaskColumnMapping =
+            TaskColumnMapping(
                 id = id,
                 type = type,
                 status = status,
@@ -264,6 +264,6 @@ public class TaskColumns(
     public companion object {
         /** A builder that starts from the default names. */
         @JvmStatic
-        public fun builder(): Builder = Builder(TaskColumns())
+        public fun builder(): Builder = Builder(TaskColumnMapping())
     }
 }

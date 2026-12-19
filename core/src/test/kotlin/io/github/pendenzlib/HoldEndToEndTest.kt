@@ -2,7 +2,7 @@ package io.github.pendenzlib
 
 import io.github.pendenzlib.cycle.CycleTasks
 import io.github.pendenzlib.schema.CycleTable
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.PostgresDatabase
 import io.github.pendenzlib.testing.awaitStatus
@@ -53,8 +53,8 @@ class HoldEndToEndTest {
     fun createTables() {
         table = db.createTable("refund")
         cycleTable = CycleTable(name = "cycle_${db.uniqueSuffix()}")
-        db.sql(PostgresDdl.createCycleTable(cycleTable))
-        db.sql(PostgresDdl.cycleProgressView(table, cycleTable))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycleTable))
+        db.sql(PostgresDdlGenerator.createCycleProgressView(table, cycleTable))
     }
 
     @AfterEach

@@ -11,11 +11,11 @@ import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
-import io.github.pendenzlib.schema.CycleColumns
+import io.github.pendenzlib.schema.CycleColumnMapping
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.IdType
-import io.github.pendenzlib.schema.PostgresDdl
-import io.github.pendenzlib.schema.PostgresOperatorDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
+import io.github.pendenzlib.schema.PostgresOperatorDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.PostgresDatabase
@@ -96,10 +96,10 @@ class PlannedCycleEndToEndTest {
         table = TaskTable(name = "task_$suffix")
         cycleTable = CycleTable(name = "cycle_$suffix")
         invoices = "invoice_$suffix"
-        db.sql(PostgresDdl.createTable(table, sendInvoice))
-        db.sql(PostgresDdl.createCycleTable(cycleTable))
-        db.sql(PostgresDdl.cycleProgressView(table, cycleTable))
-        db.sql(PostgresOperatorDdl.functions(table, cycleTable))
+        db.sql(PostgresDdlGenerator.createTable(table, sendInvoice))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycleTable))
+        db.sql(PostgresDdlGenerator.createCycleProgressView(table, cycleTable))
+        db.sql(PostgresOperatorDdlGenerator.createFunctions(table, cycleTable))
         db.sql("""CREATE TABLE "$invoices" (id bigint PRIMARY KEY, customer text NOT NULL)""")
         (1..5).forEach { db.sql("""INSERT INTO "$invoices" VALUES ($it, 'customer-$it')""") }
     }
@@ -553,7 +553,7 @@ class PlannedCycleEndToEndTest {
                 // Arrange
                 val tasks = db.createTable(IdType.UUID, "uuid_task")
                 val cycles = CycleTable(IdType.UUID, name = "${tasks.name}_cycle")
-                db.sql(PostgresDdl.createCycleTable(cycles))
+                db.sql(PostgresDdlGenerator.createCycleTable(cycles))
                 val greet = TaskType.json<String>("greet")
                 val pendenz =
                     Pendenz.create(tasks) {
@@ -1074,8 +1074,8 @@ class PlannedCycleEndToEndTest {
         fun `pause - mapping with another name for the column - plan, pass and pause use that column`() =
             runBlocking<Unit> {
                 // Arrange
-                val renamed = CycleTable(name = "run_$suffix", columns = CycleColumns(paused = "not_yet"))
-                db.sql(PostgresDdl.createCycleTable(renamed))
+                val renamed = CycleTable(name = "run_$suffix", columnMapping = CycleColumnMapping(paused = "not_yet"))
+                db.sql(PostgresDdlGenerator.createCycleTable(renamed))
                 val pendenz =
                     Pendenz.create(table) {
                         dataSource(db.dataSource)

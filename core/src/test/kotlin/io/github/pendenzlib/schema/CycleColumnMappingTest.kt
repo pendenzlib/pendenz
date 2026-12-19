@@ -5,21 +5,21 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 
-/** The builder of [CycleColumns]: the same mapping as the constructor, one column at a time. */
-class CycleColumnsTest {
+/** The builder of [CycleColumnMapping]: the same mapping as the constructor, one column at a time. */
+class CycleColumnMappingTest {
     @Nested
     inner class Builder {
         @Test
         fun `builder - no column given - has the default names`() {
-            val columns = CycleColumns.builder().build()
+            val columns = CycleColumnMapping.builder().build()
 
-            assertThat(columns.all).isEqualTo(CycleColumns().all)
+            assertThat(columns.columnNames).isEqualTo(CycleColumnMapping().columnNames)
         }
 
         @Test
         fun `builder - every column renamed - each name is at its concept`() {
             val columns =
-                CycleColumns
+                CycleColumnMapping
                     .builder()
                     .id("c_id")
                     .type("c_type")
@@ -37,7 +37,7 @@ class CycleColumnsTest {
                     .build()
 
             val expected =
-                CycleColumns(
+                CycleColumnMapping(
                     id = "c_id",
                     type = "c_type",
                     status = "c_status",
@@ -52,12 +52,12 @@ class CycleColumnsTest {
                     startedAt = "c_started_at",
                     paused = "c_paused",
                 )
-            assertThat(columns.all).isEqualTo(expected.all)
+            assertThat(columns.columnNames).isEqualTo(expected.columnNames)
         }
 
         @Test
         fun `builder - a blank column name - build throws IllegalArgumentException`() {
-            val builder = CycleColumns.builder().description(" ")
+            val builder = CycleColumnMapping.builder().description(" ")
 
             assertThatThrownBy { builder.build() }
                 .isInstanceOf(IllegalArgumentException::class.java)
@@ -66,11 +66,13 @@ class CycleColumnsTest {
 
         @Test
         fun `toBuilder - one more column renamed - keeps the names the mapping had`() {
-            val renamed = CycleColumns(id = "run_id", status = "state")
+            val renamed = CycleColumnMapping(id = "run_id", status = "state")
 
             val columns = renamed.toBuilder().description("note").build()
 
-            assertThat(columns.all).isEqualTo(CycleColumns(id = "run_id", status = "state", description = "note").all)
+            assertThat(
+                columns.columnNames,
+            ).isEqualTo(CycleColumnMapping(id = "run_id", status = "state", description = "note").columnNames)
         }
     }
 }

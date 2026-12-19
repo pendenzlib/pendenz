@@ -5,7 +5,7 @@ import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.notify.testing.CountingWakeUp
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.PostgresDatabase
 import io.github.pendenzlib.testing.awaitStatus
@@ -53,7 +53,7 @@ class PostgresNotifyEndToEndTest {
     @BeforeEach
     fun createTableWithTrigger() {
         table = db.createTable()
-        db.sql(PostgresDdl.notifyTrigger(table))
+        db.sql(PostgresDdlGenerator.createNotifyTrigger(table))
         notify = PostgresNotify.start(db.dataSource, table)
     }
 
@@ -74,7 +74,7 @@ class PostgresNotifyEndToEndTest {
                 awaitListening()
 
                 // Act
-                db.sql("NOTIFY ${PostgresDdl.notifyChannel(table)}, 'greet'")
+                db.sql("NOTIFY ${PostgresDdlGenerator.resolveNotifyChannel(table)}, 'greet'")
 
                 // Assert
                 assertThat(waiting.await()).isLessThan(5_000)
@@ -88,7 +88,7 @@ class PostgresNotifyEndToEndTest {
                 awaitListening()
 
                 // Act
-                db.sql("NOTIFY ${PostgresDdl.notifyChannel(table)}, 'other'")
+                db.sql("NOTIFY ${PostgresDdlGenerator.resolveNotifyChannel(table)}, 'other'")
 
                 // Assert: the full timeout elapses, which shows the notification was ignored
                 assertThat(waiting.await()).isGreaterThanOrEqualTo(500)
@@ -104,8 +104,8 @@ class PostgresNotifyEndToEndTest {
                         name =
                             "customer_onboarding_document_verification_".padEnd(60 - unique.length, 'x') + unique,
                     )
-                db.sql(PostgresDdl.createTable(long))
-                db.sql(PostgresDdl.notifyTrigger(long))
+                db.sql(PostgresDdlGenerator.createTable(long))
+                db.sql(PostgresDdlGenerator.createNotifyTrigger(long))
                 val listening = PostgresNotify.start(db.dataSource, long)
                 try {
                     val waiting =
@@ -117,7 +117,7 @@ class PostgresNotifyEndToEndTest {
                                 )
                             }
                         }
-                    awaitListening(channel = PostgresDdl.notifyChannel(long))
+                    awaitListening(channel = PostgresDdlGenerator.resolveNotifyChannel(long))
 
                     // Act
                     db.sql(
@@ -140,7 +140,7 @@ class PostgresNotifyEndToEndTest {
                 awaitListening()
 
                 // Act
-                db.sql("NOTIFY ${PostgresDdl.notifyChannel(table)}")
+                db.sql("NOTIFY ${PostgresDdlGenerator.resolveNotifyChannel(table)}")
 
                 // Assert
                 assertThat(waiting.await()).isLessThan(5_000)
@@ -175,7 +175,7 @@ class PostgresNotifyEndToEndTest {
                     awaitListening(2)
 
                     // Act
-                    db.sql("NOTIFY ${PostgresDdl.notifyChannel(table)}, 'greet'")
+                    db.sql("NOTIFY ${PostgresDdlGenerator.resolveNotifyChannel(table)}, 'greet'")
 
                     // Assert
                     assertThat(waiting.await()).isLessThan(5_000)
@@ -297,7 +297,9 @@ class PostgresNotifyEndToEndTest {
             db
                 .count(
                     "SELECT coalesce(max(pid), 0) FROM pg_stat_activity " +
-                        "WHERE query = 'LISTEN \"${PostgresDdl.notifyChannel(table)}\"' AND state = 'idle'",
+                        "WHERE query = 'LISTEN \"${PostgresDdlGenerator.resolveNotifyChannel(
+                            table,
+                        )}\"' AND state = 'idle'",
                 ).takeIf { it != 0L }
     }
 
@@ -389,7 +391,7 @@ class PostgresNotifyEndToEndTest {
      */
     private fun awaitListening(
         atLeast: Long = 1,
-        channel: String = PostgresDdl.notifyChannel(table),
+        channel: String = PostgresDdlGenerator.resolveNotifyChannel(table),
     ) {
         await atMost Duration.ofSeconds(10) untilAsserted {
             val listeners =

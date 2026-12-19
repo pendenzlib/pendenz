@@ -1,8 +1,8 @@
 package db.migration
 
 import io.github.pendenzlib.examples.spring.Billing
-import io.github.pendenzlib.schema.PostgresDdl
-import io.github.pendenzlib.schema.PostgresOperatorDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
+import io.github.pendenzlib.schema.PostgresOperatorDdlGenerator
 import org.flywaydb.core.api.migration.BaseJavaMigration
 import org.flywaydb.core.api.migration.Context
 
@@ -26,9 +26,9 @@ class V1__shop : BaseJavaMigration() {
                 );
                 """.trimIndent(),
             )
-            statement.execute(PostgresDdl.createTable(Billing.TABLE, Billing.SEND_INVOICE))
-            statement.execute(PostgresOperatorDdl.views(Billing.TABLE))
-            statement.execute(PostgresOperatorDdl.functions(Billing.TABLE))
+            statement.execute(PostgresDdlGenerator.createTable(Billing.TABLE, Billing.SEND_INVOICE))
+            statement.execute(PostgresOperatorDdlGenerator.createViews(Billing.TABLE))
+            statement.execute(PostgresOperatorDdlGenerator.createFunctions(Billing.TABLE))
         }
     }
 }

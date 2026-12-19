@@ -8,7 +8,7 @@ import java.util.Collections
 /**
  * What a move by an operator, a cycle operation or a resume writes
  * beside the status, described once (ADR 0031). The in-memory store follows
- * these rules directly; [io.github.pendenzlib.schema.PostgresMoves]
+ * these rules directly; [io.github.pendenzlib.schema.PostgresOperatorMoveSql]
  * spells them out in SQL for the JDBC statements and the generated functions.
  *
  * - `finished_at` is now for a finished target and cleared otherwise.

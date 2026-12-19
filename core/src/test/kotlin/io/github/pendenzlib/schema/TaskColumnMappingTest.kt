@@ -5,34 +5,36 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 
-/** The builder of [TaskColumns]: the same mapping as the constructor, one column at a time. */
-class TaskColumnsTest {
+/** The builder of [TaskColumnMapping]: the same mapping as the constructor, one column at a time. */
+class TaskColumnMappingTest {
     @Nested
     inner class Builder {
         @Test
         fun `builder - no column given - has the default names`() {
-            val columns = TaskColumns.builder().build()
+            val columns = TaskColumnMapping.builder().build()
 
-            assertThat(columns.all).isEqualTo(TaskColumns().all)
+            assertThat(columns.columnNames).isEqualTo(TaskColumnMapping().columnNames)
         }
 
         @Test
         fun `builder - three columns renamed - equals the constructor with those three names`() {
             val columns =
-                TaskColumns
+                TaskColumnMapping
                     .builder()
                     .id("job_id")
                     .type("kind")
                     .status("state")
                     .build()
 
-            assertThat(columns.all).isEqualTo(TaskColumns(id = "job_id", type = "kind", status = "state").all)
+            assertThat(
+                columns.columnNames,
+            ).isEqualTo(TaskColumnMapping(id = "job_id", type = "kind", status = "state").columnNames)
         }
 
         @Test
         fun `builder - columns from id to payload version renamed - each name is at its concept`() {
             val columns =
-                TaskColumns
+                TaskColumnMapping
                     .builder()
                     .id("c_id")
                     .type("c_type")
@@ -50,7 +52,7 @@ class TaskColumnsTest {
                     .build()
 
             val expected =
-                TaskColumns(
+                TaskColumnMapping(
                     id = "c_id",
                     type = "c_type",
                     status = "c_status",
@@ -65,13 +67,13 @@ class TaskColumnsTest {
                     createdBy = "c_createdBy",
                     payloadVersion = "c_payloadVersion",
                 )
-            assertThat(columns.all).isEqualTo(expected.all)
+            assertThat(columns.columnNames).isEqualTo(expected.columnNames)
         }
 
         @Test
         fun `builder - columns from finished at to status reason renamed - each name is at its concept`() {
             val columns =
-                TaskColumns
+                TaskColumnMapping
                     .builder()
                     .finishedAt("c_finishedAt")
                     .lane("c_lane")
@@ -88,7 +90,7 @@ class TaskColumnsTest {
                     .build()
 
             val expected =
-                TaskColumns(
+                TaskColumnMapping(
                     finishedAt = "c_finishedAt",
                     lane = "c_lane",
                     priority = "c_priority",
@@ -102,12 +104,12 @@ class TaskColumnsTest {
                     preview = "c_preview",
                     statusReason = "c_statusReason",
                 )
-            assertThat(columns.all).isEqualTo(expected.all)
+            assertThat(columns.columnNames).isEqualTo(expected.columnNames)
         }
 
         @Test
         fun `builder - two concepts on one column - build throws IllegalArgumentException`() {
-            val builder = TaskColumns.builder().lastError("note").statusReason("note")
+            val builder = TaskColumnMapping.builder().lastError("note").statusReason("note")
 
             assertThatThrownBy { builder.build() }
                 .isInstanceOf(IllegalArgumentException::class.java)
@@ -116,11 +118,13 @@ class TaskColumnsTest {
 
         @Test
         fun `toBuilder - one more column renamed - keeps the names the mapping had`() {
-            val renamed = TaskColumns(id = "job_id", status = "state")
+            val renamed = TaskColumnMapping(id = "job_id", status = "state")
 
             val columns = renamed.toBuilder().type("kind").build()
 
-            assertThat(columns.all).isEqualTo(TaskColumns(id = "job_id", type = "kind", status = "state").all)
+            assertThat(
+                columns.columnNames,
+            ).isEqualTo(TaskColumnMapping(id = "job_id", type = "kind", status = "state").columnNames)
         }
     }
 }

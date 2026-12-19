@@ -15,7 +15,7 @@ import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.ResourceRateTable
 import io.github.pendenzlib.schema.ResourceStartTable
-import io.github.pendenzlib.schema.TaskColumns
+import io.github.pendenzlib.schema.TaskColumnMapping
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.schema.requireApartFromQueueColumns
 import io.github.pendenzlib.store.ClaimGroup
@@ -79,7 +79,7 @@ public class JdbcTaskStore<ID : Any>
     ) : TaskStore<ID> {
         private val sql: TaskSql = dialect.statements(table, payloadColumns, limitTable, blockTable)
         private val idType: IdType<ID> = table.idType
-        private val names: TaskColumns = table.columns
+        private val names: TaskColumnMapping = table.columnMapping
         private val inserts = JdbcTaskInserts(sql, payloadColumns, idType, names)
         private val databaseTimeSql: String? = dialect.databaseTime
 
@@ -98,33 +98,37 @@ public class JdbcTaskStore<ID : Any>
 
         override val resourceLimits: ResourceLimitStore? =
             limitTable?.let {
-                JdbcResourceLimitStore(dialect.resourceLimitStatements(table, it), it.columns)
+                JdbcResourceLimitStore(dialect.resourceLimitStatements(table, it), it.columnMapping)
             }
 
         override val resourceRates: ResourceRateStore? =
             rateTable?.let {
                 val starts = startTable ?: ResourceStartTable()
-                JdbcResourceRateStore(dialect.resourceRateStatements(it, starts), it.columns, starts.columns)
+                JdbcResourceRateStore(
+                    dialect.resourceRateStatements(it, starts),
+                    it.columnMapping,
+                    starts.columnMapping,
+                )
             }
 
         override val resourceBlocks: ResourceBlockStore? =
-            blockTable?.let { JdbcResourceBlockStore(dialect.resourceBlockStatements(it), it.columns) }
+            blockTable?.let { JdbcResourceBlockStore(dialect.resourceBlockStatements(it), it.columnMapping) }
 
         /** Whether the claim statements carry the resource filter: with limits or blocks (ADR 0029, ADR 0035). */
         private val filtersResources = limitTable != null || blockTable != null
 
         override val cycles: CycleStore<ID>? =
             cycleTable?.let {
-                JdbcCycleStore(dialect.cycleStatements(table, it), idType, table.columns, it.columns)
+                JdbcCycleStore(dialect.cycleStatements(table, it), idType, table.columnMapping, it.columnMapping)
             }
 
         override val executionTimeouts: ExecutionTimeoutStore? =
-            timeoutTable?.let { JdbcExecutionTimeoutStore(dialect.executionTimeoutStatements(it), it.columns) }
+            timeoutTable?.let { JdbcExecutionTimeoutStore(dialect.executionTimeoutStatements(it), it.columnMapping) }
 
         override val cycleRecurrences: CycleRecurrenceStore? =
             recurrenceTable?.let {
                 val statements = dialect.cycleRecurrenceStatements(it, checkNotNull(cycleTable))
-                JdbcCycleRecurrenceStore(statements, it.columns)
+                JdbcCycleRecurrenceStore(statements, it.columnMapping)
             }
 
         override suspend fun <T> transaction(block: (StoreTransaction) -> T): T =

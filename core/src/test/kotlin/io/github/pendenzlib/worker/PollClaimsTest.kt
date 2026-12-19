@@ -6,7 +6,7 @@ import io.github.pendenzlib.connection.DataSourceConnectionProvider
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.resource.ResourceLimit
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.store.ClaimGroup
@@ -34,7 +34,7 @@ class PollClaimsTest {
     fun createStore() {
         val table: TaskTable<Long> = db.createTable("poll")
         val limits = ResourceLimitTable(name = "${table.name}_limit")
-        db.sql(PostgresDdl.createResourceLimitTable(limits))
+        db.sql(PostgresDdlGenerator.createResourceLimitTable(limits))
         val json = listOf(PayloadColumn("payload", SqlType.JSONB))
         store = JdbcTaskStore(table, DataSourceConnectionProvider(db.dataSource), json, limitTable = limits)
     }

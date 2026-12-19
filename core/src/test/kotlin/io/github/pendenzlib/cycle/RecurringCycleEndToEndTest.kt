@@ -6,7 +6,7 @@ import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.PostgresDatabase
@@ -71,8 +71,8 @@ class RecurringCycleEndToEndTest {
         table = db.createTable()
         cycleTable = CycleTable(name = "${table.name}_cycle")
         recurrenceTable = CycleRecurrenceTable("${table.name}_recurrence")
-        db.sql(PostgresDdl.createCycleTable(cycleTable))
-        db.sql(PostgresDdl.createCycleRecurrenceTable(recurrenceTable))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycleTable))
+        db.sql(PostgresDdlGenerator.createCycleRecurrenceTable(recurrenceTable))
     }
 
     @AfterEach
@@ -326,7 +326,7 @@ class RecurringCycleEndToEndTest {
                 db.sql("""DROP TABLE "${recurrenceTable.name}"""")
                 val pendenz = declaring()
                 pendenz.runMaintenance()
-                db.sql(PostgresDdl.createCycleRecurrenceTable(recurrenceTable))
+                db.sql(PostgresDdlGenerator.createCycleRecurrenceTable(recurrenceTable))
 
                 // Act
                 pendenz.runMaintenance()

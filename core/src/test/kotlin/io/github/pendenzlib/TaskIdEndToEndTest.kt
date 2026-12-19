@@ -134,7 +134,7 @@ class TaskIdEndToEndTest {
                 val seen = CopyOnWriteArrayList<UUID>()
                 val type = TaskType.json<Greeting>("greet")
                 val pendenz = pendenz(table) { register(type) { ctx, _ -> seen += ctx.id } }
-                val c = table.columns
+                val c = table.columnMapping
 
                 // Act
                 db.sql(

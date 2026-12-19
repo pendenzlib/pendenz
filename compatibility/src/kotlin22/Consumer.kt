@@ -10,7 +10,7 @@ import io.github.pendenzlib.mcp.PendenzMcp
 import io.github.pendenzlib.micrometer.PendenzMetrics
 import io.github.pendenzlib.notify.PostgresNotify
 import io.github.pendenzlib.schema.IdType
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.spring.SpringConnectionProvider
 import io.github.pendenzlib.spring.boot.TaskRegistration
@@ -53,5 +53,5 @@ fun main() {
         pendenz.runPending(WorkerOptions(pollInterval = Duration.ofMillis(10)))
     }
     PendenzJava.wrap(pendenz).use { println(it.backlog()) }
-    println(PostgresDdl.createTable(TaskTable(name = "greeting_task"), greet))
+    println(PostgresDdlGenerator.createTable(TaskTable(name = "greeting_task"), greet))
 }

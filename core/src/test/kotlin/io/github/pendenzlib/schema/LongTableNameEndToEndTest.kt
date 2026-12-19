@@ -28,10 +28,10 @@ class LongTableNameEndToEndTest {
         runBlocking<Unit> {
             // Arrange
             val table = TaskTable(name = longName())
-            db.sql(PostgresDdl.createTable(table, greet))
-            db.sql(PostgresOperatorDdl.views(table))
-            db.sql(PostgresOperatorDdl.functions(table))
-            db.sql(PostgresDdl.notifyTrigger(table))
+            db.sql(PostgresDdlGenerator.createTable(table, greet))
+            db.sql(PostgresOperatorDdlGenerator.createViews(table))
+            db.sql(PostgresOperatorDdlGenerator.createFunctions(table))
+            db.sql(PostgresDdlGenerator.createNotifyTrigger(table))
             val pendenz =
                 Pendenz.create(table) {
                     dataSource(db.dataSource)
@@ -54,7 +54,7 @@ class LongTableNameEndToEndTest {
         val table = TaskTable(name = longName())
 
         // Act
-        val channel = PostgresDdl.notifyChannel(table)
+        val channel = PostgresDdlGenerator.resolveNotifyChannel(table)
 
         // Assert
         assertThat(channel.toByteArray(Charsets.UTF_8).size).isLessThanOrEqualTo(63)

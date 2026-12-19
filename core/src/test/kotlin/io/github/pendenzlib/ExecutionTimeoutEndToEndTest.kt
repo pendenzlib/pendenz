@@ -1,7 +1,7 @@
 package io.github.pendenzlib
 
 import io.github.pendenzlib.schema.ExecutionTimeoutTable
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.PostgresDatabase
 import kotlinx.coroutines.CoroutineScope
@@ -47,7 +47,7 @@ class ExecutionTimeoutEndToEndTest {
     fun createTables() {
         table = db.createTable()
         timeoutTable = ExecutionTimeoutTable("${table.name}_timeout")
-        db.sql(PostgresDdl.createExecutionTimeoutTable(timeoutTable))
+        db.sql(PostgresDdlGenerator.createExecutionTimeoutTable(timeoutTable))
     }
 
     @AfterEach

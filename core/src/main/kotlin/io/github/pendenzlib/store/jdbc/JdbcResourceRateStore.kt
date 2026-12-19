@@ -1,8 +1,8 @@
 package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.resource.ResourceRate
-import io.github.pendenzlib.schema.ResourceRateColumns
-import io.github.pendenzlib.schema.ResourceStartColumns
+import io.github.pendenzlib.schema.ResourceRateColumnMapping
+import io.github.pendenzlib.schema.ResourceStartColumnMapping
 import io.github.pendenzlib.store.ResourceRateStore
 import io.github.pendenzlib.store.StoreTransaction
 import java.time.Duration
@@ -11,8 +11,8 @@ import java.time.Instant
 /** The [ResourceRateStore] half of [JdbcTaskStore] (ADR 0040). */
 internal class JdbcResourceRateStore(
     private val sql: ResourceRateSql,
-    private val columns: ResourceRateColumns,
-    private val startColumns: ResourceStartColumns,
+    private val columns: ResourceRateColumnMapping,
+    private val startColumns: ResourceStartColumnMapping,
 ) : ResourceRateStore {
     override fun setRate(
         tx: StoreTransaction,

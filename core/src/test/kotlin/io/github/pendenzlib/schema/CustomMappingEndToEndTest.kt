@@ -40,12 +40,12 @@ class CustomMappingEndToEndTest {
     @BeforeEach
     fun createSchema() {
         schema = "Billing_${db.uniqueSuffix()}"
-        table = TaskTable(name = "$schema.Invoice Tasks", columns = renamed)
+        table = TaskTable(name = "$schema.Invoice Tasks", columnMapping = renamed)
         cycles =
             CycleTable(
                 name = "$schema.Runs",
-                columns =
-                    CycleColumns(
+                columnMapping =
+                    CycleColumnMapping(
                         "Nr",
                         "Kind",
                         "State",
@@ -60,7 +60,8 @@ class CustomMappingEndToEndTest {
                         "Begun",
                     ),
             )
-        limits = ResourceLimitTable(name = "$schema.Limits", columns = ResourceLimitColumns("Target", "Most"))
+        limits =
+            ResourceLimitTable(name = "$schema.Limits", columnMapping = ResourceLimitColumnMapping("Target", "Most"))
         db.sql("""CREATE SCHEMA "$schema"""")
     }
 
@@ -98,9 +99,9 @@ class CustomMappingEndToEndTest {
                     resource = TaskResourceAssignment.fixed("mail", maxRunning = 1),
                 )
             createTables(send)
-            db.sql(PostgresOperatorDdl.views(table))
-            db.sql(PostgresOperatorDdl.functions(table, cycles))
-            db.sql(PostgresDdl.cycleProgressView(table, cycles))
+            db.sql(PostgresOperatorDdlGenerator.createViews(table))
+            db.sql(PostgresOperatorDdlGenerator.createFunctions(table, cycles))
+            db.sql(PostgresDdlGenerator.createCycleProgressView(table, cycles))
             val pendenz = queue { register(send) { _, _ -> error("rejected by the mail server") } }
             val cycle =
                 pendenz.cycles.start(send, CycleTasks.of(listOf(Invoice("a"), Invoice("b")))) {
@@ -133,7 +134,7 @@ class CustomMappingEndToEndTest {
             // Arrange
             val send = TaskType.json<Invoice>("send")
             createTables(send)
-            db.sql(PostgresDdl.cycleProgressView(table, cycles))
+            db.sql(PostgresDdlGenerator.createCycleProgressView(table, cycles))
             val pendenz =
                 queue {
                     register(send) { _, _ -> }
@@ -221,9 +222,9 @@ class CustomMappingEndToEndTest {
             )
             val tasks = TaskTable(name = "move_var")
             val runs = CycleTable(name = "move_task")
-            db.sql(PostgresDdl.createTable(tasks))
-            db.sql(PostgresDdl.createCycleTable(runs))
-            db.sql(PostgresOperatorDdl.functions(tasks, runs))
+            db.sql(PostgresDdlGenerator.createTable(tasks))
+            db.sql(PostgresDdlGenerator.createCycleTable(runs))
+            db.sql(PostgresOperatorDdlGenerator.createFunctions(tasks, runs))
             val send = TaskType.json<Invoice>("send", retryPolicy = NoRetry)
             val pendenz =
                 Pendenz.create(tasks) {
@@ -248,9 +249,9 @@ class CustomMappingEndToEndTest {
     fun `hold and cancel functions - status reason mapped to a column named reason - both write that column`() =
         runBlocking<Unit> {
             // Arrange: the functions have a parameter of the same name
-            val named = TaskTable(name = "$schema.Named", columns = TaskColumns(statusReason = "reason"))
-            db.sql(PostgresDdl.createTable(named))
-            db.sql(PostgresOperatorDdl.functions(named))
+            val named = TaskTable(name = "$schema.Named", columnMapping = TaskColumnMapping(statusReason = "reason"))
+            db.sql(PostgresDdlGenerator.createTable(named))
+            db.sql(PostgresOperatorDdlGenerator.createFunctions(named))
             val send = TaskType.json<Invoice>("send")
             val pendenz =
                 Pendenz.create(named) {
@@ -282,22 +283,24 @@ class CustomMappingEndToEndTest {
         db.sql("""CREATE SCHEMA "$other"""")
         val here = TaskTable(name = "$schema.task")
         val there = TaskTable(name = "$other.task")
-        listOf(here, there).forEach { db.sql(PostgresDdl.createTable(it)) }
+        listOf(here, there).forEach { db.sql(PostgresDdlGenerator.createTable(it)) }
 
         // Act
-        listOf(here, there).forEach { db.sql(PostgresDdl.notifyTrigger(it)) }
+        listOf(here, there).forEach { db.sql(PostgresDdlGenerator.createNotifyTrigger(it)) }
 
         // Assert
-        assertThat(PostgresDdl.notifyChannel(here)).isNotEqualTo(PostgresDdl.notifyChannel(there))
+        assertThat(
+            PostgresDdlGenerator.resolveNotifyChannel(here),
+        ).isNotEqualTo(PostgresDdlGenerator.resolveNotifyChannel(there))
         val insert =
             """INSERT INTO "$other".task (task_type, status, run_at, payload) VALUES ('t', 'PENDING', now(), '{}')"""
         assertThat(db.sql(insert)).isEqualTo(1)
     }
 
     private fun createTables(vararg types: TaskType<*>) {
-        db.sql(PostgresDdl.createTable(table, *types))
-        db.sql(PostgresDdl.createCycleTable(cycles))
-        db.sql(PostgresDdl.createResourceLimitTable(limits))
+        db.sql(PostgresDdlGenerator.createTable(table, *types))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycles))
+        db.sql(PostgresDdlGenerator.createResourceLimitTable(limits))
     }
 
     /**
@@ -307,28 +310,28 @@ class CustomMappingEndToEndTest {
      */
     private fun collidingQueue(configure: Pendenz.Builder<Long>.() -> Unit): Pendenz<Long> {
         val columns =
-            TaskColumns(
+            TaskColumnMapping(
                 id = "task_id",
                 version = "expected_version",
                 resumedBy = "actor",
                 status = "cycle_status",
                 correlationId = "cycle_id",
             )
-        val named = TaskTable(name = "$schema.Named", columns = columns)
+        val named = TaskTable(name = "$schema.Named", columnMapping = columns)
         val runs =
             CycleTable(
                 name = "$schema.NamedRuns",
-                columns =
-                    CycleColumns(
+                columnMapping =
+                    CycleColumnMapping(
                         id = "cycle_id",
                         version = "expected_version",
                         status = "cycle_status",
                         description = "lane",
                     ),
             )
-        db.sql(PostgresDdl.createTable(named))
-        db.sql(PostgresDdl.createCycleTable(runs))
-        db.sql(PostgresOperatorDdl.functions(named, runs))
+        db.sql(PostgresDdlGenerator.createTable(named))
+        db.sql(PostgresDdlGenerator.createCycleTable(runs))
+        db.sql(PostgresOperatorDdlGenerator.createFunctions(named, runs))
         return Pendenz.create(named) {
             dataSource(db.dataSource)
             enableCycles(runs)
@@ -347,7 +350,7 @@ class CustomMappingEndToEndTest {
     companion object {
         /** Every concept under a name of its own: mixed case, a space-free reserved word, nothing like the defaults. */
         private val renamed =
-            TaskColumns(
+            TaskColumnMapping(
                 id = "Nr",
                 type = "Kind",
                 status = "State",

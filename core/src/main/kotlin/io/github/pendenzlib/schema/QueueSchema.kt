@@ -5,14 +5,14 @@ package io.github.pendenzlib.schema
  * optional tables turned on with `enableCycles()`, `enableResourceLimits()`,
  * `enableResourceBlocks()`, `enableResourceRates()`,
  * `enableRecurringCycles()` and `enableExecutionTimeouts()`, `null` when
- * not turned on. Read through `Pendenz.tables`, for example by a startup check
+ * not turned on. Read through `Pendenz.schema`, for example by a startup check
  * that the tables exist (ADR 0037, ADR 0040).
  */
-public class QueueTables<ID : Any>
+public class QueueSchema<ID : Any>
     @JvmOverloads
     @Suppress("LongParameterList") // one parameter per table of a queue, by design
     constructor(
-        public val task: TaskTable<ID>,
+        public val tasks: TaskTable<ID>,
         public val cycles: CycleTable<ID>?,
         public val resourceLimits: ResourceLimitTable?,
         public val resourceBlocks: ResourceBlockTable?,
@@ -22,7 +22,8 @@ public class QueueTables<ID : Any>
         public val executionTimeouts: ExecutionTimeoutTable? = null,
     ) {
         override fun toString(): String =
-            "QueueTables(task=$task, cycles=$cycles, resourceLimits=$resourceLimits, resourceBlocks=$resourceBlocks, " +
+            "QueueSchema(tasks=$tasks, cycles=$cycles, resourceLimits=$resourceLimits, " +
+                "resourceBlocks=$resourceBlocks, " +
                 "resourceRates=$resourceRates, resourceStarts=$resourceStarts, cycleRecurrences=$cycleRecurrences, " +
                 "executionTimeouts=$executionTimeouts)"
     }

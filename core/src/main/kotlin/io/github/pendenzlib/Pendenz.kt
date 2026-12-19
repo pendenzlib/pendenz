@@ -35,7 +35,7 @@ import io.github.pendenzlib.schedule.ScheduleState
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ExecutionTimeoutTable
-import io.github.pendenzlib.schema.QueueTables
+import io.github.pendenzlib.schema.QueueSchema
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.ResourceRateTable
@@ -94,7 +94,7 @@ public class Pendenz<ID : Any> private constructor(
      * turned on (ADR 0037); null for `inMemory()` and for a `store(...)` of
      * the application, which bring their own.
      */
-    public val tables: QueueTables<ID>?,
+    public val schema: QueueSchema<ID>?,
     private val declaredRecurrences: List<CycleRecurrenceSetting>,
 ) {
     /**
@@ -896,9 +896,9 @@ public class Pendenz<ID : Any> private constructor(
                 workerId = workerId,
                 listener = CompositeTaskListener(listeners.toList()),
                 callerContextProvider = callerContextProvider ?: CallerContextProvider.NONE,
-                tables =
+                schema =
                     if (this.store == null) {
-                        QueueTables(
+                        QueueSchema(
                             table,
                             cycleTable,
                             limitTable,

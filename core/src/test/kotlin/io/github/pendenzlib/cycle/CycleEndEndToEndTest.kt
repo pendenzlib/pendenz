@@ -9,11 +9,11 @@ import io.github.pendenzlib.connection.DataSourceConnectionProvider
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
-import io.github.pendenzlib.schema.CycleColumns
+import io.github.pendenzlib.schema.CycleColumnMapping
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.IdType
-import io.github.pendenzlib.schema.PostgresDdl
-import io.github.pendenzlib.schema.TaskColumns
+import io.github.pendenzlib.schema.PostgresDdlGenerator
+import io.github.pendenzlib.schema.TaskColumnMapping
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.store.jdbc.CycleSql
 import io.github.pendenzlib.store.jdbc.JdbcTaskStore
@@ -82,8 +82,8 @@ class CycleEndEndToEndTest {
         suffix = db.uniqueSuffix()
         table = TaskTable(name = "task_$suffix")
         cycleTable = CycleTable(name = "cycle_$suffix")
-        db.sql(PostgresDdl.createTable(table, sendInvoice))
-        db.sql(PostgresDdl.createCycleTable(cycleTable))
+        db.sql(PostgresDdlGenerator.createTable(table, sendInvoice))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycleTable))
     }
 
     @AfterEach
@@ -176,16 +176,16 @@ class CycleEndEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val renamedTasks =
-                    TaskColumns
+                    TaskColumnMapping
                         .builder()
                         .status("state")
                         .lane("track")
                         .build()
-                val renamedCycles = CycleColumns(id = "run_id", type = "kind", status = "state")
+                val renamedCycles = CycleColumnMapping(id = "run_id", type = "kind", status = "state")
                 val tasks = TaskTable(IdType.BIGINT, "task_renamed_$suffix", renamedTasks)
                 val runs = CycleTable(IdType.BIGINT, "cycle_renamed_$suffix", renamedCycles)
-                db.sql(PostgresDdl.createTable(tasks, sendInvoice))
-                db.sql(PostgresDdl.createCycleTable(runs))
+                db.sql(PostgresDdlGenerator.createTable(tasks, sendInvoice))
+                db.sql(PostgresDdlGenerator.createCycleTable(runs))
                 val pendenz =
                     queue(tasks) {
                         dataSource(db.dataSource)

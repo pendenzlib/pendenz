@@ -1,7 +1,7 @@
 package io.github.pendenzlib.notify
 
 import io.github.pendenzlib.WakeUp
-import io.github.pendenzlib.schema.PostgresDdl
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
@@ -190,6 +190,6 @@ public class PostgresNotify private constructor(
             dataSource: DataSource,
             table: TaskTable<*>,
             livenessInterval: Duration = DEFAULT_LIVENESS_INTERVAL,
-        ): PostgresNotify = start(dataSource, PostgresDdl.notifyChannel(table), livenessInterval)
+        ): PostgresNotify = start(dataSource, PostgresDdlGenerator.resolveNotifyChannel(table), livenessInterval)
     }
 }
