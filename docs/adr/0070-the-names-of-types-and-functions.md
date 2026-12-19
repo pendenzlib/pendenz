@@ -114,7 +114,7 @@ kind of the type, and the kind is one of two.
 
 | Last word | The type |
 |---|---|
-| `Policy`, `Strategy`, `Rule` | decides or states what is allowed |
+| `Policy`, `Strategy`, `Rule` | decides; it is set, registered or written as a row |
 | `Provider`, `Source`, `Factory`, `Generator` | supplies or builds something when asked |
 | `Handler`, `Listener`, `Interceptor`, `Validator`, `Gate`, `Filter`, `Job` | is called by the queue at a point of a run |
 | `Codec`, `Mapper`, `Formatter`, `Migrator`, `Quoter`, `Binder` | turns one form into another |
@@ -135,6 +135,13 @@ word for what the value is for:
 | `Record`, `Event`, `Result`, `Outcome`, `Verdict`, `Finding`, `Reply`, `Error`, `Exception` | what a call or a run reports |
 | `Table`, `Column`, `Row`, `Mapping`, `Schema`, `Sql` | names or text of the database |
 | `Context`, `Pair`, `Bean` | what is handed to a callback, or two or one of something kept together |
+
+**A type that only groups functions and constants about a thing**,
+an `object` without state that is neither of the two, ends in
+`Utils`, as `StringUtils` does in Spring: `TaskStatusTransitionUtils`.
+Where such an object does one job, it takes the word for that job
+from the first list instead: `SqlIdentifierQuoter`,
+`ProvenanceJsonCodec`.
 
 A new last word is added to this ADR with a note. `Schedule` stands
 in the second list and has a function: a schedule is the rule it
@@ -167,9 +174,9 @@ facade, see "What stays as it is".
   what the several are together: `QueueSchema` for the tables of a
   queue, `PayloadRow` for the column values of one payload,
   `TaskColumnMapping` for the column names of the task table. The
-  plural stays in three last words that other libraries of the JVM
-  use in the plural: `Options`, `Properties` and `Metrics` (Spring
-  Boot names the bound configuration `DataSourceProperties`,
+  plural stays in four last words that other libraries of the JVM
+  use in the plural: `Options`, `Properties`, `Metrics` and `Utils`
+  (Spring Boot names the bound configuration `DataSourceProperties`,
   Micrometer its binders `JvmMemoryMetrics`).
 - **An implementation carries the whole name of what it implements**,
   with what tells it apart in front: `JdbcCycleStore`,
@@ -281,7 +288,7 @@ Public:
 | `ExponentialBackoff` | `ExponentialBackoffRetryPolicy` | core | retries with a growing pause |
 | `Action` | `QueueOperation` | core | the operation of ADR 0063 that an `OperatorMove` or a `CycleEvent` reports |
 | `TaskResult` | `TaskResultSpec` | core | how the result of a task is stored and validated |
-| `ResultHandler` | `ResultTaskHandler` | core | a `TaskHandler` that returns a result |
+| `ResultHandler` | `ResultProducingTaskHandler` | core | a `TaskHandler` that returns a result |
 | `ResultValidator` | `TaskResultValidator` | core | validates the result of a task against its payload |
 | `Verdict` | `TaskResultVerdict` | core | what the validator says about the result of a task |
 | `Outcome` | `TaskRunOutcome` | core | how one run of a claimed task ended, as a store writes it |
@@ -296,8 +303,8 @@ Public:
 | `CycleTasks` | `CycleTaskSpec` | core | where the tasks of a cycle come from: a query or payloads |
 | `CycleResource` | `CycleResourceSpec` | core | which resource the tasks of a cycle run against |
 | `TaskResource` | `TaskResourceSpec` | core | how a task type names the resource of its tasks |
-| `TaskStatusTransitions` | `TaskStatusTransitionRule` | core | the legal changes of status of a task |
-| `CycleStatusTransitions` | `CycleStatusTransitionRule` | core | the legal changes of status of a cycle |
+| `TaskStatusTransitions` | `TaskStatusTransitionUtils` | core | the legal changes of status of a task |
+| `CycleStatusTransitions` | `CycleStatusTransitionUtils` | core | the legal changes of status of a cycle |
 | `PostgresDdl` | `PostgresDdlGenerator` | core | generates the DDL of the tables |
 | `PostgresOperatorDdl` | `PostgresOperatorDdlGenerator` | core | generates the views and functions for operators |
 | `QueueTables` | `QueueSchema` | core | the tables a queue uses |
@@ -449,7 +456,7 @@ implementation". Those named in the context become:
   words and the five excepted names. It finds a top-level type whose
   last word is in neither list, and a function outside a companion
   object that is named by a preposition alone. A plural is found by
-  the first check, since the lists hold the three plurals that stay.
+  the first check, since the lists hold the four plurals that stay.
 - **The skills of the repository**: `adr-draft` checks the names of
   new public API against the rules before a draft is handed over;
   `adr-implement` checks the names it chooses without asking;
@@ -496,7 +503,9 @@ implementation". Those named in the context become:
   - a sample file with a top-level type whose last word is in
     neither list: one finding with the file and the line;
   - a sample for one last word of each list: none;
-  - a sample with a plural that is not one of the three: one finding;
+  - a sample with a plural that is not one of the four: one finding;
+  - a sample with a class, not an object, that ends in `Utils`: one
+    finding;
   - a sample with a nested type of one word: none;
   - each of the five excepted names: none;
   - a sample with a function `during` in a class: one finding; the
@@ -603,8 +612,8 @@ Each with the proposal this draft follows.
    `PostgresDdlGenerator`, `PostgresOperatorDdlGenerator`,
    `JsonSchemaGenerator` (proposed). Alternative: these ten keep
    their short names as an exception of the rule.
-4. Type names are singular apart from `Options`, `Properties` and
-   `Metrics` (proposed). Alternative: `Columns` and
+4. Type names are singular apart from `Options`, `Properties`,
+   `Metrics` and `Utils` (proposed). Alternative: `Columns` and
    `Tables` stay plural too, and `TaskColumns` and its seven
    siblings, `QueueTables` and `PayloadValues` keep their names.
 5. `Cycles` and `Resources` become `CycleService` and
@@ -613,9 +622,11 @@ Each with the proposal this draft follows.
    a plural Spring uses in `JdbcOperations`.
 6. The result of a task is named in full wherever it appears:
    `TaskResultSpec`, `TaskResultValidator`, `TaskResultVerdict`; the
-   handler that returns one is a `ResultTaskHandler`, a `TaskHandler`
-   with what tells it apart in front, and not a `TaskResultHandler`,
-   which would read as something that handles a result (proposed).
+   handler that returns one is a `ResultProducingTaskHandler`, beside
+   the `TaskHandler` that returns nothing. The participle binds
+   "result" to the handler: a `TaskResultHandler` would read as
+   something that handles a result, a `ResultTaskHandler` as a
+   handler of a "result task" (proposed).
    The draft is least certain about `QueueOperation` for `Action`
    (the properties that hold it are named `action`, and the enum
    lists only the operations reported with an actor) and about
