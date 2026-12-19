@@ -1039,7 +1039,7 @@ agent can never resume it, and the agent sees only its own tasks:
 
 ```kotlin
 val mcp = PendenzMcp.create(pendenz, IdType.BIGINT, actor = "ticket-agent") {
-    tool(escalateTicket, "Escalates a ticket to second level.", JsonSchemaGenerator.of<Escalation>())
+    tool(escalateTicket, "Escalates a ticket to second level.", JsonSchemaGenerator.generate<Escalation>())
 }
 mcp.serveStdio()                         // an agent host starts this application
 servletContext.addServlet("mcp", mcp.createServlet("/mcp")).addMapping("/mcp")   // or Streamable HTTP
@@ -1057,3 +1057,44 @@ handler that ignores the cancellation, say one blocked in a socket read,
 is waited for and its outcome recorded, since the work was done; its
 heartbeat has stopped, though, so past the lock timeout the next worker
 counts the attempt as failed and the late outcome is dropped.
+
+## Words in names
+
+The names of types, functions and properties use these words with one
+meaning each
+([ADR 0070](adr/0070-the-names-of-types-and-functions.md),
+[ADR 0071](adr/0071-the-names-of-properties-parameters-and-constants.md)).
+Task, queue, resource, schedule, lock, worker, handler and payload mean
+what the sections above describe.
+
+| Word | Meaning |
+|---|---|
+| attempt | one run of a handler that counts against the retry policy |
+| block | a resource closed until a point in time; in the name of a type or a function never a block of code. A parameter that is a function to run may be named `block`, as in Kotlin's own functions |
+| claim | a worker taking due tasks under a lock |
+| creator | the value of `created_by` |
+| cycle | a group of tasks started together; a circular reference is a "circular dependency" |
+| decision | what a handler reports by throwing: later, unavailable, hand over |
+| follow-up | a task a handler enqueues with its outcome |
+| hold | a task kept in `ON_HOLD` until someone resumes it; not a lock that is kept |
+| lane | the group of tasks a fair claim takes turns between |
+| move | a change of status by an operator, through the API or SQL |
+| occurrence | a task a schedule created |
+| operator | whoever acts on a task or a cycle from outside a handler: a person, a user interface, an agent |
+| outcome | how a run ended, as it is written to the row |
+| pass | one run of a component over the rows it is due to look at |
+| poll | one round of a worker: promote, record expired locks, claim |
+| promotion | the change from `SCHEDULED` to `PENDING` when the run time has come |
+| recurrence | the rule by which cycles of a type come again |
+| result | what a handler returns for a task and the `result` column stores |
+| run | one call of a handler for a claimed task, whether it counts as an attempt or not |
+| runtime setting | a row an operator can change while the queue runs: a limit, a rate, a recurrence, an execution timeout |
+| successor | a cycle planned behind another by a rule |
+
+A name says what kind of call it is by its first word: `read` asks the
+database, `get` returns what an object already holds, `find` returns
+null when the thing is absent, `create` builds a new object or returns
+SQL text, `resolve` derives a value from its arguments, `run` executes a
+block or a handler. A property that is a point in time ends in `At`,
+`Until`, `Before` or `Time`; a count ends in `Count`, `Size` or `Limit`
+or begins with `max` or `min`; a yes/no begins with `is`.
