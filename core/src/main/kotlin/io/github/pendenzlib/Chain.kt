@@ -4,7 +4,7 @@ import io.github.pendenzlib.cycle.CycleLane
 import io.github.pendenzlib.cycle.CycleOptions
 import io.github.pendenzlib.cycle.CycleStart
 import io.github.pendenzlib.cycle.CycleTasks
-import io.github.pendenzlib.schedule.ScheduleMark
+import io.github.pendenzlib.schedule.ScheduleCreatorUtils
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.NewTask
 import java.time.Clock
@@ -72,7 +72,7 @@ internal class Chain<ID : Any>(
         requireNotSet("a follow-up", "id", options.id, "its id is generated")
         requireNotSet("a follow-up", "createdBy", options.createdBy, INHERITED)
         requireNotSet("a follow-up", "correlationId", options.correlationId, INHERITED)
-        ScheduleMark.requireNotReserved("idempotencyKey", options.idempotencyKey)
+        ScheduleCreatorUtils.requireNotReserved("idempotencyKey", options.idempotencyKey)
         val lane = options.lane
         require(!CycleLane.isCycleLane(lane) || lane == parent.lane) {
             "lane '$lane' belongs to another cycle; a follow-up may only keep its parent's cycle lane"

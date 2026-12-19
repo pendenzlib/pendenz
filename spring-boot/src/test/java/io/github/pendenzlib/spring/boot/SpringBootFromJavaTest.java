@@ -123,7 +123,7 @@ class SpringBootFromJavaTest {
         // Assert
         ScheduleState<Long> statement = pendenz.schedules().get(0);
         assertThat(statement.getName()).isEqualTo("monthly-statement");
-        assertThat(statement.getNext().atZone(ZoneOffset.UTC).getDayOfMonth()).isEqualTo(1);
+        assertThat(statement.getNextRunTime().atZone(ZoneOffset.UTC).getDayOfMonth()).isEqualTo(1);
     }
 
     @SpringBootConfiguration

@@ -5,7 +5,7 @@ import io.github.pendenzlib.cycle.RegisteredCycleSource
 import io.github.pendenzlib.listener.LastErrorFormatter
 import io.github.pendenzlib.listener.TaskInterceptor
 import io.github.pendenzlib.listener.TaskInterceptorRunner
-import io.github.pendenzlib.schedule.ScheduledTask
+import io.github.pendenzlib.schedule.RegisteredSchedule
 import io.github.pendenzlib.store.ClaimedTask
 import kotlinx.coroutines.CancellationException
 import org.slf4j.LoggerFactory
@@ -16,7 +16,7 @@ import java.time.Instant
 internal class TaskRegistry<ID : Any>(
     private val entries: Map<String, Registration<ID, *>>,
     /** The schedules, each of a registered type (ADR 0033). */
-    val schedules: List<ScheduledTask<*>> = emptyList(),
+    val schedules: List<RegisteredSchedule<*>> = emptyList(),
     /** What encloses every handler run, outermost first (ADR 0036). */
     private val interceptors: List<TaskInterceptor<ID>> = emptyList(),
     /** What turns the exception of a failed attempt into `last_error` (ADR 0043). */

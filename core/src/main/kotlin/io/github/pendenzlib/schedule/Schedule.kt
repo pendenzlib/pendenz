@@ -10,14 +10,14 @@ import java.time.ZonedDateTime
  * When a recurring task fires. Registered with a payload and a task type
  * through `Pendenz.Builder.schedule`; see ADR 0033.
  *
- * [next] must be a pure function of its argument: every instance of the
+ * [calculateNextFireTime] must be a pure function of its argument: every instance of the
  * application has to compute the same fire times, because a fire time is
  * part of an occurrence's identity. An implementation that consults a
  * clock or a random source breaks deduplication across instances.
  */
 public fun interface Schedule {
-    /** The first fire time strictly after [after], or null when the series has ended. */
-    public fun next(after: Instant): Instant?
+    /** The first fire time strictly after [referenceTime], or null when the series has ended. */
+    public fun calculateNextFireTime(referenceTime: Instant): Instant?
 
     public companion object {
         /**
@@ -32,18 +32,18 @@ public fun interface Schedule {
         public fun every(
             interval: Duration,
             anchor: Instant = Instant.EPOCH,
-        ): Schedule = Every(interval, anchor)
+        ): Schedule = IntervalSchedule(interval, anchor)
 
         /**
-         * Fires once a day at [time] in [zone]. A time that the change to
+         * Fires once a day at [timeOfDay] in [zone]. A time that the change to
          * daylight saving skips fires later by the length of the gap; a time
          * that the change back repeats fires once, at the earlier instant.
          */
         @JvmStatic
         public fun daily(
-            time: LocalTime,
+            timeOfDay: LocalTime,
             zone: ZoneId,
-        ): Schedule = Daily(time, zone)
+        ): Schedule = DailySchedule(timeOfDay, zone)
 
         /**
          * Fires at the times a five-field cron [expression] names in [zone]:
@@ -66,7 +66,7 @@ public fun interface Schedule {
 }
 
 /** [Schedule.every]. */
-private class Every(
+private class IntervalSchedule(
     private val interval: Duration,
     private val anchor: Instant,
 ) : Schedule {
@@ -74,29 +74,29 @@ private class Every(
         require(!interval.isNegative && !interval.isZero) { "interval must be positive, was $interval" }
     }
 
-    override fun next(after: Instant): Instant {
+    override fun calculateNextFireTime(referenceTime: Instant): Instant {
         // dividedBy truncates towards zero, so the candidate is at most one interval short of the answer
-        val steps = Duration.between(anchor, after).dividedBy(interval)
+        val steps = Duration.between(anchor, referenceTime).dividedBy(interval)
         val candidate = anchor.plus(interval.multipliedBy(steps))
-        return if (candidate.isAfter(after)) candidate else candidate.plus(interval)
+        return if (candidate.isAfter(referenceTime)) candidate else candidate.plus(interval)
     }
 
     override fun toString(): String = "Schedule.every($interval, anchor=$anchor)"
 }
 
 /** [Schedule.daily]. */
-private class Daily(
-    private val time: LocalTime,
+private class DailySchedule(
+    private val timeOfDay: LocalTime,
     private val zone: ZoneId,
 ) : Schedule {
-    override fun next(after: Instant): Instant {
-        var date = after.atZone(zone).toLocalDate()
+    override fun calculateNextFireTime(referenceTime: Instant): Instant {
+        var date = referenceTime.atZone(zone).toLocalDate()
         while (true) {
-            val candidate = ZonedDateTime.of(date, time, zone).toInstant()
-            if (candidate.isAfter(after)) return candidate
+            val candidate = ZonedDateTime.of(date, timeOfDay, zone).toInstant()
+            if (candidate.isAfter(referenceTime)) return candidate
             date = date.plusDays(1)
         }
     }
 
-    override fun toString(): String = "Schedule.daily($time, $zone)"
+    override fun toString(): String = "Schedule.daily($timeOfDay, $zone)"
 }

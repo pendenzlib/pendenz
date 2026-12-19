@@ -27,11 +27,11 @@ import io.github.pendenzlib.listener.TaskInterceptor
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.resource.ResourceService
 import io.github.pendenzlib.resource.TaskResourceAssignment
-import io.github.pendenzlib.schedule.Occurrences
+import io.github.pendenzlib.schedule.RegisteredSchedule
 import io.github.pendenzlib.schedule.Schedule
-import io.github.pendenzlib.schedule.ScheduleMark
+import io.github.pendenzlib.schedule.ScheduleCreatorUtils
+import io.github.pendenzlib.schedule.ScheduleOccurrencePlanner
 import io.github.pendenzlib.schedule.ScheduleState
-import io.github.pendenzlib.schedule.ScheduledTask
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ExecutionTimeoutTable
@@ -239,7 +239,7 @@ public class Pendenz<ID : Any> private constructor(
         val lane = options.lane
         require(!CycleLane.isCycleLane(lane)) { "lane '$lane' belongs to a cycle; start a cycle instead" }
         ReservedCreators.requireNone(options.createdBy)
-        ScheduleMark.requireNotReserved("idempotencyKey", options.idempotencyKey)
+        ScheduleCreatorUtils.requireNotReserved("idempotencyKey", options.idempotencyKey)
         val spec =
             NewTaskSpec(
                 options.runAt,
@@ -266,7 +266,7 @@ public class Pendenz<ID : Any> private constructor(
         requireRegistered(type)
         require(!CycleLane.isCycleLane(spec.lane)) { "lane '${spec.lane}' belongs to a cycle; start a cycle instead" }
         ReservedCreators.requireNone(spec.createdBy)
-        ScheduleMark.requireNotReserved("idempotencyKey", spec.idempotencyKey)
+        ScheduleCreatorUtils.requireNotReserved("idempotencyKey", spec.idempotencyKey)
         val stored = insertPermitted(tx, type, payload, spec)
         if (stored.isNew) events.add { it.onEnqueued(stored.id, type.name) }
         // A replacement inserts no row, but the rule of the type may hold the new payload (ADR 0044, ADR 0054)
@@ -444,8 +444,8 @@ public class Pendenz<ID : Any> private constructor(
      */
     public suspend fun schedules(): List<ScheduleState<ID>> {
         if (registry.schedules.isEmpty()) return emptyList()
-        val occurrences = Occurrences(store, registry.schedules)
-        return store.readTransaction { tx -> registry.schedules.map { occurrences.state(tx, it) } }
+        val occurrences = ScheduleOccurrencePlanner(store, registry.schedules)
+        return store.readTransaction { tx -> registry.schedules.map { occurrences.readState(tx, it) } }
     }
 
     private val reporting = Reporting(store, listener, callerContextProvider)
@@ -478,7 +478,13 @@ public class Pendenz<ID : Any> private constructor(
                 typeNames = registry.typeNames,
                 payloadColumns = payloadColumnsOf(registry.types).map { it.name },
                 scheduleCreators = registry.schedules.map { it.creator },
-                longestScheduleKey = registry.schedules.mapNotNull { it.longestKey(clock.instant()) }.maxOrNull(),
+                longestScheduleKey =
+                    registry.schedules
+                        .mapNotNull {
+                            it.calculateLongestKeyLength(
+                                clock.instant(),
+                            )
+                        }.maxOrNull(),
                 fixedResources = registry.types.mapNotNull { (it.resource as? TaskResourceAssignment.Fixed)?.name },
                 seededLimits = registry.types.mapNotNull { it.resource.defaultLimit?.name },
                 seededRates = registry.types.mapNotNull { it.resource.defaultRate?.name },
@@ -626,7 +632,7 @@ public class Pendenz<ID : Any> private constructor(
         private var clock: Clock = Clock.systemUTC()
         private var workerId: String = defaultWorkerId()
         private val registrations = LinkedHashMap<String, TaskRegistry.Registration<ID, *>>()
-        private val schedules = LinkedHashMap<String, ScheduledTask<*>>()
+        private val schedules = LinkedHashMap<String, RegisteredSchedule<*>>()
         private val cycleSources = LinkedHashMap<String, RegisteredCycleSource<ID, *>>()
         private val successors = ArrayList<DeclaredSuccessor>()
         private val listeners = ArrayList<TaskListener<ID>>()
@@ -793,7 +799,7 @@ public class Pendenz<ID : Any> private constructor(
             schedule: Schedule,
         ): Builder<ID> =
             apply {
-                require(schedules.put(name, ScheduledTask(name, type, payload, schedule)) == null) {
+                require(schedules.put(name, RegisteredSchedule(name, type, payload, schedule)) == null) {
                     "schedule '$name' is registered twice"
                 }
             }

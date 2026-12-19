@@ -71,14 +71,14 @@ class SchedulesFromJavaTest {
 
             // Assert
             assertThat(state.getName()).isEqualTo("morning");
-            assertThat(state.getLastSuccess().getRunAt()).isEqualTo(Instant.parse("2026-10-19T05:30:00Z"));
-            assertThat(state.getNext()).isEqualTo(Instant.parse("2026-10-20T05:30:00Z"));
+            assertThat(state.getLastSucceededOccurrence().getRunAt()).isEqualTo(Instant.parse("2026-10-19T05:30:00Z"));
+            assertThat(state.getNextRunTime()).isEqualTo(Instant.parse("2026-10-20T05:30:00Z"));
         }
     }
 
     @Test
     void every_calledFromJava_nextQuarterHour() {
-        Instant next = Schedule.every(Duration.ofMinutes(15)).next(Instant.parse("2026-10-19T05:07:00Z"));
+        Instant next = Schedule.every(Duration.ofMinutes(15)).calculateNextFireTime(Instant.parse("2026-10-19T05:07:00Z"));
 
         assertThat(next).isEqualTo(Instant.parse("2026-10-19T05:15:00Z"));
     }
@@ -87,7 +87,7 @@ class SchedulesFromJavaTest {
     void daily_calledFromJava_todayAtTheLocalTime() {
         Schedule atEight = Schedule.daily(LocalTime.of(8, 0), ZoneId.of("Europe/Berlin"));
 
-        Instant next = atEight.next(Instant.parse("2026-10-19T05:00:00Z"));
+        Instant next = atEight.calculateNextFireTime(Instant.parse("2026-10-19T05:00:00Z"));
 
         assertThat(next).isEqualTo(Instant.parse("2026-10-19T06:00:00Z"));
     }

@@ -1,7 +1,7 @@
 package io.github.pendenzlib.cycle
 
 import io.github.pendenzlib.TaskType
-import io.github.pendenzlib.schedule.ScheduleMark
+import io.github.pendenzlib.schedule.ScheduleCreatorUtils
 
 /**
  * A rule of `Builder.cycleAfter` (ADR 0067): after every cycle of the task type [predecessor] a cycle of
@@ -44,7 +44,7 @@ internal object SuccessorMark {
 /** The creators the queue writes by itself: no caller may pass one (ADR 0033, ADR 0059, ADR 0067). */
 internal object ReservedCreators {
     fun requireNone(createdBy: String?) {
-        ScheduleMark.requireNotReserved("createdBy", createdBy)
+        ScheduleCreatorUtils.requireNotReserved("createdBy", createdBy)
         RecurrenceMark.requireNotReserved("createdBy", createdBy)
         SuccessorMark.requireNotReserved("createdBy", createdBy)
     }

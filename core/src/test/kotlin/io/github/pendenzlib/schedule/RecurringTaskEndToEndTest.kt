@@ -102,8 +102,8 @@ class RecurringTaskEndToEndTest {
             val state = pendenz.schedules().single()
 
             assertThat(state.name).isEqualTo("health")
-            assertThat(state.lastSuccess?.runAt).isEqualTo(Instant.parse("2026-10-19T10:00:00Z"))
-            assertThat(state.next).isEqualTo(Instant.parse("2026-10-19T11:00:00Z"))
+            assertThat(state.lastSucceededOccurrence?.runAt).isEqualTo(Instant.parse("2026-10-19T10:00:00Z"))
+            assertThat(state.nextRunTime).isEqualTo(Instant.parse("2026-10-19T11:00:00Z"))
         }
 
     private suspend fun occurrences(pendenz: Pendenz<Long>): List<TaskRecord<Long>> =

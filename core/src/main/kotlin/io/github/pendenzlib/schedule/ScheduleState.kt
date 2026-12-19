@@ -11,25 +11,26 @@ import java.time.Instant
  *
  * @property name the schedule's name, as registered on the builder.
  * @property type the task type it enqueues.
- * @property latest the newest occurrence, or null when there is none.
- * @property lastSuccess the newest occurrence that ended `SUCCEEDED`, or null when none did or retention
+ * @property latestOccurrence the newest occurrence, or null when there is none.
+ * @property lastSucceededOccurrence the newest occurrence that ended `SUCCEEDED`, or null when none did or retention
  *   removed it.
  */
 public class ScheduleState<ID : Any>(
     public val name: String,
     public val type: String,
-    public val latest: TaskRecord<ID>?,
-    public val lastSuccess: TaskRecord<ID>?,
+    public val latestOccurrence: TaskRecord<ID>?,
+    public val lastSucceededOccurrence: TaskRecord<ID>?,
 ) {
     /**
-     * The run time of [latest] while it is open: it will still run, or is on
+     * The run time of [latestOccurrence] while it is open: it will still run, or is on
      * hold. Null when no occurrence is open: before the first check,
      * when the series is broken and no check has repaired it yet, or when
      * the schedule has ended (ADR 0033).
      */
-    public val next: Instant?
-        get() = latest?.takeIf { it.status in Occurrences.OPEN }?.runAt
+    public val nextRunTime: Instant?
+        get() = latestOccurrence?.takeIf { it.status in ScheduleOccurrencePlanner.OPEN_STATUSES }?.runAt
 
     override fun toString(): String =
-        "ScheduleState(name=$name, type=$type, next=$next, lastSuccess=${lastSuccess?.finishedAt})"
+        "ScheduleState(name=$name, type=$type, nextRunTime=$nextRunTime, " +
+            "lastSucceededOccurrence=${lastSucceededOccurrence?.finishedAt})"
 }

@@ -8,8 +8,8 @@ import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.cycle.CycleStarter
 import io.github.pendenzlib.listener.TaskListener
-import io.github.pendenzlib.schedule.Occurrence
-import io.github.pendenzlib.schedule.Occurrences
+import io.github.pendenzlib.schedule.InsertedScheduleOccurrence
+import io.github.pendenzlib.schedule.ScheduleOccurrencePlanner
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.InsertedTask
 import io.github.pendenzlib.store.NewTask
@@ -63,7 +63,7 @@ internal class OutcomeWriter<ID : Any>(
     private val options: WorkerOptions,
 ) {
     private val log = LoggerFactory.getLogger(OutcomeWriter::class.java)
-    private val occurrences = Occurrences(store, registry.schedules)
+    private val occurrences = ScheduleOccurrencePlanner(store, registry.schedules)
     private val cycleStarter = store.cycles?.let { CycleStarter(store, it, registry.cycleSuccessors) }
 
     /**
@@ -127,7 +127,7 @@ internal class OutcomeWriter<ID : Any>(
             }
             // A task that waits for its next attempt or is held is still open: its series gets no occurrence
             if (outcome !is Outcome.Retry && outcome !is Outcome.Deferred && outcome !is Outcome.HandedOver) {
-                val next = occurrences.afterOutcome(tx, task.createdBy, task.type, now)
+                val next = occurrences.ensureOpenOccurrenceAfterOutcome(tx, task.createdBy, task.type, now)
                 if (next != null) events += { next.report(it) }
             }
             ended.block?.let { store.resourceBlocks?.block(tx, it.resource, it.until, it.reason, now) }
@@ -239,9 +239,9 @@ internal class OutcomeWriter<ID : Any>(
     private suspend fun nextOccurrence(
         task: ClaimedTask<ID>,
         now: Instant,
-    ): Occurrence<ID>? =
+    ): InsertedScheduleOccurrence<ID>? =
         try {
-            store.transaction { occurrences.afterOutcome(it, task.createdBy, task.type, now) }
+            store.transaction { occurrences.ensureOpenOccurrenceAfterOutcome(it, task.createdBy, task.type, now) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

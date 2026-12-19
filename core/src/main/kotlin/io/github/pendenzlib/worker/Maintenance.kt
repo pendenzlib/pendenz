@@ -10,7 +10,7 @@ import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.cycle.CyclePass
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.rethrowWhenStopped
-import io.github.pendenzlib.schedule.Occurrences
+import io.github.pendenzlib.schedule.ScheduleOccurrencePlanner
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
 import kotlinx.coroutines.delay
@@ -36,7 +36,7 @@ internal class Maintenance<ID : Any>(
     private val listener: TaskListener<ID>,
 ) {
     private val log = LoggerFactory.getLogger(Maintenance::class.java)
-    private val occurrences = Occurrences(store, registry.schedules)
+    private val occurrences = ScheduleOccurrencePlanner(store, registry.schedules)
     private val failures = RepeatedFailures(options.failureLogInterval)
 
     /**
@@ -115,7 +115,10 @@ internal class Maintenance<ID : Any>(
     suspend fun checkSchedules() {
         occurrences.schedules.forEach { scheduled ->
             isolated("checking schedule ${scheduled.name}") {
-                val occurrence = store.transaction { tx -> occurrences.ensure(tx, scheduled, clock.instant()) }
+                val occurrence =
+                    store.transaction { tx ->
+                        occurrences.ensureOpenOccurrence(tx, scheduled, clock.instant())
+                    }
                 store.afterCommit { occurrence?.report(listener) }
             }
         }

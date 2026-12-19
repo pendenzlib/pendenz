@@ -31,8 +31,8 @@ internal class ScheduleGauges(
     fun update(schedules: List<ScheduleState<*>>) {
         schedules.forEach { schedule ->
             val state = gauges.computeIfAbsent(schedule.name) { register(it, schedule.type) }
-            state.next.set(schedule.next)
-            state.lastSuccess.set(schedule.lastSuccess?.finishedAt)
+            state.next.set(schedule.nextRunTime)
+            state.lastSuccess.set(schedule.lastSucceededOccurrence?.finishedAt)
         }
     }
 

@@ -1310,11 +1310,11 @@ public final class io/github/pendenzlib/resource/TaskResourceAssignment$None : i
 
 public abstract interface class io/github/pendenzlib/schedule/Schedule {
 	public static final field Companion Lio/github/pendenzlib/schedule/Schedule$Companion;
+	public abstract fun calculateNextFireTime (Ljava/time/Instant;)Ljava/time/Instant;
 	public static fun cron (Ljava/lang/String;Ljava/time/ZoneId;)Lio/github/pendenzlib/schedule/Schedule;
 	public static fun daily (Ljava/time/LocalTime;Ljava/time/ZoneId;)Lio/github/pendenzlib/schedule/Schedule;
 	public static fun every (Ljava/time/Duration;)Lio/github/pendenzlib/schedule/Schedule;
 	public static fun every (Ljava/time/Duration;Ljava/time/Instant;)Lio/github/pendenzlib/schedule/Schedule;
-	public abstract fun next (Ljava/time/Instant;)Ljava/time/Instant;
 }
 
 public final class io/github/pendenzlib/schedule/Schedule$Companion {
@@ -1327,10 +1327,10 @@ public final class io/github/pendenzlib/schedule/Schedule$Companion {
 
 public final class io/github/pendenzlib/schedule/ScheduleState {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lio/github/pendenzlib/TaskRecord;Lio/github/pendenzlib/TaskRecord;)V
-	public final fun getLastSuccess ()Lio/github/pendenzlib/TaskRecord;
-	public final fun getLatest ()Lio/github/pendenzlib/TaskRecord;
+	public final fun getLastSucceededOccurrence ()Lio/github/pendenzlib/TaskRecord;
+	public final fun getLatestOccurrence ()Lio/github/pendenzlib/TaskRecord;
 	public final fun getName ()Ljava/lang/String;
-	public final fun getNext ()Ljava/time/Instant;
+	public final fun getNextRunTime ()Ljava/time/Instant;
 	public final fun getType ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }

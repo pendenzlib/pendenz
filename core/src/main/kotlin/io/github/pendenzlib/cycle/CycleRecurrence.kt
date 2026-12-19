@@ -60,7 +60,7 @@ public sealed interface CycleRecurrence {
 
         /** The first start after [after]: the anchor while it lies ahead, a time on the grid from then on. */
         internal fun next(after: Instant): Instant =
-            if (anchor.isAfter(after)) anchor else checkNotNull(grid.next(after))
+            if (anchor.isAfter(after)) anchor else checkNotNull(grid.calculateNextFireTime(after))
 
         override fun equals(other: Any?): Boolean =
             other is AtInterval && other.interval == interval && other.anchor == anchor
@@ -261,7 +261,9 @@ internal fun CycleRecurrence.nextStart(
         }
 
         is CycleRecurrence.Cron -> {
-            checkNotNull(schedule.next(after)) { "the cron expression '$expression' has no fire time after $after" }
+            checkNotNull(schedule.calculateNextFireTime(after)) {
+                "the cron expression '$expression' has no fire time after $after"
+            }
         }
     }
 }

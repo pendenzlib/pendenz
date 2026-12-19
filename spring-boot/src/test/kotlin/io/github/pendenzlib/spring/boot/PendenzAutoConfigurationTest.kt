@@ -383,7 +383,7 @@ class PendenzAutoConfigurationTest {
                 // Assert
                 val state = context.queue<Long>().schedules().single()
                 assertThat(state.name).isEqualTo("daily-statement")
-                assertThat(state.next?.atZone(ZoneOffset.UTC)?.toLocalTime()).isEqualTo(LocalTime.of(12, 30))
+                assertThat(state.nextRunTime?.atZone(ZoneOffset.UTC)?.toLocalTime()).isEqualTo(LocalTime.of(12, 30))
             }
         }
 
@@ -439,7 +439,7 @@ class PendenzAutoConfigurationTest {
                         .queue<Long>()
                         .schedules()
                         .single()
-                        .next
+                        .nextRunTime
                 assertThat(next?.atZone(ZoneOffset.UTC)?.toLocalTime()).isEqualTo(LocalTime.of(3, 15))
             }
         }

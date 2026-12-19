@@ -16,14 +16,14 @@ import java.time.Instant
  * A schedule as registered on the builder: which type to enqueue with
  * which payload, and when (ADR 0033).
  */
-internal class ScheduledTask<P : Any>(
+internal class RegisteredSchedule<P : Any>(
     val name: String,
     val type: TaskType<P>,
     val payload: P,
     val schedule: Schedule,
 ) {
     init {
-        require(NAME.matches(name)) {
+        require(NAME_PATTERN.matches(name)) {
             "schedule name '$name' must be 1 to $MAX_NAME_LENGTH letters, digits, '.', '_' or '-'"
         }
         // A payload the mapping refuses fails when the queue is built, not at the first fire time
@@ -31,21 +31,21 @@ internal class ScheduledTask<P : Any>(
     }
 
     /** The creator of every occurrence; it finds them in the table. */
-    val creator: String = ScheduleMark.PREFIX + name
+    val creator: String = ScheduleCreatorUtils.CREATOR_PREFIX + name
 
     /**
      * How long the longest idempotency key among the next occurrences after
-     * [from] is, or null when the schedule has none: a sample, since a
+     * [startTime] is, or null when the schedule has none: a sample, since a
      * schedule can be any function. The length depends on how fine its fire
      * times are: 20 characters for whole seconds, up to 30 with a fraction.
      */
-    fun longestKey(from: Instant): Int? {
-        var after = from
+    fun calculateLongestKeyLength(startTime: Instant): Int? {
+        var referenceTime = startTime
         var longest: Int? = null
-        repeat(KEY_SAMPLES) {
-            val fireTime = schedule.next(after) ?: return longest
+        repeat(KEY_SAMPLE_COUNT) {
+            val fireTime = schedule.calculateNextFireTime(referenceTime) ?: return longest
             longest = maxOf(longest ?: 0, "$creator@$fireTime".length)
-            after = fireTime
+            referenceTime = fireTime
         }
         return longest
     }
@@ -54,7 +54,7 @@ internal class ScheduledTask<P : Any>(
      * The occurrence at [fireTime], keyed by it, so that every instance inserts it at most once; a repeat
      * never replaces it, whatever the type's [OnDuplicateKey] (ADR 0044).
      */
-    fun <ID : Any> occurrence(
+    fun <ID : Any> createOccurrence(
         fireTime: Instant,
         now: Instant,
     ): NewTask<ID> {
@@ -62,14 +62,17 @@ internal class ScheduledTask<P : Any>(
         return type.newTask(payload, spec, now, replaceable = false)
     }
 
-    override fun toString(): String = "ScheduledTask($name, ${type.name}, $schedule)"
+    override fun toString(): String = "RegisteredSchedule($name, ${type.name}, $schedule)"
 
     private companion object {
         const val MAX_NAME_LENGTH = 100
 
-        /** How many occurrences [longestKey] looks at; enough for fire times that alternate in their fraction. */
-        const val KEY_SAMPLES = 10
-        val NAME = Regex("[A-Za-z0-9._-]{1,$MAX_NAME_LENGTH}")
+        /**
+         * How many occurrences [calculateLongestKeyLength] looks at; enough for fire times that alternate
+         * in their fraction.
+         */
+        const val KEY_SAMPLE_COUNT = 10
+        val NAME_PATTERN = Regex("[A-Za-z0-9._-]{1,$MAX_NAME_LENGTH}")
     }
 }
 
@@ -77,19 +80,21 @@ internal class ScheduledTask<P : Any>(
  * The `schedule:` prefix that marks occurrences in `created_by` and in the
  * idempotency key; nobody else may use it (ADR 0033).
  */
-internal object ScheduleMark {
-    const val PREFIX: String = "schedule:"
+internal object ScheduleCreatorUtils {
+    const val CREATOR_PREFIX: String = "schedule:"
 
     fun requireNotReserved(
         what: String,
         value: String?,
     ) {
-        require(value?.startsWith(PREFIX) != true) { "$what '$value' starts with '$PREFIX', which schedules reserve" }
+        require(value?.startsWith(CREATOR_PREFIX) != true) {
+            "$what '$value' starts with '$CREATOR_PREFIX', which schedules reserve"
+        }
     }
 }
 
 /** An occurrence that was inserted, for the listener. */
-internal class Occurrence<ID : Any>(
+internal class InsertedScheduleOccurrence<ID : Any>(
     val id: ID,
     val task: NewTask<ID>,
 ) {
@@ -100,9 +105,9 @@ internal class Occurrence<ID : Any>(
 }
 
 /** Keeps one open occurrence ahead per schedule (ADR 0033). */
-internal class Occurrences<ID : Any>(
+internal class ScheduleOccurrencePlanner<ID : Any>(
     private val store: TaskStore<ID>,
-    val schedules: List<ScheduledTask<*>>,
+    val schedules: List<RegisteredSchedule<*>>,
 ) {
     private val byCreator = schedules.associateBy { it.creator }
 
@@ -114,24 +119,28 @@ internal class Occurrences<ID : Any>(
      * or a cycle's task, is no occurrence: its end cannot leave the
      * schedule without an open one, so it is not checked (ADR 0047).
      */
-    fun afterOutcome(
-        tx: StoreTransaction,
+    fun ensureOpenOccurrenceAfterOutcome(
+        transaction: StoreTransaction,
         createdBy: String?,
         type: String,
         now: Instant,
-    ): Occurrence<ID>? = byCreator[createdBy]?.takeIf { it.type.name == type }?.let { ensure(tx, it, now) }
+    ): InsertedScheduleOccurrence<ID>? =
+        byCreator[createdBy]
+            ?.takeIf {
+                it.type.name == type
+            }?.let { ensureOpenOccurrence(transaction, it, now) }
 
     /** Reads where [scheduled] stands: its newest occurrence and its newest successful one (ADR 0034). */
-    fun state(
-        tx: StoreTransaction,
-        scheduled: ScheduledTask<*>,
+    fun readState(
+        transaction: StoreTransaction,
+        scheduled: RegisteredSchedule<*>,
     ): ScheduleState<ID> {
         val types = setOf(scheduled.type.name)
-        val latest = store.search(tx, TaskQuery(scheduled.creator, types, limit = 1)).firstOrNull()
+        val latest = store.search(transaction, TaskQuery(scheduled.creator, types, limit = 1)).firstOrNull()
         val lastSuccess =
             latest?.takeIf { it.status == TaskStatus.SUCCEEDED }
                 ?: store
-                    .search(tx, TaskQuery(scheduled.creator, types, setOf(TaskStatus.SUCCEEDED), limit = 1))
+                    .search(transaction, TaskQuery(scheduled.creator, types, setOf(TaskStatus.SUCCEEDED), limit = 1))
                     .firstOrNull()
         return ScheduleState(scheduled.name, scheduled.type.name, latest, lastSuccess)
     }
@@ -142,23 +151,23 @@ internal class Occurrences<ID : Any>(
      * Returns the occurrence when a row was inserted; a fire time whose
      * occurrence exists already, say one an operator cancelled, inserts none.
      */
-    fun ensure(
-        tx: StoreTransaction,
-        scheduled: ScheduledTask<*>,
+    fun ensureOpenOccurrence(
+        transaction: StoreTransaction,
+        scheduled: RegisteredSchedule<*>,
         now: Instant,
-    ): Occurrence<ID>? {
-        store.lockSchedule(tx, scheduled.name)
-        val newest = store.search(tx, TaskQuery(scheduled.creator, setOf(scheduled.type.name), limit = 1))
-        val fireTime = scheduled.schedule.next(now)
-        if (newest.firstOrNull()?.status?.let { it in OPEN } == true || fireTime == null) return null
-        val task = scheduled.occurrence<ID>(fireTime, now)
-        val inserted = store.insert(tx, task)
-        return Occurrence(inserted.id, task).takeIf { inserted.isNew }
+    ): InsertedScheduleOccurrence<ID>? {
+        store.lockSchedule(transaction, scheduled.name)
+        val newest = store.search(transaction, TaskQuery(scheduled.creator, setOf(scheduled.type.name), limit = 1))
+        val fireTime = scheduled.schedule.calculateNextFireTime(now)
+        if (newest.firstOrNull()?.status?.let { it in OPEN_STATUSES } == true || fireTime == null) return null
+        val task = scheduled.createOccurrence<ID>(fireTime, now)
+        val inserted = store.insert(transaction, task)
+        return InsertedScheduleOccurrence(inserted.id, task).takeIf { inserted.isNew }
     }
 
     companion object {
         /** What holds a series: an occurrence that will still run, or is held, whatever held it (ADR 0054). */
-        val OPEN =
+        val OPEN_STATUSES =
             setOf(
                 TaskStatus.SCHEDULED,
                 TaskStatus.PENDING,

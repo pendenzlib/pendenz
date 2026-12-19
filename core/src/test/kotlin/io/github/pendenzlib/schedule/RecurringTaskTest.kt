@@ -344,9 +344,9 @@ class RecurringTaskTest {
 
                 assertThat(state.name).isEqualTo("hourly-digest")
                 assertThat(state.type).isEqualTo("send-digest")
-                assertThat(state.latest).isNull()
-                assertThat(state.next).isNull()
-                assertThat(state.lastSuccess).isNull()
+                assertThat(state.latestOccurrence).isNull()
+                assertThat(state.nextRunTime).isNull()
+                assertThat(state.lastSucceededOccurrence).isNull()
             }
 
         @Test
@@ -358,8 +358,8 @@ class RecurringTaskTest {
 
                 val state = pendenz.schedules().single()
 
-                assertThat(state.next).isEqualTo(Instant.parse("2026-10-19T10:00:00Z"))
-                assertThat(state.latest?.status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(state.nextRunTime).isEqualTo(Instant.parse("2026-10-19T10:00:00Z"))
+                assertThat(state.latestOccurrence?.status).isEqualTo(TaskStatus.SCHEDULED)
             }
 
         @Test
@@ -373,9 +373,9 @@ class RecurringTaskTest {
 
                 val state = pendenz.schedules().single()
 
-                assertThat(state.lastSuccess?.runAt).isEqualTo(Instant.parse("2026-10-19T10:00:00Z"))
-                assertThat(state.lastSuccess?.status).isEqualTo(TaskStatus.SUCCEEDED)
-                assertThat(state.next).isEqualTo(Instant.parse("2026-10-19T11:00:00Z"))
+                assertThat(state.lastSucceededOccurrence?.runAt).isEqualTo(Instant.parse("2026-10-19T10:00:00Z"))
+                assertThat(state.lastSucceededOccurrence?.status).isEqualTo(TaskStatus.SUCCEEDED)
+                assertThat(state.nextRunTime).isEqualTo(Instant.parse("2026-10-19T11:00:00Z"))
             }
 
         @Test
@@ -393,8 +393,8 @@ class RecurringTaskTest {
 
                 val state = pendenz.schedules().single()
 
-                assertThat(state.lastSuccess?.runAt).isEqualTo(Instant.parse("2026-10-19T10:00:00Z"))
-                assertThat(state.next).isEqualTo(Instant.parse("2026-10-19T12:00:00Z"))
+                assertThat(state.lastSucceededOccurrence?.runAt).isEqualTo(Instant.parse("2026-10-19T10:00:00Z"))
+                assertThat(state.nextRunTime).isEqualTo(Instant.parse("2026-10-19T12:00:00Z"))
             }
 
         @Test
@@ -407,8 +407,8 @@ class RecurringTaskTest {
 
                 val state = pendenz.schedules().single()
 
-                assertThat(state.latest?.status).isEqualTo(TaskStatus.CANCELLED)
-                assertThat(state.next).isNull()
+                assertThat(state.latestOccurrence?.status).isEqualTo(TaskStatus.CANCELLED)
+                assertThat(state.nextRunTime).isNull()
             }
 
         @Test
@@ -425,8 +425,8 @@ class RecurringTaskTest {
 
                 val state = pendenz.schedules().single()
 
-                assertThat(state.lastSuccess).isNull()
-                assertThat(state.next).isEqualTo(Instant.parse("2026-10-19T11:00:00Z"))
+                assertThat(state.lastSucceededOccurrence).isNull()
+                assertThat(state.nextRunTime).isEqualTo(Instant.parse("2026-10-19T11:00:00Z"))
             }
 
         @Test
