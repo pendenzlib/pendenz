@@ -50,7 +50,7 @@ class ClaimStrategyTest {
                 repeat(50) { pendenz.enqueue(work, Item("cycle-$it")) { lane = "cycle-1" } }
                 pendenz.enqueue(work, Item("single"))
 
-                pendenz.runPending(WorkerOptions(parallelism = 1, claimStrategy = FairClaim()))
+                pendenz.runPending(WorkerOptions(parallelism = 1, claimStrategy = FairClaimStrategy()))
 
                 assertThat(ran.indexOf("single")).isEqualTo(1)
             }
@@ -59,7 +59,7 @@ class ClaimStrategyTest {
         fun `runPending - three lanes and one task per poll - visits the lanes in turn across polls`() =
             runBlocking<Unit> {
                 // Arrange
-                val strategy = FairClaim()
+                val strategy = FairClaimStrategy()
                 val pendenz = pendenz()
                 listOf("a", "b", "c").forEach { lane ->
                     repeat(2) { pendenz.enqueue(work, Item("$lane$it"), EnqueueOptions(lane = lane)) }
@@ -79,7 +79,7 @@ class ClaimStrategyTest {
                     repeat(count) { pendenz.enqueue(work, Item("$lane$it"), EnqueueOptions(lane = lane)) }
                 }
 
-                pendenz.runPending(WorkerOptions(parallelism = 1, claimStrategy = FairClaim()))
+                pendenz.runPending(WorkerOptions(parallelism = 1, claimStrategy = FairClaimStrategy()))
 
                 assertThat(ran).containsExactly("a0", "b0", "c0", "a1", "c1")
             }
@@ -98,7 +98,7 @@ class ClaimStrategyTest {
                     }
                 }
 
-                pendenz.runPending(WorkerOptions(parallelism = 1, claimStrategy = FairClaim()))
+                pendenz.runPending(WorkerOptions(parallelism = 1, claimStrategy = FairClaimStrategy()))
 
                 assertThat(ran).startsWith("urgent-0", "urgent-1")
                 assertThat(ran).hasSize(5)
@@ -112,7 +112,7 @@ class ClaimStrategyTest {
                 repeat(3) { pendenz.enqueue(work, Item("a$it")) { lane = "a" } }
                 pendenz.enqueue(work, Item("b0")) { lane = "b" }
 
-                pendenz.runPending(WorkerOptions(parallelism = 4, claimStrategy = FairClaim()))
+                pendenz.runPending(WorkerOptions(parallelism = 4, claimStrategy = FairClaimStrategy()))
 
                 assertThat(ran).containsExactly("a0", "b0", "a1", "a2")
             }
@@ -121,24 +121,24 @@ class ClaimStrategyTest {
     @Nested
     inner class EmptyVisits {
         /** A hundred due groups, none of which yields a task: a resource filled up or another worker came first. */
-        private inner class EmptyGroups : Claims<Long> {
+        private inner class EmptyGroups : ClaimContext<Long> {
             val visited = mutableListOf<String?>()
 
-            override fun dueGroups(): List<ClaimGroup> = (1..100).map { ClaimGroup(0, "work", "lane-$it") }
+            override fun readDueGroups(): List<ClaimGroup> = (1..100).map { ClaimGroup(0, "work", "lane-$it") }
 
-            override fun fromGroup(
+            override fun claimFromGroup(
                 group: ClaimGroup,
                 limit: Int,
             ): List<ClaimedTask<Long>> = emptyList<ClaimedTask<Long>>().also { visited += group.lane }
 
-            override fun oldest(limit: Int): List<ClaimedTask<Long>> = emptyList()
+            override fun claimOldest(limit: Int): List<ClaimedTask<Long>> = emptyList()
         }
 
         @Test
         fun `claim - a hundred groups that all come back empty, three free permits - stops after three visits`() {
             val claims = EmptyGroups()
 
-            FairClaim().claim(claims, ClaimRequest(mapOf("work" to 1), 3))
+            FairClaimStrategy().claim(claims, ClaimRequest(mapOf("work" to 1), 3))
 
             assertThat(claims.visited).containsExactly("lane-1", "lane-2", "lane-3")
         }
@@ -146,7 +146,7 @@ class ClaimStrategyTest {
         @Test
         fun `claim - poll stopped by empty visits - the next poll continues after the last group visited`() {
             // Arrange
-            val strategy = FairClaim()
+            val strategy = FairClaimStrategy()
             val claims = EmptyGroups()
             strategy.claim(claims, ClaimRequest(mapOf("work" to 1), 3))
             claims.visited.clear()
@@ -216,7 +216,7 @@ class ClaimStrategyTest {
                     }
                 }
 
-                val claimed = claim(FairClaim(), mapOf("bulk" to 3), limit = 8)
+                val claimed = claim(FairClaimStrategy(), mapOf("bulk" to 3), limit = 8)
 
                 assertThat(claimed).containsExactly("a0", "a1", "a2", "b0", "b1", "b2", "a3", "b3")
             }
@@ -229,7 +229,7 @@ class ClaimStrategyTest {
                 val pendenz = bulkPendenz(bulk)
                 repeat(3) { pendenz.enqueue(bulk, Item("a$it")) { lane = "a" } }
                 repeat(3) { pendenz.enqueue(bulk, Item("b$it")) { lane = "b" } }
-                val strategy = FairClaim()
+                val strategy = FairClaimStrategy()
 
                 // Act
                 val first = claim(strategy, mapOf("bulk" to 10), limit = 2)
@@ -280,7 +280,7 @@ class ClaimStrategyTest {
                 repeat(50) { pendenz.enqueue(work, Item("cycle-$it")) { lane = "cycle-1" } }
                 pendenz.enqueue(work, Item("single"))
 
-                pendenz.runPending(WorkerOptions(parallelism = 1, claimStrategy = FifoClaim))
+                pendenz.runPending(WorkerOptions(parallelism = 1, claimStrategy = FifoClaimStrategy))
 
                 assertThat(ran.indexOf("single")).isEqualTo(50)
             }
@@ -293,7 +293,7 @@ class ClaimStrategyTest {
                 pendenz.enqueue(work, Item("normal"))
                 pendenz.enqueue(work, Item("urgent")) { priority = 1 }
 
-                pendenz.runPending(WorkerOptions(parallelism = 1, claimStrategy = FifoClaim))
+                pendenz.runPending(WorkerOptions(parallelism = 1, claimStrategy = FifoClaimStrategy))
 
                 assertThat(ran).containsExactly("urgent", "normal")
             }

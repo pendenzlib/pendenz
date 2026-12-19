@@ -7,10 +7,10 @@ import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskHandler
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.claim.ClaimContext
 import io.github.pendenzlib.claim.ClaimRequest
 import io.github.pendenzlib.claim.ClaimStrategy
-import io.github.pendenzlib.claim.Claims
-import io.github.pendenzlib.claim.FairClaim
+import io.github.pendenzlib.claim.FairClaimStrategy
 import io.github.pendenzlib.javaapi.BlockingTaskInterceptor
 import io.github.pendenzlib.javaapi.PendenzJava
 import io.github.pendenzlib.listener.CallerDefaults
@@ -986,15 +986,15 @@ class PendenzAutoConfigurationTest {
             TaskRegistration.of(SEND_WITH_RECEIPT, RECEIPT, ReceiptHandler::class.java)
     }
 
-    /** FairClaim, counting the tasks it claims, to show the worker uses the bean. */
+    /** FairClaimStrategy, counting the tasks it claims, to show the worker uses the bean. */
     class CountingClaim : ClaimStrategy {
         val claimed = AtomicInteger()
-        private val fair = FairClaim()
+        private val fair = FairClaimStrategy()
 
         override fun <ID : Any> claim(
-            claims: Claims<ID>,
+            claimContext: ClaimContext<ID>,
             request: ClaimRequest,
-        ): List<ClaimedTask<ID>> = fair.claim(claims, request).also { claimed.addAndGet(it.size) }
+        ): List<ClaimedTask<ID>> = fair.claim(claimContext, request).also { claimed.addAndGet(it.size) }
     }
 
     @Configuration(proxyBeanMethods = false)

@@ -12,7 +12,7 @@ import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.Verdict
 import io.github.pendenzlib.WakeUp
 import io.github.pendenzlib.WorkerOptions
-import io.github.pendenzlib.claim.FairClaim
+import io.github.pendenzlib.claim.FairClaimStrategy
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.payload.PayloadCodec
 import io.github.pendenzlib.schedule.Schedule
@@ -151,7 +151,7 @@ class WorkerResilienceTest {
             inner.lockSchedule(tx, name)
         }
 
-        /** The first step of every poll under the default [FairClaim], so a stall here is a stall of the claim. */
+        /** The first step of every poll under the default [FairClaimStrategy]; a stall here stalls the claim. */
         override fun dueGroups(
             tx: StoreTransaction,
             types: Collection<String>,
@@ -517,7 +517,7 @@ class WorkerResilienceTest {
                 val id = pendenz.enqueue(greet, Greeting("Dan"))
                 store.stallClaims = true
                 val worker = startWorker(pendenz)
-                // The poll under the default FairClaim starts with dueGroups, where the store stalls it
+                // The poll under the default FairClaimStrategy starts with dueGroups, where the store stalls it
                 assertThat(store.claimStarted.await(10, TimeUnit.SECONDS)).describedAs("claim started").isTrue()
 
                 // Act: cancelled while the claim is in flight, then the claim is let through

@@ -3,7 +3,7 @@ package io.github.pendenzlib.spring.boot
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.WakeUp
 import io.github.pendenzlib.claim.ClaimStrategy
-import io.github.pendenzlib.claim.FairClaim
+import io.github.pendenzlib.claim.FairClaimStrategy
 import io.github.pendenzlib.connection.ConnectionProvider
 import io.github.pendenzlib.javaapi.PendenzJava
 import io.github.pendenzlib.schema.IdType
@@ -156,7 +156,7 @@ public class PendenzAutoConfiguration {
             val options =
                 properties.worker.toOptions(
                     wakeUp.getIfAvailable { WakeUp.POLLING },
-                    claimStrategy.getIfAvailable { FairClaim() },
+                    claimStrategy.getIfAvailable { FairClaimStrategy() },
                 )
             return PendenzWorkerLifecycle(pendenz, options, companions.orderedStream().toList())
         }

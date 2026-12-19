@@ -1,7 +1,7 @@
 package io.github.pendenzlib
 
 import io.github.pendenzlib.claim.ClaimStrategy
-import io.github.pendenzlib.claim.FairClaim
+import io.github.pendenzlib.claim.FairClaimStrategy
 import java.time.Duration
 
 /**
@@ -57,7 +57,7 @@ public class WorkerOptions(
     public val maintenanceInterval: Duration = DEFAULT_MAINTENANCE_INTERVAL,
     public val retentionBatchSize: Int = DEFAULT_RETENTION_BATCH_SIZE,
     public val wakeUp: WakeUp = DEFAULT_WAKE_UP,
-    public val claimStrategy: ClaimStrategy = FairClaim(),
+    public val claimStrategy: ClaimStrategy = FairClaimStrategy(),
     refusedWriteRetry: Duration? = null,
     public val promotionBatchSize: Int = DEFAULT_PROMOTION_BATCH_SIZE,
     public val cycleInterval: Duration? = null,
@@ -163,7 +163,7 @@ public class WorkerOptions(
         /** How the worker waits when a poll found nothing, for example `PostgresNotify`. */
         public fun wakeUp(value: WakeUp): Builder = apply { wakeUp = value }
 
-        /** Which due tasks a poll takes; `FairClaim` by default, `FifoClaim` for arrival order. */
+        /** Which due tasks a poll takes; `FairClaimStrategy` by default, `FifoClaimStrategy` for arrival order. */
         public fun claimStrategy(value: ClaimStrategy): Builder = apply { claimStrategy = value }
 
         /** How long a write the database refuses is repeated, at most half the lock timeout (ADR 0048). */

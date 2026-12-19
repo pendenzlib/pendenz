@@ -1,7 +1,7 @@
 package io.github.pendenzlib.worker
 
 import io.github.pendenzlib.TaskStatus
-import io.github.pendenzlib.claim.Claims
+import io.github.pendenzlib.claim.ClaimContext
 import io.github.pendenzlib.connection.DataSourceConnectionProvider
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
@@ -15,7 +15,6 @@ import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.jdbc.JdbcTaskStore
 import io.github.pendenzlib.testing.PostgresDatabase
-import io.github.pendenzlib.testing.dueGroups
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -47,7 +46,7 @@ class PollClaimsTest {
             store.transaction { store.resourceLimits!!.setLimit(it, ResourceLimit("mail-server", 2)) }
             repeat(5) { enqueue(resource = "mail-server") }
 
-            val claimed = poll { claims -> claims.fromGroup(ClaimGroup(0, "mail", null), 10).size }
+            val claimed = poll { claims -> claims.claimFromGroup(ClaimGroup(0, "mail", null), 10).size }
 
             assertThat(claimed).isEqualTo(2)
         }
@@ -58,11 +57,11 @@ class PollClaimsTest {
             // Arrange: tenant-a's resource is busy with a running task, tenant-b's is free
             store.transaction { store.resourceLimits!!.setLimit(it, ResourceLimit("customer:%", 1)) }
             enqueue(lane = "tenant-a", resource = "customer:a")
-            poll { claims -> claims.oldest(1).size }
+            poll { claims -> claims.claimOldest(1).size }
             enqueue(lane = "tenant-a", resource = "customer:a")
             enqueue(lane = "tenant-b", resource = "customer:b")
 
-            val lanes = poll { claims -> claims.dueGroups().map { it.lane } }
+            val lanes = poll { claims -> claims.readDueGroups().map { it.lane } }
 
             assertThat(lanes).containsExactly("tenant-b")
         }
@@ -77,8 +76,8 @@ class PollClaimsTest {
 
             val claimed =
                 poll { claims ->
-                    claims.fromGroup(ClaimGroup(0, "mail", "tenant-a"), 1).size +
-                        claims.fromGroup(ClaimGroup(0, "mail", "tenant-b"), 1).size
+                    claims.claimFromGroup(ClaimGroup(0, "mail", "tenant-a"), 1).size +
+                        claims.claimFromGroup(ClaimGroup(0, "mail", "tenant-b"), 1).size
                 }
 
             assertThat(claimed).isEqualTo(1)
@@ -103,7 +102,7 @@ class PollClaimsTest {
     }
 
     /** One poll as the worker runs it: lock, tally, then [use] the claims. */
-    private suspend fun <T> poll(use: (Claims<Long>) -> T): T =
+    private suspend fun <T> poll(use: (ClaimContext<Long>) -> T): T =
         store.transaction { tx: StoreTransaction ->
             val limits = store.resourceLimits!!
             limits.lockClaims(tx)

@@ -667,32 +667,32 @@ public final class io/github/pendenzlib/WorkerOptions$Companion {
 	public final fun builder ()Lio/github/pendenzlib/WorkerOptions$Builder;
 }
 
+public abstract interface class io/github/pendenzlib/claim/ClaimContext {
+	public abstract fun claimFromGroup (Lio/github/pendenzlib/store/ClaimGroup;I)Ljava/util/List;
+	public abstract fun claimOldest (I)Ljava/util/List;
+	public abstract fun readDueGroups ()Ljava/util/List;
+}
+
 public final class io/github/pendenzlib/claim/ClaimRequest {
 	public fun <init> (Ljava/util/Map;I)V
-	public final fun batchSizeOf (Ljava/lang/String;)I
-	public final fun getBatchSizes ()Ljava/util/Map;
+	public final fun getBatchSizeByType ()Ljava/util/Map;
+	public final fun getBatchSizeOf (Ljava/lang/String;)I
 	public final fun getLimit ()I
 	public final fun getTypes ()Ljava/util/Set;
 }
 
 public abstract interface class io/github/pendenzlib/claim/ClaimStrategy {
-	public abstract fun claim (Lio/github/pendenzlib/claim/Claims;Lio/github/pendenzlib/claim/ClaimRequest;)Ljava/util/List;
+	public abstract fun claim (Lio/github/pendenzlib/claim/ClaimContext;Lio/github/pendenzlib/claim/ClaimRequest;)Ljava/util/List;
 }
 
-public abstract interface class io/github/pendenzlib/claim/Claims {
-	public abstract fun dueGroups ()Ljava/util/List;
-	public abstract fun fromGroup (Lio/github/pendenzlib/store/ClaimGroup;I)Ljava/util/List;
-	public abstract fun oldest (I)Ljava/util/List;
-}
-
-public final class io/github/pendenzlib/claim/FairClaim : io/github/pendenzlib/claim/ClaimStrategy {
+public final class io/github/pendenzlib/claim/FairClaimStrategy : io/github/pendenzlib/claim/ClaimStrategy {
 	public fun <init> ()V
-	public fun claim (Lio/github/pendenzlib/claim/Claims;Lio/github/pendenzlib/claim/ClaimRequest;)Ljava/util/List;
+	public fun claim (Lio/github/pendenzlib/claim/ClaimContext;Lio/github/pendenzlib/claim/ClaimRequest;)Ljava/util/List;
 }
 
-public final class io/github/pendenzlib/claim/FifoClaim : io/github/pendenzlib/claim/ClaimStrategy {
-	public static final field INSTANCE Lio/github/pendenzlib/claim/FifoClaim;
-	public fun claim (Lio/github/pendenzlib/claim/Claims;Lio/github/pendenzlib/claim/ClaimRequest;)Ljava/util/List;
+public final class io/github/pendenzlib/claim/FifoClaimStrategy : io/github/pendenzlib/claim/ClaimStrategy {
+	public static final field INSTANCE Lio/github/pendenzlib/claim/FifoClaimStrategy;
+	public fun claim (Lio/github/pendenzlib/claim/ClaimContext;Lio/github/pendenzlib/claim/ClaimRequest;)Ljava/util/List;
 }
 
 public abstract interface class io/github/pendenzlib/connection/ConnectionProvider {

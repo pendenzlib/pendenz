@@ -1,6 +1,6 @@
 package io.github.pendenzlib.worker
 
-import io.github.pendenzlib.claim.Claims
+import io.github.pendenzlib.claim.ClaimContext
 import io.github.pendenzlib.resource.ResourceLimit
 import io.github.pendenzlib.resource.ResourceRate
 import io.github.pendenzlib.store.ClaimGroup
@@ -13,7 +13,7 @@ import io.github.pendenzlib.store.likeRegex
 import java.time.Instant
 
 /**
- * The [Claims] of one poll: claims for the worker under its lock deadline
+ * The [ClaimContext] of one poll: claims for the worker under its lock deadline
  * and, with resource limits or rates, skips full resources and counts what
  * it claims, so the next call of the same poll sees it (ADR 0029, ADR
  * 0040). With limits or rates, it claims one task per statement, because a
@@ -28,15 +28,16 @@ internal class PollClaims<ID : Any>(
     private val now: Instant,
     private val lockedUntil: Instant,
     private val resources: PollResources,
-) : Claims<ID> {
-    override fun dueGroups(): List<ClaimGroup> = store.dueGroups(tx, types, terms())
+) : ClaimContext<ID> {
+    override fun readDueGroups(): List<ClaimGroup> = store.dueGroups(tx, types, terms())
 
-    override fun fromGroup(
+    override fun claimFromGroup(
         group: ClaimGroup,
         limit: Int,
     ): List<ClaimedTask<ID>> = take(limit) { n -> store.claimFromGroup(tx, group, n, terms()) }
 
-    override fun oldest(limit: Int): List<ClaimedTask<ID>> = take(limit) { n -> store.claim(tx, types, n, terms()) }
+    override fun claimOldest(limit: Int): List<ClaimedTask<ID>> =
+        take(limit) { n -> store.claim(tx, types, n, terms()) }
 
     private fun terms() = ClaimTerms(workerId, now, lockedUntil, resources.filter())
 
