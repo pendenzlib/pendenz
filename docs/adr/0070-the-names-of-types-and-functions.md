@@ -115,7 +115,7 @@ kind of the type, and the kind is one of two.
 | Last word | The type |
 |---|---|
 | `Policy`, `Strategy`, `Rule` | decides; it is set, registered or written as a row |
-| `Provider`, `Source`, `Resolver`, `Factory`, `Generator` | supplies, derives or builds something when asked |
+| `Provider`, `Source`, `Factory`, `Generator` | supplies or builds something when asked |
 | `Handler`, `Listener`, `Interceptor`, `Validator`, `Gate`, `Filter`, `Job` | is called by the queue at a point of a run |
 | `Codec`, `Mapper`, `Formatter`, `Migrator`, `Quoter`, `Binder` | turns one form into another |
 | `Store`, `Dialect`, `Registry`, `Buffer` | holds rows or entries and answers for them |
@@ -130,8 +130,8 @@ word for what the value is for:
 | Last word | The type |
 |---|---|
 | `Task`, `Cycle`, `Lock`, `Run`, `Attempt`, `Occurrence`, `Recurrence`, `Schedule`, `Backlog`, `Retention`, `Transaction` | is that thing of the domain, with its state in front where it has one: `ClaimedTask`, `DueCycle`, `ExpiredLock`, `EndedRun` |
-| `Resource`, `Block`, `Limit`, `Rate`, `Move`, `Plan`, `Group`, `End`, `Operation`, `Type`, `Mode`, `Status`, `State`, `Prefix`, `Width` | is one value of the domain |
-| `Options`, `Request`, `Query`, `Cursor`, `Setting`, `Input`, `Registration`, `Definition`, `Config`, `Properties` | what a call, a row or a declaration asks for |
+| `Resource`, `Block`, `Limit`, `Rate`, `Move`, `Plan`, `Group`, `End`, `Operation`, `Action`, `Type`, `Status`, `State`, `Prefix`, `Width` | is one value of the domain |
+| `Options`, `Request`, `Query`, `Cursor`, `Setting`, `Input`, `Registration`, `Definition`, `Assignment`, `Config`, `Properties` | what a call, a row or a declaration asks for |
 | `Record`, `Event`, `Result`, `Outcome`, `Verdict`, `Finding`, `Reply`, `Error`, `Exception` | what a call or a run reports |
 | `Table`, `Column`, `Row`, `Mapping`, `Schema`, `Sql` | names or text of the database |
 | `Context`, `Pair`, `Bean` | what is handed to a callback, or two or one of something kept together |
@@ -295,7 +295,7 @@ Public:
 | `ResultValidator` | `TaskResultValidator` | core | validates the result of a task against its payload |
 | `Verdict` | `TaskResultVerdict` | core | what the validator says about the result of a task |
 | `Outcome` | `TaskRunOutcome` | core | how one run of a claimed task ended, as a store writes it |
-| `OnDuplicateKey` | `DuplicateKeyMode` | core | what an enqueue does when its idempotency key is taken |
+| `OnDuplicateKey` | `DuplicateKeyAction` | core | what an enqueue does when its idempotency key is taken: keep or replace |
 | `JsonPayload` | `JsonPayloadMapping` | core | the payload as one JSON column |
 | `ColumnsPayload` | `ColumnPayloadMapping` | core | the payload as typed columns |
 | `PayloadUpgrade` | `PayloadVersionMigrator` | core | rewrites a stored payload from one version to the next |
@@ -304,7 +304,7 @@ Public:
 | `Cycles` | `CycleService` | core | the operations on cycles, `pendenz.cycles` |
 | `Resources` | `ResourceService` | core | the operations on resources, `pendenz.resources` |
 | `CycleTasks` | `CycleTaskDefinition` | core | where the tasks of a cycle come from: a query or payloads |
-| `TaskResource` | `TaskResourceResolver` | core | derives the resource of a task from its payload |
+| `TaskResource` | `TaskResourceAssignment` | core | which resource the tasks of a type run against, with the limit and rate to seed |
 | `TaskStatusTransitions` | `TaskStatusTransitionUtils` | core | the legal changes of status of a task |
 | `CycleStatusTransitions` | `CycleStatusTransitionUtils` | core | the legal changes of status of a cycle |
 | `PostgresDdl` | `PostgresDdlGenerator` | core | generates the DDL of the tables |
@@ -404,32 +404,35 @@ A test class follows the class it names (`<Class>Test`).
 How properties, parameters and constants are named is the subject of
 another decision. One rule is needed here, so that this decision
 leaves no name behind that says the old word: **a public property
-that holds one of the renamed types and was named after the old name
-follows the new one**, and so do its setter on a builder and a
-constant of the same name.
+that holds something that does, a rule, a strategy, a provider, a
+formatter, has the name of its type**, as `retryPolicy`,
+`claimStrategy` and `connectionProvider` have today, and so do its
+setter on a builder and a constant of the same name. A property that
+holds a value is named after what the value stands for and keeps its
+name where that is still true: `CyclePlan.tasks`, `TaskType.resource`.
 
 | Today | New | Type |
 |---|---|---|
 | `OperatorMove.action`, `CycleEvent.action` | `operation` | `QueueOperation` |
 | `Pendenz.tables` | `schema` | `QueueSchema` |
 | `TaskTable.columns` and the same on the seven other tables | `columnMapping` | `TaskColumnMapping` and its siblings |
-| `CyclePlan.tasks` | `taskDefinition` | `CycleTaskDefinition` |
-| `TaskType.resource`, `TaskType.Builder.resource(...)` | `resourceResolver` | `TaskResourceResolver` |
-| `TaskType.onDuplicateKey`, its setter | `duplicateKeyMode` | `DuplicateKeyMode` |
-| `TaskType.hold` | `holdOnEnqueue` | `HoldOnEnqueueRule` |
+| `TaskType.onDuplicateKey`, its setter | `duplicateKeyAction` | `DuplicateKeyAction` |
+| `TaskType.hold` | `holdOnEnqueueRule` | `HoldOnEnqueueRule` |
 | `WorkerOptions.wakeUp`, `DEFAULT_WAKE_UP` | `wakeUpStrategy`, `DEFAULT_WAKE_UP_STRATEGY` | `WorkerWakeUpStrategy` |
 | `Pendenz.callerDefaults` | `callerContextProvider` | `CallerContextProvider` |
 
 `Pendenz.cycles` and `Pendenz.resources` keep their names: a call
 reads `pendenz.cycles.start(...)`, and the property names what the
 service is for. `TaskResultConfig.validator` keeps its name; it says
-what it holds. The list was taken by a script from the public
+what it holds. An application then writes
+`resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 4)`
+and `duplicateKeyAction = DuplicateKeyAction.REPLACE`. The list was taken by a script from the public
 properties whose declared type is in the table of types; a property
 whose type is inferred was not found by it.
 
 ### The public functions that change
 
-80 functions. The list is taken from the functions the script found
+81 functions. The list is taken from the functions the script found
 without a verb at their start; whether each asks the database was
 read from its KDoc or its body.
 
@@ -481,7 +484,8 @@ read from its KDoc or its body.
 | `CycleStatusTransitions.sourcesOf(to)` | `CycleStatusTransitionUtils.getSourcesOf` | as above |
 | `RetryPolicy.nextAttemptAt(failure)` | `calculateNextAttemptAt` | computes from its argument |
 | `Schedule.next(after)` | `calculateNextFireTime` | as above |
-| `TaskResource.resourceFor(payload)` | `TaskResourceResolver.resolve` | the verb of the last word |
+| `TaskResource.resourceFor(payload)` | `TaskResourceAssignment.resolveResource` | derives it from its argument |
+| `Hold.rule { }` | `HoldOnEnqueueRule.of { }` | the type says `Rule` already |
 | `CallerDefaults.actor()` | `CallerContextProvider.resolveActor` | derives it from the context of the call |
 | `CallerDefaults.correlationId()` | `CallerContextProvider.resolveCorrelationId` | as above |
 | `Hold.reason(createdBy, payload)` | `HoldOnEnqueueRule.evaluate` | the verb of the last word |
@@ -502,7 +506,7 @@ read from its KDoc or its body.
 | `PostgresOperatorDdl.functions` | `createFunctions` | as above |
 | `SqlDialect.statements(...)` | `createTaskSql` | builds the `TaskSql` of a table |
 | `SqlDialect.cycleStatements(...)` | `createCycleSql` | as above, and five more of the form: `createResourceLimitSql`, `createResourceBlockSql`, `createResourceRateSql`, `createCycleRecurrenceSql`, `createExecutionTimeoutSql` |
-| `TaskType.Builder.hold(...)` | `holdOnEnqueue` | a setter has the name of its attribute, as `retryPolicy` has |
+| `TaskType.Builder.hold(...)` | `holdOnEnqueueRule` | a setter has the name of its attribute, as `retryPolicy` has |
 | `WorkerOptions.Builder.wakeUp(...)` | `wakeUpStrategy` | as above, as `claimStrategy` has |
 | `Pendenz.Builder.callerDefaults(...)` | `callerContextProvider` | as above, as `connectionProvider` has |
 | `Pendenz.Builder.errorDescription(...)` | `lastErrorFormatter` | as above |
@@ -645,7 +649,7 @@ implementation". Those named in the context become:
 ## Consequences
 
 - **An application** changes the name wherever it names one of the
-  44 public types or calls one of the 80 public functions. Among
+  44 public types or calls one of the 81 public functions. Among
   them are the types of nearly every setup: `TaskColumns`,
   `PostgresDdl`, `ExponentialBackoff`, `TaskResult`, `Cycles`. A
   lambda passed where a renamed interface is expected does not
