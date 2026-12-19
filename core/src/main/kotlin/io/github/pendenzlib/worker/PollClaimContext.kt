@@ -20,38 +20,38 @@ import java.time.Instant
  * statement cannot respect a limit for the rows it takes itself. Resources
  * an active block names are left out whatever their limit (ADR 0035).
  */
-internal class PollClaims<ID : Any>(
+internal class PollClaimContext<ID : Any>(
     private val store: TaskStore<ID>,
     private val transaction: StoreTransaction,
     private val types: Set<String>,
     private val workerId: String,
     private val now: Instant,
     private val lockedUntil: Instant,
-    private val resources: PollResources,
+    private val resources: PollResourceState,
 ) : ClaimContext<ID> {
-    override fun readDueGroups(): List<ClaimGroup> = store.readDueGroups(transaction, types, terms())
+    override fun readDueGroups(): List<ClaimGroup> = store.readDueGroups(transaction, types, createClaimRequest())
 
     override fun claimFromGroup(
         group: ClaimGroup,
         limit: Int,
-    ): List<ClaimedTask<ID>> = take(limit) { n -> store.claimFromGroup(transaction, group, n, terms()) }
+    ): List<ClaimedTask<ID>> = take(limit) { n -> store.claimFromGroup(transaction, group, n, createClaimRequest()) }
 
     override fun claimOldest(limit: Int): List<ClaimedTask<ID>> =
-        take(limit) { n -> store.claim(transaction, types, n, terms()) }
+        take(limit) { n -> store.claim(transaction, types, n, createClaimRequest()) }
 
-    private fun terms() = StoreClaimRequest(workerId, now, lockedUntil, resources.filter())
+    private fun createClaimRequest() = StoreClaimRequest(workerId, now, lockedUntil, resources.createExclusion())
 
     private fun take(
         limit: Int,
         claim: (Int) -> List<ClaimedTask<ID>>,
     ): List<ClaimedTask<ID>> {
         if (limit <= 0) return emptyList()
-        if (!resources.counting) return claim(limit)
+        if (!resources.isCounting) return claim(limit)
         val claimed = ArrayList<ClaimedTask<ID>>(limit)
         while (claimed.size < limit) {
             val next = claim(1)
             if (next.isEmpty()) break
-            next.forEach { task -> task.resource?.let(resources::claimed) }
+            next.forEach { task -> task.resource?.let(resources::countClaim) }
             claimed += next
         }
         return claimed
@@ -64,36 +64,36 @@ internal class PollClaims<ID : Any>(
  * are enabled, and the names of the active blocks (ADR 0029, ADR 0035,
  * ADR 0040).
  */
-internal class PollResources(
-    private val tally: ResourceTally?,
+internal class PollResourceState(
+    private val limitTracker: ResourceLimitTracker?,
     blocked: List<String>,
-    private val rates: RateTally? = null,
+    private val rateTracker: ResourceRateTracker? = null,
 ) {
     /** Whether claims are counted one by one, so that a limit or rate holds within the poll. */
-    val counting: Boolean = tally != null || rates != null
+    val isCounting: Boolean = limitTracker != null || rateTracker != null
 
     /** The resource values of the claimed tasks that count against a rate, one entry per start. */
     val starts: List<String>
-        get() = rates?.starts.orEmpty()
+        get() = rateTracker?.starts.orEmpty()
 
     /** Counts a claimed task of [resource] against its limit and its rate. */
-    fun claimed(resource: String) {
-        tally?.claimed(resource)
-        rates?.claimed(resource)
+    fun countClaim(resource: String) {
+        limitTracker?.countClaim(resource)
+        rateTracker?.countClaim(resource)
     }
 
     private val blockedExactly: Set<String>
     private val blockedPatterns: List<String>
 
     init {
-        val (patterns, exact) = blocked.partition { name -> name.any { it in LIKE_SPECIALS } }
+        val (patterns, exact) = blocked.partition { name -> name.any { it in LIKE_SPECIAL_CHARACTERS } }
         blockedExactly = exact.toSet()
         blockedPatterns = patterns
     }
 
-    fun filter(): ResourceExclusion {
-        val limits = tally?.filter() ?: ResourceExclusion.NONE
-        val used = rates?.used().orEmpty()
+    fun createExclusion(): ResourceExclusion {
+        val limits = limitTracker?.createExclusion() ?: ResourceExclusion.NONE
+        val used = rateTracker?.getExhausted().orEmpty()
         if (blockedExactly.isEmpty() && blockedPatterns.isEmpty() && used.isEmpty()) return limits
         return ResourceExclusion(
             limits.fullResources + used + blockedExactly,
@@ -105,7 +105,7 @@ internal class PollResources(
 
     private companion object {
         /** A block name with one of these is a `LIKE` pattern; any other matches only itself. */
-        const val LIKE_SPECIALS = "%_\\"
+        const val LIKE_SPECIAL_CHARACTERS = "%_\\"
     }
 }
 
@@ -113,25 +113,25 @@ internal class PollResources(
  * Running tasks per resource against the limit rows, read once per poll
  * under the claim lock; the longest matching pattern wins (ADR 0017).
  */
-internal class ResourceTally(
+internal class ResourceLimitTracker(
     running: Map<String, Int>,
     private val limits: List<ResourceLimit>,
 ) {
     private val running = running.toMutableMap()
     private val patterns = limits.associate { it.name to createLikeRegex(it.name) }
-    private val full = running.keys.filterTo(HashSet()) { atLimit(it) }
+    private val full = running.keys.filterTo(HashSet()) { isAtLimit(it) }
 
-    fun claimed(resource: String) {
+    fun countClaim(resource: String) {
         running.merge(resource, 1, Int::plus)
-        if (atLimit(resource)) full += resource
+        if (isAtLimit(resource)) full += resource
     }
 
-    fun filter(): ResourceExclusion {
+    fun createExclusion(): ResourceExclusion {
         val (paused, other) = limits.partition { it.maxRunning == 0 }
         return ResourceExclusion(full.toSet(), paused.map { it.name }, other.map { it.name })
     }
 
-    private fun atLimit(resource: String): Boolean {
+    private fun isAtLimit(resource: String): Boolean {
         val limit = limits.filter { patterns.getValue(it.name).matches(resource) }.maxByOrNull { it.name.length }
         return limit != null && (running[resource] ?: 0) >= limit.maxRunning
     }
@@ -144,34 +144,34 @@ internal class ResourceTally(
  *
  * @param rates by name, as the store lists them.
  */
-internal class RateTally(
+internal class ResourceRateTracker(
     starts: Map<String, Int>,
     private val rates: List<ResourceRate>,
 ) {
     private val counted = starts.toMutableMap()
     private val patterns = rates.associate { it.name to createLikeRegex(it.name) }
-    private val exhausted = counted.keys.filterTo(HashSet()) { usedUp(it) }
+    private val exhausted = counted.keys.filterTo(HashSet()) { isExhausted(it) }
     private val added = ArrayList<String>()
 
     /** The values of the starts this poll made, one entry per start, for the start table. */
     val starts: List<String>
         get() = added
 
-    fun claimed(resource: String) {
-        if (rateFor(resource) == null) return
+    fun countClaim(resource: String) {
+        if (findRate(resource) == null) return
         added += resource
         counted.merge(resource, 1, Int::plus)
-        if (usedUp(resource)) exhausted += resource
+        if (isExhausted(resource)) exhausted += resource
     }
 
     /** The resource values that used their rate. */
-    fun used(): Set<String> = exhausted.toSet()
+    fun getExhausted(): Set<String> = exhausted.toSet()
 
-    private fun usedUp(resource: String): Boolean {
-        val rate = rateFor(resource) ?: return false
+    private fun isExhausted(resource: String): Boolean {
+        val rate = findRate(resource) ?: return false
         return (counted[resource] ?: 0) >= rate.maxStarts
     }
 
-    private fun rateFor(resource: String): ResourceRate? =
+    private fun findRate(resource: String): ResourceRate? =
         rates.filter { patterns.getValue(it.name).matches(resource) }.maxByOrNull { it.name.length }
 }

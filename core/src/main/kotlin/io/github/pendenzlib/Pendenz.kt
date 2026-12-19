@@ -50,8 +50,8 @@ import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.jdbc.JdbcTaskStore
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
-import io.github.pendenzlib.worker.ClockComparison
-import io.github.pendenzlib.worker.Maintenance
+import io.github.pendenzlib.worker.DatabaseClockReader
+import io.github.pendenzlib.worker.MaintenancePass
 import io.github.pendenzlib.worker.Worker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -579,7 +579,7 @@ public class Pendenz<ID : Any> private constructor(
      * does. The database is asked in a read transaction. A worker logs a warning beyond
      * [WorkerOptions.clockTolerance]; see ADR 0058.
      */
-    public suspend fun clockDifference(): Duration? = ClockComparison(store, clock).difference()
+    public suspend fun clockDifference(): Duration? = DatabaseClockReader(store, clock).measureDifference()
 
     /** Runs a worker until the calling coroutine is cancelled. */
     public suspend fun runWorker(options: WorkerOptions = WorkerOptions()) {
@@ -614,7 +614,7 @@ public class Pendenz<ID : Any> private constructor(
      * interval is zero; see ADR 0011, ADR 0029, ADR 0033 and ADR 0057.
      */
     public suspend fun runMaintenance(options: WorkerOptions = WorkerOptions()): Int {
-        val removed = Maintenance(store, registry, clock, options, listener).run()
+        val removed = MaintenancePass(store, registry, clock, options, listener).run()
         seeds.insertRecurrencesOrLog()
         CyclePass(store, registry, clock, options, listener).run()
         return removed

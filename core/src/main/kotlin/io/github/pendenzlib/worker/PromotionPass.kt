@@ -16,16 +16,16 @@ import java.time.Instant
  * half that throws is halved again, the longer due half first, down to
  * single rows. A single row whose promotion throws is set aside.
  *
- * A pass sets aside at most [Promotion.PER_PASS] rows and ends when the
- * worker has [Promotion.MAX_SET_ASIDE] set aside.
+ * A pass sets aside at most [TaskPromoter.MAX_PROMOTED_PER_PASS] rows and ends when the
+ * worker has [TaskPromoter.MAX_SET_ASIDE] set aside.
  */
 internal class PromotionPass<ID : Any>(
     private val store: TaskStore<ID>,
-    private val promotion: Promotion<ID>,
+    private val promoter: TaskPromoter<ID>,
     private val clock: Clock,
 ) {
     /** What decides about the passes of one poll, which may be repeated several times. */
-    fun forOnePoll(): Repair = Repair()
+    fun createRepair(): Repair = Repair()
 
     /** The passes that follow one poll and its repetitions. */
     inner class Repair {
@@ -41,30 +41,30 @@ internal class PromotionPass<ID : Any>(
          * when the worker is stopping. Throws when no pass follows and the
          * poll fails: the database did not answer, the worker is at its
          * bound, or an earlier pass of this poll promoted nothing or was
-         * the last of [Promotion.PASSES_IN_A_ROW].
+         * the last of [TaskPromoter.MAX_PASSES_IN_A_ROW].
          */
-        suspend fun afterFailedPoll(failure: Exception): Boolean {
+        suspend fun runAfterFailedPoll(failure: Exception): Boolean {
             val now = clock.instant()
             // Taken before anything can throw, so the ids are not kept when no pass follows
-            val batch = promotion.takeFailedBatch()
+            val batch = promoter.takeFailedBatch()
             // After a pass that promoted a row the database writes, so what is left are refusals of rows
-            val mayFollow = passes == 0 || (lastPromoted > 0 && passes < Promotion.PASSES_IN_A_ROW)
+            val mayFollow = passes == 0 || (lastPromoted > 0 && passes < TaskPromoter.MAX_PASSES_IN_A_ROW)
             val noPass =
                 when {
                     !RefusedWrite.isAnswer(failure) -> failure
-                    promotion.isAtBound -> PromotionBoundException(failure)
+                    promoter.isAtBound -> PromotionBoundException(failure)
                     !mayFollow -> failure
                     else -> null
                 }
             if (noPass != null) throw noPass
-            promotion.logFailedPoll(failure, batch.size, now)
+            promoter.logFailedPoll(failure, batch.size, now)
             val pass = Pass(now)
             try {
                 pass.promote(batch)
             } finally {
                 // Also the rows of the passes before: several passes in a row can outlast a short time aside
                 setAside += pass.setAside
-                promotion.keepAsideFrom(setAside, clock.instant())
+                promoter.keepAsideFrom(setAside, clock.instant())
             }
             passes++
             lastPromoted = pass.promoted
@@ -88,19 +88,19 @@ internal class PromotionPass<ID : Any>(
          */
         suspend fun promote(ids: List<ID>): Boolean =
             if (ids.size <= 1) {
-                attempt(ids)
+                tryPromote(ids)
             } else {
                 val middle = ids.size / 2
-                attempt(ids.subList(0, middle)) && attempt(ids.subList(middle, ids.size))
+                tryPromote(ids.subList(0, middle)) && tryPromote(ids.subList(middle, ids.size))
             }
 
-        private suspend fun attempt(ids: List<ID>): Boolean =
+        private suspend fun tryPromote(ids: List<ID>): Boolean =
             when {
                 ids.isEmpty() -> {
                     true
                 }
 
-                setAside.size >= Promotion.PER_PASS || promotion.isAtBound -> {
+                setAside.size >= TaskPromoter.MAX_PROMOTED_PER_PASS || promoter.isAtBound -> {
                     false
                 }
 
@@ -125,12 +125,12 @@ internal class PromotionPass<ID : Any>(
                         }
                     }
                 true
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (!RefusedWrite.isAnswer(e)) throw e
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                if (!RefusedWrite.isAnswer(exception)) throw exception
                 if (ids.size == 1) {
-                    promotion.setAside(ids.single(), now, e)
+                    promoter.setAside(ids.single(), now, exception)
                     setAside += ids.single()
                     true
                 } else {

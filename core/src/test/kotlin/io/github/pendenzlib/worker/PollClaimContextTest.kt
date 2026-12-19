@@ -26,7 +26,7 @@ import java.time.Instant
  * The claims of one poll against PostgreSQL, where the store does not
  * count limits itself: the poll's tally keeps them (ADR 0029).
  */
-class PollClaimsTest {
+class PollClaimContextTest {
     private lateinit var store: TaskStore<Long>
     private val now = Instant.parse("2026-10-25T09:00:00Z")
 
@@ -40,7 +40,7 @@ class PollClaimsTest {
     }
 
     @Test
-    fun `fromGroup - ten free permits, resource limited to two - claims two, the rest wait`() =
+    fun `claimFromGroup - ten free permits, resource limited to two - claims two, the rest wait`() =
         runBlocking<Unit> {
             // Arrange
             store.runInTransaction { store.resourceLimits!!.setLimit(it, ResourceLimit("mail-server", 2)) }
@@ -67,7 +67,7 @@ class PollClaimsTest {
         }
 
     @Test
-    fun `fromGroup - groups claimed one after another in one poll - the tally carries over between them`() =
+    fun `claimFromGroup - groups claimed one after another in one poll - the tally carries over between them`() =
         runBlocking<Unit> {
             // Arrange: one slot on the shared resource, two lanes that both want it
             store.runInTransaction { store.resourceLimits!!.setLimit(it, ResourceLimit("mail-server", 1)) }
@@ -106,16 +106,17 @@ class PollClaimsTest {
         store.runInTransaction { transaction: StoreTransaction ->
             val limits = store.resourceLimits!!
             limits.lockClaims(transaction)
-            val tally = ResourceTally(store.countRunningPerResource(transaction, now), limits.readLimits(transaction))
+            val tally =
+                ResourceLimitTracker(store.countRunningPerResource(transaction, now), limits.readLimits(transaction))
             use(
-                PollClaims(
+                PollClaimContext(
                     store,
                     transaction,
                     setOf("mail"),
                     "w1",
                     now,
                     now.plusSeconds(60),
-                    PollResources(tally, emptyList()),
+                    PollResourceState(tally, emptyList()),
                 ),
             )
         }

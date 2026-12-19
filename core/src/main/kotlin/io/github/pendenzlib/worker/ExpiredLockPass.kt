@@ -29,7 +29,7 @@ import java.time.Instant
 internal class ExpiredLockPass<ID : Any>(
     private val workerId: String,
     private val store: TaskStore<ID>,
-    private val expiry: LockExpiry<ID>,
+    private val expiredLockRecorder: ExpiredLockRecorder<ID>,
     private val listener: TaskListener<ID>,
     private val setAsideFor: Duration,
     private val clock: Clock,
@@ -49,14 +49,14 @@ internal class ExpiredLockPass<ID : Any>(
         setAsideInPass.clear()
         try {
             var rows = 0
-            while (rows++ < LockExpiry.PER_POLL) {
+            while (rows++ < ExpiredLockRecorder.MAX_RECORDED_PER_POLL) {
                 if (!currentCoroutineContext().isActive) return false
                 if (!recordNext(now)) break
             }
             return true
         } finally {
             val until = clock.instant().plus(setAsideFor)
-            setAsideInPass.forEach { expiry.setAside(it, until) }
+            setAsideInPass.forEach { expiredLockRecorder.setAside(it, until) }
         }
     }
 
@@ -69,26 +69,26 @@ internal class ExpiredLockPass<ID : Any>(
         var read: Read<ID>? = null
         try {
             val failed =
-                inTransaction { transaction ->
+                runInTransaction { transaction ->
                     read =
-                        expiry
-                            .due(
+                        expiredLockRecorder
+                            .lockExpired(
                                 transaction,
                                 now,
                                 limit = 1,
                             ).firstOrNull()
-                            ?.let { Read(it.task, expiry.decide(it, now)) }
-                    read?.let { expiry.record(transaction, it.task, it.decision, now) }
+                            ?.let { Read(it.task, expiredLockRecorder.decideNextAttempt(it, now)) }
+                    read?.let { expiredLockRecorder.record(transaction, it.task, it.nextAttempt, now) }
                 }
-            failed?.let { expiry.report(listOf(it)) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+            failed?.let { expiredLockRecorder.report(listOf(it)) }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
             val row = read
             when {
-                row == null || !RefusedWrite.isAnswer(e) -> throw e
-                RefusedWrite.isRefused(e) -> recordNameOnly(row, now, e)
-                else -> setAside(row.task, now, e)
+                row == null || !RefusedWrite.isAnswer(exception) -> throw exception
+                RefusedWrite.isRefused(exception) -> recordNameOnly(row, now, exception)
+                else -> setAside(row.task, now, exception)
             }
         }
         return read != null
@@ -113,21 +113,27 @@ internal class ExpiredLockPass<ID : Any>(
             row.task.id,
             RefusedWrite.reported(refusal).toString(),
         )
-        val nameOnly = row.decision.copy(error = LockExpiredException::class.java.name)
+        val nameOnly = row.nextAttempt.copy(error = LockExpiredException::class.java.name)
         try {
             val failed =
-                inTransaction { transaction ->
+                runInTransaction { transaction ->
                     // Still the oldest row that is not set aside, unless it moved on meanwhile
-                    expiry.due(transaction, now, limit = 1).firstOrNull { it.task.id == row.task.id }?.let {
-                        expiry.record(transaction, it.task, nameOnly, now)
-                    }
+                    expiredLockRecorder
+                        .lockExpired(
+                            transaction,
+                            now,
+                            limit = 1,
+                        ).firstOrNull { it.task.id == row.task.id }
+                        ?.let {
+                            expiredLockRecorder.record(transaction, it.task, nameOnly, now)
+                        }
                 }
-            failed?.let { expiry.report(listOf(it)) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (!RefusedWrite.isAnswer(e)) throw e
-            setAside(row.task, now, e)
+            failed?.let { expiredLockRecorder.report(listOf(it)) }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            if (!RefusedWrite.isAnswer(exception)) throw exception
+            setAside(row.task, now, exception)
         }
     }
 
@@ -136,7 +142,7 @@ internal class ExpiredLockPass<ID : Any>(
         now: Instant,
         error: Exception,
     ) {
-        expiry.setAside(task.id, now.plus(setAsideFor))
+        expiredLockRecorder.setAside(task.id, now.plus(setAsideFor))
         setAsideInPass += task.id
         log.error(
             "worker {} could not record the expired lock of task {}, leaving it RUNNING and trying again after {}",
@@ -149,12 +155,12 @@ internal class ExpiredLockPass<ID : Any>(
     }
 
     /** The transaction runs to its end even when the worker is being cancelled, like the poll's. */
-    private suspend fun <T> inTransaction(block: (StoreTransaction) -> T): T =
+    private suspend fun <T> runInTransaction(block: (StoreTransaction) -> T): T =
         withContext(NonCancellable) { store.runInTransaction(block) }
 
     /** A row as the pass read it, with what the retry policy and the description said about it. */
     private class Read<ID : Any>(
         val task: ClaimedTask<ID>,
-        val decision: LockExpiry.Decision,
+        val nextAttempt: ExpiredLockRecorder.NextAttempt,
     )
 }

@@ -19,13 +19,13 @@ import java.util.concurrent.ConcurrentHashMap
  * to. A row whose promotion throws is set aside here: it keeps its status
  * and is left out of the batches for [setAsideFor].
  */
-internal class Promotion<ID : Any>(
+internal class TaskPromoter<ID : Any>(
     private val workerId: String,
     private val store: TaskStore<ID>,
     private val batchSize: Int,
     private val setAsideFor: Duration,
 ) {
-    private val log = LoggerFactory.getLogger(Promotion::class.java)
+    private val log = LoggerFactory.getLogger(TaskPromoter::class.java)
 
     /** Rows whose promotion threw, and when each is part of a batch again. */
     private val setAside = ConcurrentHashMap<ID, Instant>()
@@ -39,7 +39,7 @@ internal class Promotion<ID : Any>(
 
     /** When a poll that ran into a statement timeout was last logged with its stack trace. */
     @Volatile
-    private var timeoutTraceAt: Instant? = null
+    private var timeoutTraceLoggedAt: Instant? = null
 
     /** Whether the worker has as many rows set aside as it may; no further pass starts then. */
     val isAtBound: Boolean get() = setAside.size >= MAX_SET_ASIDE
@@ -64,11 +64,11 @@ internal class Promotion<ID : Any>(
         val promoted =
             try {
                 store.promote(transaction, ids, now)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
                 failedBatch = ids
-                throw PromotionWriteException(e)
+                throw PromotionWriteException(exception)
             }
         return promoted == batchSize
     }
@@ -139,16 +139,16 @@ internal class Promotion<ID : Any>(
         batch: Int,
         now: Instant,
     ) {
-        if (!RefusedWrite.hasState(failure, QUERY_CANCELLED)) {
+        if (!RefusedWrite.hasState(failure, QUERY_CANCELLED_SQL_STATE)) {
             log.warn("worker {} could not promote due tasks in its poll, promoting them in halves", workerId, failure)
             return
         }
         val message =
             "worker {} had the promotion of {} due tasks cancelled, promoting them in halves; " +
                 "a smaller WorkerOptions.promotionBatchSize keeps a batch below the statement timeout"
-        val last = timeoutTraceAt
+        val last = timeoutTraceLoggedAt
         if (last == null || !last.plus(setAsideFor).isAfter(now)) {
-            timeoutTraceAt = now
+            timeoutTraceLoggedAt = now
             log.warn(message, workerId, batch, failure)
         } else {
             log.warn("$message: {}", workerId, batch, RefusedWrite.reported(failure).toString())
@@ -157,16 +157,16 @@ internal class Promotion<ID : Any>(
 
     companion object {
         /** How many rows one pass sets aside at most (ADR 0050). */
-        const val PER_PASS = 100
+        const val MAX_PROMOTED_PER_PASS = 100
 
         /** How many rows a worker has set aside at most (ADR 0050). */
         const val MAX_SET_ASIDE = 1000
 
         /** How many passes follow each other without a poll interval between them (ADR 0050). */
-        const val PASSES_IN_A_ROW = 10
+        const val MAX_PASSES_IN_A_ROW = 10
 
         /** The SQL state of a statement the database cancelled, for example at a statement timeout. */
-        private const val QUERY_CANCELLED = "57014"
+        private const val QUERY_CANCELLED_SQL_STATE = "57014"
     }
 }
 
@@ -175,23 +175,23 @@ internal class PromotionWriteException(
     val failure: Exception,
 ) : RuntimeException(failure) {
     companion object {
-        private const val CHAIN_LIMIT = 20
+        private const val MAX_CAUSE_DEPTH = 20
 
         /** What the store threw for the promotion, when [thrown] or one of its causes is the marker. */
-        fun failureIn(thrown: Throwable): Exception? =
+        fun findFailure(thrown: Throwable): Exception? =
             generateSequence(thrown) { it.cause }
-                .take(CHAIN_LIMIT)
+                .take(MAX_CAUSE_DEPTH)
                 .filterIsInstance<PromotionWriteException>()
                 .firstOrNull()
                 ?.failure
     }
 }
 
-/** A poll failed at the promotion while the worker had [Promotion.MAX_SET_ASIDE] rows set aside (ADR 0050). */
+/** A poll failed at the promotion while the worker had [TaskPromoter.MAX_SET_ASIDE] rows set aside (ADR 0050). */
 internal class PromotionBoundException(
     cause: Exception,
 ) : RuntimeException(
-        "the promotion of due tasks failed, and ${Promotion.MAX_SET_ASIDE} rows that refuse their promotion are " +
+        "the promotion of due tasks failed, and ${TaskPromoter.MAX_SET_ASIDE} rows that refuse their promotion are " +
             "set aside already; no further row is set aside until the time aside of the first has passed",
         cause,
     )

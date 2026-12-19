@@ -11,8 +11,8 @@ import io.github.pendenzlib.store.ClaimGroup
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
 import io.github.pendenzlib.testing.MutableClock
-import io.github.pendenzlib.worker.PollClaims
-import io.github.pendenzlib.worker.PollResources
+import io.github.pendenzlib.worker.PollClaimContext
+import io.github.pendenzlib.worker.PollResourceState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.plus
@@ -257,14 +257,14 @@ class ClaimStrategyTest {
             store
                 .runInTransaction { transaction ->
                     val claims =
-                        PollClaims(
+                        PollClaimContext(
                             store,
                             transaction,
                             types.keys,
                             "w1",
                             clock.now,
                             clock.now.plusSeconds(60),
-                            PollResources(null, emptyList()),
+                            PollResourceState(null, emptyList()),
                         )
                     strategy.claim(claims, ClaimRequest(types, limit))
                 }.map { Json.decodeFromString(Item.serializer(), it.payload["payload"] as String).name }

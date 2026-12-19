@@ -16,7 +16,7 @@ import java.time.temporal.ChronoUnit
  *   not in a read transaction. A worker asks there: its start then waits for nothing its first poll would not
  *   wait for, and every worker of a table measures against the same database.
  */
-internal class ClockComparison(
+internal class DatabaseClockReader(
     private val store: TaskStore<*>,
     private val clock: Clock,
     private val onWritePath: Boolean = false,
@@ -26,14 +26,20 @@ internal class ClockComparison(
      * ahead, negative when it is behind, zero when the answer lies between the readings, null when the store
      * gives no time. A slow answer widens the span between the readings and so never shows as a difference.
      */
-    suspend fun difference(): Duration? =
-        if (onWritePath) store.runInTransaction(::proven) else store.runInReadTransaction(::proven)
+    suspend fun measureDifference(): Duration? =
+        if (onWritePath) {
+            store.runInTransaction(
+                ::measureInTransaction,
+            )
+        } else {
+            store.runInReadTransaction(::measureInTransaction)
+        }
 
     /**
      * Both readings are taken inside the transaction, right around the statement: the wait for a connection
      * is not part of the span, so it cannot hide a difference.
      */
-    private fun proven(transaction: StoreTransaction): Duration? {
+    private fun measureInTransaction(transaction: StoreTransaction): Duration? {
         // Cut to what a timestamptz holds: a clock that reads nanoseconds is not ahead by the part the database drops
         val before = clock.instant().truncatedTo(ChronoUnit.MICROS)
         val database = store.readDatabaseTime(transaction) ?: return null
@@ -50,13 +56,13 @@ internal class ClockComparison(
  * The comparison as a worker runs it: at its start and every [interval], with one log line when a difference
  * beyond [tolerance] begins and one when it ends. It never stops the worker (ADR 0058).
  */
-internal class ClockWatch(
+internal class DatabaseClockMonitor(
     private val workerId: String,
-    private val comparison: ClockComparison,
+    private val clockReader: DatabaseClockReader,
     private val tolerance: Duration,
     private val interval: Duration,
 ) {
-    private val log = LoggerFactory.getLogger(ClockWatch::class.java)
+    private val log = LoggerFactory.getLogger(DatabaseClockMonitor::class.java)
 
     /** Whether the last comparison that gave a value was beyond the tolerance; one coroutine at a time uses it. */
     @Volatile
@@ -76,11 +82,11 @@ internal class ClockWatch(
     suspend fun check() {
         val difference =
             try {
-                comparison.difference()
-            } catch (e: Exception) {
+                clockReader.measureDifference()
+            } catch (exception: Exception) {
                 // Only the worker's own stop ends the comparison; a timeout of the store is a failure like any other
-                rethrowWhenStopped(e)
-                log.debug("worker {} could not compare its clock with the database's", workerId, e)
+                rethrowWhenStopped(exception)
+                log.debug("worker {} could not compare its clock with the database's", workerId, exception)
                 null
             } ?: return
         val nowBeyond = difference.abs() > tolerance

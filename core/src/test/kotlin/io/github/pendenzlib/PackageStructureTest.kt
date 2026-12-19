@@ -39,7 +39,7 @@ class PackageStructureTest {
         "store, worker.Worker",
         "schema, store.jdbc.PostgresSqlDialect",
         "schema, store.memory.InMemoryTaskStore",
-        "schema, worker.Maintenance",
+        "schema, worker.MaintenancePass",
         "store.jdbc, worker.Worker",
         "store.memory, worker.Worker",
     )
