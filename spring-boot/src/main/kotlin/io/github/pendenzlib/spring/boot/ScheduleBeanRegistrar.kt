@@ -12,7 +12,7 @@ import java.time.ZoneId
  * `pendenz.schedules.*` properties say (ADR 0034). Every failure names the
  * bean or the property it comes from.
  */
-internal class ScheduleBeans(
+internal class ScheduleBeanRegistrar(
     beans: ListableBeanFactory,
     private val settings: Map<String, PendenzProperties.ScheduleSettings>,
 ) {
@@ -24,7 +24,7 @@ internal class ScheduleBeans(
         val names = registrations.values.map { it.name }.toSet()
         val unknown = settings.keys - names
         check(unknown.isEmpty()) {
-            "the properties ${unknown.map { "$PREFIX.$it" }} name no ScheduleRegistration bean; " +
+            "the properties ${unknown.map { "$PROPERTY_PREFIX.$it" }} name no ScheduleRegistration bean; " +
                 "the schedules are ${names.sorted()}"
         }
         registrations.forEach { (bean, registration) ->
@@ -61,7 +61,7 @@ internal class ScheduleBeans(
         registration: ScheduleRegistration,
         setting: PendenzProperties.ScheduleSettings,
     ): Schedule {
-        val property = "$PREFIX.${registration.name}"
+        val property = "$PROPERTY_PREFIX.${registration.name}"
         val cron = setting.cron
         val zone = setting.zone
         check((cron == null) == (zone == null)) {
@@ -82,10 +82,10 @@ internal class ScheduleBeans(
         }
     }
 
-    private fun enabled(registration: ScheduleRegistration) = "$PREFIX.${registration.name}.enabled=false"
+    private fun enabled(registration: ScheduleRegistration) = "$PROPERTY_PREFIX.${registration.name}.enabled=false"
 
     private companion object {
-        const val PREFIX = "pendenz.schedules"
-        val log = LoggerFactory.getLogger(ScheduleBeans::class.java)
+        const val PROPERTY_PREFIX = "pendenz.schedules"
+        val log = LoggerFactory.getLogger(ScheduleBeanRegistrar::class.java)
     }
 }

@@ -51,8 +51,9 @@ public class SpringConnectionProvider
         dispatcher: CoroutineDispatcher = Dispatchers.IO,
     ) : ConnectionProvider {
         /** The key the transaction manager binds its connection under. */
-        private val transactional: DataSource = TransactionPair.check(dataSource, transactionManager)
-        private val own = DataSourceConnectionProvider(withoutTransactionAwareness(dataSource), dispatcher)
+        private val transactionalDataSource: DataSource = TransactionManagerCheck.check(dataSource, transactionManager)
+        private val dataSourceConnectionProvider =
+            DataSourceConnectionProvider(unwrapTransactionAwareness(dataSource), dispatcher)
 
         override suspend fun <T> runInTransaction(block: (Connection) -> T): T =
             if (TransactionSynchronizationManager.isActualTransactionActive()) {
@@ -60,16 +61,16 @@ public class SpringConnectionProvider
                     "the current transaction is read-only; Pendenz cannot write a task in it. " +
                         "Enqueue in a transaction that is not read-only"
                 }
-                joined(block)
+                runJoined(block)
             } else {
-                own.runInTransaction(block)
+                dataSourceConnectionProvider.runInTransaction(block)
             }
 
         override suspend fun <T> runInReadTransaction(block: (Connection) -> T): T =
             if (TransactionSynchronizationManager.isActualTransactionActive()) {
-                joined(block)
+                runJoined(block)
             } else {
-                own.runInTransaction(block)
+                dataSourceConnectionProvider.runInTransaction(block)
             }
 
         override fun runAfterCommit(action: () -> Unit) {
@@ -87,23 +88,23 @@ public class SpringConnectionProvider
             }
         }
 
-        private fun <T> joined(block: (Connection) -> T): T {
-            check(TransactionSynchronizationManager.hasResource(transactional)) {
+        private fun <T> runJoined(block: (Connection) -> T): T {
+            check(TransactionSynchronizationManager.hasResource(transactionalDataSource)) {
                 "a transaction is active on this thread but holds no connection of Pendenz' data source; " +
                     "it belongs to another transaction manager or data source, and Pendenz does not write beside it. " +
                     "Give Pendenz that transaction manager and its data source, or enqueue outside this transaction"
             }
-            val connection = DataSourceUtils.getConnection(transactional)
+            val connection = DataSourceUtils.getConnection(transactionalDataSource)
             try {
                 return block(connection)
             } finally {
-                DataSourceUtils.releaseConnection(connection, transactional)
+                DataSourceUtils.releaseConnection(connection, transactionalDataSource)
             }
         }
 
         private companion object {
             /** Own transactions commit themselves; a transaction-aware proxy would hand out a joined connection. */
-            fun withoutTransactionAwareness(dataSource: DataSource): DataSource =
+            fun unwrapTransactionAwareness(dataSource: DataSource): DataSource =
                 (dataSource as? TransactionAwareDataSourceProxy)?.targetDataSource ?: dataSource
         }
     }

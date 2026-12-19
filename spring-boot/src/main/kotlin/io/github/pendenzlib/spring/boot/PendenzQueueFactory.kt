@@ -68,7 +68,7 @@ internal class QueueBeans<ID : Any>(
                 QUEUE_BEAN_KINDS
                     .flatMap { kind -> beans.getBeanNamesForType(kind).map { it to kind.simpleName } }
                     .toMap()
-            throw QueueCycleException.from(e, queueBeans) ?: e
+            throw CircularQueueDependencyException.from(e, queueBeans) ?: e
         }
     }
 
