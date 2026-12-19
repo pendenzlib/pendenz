@@ -1,6 +1,6 @@
 # The names of types and functions
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-19
 
 ## Context
@@ -863,15 +863,16 @@ old name in string literals, resources and Markdown:
   the test. That is intended: it is the point at which a new kind of
   type is looked at.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-19)
 
-Each with the proposal this draft follows.
+The maintainer took the proposal of each; the alternatives named
+were not taken.
 
-1. The rules hold for every visibility (proposed). Alternative:
+1. The rules hold for every visibility (taken). Alternative:
    public names only, and the 72 types that are not public stay.
 2. The last word of a type name comes from two closed lists, one for
    types that do something and one for types that hold something,
-   and `NameRulesTest` checks it (proposed). The lists are long
+   and `NameRulesTest` checks it (taken). The lists are long
    enough that the test rarely refuses a word; see "What the test is
    worth". Alternatives: shorter lists, with more types renamed to
    fit; the test only for one word, plural and preposition; no
@@ -883,17 +884,17 @@ Each with the proposal this draft follows.
    `PostgresDdlGenerator`, `PostgresOperatorDdlGenerator`,
    `JsonSchemaGenerator`, and by the same rule `PostgresSqlDialect`,
    `KotlinxJsonPayloadCodec`, `JacksonPayloadCodec` and
-   `JdbcStoreTransaction` (proposed). Alternatives: an
+   `JdbcStoreTransaction` (taken). Alternatives: an
    implementation carries the last word and enough in front to tell
    it apart, so that `PostgresDialect`, `JacksonCodec`,
    `KotlinxJsonCodec` and `PostgresNotifyWakeUpStrategy` are right;
    or the first ten keep their short names as an exception.
 4. Type names are singular apart from `Options`, `Properties`,
-   `Metrics` and `Utils` (proposed). Alternative: `Columns` and
+   `Metrics` and `Utils` (taken). Alternative: `Columns` and
    `Tables` stay plural too, and `TaskColumns` and its seven
    siblings and `QueueTables` keep their names.
 5. `Cycles` and `Resources` become `CycleService` and
-   `ResourceService` (proposed). Alternatives: they keep the names
+   `ResourceService` (taken). Alternatives: they keep the names
    ADR 0063 gave them; or `CycleOperations` and `ResourceOperations`,
    a plural Spring uses in `JdbcOperations`.
 6. The result of a task is named in full wherever it appears:
@@ -902,63 +903,63 @@ Each with the proposal this draft follows.
    the `TaskHandler` that returns nothing. The participle binds
    "result" to the handler: a `TaskResultHandler` would read as
    something that handles a result, a `ResultTaskHandler` as a
-   handler of a "result task" (proposed).
+   handler of a "result task" (taken).
    `ResultProducingTaskHandler` is not a subtype of `TaskHandler`;
    the name says what it does, not what it extends. Alternatives:
    `ResultProducingHandler`; or it becomes a subtype, which is a
    change of the API for another decision.
 7. Every function begins with a verb, apart from the five forms,
-   and `read` and `get` are told apart (proposed). This changes the
+   and `read` and `get` are told apart (taken). This changes the
    short names ADR 0063 gave the reading operations. Alternative: a
    function that returns and changes nothing may be a noun phrase,
    and about 60 public functions keep their names.
 8. The functions of the store interfaces, of `SqlDialect` and of
-   `ConnectionProvider` are renamed with the rest (proposed).
+   `ConnectionProvider` are renamed with the rest (taken).
    Alternative: the interfaces an application implements stay, and
    the rule holds for what an application calls.
 9. The names that are not public and are not in a table of this
    draft are chosen during the implementation and listed in the ADR
-   afterwards, and old names are removed at once (proposed).
+   afterwards, and old names are removed at once (taken).
    Alternatives: the full list is decided before; deprecated aliases
    for the public types for one release.
 10. The marks of the Java facade (`...Java`, `Java...`,
     `Blocking...`) are left to a decision about the facade
-    (proposed). Alternative: one mark is chosen here.
+    (taken). Alternative: one mark is chosen here.
 11. `Action` becomes `QueueOperation`, and the properties that hold
-    it `operation` (proposed). The enum lists only the operations
+    it `operation` (taken). The enum lists only the operations
     reported with an actor. Alternative: `OperatorAction`, and the
     properties keep `action`.
 12. `PayloadUpgrade` becomes `PayloadMigrator` with `migrate`
-    (proposed). Alternatives: `PayloadVersionMigrator`; the word
+    (taken). Alternatives: `PayloadVersionMigrator`; the word
     "upgrade" stays, as `PayloadUpgrader` with `upgrade`.
 13. An object without state that has a constant and functions about
     one thing ends in `Utils`: `RecurrenceCreatorUtils`,
     `OperatorMoveUtils`, beside `TaskStatusTransitionUtils`
-    (proposed). Alternative: such an object may take a word of the
+    (taken). Alternative: such an object may take a word of the
     second list (`RecurrenceCreatorPrefix`).
 14. The locking reads of the task store begin with `lock`:
-    `lockDueIds`, `lockTasksWithExpiredLock` (proposed). Alternative:
+    `lockDueIds`, `lockTasksWithExpiredLock` (taken). Alternative:
     `read` may lock, and they are `readDueIds` and
     `readExpiredLocks`.
 15. `PayloadMapping.read` and `write` become `toPayload` and
     `toColumnValues`, and `Backlog.count` becomes `getCount`, so
-    that `read`, `write` and `count` keep one meaning (proposed).
+    that `read`, `write` and `count` keep one meaning (taken).
     Alternative: the three keep their names as exceptions listed
     here.
 16. Names that stay close to another name are accepted:
     `StoreClaimRequest`, what a store takes for a claim, beside
     `ClaimRequest`, what a strategy takes; `RegisteredSchedule` in
     the core beside `ScheduleRegistration` in the starter
-    (proposed). Alternative: other words for the two, none found by
+    (taken). Alternative: other words for the two, none found by
     this draft. Of the same kind: `ColumnPayloadMapping`, a
     `PayloadMapping`, beside `TaskColumnMapping`, the column names
     of a table; and `WorkerBackgroundJob` beside the `Job` of
     coroutines.
 17. A public property that holds something that does has the name
     of its type without the words its owner says already:
-    `WorkerOptions.wakeUpStrategy`, `errorTextFilter` (proposed).
+    `WorkerOptions.wakeUpStrategy`, `errorTextFilter` (taken).
     Alternative: the whole name of the type, `workerWakeUpStrategy`,
     `agentErrorTextFilter`.
 18. A test named after a topic keeps its name, and only
-    `<Class>Test` follows its class (proposed). Alternative: the
+    `<Class>Test` follows its class (taken). Alternative: the
     twelve topic tests that carry an old type name are renamed too.

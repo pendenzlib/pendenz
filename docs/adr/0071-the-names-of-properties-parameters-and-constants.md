@@ -1,6 +1,6 @@
 # The names of properties, parameters and constants
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-19
 
 ## Context
@@ -561,66 +561,67 @@ follow by hand:
   property, the examples and the changelog follow.
 - Nothing gets slower or larger.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-19)
 
-Each with the proposal this draft follows.
+The maintainer took the proposal of each; the alternatives named
+were not taken.
 
 1. The rules hold for every visibility and for local variables, with
-   `it`, `e`, `i` and `_` (proposed). Alternative: public names
+   `it`, `e`, `i` and `_` (taken). Alternative: public names
    only.
 2. A name that carries the value of a column is not changed, and the
-   exception goes by the value, not by the word (proposed).
+   exception goes by the value, not by the word (taken).
    Alternatives: by the word, so that `watchBacklog(every)` stays;
    or the columns follow the rules, and their default names with
    them.
-3. A public yes or no begins with `is` (proposed). Alternatives:
+3. A public yes or no begins with `is` (taken). Alternatives:
    `was` and `should` too, with the getters `getWasReplaced()` in
    Java; the adjective alone stays allowed (`usable`, `paused`).
 4. A point in time and a length of time end in one of the listed
    words, and a point in time named by a noun ends in `Time`, not in
-   `At`: `nextRunTime`, `nextAttemptTime` (proposed). Alternatives: `At`
+   `At`: `nextRunTime`, `nextAttemptTime` (taken). Alternatives: `At`
    for every point in time (`retryAt`, `nextRunAt`); no fixed
    endings.
-5. `tx` becomes `transaction` (proposed). Alternative: `tx` stays as
+5. `tx` becomes `transaction` (taken). Alternative: `tx` stays as
    the one abbreviation.
 6. `from` and `to` of an event become `fromStatus` and `toStatus`
-   (proposed). Alternative: `previousStatus` and `status`.
+   (taken). Alternative: `previousStatus` and `status`.
 7. The properties of the types that hold statements keep the name of
    what their statement does, and 18 follow their store function
-   (proposed). Alternative: each ends in `Sql`.
+   (taken). Alternative: each ends in `Sql`.
 8. `NameRulesTest` checks the two exact forms on declared properties
-   and on the parameters of functions (proposed). Alternative: the
+   and on the parameters of functions (taken). Alternative: the
    reviews alone.
 9. The tables are not complete. The implementation begins with the
    full list of public names against the rules, which the maintainer
    accepts before anything public is renamed; the names that are not
    public are chosen during the implementation and listed afterwards
-   (proposed). Alternative: further reviews of this draft until one
+   (taken). Alternative: further reviews of this draft until one
    finds no name.
 10. A constant says its kind by `_ALIAS`, `_PATTERN`, `_STATUSES`,
     `_COUNT` or `_PREFIX`, and 13 public constants of the types that
     hold SQL text get `_ALIAS`; the 23 constants of `PendenzMetrics`
-    stay (proposed). Alternatives: the public constants stay, and
+    stay (taken). Alternatives: the public constants stay, and
     the rule holds for new ones; the 23 get `_METRIC` and `_TAG`.
 11. A function with a builder as its receiver is named `configure`,
     and `block` is a function the callee runs before it returns
-    (proposed). Alternative: both are `block`, as ADR 0063 says "a
+    (taken). Alternative: both are `block`, as ADR 0063 says "a
     block", and `Pendenz.create(configure)` changes instead.
 12. The key `pendenz.worker.refused-write-retry` keeps its name
-    while the option becomes `refusedWriteRetryPeriod` (proposed).
+    while the option becomes `refusedWriteRetryPeriod` (taken).
     Alternative: the key follows, which changes the configuration of
     applications.
 13. A schedule has a fire time, a retry an attempt time, a task a
     run time: `calculateNextFireTime` on `Schedule`,
     `nextAttemptTime` in `onRetryScheduled`, `nextRunTime` on
-    `ScheduleState` and on `RetryLaterException` (proposed).
+    `ScheduleState` and on `RetryLaterException` (taken).
     Alternatives: one word, `nextRunTime`, for all; `runAt` on the
     exception, the word `onDeferred` has for the same value.
 14. The store, the table or the service for a thing is named by the
     plural of the thing: `TaskStore.cycles`, `Pendenz.cycles`
-    (proposed). Alternative: the name of the type, `cycleStore`,
+    (taken). Alternative: the name of the type, `cycleStore`,
     which renames six properties of the store interface.
 15. The parameter of a setter stays as it is, apart from the four
-    that say the old word of a renamed type (proposed). Alternative:
+    that say the old word of a renamed type (taken). Alternative:
     every setter takes `value`, or every setter the name of its
     attribute.
