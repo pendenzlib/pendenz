@@ -10,6 +10,7 @@ import io.github.pendenzlib.schema.PostgresDdl
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.PostgresDatabase
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -486,6 +487,20 @@ class RecurringCycleEndToEndTest {
 
         private fun anchorOfTheRow(): String? = db.string("""SELECT anchor::text FROM "$name"""")
 
+        /** A queue with both types and a recurrence declared on its builder, which a worker and `runPending` seed. */
+        private fun declaring(): Pendenz<Long> =
+            Pendenz.create(table) {
+                dataSource(db.dataSource)
+                enableCycles(cycleTable)
+                enableRecurringCycles(recurrenceTable)
+                clock(clock)
+                register(sendInvoice) { _, _ -> }
+                register(sendReminder) { _, _ -> }
+                cycleSource(sendInvoice) { CycleTasks.of(invoices) }
+                cycleSource(sendReminder) { CycleTasks.of(invoices) }
+                cycleRecurrence(sendInvoice, atThree)
+            }
+
         @Test
         fun `worker - cycle interval of 50 ms, grid of 300 ms - every start lies on the grid`() =
             runBlocking<Unit> {
@@ -509,8 +524,9 @@ class RecurringCycleEndToEndTest {
                 }
                 val sinceAnchor = "round(extract(epoch FROM starts_at - timestamptz '$anchor') * 1000)::bigint"
                 assertThat(cycles("$sinceAnchor % 300 <> 0 OR $sinceAnchor < 0")).isZero()
-                val distinctStarts = db.count("""SELECT count(DISTINCT starts_at) FROM "${cycleTable.name}"""")
-                assertThat(distinctStarts).isEqualTo(cycles())
+                // One statement: the worker goes on planning between two
+                val twice = """SELECT count(*) - count(DISTINCT starts_at) FROM "${cycleTable.name}""""
+                assertThat(db.long(twice)).isZero()
             }
 
         @Test
@@ -571,7 +587,11 @@ class RecurringCycleEndToEndTest {
                 // Arrange
                 queue().cycles.setRecurrence(sendInvoice, everySecondMonday)
 
-                assertThatThrownBy { db.sql("""UPDATE "$name" SET every = NULL, cron = '0 3 * * *'""") }
+                // Act
+                val refused = runCatching { db.sql("""UPDATE "$name" SET every = NULL, cron = '0 3 * * *'""") }
+
+                // Assert
+                assertThat(refused.exceptionOrNull())
                     .isInstanceOf(SQLException::class.java)
                     .hasMessageContaining("violates check constraint")
             }
@@ -583,8 +603,10 @@ class RecurringCycleEndToEndTest {
                 val pendenz = queue()
                 pendenz.cycles.setRecurrence(sendInvoice, everySecondMonday)
 
+                // Act
                 db.sql("""UPDATE "$name" SET every = NULL, anchor = NULL, cron = '0 3 * * *'""")
 
+                // Assert
                 assertThat(
                     pendenz.cycles
                         .recurrences()
@@ -600,8 +622,10 @@ class RecurringCycleEndToEndTest {
                 val pendenz = queue()
                 pendenz.cycles.setRecurrence(sendInvoice, everySecondMonday)
 
+                // Act
                 pendenz.cycles.setRecurrence(sendInvoice, atThree)
 
+                // Assert
                 assertThat(anchorOfTheRow()).isNull()
             }
 
@@ -610,17 +634,46 @@ class RecurringCycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 withoutTheAnchor()
-                val declaring =
-                    Pendenz.create(table) {
-                        dataSource(db.dataSource)
-                        enableCycles(cycleTable)
-                        enableRecurringCycles(recurrenceTable)
-                        register(sendInvoice) { _, _ -> }
-                        cycleSource(sendInvoice) { CycleTasks.of(invoices) }
-                        cycleRecurrence(sendInvoice, atThree)
-                    }
+                val pendenz = declaring()
 
-                assertThatThrownBy { runBlocking { declaring.runPending() } }.hasStackTraceContaining("anchor")
+                // Act
+                val thrown = runCatching { pendenz.runPending() }
+
+                // Assert
+                assertThat(thrown.exceptionOrNull()).hasStackTraceContaining("anchor")
+            }
+
+        @Test
+        fun `worker - table without the anchor column, recurrence declared - ends with a failure naming the column`() =
+            runBlocking<Unit> {
+                // Arrange
+                withoutTheAnchor()
+                val pendenz = declaring()
+                val failures = CopyOnWriteArrayList<Throwable>()
+                val failing =
+                    CoroutineScope(scope.coroutineContext + CoroutineExceptionHandler { _, e -> failures += e })
+
+                // Act
+                workers += pendenz.startWorker(failing, WorkerOptions(pollInterval = Duration.ofMillis(20)))
+
+                // Assert
+                await atMost Duration.ofSeconds(10) untilAsserted { assertThat(failures).hasSize(1) }
+                assertThat(failures.single()).hasStackTraceContaining("anchor")
+            }
+
+        @Test
+        fun `runMaintenance - table without the anchor column, recurrence declared - starts a cycle planned by hand`() =
+            runBlocking<Unit> {
+                // Arrange
+                withoutTheAnchor()
+                val pendenz = declaring()
+                val reminders = pendenz.cycles.plan(sendReminder)
+
+                // Act
+                pendenz.runMaintenance()
+
+                // Assert
+                assertThat(pendenz.cycles.find(reminders)!!.status).isEqualTo(CycleStatus.ACTIVE)
             }
 
         @Test
@@ -631,8 +684,10 @@ class RecurringCycleEndToEndTest {
                 val pendenz = queue()
                 pendenz.enqueue(sendInvoice, Invoice(7))
 
+                // Act
                 pendenz.runPending()
 
+                // Assert
                 val succeeded = """SELECT count(*) FROM "${table.name}" WHERE status = 'SUCCEEDED'"""
                 assertThat(db.count(succeeded)).isEqualTo(1)
             }

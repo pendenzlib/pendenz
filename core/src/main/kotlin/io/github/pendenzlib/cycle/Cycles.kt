@@ -254,10 +254,10 @@ public class Cycles<ID : Any> internal constructor(
             ) { "recurring cycles are not enabled; call enableRecurringCycles() on the builder" }
 
     /**
-     * Writes the rule by which the cycles of [type] recur, replacing the one the type has (ADR 0059). While
-     * the recurrence is [enabled], the pass for cycles keeps one planned cycle ahead for it, created by
-     * `recurrence:` and the name of the type; switched off, it plans nothing further. A cycle that is
-     * planned already stays as it is: a changed rule holds for the cycle after it.
+     * Writes the rule by which the cycles of [type] recur, replacing the one the type has (ADR 0059,
+     * ADR 0069). While the recurrence is [enabled], the pass for cycles keeps one planned cycle ahead for it,
+     * created by `recurrence:` and the name of the type; switched off, it plans nothing further. A cycle
+     * that is planned already stays as it is: a changed rule holds for the cycle after it.
      *
      * The first cycle of a recurrence that counts from an end is due at once, also beside a cycle of the
      * type that was started by hand and still runs: such a cycle is not counted, and the two overlap. The

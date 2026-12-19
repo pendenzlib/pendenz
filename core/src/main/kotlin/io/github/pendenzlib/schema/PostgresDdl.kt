@@ -128,8 +128,8 @@ public object PostgresDdl {
     }
 
     /**
-     * `CREATE TABLE` for the recurrence table of the cycles (ADR 0059): one row per task type with either
-     * an interval of a fixed length or a cron expression.
+     * `CREATE TABLE` for the recurrence table of the cycles (ADR 0059, ADR 0069): one row per task type with
+     * either an interval of a fixed length, alone or with an anchor, or a cron expression.
      */
     @JvmStatic
     public fun createCycleRecurrenceTable(table: CycleRecurrenceTable): String {

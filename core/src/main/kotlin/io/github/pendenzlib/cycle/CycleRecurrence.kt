@@ -16,12 +16,18 @@ import java.time.temporal.ChronoUnit
  * that is switched on.
  */
 public sealed interface CycleRecurrence {
-    /** The next cycle starts [every] after the end of the last one. */
+    /**
+     * The next cycle starts [every] after the end of the last one.
+     *
+     * @property every the time between an end and the next start, in whole milliseconds.
+     */
     public class AfterEnd internal constructor(
-        public val every: Duration,
+        every: Duration,
     ) : CycleRecurrence {
+        public val every: Duration = every.wholeMillis()
+
         init {
-            require(every.toMillis() >= 1) { "every must be at least 1 ms, was $every" }
+            require(this.every.toMillis() >= 1) { "every must be at least 1 ms, was $every" }
         }
 
         override fun equals(other: Any?): Boolean = other is AfterEnd && other.every == every
@@ -35,20 +41,21 @@ public sealed interface CycleRecurrence {
      * Cycles start at [anchor] and every [interval] after it, whatever the length of a run (ADR 0069). No
      * cycle starts before the anchor. The interval has a fixed length: a day is 24 hours, in no zone.
      *
-     * @property interval the distance between two starts.
+     * @property interval the distance between two starts, in whole milliseconds.
      * @property anchor the first start, in whole microseconds.
      */
     public class AtInterval internal constructor(
-        public val interval: Duration,
+        interval: Duration,
         anchor: Instant,
     ) : CycleRecurrence {
+        public val interval: Duration = interval.wholeMillis()
         public val anchor: Instant = anchor.truncatedTo(ChronoUnit.MICROS)
 
         private val grid: Schedule
 
         init {
-            require(interval.toMillis() >= 1) { "interval must be at least 1 ms, was $interval" }
-            grid = Schedule.every(interval, this.anchor)
+            require(this.interval.toMillis() >= 1) { "interval must be at least 1 ms, was $interval" }
+            grid = Schedule.every(this.interval, this.anchor)
         }
 
         /** The first start after [after]: the anchor while it lies ahead, a time on the grid from then on. */
@@ -80,7 +87,8 @@ public sealed interface CycleRecurrence {
 
     public companion object {
         /**
-         * The next cycle starts [every] after the end of the last one.
+         * The next cycle starts [every] after the end of the last one. The interval is cut to whole
+         * milliseconds, which is what a row holds.
          *
          * @throws IllegalArgumentException when [every] is shorter than a millisecond.
          */
@@ -90,8 +98,8 @@ public sealed interface CycleRecurrence {
         /**
          * Cycles start at [anchor] and every [interval] after it. The next start does not move with the
          * length of a run; a run that is longer than the interval skips the times it runs over. No cycle
-         * starts before the anchor, which is where this differs from [Schedule.every]. The anchor is cut to
-         * whole microseconds.
+         * starts before the anchor, which is where this differs from [Schedule.every]. The interval is cut
+         * to whole milliseconds and the anchor to whole microseconds, which is what a row holds.
          *
          * @throws IllegalArgumentException when [interval] is shorter than a millisecond.
          */
@@ -116,7 +124,7 @@ public sealed interface CycleRecurrence {
 }
 
 /**
- * One row of the recurrence table as it stands (ADR 0059). Operators write
+ * One row of the recurrence table as it stands (ADR 0059, ADR 0069). Operators write
  * the table with SQL, so a row can hold what no rule can be read from;
  * [recurrence] tells.
  *
@@ -160,13 +168,7 @@ public class CycleRecurrenceSetting
                 "the recurrence of '$type' has an anchor beside a cron expression; an anchor belongs to an interval"
             }
             if (every != null) {
-                return if (anchor !=
-                    null
-                ) {
-                    CycleRecurrence.atInterval(every, anchor)
-                } else {
-                    CycleRecurrence.afterEnd(every)
-                }
+                return anchor?.let { CycleRecurrence.atInterval(every, it) } ?: CycleRecurrence.afterEnd(every)
             }
             val zoneId =
                 try {
@@ -212,6 +214,9 @@ public class CycleRecurrenceSetting
                 }
         }
     }
+
+/** What a row of the recurrence table keeps of an interval: the column is read and written in milliseconds. */
+private fun Duration.wholeMillis(): Duration = Duration.ofMillis(toMillis())
 
 /**
  * The `recurrence:` prefix that marks the cycles of a recurrence, and

@@ -23,7 +23,9 @@ public fun interface Schedule {
         /**
          * Fires at `anchor + n * interval`. Anchored rather than counted from
          * the start, so that instances started at different moments agree:
-         * every fifteen minutes fires at :00, :15, :30 and :45 UTC.
+         * every fifteen minutes fires at :00, :15, :30 and :45 UTC. The fire times also reach back from the
+         * anchor: one that lies ahead does not hold the series until then. The recurrence of cycles
+         * `CycleRecurrence.atInterval` differs in that, it starts no cycle before its anchor (ADR 0069).
          */
         @JvmStatic
         @JvmOverloads

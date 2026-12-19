@@ -8,7 +8,13 @@ import io.github.pendenzlib.cycle.CycleRecurrenceSetting
  * next cycle of each under the lock of its row.
  */
 public interface CycleRecurrenceStore {
-    /** Inserts or updates the row of [setting].type. */
+    /**
+     * Inserts or updates the row of [setting].type. The row then holds every value of [setting], the ones
+     * that are null included: a setting without an anchor clears the anchor of a row that had one. A store
+     * that keeps the anchor of the old row turns a rule so long after the end into one at a fixed interval,
+     * and one that keeps no anchor at all turns every rule at a fixed interval into one after the end
+     * (ADR 0069).
+     */
     public fun setRecurrence(
         tx: StoreTransaction,
         setting: CycleRecurrenceSetting,

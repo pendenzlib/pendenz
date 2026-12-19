@@ -1,6 +1,7 @@
 package io.github.pendenzlib.cycle
 
 import io.github.pendenzlib.Pendenz
+import io.github.pendenzlib.Retention
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
@@ -8,6 +9,7 @@ import io.github.pendenzlib.testing.MutableClock
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatCode
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -71,14 +73,20 @@ class RecurringCycleAtIntervalTest {
         return pendenz
     }
 
+    /** A queue whose first cycle was started at [start] and is ACTIVE, its tasks not run yet. */
+    private suspend fun runningSinceTheAnchor(start: String = "2027-01-04T03:00:00Z"): Pendenz<Long> {
+        val pendenz = plannedForTheAnchor()
+        at(start)
+        pendenz.runMaintenance()
+        return pendenz
+    }
+
     /** A queue whose first cycle ran from [start] to [end], so that the pass at [end] has planned the second. */
     private suspend fun afterTheFirstCycle(
         start: String = "2027-01-04T03:00:00Z",
         end: String = "2027-01-04T06:00:00Z",
     ): Pendenz<Long> {
-        val pendenz = plannedForTheAnchor()
-        at(start)
-        pendenz.runMaintenance()
+        val pendenz = runningSinceTheAnchor(start)
         at(end)
         pendenz.runAndPass()
         return pendenz
@@ -94,10 +102,15 @@ class RecurringCycleAtIntervalTest {
         }
 
         @Test
-        fun `atInterval - interval of a millisecond - a rule with that interval`() {
-            val rule = CycleRecurrence.atInterval(Duration.ofMillis(1), firstMonday)
+        fun `atInterval - interval of a millisecond - accepted`() {
+            assertThatCode { CycleRecurrence.atInterval(Duration.ofMillis(1), firstMonday) }.doesNotThrowAnyException()
+        }
 
-            assertThat((rule as CycleRecurrence.AtInterval).interval).isEqualTo(Duration.ofMillis(1))
+        @Test
+        fun `atInterval - interval of one and a half milliseconds - equal to the rule with one millisecond`() {
+            val rule = CycleRecurrence.atInterval(Duration.ofNanos(1_500_000), firstMonday)
+
+            assertThat(rule).isEqualTo(CycleRecurrence.atInterval(Duration.ofMillis(1), firstMonday))
         }
 
         @Test
@@ -145,7 +158,11 @@ class RecurringCycleAtIntervalTest {
         @Test
         fun `pass - anchor ahead, no cycle yet - plans one cycle for the anchor`() =
             runBlocking<Unit> {
-                val pendenz = plannedForTheAnchor()
+                // Arrange
+                val pendenz = pendenz()
+                pendenz.cycles.setRecurrence(scanRepositories, everySecondMonday)
+
+                pendenz.runMaintenance()
 
                 // Assert
                 val cycle = pendenz.allCycles().single()
@@ -238,7 +255,11 @@ class RecurringCycleAtIntervalTest {
         @Test
         fun `pass - cycle ran from 03 00 to 06 00 - the next is planned for 03 00 fourteen days later`() =
             runBlocking<Unit> {
-                val pendenz = afterTheFirstCycle()
+                // Arrange
+                val pendenz = runningSinceTheAnchor()
+                at("2027-01-04T06:00:00Z")
+
+                pendenz.runAndPass()
 
                 // Assert
                 val cycles = pendenz.allCycles()
@@ -249,7 +270,11 @@ class RecurringCycleAtIntervalTest {
         @Test
         fun `pass - second cycle planned - it names the first as its predecessor with ANY`() =
             runBlocking<Unit> {
-                val pendenz = afterTheFirstCycle()
+                // Arrange
+                val pendenz = runningSinceTheAnchor()
+                at("2027-01-04T06:00:00Z")
+
+                pendenz.runAndPass()
 
                 // Assert
                 val second = pendenz.cycles.find(2)!!
@@ -356,6 +381,25 @@ class RecurringCycleAtIntervalTest {
             }
 
         @Test
+        fun `pass - interval of a millisecond, six passes a second apart - at most one cycle per pass`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val everyMillisecond = CycleRecurrence.atInterval(Duration.ofMillis(1), clock.now.minusSeconds(3600))
+                pendenz.cycles.setRecurrence(scanRepositories, everyMillisecond)
+
+                // Act
+                repeat(6) {
+                    pendenz.runAndPass()
+                    clock.advance(Duration.ofSeconds(1))
+                }
+
+                // Assert
+                val starts = pendenz.allCycles().map { it.startsAt }
+                assertThat(starts).hasSizeBetween(2, 6).doesNotHaveDuplicates()
+            }
+
+        @Test
         fun `pass - planned cycle paused, its time past - no further cycle is planned`() =
             runBlocking<Unit> {
                 // Arrange
@@ -397,6 +441,29 @@ class RecurringCycleAtIntervalTest {
                 // Assert
                 val starts = ahead.allCycles().map { it.startsAt }
                 assertThat(starts).hasSizeGreaterThanOrEqualTo(3).doesNotHaveDuplicates()
+            }
+
+        @Test
+        fun `pass - queue behind finishes the cycle the queue ahead started at 11 00 - the next is for 12 00`() =
+            runBlocking<Unit> {
+                // Arrange
+                at("2026-12-19T10:30:05Z")
+                val ahead = pendenz()
+                val behind = pendenz(MutableClock(Instant.parse("2026-12-19T10:59:55Z")))
+                ahead.cycles.setRecurrence(scanRepositories, hourlyFromNine)
+                ahead.runMaintenance()
+                at("2026-12-19T11:00:05Z")
+                ahead.runMaintenance()
+                ahead.runPending()
+
+                behind.runMaintenance()
+
+                // Assert
+                val starts = behind.allCycles().map { it.startsAt }
+                assertThat(starts).containsExactly(
+                    Instant.parse("2026-12-19T11:00:00Z"),
+                    Instant.parse("2026-12-19T12:00:00Z"),
+                )
             }
 
         @Test
@@ -502,6 +569,34 @@ class RecurringCycleAtIntervalTest {
                 val cycles = pendenz.allCycles()
                 assertThat(cycles.map { it.status }).containsExactly(CycleStatus.FINISHED, CycleStatus.PLANNED)
                 assertThat(cycles.last().startsAt).isEqualTo(firstMonday)
+            }
+
+        @Test
+        fun `pass - called-off cycle removed by retention before the next pass - its time is planned again`() =
+            runBlocking<Unit> {
+                // Arrange
+                val weekly = TaskType.json<Repository>("scan-weekly", retention = Retention.delete(Duration.ofDays(7)))
+                val pendenz =
+                    pendenz {
+                        register(weekly) { _, _ -> }
+                        cycleSource(weekly) { CycleTasks.of(repositories) }
+                    }
+                val rule = CycleRecurrence.atInterval(fourteenDays, Instant.parse("2027-02-01T03:00:00Z"))
+                pendenz.cycles.setRecurrence(weekly, rule)
+                pendenz.runMaintenance()
+                pendenz.cycles.cancel(1)
+                pendenz.cycles.setRecurrence(weekly, rule, enabled = false)
+                clock.advance(Duration.ofDays(8))
+                pendenz.runMaintenance()
+                pendenz.runMaintenance()
+                pendenz.cycles.setRecurrence(weekly, rule)
+
+                pendenz.runMaintenance()
+
+                // Assert
+                val cycle = pendenz.allCycles().single()
+                assertThat(cycle.status).isEqualTo(CycleStatus.PLANNED)
+                assertThat(cycle.startsAt).isEqualTo(Instant.parse("2027-02-01T03:00:00Z"))
             }
 
         @Test

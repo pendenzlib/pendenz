@@ -88,6 +88,16 @@ abstract class CycleRecurrenceStoreContractTest : StoreContract() {
             }
 
         @Test
+        fun `setRecurrence - anchor with microseconds - recurrences returns it to the microsecond`() =
+            runBlocking<Unit> {
+                val precise = Instant.parse("2027-01-04T03:00:00.123456Z")
+
+                set(CycleRecurrenceSetting("invoice-run", true, twoHours, null, null, anchor = precise))
+
+                assertThat(anchors()).containsExactly("invoice-run PT2H $precise")
+            }
+
+        @Test
         fun `setRecurrence - interval alone - the row has no anchor`() =
             runBlocking<Unit> {
                 set(every("invoice-run"))

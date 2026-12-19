@@ -695,7 +695,8 @@ public class Pendenz<ID : Any> private constructor(
          * Declares the rule by which the cycles of [type] recur. It is inserted only where the table has no
          * row for the type, when the first worker starts or at the first `runPending` or `runMaintenance`;
          * after that the table holds what applies, and a change by an operator survives a restart. Needs a
-         * [cycleSource] for the type and, on the database store, [enableRecurringCycles]. See ADR 0059.
+         * [cycleSource] for the type and, on the database store, [enableRecurringCycles]. See ADR 0059 and
+         * ADR 0069.
          */
         @JvmOverloads
         public fun cycleRecurrence(
