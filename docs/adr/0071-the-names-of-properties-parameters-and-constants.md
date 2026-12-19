@@ -656,3 +656,55 @@ parameter `error` of the callbacks beside `FailedAttempt.cause`.
 Not read in this step: the parameters of public constructors that are
 no properties. They are read with the package they are in.
 
+
+### The implementation
+
+Implemented together with ADR 0070, in the commits that section
+"Noted during implementation" there lists.
+
+- **`ScheduleRegistration.typeName` of the starter is `type`**, a
+  public name outside the tables, for the reason `TaskRegistration`
+  has.
+- **`tx` became `transaction` in one commit**, with the package
+  `store`: the store interfaces, their implementations, their callers,
+  the lambdas that receive a transaction and the tests, so that no
+  build had both names.
+- **`NameRulesTest` found what the reading by hand left**, all of it
+  not public: the constructors of the builders took the object they
+  copy as `from` and take `options`, `query` or `columnMapping`; and
+  `from`, `to`, `at`, `until`, `after`, `what` and `why` gave way to
+  `fromStatuses`, `toStatus`, `nextRunTime`, `startedAt`,
+  `setAsideUntil`, `retentionPeriod`, `subject`, `reason`,
+  `valueName`, `kindName` and `effectiveSchedule`. It now finds a
+  property or a parameter named by a preposition or a question word
+  of this ADR alone, and one with fewer than three letters apart from
+  `id`. It does not read local values, the parameters of a lambda or
+  a `catch`, or a destructuring; `e` for an exception was replaced by
+  hand in every `catch`.
+- **Constants chosen during the implementation**, by the suffixes and
+  prefixes of this ADR: `NAME_PATTERN`, `KEY_SAMPLE_COUNT`,
+  `OPEN_STATUSES`, `FINISHABLE_STATUSES`, `GROUP_ORDER`,
+  `START_STEP_NAME`, `PLANNING_STEP_NAME`, `SWEEP_STEP_NAME`,
+  `POLL_STEP_NAME`, `WAIT_STEP_NAME`, `MAX_CAUSE_DEPTH`,
+  `MAX_RECORDED_PER_POLL`, `MAX_PROMOTED_PER_PASS`,
+  `MAX_PASSES_IN_A_ROW`, `QUERY_CANCELLED_SQL_STATE`,
+  `HEARTBEAT_DISPATCHER`, `HEARTBEAT_THREAD_COUNT`,
+  `LIKE_SPECIAL_CHARACTERS`, `HASH_LENGTH`, `MAX_IDENTIFIER_BYTES`,
+  `COLUMNS_SQL` with one `..._COLUMN_INDEX` per column,
+  `LANE_PREFIX`, `CREATOR_PREFIX`, `PROPERTY_PREFIX`,
+  `TOOL_NAME_PATTERN`, `DEFAULT_LIST_LIMIT`, `MAX_LIST_LIMIT`,
+  `MAX_COLUMN_LENGTH`.
+- **Fields that hold something that does** have the name of its type:
+  `failureLogLimiter`, `operationRunner`, `decisionMapper`,
+  `expiredLockRecorder`, `promoter`, `timeoutReader`, `clockReader`,
+  `limitTracker`, `rateTracker`, `cancelledTaskLockExtender`,
+  `backlogGaugeRegistrar`, `scheduleGaugeRegistrar`,
+  `scheduleBeanRegistrar`, `dataSourceConnectionProvider`,
+  `transactionalDataSource`.
+- **Texts that print a property** follow it: the `toString` of
+  `Backlog`, `Retention` and `ExecutionTimeoutSetting` prints
+  `countByStatus`, `oldestDueAt`, `retentionPeriod`, `archiveTable`
+  and `isCalendarBased`.
+- **The parameters of public constructors that are no properties**,
+  left open by the first step, were read with their package and by
+  the test; the builder constructors above were the only findings.

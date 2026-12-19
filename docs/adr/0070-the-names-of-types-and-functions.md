@@ -963,3 +963,167 @@ were not taken.
 18. A test named after a topic keeps its name, and only
     `<Class>Test` follows its class (taken). Alternative: the
     twelve topic tests that carry an old type name are renamed too.
+
+## Noted during implementation
+
+### Order
+
+One commit per package of the core, then one per module, each with a
+green build: `payload`, `serialization-jackson`, `claim`, `resource`,
+`listener`, `schedule`, `schema`, `store`, `cycle`, `worker`, the root
+package, `core-java`, `postgres-notify`, `micrometer`, `mcp`, `spring`,
+`spring-boot`. Names in strings, KDoc, comments, resources and
+Markdown followed in the same commits where they were found and in one
+commit after them; `compatibility/src/kotlin22/Consumer.kt`, which no
+IDE indexes, was searched by hand in each step.
+
+### Deviations from the text
+
+- **`ToolError` in `pendenz-mcp` is `ToolInputException`**, a name
+  outside the tables. It is thrown when the input of a tool call
+  cannot be used, and `Error` would have named a `java.lang.Error`.
+- **The file `QueueCycle.kt` of the starter is
+  `CircularQueueDependency.kt`**: it holds
+  `CircularQueueDependencyException` and its failure analyzer.
+- **`JsonSchema.of<P>()`, the reified form, is
+  `JsonSchemaGenerator.generate<P>()`** beside the two functions of
+  the table.
+- **`NameRulesTest` checks more than the section "How the rules are
+  kept" names.** Beside the three checks of this ADR it finds a
+  property, or a parameter of a named function or a constructor, that
+  is named by a preposition or a question word alone or has fewer than
+  three letters, apart from `id` (ADR 0071). Comments, strings and
+  character literals are blanked before the source is read, so a
+  name in a text is not found. The helper is
+  `core/src/testFixtures/.../testing/NameRules.kt`, with
+  `KotlinCodeText.kt` for the blanking and `SourceFile.kt`, which
+  `PackageRules` uses as well. The build of every published module
+  names `src/main/kotlin` as an input of its tests, so that a change
+  in a comment or a string runs them again.
+- **The changelog names four loggers, not eleven.** The other seven
+  classes were added after 0.5.0 and had no name an operator could
+  have configured. The rename tables of the changelog likewise list
+  only the names that the tag `v0.5.0` had, checked against its API
+  files and sources.
+- **`PostgresSchemaCheck.createTaskTable`** collapses the width of
+  the worker id into a local value, so that the function stays within
+  the 60 lines of detekt's `LongMethod` after the longer names.
+
+### Names that are not public, chosen during the implementation
+
+Decision 9. Besides the types of the tables:
+
+- **payload**: `ColumnPayloadMapping` holds `convertToColumnValues`
+  and `convertToPayload`.
+- **claim**: `FairClaimStrategy.claimRoundRobin`,
+  `rotateAfterLastVisited`, `PollState`.
+- **resource**: `TaskResourceAssignment.createRate`; the function of
+  `fromPayload` is `deriveResource` inside.
+- **listener and root**: `QueueOperationRunner.runReported`,
+  `runReportedIn`, `resolveActor`, `resolveCorrelationId`;
+  `FailureLogLimiter.recordFailure`, `recordSuccess`, `formatLeftOut`;
+  `HandlerDecisionMapper.resolveOutcome`, `createDeferral`,
+  `resolveResourceBlock`, `findDecision`;
+  `HandlerFollowUpFactory.createCycleStart`, `createFollowUp`;
+  `ListenerEventBuffer.addCycleMoved`; `TaskContext.addCycleStart`;
+  `ClaimedTask.toContext`; `TaskRegistry.resolveExecutionTimeout`,
+  `getRegistration`, `resolveRefusedWriteRetryPeriod`,
+  `createResultRunner`; `OutcomeNotRecordedException.findReportedFailure`,
+  `findSqlExceptions`; `HoldOnEnqueueRule.evaluateChecked`;
+  `TaskStatusTransitionUtils.freeze`. The private functions of
+  `Pendenz` are `createDefinition`, `createNewTask`, `runOperatorMove`,
+  `createRegistry`, `createDefaultWorkerId`.
+- **schedule**: `RegisteredSchedule.calculateLongestKeyLength`,
+  `createOccurrence`; `ScheduleOccurrencePlanner.ensureOpenOccurrence`,
+  `ensureOpenOccurrenceAfterOutcome`, `readState`;
+  `CronSchedule.parseField`, `findFirstFireTimeOn`, `parseValue`,
+  `parseNumber`.
+- **schema**: `SqlIdentifierQuoter.quoteColumn`, `quoteTable`,
+  `quoteDerivedName`; `PostgresOperatorMoveSql.createSetClause`,
+  `createStatusReasonClause`, `createMovableCondition`,
+  `createReleaseClause`, `createFunctionArguments`;
+  `PostgresCatalogReader.readColumns`; `ExpectedTable.checkColumns`,
+  `findTooNarrowColumns`, `findWrongTypes`;
+  `ExpectedTableFactory.createExpectedTables` and one `create...`
+  function per table and width; in `PostgresOperatorDdlGenerator`
+  the local functions `createArguments`, `formatLiteral`,
+  `formatStatusList`, `createMoveUpdate`.
+- **store**: `OperatorMoveUtils.isMovable`, `resolveStatusReason`,
+  `resolveRunTime`, `resolveReleaseStatus`, `freeze`; the setters of
+  `SqlParameterBinder` are `set...`, as `PreparedStatement` names
+  them, and `Connection.runQuery`, `ResultSet.getInstant`,
+  `readPayload` sit beside them; `JdbcTaskStore.setResourceExclusion`,
+  `setClaimRequest`, `readClaimedTasks`, `readId`; `JdbcCycleStore`
+  `parseCycleId`, `readCycle`, `parsePredecessorEnd`;
+  `JdbcTaskInserter.matchReturnedRows`, `resolveTakenKey`;
+  `ConnectionProvider` `restoreAutoCommit`; the in-memory stores
+  `runLocked`, `findDueRows`, `findDueIds`, `findWithExpiredLock`,
+  `findLimit`, `findRate`, `isBlockedBy`, `toClaimedTask`;
+  `createLikeRegex` in `LikePattern.kt`.
+- **cycle**: `CycleLaneCodec.encode`, `decode`, `createLaneSql`;
+  `createCreator` in the two creator utilities;
+  `CycleRecurrence.calculateNextStart`, `truncateToMillis`;
+  `CycleService.createStartRequest`, `startInTransaction`,
+  `createPlan`, `setPausedMark`; `CycleStatusTransitionUtils.allowedTargets`;
+  `CyclePass.createStarter`; `CycleSuccessorRuleCheck.checkRules`;
+  `RecurringCyclePlanner.planNextCycle`; `CycleSource.createStartRequest`.
+- **worker**: `LockExpiry.Decision` is `ExpiredLockRecorder.NextAttempt`;
+  `DatabaseClockReader.measureDifference`, `measureInTransaction`;
+  `ExecutionTimeoutReader.filterUsable`, `logUnusableRow`;
+  `ExpiredLockRecorder.decideNextAttempt`, `runMarkingFailure`,
+  `findFailure`; `MaintenancePass.createRetentionRules`;
+  `OutcomeWriter.writeWithRetries`, `createReplacementRun`,
+  `insertNextOccurrence`; `PollClaimContext.createClaimRequest`;
+  the resource trackers `countClaim`, `createExclusion`, `isAtLimit`,
+  `getExhausted`, `isExhausted`, `findRate`;
+  `PromotionPass.createRepair`, `runAfterFailedPoll`, `tryPromote`;
+  `TaskPromoter.findFailure`; `TaskRunner.startHeartbeat`,
+  `evaluateResult`, `evaluateFailure`;
+  `CancelledTaskLockExtender.extendWhileRunning`, `extendLock`,
+  `releaseLock`; `Worker.stopHandlers`.
+- **core-java**: `BlockingTaskInterceptorRunner`, `CompletedCallResult`;
+  `runBlockingUnchecked`, `runJdbcCall`, `toUncheckedException`,
+  `runBlockingHandler`, `runWithInterruptUnwrapped`.
+- **micrometer**: `BacklogGaugeRegistrar.getCountGauge`,
+  `getOldestDueAtGauge`, `calculateAgeMillis`;
+  `ScheduleGaugeRegistrar` with `ScheduleGaugeState`,
+  `calculateMillisUntil`, `calculateMillisSince`; in `PendenzMetrics`
+  `record...` for the counters, `getCounter`, `getTimer`.
+- **mcp**: `TaskToolFactory.createAll`, `createEnqueueTool`,
+  `createPreviewTool`, `toOwnKey`, `requireLengthAtMost`,
+  `runRefusable`, `runGuarded`, `parseStatus`, `parseInstant`;
+  `AgentTextFilterPair`; in `ToolJson.kt` `toSummaryJson`,
+  `toDetailsJson`, `parseOrKeepText`, `getString`, `getInt`,
+  `createStringSchema`, `createObjectSchema`; the private functions of
+  `JsonSchemaGenerator` are `create...Schema` and `throwUnsupported`;
+  `PendenzMcp.createToolSpecification`, `parseSchemaObject`,
+  `createDecoder`.
+- **spring**: `JpaUtils.getDataSource`; `TransactionManagerCheck`
+  `isJpaPresent`, `findBoundDataSource`, `resolveTarget`;
+  `SpringConnectionProvider.runJoined`, `unwrapTransactionAwareness`.
+- **spring-boot**: `PendenzAutoConfiguration.findTransactionManager`;
+  `PendenzQueueFactory.castTableToIdType`, `runExplainingCycles`,
+  `findSingle`, `findOfThisIdType`;
+  `ScheduleBeanRegistrar.createSchedule`, `formatDisabledSetting`.
+
+Test classes that follow their class: `ExponentialBackoffRetryPolicyTest`,
+`FailureLogLimiterTest`, `TaskStatusTransitionUtilsTest`,
+`JsonSchemaGeneratorTest`. The test helper `CountingWakeUp` of
+`postgres-notify` is `CountingWakeUpStrategy`.
+
+### Kept on purpose
+
+- `ProvenanceJsonCodec.encode` and `decode`, the verbs of a codec;
+  `InMemoryRow.settle`, `keepsLock` and `PollClaimResult.nothing`,
+  the last a function of a companion object that creates its type.
+- `TaskSql.replaceWaiting`, the name of a statement, which is not
+  among the 18 of ADR 0071.
+- The nested test classes `QueueBeans`, `OperatorMoves` and
+  `RefusedWrite`: they name a behaviour area, not a type (decision 18).
+
+### Also changed
+
+`implementation-review` named `SqlIdentifiers` and an `Action` of an
+operator move; both follow the names they have had since earlier ADRs,
+`SqlIdentifierQuoter` and `QueueOperation`. The new skill is
+`name-review`.
