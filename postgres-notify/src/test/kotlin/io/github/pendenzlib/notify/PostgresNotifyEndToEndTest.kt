@@ -4,7 +4,7 @@ import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
-import io.github.pendenzlib.notify.testing.CountingWakeUp
+import io.github.pendenzlib.notify.testing.CountingWakeUpStrategy
 import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.PostgresDatabase
@@ -46,7 +46,7 @@ class PostgresNotifyEndToEndTest {
     )
 
     private lateinit var table: TaskTable<Long>
-    private lateinit var notify: PostgresNotify
+    private lateinit var notify: PostgresNotifyWorkerWakeUpStrategy
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()
 
@@ -54,7 +54,7 @@ class PostgresNotifyEndToEndTest {
     fun createTableWithTrigger() {
         table = db.createTable()
         db.sql(PostgresDdlGenerator.createNotifyTrigger(table))
-        notify = PostgresNotify.start(db.dataSource, table)
+        notify = PostgresNotifyWorkerWakeUpStrategy.start(db.dataSource, table)
     }
 
     @AfterEach
@@ -106,7 +106,7 @@ class PostgresNotifyEndToEndTest {
                     )
                 db.sql(PostgresDdlGenerator.createTable(long))
                 db.sql(PostgresDdlGenerator.createNotifyTrigger(long))
-                val listening = PostgresNotify.start(db.dataSource, long)
+                val listening = PostgresNotifyWorkerWakeUpStrategy.start(db.dataSource, long)
                 try {
                     val waiting =
                         scope.async {
@@ -161,7 +161,7 @@ class PostgresNotifyEndToEndTest {
                                     false
                             }
                     }
-                val late = PostgresNotify.start(inTransaction, table)
+                val late = PostgresNotifyWorkerWakeUpStrategy.start(inTransaction, table)
                 try {
                     val waiting =
                         scope.async {
@@ -188,7 +188,7 @@ class PostgresNotifyEndToEndTest {
         @ValueSource(strings = ["", " ", "pendenz\"task"])
         fun `start - blank channel or one with a double quote - throws IllegalArgumentException`(channel: String) {
             // Act
-            val attempt = ThrowingCallable { PostgresNotify.start(db.dataSource, channel).close() }
+            val attempt = ThrowingCallable { PostgresNotifyWorkerWakeUpStrategy.start(db.dataSource, channel).close() }
 
             // Assert
             assertThatThrownBy(attempt).isInstanceOf(IllegalArgumentException::class.java)
@@ -208,7 +208,7 @@ class PostgresNotifyEndToEndTest {
                         return db.dataSource.connection.also { opened.set(it) }
                     }
                 }
-            val late = PostgresNotify.start(slow, table)
+            val late = PostgresNotifyWorkerWakeUpStrategy.start(slow, table)
             assertThat(opening.await(10, TimeUnit.SECONDS)).isTrue()
 
             // Act
@@ -247,7 +247,12 @@ class PostgresNotifyEndToEndTest {
             val firstGoesSilent = silentFirstConnection(opened)
 
             // Act
-            val replaced = PostgresNotify.start(firstGoesSilent, table, livenessInterval = Duration.ofMillis(200))
+            val replaced =
+                PostgresNotifyWorkerWakeUpStrategy.start(
+                    firstGoesSilent,
+                    table,
+                    livenessInterval = Duration.ofMillis(200),
+                )
 
             // Assert
             try {
@@ -263,7 +268,11 @@ class PostgresNotifyEndToEndTest {
                 // Act
                 // Arrange
                 val replaced =
-                    PostgresNotify.start(silentFirstConnection(AtomicInteger()), table, Duration.ofMillis(200))
+                    PostgresNotifyWorkerWakeUpStrategy.start(
+                        silentFirstConnection(AtomicInteger()),
+                        table,
+                        Duration.ofMillis(200),
+                    )
                 try {
                     // Act
                     val waiting =
@@ -318,11 +327,11 @@ class PostgresNotifyEndToEndTest {
                 // Arrange
                 val type = TaskType.json<Greeting>("greet")
                 val pendenz = pendenz { register(type) { _, _ -> } }
-                val wakeUp = CountingWakeUp(notify)
-                val options = WorkerOptions(pollInterval = Duration.ofMinutes(5), wakeUpStrategy = wakeUp)
+                val wakeUpStrategy = CountingWakeUpStrategy(notify)
+                val options = WorkerOptions(pollInterval = Duration.ofMinutes(5), wakeUpStrategy = wakeUpStrategy)
                 workers += pendenz.startWorker(scope, options)
                 awaitListening()
-                awaitWaiting(wakeUp)
+                awaitWaiting(wakeUpStrategy)
 
                 // Act
                 val id = pendenz.enqueue(type, Greeting("Ada"))
@@ -337,11 +346,11 @@ class PostgresNotifyEndToEndTest {
                 // Arrange
                 val type = TaskType.json<Greeting>("greet")
                 val pendenz = pendenz { register(type) { _, _ -> } }
-                val wakeUp = CountingWakeUp(notify)
-                val options = WorkerOptions(pollInterval = Duration.ofMinutes(5), wakeUpStrategy = wakeUp)
+                val wakeUpStrategy = CountingWakeUpStrategy(notify)
+                val options = WorkerOptions(pollInterval = Duration.ofMinutes(5), wakeUpStrategy = wakeUpStrategy)
                 workers += pendenz.startWorker(scope, options)
                 awaitListening()
-                awaitWaiting(wakeUp)
+                awaitWaiting(wakeUpStrategy)
 
                 // Act
                 db.sql(
@@ -381,8 +390,8 @@ class PostgresNotifyEndToEndTest {
         }
 
     /** The worker has polled once and waits for an announcement; one that came earlier would be lost. */
-    private fun awaitWaiting(wakeUp: CountingWakeUp) {
-        await atMost Duration.ofSeconds(10) untilAsserted { assertThat(wakeUp.waiting.get()).isEqualTo(1) }
+    private fun awaitWaiting(wakeUpStrategy: CountingWakeUpStrategy) {
+        await atMost Duration.ofSeconds(10) untilAsserted { assertThat(wakeUpStrategy.waiting.get()).isEqualTo(1) }
     }
 
     /**

@@ -161,7 +161,7 @@ public class WorkerOptions(
 
         public fun retentionBatchSize(value: Int): Builder = apply { retentionBatchSize = value }
 
-        /** How the worker waits when a poll found nothing, for example `PostgresNotify`. */
+        /** How the worker waits when a poll found nothing, for example `PostgresNotifyWorkerWakeUpStrategy`. */
         public fun wakeUpStrategy(value: WorkerWakeUpStrategy): Builder = apply { wakeUpStrategy = value }
 
         /** Which due tasks a poll takes; `FairClaimStrategy` by default, `FifoClaimStrategy` for arrival order. */

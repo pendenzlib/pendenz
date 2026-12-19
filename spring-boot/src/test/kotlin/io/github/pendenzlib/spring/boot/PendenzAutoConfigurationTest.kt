@@ -17,7 +17,7 @@ import io.github.pendenzlib.listener.CallerContextProvider
 import io.github.pendenzlib.listener.LastErrorFormatter
 import io.github.pendenzlib.listener.TaskInterceptor
 import io.github.pendenzlib.micrometer.PendenzMetrics
-import io.github.pendenzlib.notify.PostgresNotify
+import io.github.pendenzlib.notify.PostgresNotifyWorkerWakeUpStrategy
 import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.IdType
@@ -941,7 +941,7 @@ class PendenzAutoConfigurationTest {
         // Act
         app.withPropertyValues("pendenz.worker.notify=true", "pendenz.worker.enabled=false").run { context ->
             // Assert
-            assertThat(context).doesNotHaveBean(PostgresNotify::class.java)
+            assertThat(context).doesNotHaveBean(PostgresNotifyWorkerWakeUpStrategy::class.java)
         }
     }
 
@@ -950,7 +950,7 @@ class PendenzAutoConfigurationTest {
         // Act
         app.withPropertyValues("pendenz.worker.notify=true").run { context ->
             // Assert
-            assertThat(context).hasSingleBean(PostgresNotify::class.java)
+            assertThat(context).hasSingleBean(PostgresNotifyWorkerWakeUpStrategy::class.java)
         }
     }
 

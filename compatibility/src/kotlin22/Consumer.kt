@@ -8,7 +8,7 @@ import io.github.pendenzlib.javaapi.PendenzJava
 import io.github.pendenzlib.mcp.JsonSchema
 import io.github.pendenzlib.mcp.PendenzMcp
 import io.github.pendenzlib.micrometer.PendenzMetrics
-import io.github.pendenzlib.notify.PostgresNotify
+import io.github.pendenzlib.notify.PostgresNotifyWorkerWakeUpStrategy
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
@@ -36,7 +36,8 @@ fun registration(): TaskRegistration<Long> = TaskRegistration.of(greet) { _, nam
 
 val invoice = TaskType("send-invoice", JacksonPayloadCodec.of(String::class.java))
 
-fun listener(dataSource: DataSource): PostgresNotify = PostgresNotify.start(dataSource, TaskTable(name = "greeting_task"))
+fun listener(dataSource: DataSource): PostgresNotifyWorkerWakeUpStrategy =
+    PostgresNotifyWorkerWakeUpStrategy.start(dataSource, TaskTable(name = "greeting_task"))
 
 fun server(pendenz: Pendenz<Long>): PendenzMcp<Long> =
     PendenzMcp.create(pendenz, IdType.BIGINT, "agent") { tool(greet, "Greets.", JsonSchema.of<String>()) }

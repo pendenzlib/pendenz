@@ -11,7 +11,7 @@ import io.github.pendenzlib.TaskRecord
  */
 public fun interface ReasonText {
     /** The reason the agent sees for [task], or null to show none. */
-    public fun of(task: TaskRecord<*>): String?
+    public fun filter(task: TaskRecord<*>): String?
 
     public companion object {
         /** The column as it is. The default. */
@@ -25,7 +25,7 @@ public fun interface ReasonText {
 }
 
 /** The two rules for the texts of a task an agent may read. */
-internal class ShownTexts(
-    val error: ErrorText = ErrorText.NOTHING,
-    val reason: ReasonText = ReasonText.EVERYTHING,
+internal class AgentTextFilterPair(
+    val errorTextFilter: AgentErrorTextFilter = AgentErrorTextFilter.NOTHING,
+    val reasonTextFilter: ReasonText = ReasonText.EVERYTHING,
 )

@@ -35,13 +35,13 @@ import javax.sql.DataSource
  * between a worker's poll and its next [await] is not remembered; the
  * worker catches that task at its next poll interval.
  */
-public class PostgresNotify private constructor(
+public class PostgresNotifyWorkerWakeUpStrategy private constructor(
     private val dataSource: DataSource,
     public val channel: String,
     private val livenessInterval: Duration,
 ) : WorkerWakeUpStrategy,
     AutoCloseable {
-    private val log = LoggerFactory.getLogger(PostgresNotify::class.java)
+    private val log = LoggerFactory.getLogger(PostgresNotifyWorkerWakeUpStrategy::class.java)
     private val waiters = ConcurrentHashMap.newKeySet<Waiter>()
     private val running = AtomicBoolean(true)
 
@@ -81,12 +81,12 @@ public class PostgresNotify private constructor(
         var reconnecting = false
         while (running.get()) {
             try {
-                val pg = connect() ?: return
+                val pgConnection = connect() ?: return
                 // What was announced while no connection listened is lost; one poll of every worker finds it
                 if (reconnecting) wake(null)
                 reconnecting = true
                 backoff = INITIAL_BACKOFF
-                receiveUntilStopped(pg)
+                receiveUntilStopped(pgConnection)
             } catch (e: Exception) {
                 if (!running.get()) return
                 log.warn("listener on {} lost its connection, retrying in {}: {}", channel, backoff, e.toString())
@@ -97,10 +97,10 @@ public class PostgresNotify private constructor(
         }
     }
 
-    private fun receiveUntilStopped(pg: PGConnection) {
+    private fun receiveUntilStopped(pgConnection: PGConnection) {
         var lastSign = System.nanoTime()
         while (running.get()) {
-            val notifications = pg.getNotifications(RECEIVE_TIMEOUT_MILLIS)
+            val notifications = pgConnection.getNotifications(RECEIVE_TIMEOUT_MILLIS)
             if (!notifications.isNullOrEmpty()) {
                 notifications.forEach { wake(it.parameter) }
                 lastSign = System.nanoTime()
@@ -113,26 +113,26 @@ public class PostgresNotify private constructor(
 
     /** Reading notifications never writes to the socket, so only a round trip shows a connection that went dead. */
     private fun checkAlive() {
-        val c = connection.get() ?: return
-        if (running.get() && !c.isValid(LIVENESS_TIMEOUT_SECONDS)) {
+        val current = connection.get() ?: return
+        if (running.get() && !current.isValid(LIVENESS_TIMEOUT_SECONDS)) {
             throw SQLException("connection did not answer within $LIVENESS_TIMEOUT_SECONDS s")
         }
     }
 
     /** Opens the connection and listens; null when [close] came while the connection was being opened. */
     private fun connect(): PGConnection? {
-        val c = dataSource.connection
-        connection.set(c)
+        val current = dataSource.connection
+        connection.set(current)
         if (!running.get()) {
             // close() may have swapped the field before this connection was in it; closing twice is harmless
-            runCatching { c.close() }
+            runCatching { current.close() }
             return null
         }
         // LISTEN takes effect at commit; a data source that hands out connections mid-transaction would never commit
-        c.autoCommit = true
-        c.createStatement().use { it.execute("LISTEN \"$channel\"") }
+        current.autoCommit = true
+        current.createStatement().use { it.execute("LISTEN \"$channel\"") }
         log.info("listening on {}", channel)
-        return c.unwrap(PGConnection::class.java)
+        return current.unwrap(PGConnection::class.java)
     }
 
     /** Wakes every waiter that handles the announced type; an empty payload wakes everyone. */
@@ -172,7 +172,7 @@ public class PostgresNotify private constructor(
             dataSource: DataSource,
             channel: String,
             livenessInterval: Duration = DEFAULT_LIVENESS_INTERVAL,
-        ): PostgresNotify {
+        ): PostgresNotifyWorkerWakeUpStrategy {
             require(livenessInterval > Duration.ZERO) { "livenessInterval must be positive" }
             // Checked here, where the caller sees it; on the listening thread it would look like a lost connection
             require(channel.isNotBlank()) { "channel must not be blank" }
@@ -180,16 +180,17 @@ public class PostgresNotify private constructor(
             require(channel.toByteArray(Charsets.UTF_8).size <= MAX_CHANNEL_BYTES) {
                 "channel is longer than PostgreSQL's $MAX_CHANNEL_BYTES bytes and would be cut: $channel"
             }
-            return PostgresNotify(dataSource, channel, livenessInterval).also { it.thread.start() }
+            return PostgresNotifyWorkerWakeUpStrategy(dataSource, channel, livenessInterval).also { it.thread.start() }
         }
 
-        /** Starts listening on the channel the trigger of [table] announces on. */
+        /** Starts listening on the channel the trigger of [taskTable] announces on. */
         @JvmStatic
         @JvmOverloads
         public fun start(
             dataSource: DataSource,
-            table: TaskTable<*>,
+            taskTable: TaskTable<*>,
             livenessInterval: Duration = DEFAULT_LIVENESS_INTERVAL,
-        ): PostgresNotify = start(dataSource, PostgresDdlGenerator.resolveNotifyChannel(table), livenessInterval)
+        ): PostgresNotifyWorkerWakeUpStrategy =
+            start(dataSource, PostgresDdlGenerator.resolveNotifyChannel(taskTable), livenessInterval)
     }
 }

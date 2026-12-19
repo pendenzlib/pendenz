@@ -21,42 +21,42 @@ import kotlinx.serialization.serializer
  * contextual types have no schema the descriptor could tell; write those
  * by hand.
  */
-public object JsonSchema {
+public object JsonSchemaGenerator {
     /** The schema of [P] as JSON text. */
-    public inline fun <reified P : Any> of(): String = of(serializer<P>())
+    public inline fun <reified P : Any> of(): String = generate(serializer<P>())
 
     /** The schema of what [serializer] reads, as JSON text. */
     @JvmStatic
-    public fun of(serializer: KSerializer<*>): String = of(serializer.descriptor)
+    public fun generate(serializer: KSerializer<*>): String = generate(serializer.descriptor)
 
     /** The schema of what [descriptor] describes, as JSON text. */
     @JvmStatic
-    public fun of(descriptor: SerialDescriptor): String = schema(descriptor, emptyList()).toString()
+    public fun generate(descriptor: SerialDescriptor): String = createSchema(descriptor, emptyList()).toString()
 
-    private fun schema(
+    private fun createSchema(
         descriptor: SerialDescriptor,
         enclosing: List<String>,
     ): JsonElement {
         val plain =
             if (descriptor.isInline) {
-                schema(
+                createSchema(
                     descriptor.getElementDescriptor(0),
                     enclosing,
                 )
             } else {
-                plain(descriptor, enclosing)
+                createPlainSchema(descriptor, enclosing)
             }
         if (!descriptor.isNullable) return plain
         return buildJsonObject { put("anyOf", JsonArray(listOf(plain, buildJsonObject { put("type", "null") }))) }
     }
 
-    private fun plain(
+    private fun createPlainSchema(
         descriptor: SerialDescriptor,
         enclosing: List<String>,
     ): JsonElement =
         when (val kind = descriptor.kind) {
             is PrimitiveKind -> {
-                primitive(kind)
+                createPrimitiveSchema(kind)
             }
 
             SerialKind.ENUM -> {
@@ -72,29 +72,29 @@ public object JsonSchema {
             }
 
             StructureKind.CLASS, StructureKind.OBJECT -> {
-                structure(descriptor, enclosing)
+                createStructureSchema(descriptor, enclosing)
             }
 
             StructureKind.LIST -> {
                 buildJsonObject {
                     put("type", "array")
-                    put("items", schema(descriptor.getElementDescriptor(0), enclosing))
+                    put("items", createSchema(descriptor.getElementDescriptor(0), enclosing))
                 }
             }
 
             StructureKind.MAP -> {
-                map(descriptor, enclosing)
+                createMapSchema(descriptor, enclosing)
             }
 
             else -> {
-                unsupported(descriptor, "polymorphic and contextual types")
+                throwUnsupported(descriptor, "polymorphic and contextual types")
             }
         }
 
-    private fun primitive(kind: PrimitiveKind): JsonObject =
+    private fun createPrimitiveSchema(kind: PrimitiveKind): JsonObject =
         when (kind) {
             PrimitiveKind.STRING -> {
-                type("string")
+                createTypeSchema("string")
             }
 
             PrimitiveKind.CHAR -> {
@@ -106,24 +106,24 @@ public object JsonSchema {
             }
 
             PrimitiveKind.BOOLEAN -> {
-                type("boolean")
+                createTypeSchema("boolean")
             }
 
             PrimitiveKind.BYTE, PrimitiveKind.SHORT, PrimitiveKind.INT, PrimitiveKind.LONG -> {
-                type("integer")
+                createTypeSchema("integer")
             }
 
             PrimitiveKind.FLOAT, PrimitiveKind.DOUBLE -> {
-                type("number")
+                createTypeSchema("number")
             }
         }
 
-    private fun structure(
+    private fun createStructureSchema(
         descriptor: SerialDescriptor,
         enclosing: List<String>,
     ): JsonObject {
         val name = descriptor.serialName.removeSuffix("?")
-        if (name in enclosing) unsupported(descriptor, "recursive types")
+        if (name in enclosing) throwUnsupported(descriptor, "recursive types")
         val inside = enclosing + name
         val elements = 0 until descriptor.elementsCount
         return buildJsonObject {
@@ -133,7 +133,7 @@ public object JsonSchema {
                 JsonObject(
                     elements.associate {
                         descriptor.getElementName(it) to
-                            schema(descriptor.getElementDescriptor(it), inside)
+                            createSchema(descriptor.getElementDescriptor(it), inside)
                     },
                 ),
             )
@@ -147,7 +147,7 @@ public object JsonSchema {
         }
     }
 
-    private fun map(
+    private fun createMapSchema(
         descriptor: SerialDescriptor,
         enclosing: List<String>,
     ): JsonObject {
@@ -155,17 +155,17 @@ public object JsonSchema {
         if (key.kind != PrimitiveKind.STRING &&
             key.kind != SerialKind.ENUM
         ) {
-            unsupported(descriptor, "maps without string keys")
+            throwUnsupported(descriptor, "maps without string keys")
         }
         return buildJsonObject {
             put("type", "object")
-            put("additionalProperties", schema(descriptor.getElementDescriptor(1), enclosing))
+            put("additionalProperties", createSchema(descriptor.getElementDescriptor(1), enclosing))
         }
     }
 
-    private fun type(name: String): JsonObject = buildJsonObject { put("type", name) }
+    private fun createTypeSchema(name: String): JsonObject = buildJsonObject { put("type", name) }
 
-    private fun unsupported(
+    private fun throwUnsupported(
         descriptor: SerialDescriptor,
         what: String,
     ): Nothing =

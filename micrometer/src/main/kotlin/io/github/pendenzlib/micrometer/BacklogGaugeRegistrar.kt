@@ -23,31 +23,31 @@ import java.util.concurrent.atomic.AtomicReference
  * scrape never queries the database; the age of the oldest due task is
  * computed at the scrape and keeps growing between updates.
  */
-internal class BacklogGauges(
+internal class BacklogGaugeRegistrar(
     private val registry: MeterRegistry,
     private val tags: Tags,
     private val clock: Clock,
 ) {
     // The maps hold the gauges' state objects; Micrometer itself keeps only weak references.
-    private val counts = ConcurrentHashMap<Pair<String, TaskStatus>, AtomicLong>()
-    private val oldestDue = ConcurrentHashMap<String, AtomicReference<Instant?>>()
+    private val countByTypeAndStatus = ConcurrentHashMap<Pair<String, TaskStatus>, AtomicLong>()
+    private val oldestDueAtByType = ConcurrentHashMap<String, AtomicReference<Instant?>>()
 
     fun update(backlog: List<Backlog>) {
         backlog.forEach { ofType ->
-            ofType.countByStatus.forEach { (status, count) -> count(ofType.type, status).set(count) }
-            oldestDue(ofType.type).set(ofType.oldestDueAt)
+            ofType.countByStatus.forEach { (status, count) -> getCountGauge(ofType.type, status).set(count) }
+            getOldestDueAtGauge(ofType.type).set(ofType.oldestDueAt)
         }
         // A type that drained reports 0 instead of its last value, so a dashboard shows the drain.
         val present = backlog.map { it.type }.toSet()
-        counts.forEach { (key, count) -> if (key.first !in present) count.set(0) }
-        oldestDue.forEach { (type, due) -> if (type !in present) due.set(null) }
+        countByTypeAndStatus.forEach { (key, count) -> if (key.first !in present) count.set(0) }
+        oldestDueAtByType.forEach { (type, due) -> if (type !in present) due.set(null) }
     }
 
-    private fun count(
+    private fun getCountGauge(
         type: String,
         status: TaskStatus,
     ): AtomicLong =
-        counts.computeIfAbsent(type to status) {
+        countByTypeAndStatus.computeIfAbsent(type to status) {
             AtomicLong().also { state ->
                 Gauge
                     .builder(BACKLOG, state) { it.get().toDouble() }
@@ -59,11 +59,11 @@ internal class BacklogGauges(
             }
         }
 
-    private fun oldestDue(type: String): AtomicReference<Instant?> =
-        oldestDue.computeIfAbsent(type) {
+    private fun getOldestDueAtGauge(type: String): AtomicReference<Instant?> =
+        oldestDueAtByType.computeIfAbsent(type) {
             AtomicReference<Instant?>().also { state ->
                 TimeGauge
-                    .builder(BACKLOG_OLDEST, state, TimeUnit.MILLISECONDS) { age(it.get()) }
+                    .builder(BACKLOG_OLDEST, state, TimeUnit.MILLISECONDS) { calculateAgeMillis(it.get()) }
                     .description("How long the oldest due task has waited for a worker")
                     .tags(tags)
                     .tag(TYPE, type)
@@ -71,7 +71,7 @@ internal class BacklogGauges(
             }
         }
 
-    private fun age(due: Instant?): Double =
+    private fun calculateAgeMillis(due: Instant?): Double =
         due?.let {
             Duration
                 .between(it, clock.instant())

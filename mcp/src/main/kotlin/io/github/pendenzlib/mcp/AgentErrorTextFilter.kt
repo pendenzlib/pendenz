@@ -10,17 +10,17 @@ import io.github.pendenzlib.TaskRecord
  * or of a refused result, is not in this column; see [ReasonText]
  * (ADR 0056).
  */
-public fun interface ErrorText {
+public fun interface AgentErrorTextFilter {
     /** The text the agent sees for [task], or null to show none. */
-    public fun of(task: TaskRecord<*>): String?
+    public fun filter(task: TaskRecord<*>): String?
 
     public companion object {
         /** No text of the error column: it stays in the log and the table. The default. */
         @JvmField
-        public val NOTHING: ErrorText = ErrorText { null }
+        public val NOTHING: AgentErrorTextFilter = AgentErrorTextFilter { null }
 
         /** The column as it is, exception texts included; for agents trusted with them. */
         @JvmField
-        public val EVERYTHING: ErrorText = ErrorText { it.lastError }
+        public val EVERYTHING: AgentErrorTextFilter = AgentErrorTextFilter { it.lastError }
     }
 }

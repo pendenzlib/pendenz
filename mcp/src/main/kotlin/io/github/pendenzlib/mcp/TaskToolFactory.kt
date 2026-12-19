@@ -16,93 +16,93 @@ import java.time.Instant
 import java.time.format.DateTimeParseException
 
 /** One tool: what the agent sees of it, and what a call does. */
-internal class Tool(
+internal class McpToolDefinition(
     val name: String,
     val description: String,
     val inputSchema: JsonObject,
-    val readOnly: Boolean,
-    val call: (JsonObject) -> Reply,
+    val isReadOnly: Boolean,
+    val call: (JsonObject) -> ToolReply,
 )
 
 /** A tool's answer; an error is one the model can read and correct. */
-internal class Reply(
+internal class ToolReply(
     val body: JsonObject,
     val isError: Boolean,
 ) {
     companion object {
-        fun ok(body: JsonObject) = Reply(body, isError = false)
+        fun ok(body: JsonObject) = ToolReply(body, isError = false)
 
-        fun error(message: String) = Reply(buildJsonObject { put("error", message) }, isError = true)
+        fun error(message: String) = ToolReply(buildJsonObject { put("error", message) }, isError = true)
     }
 }
 
 /** Something the agent got wrong; the message goes back to it as the tool's error. */
-private class ToolError(
+private class ToolInputException(
     message: String,
     cause: Throwable? = null,
 ) : RuntimeException(message, cause)
 
 /** The tools over the exposed task types, all acting as [actor]. See ADR 0021. */
-internal class TaskTools<ID : Any>(
+internal class TaskToolFactory<ID : Any>(
     private val pendenz: Pendenz<ID>,
     private val ids: IdType<ID>,
     private val actor: String,
     private val exposed: List<ExposedType<*>>,
-    private val shown: ShownTexts,
+    private val shown: AgentTextFilterPair,
     private val gate: EnqueueGate,
 ) {
-    fun all(): List<Tool> =
-        exposed.map { enqueueTool(it) } +
-            exposed.filter { it.type.preview != null }.map { previewTool(it) } +
+    fun createAll(): List<McpToolDefinition> =
+        exposed.map { createEnqueueTool(it) } +
+            exposed.filter { it.type.preview != null }.map { createPreviewTool(it) } +
             listOf(getTask, listTasks)
 
-    private fun <P : Any> enqueueTool(exposed: ExposedType<P>): Tool =
-        Tool(
+    private fun <P : Any> createEnqueueTool(exposed: ExposedType<P>): McpToolDefinition =
+        McpToolDefinition(
             name = exposed.type.name,
             description = exposed.description + ENQUEUE_NOTE,
             inputSchema =
-                objectSchema(
+                createObjectSchema(
                     required = listOf("payload"),
                     "payload" to exposed.payloadSchema,
-                    "runAt" to text("When the task is due, ISO-8601 with offset; now when omitted.", "date-time"),
+                    "runAt" to createStringSchema("When the task is due, ISO-8601 with offset; now when omitted.", "date-time"),
                     "idempotencyKey" to
-                        text("A key unique per task type; a repeat returns the existing task.", maxLength = keyLength),
+                        createStringSchema("A key unique per task type; a repeat returns the existing task.", maxLength = keyLength),
                     "correlationId" to
-                        text(
+                        createStringSchema(
                             "Groups this task with others of the same matter, for list_tasks.",
                             maxLength = COLUMN_LENGTH,
                         ),
                 ),
-            readOnly = false,
+            isReadOnly = false,
         ) { args ->
-            guarded {
+            runGuarded {
                 val payload = decode(exposed, args)
                 // Outside `refusable`: whatever the gate throws is a failure of the server, not of the input
                 if (!gate.allows(exposed.type.name)) {
-                    throw ToolError("task type '${exposed.type.name}' is not accepted at the moment")
+                    throw ToolInputException("task type '${exposed.type.name}' is not accepted at the moment")
                 }
                 val id =
-                    refusable {
+                    runRefusable {
                         runBlocking {
                             pendenz.enqueue(exposed.type, payload) {
-                                runAt = args.string("runAt")?.let(::instant)
-                                idempotencyKey = args.string("idempotencyKey")?.let { ownKey(it.limitedTo(keyLength)) }
+                                runAt = args.getString("runAt")?.let(::parseInstant)
+                                idempotencyKey = args.getString("idempotencyKey")?.let { toOwnKey(it.requireLengthAtMost(keyLength)) }
                                 createdBy = actor
-                                correlationId = args.string("correlationId")?.limitedTo(COLUMN_LENGTH)
+                                correlationId = args.getString("correlationId")?.requireLengthAtMost(COLUMN_LENGTH)
                             }
                         }
                     }
                 // A key someone else used under the agent's prefix still names a task the agent may not see
                 val task =
                     runBlocking { pendenz.find(id) }?.takeIf { it.createdBy == actor }
-                        ?: throw ToolError("idempotency key already used")
+                        ?: throw ToolInputException("idempotency key already used")
                 buildJsonObject {
                     put("id", task.id.toString())
                     put("status", task.status.name)
                     task.preview?.let { put("preview", it) }
                     // Through the rule get_task shows the reason by: a repeat with a taken key answers with the
                     // existing task, which an operator or its handler may have held or deferred (ADR 0056)
-                    shown.reason.of(task)?.let { put("reason", it) }
+                    shown.reasonTextFilter.filter(task)?.let { put("reason", it) }
                     if (task.status == TaskStatus.ON_HOLD) put("note", ON_HOLD_NOTE)
                 }
             }
@@ -113,62 +113,62 @@ internal class TaskTools<ID : Any>(
      * reach a task someone else enqueued under the same key nor take a key the
      * business process will use (ADR 0021, corrected on review).
      */
-    private fun ownKey(key: String): String = "mcp:$actor:$key"
+    private fun toOwnKey(key: String): String = "mcp:$actor:$key"
 
     /** What remains of the key column once the agent's namespace is in front. */
-    private val keyLength = COLUMN_LENGTH - ownKey("").length
+    private val keyLength = COLUMN_LENGTH - toOwnKey("").length
 
     /** Checked here as well as by the schema, so a client that skips the schema gets a readable error too. */
-    private fun String.limitedTo(length: Int): String {
-        if (this.length > length) throw ToolError("at most $length characters, got ${this.length}")
+    private fun String.requireLengthAtMost(length: Int): String {
+        if (this.length > length) throw ToolInputException("at most $length characters, got ${this.length}")
         return this
     }
 
-    private fun <P : Any> previewTool(exposed: ExposedType<P>): Tool =
-        Tool(
+    private fun <P : Any> createPreviewTool(exposed: ExposedType<P>): McpToolDefinition =
+        McpToolDefinition(
             name = "preview_${exposed.type.name}",
             description = "What a '${exposed.type.name}' task with this payload would do. Writes nothing.",
-            inputSchema = objectSchema(required = listOf("payload"), "payload" to exposed.payloadSchema),
-            readOnly = true,
+            inputSchema = createObjectSchema(required = listOf("payload"), "payload" to exposed.payloadSchema),
+            isReadOnly = true,
         ) { args ->
-            guarded {
+            runGuarded {
                 val preview = checkNotNull(exposed.type.preview)
                 val payload = decode(exposed, args)
-                buildJsonObject { put("preview", refusable { preview(payload) }) }
+                buildJsonObject { put("preview", runRefusable { preview(payload) }) }
             }
         }
 
     private val getTask =
-        Tool(
+        McpToolDefinition(
             name = "get_task",
             description =
                 "Status, attempts, result, provenance and preview of a task you created, and the reason " +
                     "it is held, cancelled, deferred or its result was refused for, when there is one.",
-            inputSchema = objectSchema(required = listOf("id"), "id" to text("The id an enqueue tool returned.")),
-            readOnly = true,
+            inputSchema = createObjectSchema(required = listOf("id"), "id" to createStringSchema("The id an enqueue tool returned.")),
+            isReadOnly = true,
         ) { args ->
-            guarded {
-                val text = args.string("id") ?: throw ToolError("id is missing")
-                val id = runCatching { ids.parse(text) }.getOrElse { throw ToolError("no task $text") }
+            runGuarded {
+                val text = args.getString("id") ?: throw ToolInputException("id is missing")
+                val id = runCatching { ids.parse(text) }.getOrElse { throw ToolInputException("no task $text") }
                 val task = runBlocking { pendenz.find(id) }?.takeIf { it.createdBy == actor }
-                task?.details(shown) ?: throw ToolError("no task $text")
+                task?.toDetailsJson(shown) ?: throw ToolInputException("no task $text")
             }
         }
 
     private val listTasks =
-        Tool(
+        McpToolDefinition(
             name = "list_tasks",
             description = "The tasks you created and their follow-ups, newest first.",
             inputSchema =
-                objectSchema(
+                createObjectSchema(
                     required = emptyList(),
-                    "type" to text("Only tasks of this type."),
+                    "type" to createStringSchema("Only tasks of this type."),
                     "status" to
                         buildJsonObject {
                             put("type", "string")
                             put("enum", JsonArray(TaskStatus.entries.map { JsonPrimitive(it.name) }))
                         },
-                    "correlationId" to text("Only tasks with this correlation id.", maxLength = COLUMN_LENGTH),
+                    "correlationId" to createStringSchema("Only tasks with this correlation id.", maxLength = COLUMN_LENGTH),
                     "limit" to
                         buildJsonObject {
                             put("type", "integer")
@@ -176,25 +176,25 @@ internal class TaskTools<ID : Any>(
                             put("maximum", MAX_LIST)
                         },
                 ),
-            readOnly = true,
+            isReadOnly = true,
         ) { args ->
-            guarded {
+            runGuarded {
                 val query =
                     TaskQuery(
                         createdBy = actor,
-                        types = setOfNotNull(args.string("type")),
-                        statuses = setOfNotNull(args.string("status")?.let(::status)),
-                        correlationId = args.string("correlationId"),
-                        limit = args.int("limit")?.coerceIn(1, MAX_LIST) ?: DEFAULT_LIST,
+                        types = setOfNotNull(args.getString("type")),
+                        statuses = setOfNotNull(args.getString("status")?.let(::parseStatus)),
+                        correlationId = args.getString("correlationId"),
+                        limit = args.getInt("limit")?.coerceIn(1, MAX_LIST) ?: DEFAULT_LIST,
                     )
                 val tasks = runBlocking { pendenz.readTasks(query) }
-                buildJsonObject { put("tasks", JsonArray(tasks.map { it.summary() })) }
+                buildJsonObject { put("tasks", JsonArray(tasks.map { it.toSummaryJson() })) }
             }
         }
 
     // After the tool properties: the check reads them.
     init {
-        val names = all().map { it.name }
+        val names = createAll().map { it.name }
         val duplicates = names.groupBy { it }.filterValues { it.size > 1 }.keys
         require(duplicates.isEmpty()) { "tool names must be unique; taken twice: $duplicates" }
         names.forEach { require(it.matches(TOOL_NAME)) { "'$it' is not a valid MCP tool name" } }
@@ -204,13 +204,13 @@ internal class TaskTools<ID : Any>(
         exposed: ExposedType<P>,
         args: JsonObject,
     ): P {
-        val payload = args["payload"] ?: throw ToolError("payload is missing")
+        val payload = args["payload"] ?: throw ToolInputException("payload is missing")
         // Codecs throw whatever their library throws; all of it means "bad payload".
         @Suppress("TooGenericExceptionCaught")
         return try {
             exposed.decode(payload.toString())
         } catch (e: RuntimeException) {
-            throw ToolError("the payload does not fit '${exposed.type.name}': ${e.message}", e)
+            throw ToolInputException("the payload does not fit '${exposed.type.name}': ${e.message}", e)
         }
     }
 
@@ -219,37 +219,37 @@ internal class TaskTools<ID : Any>(
      * hold rule. An IllegalArgumentException from there refuses the
      * input: the agent learns why, and the log gets a warning, not an error.
      */
-    private fun <T> refusable(block: () -> T): T =
+    private fun <T> runRefusable(block: () -> T): T =
         try {
             block()
         } catch (e: IllegalArgumentException) {
             log.warn("MCP tool call refused for actor {}: {}", actor, e.message)
-            throw ToolError("the input was refused: ${e.message}", e)
+            throw ToolInputException("the input was refused: ${e.message}", e)
         }
 
-    private fun status(text: String): TaskStatus =
-        TaskStatus.entries.firstOrNull { it.name == text } ?: throw ToolError("no status $text")
+    private fun parseStatus(text: String): TaskStatus =
+        TaskStatus.entries.firstOrNull { it.name == text } ?: throw ToolInputException("no status $text")
 
-    private fun instant(text: String): Instant =
+    private fun parseInstant(text: String): Instant =
         try {
             Instant.parse(text)
         } catch (e: DateTimeParseException) {
-            throw ToolError("runAt is not an ISO-8601 instant: ${e.message}", e)
+            throw ToolInputException("runAt is not an ISO-8601 instant: ${e.message}", e)
         }
 
     @Suppress("TooGenericExceptionCaught") // the last line of defence: an agent gets a reply, never a dead session
-    private fun guarded(block: () -> JsonObject): Reply =
+    private fun runGuarded(block: () -> JsonObject): ToolReply =
         try {
-            Reply.ok(block())
-        } catch (e: ToolError) {
-            Reply.error(e.message.orEmpty())
+            ToolReply.ok(block())
+        } catch (e: ToolInputException) {
+            ToolReply.error(e.message.orEmpty())
         } catch (e: RuntimeException) {
             log.error("MCP tool call failed", e)
-            Reply.error("the call failed on the server; the error is in its log")
+            ToolReply.error("the call failed on the server; the error is in its log")
         }
 
     private companion object {
-        val log: Logger = LoggerFactory.getLogger(TaskTools::class.java)
+        val log: Logger = LoggerFactory.getLogger(TaskToolFactory::class.java)
         val TOOL_NAME = Regex("^[A-Za-z0-9_.-]{1,128}$")
         const val DEFAULT_LIST = 20
         const val MAX_LIST = 100

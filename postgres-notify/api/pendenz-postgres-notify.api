@@ -1,22 +1,22 @@
-public final class io/github/pendenzlib/notify/PostgresNotify : io/github/pendenzlib/WorkerWakeUpStrategy, java/lang/AutoCloseable {
-	public static final field Companion Lio/github/pendenzlib/notify/PostgresNotify$Companion;
+public final class io/github/pendenzlib/notify/PostgresNotifyWorkerWakeUpStrategy : io/github/pendenzlib/WorkerWakeUpStrategy, java/lang/AutoCloseable {
+	public static final field Companion Lio/github/pendenzlib/notify/PostgresNotifyWorkerWakeUpStrategy$Companion;
 	public static final field DEFAULT_LIVENESS_INTERVAL Ljava/time/Duration;
 	public synthetic fun <init> (Ljavax/sql/DataSource;Ljava/lang/String;Ljava/time/Duration;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun await (Ljava/util/Set;Ljava/time/Duration;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun close ()V
 	public final fun getChannel ()Ljava/lang/String;
-	public static final fun start (Ljavax/sql/DataSource;Lio/github/pendenzlib/schema/TaskTable;)Lio/github/pendenzlib/notify/PostgresNotify;
-	public static final fun start (Ljavax/sql/DataSource;Lio/github/pendenzlib/schema/TaskTable;Ljava/time/Duration;)Lio/github/pendenzlib/notify/PostgresNotify;
-	public static final fun start (Ljavax/sql/DataSource;Ljava/lang/String;)Lio/github/pendenzlib/notify/PostgresNotify;
-	public static final fun start (Ljavax/sql/DataSource;Ljava/lang/String;Ljava/time/Duration;)Lio/github/pendenzlib/notify/PostgresNotify;
+	public static final fun start (Ljavax/sql/DataSource;Lio/github/pendenzlib/schema/TaskTable;)Lio/github/pendenzlib/notify/PostgresNotifyWorkerWakeUpStrategy;
+	public static final fun start (Ljavax/sql/DataSource;Lio/github/pendenzlib/schema/TaskTable;Ljava/time/Duration;)Lio/github/pendenzlib/notify/PostgresNotifyWorkerWakeUpStrategy;
+	public static final fun start (Ljavax/sql/DataSource;Ljava/lang/String;)Lio/github/pendenzlib/notify/PostgresNotifyWorkerWakeUpStrategy;
+	public static final fun start (Ljavax/sql/DataSource;Ljava/lang/String;Ljava/time/Duration;)Lio/github/pendenzlib/notify/PostgresNotifyWorkerWakeUpStrategy;
 }
 
-public final class io/github/pendenzlib/notify/PostgresNotify$Companion {
-	public final fun start (Ljavax/sql/DataSource;Lio/github/pendenzlib/schema/TaskTable;)Lio/github/pendenzlib/notify/PostgresNotify;
-	public final fun start (Ljavax/sql/DataSource;Lio/github/pendenzlib/schema/TaskTable;Ljava/time/Duration;)Lio/github/pendenzlib/notify/PostgresNotify;
-	public final fun start (Ljavax/sql/DataSource;Ljava/lang/String;)Lio/github/pendenzlib/notify/PostgresNotify;
-	public final fun start (Ljavax/sql/DataSource;Ljava/lang/String;Ljava/time/Duration;)Lio/github/pendenzlib/notify/PostgresNotify;
-	public static synthetic fun start$default (Lio/github/pendenzlib/notify/PostgresNotify$Companion;Ljavax/sql/DataSource;Lio/github/pendenzlib/schema/TaskTable;Ljava/time/Duration;ILjava/lang/Object;)Lio/github/pendenzlib/notify/PostgresNotify;
-	public static synthetic fun start$default (Lio/github/pendenzlib/notify/PostgresNotify$Companion;Ljavax/sql/DataSource;Ljava/lang/String;Ljava/time/Duration;ILjava/lang/Object;)Lio/github/pendenzlib/notify/PostgresNotify;
+public final class io/github/pendenzlib/notify/PostgresNotifyWorkerWakeUpStrategy$Companion {
+	public final fun start (Ljavax/sql/DataSource;Lio/github/pendenzlib/schema/TaskTable;)Lio/github/pendenzlib/notify/PostgresNotifyWorkerWakeUpStrategy;
+	public final fun start (Ljavax/sql/DataSource;Lio/github/pendenzlib/schema/TaskTable;Ljava/time/Duration;)Lio/github/pendenzlib/notify/PostgresNotifyWorkerWakeUpStrategy;
+	public final fun start (Ljavax/sql/DataSource;Ljava/lang/String;)Lio/github/pendenzlib/notify/PostgresNotifyWorkerWakeUpStrategy;
+	public final fun start (Ljavax/sql/DataSource;Ljava/lang/String;Ljava/time/Duration;)Lio/github/pendenzlib/notify/PostgresNotifyWorkerWakeUpStrategy;
+	public static synthetic fun start$default (Lio/github/pendenzlib/notify/PostgresNotifyWorkerWakeUpStrategy$Companion;Ljavax/sql/DataSource;Lio/github/pendenzlib/schema/TaskTable;Ljava/time/Duration;ILjava/lang/Object;)Lio/github/pendenzlib/notify/PostgresNotifyWorkerWakeUpStrategy;
+	public static synthetic fun start$default (Lio/github/pendenzlib/notify/PostgresNotifyWorkerWakeUpStrategy$Companion;Ljavax/sql/DataSource;Ljava/lang/String;Ljava/time/Duration;ILjava/lang/Object;)Lio/github/pendenzlib/notify/PostgresNotifyWorkerWakeUpStrategy;
 }
 

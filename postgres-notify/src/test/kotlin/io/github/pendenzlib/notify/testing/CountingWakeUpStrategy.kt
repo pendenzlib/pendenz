@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * that arrives before a worker waits is not remembered, so a test announces
  * a task only once [waiting] says the worker is listening for it.
  */
-class CountingWakeUp(
+class CountingWakeUpStrategy(
     private val inner: WorkerWakeUpStrategy,
 ) : WorkerWakeUpStrategy {
     val waiting = AtomicInteger()
