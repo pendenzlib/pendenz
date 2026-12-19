@@ -634,3 +634,79 @@ The counter-check, run twice on 2026-12-19 against the changed code:
   accepts, the queue on a table without the column, and "no time on
   the grid twice" for two clocks, which the lock of the row and the
   open cycle keep also for a rule that counts otherwise.
+
+## Noted in the review of the implementation (2026-12-19)
+
+The review was run by a reader who had not written the code. It found
+no place where the main code differs from the decision.
+
+Found and fixed:
+
+- **The end-to-end test of the grid could fail without a fault.** It
+  counted the cycles and their distinct start times in two statements
+  while the worker went on planning. It is one statement now. Read,
+  not reproduced.
+- **No test carried the rule "a queue whose clock lies before the
+  start of the last cycle counts from that start".** In the test with
+  two queues the one behind always planned. With the rule changed to
+  count from the clock alone, that test stayed green and a time on the
+  grid was planned twice. A test now lets the queue ahead start the
+  cycle for 11:00 and the queue behind finish it and plan: the next is
+  for 12:00.
+- **The interval was not cut to what a row holds.** A rule with 1.5 ms
+  came back as 1 ms from PostgreSQL and as 1.5 ms from the in-memory
+  store. `AtInterval` and `AfterEnd` now cut the interval to whole
+  milliseconds, as `AtInterval` cuts the anchor to microseconds. This
+  changes `afterEnd` of ADR 0059, which is unreleased as well.
+- **"The documents say so at both" held at one side.** The KDoc of
+  `Schedule.every` and the section on recurring tasks in the concepts
+  now name the difference to `atInterval`.
+- KDoc: `CycleRecurrenceStore.setRecurrence` says that every value of
+  the setting is written and a null anchor clears the anchor of the
+  row, which is what a store of an application has to keep;
+  `PostgresDdl.createCycleRecurrenceTable` and four places that named
+  ADR 0059 alone follow.
+- The concepts said what retention does to a called-off cycle for
+  `afterEnd` only; `cron` and `atInterval` are named now.
+- Tests: the act of three tests sat in a helper; five end-to-end tests
+  carried one label; a bound was read through a getter. Tests added
+  for a worker and `runMaintenance` on a table without the column, an
+  anchor with microseconds in the contract test of both stores,
+  retention that removes a called-off cycle, and an interval below the
+  distance of two passes.
+
+Run against the code with the two changes taken back, five tests
+failed: the one for the queue behind, the two for the cut interval,
+and the two for a cycle that was called off.
+
+Documented as a limit:
+
+- **After a cancel, a changed rule counts from the time that was
+  called off, also when the old rule set that time.** A `cron` cycle
+  for 03:00 the next morning that is called off at noon and followed
+  by a change to `atInterval` with an hour gives the next cycle at
+  03:30 the next morning, with no run for fifteen hours. A cycle of a
+  fourteen-day grid that `cycles.replan` moved from January 4 to
+  February 20 and that is then called off is followed by one for
+  March 1; January 18, February 1 and February 15 are not planned.
+  "Skips one run" in this decision holds for a rule that did not
+  change and a cycle that was not moved. The code follows the wording
+  "after the one that was called off, on the grid as the row holds it
+  then", and ADR 0059 has the same for a `cron` changed to another.
+  Both cases were run on the in-memory store in the review. The
+  concepts say it, and that `cycles.plan` starts a cycle sooner.
+
+Left as it is:
+
+- The synthetic constructors of `CycleRecurrenceSetting` and
+  `CycleRecurrenceColumns` that carry the defaults changed their
+  signature. Kotlin code that was compiled against a build of the main
+  branch from before this decision and uses a default is compiled
+  again. Java code and source are not affected, and version 0.5.0 has
+  neither class.
+- An interval beyond what `Duration.toMillis` holds throws
+  `ArithmeticException` and not `IllegalArgumentException`, in
+  `afterEnd` as in `atInterval`.
+- Not checked: that each commit builds alone, two queues with
+  differing system clocks on PostgreSQL, and `REPEATABLE READ` of an
+  application's `ConnectionProvider`, which ADR 0059 left open.

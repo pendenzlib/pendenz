@@ -291,7 +291,9 @@ Before 1.0, a minor version may break the API; every break is named here.
   cycle, or `CycleRecurrence.cron(expression, zone)`.
   `CycleRecurrence.atInterval(interval, anchor)` is the third rule
   (ADR 0069): cycles start at the anchor and every interval after it,
-  whatever the length of a run, and none before the anchor.
+  whatever the length of a run, and none before the anchor. The
+  intervals of `afterEnd` and `atInterval` are kept in whole
+  milliseconds and the anchor in whole microseconds.
   `Pendenz.cycles.setRecurrence`, `removeRecurrence` and
   `recurrences` write and read the rows, as SQL does;
   `Builder.cycleRecurrence` declares a row that is inserted where the

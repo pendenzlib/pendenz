@@ -499,7 +499,8 @@ of the five-field expression that `Schedule.cron` reads, in UTC unless
 a zone is given. `atInterval(interval, anchor)` starts cycles at the
 anchor and every interval after it, whatever the length of a run:
 every fourteen days from a Monday at three, which `afterEnd` moves
-with every run and a cron expression cannot say. A type has one
+with every run and a cron expression cannot say. Both intervals are
+kept in whole milliseconds. A type has one
 recurrence.
 
 The interval of `atInterval` has a fixed length: a day is 24 hours and
@@ -557,7 +558,8 @@ next cycle is counted from. The cycle table grows by one row per
 run, until the retention of the type removes ended cycles. A planned
 cycle that was called off and that retention removes before the next
 pass leaves nothing to count from: with `afterEnd` the next cycle is
-then due at once. And a restart in the last cycle after the planned
+then due at once, with `cron` and `atInterval` the time that was
+called off is planned again. And a restart in the last cycle after the planned
 one has started changes nothing, as for every predecessor: the two run
 side by side.
 
@@ -578,6 +580,15 @@ cancelled. A changed rule holds from the cycle after the planned one.
 Moving the anchor of an `atInterval` rule moves the whole series: an
 anchor set to a later date holds the series until that date, once the
 planned cycle has run or was called off.
+
+A rule that is changed after the planned cycle was called off counts
+from the time that was called off, also when the old rule set that
+time: a `cron` cycle for three the next morning that is called off at
+noon, followed by a change to `atInterval` with an hour, gives the
+next cycle the next morning after three and none in between. The same
+holds for a planned cycle that `cycles.replan` moved far ahead and
+that was then called off. `cycles.plan` starts a cycle of the type
+sooner; it is not counted by the recurrence.
 
 Two queues whose clocks differ plan no time of an `atInterval` rule
 twice. A time that lies between the two clocks is run or skipped by
@@ -692,7 +703,10 @@ Pendenz.create(table) {
 
 `Schedule.every`, `Schedule.daily` and `Schedule.cron` with the five
 standard fields are built in; anything else implements the one-method
-interface. Occurrences never overlap. A failed occurrence stays
+interface. The fire times of `Schedule.every` reach back from its
+anchor, so an anchor that lies ahead does not hold the series; the
+recurrence of cycles `CycleRecurrence.atInterval` starts none before
+its anchor, see [recurring cycles](#recurring-cycles). Occurrences never overlap. A failed occurrence stays
 `FAILED` while the next one runs on time. An occurrence that is
 `ON_HOLD` keeps its series waiting, whoever holds it, the rule of its
 type, an operator or its handler: the next occurrence is inserted once
