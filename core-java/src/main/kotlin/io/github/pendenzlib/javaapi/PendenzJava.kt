@@ -420,7 +420,7 @@ public class PendenzJava<ID : Any> private constructor(
 
         /**
          * Takes the tasks of every planned cycle of [type] from [source], asked when the cycle starts:
-         * `cycleSource(SEND_INVOICE, cycle -> CyclePlan.of(CycleTasks.query(UNSENT)))`. See
+         * `cycleSource(SEND_INVOICE, cycle -> CyclePlan.of(CycleTaskDefinition.query(UNSENT)))`. See
          * `Pendenz.Builder.cycleSource`.
          */
         public fun <P : Any> cycleSource(

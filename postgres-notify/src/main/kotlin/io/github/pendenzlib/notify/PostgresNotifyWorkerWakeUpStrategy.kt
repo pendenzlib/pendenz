@@ -17,7 +17,7 @@ import javax.sql.DataSource
 
 /**
  * A [WorkerWakeUpStrategy] that listens for the trigger of
- * `PostgresDdl.notifyTrigger` and wakes workers the moment a task of a
+ * `PostgresDdlGenerator.createNotifyTrigger` and wakes workers the moment a task of a
  * type they handle becomes pending. See ADR 0014.
  *
  * One dedicated connection is held open on a thread of its own, with

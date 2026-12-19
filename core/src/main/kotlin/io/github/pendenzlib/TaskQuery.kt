@@ -55,16 +55,16 @@ public class TaskQuery
          */
         @Suppress("TooManyFunctions") // one setter per filter, two for the filters that take several values
         public class Builder internal constructor(
-            from: TaskQuery,
+            query: TaskQuery,
         ) {
-            private var createdBy = from.createdBy
-            private var types = from.types
-            private var statuses = from.statuses
-            private var correlationId = from.correlationId
-            private var limit = from.limit
-            private var lane = from.lane
-            private var parentId = from.parentId
-            private var cursor = from.cursor
+            private var createdBy = query.createdBy
+            private var types = query.types
+            private var statuses = query.statuses
+            private var correlationId = query.correlationId
+            private var limit = query.limit
+            private var lane = query.lane
+            private var parentId = query.parentId
+            private var cursor = query.cursor
 
             /** Only tasks this actor created; null does not filter. */
             public fun createdBy(actor: String?): Builder = apply { createdBy = actor }

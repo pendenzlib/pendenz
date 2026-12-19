@@ -84,11 +84,11 @@ internal object ScheduleCreatorUtils {
     const val CREATOR_PREFIX: String = "schedule:"
 
     fun requireNotReserved(
-        what: String,
+        valueName: String,
         value: String?,
     ) {
         require(value?.startsWith(CREATOR_PREFIX) != true) {
-            "$what '$value' starts with '$CREATOR_PREFIX', which schedules reserve"
+            "$valueName '$value' starts with '$CREATOR_PREFIX', which schedules reserve"
         }
     }
 }

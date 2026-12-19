@@ -687,8 +687,8 @@ class WorkerResilienceTest {
         @Test
         fun `worker - wake-up strategy that times out with its own withTimeout - keeps polling and runs the task`() =
             runBlocking<Unit> {
-                // Arrange: a WakeUp written the natural way, throwing TimeoutCancellationException when nothing came;
-                // the task comes only after it timed out a few times
+                // Arrange: a wake-up strategy written the natural way, throwing TimeoutCancellationException when
+                // nothing came; the task comes only after it timed out a few times
                 val pendenz = pendenz { _, _ -> }
                 val timeouts = AtomicInteger()
                 val timingOut =

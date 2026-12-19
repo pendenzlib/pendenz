@@ -50,7 +50,7 @@ public interface SqlDialect {
         startTable: ResourceStartTable,
     ): ResourceRateSql =
         throw UnsupportedOperationException(
-            "${this::class.simpleName} does not support rate limits; override resourceRateStatements in the dialect",
+            "${this::class.simpleName} does not support rate limits; override createResourceRateSql in the dialect",
         )
 
     /**
@@ -63,7 +63,7 @@ public interface SqlDialect {
     ): CycleRecurrenceSql =
         throw UnsupportedOperationException(
             "${this::class.simpleName} does not support recurring cycles; " +
-                "override cycleRecurrenceStatements in the dialect",
+                "override createCycleRecurrenceSql in the dialect",
         )
 
     /**
@@ -73,7 +73,7 @@ public interface SqlDialect {
     public fun createExecutionTimeoutSql(timeoutTable: ExecutionTimeoutTable): ExecutionTimeoutSql =
         throw UnsupportedOperationException(
             "${this::class.simpleName} does not support execution timeouts; " +
-                "override executionTimeoutStatements in the dialect",
+                "override createExecutionTimeoutSql in the dialect",
         )
 
     /** The statements for cycles over [taskTable], kept in [cycleTable]. See ADR 0016. */

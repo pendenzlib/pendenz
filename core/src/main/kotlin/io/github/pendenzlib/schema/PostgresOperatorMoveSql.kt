@@ -4,7 +4,7 @@ import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.store.OperatorMoveUtils
 
 /**
- * The SET clauses of the moves in `OperatorMoves`, in SQL, shared by the
+ * The SET clauses of the moves in `OperatorMoveUtils`, in SQL, shared by the
  * JDBC statements and the generated operator functions so that both write
  * the same row (ADR 0031).
  *
@@ -30,7 +30,7 @@ internal class PostgresOperatorMoveSql(
     private val unlock = "${columns.lockedBy} = NULL, ${columns.lockedUntil} = NULL"
     private val bump = "${columns.version} = $table.${columns.version} + 1"
 
-    /** Moves the row to [toStatus]: finish time, lock, status reason and run time as `OperatorMoves` describes. */
+    /** Moves the row to [toStatus]: finish time, lock, status reason and run time as `OperatorMoveUtils` describes. */
     fun createSetClause(toStatus: TaskStatus): String =
         listOfNotNull(
             "${columns.status} = '${toStatus.name}'",

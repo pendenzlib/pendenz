@@ -45,7 +45,9 @@ internal class HandlerFollowUpFactory<ID : Any>(
         when (tasks) {
             is CycleTaskDefinition.Query -> {
                 if (!cycles.isQueryInsertSupported) {
-                    throw UnsupportedOperationException("this store cannot run a query; use CycleTasks.of(payloads)")
+                    throw UnsupportedOperationException(
+                        "this store cannot run a query; use CycleTaskDefinition.of(payloads)",
+                    )
                 }
                 type.holdOnEnqueueRule.evaluateChecked(parent.createdBy, null)
             }
@@ -93,12 +95,12 @@ internal class HandlerFollowUpFactory<ID : Any>(
 
     /** A handler cannot set what its follow-ups and cycles inherit, nor the id of a follow-up (ADR 0063). */
     private fun requireNotSet(
-        what: String,
+        subject: String,
         attribute: String,
         value: Any?,
-        why: String,
+        reason: String,
     ) {
-        require(value == null) { "$what cannot set $attribute: $why; remove it from the call" }
+        require(value == null) { "$subject cannot set $attribute: $reason; remove it from the call" }
     }
 
     private companion object {

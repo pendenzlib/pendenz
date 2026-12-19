@@ -167,7 +167,7 @@ public object JsonSchemaGenerator {
 
     private fun throwUnsupported(
         descriptor: SerialDescriptor,
-        what: String,
+        kindName: String,
     ): Nothing =
-        throw IllegalArgumentException("${descriptor.serialName}: $what have no derived schema; write it by hand")
+        throw IllegalArgumentException("${descriptor.serialName}: $kindName have no derived schema; write it by hand")
 }

@@ -178,14 +178,14 @@ internal class MaintenancePass<ID : Any>(
 
     private suspend fun sweep(
         type: String,
-        after: Duration,
+        retentionPeriod: Duration,
         stepName: String,
         batch: (transaction: StoreTransaction, finishedBefore: Instant, limit: Int) -> Int,
     ): Int {
         val limit = options.retentionBatchSize
         var total = 0
         do {
-            val finishedBefore = clock.instant().minus(after)
+            val finishedBefore = clock.instant().minus(retentionPeriod)
             val removed = store.runInTransaction { transaction -> batch(transaction, finishedBefore, limit) }
             total += removed
         } while (removed == limit)

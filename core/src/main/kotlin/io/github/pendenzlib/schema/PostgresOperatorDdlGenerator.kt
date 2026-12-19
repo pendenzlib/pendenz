@@ -72,7 +72,7 @@ public object PostgresOperatorDdlGenerator {
      * the status reason column then keeps its text. `_hold` and `_cancel`
      * write that column, `_resume`, `_restart` and `_complete` clear it,
      * and none of them writes the error column (ADR 0056). The allowed
-     * source states come from `TaskStatusTransitions`, the single source
+     * source states come from `TaskStatusTransitionUtils`, the single source
      * of truth.
      */
     @JvmStatic
@@ -120,26 +120,28 @@ public object PostgresOperatorDdlGenerator {
         private val given = "$arg.${PostgresOperatorMoveSql.REASON_ALIAS}"
 
         /** The arguments of a function as a derived table: the only place that names its parameters. */
-        fun args(
+        fun createArguments(
             reason: String = "NULL",
             more: List<String> = emptyList(),
         ) = PostgresOperatorMoveSql.createFunctionArguments(reason, caller + more)
 
-        fun literal(status: TaskStatus) = "'${status.name}'"
+        fun formatLiteral(status: TaskStatus) = "'${status.name}'"
 
-        fun from(states: Set<TaskStatus>) = states.sortedBy { it.ordinal }.sqlList()
+        fun formatStatusList(states: Set<TaskStatus>) = states.sortedBy { it.ordinal }.sqlList()
 
         /** The UPDATE of one move, the same SET clause and the same condition as the API's (ADR 0031). */
-        fun move(
-            to: TaskStatus,
-            from: Set<TaskStatus>,
+        fun createMoveUpdate(
+            toStatus: TaskStatus,
+            fromStatuses: Set<TaskStatus>,
             reason: String = "NULL",
             condition: String = "",
         ): String =
             """
-            |    UPDATE $quotedTable AS $TASK_ALIAS SET ${moves.createSetClause(to)}
-            |    FROM ${args(reason)}
-            |    WHERE $guard AND $status IN (${from(from)}) AND ${moves.createMovableCondition()}$condition;
+            |    UPDATE $quotedTable AS $TASK_ALIAS SET ${moves.createSetClause(toStatus)}
+            |    FROM ${createArguments(reason)}
+            |    WHERE $guard AND $status IN (${formatStatusList(
+                fromStatuses,
+            )}) AND ${moves.createMovableCondition()}$condition;
             """.trimMargin()
 
         /** `_restart` for a table without cycles: the move alone. */
@@ -147,7 +149,7 @@ public object PostgresOperatorDdlGenerator {
             """
             |CREATE FUNCTION ${quotedFunction("_restart")}(task_id $id, expected_version bigint) RETURNS boolean AS $$
             |BEGIN
-            |${move(TaskStatus.PENDING, TaskStatusTransitionUtils.restartableStatuses)}
+            |${createMoveUpdate(TaskStatus.PENDING, TaskStatusTransitionUtils.restartableStatuses)}
             |    RETURN FOUND;
             |END $$ LANGUAGE plpgsql;
             """.trimMargin()
@@ -172,7 +174,7 @@ public object PostgresOperatorDdlGenerator {
                 |    cycle_id $cycleIdType;
                 |    cycle_status text;
                 |BEGIN
-                |    SELECT $TASK_ALIAS.${columns.lane} INTO lane FROM $quotedTable AS $TASK_ALIAS, ${args()}
+                |    SELECT $TASK_ALIAS.${columns.lane} INTO lane FROM $quotedTable AS $TASK_ALIAS, ${createArguments()}
                 |    WHERE $TASK_ALIAS.${columns.id} = $arg.${PostgresOperatorMoveSql.ID_ALIAS};
                 |    IF left($VARIABLE_BLOCK_LABEL.lane, ${CycleLaneCodec.LANE_PREFIX.length}) = '${CycleLaneCodec.LANE_PREFIX}' THEN
                 |        BEGIN
@@ -186,7 +188,7 @@ public object PostgresOperatorDdlGenerator {
                 |            RETURN false;
                 |        END IF;
                 |    END IF;
-                |${move(TaskStatus.PENDING, TaskStatusTransitionUtils.restartableStatuses)}
+                |${createMoveUpdate(TaskStatus.PENDING, TaskStatusTransitionUtils.restartableStatuses)}
                 |    IF NOT FOUND THEN
                 |        RETURN false;
                 |    END IF;
@@ -204,7 +206,7 @@ public object PostgresOperatorDdlGenerator {
             """
             |CREATE FUNCTION ${quotedFunction("_complete")}(task_id $id, expected_version bigint) RETURNS boolean AS $$
             |BEGIN
-            |${move(TaskStatus.SUCCEEDED, TaskStatusTransitionUtils.completableStatuses)}
+            |${createMoveUpdate(TaskStatus.SUCCEEDED, TaskStatusTransitionUtils.completableStatuses)}
             |    RETURN FOUND;
             |END $$ LANGUAGE plpgsql;
             |
@@ -212,7 +214,7 @@ public object PostgresOperatorDdlGenerator {
                 "_cancel",
             )}(task_id $id, expected_version bigint, reason text) RETURNS boolean AS $$
             |BEGIN
-            |${move(TaskStatus.CANCELLED, TaskStatusTransitionUtils.cancellableStatuses, "reason")}
+            |${createMoveUpdate(TaskStatus.CANCELLED, TaskStatusTransitionUtils.cancellableStatuses, "reason")}
             |    RETURN FOUND;
             |END $$ LANGUAGE plpgsql;
             """.trimMargin()
@@ -223,7 +225,7 @@ public object PostgresOperatorDdlGenerator {
                 "_hold",
             )}(task_id $id, expected_version bigint, reason text) RETURNS boolean AS $$
             |BEGIN
-            |${move(
+            |${createMoveUpdate(
                 TaskStatus.ON_HOLD,
                 TaskStatusTransitionUtils.holdableStatuses,
                 "reason",
@@ -239,8 +241,8 @@ public object PostgresOperatorDdlGenerator {
             |    UPDATE $quotedTable AS $TASK_ALIAS
             |    SET ${moves.createReleaseClause()},
             |        ${columns.resumedBy} = $arg.${PostgresOperatorMoveSql.ACTOR_ALIAS}, ${columns.resumedAt} = $arg.${PostgresOperatorMoveSql.NOW_ALIAS}
-            |    FROM ${args(more = listOf("actor AS ${PostgresOperatorMoveSql.ACTOR_ALIAS}"))}
-            |    WHERE $guard AND $status = ${literal(TaskStatus.ON_HOLD)}
+            |    FROM ${createArguments(more = listOf("actor AS ${PostgresOperatorMoveSql.ACTOR_ALIAS}"))}
+            |    WHERE $guard AND $status = ${formatLiteral(TaskStatus.ON_HOLD)}
             |      AND $arg.${PostgresOperatorMoveSql.ACTOR_ALIAS} IS NOT NULL;
             |    RETURN FOUND;
             |END $$ LANGUAGE plpgsql;

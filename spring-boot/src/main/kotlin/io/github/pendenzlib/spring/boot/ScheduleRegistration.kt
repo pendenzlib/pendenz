@@ -28,11 +28,11 @@ public class ScheduleRegistration private constructor(
     public val schedule: Schedule,
     private val register: (Pendenz.Builder<*>, Schedule) -> Unit,
 ) {
-    /** Adds the schedule to [builder], firing at [at]. */
+    /** Adds the schedule to [builder], firing by [effectiveSchedule]. */
     internal fun registerOn(
         builder: Pendenz.Builder<*>,
-        at: Schedule,
-    ) = register(builder, at)
+        effectiveSchedule: Schedule,
+    ) = register(builder, effectiveSchedule)
 
     override fun toString(): String = "ScheduleRegistration($name, $type, $schedule)"
 

@@ -303,7 +303,8 @@ internal class Worker<ID : Any>(
                             log.info("worker {} waits for work again; ${FailureLogLimiter.RUNS_AGAIN}", workerId, it)
                         }
                     } catch (exception: CancellationException) {
-                        // Someone else's cancellation, say a timeout inside the WakeUp, is a failure, not a stop
+                        // Someone else's cancellation, say a timeout inside the wake-up strategy, is a failure,
+                        // not a stop
                         if (!currentCoroutineContext().isActive) throw exception
                         failureLogLimiter.logFailure(
                             log,

@@ -100,21 +100,21 @@ public class CycleColumnMapping(
      */
     @Suppress("TooManyFunctions") // one setter per mapped concept, the concepts dictate the count
     public class Builder internal constructor(
-        from: CycleColumnMapping,
+        columnMapping: CycleColumnMapping,
     ) {
-        private var id = from.id
-        private var type = from.type
-        private var status = from.status
-        private var description = from.description
-        private var createdAt = from.createdAt
-        private var createdBy = from.createdBy
-        private var finishedAt = from.finishedAt
-        private var version = from.version
-        private var startsAt = from.startsAt
-        private var startsAfter = from.startsAfter
-        private var startsAfterEnd = from.startsAfterEnd
-        private var startedAt = from.startedAt
-        private var paused = from.paused
+        private var id = columnMapping.id
+        private var type = columnMapping.type
+        private var status = columnMapping.status
+        private var description = columnMapping.description
+        private var createdAt = columnMapping.createdAt
+        private var createdBy = columnMapping.createdBy
+        private var finishedAt = columnMapping.finishedAt
+        private var version = columnMapping.version
+        private var startsAt = columnMapping.startsAt
+        private var startsAfter = columnMapping.startsAfter
+        private var startsAfterEnd = columnMapping.startsAfterEnd
+        private var startedAt = columnMapping.startedAt
+        private var paused = columnMapping.paused
 
         public fun id(column: String): Builder = apply { id = column }
 

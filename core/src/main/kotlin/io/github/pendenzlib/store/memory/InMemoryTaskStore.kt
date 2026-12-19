@@ -812,7 +812,10 @@ public class InMemoryTaskStore<ID : Any>(
         lane: String,
         taskTemplate: NewTask<ID>,
         resourceSql: String?,
-    ): Int = throw UnsupportedOperationException("the in-memory store cannot run a query; use CycleTasks.of(payloads)")
+    ): Int =
+        throw UnsupportedOperationException(
+            "the in-memory store cannot run a query; use CycleTaskDefinition.of(payloads)",
+        )
 
     override fun setLimit(
         transaction: StoreTransaction,

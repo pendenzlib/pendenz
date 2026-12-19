@@ -115,12 +115,12 @@ internal class ExpiredLockRecorder<ID : Any>(
         }
     }
 
-    /** Leaves the row with this [id] out of [lockExpired] until [until]. */
+    /** Leaves the row with this [id] out of [lockExpired] until [setAsideUntil]. */
     fun setAside(
         id: ID,
-        until: Instant,
+        setAsideUntil: Instant,
     ) {
-        setAside[id] = until
+        setAside[id] = setAsideUntil
     }
 
     /** Marks what [write] throws as a failure of the expired locks, so the poll can tell it from its other steps. */

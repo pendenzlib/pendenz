@@ -38,37 +38,37 @@ public class CycleOptions<ID : Any>(
      * `TaskContext.startCycle` the builder starts with the priority of the running task.
      */
     public class Builder<ID : Any> internal constructor(
-        from: CycleOptions<ID>,
+        options: CycleOptions<ID>,
     ) {
         /** A text for operators, stored with the cycle. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var description: String? = from.description
+        public var description: String? = options.description
 
         /** See [CycleOptions.createdBy]. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var createdBy: String? = from.createdBy
+        public var createdBy: String? = options.createdBy
 
         /** The priority of every task of the cycle; higher runs first. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var priority: Int = from.priority
+        public var priority: Int = options.priority
 
         /** The id to store the cycle under; generated when null. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var id: ID? = from.id
+        public var id: ID? = options.id
 
         /** What the tasks of the cycle run against; see [CycleResource]. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var resource: CycleResource = from.resource
+        public var resource: CycleResource = options.resource
 
         /** See [CycleOptions.correlationId]. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var correlationId: String? = from.correlationId
+        public var correlationId: String? = options.correlationId
 
         /** Sets [CycleOptions.description]. */
         public fun description(description: String?): Builder<ID> = apply { this.description = description }

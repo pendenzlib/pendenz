@@ -107,20 +107,24 @@ internal class HandlerDecisionMapper<ID : Any>(
         }
     }
 
-    /** A deferral to [at], with the block [block] asks for; null when [at] is not after now. */
+    /** A deferral to [nextRunTime], with the block [block] asks for; null when [nextRunTime] is not after now. */
     private fun createDeferral(
         task: ClaimedTask<ID>,
-        at: Instant,
+        nextRunTime: Instant,
         reason: String,
         provenance: Map<String, String>,
         block: () -> RequestedResourceBlock?,
     ): HandlerDecisionResult? {
-        if (!at.isAfter(clock.instant())) {
-            log.warn("task {} deferred to {}, which is not after now; counted as a failed attempt", task.id, at)
+        if (!nextRunTime.isAfter(clock.instant())) {
+            log.warn(
+                "task {} deferred to {}, which is not after now; counted as a failed attempt",
+                task.id,
+                nextRunTime,
+            )
             return null
         }
-        log.debug("task {} deferred until {}: {}", task.id, at, reason)
-        return HandlerDecisionResult(TaskRunOutcome.Deferred(at, reason, provenance), block(), reason)
+        log.debug("task {} deferred until {}: {}", task.id, nextRunTime, reason)
+        return HandlerDecisionResult(TaskRunOutcome.Deferred(nextRunTime, reason, provenance), block(), reason)
     }
 
     /** The block a [decision] asks for, or null when there is no resource or blocks are not enabled. */

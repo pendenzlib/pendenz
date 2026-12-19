@@ -24,7 +24,7 @@ internal class InMemoryResourceRateStore(
 
     private class Start(
         val resource: String,
-        val at: Instant,
+        val startedAt: Instant,
     )
 
     private inline fun <T> runLocked(
@@ -61,8 +61,9 @@ internal class InMemoryResourceRateStore(
     ): Map<String, Int> =
         runLocked(transaction) {
             starts
-                .filter { start -> findRate(start.resource)?.let { start.at.isAfter(now.minus(it.per)) } == true }
-                .groupingBy { it.resource }
+                .filter { start ->
+                    findRate(start.resource)?.let { start.startedAt.isAfter(now.minus(it.per)) } == true
+                }.groupingBy { it.resource }
                 .eachCount()
         }
 
@@ -78,7 +79,7 @@ internal class InMemoryResourceRateStore(
     ): Int =
         runLocked(transaction) {
             val size = starts.size
-            starts.removeAll { !it.at.isAfter(startedBefore) }
+            starts.removeAll { !it.startedAt.isAfter(startedBefore) }
             size - starts.size
         }
 

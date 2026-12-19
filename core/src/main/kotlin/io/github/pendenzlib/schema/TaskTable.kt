@@ -153,33 +153,33 @@ public class TaskColumnMapping(
      */
     @Suppress("TooManyFunctions") // one setter per mapped concept, the concepts dictate the count
     public class Builder internal constructor(
-        from: TaskColumnMapping,
+        columnMapping: TaskColumnMapping,
     ) {
-        private var id = from.id
-        private var type = from.type
-        private var status = from.status
-        private var runAt = from.runAt
-        private var attempts = from.attempts
-        private var lastError = from.lastError
-        private var lockedBy = from.lockedBy
-        private var lockedUntil = from.lockedUntil
-        private var version = from.version
-        private var createdAt = from.createdAt
-        private var idempotencyKey = from.idempotencyKey
-        private var createdBy = from.createdBy
-        private var payloadVersion = from.payloadVersion
-        private var finishedAt = from.finishedAt
-        private var lane = from.lane
-        private var priority = from.priority
-        private var resource = from.resource
-        private var resumedBy = from.resumedBy
-        private var resumedAt = from.resumedAt
-        private var parentId = from.parentId
-        private var correlationId = from.correlationId
-        private var result = from.result
-        private var provenance = from.provenance
-        private var preview = from.preview
-        private var statusReason = from.statusReason
+        private var id = columnMapping.id
+        private var type = columnMapping.type
+        private var status = columnMapping.status
+        private var runAt = columnMapping.runAt
+        private var attempts = columnMapping.attempts
+        private var lastError = columnMapping.lastError
+        private var lockedBy = columnMapping.lockedBy
+        private var lockedUntil = columnMapping.lockedUntil
+        private var version = columnMapping.version
+        private var createdAt = columnMapping.createdAt
+        private var idempotencyKey = columnMapping.idempotencyKey
+        private var createdBy = columnMapping.createdBy
+        private var payloadVersion = columnMapping.payloadVersion
+        private var finishedAt = columnMapping.finishedAt
+        private var lane = columnMapping.lane
+        private var priority = columnMapping.priority
+        private var resource = columnMapping.resource
+        private var resumedBy = columnMapping.resumedBy
+        private var resumedAt = columnMapping.resumedAt
+        private var parentId = columnMapping.parentId
+        private var correlationId = columnMapping.correlationId
+        private var result = columnMapping.result
+        private var provenance = columnMapping.provenance
+        private var preview = columnMapping.preview
+        private var statusReason = columnMapping.statusReason
 
         public fun id(column: String): Builder = apply { id = column }
 
