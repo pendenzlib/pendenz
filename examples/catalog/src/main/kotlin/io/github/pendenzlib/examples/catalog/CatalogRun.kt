@@ -112,7 +112,7 @@ private class Run(
             cycle,
             tasks,
             Catalog.LIMITS.name,
-            pendenz.resources.limits(),
+            pendenz.resources.readLimits(),
         )
 
         val pauseAt = (tasks * settings.pauseAt).toInt()

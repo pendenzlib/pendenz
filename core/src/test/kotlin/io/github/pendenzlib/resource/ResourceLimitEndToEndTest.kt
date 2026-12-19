@@ -49,7 +49,7 @@ class ResourceLimitEndToEndTest {
             listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),
             write = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
             read = { Mail(it.getLong("invoice_id"), it.getString("customer")) },
-            resource = TaskResource.fixed("mail-server", maxRunning = 2),
+            resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 2),
         )
 
     private lateinit var table: TaskTable<Long>
@@ -298,7 +298,7 @@ class ResourceLimitEndToEndTest {
 
         @Test
         fun `rates - queue without the rate table - throws IllegalStateException naming the builder call`() {
-            val attempt = ThrowingCallable { runBlocking { withoutTables.resources.rates() } }
+            val attempt = ThrowingCallable { runBlocking { withoutTables.resources.readRates() } }
 
             assertThatThrownBy(attempt)
                 .isInstanceOf(IllegalStateException::class.java)

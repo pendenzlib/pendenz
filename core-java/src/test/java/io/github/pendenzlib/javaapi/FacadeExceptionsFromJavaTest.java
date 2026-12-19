@@ -104,7 +104,7 @@ class FacadeExceptionsFromJavaTest {
                 Throwable find = catchThrowable(() -> pendenz.find(4711L));
                 Throwable runPending = catchThrowable(pendenz::runPending);
                 Throwable cycle = catchThrowable(() -> pendenz.cycles().find(4711L));
-                Throwable limits = catchThrowable(() -> pendenz.resources().limits());
+                Throwable limits = catchThrowable(() -> pendenz.resources().readLimits());
 
                 // Assert
                 assertThat(List.of(find, runPending, cycle, limits))

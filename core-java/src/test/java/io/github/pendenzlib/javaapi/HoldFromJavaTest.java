@@ -8,7 +8,7 @@ import io.github.pendenzlib.ExponentialBackoff;
 import io.github.pendenzlib.Hold;
 import io.github.pendenzlib.Retention;
 import io.github.pendenzlib.TaskRecord;
-import io.github.pendenzlib.resource.TaskResource;
+import io.github.pendenzlib.resource.TaskResourceAssignment;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
@@ -29,7 +29,7 @@ class HoldFromJavaTest {
             1,
             Map.of(),
             Retention.keep(),
-            TaskResource.none(),
+            TaskResourceAssignment.none(),
             1,
             Hold.rule((createdBy, payload) ->
                     payload == null || payload.name().startsWith("M") ? UNKNOWN_SENDER : null));

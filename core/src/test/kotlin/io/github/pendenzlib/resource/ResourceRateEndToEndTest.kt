@@ -42,7 +42,14 @@ class ResourceRateEndToEndTest {
     )
 
     private val callPartner =
-        TaskType.json<Call>("call-partner", retryPolicy = NoRetry, resource = TaskResource.fromPayload({ it.partner }))
+        TaskType.json<Call>(
+            "call-partner",
+            retryPolicy = NoRetry,
+            resource =
+                TaskResourceAssignment.fromPayload({
+                    it.partner
+                }),
+        )
 
     private lateinit var table: TaskTable<Long>
     private lateinit var limitTable: ResourceLimitTable
@@ -126,7 +133,7 @@ class ResourceRateEndToEndTest {
                 pendenz.resources.setRate("partner-api", 100, Duration.ofSeconds(90))
 
                 // Assert
-                val listed = pendenz.resources.rates()
+                val listed = pendenz.resources.readRates()
                 assertThat(listed).containsExactly(ResourceRate("partner-api", 100, Duration.ofSeconds(90)))
                 assertThat(db.string("""SELECT per::text FROM "${rateTable.name}"""")).isEqualTo("00:01:30")
             }

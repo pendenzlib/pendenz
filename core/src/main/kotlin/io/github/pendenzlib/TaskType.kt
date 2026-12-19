@@ -9,7 +9,7 @@ import io.github.pendenzlib.payload.PayloadMapping
 import io.github.pendenzlib.payload.PayloadMigrator
 import io.github.pendenzlib.payload.PayloadRow
 import io.github.pendenzlib.payload.UnsupportedPayloadVersionException
-import io.github.pendenzlib.resource.TaskResource
+import io.github.pendenzlib.resource.TaskResourceAssignment
 import kotlinx.serialization.json.Json
 import java.time.Duration
 
@@ -57,7 +57,7 @@ public class TaskType<P : Any>
         public val version: Int = 1,
         public val upgrades: Map<Int, PayloadMigrator> = emptyMap(),
         public val retention: Retention = Retention.Keep,
-        public val resource: TaskResource<P> = TaskResource.None,
+        public val resource: TaskResourceAssignment<P> = TaskResourceAssignment.None,
         public val claimBatchSize: Int = 1,
         public val hold: Hold<P> = Hold.NEVER,
         public val preview: ((P) -> String)? = null,
@@ -74,7 +74,7 @@ public class TaskType<P : Any>
             version: Int = 1,
             upgrades: Map<Int, PayloadMigrator> = emptyMap(),
             retention: Retention = Retention.Keep,
-            resource: TaskResource<P> = TaskResource.None,
+            resource: TaskResourceAssignment<P> = TaskResourceAssignment.None,
             claimBatchSize: Int = 1,
             hold: Hold<P> = Hold.NEVER,
             preview: ((P) -> String)? = null,
@@ -182,7 +182,7 @@ public class TaskType<P : Any>
             private var version: Int = 1
             private val upgrades = LinkedHashMap<Int, PayloadMigrator>()
             private var retention: Retention = Retention.Keep
-            private var resource: TaskResource<P> = TaskResource.None
+            private var resource: TaskResourceAssignment<P> = TaskResourceAssignment.None
             private var claimBatchSize: Int = 1
             private var hold: Hold<P> = Hold.NEVER
             private var preview: ((P) -> String)? = null
@@ -226,7 +226,7 @@ public class TaskType<P : Any>
 
             public fun retention(value: Retention): Builder<P> = apply { retention = value }
 
-            public fun resource(value: TaskResource<P>): Builder<P> = apply { resource = value }
+            public fun resource(value: TaskResourceAssignment<P>): Builder<P> = apply { resource = value }
 
             public fun claimBatchSize(value: Int): Builder<P> = apply { claimBatchSize = value }
 
@@ -284,7 +284,7 @@ public class TaskType<P : Any>
                 version: Int = 1,
                 upgrades: Map<Int, PayloadMigrator> = emptyMap(),
                 retention: Retention = Retention.Keep,
-                resource: TaskResource<P> = TaskResource.None,
+                resource: TaskResourceAssignment<P> = TaskResourceAssignment.None,
                 claimBatchSize: Int = 1,
                 hold: Hold<P> = Hold.NEVER,
                 noinline preview: ((P) -> String)? = null,
@@ -324,7 +324,7 @@ public class TaskType<P : Any>
                 version: Int = 1,
                 upgrades: Map<Int, PayloadMigrator> = emptyMap(),
                 retention: Retention = Retention.Keep,
-                resource: TaskResource<P> = TaskResource.None,
+                resource: TaskResourceAssignment<P> = TaskResourceAssignment.None,
                 claimBatchSize: Int = 1,
                 hold: Hold<P> = Hold.NEVER,
                 preview: ((P) -> String)? = null,

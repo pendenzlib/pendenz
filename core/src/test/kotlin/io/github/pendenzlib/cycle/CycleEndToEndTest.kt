@@ -10,7 +10,7 @@ import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
-import io.github.pendenzlib.resource.TaskResource
+import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.PostgresDdl
 import io.github.pendenzlib.schema.TaskTable
@@ -154,7 +154,7 @@ class CycleEndToEndTest {
                         sendInvoice.payload.columns,
                         write = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
                         read = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
-                        resource = TaskResource.fixed("billing-api"),
+                        resource = TaskResourceAssignment.fixed("billing-api"),
                     )
                 val pendenz =
                     Pendenz.create(table) {

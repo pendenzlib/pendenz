@@ -6,7 +6,7 @@ import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.Verdict
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
-import io.github.pendenzlib.resource.TaskResource
+import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.TaskTable
@@ -54,7 +54,7 @@ object Catalog {
             write = { mapOf("product_id" to it.productId) },
             read = { ClassifyProduct(it.getLong("product_id")) },
             retryPolicy = ExponentialBackoff(maxAttempts = MAX_ATTEMPTS, initialDelay = RETRY_DELAY, jitter = 0.0),
-            resource = TaskResource.fixed(MODEL_RESOURCE, maxRunning = MODEL_SLOTS),
+            resource = TaskResourceAssignment.fixed(MODEL_RESOURCE, maxRunning = MODEL_SLOTS),
         )
 
     /** A category outside [CATEGORIES] is refused: the task is FAILED with the result kept instead of being retried. */

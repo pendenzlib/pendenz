@@ -7,7 +7,7 @@ import io.github.pendenzlib.checkedReason
 import io.github.pendenzlib.listener.Action
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.newTask
-import io.github.pendenzlib.resource.TaskResource
+import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.NewCycle
 import io.github.pendenzlib.store.NewTask
@@ -175,7 +175,7 @@ internal class CycleStarter<ID : Any>(
                         payloadVersion = type.version,
                         lane = lane,
                         priority = start.priority,
-                        resource = own ?: (type.resource as? TaskResource.Fixed)?.name,
+                        resource = own ?: (type.resource as? TaskResourceAssignment.Fixed)?.name,
                         parentId = start.parentId,
                         correlationId = start.correlationId,
                         statusReason = reason,

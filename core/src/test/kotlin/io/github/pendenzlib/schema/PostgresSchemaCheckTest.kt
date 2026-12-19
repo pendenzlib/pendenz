@@ -5,7 +5,7 @@ import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.cycle.CycleRecurrence
 import io.github.pendenzlib.cycle.CycleTasks
 import io.github.pendenzlib.listener.ErrorDescription
-import io.github.pendenzlib.resource.TaskResource
+import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.SchemaFinding.Severity
 import io.github.pendenzlib.testing.PostgresDatabase
@@ -40,7 +40,13 @@ class PostgresSchemaCheckTest {
     private val closeInvoice =
         TaskType.json<Invoice>(
             "close-invoice",
-            resource = TaskResource.fixed("mail-server", maxRunning = 2, maxStarts = 10, per = Duration.ofMinutes(1)),
+            resource =
+                TaskResourceAssignment.fixed(
+                    "mail-server",
+                    maxRunning = 2,
+                    maxStarts = 10,
+                    per = Duration.ofMinutes(1),
+                ),
         )
 
     /** A type without a resource, for the queues of a test that have the task table alone. */
@@ -204,7 +210,11 @@ class PostgresSchemaCheckTest {
         @Test
         fun `check - fixed resource without a limit or a rate, narrow limit and rate tables - no finding`() {
             // Arrange: nothing seeds the name into these tables
-            val unlimited = TaskType.json<Invoice>("send-statement", resource = TaskResource.fixed("statement-printer"))
+            val unlimited =
+                TaskType.json<Invoice>(
+                    "send-statement",
+                    resource = TaskResourceAssignment.fixed("statement-printer"),
+                )
             db.sql("""ALTER TABLE "${limits.name}" ALTER COLUMN name TYPE varchar(8)""")
             db.sql("""ALTER TABLE "${rates.name}" ALTER COLUMN name TYPE varchar(8)""")
 
@@ -222,7 +232,7 @@ class PostgresSchemaCheckTest {
                 TaskType.json<Invoice>(
                     "mail-invoice",
                     resource =
-                        TaskResource.FromPayload(
+                        TaskResourceAssignment.FromPayload(
                             { "customer-mail:${it.number}" },
                             "customer-mail:%",
                             maxRunning = 2,

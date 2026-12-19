@@ -47,7 +47,7 @@ internal fun <ID : Any, P : Any> TaskType<P>.newTask(
         payloadVersion = version,
         lane = spec.lane,
         priority = spec.priority,
-        resource = spec.resource ?: resource.resourceFor(payload),
+        resource = spec.resource ?: resource.resolveResource(payload),
         parentId = spec.parentId,
         correlationId = spec.correlationId,
         preview = preview?.invoke(payload),

@@ -33,7 +33,14 @@ class ResourceRateTest {
     private val oneMinute = Duration.ofMinutes(1)
     private val called = CopyOnWriteArrayList<Call>()
     private val callPartner =
-        TaskType.json<Call>("call-partner", retryPolicy = NoRetry, resource = TaskResource.fromPayload({ it.partner }))
+        TaskType.json<Call>(
+            "call-partner",
+            retryPolicy = NoRetry,
+            resource =
+                TaskResourceAssignment.fromPayload({
+                    it.partner
+                }),
+        )
 
     @Nested
     inner class Claiming {
@@ -147,7 +154,7 @@ class ResourceRateTest {
                     TaskType.json<Call>(
                         "flaky",
                         retryPolicy = retryAtOnce,
-                        resource = TaskResource.fixed("partner-api"),
+                        resource = TaskResourceAssignment.fixed("partner-api"),
                     )
                 var failNext = true
                 val pendenz =
@@ -199,14 +206,14 @@ class ResourceRateTest {
                 val pendenz = pendenz()
                 pendenz.resources.setRate("partner-api", 100, oneMinute)
                 pendenz.resources.setRate("partner-api", 50, Duration.ofSeconds(30))
-                val listed = pendenz.resources.rates()
+                val listed = pendenz.resources.readRates()
 
                 val removed = pendenz.resources.removeRate("partner-api")
 
                 // Assert
                 assertThat(listed).containsExactly(ResourceRate("partner-api", 50, Duration.ofSeconds(30)))
                 assertThat(removed).isTrue()
-                assertThat(pendenz.resources.rates()).isEmpty()
+                assertThat(pendenz.resources.readRates()).isEmpty()
             }
 
         @Test
@@ -231,12 +238,12 @@ class ResourceRateTest {
                 val seeded =
                     TaskType.json<Call>(
                         "seeded",
-                        resource = TaskResource.fixed("partner-api", maxStarts = 10, per = oneMinute),
+                        resource = TaskResourceAssignment.fixed("partner-api", maxStarts = 10, per = oneMinute),
                     )
                 val other =
                     TaskType.json<Call>(
                         "other",
-                        resource = TaskResource.fixed("mail-server", maxStarts = 3, per = oneMinute),
+                        resource = TaskResourceAssignment.fixed("mail-server", maxStarts = 3, per = oneMinute),
                     )
                 val pendenz =
                     Pendenz.create {
@@ -249,7 +256,7 @@ class ResourceRateTest {
 
                 pendenz.runPending()
 
-                assertThat(pendenz.resources.rates())
+                assertThat(pendenz.resources.readRates())
                     .containsExactly(
                         ResourceRate("mail-server", 30, oneMinute),
                         ResourceRate("partner-api", 10, oneMinute),
@@ -265,7 +272,7 @@ class ResourceRateTest {
                 object : TaskStore<Long> by store {
                     override val resourceRates = null
                 }
-            val quota = TaskResource.fixed("partner-api", maxStarts = 1, per = oneMinute)
+            val quota = TaskResourceAssignment.fixed("partner-api", maxStarts = 1, per = oneMinute)
             val rated = TaskType.json<Call>("rated", resource = quota)
 
             val attempt = ThrowingCallable { Pendenz.create { store(withoutRates).register(rated) { _, _ -> } } }
@@ -275,7 +282,7 @@ class ResourceRateTest {
 
         @Test
         fun `fixed - maxStarts without per - throws IllegalArgumentException naming both`() {
-            val attempt = ThrowingCallable { TaskResource.fixed("partner-api", maxStarts = 1) }
+            val attempt = ThrowingCallable { TaskResourceAssignment.fixed("partner-api", maxStarts = 1) }
 
             assertThatThrownBy(attempt)
                 .isInstanceOf(IllegalArgumentException::class.java)
@@ -286,7 +293,13 @@ class ResourceRateTest {
         @Test
         fun `fromPayload - rate without a pattern - throws IllegalArgumentException`() {
             val attempt =
-                ThrowingCallable { TaskResource.fromPayload<Call>({ it.partner }, maxStarts = 1, per = oneMinute) }
+                ThrowingCallable {
+                    TaskResourceAssignment.fromPayload<Call>(
+                        { it.partner },
+                        maxStarts = 1,
+                        per = oneMinute,
+                    )
+                }
 
             assertThatThrownBy(attempt).isInstanceOf(IllegalArgumentException::class.java)
         }

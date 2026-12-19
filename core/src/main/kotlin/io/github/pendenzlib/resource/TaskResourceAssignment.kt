@@ -8,9 +8,9 @@ import java.time.Duration
  * tasks of it may run at once, a row in the rate table how many may start
  * per window (ADR 0040). `enqueue` may override the type's choice.
  */
-public sealed class TaskResource<in P : Any> {
+public sealed class TaskResourceAssignment<in P : Any> {
     /** The resource of a task with this payload, or null for none. */
-    public abstract fun resourceFor(payload: P): String?
+    public abstract fun resolveResource(payload: P): String?
 
     /** A limit the type wants seeded where the limit table has no row yet, or null. */
     public open val defaultLimit: ResourceLimit? = null
@@ -19,8 +19,8 @@ public sealed class TaskResource<in P : Any> {
     public open val defaultRate: ResourceRate? = null
 
     /** No resource: the tasks run as the workers' parallelism allows. The default. */
-    public object None : TaskResource<Any>() {
-        override fun resourceFor(payload: Any): String? = null
+    public object None : TaskResourceAssignment<Any>() {
+        override fun resolveResource(payload: Any): String? = null
     }
 
     /** Every task of the type runs against [name]; [defaultLimit] and [defaultRate] are seeded if given. */
@@ -31,7 +31,7 @@ public sealed class TaskResource<in P : Any> {
             maxRunning: Int? = null,
             maxStarts: Int? = null,
             per: Duration? = null,
-        ) : TaskResource<Any>() {
+        ) : TaskResourceAssignment<Any>() {
             init {
                 require(name.isNotBlank()) { "resource name must not be blank" }
                 requireRatePair(maxStarts, per)
@@ -39,21 +39,23 @@ public sealed class TaskResource<in P : Any> {
 
             override val defaultLimit: ResourceLimit? = maxRunning?.let { ResourceLimit(name, it) }
 
-            override val defaultRate: ResourceRate? = rateOf(name, maxStarts, per)
+            override val defaultRate: ResourceRate? = createRate(name, maxStarts, per)
 
-            override fun resourceFor(payload: Any): String = name
+            override fun resolveResource(payload: Any): String = name
         }
 
     /** The resource is derived from the payload, for example `"customer:${payload.customerId}"`. */
     public class FromPayload<P : Any>
         @JvmOverloads
         constructor(
-            private val resourceOf: (P) -> String?,
+            resolveResource: (P) -> String?,
             pattern: String? = null,
             maxRunning: Int? = null,
             maxStarts: Int? = null,
             per: Duration? = null,
-        ) : TaskResource<P>() {
+        ) : TaskResourceAssignment<P>() {
+            private val deriveResource: (P) -> String? = resolveResource
+
             init {
                 requireRatePair(maxStarts, per)
                 require((pattern == null) == (maxRunning == null && maxStarts == null)) {
@@ -64,14 +66,14 @@ public sealed class TaskResource<in P : Any> {
             override val defaultLimit: ResourceLimit? =
                 if (pattern != null && maxRunning != null) ResourceLimit(pattern, maxRunning) else null
 
-            override val defaultRate: ResourceRate? = pattern?.let { rateOf(it, maxStarts, per) }
+            override val defaultRate: ResourceRate? = pattern?.let { createRate(it, maxStarts, per) }
 
-            override fun resourceFor(payload: P): String? = resourceOf(payload)
+            override fun resolveResource(payload: P): String? = deriveResource(payload)
         }
 
     public companion object {
         @JvmStatic
-        public fun none(): TaskResource<Any> = None
+        public fun none(): TaskResourceAssignment<Any> = None
 
         /**
          * A shared resource such as `"mail-server"`, with an optional limit and an optional rate to seed;
@@ -84,7 +86,7 @@ public sealed class TaskResource<in P : Any> {
             maxRunning: Int? = null,
             maxStarts: Int? = null,
             per: Duration? = null,
-        ): TaskResource<Any> = Fixed(name, maxRunning, maxStarts, per)
+        ): TaskResourceAssignment<Any> = Fixed(name, maxRunning, maxStarts, per)
 
         /**
          * A resource per payload, with an optional [pattern] and a limit or a rate to seed for it,
@@ -93,12 +95,12 @@ public sealed class TaskResource<in P : Any> {
         @JvmStatic
         @JvmOverloads
         public fun <P : Any> fromPayload(
-            resourceOf: (P) -> String?,
+            resolveResource: (P) -> String?,
             pattern: String? = null,
             maxRunning: Int? = null,
             maxStarts: Int? = null,
             per: Duration? = null,
-        ): TaskResource<P> = FromPayload(resourceOf, pattern, maxRunning, maxStarts, per)
+        ): TaskResourceAssignment<P> = FromPayload(resolveResource, pattern, maxRunning, maxStarts, per)
     }
 }
 
@@ -109,7 +111,7 @@ private fun requireRatePair(
     "maxStarts and per go together: a rate to seed needs both, none needs neither"
 }
 
-private fun rateOf(
+private fun createRate(
     name: String,
     maxStarts: Int?,
     per: Duration?,

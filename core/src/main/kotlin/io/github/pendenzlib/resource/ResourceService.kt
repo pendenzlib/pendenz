@@ -13,10 +13,10 @@ import java.time.Instant
  * from [io.github.pendenzlib.Pendenz.resources]; an operation whose table is not enabled on the builder throws
  * an [IllegalStateException] when it is called (ADR 0063).
  */
-public class Resources internal constructor(
+public class ResourceService internal constructor(
     private val store: TaskStore<*>,
     private val clock: Clock,
-    private val onBlocked: (name: String, until: Instant, reason: String) -> Unit,
+    private val onBlocked: (name: String, blockedUntil: Instant, reason: String) -> Unit,
 ) {
     private val limitStore: ResourceLimitStore
         get() =
@@ -51,7 +51,7 @@ public class Resources internal constructor(
     public suspend fun removeLimit(name: String): Boolean = store.transaction { limitStore.removeLimit(it, name) }
 
     /** Every resource limit, by name. */
-    public suspend fun limits(): List<ResourceLimit> = store.readTransaction { limitStore.limits(it) }
+    public suspend fun readLimits(): List<ResourceLimit> = store.readTransaction { limitStore.limits(it) }
 
     /**
      * Sets how many tasks of [name], an exact resource or a `LIKE` pattern, may be claimed within any window of
@@ -70,10 +70,10 @@ public class Resources internal constructor(
     public suspend fun removeRate(name: String): Boolean = store.transaction { rateStore.removeRate(it, name) }
 
     /** Every resource rate, by name. */
-    public suspend fun rates(): List<ResourceRate> = store.readTransaction { rateStore.rates(it) }
+    public suspend fun readRates(): List<ResourceRate> = store.readTransaction { rateStore.rates(it) }
 
     /**
-     * Blocks [name], an exact resource or a `LIKE` pattern, until [until]:
+     * Blocks [name], an exact resource or a `LIKE` pattern, until [blockedUntil]:
      * no task of a matching resource is claimed before then, and running
      * ones go on. A block of the name that lasts longer stays. A time that
      * is not ahead blocks nothing and is not refused, because the clocks
@@ -83,17 +83,17 @@ public class Resources internal constructor(
      */
     public suspend fun block(
         name: String,
-        until: Instant,
+        blockedUntil: Instant,
         reason: String,
     ) {
         require(name.isNotBlank()) { "resource name must not be blank" }
-        store.transaction { blockStore.block(it, name, until, reason, clock.instant()) }
-        store.afterCommit { onBlocked(name, until, reason) }
+        store.transaction { blockStore.block(it, name, blockedUntil, reason, clock.instant()) }
+        store.afterCommit { onBlocked(name, blockedUntil, reason) }
     }
 
     /** Lifts the block of [name]; its tasks are claimed again from the next poll on. Returns whether there was one. */
     public suspend fun unblock(name: String): Boolean = store.transaction { blockStore.unblock(it, name) }
 
     /** Every resource block, by name, including expired ones the maintenance sweep has not deleted yet. */
-    public suspend fun blocks(): List<ResourceBlock> = store.readTransaction { blockStore.blocks(it) }
+    public suspend fun readBlocks(): List<ResourceBlock> = store.readTransaction { blockStore.blocks(it) }
 }

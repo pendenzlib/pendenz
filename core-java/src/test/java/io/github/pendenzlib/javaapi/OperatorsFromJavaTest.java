@@ -107,7 +107,7 @@ class OperatorsFromJavaTest {
 
             // Assert
             assertThat(removed).isTrue();
-            assertThat(pendenz.resources().limits()).doesNotContain(new ResourceLimit("mail-server", 2));
+            assertThat(pendenz.resources().readLimits()).doesNotContain(new ResourceLimit("mail-server", 2));
         }
     }
 }

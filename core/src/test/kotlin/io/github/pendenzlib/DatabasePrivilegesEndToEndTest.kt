@@ -2,7 +2,7 @@ package io.github.pendenzlib
 
 import io.github.pendenzlib.cycle.CycleRecurrence
 import io.github.pendenzlib.cycle.CycleTasks
-import io.github.pendenzlib.resource.TaskResource
+import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ExecutionTimeoutTable
@@ -47,7 +47,7 @@ class DatabasePrivilegesEndToEndTest {
     )
 
     private val sendInvoice = TaskType.json<Invoice>("send-invoice")
-    private val mailServer = TaskResource.fixed("mail-server")
+    private val mailServer = TaskResourceAssignment.fixed("mail-server")
     private val shortly = Duration.ofMillis(100)
 
     private lateinit var table: TaskTable<Long>
@@ -320,7 +320,10 @@ class DatabasePrivilegesEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val limited =
-                    TaskType.json<Invoice>("send-mail", resource = TaskResource.fixed("mail-server", maxRunning = 2))
+                    TaskType.json<Invoice>(
+                        "send-mail",
+                        resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 2),
+                    )
                 val asRole =
                     roleWith(
                         table.name to "SELECT, INSERT, UPDATE",

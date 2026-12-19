@@ -179,9 +179,9 @@ public abstract interface class io/github/pendenzlib/javaapi/Proceed {
 
 public final class io/github/pendenzlib/javaapi/ResourcesJava {
 	public final fun block (Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;)V
-	public final fun blocks ()Ljava/util/List;
-	public final fun limits ()Ljava/util/List;
-	public final fun rates ()Ljava/util/List;
+	public final fun readBlocks ()Ljava/util/List;
+	public final fun readLimits ()Ljava/util/List;
+	public final fun readRates ()Ljava/util/List;
 	public final fun removeLimit (Ljava/lang/String;)Z
 	public final fun removeRate (Ljava/lang/String;)Z
 	public final fun setLimit (Ljava/lang/String;I)V

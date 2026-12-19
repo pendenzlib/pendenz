@@ -81,7 +81,7 @@ class DecisionsFromJavaTest {
             pendenz.runPending();
 
             // Assert
-            List<ResourceBlock> blocks = pendenz.resources().blocks();
+            List<ResourceBlock> blocks = pendenz.resources().readBlocks();
             assertThat(blocks).extracting(ResourceBlock::getName).containsExactly("mail-server");
             assertThat(blocks).extracting(ResourceBlock::getBlockedUntil).containsExactly(inAnHour);
         }

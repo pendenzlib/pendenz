@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.pendenzlib.NoRetry;
 import io.github.pendenzlib.resource.ResourceRate;
 import io.github.pendenzlib.Retention;
-import io.github.pendenzlib.resource.TaskResource;
+import io.github.pendenzlib.resource.TaskResourceAssignment;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
 import io.github.pendenzlib.testing.MutableClock;
@@ -24,7 +24,7 @@ class ResourceRatesFromJavaTest {
             1,
             Map.of(),
             Retention.keep(),
-            TaskResource.fixed("mail-server", null, 2, Duration.ofMinutes(1)));
+            TaskResourceAssignment.fixed("mail-server", null, 2, Duration.ofMinutes(1)));
 
     final MutableClock clock = new MutableClock(Instant.parse("2026-11-08T09:00:00Z"));
 
@@ -44,7 +44,7 @@ class ResourceRatesFromJavaTest {
 
             // Assert
             assertThat(ran).isEqualTo(2);
-            assertThat(pendenz.resources().rates()).containsExactly(new ResourceRate("mail-server", 2, Duration.ofMinutes(1)));
+            assertThat(pendenz.resources().readRates()).containsExactly(new ResourceRate("mail-server", 2, Duration.ofMinutes(1)));
         }
     }
 
@@ -58,7 +58,7 @@ class ResourceRatesFromJavaTest {
 
             // Assert
             assertThat(removed).isTrue();
-            assertThat(pendenz.resources().rates()).isEmpty();
+            assertThat(pendenz.resources().readRates()).isEmpty();
         }
     }
 }

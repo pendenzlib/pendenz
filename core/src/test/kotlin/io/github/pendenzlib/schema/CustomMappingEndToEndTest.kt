@@ -8,7 +8,7 @@ import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.CycleTasks
 import io.github.pendenzlib.cycle.PredecessorEnd
-import io.github.pendenzlib.resource.TaskResource
+import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.testing.PostgresDatabase
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
@@ -95,7 +95,7 @@ class CustomMappingEndToEndTest {
                 TaskType.json<Invoice>(
                     "send",
                     retryPolicy = NoRetry,
-                    resource = TaskResource.fixed("mail", maxRunning = 1),
+                    resource = TaskResourceAssignment.fixed("mail", maxRunning = 1),
                 )
             createTables(send)
             db.sql(PostgresOperatorDdl.views(table))

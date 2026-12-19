@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.pendenzlib.Hold;
 import io.github.pendenzlib.NoRetry;
 import io.github.pendenzlib.TaskRecord;
-import io.github.pendenzlib.resource.TaskResource;
+import io.github.pendenzlib.resource.TaskResourceAssignment;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.WorkerOptions;
@@ -38,7 +38,7 @@ class TaskTypeBuilderFromJavaTest {
     void builder_executionTimeoutAndNoRetry_blockingHandlerFailsAfterTheTypesTimeout() {
         TaskType<Greeting> quick = TaskType.builder("greet-quickly", GreetingCodec.INSTANCE)
                 .retryPolicy(NoRetry.INSTANCE)
-                .resource(TaskResource.fixed("mail-server"))
+                .resource(TaskResourceAssignment.fixed("mail-server"))
                 .executionTimeout(Duration.ofMillis(100))
                 .build();
         try (PendenzJava<Long> pendenz = PendenzJava.builder()

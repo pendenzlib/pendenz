@@ -1,7 +1,7 @@
 package io.github.pendenzlib
 
 import io.github.pendenzlib.listener.TaskListener
-import io.github.pendenzlib.resource.TaskResource
+import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
 import io.github.pendenzlib.testing.MutableClock
@@ -29,7 +29,7 @@ class DuplicateKeyTest {
     private val reindex =
         TaskType.json<Reindex>(
             "reindex-product",
-            resource = TaskResource.fixed("search-index"),
+            resource = TaskResourceAssignment.fixed("search-index"),
             preview = { "reindex ${it.product}: ${it.fields}" },
             onDuplicateKey = OnDuplicateKey.REPLACE,
         )

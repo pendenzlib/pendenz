@@ -378,7 +378,7 @@ class HandlerDecisionTest {
                 pendenz.runPending()
 
                 // Assert
-                assertThat(pendenz.resources.blocks().map { it.name }).containsExactly("partner-api")
+                assertThat(pendenz.resources.readBlocks().map { it.name }).containsExactly("partner-api")
                 assertThat(pendenz.find(other)!!.status).isEqualTo(TaskStatus.SUCCEEDED)
                 assertThat(pendenz.find(partner)!!.status).isEqualTo(TaskStatus.PENDING)
             }
@@ -394,7 +394,7 @@ class HandlerDecisionTest {
 
                 // Assert
                 assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.SCHEDULED)
-                assertThat(pendenz.resources.blocks()).isEmpty()
+                assertThat(pendenz.resources.readBlocks()).isEmpty()
             }
 
         @Test
@@ -438,7 +438,7 @@ class HandlerDecisionTest {
                 pendenz.resources.block("partner-api", inAnHour, "hourly quota")
 
                 // Assert
-                val block = pendenz.resources.blocks().single()
+                val block = pendenz.resources.readBlocks().single()
                 assertThat(block.blockedUntil).isEqualTo(Instant.parse("2026-11-04T12:00:00Z"))
                 assertThat(block.reason).isEqualTo("daily quota")
             }
@@ -469,7 +469,7 @@ class HandlerDecisionTest {
 
                 pendenz.runMaintenance()
 
-                assertThat(pendenz.resources.blocks().map { it.name }).containsExactly("ledger")
+                assertThat(pendenz.resources.readBlocks().map { it.name }).containsExactly("ledger")
             }
     }
 

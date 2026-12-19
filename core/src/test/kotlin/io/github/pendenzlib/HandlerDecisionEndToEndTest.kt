@@ -169,7 +169,7 @@ class HandlerDecisionEndToEndTest {
                 pendenz.resources.block("partner-api", inAnHour, "hourly quota")
 
                 // Assert
-                val block = pendenz.resources.blocks().single()
+                val block = pendenz.resources.readBlocks().single()
                 assertThat(block.blockedUntil).isEqualTo(Instant.parse("2026-11-04T12:00:00Z"))
                 assertThat(block.reason).isEqualTo("daily quota")
             }
@@ -185,7 +185,7 @@ class HandlerDecisionEndToEndTest {
 
                 assertThat(
                     pendenz.resources
-                        .blocks()
+                        .readBlocks()
                         .single()
                         .blockedUntil,
                 ).isEqualTo(Instant.parse("2026-11-04T12:00:00Z"))

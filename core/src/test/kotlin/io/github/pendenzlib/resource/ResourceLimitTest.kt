@@ -31,11 +31,20 @@ class ResourceLimitTest {
 
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
-    private val mail = TaskType.json<Mail>("mail", resource = TaskResource.fixed("mail-server", maxRunning = 2))
+    private val mail =
+        TaskType.json<Mail>(
+            "mail",
+            resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 2),
+        )
     private val perCustomer =
         TaskType.json<Mail>(
             "notify",
-            resource = TaskResource.fromPayload({ "customer:${it.customer}" }, pattern = "customer:%", maxRunning = 1),
+            resource =
+                TaskResourceAssignment.fromPayload(
+                    { "customer:${it.customer}" },
+                    pattern = "customer:%",
+                    maxRunning = 1,
+                ),
         )
 
     @Nested
@@ -79,7 +88,7 @@ class ResourceLimitTest {
 
                 pendenz.runPending()
 
-                assertThat(pendenz.resources.limits()).containsExactly(ResourceLimit("mail-server", 2))
+                assertThat(pendenz.resources.readLimits()).containsExactly(ResourceLimit("mail-server", 2))
             }
 
         @Test
@@ -106,7 +115,7 @@ class ResourceLimitTest {
 
                 pendenz.runPending()
 
-                assertThat(pendenz.resources.limits()).containsExactly(ResourceLimit("mail-server", 2))
+                assertThat(pendenz.resources.readLimits()).containsExactly(ResourceLimit("mail-server", 2))
             }
 
         @Test
@@ -132,7 +141,7 @@ class ResourceLimitTest {
         fun `fromPayload - pattern without maxRunning - throws IllegalArgumentException`() {
             val attempt =
                 ThrowingCallable {
-                    TaskResource.fromPayload<Mail>(
+                    TaskResourceAssignment.fromPayload<Mail>(
                         { "customer:${it.customer}" },
                         pattern = "customer:%",
                     )
@@ -150,7 +159,7 @@ class ResourceLimitTest {
 
                 pendenz.runPending()
 
-                assertThat(pendenz.resources.limits()).containsExactly(ResourceLimit("mail-server", 5))
+                assertThat(pendenz.resources.readLimits()).containsExactly(ResourceLimit("mail-server", 5))
             }
 
         @Test

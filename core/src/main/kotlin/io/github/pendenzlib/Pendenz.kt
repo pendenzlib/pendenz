@@ -25,8 +25,8 @@ import io.github.pendenzlib.listener.Listeners
 import io.github.pendenzlib.listener.OperatorMove
 import io.github.pendenzlib.listener.TaskInterceptor
 import io.github.pendenzlib.listener.TaskListener
-import io.github.pendenzlib.resource.Resources
-import io.github.pendenzlib.resource.TaskResource
+import io.github.pendenzlib.resource.ResourceService
+import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.schedule.Occurrences
 import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schedule.ScheduleMark
@@ -471,7 +471,7 @@ public class Pendenz<ID : Any> private constructor(
                 payloadColumns = payloadColumnsOf(registry.types).map { it.name },
                 scheduleCreators = registry.schedules.map { it.creator },
                 longestScheduleKey = registry.schedules.mapNotNull { it.longestKey(clock.instant()) }.maxOrNull(),
-                fixedResources = registry.types.mapNotNull { (it.resource as? TaskResource.Fixed)?.name },
+                fixedResources = registry.types.mapNotNull { (it.resource as? TaskResourceAssignment.Fixed)?.name },
                 seededLimits = registry.types.mapNotNull { it.resource.defaultLimit?.name },
                 seededRates = registry.types.mapNotNull { it.resource.defaultRate?.name },
                 describesErrorsByDefault = registry.describesErrorsByDefault,
@@ -491,8 +491,8 @@ public class Pendenz<ID : Any> private constructor(
      * The operations on resources: limits, rates and blocks (ADR 0063). An operation whose table is not
      * enabled on the builder throws an [IllegalStateException] when it is called.
      */
-    public val resources: Resources =
-        Resources(store, clock) { name, until, reason -> listener.onResourceBlocked(name, until, reason) }
+    public val resources: ResourceService =
+        ResourceService(store, clock) { name, until, reason -> listener.onResourceBlocked(name, until, reason) }
 
     private val timeouts: ExecutionTimeoutStore
         get() =
@@ -661,7 +661,7 @@ public class Pendenz<ID : Any> private constructor(
 
         /**
          * Enable resource blocks, kept in [blockTable]; `pendenz_resource_block` by default. Handlers block
-         * a resource by throwing [ResourceUnavailableException], operators with SQL or [Resources.block]. See
+         * a resource by throwing [ResourceUnavailableException], operators with SQL or [ResourceService.block]. See
          * ADR 0035.
          */
         @JvmOverloads
