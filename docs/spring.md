@@ -76,7 +76,7 @@ pendenz.worker.parallelism=8
   fun invoiceCycles(): PendenzCustomizer<Long> =
       PendenzCustomizer { builder ->
           builder.cycleSource(sendInvoice) {
-              CycleTasks.query("SELECT id AS invoice_id FROM invoice WHERE sent_at IS NULL")
+              CycleTaskDefinition.query("SELECT id AS invoice_id FROM invoice WHERE sent_at IS NULL")
           }
       }
   ```
@@ -93,20 +93,20 @@ pendenz.worker.parallelism=8
 - `TaskInterceptor` beans enclose every handler, in `@Order` order with
   the lowest outermost; `BlockingTaskInterceptor` beans enclose the
   handlers of `TaskRegistration.blocking` on their thread. One
-  `CallerDefaults` bean supplies actor and correlation id where a call
+  `CallerContextProvider` bean supplies actor and correlation id where a call
   leaves them out; two fail the start. The starter ships none of its
   own; with Spring Security it is a few lines:
 
   ```kotlin
   @Bean
-  fun callerDefaults(): CallerDefaults =
-      object : CallerDefaults {
-          override fun actor(): String? = SecurityContextHolder.getContext().authentication?.name
+  fun callerContextProvider(): CallerContextProvider =
+      object : CallerContextProvider {
+          override fun resolveActor(): String? = SecurityContextHolder.getContext().authentication?.name
       }
   ```
 
   See [`guide.md`](guide.md#around-every-handler) and [ADR 0036](adr/0036-interceptors-and-caller-defaults.md).
-- One `ErrorDescription` bean decides what a failed attempt stores in
+- One `LastErrorFormatter` bean decides what a failed attempt stores in
   `last_error`; two fail the start. See
   [`guide.md`](guide.md#what-last_error-says) and [ADR 0043](adr/0043-error-text-of-a-failed-attempt.md).
 - The starter ships metadata for the `pendenz.*` properties, so the IDE
@@ -146,7 +146,7 @@ failing, the poll for one, writes its log entry, one minute by default;
 zero logs every failure
 ([guide](guide.md#when-a-step-of-the-worker-keeps-failing)).
 `pendenz.worker.enabled=false` runs a node that only enqueues. A
-`ClaimStrategy` bean replaces the default `FairClaim`, as a `WakeUp` bean
+`ClaimStrategy` bean replaces the default `FairClaimStrategy`, as a `WorkerWakeUpStrategy` bean
 replaces polling.
 
 ## Startup checks
@@ -158,7 +158,7 @@ data source, beans are declared for another id type, or a handler named
 by its bean type has no bean or more than one. The tables checked are
 the task table and the cycle, resource limit, resource block, resource
 rate and resource start tables a customizer turned on; the message
-names the `PostgresDdl` function that creates a missing one
+names the `PostgresDdlGenerator` function that creates a missing one
 ([ADR 0037](adr/0037-schema-check-of-the-optional-tables.md),
 [ADR 0040](adr/0040-rate-limits-per-resource.md)).
 The check of the tables is the core's `PostgresSchemaCheck`
@@ -235,7 +235,7 @@ a seconds field and `L`, `W` and `#`, fits in two lines:
 
 ```kotlin
 val lastDayOfMonth = CronExpression.parse("0 0 18 L * *")
-val schedule = Schedule { after -> lastDayOfMonth.next(after.atZone(berlin))?.toInstant() }
+val schedule = Schedule { referenceTime -> lastDayOfMonth.next(referenceTime.atZone(berlin))?.toInstant() }
 ```
 
 ## Tests
@@ -260,7 +260,8 @@ which a queue inserts once; `cycles.setRecurrence` writes it again.
   turns on the backlog gauges and the gauges per schedule. See [`metrics.md`](metrics.md).
 - With `pendenz-postgres-notify` on the classpath,
   `pendenz.worker.notify=true` wakes the worker through `LISTEN`/`NOTIFY`.
-  The trigger comes from `PostgresDdl.notifyTrigger` in your migration.
+  The trigger comes from `PostgresDdlGenerator.createNotifyTrigger` in your
+  migration.
   The listener holds one connection of the data source's pool for as
   long as the application runs; a node with the worker switched off
   starts no listener.

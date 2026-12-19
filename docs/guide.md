@@ -17,8 +17,8 @@ data class SendInvoice(val invoiceId: Long, val customer: String)
 val sendInvoice = TaskType.columns<SendInvoice>(
     "send-invoice",
     columns = listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),
-    write = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
-    read = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
+    toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
+    toPayload = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
 )
 ```
 
@@ -29,7 +29,7 @@ does the conversion, such as Jackson's in `pendenz-serialization-jackson`.
 `TaskType.columns` needs at least one column. A task type whose tasks
 carry no data, such as one computation per cycle, is a JSON type with
 `Unit` as its payload: `TaskType.json<Unit>("compute-trends")`,
-enqueued with `Unit` or, in a cycle, as `CycleTasks.of(listOf(Unit))`.
+enqueued with `Unit` or, in a cycle, as `CycleTaskDefinition.of(listOf(Unit))`.
 
 ## Create the table
 
@@ -38,14 +38,14 @@ migration tool runs it. Pass the task types that live in the table, so
 their payload columns are included:
 
 ```kotlin
-println(PostgresDdl.createTable(TaskTable(name = "billing_task"), sendInvoice))
+println(PostgresDdlGenerator.createTable(TaskTable(name = "billing_task"), sendInvoice))
 ```
 
 The id column is `bigint` by default; `TaskTable(IdType.UUID, "billing_task")`
 gives you UUIDs instead, and `enqueue` accepts an id of your own either way.
 
 The names of the table and of its columns are the application's choice:
-`TaskColumns` maps every concept to a column. The values are not. The
+`TaskColumnMapping` maps every concept to a column. The values are not. The
 `status` column holds the seven names of the
 [status model](concepts.md#tasks-and-their-status) as text, so a table
 that holds other values there, such as `pending` or `finished`, is
@@ -61,10 +61,10 @@ types are those of the generated one. The
 [schema check](#check-the-schema-against-the-queue) then finds a column
 that is missing or too narrow. It does not compare indexes or
 constraints: the [indexes](#indexes-the-queries-expect) are copied from
-`PostgresDdl.indexes(table)`, and one that is missing or misspelt shows
+`PostgresDdlGenerator.createIndexes(table)`, and one that is missing or misspelt shows
 only as a slow query.
-The table and its DDL, `TaskTable`, `IdType`, `PostgresDdl` and
-`PostgresOperatorDdl`, are in the package `io.github.pendenzlib.schema`.
+The table and its DDL, `TaskTable`, `IdType`, `PostgresDdlGenerator` and
+`PostgresOperatorDdlGenerator`, are in the package `io.github.pendenzlib.schema`.
 A queue of JSON task types with default settings needs nothing else
 beside the root package `io.github.pendenzlib`; the types of a feature
 and the parts an application replaces have a package each below it
@@ -73,22 +73,22 @@ and the parts an application replaces have a package each below it
 | Package | Holds |
 |---|---|
 | root | `Pendenz`, `WorkerOptions`, `TaskType`, the handler and its context, results, `Hold`, `Retention`, the retry policy, the exceptions a handler throws, `EnqueueOptions`, `EnqueueRequest`, the status model and the read model |
-| `payload` | `PayloadCodec`, `PayloadMapping` and its columns, `PayloadUpgrade` |
+| `payload` | `PayloadCodec`, `PayloadMapping` and its columns, `PayloadMigrator` |
 | `schedule` | `Schedule`, `ScheduleState` |
-| `cycle` | `Cycles`, `CycleOptions`, `PlanOptions`, `CycleTasks`, `CycleSource`, `CycleRecurrence`, `CycleRecord`, `CycleStatus` and the other types of cycles |
-| `resource` | `Resources`, `TaskResource`, `ResourceLimit`, `ResourceRate`, `ResourceBlock` |
-| `claim` | `ClaimStrategy`, `FairClaim`, `FifoClaim` |
-| `listener` | `TaskListener`, `TaskInterceptor`, `ErrorDescription`, `CallerDefaults`, `OperatorMove`, `Action` |
+| `cycle` | `Cycles`, `CycleOptions`, `PlanOptions`, `CycleTaskDefinition`, `CycleSource`, `CycleRecurrence`, `CycleRecord`, `CycleStatus` and the other types of cycles |
+| `resource` | `Resources`, `TaskResourceAssignment`, `ResourceLimit`, `ResourceRate`, `ResourceBlock` |
+| `claim` | `ClaimStrategy`, `FairClaimStrategy`, `FifoClaimStrategy` |
+| `listener` | `TaskListener`, `TaskInterceptor`, `LastErrorFormatter`, `CallerContextProvider`, `OperatorMove`, `Action` |
 | `connection` | `ConnectionProvider` |
 | `schema` | the table mappings, the DDL generators, the schema check |
 | `store` | the store SPI: `TaskStore`, `CycleStore` and the types they exchange |
-| `store.jdbc` | `JdbcTaskStore`, `SqlDialect`, `PostgresDialect` |
+| `store.jdbc` | `JdbcTaskStore`, `SqlDialect`, `PostgresSqlDialect` |
 | `store.memory` | `InMemoryTaskStore` |
 
-`PostgresOperatorDdl` generates views and functions for operators, see
+`PostgresOperatorDdlGenerator` generates views and functions for operators, see
 [`concepts.md`](concepts.md#operating-with-sql). The optional tables for
 cycles, resource limits, resource blocks and resource rates come from
-`PostgresDdl.createCycleTable`, `createResourceLimitTable`,
+`PostgresDdlGenerator.createCycleTable`, `createResourceLimitTable`,
 `createResourceBlockTable`, `createResourceRateTable` and
 `createResourceStartTable`.
 
@@ -110,7 +110,7 @@ An existing table is brought to a new version of the status model with
 the statements under
 [A table created by an earlier version](#a-table-created-by-an-earlier-version).
 
-`pendenz.tables` reports which of these tables a queue on the database
+`pendenz.schema` reports which of these tables a queue on the database
 store uses: the task table, and each optional table only when its
 `enable...()` call turned it on; it is null for `inMemory()` and for a
 `store(...)` of the application.
@@ -172,7 +172,7 @@ as the sections on a refused
 ### Indexes the queries expect
 
 `createTable` ends with the indexes the library's own queries rely on;
-`PostgresDdl.indexes(table)` prints them alone, for a table you write
+`PostgresDdlGenerator.createIndexes(table)` prints them alone, for a table you write
 yourself or one you add Pendenz to. Names are the table name plus the
 suffix, shortened with a hash when they would exceed 63 bytes
 ([ADR 0028](adr/0028-indexes-on-the-task-table.md)).
@@ -185,11 +185,11 @@ suffix, shortened with a hash when they would exceed 63 bytes
 | `_held_idx` | `(resource) WHERE status = 'CANCELLED' AND locked_by IS NOT NULL` | resource limits, the sweep of locks left by dead workers, the pass for cycles (ADR 0061) |
 | `_lane_idx` | `(lane, status) WHERE lane IS NOT NULL` | cycles |
 | `_retention_idx` | `(task_type, finished_at) WHERE status IN ('SUCCEEDED', 'FAILED', 'CANCELLED')` | retention |
-| `_creator_idx` | `(created_by, created_at DESC, id DESC) WHERE created_by IS NOT NULL` | `tasks(TaskQuery)` by creator, the MCP listing |
+| `_creator_idx` | `(created_by, created_at DESC, id DESC) WHERE created_by IS NOT NULL` | `readTasks(TaskQuery)` by creator, the MCP listing |
 | `_correlation_idx` | `(correlation_id) WHERE correlation_id IS NOT NULL` | follow-ups by correlation |
 | `_idempotency_idx` | unique `(task_type, idempotency_key)` | idempotency keys |
 
-Two are left to you: with `FifoClaim`, add `(status, priority DESC,
+Two are left to you: with `FifoClaimStrategy`, add `(status, priority DESC,
 run_at, id)`; to list tasks without a creator filter on a large table,
 add `(created_at DESC, id DESC)`. `locked_until` has no index on
 purpose, so the heartbeat stays a cheap update.
@@ -232,12 +232,12 @@ that inserts.
 
 Three things run with privileges this list does not name:
 
-- A cycle started from a query (`CycleTasks.query`) reads the tables
+- A cycle started from a query (`CycleTaskDefinition.query`) reads the tables
   of the application in the queue's statement; its user needs `SELECT`
   on them.
 - The calls that take a `Connection` of the application, such as
   `enqueue` in its transaction, run as the user of that connection.
-- The generated views and functions of `PostgresOperatorDdl` run with
+- The generated views and functions of `PostgresOperatorDdlGenerator` run with
   the privileges of whoever calls them: an operator who calls
   `_restart` needs `UPDATE` on the task table.
 
@@ -319,7 +319,7 @@ ALTER TABLE billing_task_archive RENAME COLUMN approved_by TO resumed_by;
 ALTER TABLE billing_task_archive RENAME COLUMN approved_at TO resumed_at;
 ```
 
-Instead of the two renames, `TaskColumns(resumedBy = "approved_by",
+Instead of the two renames, `TaskColumnMapping(resumedBy = "approved_by",
 resumedAt = "approved_at")` keeps the columns as they are. The reason
 `awaiting approval` is an example: it is what `cycles.resumeHeld` is called
 with for these rows, and a rule of this version writes the reason it
@@ -345,7 +345,7 @@ caller with the error of the database.
 Recurring cycles ([ADR 0059](adr/0059-recurring-cycles.md),
 [ADR 0069](adr/0069-recurring-cycles-at-a-fixed-interval.md)) need a
 table of their own, which `enableRecurringCycles()` turns on and
-`PostgresDdl.createCycleRecurrenceTable(CycleRecurrenceTable())`
+`PostgresDdlGenerator.createCycleRecurrenceTable(CycleRecurrenceTable())`
 generates:
 
 ```sql
@@ -400,7 +400,7 @@ inserts the successor without an id.
 Execution timeouts that operators change while the application runs
 ([ADR 0060](adr/0060-the-execution-timeout-of-a-task-type-at-runtime.md))
 need a table of their own, which `enableExecutionTimeouts()` turns on
-and `PostgresDdl.createExecutionTimeoutTable(ExecutionTimeoutTable())`
+and `PostgresDdlGenerator.createExecutionTimeoutTable(ExecutionTimeoutTable())`
 generates:
 
 ```sql
@@ -476,10 +476,11 @@ Without the column every statement that names it fails: the insert of
 pass for cycles, which logs it at `ERROR` once per interval. The
 schema check reports the missing column as an error.
 
-`PostgresDdl.indexes(table)`, `PostgresDdl.cycleProgressView(table,
-cycleTable)`, `PostgresOperatorDdl.views(table)` and
-`PostgresOperatorDdl.functions(table, cycleTable)` print the current
-definitions. A `CHECK` constraint that still lists `REJECTED` or
+`PostgresDdlGenerator.createIndexes(table)`,
+`PostgresDdlGenerator.createCycleProgressView(table, cycleTable)`,
+`PostgresOperatorDdlGenerator.createViews(table)` and
+`PostgresOperatorDdlGenerator.createFunctions(table, cycleTable)` print the
+current definitions. A `CHECK` constraint that still lists `REJECTED` or
 `RETRY_PENDING` beside the current names takes everything this version
 writes, and a `_due_idx` whose predicate still names both `SCHEDULED`
 and `RETRY_PENDING` keeps serving the promotion; it may be dropped and
@@ -514,10 +515,10 @@ handlers get `shutdownTimeout` to finish, see [`concepts.md`](concepts.md#stoppi
 
 Whatever a handler throws is a failed attempt, and the task type's
 `RetryPolicy` decides whether the task runs again and when. The default
-is `ExponentialBackoff()`: five attempts in all, the retries after about
-1, 2, 4 and 8 seconds. After the last attempt the task is `FAILED`. That
-is a finished status: nothing happens to the task by itself, the type's
-[retention](#retention) applies, and an operator can
+is `ExponentialBackoffRetryPolicy()`: five attempts in all, the retries
+after about 1, 2, 4 and 8 seconds. After the last attempt the task is
+`FAILED`. That is a finished status: nothing happens to the task by
+itself, the type's [retention](#retention) applies, and an operator can
 [restart](#read-and-steer-from-code) it as long as the row exists
 ([ADR 0053](adr/0053-a-finished-task-can-run-again.md)).
 
@@ -535,12 +536,12 @@ WHERE status = 'SCHEDULED' AND attempts > 0;
 ```kotlin
 val sendInvoice = TaskType.json<SendInvoice>(
     "send-invoice",
-    retryPolicy = ExponentialBackoff(maxAttempts = 8, initialDelay = Duration.ofSeconds(30), maxDelay = Duration.ofHours(2)),
+    retryPolicy = ExponentialBackoffRetryPolicy(maxAttempts = 8, initialDelay = Duration.ofSeconds(30), maxDelay = Duration.ofHours(2)),
 )
-val importFile = TaskType.json<ImportFile>("import-file", retryPolicy = NoRetry)
+val importFile = TaskType.json<ImportFile>("import-file", retryPolicy = NoRetryPolicy)
 ```
 
-| `ExponentialBackoff` parameter | Default | Meaning |
+| `ExponentialBackoffRetryPolicy` parameter | Default | Meaning |
 |---|---|---|
 | `maxAttempts` | 5 | attempts in all, the first one included |
 | `initialDelay` | 1 second | delay after the first failure |
@@ -548,7 +549,7 @@ val importFile = TaskType.json<ImportFile>("import-file", retryPolicy = NoRetry)
 | `maxDelay` | 1 hour | upper bound for one delay |
 | `jitter` | 0.2 | share of the delay that is randomised in both directions; 0 in tests |
 
-`NoRetry` makes the first failure the last attempt. A policy of your own is one
+`NoRetryPolicy` makes the first failure the last attempt. A policy of your own is one
 function. It gets a `FailedAttempt`: the attempt that failed, counted
 from 1, the time, what was thrown, and the task as `TaskContext` with
 its resource, lane, priority and creator. It returns the next run time
@@ -671,10 +672,10 @@ error ([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)).
 
 A failed attempt stores `Throwable.toString()` of what was thrown in
 `last_error`, on a retry and on `FAILED`. That column is read by
-operators with SQL, by the views, by code through `tasks()`, and
+operators with SQL, by the views, by code through `readTasks()`, and
 sometimes by agents, and exception messages can quote what the code
 was working on: values a constraint refused, a URL with its query
-string, parser input. One `ErrorDescription` per queue decides the text
+string, parser input. One `LastErrorFormatter` per queue decides the text
 instead
 ([ADR 0043](adr/0043-error-text-of-a-failed-attempt.md)):
 
@@ -683,7 +684,7 @@ val iban = Regex("[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}")
 
 val pendenz = Pendenz.create {
     dataSource(dataSource)
-    errorDescription { _, error ->
+    lastErrorFormatter { _, error ->
         // Name the innermost cause next to the outer exception, without IBANs, at most 2000 characters
         val root = generateSequence(error) { it.cause }.last()
         "${error.javaClass.name} caused by $root".replace(iban, "<iban>").take(2000)
@@ -726,8 +727,8 @@ timeout.
 |---|---|---|---|---|
 | had failed already | refused | `refusedWriteRetry` | the status the retry policy had chosen | class name of the exception |
 | had failed already | failed otherwise | half the lock timeout | the status the retry policy had chosen | the handler's error |
-| succeeded, was rejected, deferred or handed over | refused | `refusedWriteRetry` | a failed attempt; `FAILED` under `ExponentialBackoff` | `outcome SUCCEEDED could not be recorded: ...` |
-| succeeded, was rejected, deferred or handed over | failed otherwise | half the lock timeout | a failed attempt; the next attempt under `ExponentialBackoff` | `outcome SUCCEEDED could not be recorded: ...` |
+| succeeded, was rejected, deferred or handed over | refused | `refusedWriteRetry` | a failed attempt; `FAILED` under `ExponentialBackoffRetryPolicy` | `outcome SUCCEEDED could not be recorded: ...` |
+| succeeded, was rejected, deferred or handed over | failed otherwise | half the lock timeout | a failed attempt; the next attempt under `ExponentialBackoffRetryPolicy` | `outcome SUCCEEDED could not be recorded: ...` |
 
 When this second write fails as well, the row stays `RUNNING` until its
 lock expires, and when an operator changed the row meanwhile, it stays
@@ -747,25 +748,25 @@ died wait as much longer before another worker takes them.
 The retry policy and the listener receive an
 `OutcomeNotRecordedException`. Its `refused` tells a refusal from any
 other failure, and its `cause` is the exception of the write.
-`ExponentialBackoff` gives up on a refused write, whatever its number of
+`ExponentialBackoffRetryPolicy` gives up on a refused write, whatever its number of
 attempts, because the handler would run again for a write that is
 refused again. Once the cause is removed, `restart` brings the task
 back, and the handler runs again. A policy of the application decides
 for itself:
 
 ```kotlin
-val backoff = ExponentialBackoff()
+val backoff = ExponentialBackoffRetryPolicy()
 val closeInvoice = TaskType.json<CloseInvoice>("close-invoice", retryPolicy = RetryPolicy { failure ->
     val cause = failure.cause
-    if (cause is OutcomeNotRecordedException && cause.refused) failure.failedAt.plus(Duration.ofMinutes(5))
-    else backoff.nextAttemptAt(failure)
+    if (cause is OutcomeNotRecordedException && cause.isRefused) failure.failedAt.plus(Duration.ofMinutes(5))
+    else backoff.calculateNextAttemptTime(failure)
 })
 ```
 
 The stored text carries the first line of what the database reported.
 For a constraint violation that is the constraint's name without the
 values of the row; a data exception can quote the refused value there.
-An `ErrorDescription` receives the exception and decides otherwise.
+A `LastErrorFormatter` receives the exception and decides otherwise.
 
 While the write is repeated, the worker keeps the handler's result and
 the task keeps its place among the worker's `parallelism`. A task type
@@ -775,7 +776,7 @@ it, by a migration or by correcting a row, the same write succeeds and
 the handler does not run again.
 
 ```kotlin
-val monthlyReport = TaskType.json<Report>("monthly-report", refusedWriteRetry = Duration.ofSeconds(30))
+val monthlyReport = TaskType.json<Report>("monthly-report", refusedWriteRetryPeriod = Duration.ofSeconds(30))
 ```
 
 An exception a trigger raises without an error code has SQL state
@@ -841,7 +842,7 @@ transaction of its own, down to single rows, and polls again:
 A row that is set aside is logged at ERROR, with the stack trace the
 first time and with the message of the database when it is refused
 again. There is no listener event: the row is overdue and shows in
-`Pendenz.backlog()` and in the gauge `pendenz.tasks.backlog.oldest`.
+`Pendenz.readBacklog()` and in the gauge `pendenz.tasks.backlog.oldest`.
 Each worker on the table finds such a row for itself. The logged
 exception is the driver's: for a violated constraint its message quotes
 the values of the row.
@@ -927,7 +928,7 @@ What the recipe does and does not give:
   with an `OutcomeNotRecordedException`. Rejections, deferrals and hand-overs have
   events of their own, `onRejected`, `onDeferred` and `onHandedOver`.
 - The listener receives the exception itself, not the text an
-  `ErrorDescription` made of it. A history that must leave out the same
+  `LastErrorFormatter` made of it. A history that must leave out the same
   values applies the same rule before it writes.
 - The row is written after the attempt's outcome has committed, in a
   transaction of its own. A process that dies between the two leaves an
@@ -968,8 +969,8 @@ pendenz.startWorker(applicationScope, WorkerOptions(parallelism = 8, executionTi
 | `failureLogInterval` | 1 min | how often a step the worker repeats writes its log entry while it keeps failing; zero logs every failure, the most is a day ([ADR 0065](adr/0065-the-log-of-a-step-that-keeps-failing.md)) |
 | `retentionBatchSize` | 1000 | rows one retention statement removes at most |
 | `promotionBatchSize` | 10 000 | due tasks one poll moves to `PENDING` at most, the longest due first; a full batch is followed by the next poll at once ([ADR 0050](adr/0050-a-promotion-that-fails.md)) |
-| `wakeUp` | `WakeUp.POLLING` | how the worker waits; `PostgresNotify` wakes it on commit ([ADR 0014](adr/0014-wait-instead-of-poll.md)) |
-| `claimStrategy` | `FairClaim()` | which due tasks a poll takes; `FifoClaim` for arrival order ([ADR 0015](adr/0015-claim-strategy.md)) |
+| `wakeUp` | `WorkerWakeUpStrategy.POLLING` | how the worker waits; `PostgresNotifyWorkerWakeUpStrategy` wakes it on commit ([ADR 0014](adr/0014-wait-instead-of-poll.md)) |
+| `claimStrategy` | `FairClaimStrategy()` | which due tasks a poll takes; `FifoClaimStrategy` for arrival order ([ADR 0015](adr/0015-claim-strategy.md)) |
 | `refusedWriteRetry` | 300 ms | how long the write of an outcome is repeated when the database refuses it, at most half `lockTimeout`; a task type can set its own ([ADR 0048](adr/0048-an-outcome-that-cannot-be-written.md)) |
 
 Values that cannot work, such as a `lockTimeout` shorter than two
@@ -1006,12 +1007,12 @@ two clocks is wrong. The worker runs as before; nothing it writes or
 compares changes.
 
 ```kotlin
-val difference = pendenz.clockDifference() // positive: the queue's clock is ahead; null without a database
+val difference = pendenz.measureClockDifference() // positive: the queue's clock is ahead; null without a database
 ```
 
-`clockDifference()` returns the same value to code, for a health check
+`measureClockDifference()` returns the same value to code, for a health check
 or a screen. `runMaintenance` and `runPending` do not compare; an
-application that drives the queue with them calls `clockDifference()`
+application that drives the queue with them calls `measureClockDifference()`
 where it wants the value.
 
 - Workers with different lock timeouts each measure by their own
@@ -1099,14 +1100,14 @@ the same interceptors
 `enqueue`, `cycles.start`, `cycles.plan` and the operator actions take the
 caller's identity as `createdBy` or `actor`, and `enqueue` and
 `cycles.start` a `correlationId`. In a web application both are usually known from the
-request. `CallerDefaults` supplies them where a call leaves them out:
+request. `CallerContextProvider` supplies them where a call leaves them out:
 
 ```kotlin
 val pendenz = Pendenz.create(TaskTable(name = "billing_task")) {
     dataSource(dataSource)
-    callerDefaults(object : CallerDefaults {
-        override fun actor() = currentUser.get()?.email
-        override fun correlationId() = MDC.get("traceId")
+    callerContextProvider(object : CallerContextProvider {
+        override fun resolveActor() = currentUser.get()?.email
+        override fun resolveCorrelationId() = MDC.get("traceId")
     })
     register(sendInvoice) { _, payload -> invoiceService.send(payload.invoiceId) }
 }
@@ -1168,11 +1169,11 @@ pendenz.enqueue(sendInvoice, invoice, nightly.toBuilder().apply { priority = 9 }
 | `runAt` | now | when the task is due |
 | `id` | generated | the id to store the task under |
 | `idempotencyKey` | none | a key unique per task type, see [Idempotency](#idempotency) |
-| `createdBy` | `CallerDefaults.actor()` | who or what enqueues, see [Who calls](#who-calls) |
+| `createdBy` | `CallerContextProvider.resolveActor()` | who or what enqueues, see [Who calls](#who-calls) |
 | `lane` | none | the fairness group within the type, for example a tenant |
 | `priority` | 0 | higher runs first, strictly |
 | `resource` | the type's choice | what the task runs against, for limits and rates |
-| `correlationId` | `CallerDefaults.correlationId()` | ties the task and its follow-ups together |
+| `correlationId` | `CallerContextProvider.resolveCorrelationId()` | ties the task and its follow-ups together |
 
 - Inside the block the names of the attributes are those of the
   builder, and a value with the same name needs care. With a parameter
@@ -1213,7 +1214,7 @@ has the id type of the queue as its first type parameter. Kotlin infers
 it where the request is built in the call of `enqueueAll`; a list that
 is built before names it, `listOf<EnqueueRequest<Long, *>>(...)`. The
 creator of a task is the one in the options of its request, else the
-`createdBy` of the call, else that of `CallerDefaults`. The
+`createdBy` of the call, else that of `CallerContextProvider`. The
 result is that of calling `enqueue` for each request in order: a taken
 key returns the existing task's id, or replaces a waiting task when the
 type says so, also when the key appears twice in the list. Every
@@ -1241,7 +1242,7 @@ or a restart; see
 
 The first enqueue wins by default. For work where the latest call
 describes the work better, a task type replaces the waiting task
-instead: `OnDuplicateKey.REPLACE`. While the task with that key is
+instead: `DuplicateKeyAction.REPLACE`. While the task with that key is
 `PENDING` or `SCHEDULED`, a repeat replaces its payload, run time, lane
 and priority, and with them the resource and the preview; the status
 follows from the new values, so the hold rule of the type is asked
@@ -1251,7 +1252,7 @@ or finished stays as it is ([ADR 0044](adr/0044-repeat-enqueue-replaces-a-waitin
 ```kotlin
 // Every change to a product enqueues a reindex; one task per product waits, with the latest fields,
 // and runs 30 seconds after the last change
-val reindex = TaskType.json<Reindex>("reindex-product", onDuplicateKey = OnDuplicateKey.REPLACE)
+val reindex = TaskType.json<Reindex>("reindex-product", duplicateKeyAction = DuplicateKeyAction.REPLACE)
 
 pendenz.enqueue(reindex, Reindex(product.id, changedFields)) {
     runAt = Instant.now().plusSeconds(30)
@@ -1277,7 +1278,7 @@ A task type says what happens to its finished rows, those in
 their maintenance sweep:
 
 ```kotlin
-val sendInvoice = TaskType.json<SendInvoice>("send-invoice", retention = Retention.delete(after = Duration.ofDays(30)))
+val sendInvoice = TaskType.json<SendInvoice>("send-invoice", retention = Retention.delete(retentionPeriod = Duration.ofDays(30)))
 val archiveOrder = TaskType.json<ArchiveOrder>("archive-order", retention = Retention.archive(Duration.ofDays(7), "order_task_archive"))
 ```
 
@@ -1353,8 +1354,8 @@ data class SendInvoice(val invoiceId: Long, val customer: String, val currency: 
 val sendInvoice = TaskType.json<SendInvoice>(
     "send-invoice",
     version = 2,
-    upgrades = mapOf(
-        1 to PayloadUpgrade.json { v1 -> JsonObject(v1 + ("currency" to JsonPrimitive("EUR"))) },
+    payloadMigrators = mapOf(
+        1 to PayloadMigrator.json { v1 -> JsonObject(v1 + ("currency" to JsonPrimitive("EUR"))) },
     ),
 )
 ```
@@ -1362,8 +1363,8 @@ val sendInvoice = TaskType.json<SendInvoice>(
 - The map is keyed by the version an upgrade starts from; `1 to ...`
   turns version 1 into version 2. Every step up to `version` needs one.
 - An upgrade works on the stored values, not on the old class, which
-  may no longer exist. `PayloadUpgrade.json` hands over the parsed JSON
-  document; a `PayloadUpgrade` of your own gets the map of column values
+  may no longer exist. `PayloadMigrator.json` hands over the parsed JSON
+  document; a `PayloadMigrator` of your own gets the map of column values
   of a type with payload columns.
 - A row with a version newer than the handler, or older without a path
   up, fails at once with `UnsupportedPayloadVersionException`; no retry
@@ -1377,9 +1378,9 @@ val sendInvoice = TaskType.json<SendInvoice>(
   every other failure to the policy it wraps:
 
   ```kotlin
-  val backoff = ExponentialBackoff()
+  val backoff = ExponentialBackoffRetryPolicy()
   val stopOnUnreadablePayload = RetryPolicy { failure ->
-      if (failure.cause is SerializationException) null else backoff.nextAttemptAt(failure)
+      if (failure.cause is SerializationException) null else backoff.calculateNextAttemptTime(failure)
   }
   ```
 
@@ -1389,7 +1390,7 @@ val sendInvoice = TaskType.json<SendInvoice>(
   it decodes the answer of a partner for example, is ended as well.
 - [`sql-recipes.md`](sql-recipes.md#which-payload-versions-are-still-in-the-table)
   shows which versions are still in the table; Java uses
-  `JacksonPayloadUpgrade`, see [`java.md`](java.md).
+  `JacksonPayloadMigratorFactory`, see [`java.md`](java.md).
   ([ADR 0010](adr/0010-payload-versioning.md))
 
 ## Read and steer from code
@@ -1402,8 +1403,8 @@ newest first:
 val task: TaskRecord<Long>? = pendenz.find(42)
 
 val query = TaskQuery(types = setOf("send-invoice"), statuses = setOf(TaskStatus.FAILED), limit = 100)
-val page = pendenz.tasks(query)
-val nextPage = pendenz.tasks(query.after(page.last()))
+val page = pendenz.readTasks(query)
+val nextPage = pendenz.readTasks(query.continueAfter(page.last()))
 ```
 
 `TaskQuery` filters by `createdBy`, `types`, `statuses`,
@@ -1428,7 +1429,7 @@ return whether it moved; a task in another status is left alone:
 | `resume(id, actor)` | `ON_HOLD` | `PENDING`, or `SCHEDULED` when the run time lies ahead; the reason cleared |
 | `cancel(id, reason = null)` | every status that is not finished | `CANCELLED`; a running task at its next heartbeat |
 
-All but `resume` take an optional `actor`, filled from `CallerDefaults`
+All but `resume` take an optional `actor`, filled from `CallerContextProvider`
 when left out ([Who calls](#who-calls)). Every move is reported to
 listeners as `onOperatorMove`
 ([ADR 0031](adr/0031-status-transitions-of-operator-actions.md)).
@@ -1512,13 +1513,13 @@ status model instead of repeating them:
 ```kotlin
 val task = pendenz.find(id) ?: return
 val cycle = cycleOfTheTask?.let { pendenz.cycles.find(it) }    // the cycle the screen shows the task under, if any
-val canRestart = task.status in TaskStatusTransitions.restartable &&
+val canRestart = task.status in TaskStatusTransitionUtils.restartableStatuses &&
     task.lockedBy == null && cycle?.status != CycleStatus.CANCELLED
-val canComplete = task.status in TaskStatusTransitions.completable
-val canHold = task.status in TaskStatusTransitions.holdable
-val canCancel = task.status in TaskStatusTransitions.cancellable
+val canComplete = task.status in TaskStatusTransitionUtils.completableStatuses
+val canHold = task.status in TaskStatusTransitionUtils.holdableStatuses
+val canCancel = task.status in TaskStatusTransitionUtils.cancellableStatuses
 
-val canPause = cycle != null && CycleStatusTransitions.isAllowed(cycle.status, CycleStatus.PAUSED)
+val canPause = cycle != null && CycleStatusTransitionUtils.isAllowed(cycle.status, CycleStatus.PAUSED)
 ```
 
 `restartable` contains `CANCELLED`. Two conditions the set does not
@@ -1613,11 +1614,11 @@ suspend fun resume(taskId: Long, user: User) {
 
 Resource limits, rates and blocks have their calls too, beside the SQL:
 `resources.setLimit(name, maxRunning)`, `resources.removeLimit(name)` and
-`resources.limits()`; `resources.setRate(name, maxStarts, per)`,
-`resources.removeRate(name)` and `resources.rates()`;
+`resources.readLimits()`; `resources.setRate(name, maxStarts, per)`,
+`resources.removeRate(name)` and `resources.readRates()`;
 `resources.block(name, until, reason)`, `resources.unblock(name)` and
-`resources.blocks()`. `backlog()` counts what
-waits per type and status, `schedules()` says where every schedule
+`resources.readBlocks()`. `readBacklog()` counts what
+waits per type and status, `readSchedules()` says where every schedule
 stands.
 
 ## Test without a database

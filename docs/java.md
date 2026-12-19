@@ -8,7 +8,7 @@ API reads well from there.
 ```java
 record SendInvoice(long invoiceId, String customer) {}
 
-TaskType<SendInvoice> sendInvoice = new TaskType<>("send-invoice", JacksonCodec.of(SendInvoice.class));
+TaskType<SendInvoice> sendInvoice = new TaskType<>("send-invoice", JacksonPayloadCodec.of(SendInvoice.class));
 
 try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGINT, "billing_task"))
         .dataSource(dataSource)
@@ -27,9 +27,9 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   ([ADR 0041](adr/0041-task-type-builder.md)):
 
   ```java
-  TaskType<SendInvoice> sendInvoice = TaskType.builder("send-invoice", JacksonCodec.of(SendInvoice.class))
-          .retryPolicy(new ExponentialBackoff(8, Duration.ofSeconds(30)))
-          .resource(TaskResource.fixed("mail-server", 4))
+  TaskType<SendInvoice> sendInvoice = TaskType.builder("send-invoice", JacksonPayloadCodec.of(SendInvoice.class))
+          .retryPolicy(new ExponentialBackoffRetryPolicy(8, Duration.ofSeconds(30)))
+          .resource(TaskResourceAssignment.fixed("mail-server", 4))
           .executionTimeout(Duration.ofMinutes(2))
           .build();
   ```
@@ -37,12 +37,12 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   `toBuilder()` starts from an existing type, for a variant under
   another name with `name(...)`.
 - A table whose columns have other names is mapped with
-  `TaskColumns.builder()` and `CycleColumns.builder()`, which name the
+  `TaskColumnMapping.builder()` and `CycleColumnMapping.builder()`, which name the
   columns that differ and leave the rest at the defaults:
 
   ```java
-  TaskColumns columns = TaskColumns.builder().id("job_id").type("kind").status("state").build();
-  TaskTable<Long> jobs = new TaskTable<>(IdType.BIGINT, "billing_job", columns);
+  TaskColumnMapping columnMapping = TaskColumnMapping.builder().id("job_id").type("kind").status("state").build();
+  TaskTable<Long> jobs = new TaskTable<>(IdType.BIGINT, "billing_job", columnMapping);
   ```
 
   The constructors take every column by position, in the order of the
@@ -59,9 +59,9 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   `cycle(id)` filters by the lane the cycle's tasks share, so no caller
   puts `cycle:` and the id together. `toBuilder()` starts from an
   existing query.
-- `JacksonCodec` comes from `pendenz-serialization-jackson`, for teams
+- `JacksonPayloadCodec` comes from `pendenz-serialization-jackson`, for teams
   without kotlinx-serialization; payload upgrades work through it too,
-  with `JacksonPayloadUpgrade.json` for objects and `.node` for any
+  with `JacksonPayloadMigratorFactory.json` for objects and `.node` for any
   document. It refuses an `ObjectMapper` with default typing, and payload
   classes should not use `@JsonTypeInfo(use = CLASS)`: other writers of
   the table could name any class to instantiate.
@@ -99,7 +99,7 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   `cycles().pause(id)` does the same for a cycle that is planned already
   ([ADR 0064](adr/0064-pausing-a-planned-cycle.md)). The tasks of planned cycles come from a
   lambda on the builder:
-  `cycleSource(SEND_INVOICE, cycle -> CyclePlan.of(CycleTasks.query(UNSENT)))`
+  `cycleSource(SEND_INVOICE, cycle -> CyclePlan.of(CycleTaskDefinition.query(UNSENT)))`
   ([ADR 0057](adr/0057-planned-cycles.md)).
 - Cycles of a type recur with `cycles().setRecurrence(IMPORT_ORDERS,
   CycleRecurrence.afterEnd(Duration.ofHours(2)))` or
@@ -107,7 +107,7 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   `CycleRecurrence.atInterval(Duration.ofDays(14), firstMonday)`; a
   third argument `false` writes the rule switched off.
   `cycles().removeRecurrence("import-orders")` deletes the row,
-  `cycles().recurrences()` lists the rows. The builder has
+  `cycles().readRecurrences()` lists the rows. The builder has
   `enableRecurringCycles()` and `cycleRecurrence(type, recurrence)`,
   which inserts a row where the type has none
   ([ADR 0059](adr/0059-recurring-cycles.md),
@@ -120,7 +120,7 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
 - The execution timeout of a type changes at runtime with
   `setExecutionTimeout(IMPORT_ORDERS, Duration.ofMinutes(45))`;
   `removeExecutionTimeout("import-orders")` returns to the value from
-  code, `executionTimeouts()` lists the rows. The builder has
+  code, `readExecutionTimeouts()` lists the rows. The builder has
   `enableExecutionTimeouts()`
   ([ADR 0060](adr/0060-the-execution-timeout-of-a-task-type-at-runtime.md)).
 - A handler enqueues follow-ups with `ctx.enqueue(type, payload)`; the
@@ -184,17 +184,18 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
       }
   })
   ```
-- `callerDefaults(CallerDefaults)` on the builder supplies actor and
-  correlation id where a call leaves them out; a Java class overrides
-  `actor()`, `correlationId()` or both. `enqueueAsync` reads them on the
-  calling thread before it hands the write on. See
+- `callerContextProvider(CallerContextProvider)` on the builder supplies
+  actor and correlation id where a call leaves them out; a Java class
+  overrides `resolveActor()`, `resolveCorrelationId()` or both.
+  `enqueueAsync` reads them on the calling thread before it hands the
+  write on. See
   [`guide.md`](guide.md#who-calls).
-- `find(id)` and `tasks(query)` return `TaskRecord`s. `getLastError()`
+- `find(id)` and `readTasks(query)` return `TaskRecord`s. `getLastError()`
   is what the last failed attempt left; `getStatusReason()` is what
   somebody said about the status: why the task is held, cancelled or
   deferred, or why a validator refused its result
   ([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)).
-- `errorDescription(ErrorDescription)` on the builder decides what a
+- `lastErrorFormatter(LastErrorFormatter)` on the builder decides what a
   failed attempt stores in `last_error`; a lambda
   `(context, error) -> ...` returns the text. See
   [`guide.md`](guide.md#what-last_error-says).
@@ -204,7 +205,7 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   `getSeverity()`, `getTable()`, `getColumn()` and `getMessage()`. It
   declares `throws SQLException` for a catalog that cannot be read. See
   [`guide.md`](guide.md#check-the-schema-against-the-queue).
-- `clockDifference()` returns how far the clock of the queue is from
+- `measureClockDifference()` returns how far the clock of the queue is from
   the time of its database as an `Optional<Duration>`, positive when
   the clock is ahead and empty for the in-memory store. See
   [`guide.md`](guide.md#the-clocks-of-several-instances).
