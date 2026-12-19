@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 import io.github.pendenzlib.ExponentialBackoff;
-import io.github.pendenzlib.payload.PayloadUpgrade;
+import io.github.pendenzlib.payload.PayloadMigrator;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.payload.UnsupportedPayloadVersionException;
@@ -83,7 +83,7 @@ class JacksonCodecTest {
         @Test
         void upgrade_storedVersionWithoutCurrency_addsTheFieldBeforeDecoding() {
             // Arrange
-            PayloadUpgrade addCurrency = JacksonPayloadUpgrade.json(node -> node.put("currency", "EUR"));
+            PayloadMigrator addCurrency = JacksonPayloadUpgrade.json(node -> node.put("currency", "EUR"));
             TaskType<SendInvoice> type = new TaskType<>(
                     "send-invoice", JacksonCodec.of(SendInvoice.class), new ExponentialBackoff(), 2, Map.of(1, addCurrency));
 
@@ -103,11 +103,11 @@ class JacksonCodecTest {
         @Test
         void upgrade_customColumn_rewritesThatColumnAndKeepsTheOthers() {
             // Arrange
-            PayloadUpgrade addCurrency = JacksonPayloadUpgrade.json(
+            PayloadMigrator addCurrency = JacksonPayloadUpgrade.json(
                     JsonMapper.builder().build(), "invoice", node -> node.put("currency", "EUR"));
             Map<String, Object> stored = Map.of("invoice", "{\"invoiceId\":42}", "customer", "Globex");
 
-            Map<String, Object> upgraded = addCurrency.upgrade(stored);
+            Map<String, Object> upgraded = addCurrency.migrate(stored);
 
             // Assert
             assertThat(upgraded.get("invoice")).isEqualTo("{\"invoiceId\":42,\"currency\":\"EUR\"}");
@@ -116,9 +116,9 @@ class JacksonCodecTest {
 
         @Test
         void upgrade_arrayPayload_throwsIllegalArgumentException() {
-            PayloadUpgrade addCurrency = JacksonPayloadUpgrade.json(node -> node.put("currency", "EUR"));
+            PayloadMigrator addCurrency = JacksonPayloadUpgrade.json(node -> node.put("currency", "EUR"));
 
-            assertThatThrownBy(() -> addCurrency.upgrade(Map.of("payload", "[1, 2]")))
+            assertThatThrownBy(() -> addCurrency.migrate(Map.of("payload", "[1, 2]")))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("not a JSON object");
         }
@@ -126,12 +126,12 @@ class JacksonCodecTest {
         @Test
         void node_arrayPayload_rewritesTheList() {
             // Arrange
-            PayloadUpgrade addInvoice = JacksonPayloadUpgrade.node(node -> {
+            PayloadMigrator addInvoice = JacksonPayloadUpgrade.node(node -> {
                 ((ArrayNode) node).addObject().put("invoiceId", 43);
                 return node;
             });
 
-            Map<String, Object> upgraded = addInvoice.upgrade(Map.of("payload", "[{\"invoiceId\":42}]"));
+            Map<String, Object> upgraded = addInvoice.migrate(Map.of("payload", "[{\"invoiceId\":42}]"));
 
             assertThat(upgraded.get("payload")).isEqualTo("[{\"invoiceId\":42},{\"invoiceId\":43}]");
         }
@@ -139,7 +139,7 @@ class JacksonCodecTest {
         @Test
         void decode_upgradeStepFails_throwsUnsupportedPayloadVersionExceptionWithTheCause() {
             // Arrange
-            PayloadUpgrade addCurrency = JacksonPayloadUpgrade.json(node -> node.put("currency", "EUR"));
+            PayloadMigrator addCurrency = JacksonPayloadUpgrade.json(node -> node.put("currency", "EUR"));
             TaskType<SendInvoice> type = new TaskType<>(
                     "send-invoice", JacksonCodec.of(SendInvoice.class), new ExponentialBackoff(), 2, Map.of(1, addCurrency));
 
@@ -152,9 +152,9 @@ class JacksonCodecTest {
 
         @Test
         void upgrade_columnMissing_throwsIllegalArgumentExceptionNamingIt() {
-            PayloadUpgrade addCurrency = JacksonPayloadUpgrade.json(node -> node.put("currency", "EUR"));
+            PayloadMigrator addCurrency = JacksonPayloadUpgrade.json(node -> node.put("currency", "EUR"));
 
-            assertThatThrownBy(() -> addCurrency.upgrade(Map.of("invoice", "{}")))
+            assertThatThrownBy(() -> addCurrency.migrate(Map.of("invoice", "{}")))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("payload");
         }

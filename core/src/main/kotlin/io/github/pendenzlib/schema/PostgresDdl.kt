@@ -5,7 +5,7 @@ import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.cycle.CycleLane
 import io.github.pendenzlib.cycle.CycleStatus
-import io.github.pendenzlib.payload.JsonPayload
+import io.github.pendenzlib.payload.JsonPayloadMapping
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
 import java.security.MessageDigest
@@ -271,7 +271,7 @@ public object PostgresDdl {
         val c = QuotedColumns(table)
         val t = SqlIdentifiers.table(table.name)
         val statusCheck = TaskStatus.entries.sqlList()
-        val payload = payloadColumns.joinToString("") { ",\n|    ${SqlIdentifiers.column(it.name)} ${it.type.ddl}" }
+        val payload = payloadColumns.joinToString("") { ",\n|    ${SqlIdentifiers.column(it.name)} ${it.sqlType.ddl}" }
         return """
             |CREATE TABLE $t (
             |    ${c.id} ${table.idType.columnDefinition} PRIMARY KEY,
@@ -352,12 +352,12 @@ public object PostgresDdl {
  * @throws IllegalArgumentException when two types declare one name with different types.
  */
 internal fun payloadColumnsOf(types: Collection<TaskType<*>>): List<PayloadColumn> {
-    if (types.isEmpty()) return listOf(PayloadColumn(JsonPayload.DEFAULT_COLUMN, SqlType.JSONB))
+    if (types.isEmpty()) return listOf(PayloadColumn(JsonPayloadMapping.DEFAULT_COLUMN, SqlType.JSONB))
     val byName = LinkedHashMap<String, PayloadColumn>()
     types.flatMap { it.payload.columns }.forEach { column ->
         val known = byName.putIfAbsent(column.name, column)
-        require(known == null || known.type == column.type) {
-            "payload column '${column.name}' is declared as ${known?.type} and as ${column.type}; " +
+        require(known == null || known.sqlType == column.sqlType) {
+            "payload column '${column.name}' is declared as ${known?.sqlType} and as ${column.sqlType}; " +
                 "task types that share a table declare a column of one name with one type"
         }
     }

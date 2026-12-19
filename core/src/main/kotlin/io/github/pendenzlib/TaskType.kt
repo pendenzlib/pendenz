@@ -1,13 +1,13 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.payload.ColumnsPayload
-import io.github.pendenzlib.payload.JsonPayload
-import io.github.pendenzlib.payload.KotlinxJsonCodec
+import io.github.pendenzlib.payload.ColumnPayloadMapping
+import io.github.pendenzlib.payload.JsonPayloadMapping
+import io.github.pendenzlib.payload.KotlinxJsonPayloadCodec
 import io.github.pendenzlib.payload.PayloadCodec
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.PayloadMapping
-import io.github.pendenzlib.payload.PayloadUpgrade
-import io.github.pendenzlib.payload.PayloadValues
+import io.github.pendenzlib.payload.PayloadMigrator
+import io.github.pendenzlib.payload.PayloadRow
 import io.github.pendenzlib.payload.UnsupportedPayloadVersionException
 import io.github.pendenzlib.resource.TaskResource
 import kotlinx.serialization.json.Json
@@ -55,7 +55,7 @@ public class TaskType<P : Any>
         public val payload: PayloadMapping<P>,
         public val retryPolicy: RetryPolicy = ExponentialBackoff(),
         public val version: Int = 1,
-        public val upgrades: Map<Int, PayloadUpgrade> = emptyMap(),
+        public val upgrades: Map<Int, PayloadMigrator> = emptyMap(),
         public val retention: Retention = Retention.Keep,
         public val resource: TaskResource<P> = TaskResource.None,
         public val claimBatchSize: Int = 1,
@@ -72,7 +72,7 @@ public class TaskType<P : Any>
             codec: PayloadCodec<P>,
             retryPolicy: RetryPolicy = ExponentialBackoff(),
             version: Int = 1,
-            upgrades: Map<Int, PayloadUpgrade> = emptyMap(),
+            upgrades: Map<Int, PayloadMigrator> = emptyMap(),
             retention: Retention = Retention.Keep,
             resource: TaskResource<P> = TaskResource.None,
             claimBatchSize: Int = 1,
@@ -83,7 +83,7 @@ public class TaskType<P : Any>
             refusedWriteRetry: Duration? = null,
         ) : this(
             name,
-            JsonPayload(codec),
+            JsonPayloadMapping(codec),
             retryPolicy,
             version,
             upgrades,
@@ -120,7 +120,7 @@ public class TaskType<P : Any>
 
         /** The column values of [value], checked against the declared columns. */
         public fun encode(value: P): Map<String, Any?> {
-            val values = payload.write(value)
+            val values = payload.toColumnValues(value)
             val unknown = values.keys - columnNames
             require(unknown.isEmpty()) {
                 "task type '$name' wrote undeclared payload columns $unknown; " +
@@ -146,18 +146,18 @@ public class TaskType<P : Any>
                 current = upgradeStep(step, current, storedVersion)
             }
             if (storedVersion > version) throw UnsupportedPayloadVersionException(name, storedVersion, version)
-            return payload.read(PayloadValues(current))
+            return payload.toPayload(PayloadRow(current))
         }
 
         // An upgrade step may throw anything its JSON library throws; all of it means "this payload cannot be read"
         @Suppress("TooGenericExceptionCaught")
         private fun upgradeStep(
-            step: PayloadUpgrade,
+            step: PayloadMigrator,
             values: Map<String, Any?>,
             storedVersion: Int,
         ): Map<String, Any?> =
             try {
-                step.upgrade(values)
+                step.migrate(values)
             } catch (e: RuntimeException) {
                 throw UnsupportedPayloadVersionException(name, storedVersion, version, e)
             }
@@ -180,7 +180,7 @@ public class TaskType<P : Any>
         ) {
             private var retryPolicy: RetryPolicy = ExponentialBackoff()
             private var version: Int = 1
-            private val upgrades = LinkedHashMap<Int, PayloadUpgrade>()
+            private val upgrades = LinkedHashMap<Int, PayloadMigrator>()
             private var retention: Retention = Retention.Keep
             private var resource: TaskResource<P> = TaskResource.None
             private var claimBatchSize: Int = 1
@@ -214,11 +214,11 @@ public class TaskType<P : Any>
             /** Adds the step that upgrades stored payloads of version [from] to the next one. */
             public fun upgrade(
                 from: Int,
-                step: PayloadUpgrade,
+                step: PayloadMigrator,
             ): Builder<P> = apply { upgrades[from] = step }
 
             /** Replaces all upgrade steps, keyed by the version they upgrade from. */
-            public fun upgrades(value: Map<Int, PayloadUpgrade>): Builder<P> =
+            public fun upgrades(value: Map<Int, PayloadMigrator>): Builder<P> =
                 apply {
                     upgrades.clear()
                     upgrades.putAll(value)
@@ -267,9 +267,9 @@ public class TaskType<P : Any>
             public fun <P : Any> builder(
                 name: String,
                 codec: PayloadCodec<P>,
-            ): Builder<P> = Builder(name, JsonPayload(codec))
+            ): Builder<P> = Builder(name, JsonPayloadMapping(codec))
 
-            /** A builder for a type whose payload is laid out by [payload], for example a [ColumnsPayload]. */
+            /** A builder for a type whose payload is laid out by [payload], for example a [ColumnPayloadMapping]. */
             @JvmStatic
             public fun <P : Any> builder(
                 name: String,
@@ -282,7 +282,7 @@ public class TaskType<P : Any>
                 retryPolicy: RetryPolicy = ExponentialBackoff(),
                 json: Json = Json,
                 version: Int = 1,
-                upgrades: Map<Int, PayloadUpgrade> = emptyMap(),
+                upgrades: Map<Int, PayloadMigrator> = emptyMap(),
                 retention: Retention = Retention.Keep,
                 resource: TaskResource<P> = TaskResource.None,
                 claimBatchSize: Int = 1,
@@ -294,7 +294,7 @@ public class TaskType<P : Any>
             ): TaskType<P> =
                 TaskType(
                     name,
-                    JsonPayload(KotlinxJsonCodec.of<P>(json)),
+                    JsonPayloadMapping(KotlinxJsonPayloadCodec.of<P>(json)),
                     retryPolicy,
                     version,
                     upgrades,
@@ -319,10 +319,10 @@ public class TaskType<P : Any>
                 name: String,
                 columns: List<PayloadColumn>,
                 write: (P) -> Map<String, Any?>,
-                read: (PayloadValues) -> P,
+                read: (PayloadRow) -> P,
                 retryPolicy: RetryPolicy = ExponentialBackoff(),
                 version: Int = 1,
-                upgrades: Map<Int, PayloadUpgrade> = emptyMap(),
+                upgrades: Map<Int, PayloadMigrator> = emptyMap(),
                 retention: Retention = Retention.Keep,
                 resource: TaskResource<P> = TaskResource.None,
                 claimBatchSize: Int = 1,
@@ -334,7 +334,7 @@ public class TaskType<P : Any>
             ): TaskType<P> =
                 TaskType(
                     name,
-                    ColumnsPayload(columns, write, read),
+                    ColumnPayloadMapping(columns, write, read),
                     retryPolicy,
                     version,
                     upgrades,

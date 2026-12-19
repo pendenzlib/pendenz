@@ -575,7 +575,7 @@ public object PostgresDialect : SqlDialect {
         private val payload = payloadColumns.joinToString("") { ", ${SqlIdentifiers.column(it.name)}" }
         private val payloadInTask = payloadColumns.joinToString("") { ", task.${SqlIdentifiers.column(it.name)}" }
         private val payloadValues =
-            payloadColumns.joinToString("") { if (it.type == SqlType.JSONB) ", ?::jsonb" else ", ?" }
+            payloadColumns.joinToString("") { if (it.sqlType == SqlType.JSONB) ", ?::jsonb" else ", ?" }
         private val insertColumns =
             "${c.type}, ${c.status}, ${c.runAt}, ${c.attempts}, ${c.version}, ${c.createdAt}, " +
                 "${c.idempotencyKey}, ${c.createdBy}, ${c.payloadVersion}, ${c.lane}, ${c.priority}, " +
@@ -609,7 +609,7 @@ public object PostgresDialect : SqlDialect {
 
         private val payloadSet =
             payloadColumns.joinToString("") {
-                ", ${SqlIdentifiers.column(it.name)} = " + if (it.type == SqlType.JSONB) "?::jsonb" else "?"
+                ", ${SqlIdentifiers.column(it.name)} = " + if (it.sqlType == SqlType.JSONB) "?::jsonb" else "?"
             }
 
         // Who resumed belonged to the old payload; the rule of the type holds the new one again, with its reason

@@ -33,7 +33,7 @@ class PayloadVersioningTest {
     private fun json(document: String): Map<String, Any?> = mapOf("payload" to document)
 
     private val addCurrency =
-        PayloadUpgrade.json { old -> JsonObject(old + ("currency" to JsonPrimitive("EUR"))) }
+        PayloadMigrator.json { old -> JsonObject(old + ("currency" to JsonPrimitive("EUR"))) }
 
     @Nested
     inner class Decode {
@@ -68,7 +68,7 @@ class PayloadVersioningTest {
         @Test
         fun `decode - upgrade step throws - throws UnsupportedPayloadVersionException with that cause`() {
             // Arrange
-            val broken = PayloadUpgrade { error("currency table missing") }
+            val broken = PayloadMigrator { error("currency table missing") }
             val type = TaskType.json<SendInvoice>("send-invoice", version = 2, upgrades = mapOf(1 to broken))
 
             val thrown = catchThrowable { type.decode(json("""{"invoiceId":42}"""), storedVersion = 1) }

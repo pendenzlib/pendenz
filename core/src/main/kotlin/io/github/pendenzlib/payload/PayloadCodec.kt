@@ -7,7 +7,7 @@ import kotlinx.serialization.serializer
 /**
  * Converts a payload to and from the text stored in the payload column.
  *
- * The default is JSON via kotlinx-serialization, see [KotlinxJsonCodec]. Teams
+ * The default is JSON via kotlinx-serialization, see [KotlinxJsonPayloadCodec]. Teams
  * that prefer Jackson or a different wire format implement this interface.
  */
 public interface PayloadCodec<P : Any> {
@@ -17,7 +17,7 @@ public interface PayloadCodec<P : Any> {
 }
 
 /** JSON payloads through kotlinx-serialization. */
-public class KotlinxJsonCodec<P : Any>(
+public class KotlinxJsonPayloadCodec<P : Any>(
     private val serializer: KSerializer<P>,
     private val json: Json = Json,
 ) : PayloadCodec<P> {
@@ -27,7 +27,7 @@ public class KotlinxJsonCodec<P : Any>(
 
     public companion object {
         /** Codec for any `@Serializable` type. */
-        public inline fun <reified P : Any> of(json: Json = Json): KotlinxJsonCodec<P> =
-            KotlinxJsonCodec(serializer<P>(), json)
+        public inline fun <reified P : Any> of(json: Json = Json): KotlinxJsonPayloadCodec<P> =
+            KotlinxJsonPayloadCodec(serializer<P>(), json)
     }
 }

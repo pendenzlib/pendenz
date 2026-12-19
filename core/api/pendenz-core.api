@@ -556,7 +556,7 @@ public final class io/github/pendenzlib/TaskType$Builder {
 	public final fun resource (Lio/github/pendenzlib/resource/TaskResource;)Lio/github/pendenzlib/TaskType$Builder;
 	public final fun retention (Lio/github/pendenzlib/Retention;)Lio/github/pendenzlib/TaskType$Builder;
 	public final fun retryPolicy (Lio/github/pendenzlib/RetryPolicy;)Lio/github/pendenzlib/TaskType$Builder;
-	public final fun upgrade (ILio/github/pendenzlib/payload/PayloadUpgrade;)Lio/github/pendenzlib/TaskType$Builder;
+	public final fun upgrade (ILio/github/pendenzlib/payload/PayloadMigrator;)Lio/github/pendenzlib/TaskType$Builder;
 	public final fun upgrades (Ljava/util/Map;)Lio/github/pendenzlib/TaskType$Builder;
 	public final fun version (I)Lio/github/pendenzlib/TaskType$Builder;
 }
@@ -1087,37 +1087,37 @@ public abstract interface class io/github/pendenzlib/listener/TaskListener {
 	public fun onSucceeded (Lio/github/pendenzlib/TaskContext;Ljava/time/Duration;)V
 }
 
-public final class io/github/pendenzlib/payload/ColumnsPayload : io/github/pendenzlib/payload/PayloadMapping {
+public final class io/github/pendenzlib/payload/ColumnPayloadMapping : io/github/pendenzlib/payload/PayloadMapping {
 	public fun <init> (Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
 	public fun getColumns ()Ljava/util/List;
-	public fun read (Lio/github/pendenzlib/payload/PayloadValues;)Ljava/lang/Object;
-	public fun write (Ljava/lang/Object;)Ljava/util/Map;
+	public fun toColumnValues (Ljava/lang/Object;)Ljava/util/Map;
+	public fun toPayload (Lio/github/pendenzlib/payload/PayloadRow;)Ljava/lang/Object;
 }
 
-public final class io/github/pendenzlib/payload/JsonPayload : io/github/pendenzlib/payload/PayloadMapping {
-	public static final field Companion Lio/github/pendenzlib/payload/JsonPayload$Companion;
+public final class io/github/pendenzlib/payload/JsonPayloadMapping : io/github/pendenzlib/payload/PayloadMapping {
+	public static final field Companion Lio/github/pendenzlib/payload/JsonPayloadMapping$Companion;
 	public static final field DEFAULT_COLUMN Ljava/lang/String;
 	public fun <init> (Lio/github/pendenzlib/payload/PayloadCodec;)V
 	public fun <init> (Lio/github/pendenzlib/payload/PayloadCodec;Ljava/lang/String;)V
 	public synthetic fun <init> (Lio/github/pendenzlib/payload/PayloadCodec;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getColumn ()Ljava/lang/String;
 	public fun getColumns ()Ljava/util/List;
-	public fun read (Lio/github/pendenzlib/payload/PayloadValues;)Ljava/lang/Object;
-	public fun write (Ljava/lang/Object;)Ljava/util/Map;
+	public fun toColumnValues (Ljava/lang/Object;)Ljava/util/Map;
+	public fun toPayload (Lio/github/pendenzlib/payload/PayloadRow;)Ljava/lang/Object;
 }
 
-public final class io/github/pendenzlib/payload/JsonPayload$Companion {
+public final class io/github/pendenzlib/payload/JsonPayloadMapping$Companion {
 }
 
-public final class io/github/pendenzlib/payload/KotlinxJsonCodec : io/github/pendenzlib/payload/PayloadCodec {
-	public static final field Companion Lio/github/pendenzlib/payload/KotlinxJsonCodec$Companion;
+public final class io/github/pendenzlib/payload/KotlinxJsonPayloadCodec : io/github/pendenzlib/payload/PayloadCodec {
+	public static final field Companion Lio/github/pendenzlib/payload/KotlinxJsonPayloadCodec$Companion;
 	public fun <init> (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/json/Json;)V
 	public synthetic fun <init> (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/json/Json;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun decode (Ljava/lang/String;)Ljava/lang/Object;
 	public fun encode (Ljava/lang/Object;)Ljava/lang/String;
 }
 
-public final class io/github/pendenzlib/payload/KotlinxJsonCodec$Companion {
+public final class io/github/pendenzlib/payload/KotlinxJsonPayloadCodec$Companion {
 }
 
 public abstract interface class io/github/pendenzlib/payload/PayloadCodec {
@@ -1129,33 +1129,33 @@ public final class io/github/pendenzlib/payload/PayloadColumn {
 	public fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/SqlType;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getName ()Ljava/lang/String;
-	public final fun getType ()Lio/github/pendenzlib/payload/SqlType;
+	public final fun getSqlType ()Lio/github/pendenzlib/payload/SqlType;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class io/github/pendenzlib/payload/PayloadMapping {
 	public abstract fun getColumns ()Ljava/util/List;
-	public abstract fun read (Lio/github/pendenzlib/payload/PayloadValues;)Ljava/lang/Object;
-	public abstract fun write (Ljava/lang/Object;)Ljava/util/Map;
+	public abstract fun toColumnValues (Ljava/lang/Object;)Ljava/util/Map;
+	public abstract fun toPayload (Lio/github/pendenzlib/payload/PayloadRow;)Ljava/lang/Object;
 }
 
-public abstract interface class io/github/pendenzlib/payload/PayloadUpgrade {
-	public static final field Companion Lio/github/pendenzlib/payload/PayloadUpgrade$Companion;
-	public static fun json (Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadUpgrade;
-	public static fun json (Lkotlinx/serialization/json/Json;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadUpgrade;
-	public static fun json (Lkotlinx/serialization/json/Json;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadUpgrade;
-	public abstract fun upgrade (Ljava/util/Map;)Ljava/util/Map;
+public abstract interface class io/github/pendenzlib/payload/PayloadMigrator {
+	public static final field Companion Lio/github/pendenzlib/payload/PayloadMigrator$Companion;
+	public static fun json (Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadMigrator;
+	public static fun json (Lkotlinx/serialization/json/Json;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadMigrator;
+	public static fun json (Lkotlinx/serialization/json/Json;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadMigrator;
+	public abstract fun migrate (Ljava/util/Map;)Ljava/util/Map;
 }
 
-public final class io/github/pendenzlib/payload/PayloadUpgrade$Companion {
-	public final fun json (Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadUpgrade;
-	public final fun json (Lkotlinx/serialization/json/Json;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadUpgrade;
-	public final fun json (Lkotlinx/serialization/json/Json;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadUpgrade;
-	public static synthetic fun json$default (Lio/github/pendenzlib/payload/PayloadUpgrade$Companion;Lkotlinx/serialization/json/Json;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/github/pendenzlib/payload/PayloadUpgrade;
+public final class io/github/pendenzlib/payload/PayloadMigrator$Companion {
+	public final fun json (Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadMigrator;
+	public final fun json (Lkotlinx/serialization/json/Json;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadMigrator;
+	public final fun json (Lkotlinx/serialization/json/Json;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadMigrator;
+	public static synthetic fun json$default (Lio/github/pendenzlib/payload/PayloadMigrator$Companion;Lkotlinx/serialization/json/Json;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/github/pendenzlib/payload/PayloadMigrator;
 }
 
-public final class io/github/pendenzlib/payload/PayloadValues {
+public final class io/github/pendenzlib/payload/PayloadRow {
 	public fun <init> (Ljava/util/Map;)V
 	public final fun getBoolean (Ljava/lang/String;)Z
 	public final fun getBooleanOrNull (Ljava/lang/String;)Ljava/lang/Boolean;
@@ -1202,7 +1202,7 @@ public final class io/github/pendenzlib/payload/UnsupportedPayloadVersionExcepti
 	public synthetic fun <init> (Ljava/lang/String;IILjava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getStoredVersion ()I
 	public final fun getSupportedVersion ()I
-	public final fun getTaskType ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
 }
 
 public final class io/github/pendenzlib/resource/ResourceBlock {

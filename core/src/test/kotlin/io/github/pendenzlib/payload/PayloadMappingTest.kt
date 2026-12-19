@@ -90,7 +90,7 @@ class PayloadMappingTest {
         @Test
         fun `decode - older version with a column upgrade - applies it before reading`() {
             // Arrange
-            val addCurrency = PayloadUpgrade { it + ("currency" to "EUR") }
+            val addCurrency = PayloadMigrator { it + ("currency" to "EUR") }
             val v2 =
                 TaskType.columns<SendInvoice>(
                     "send-invoice",

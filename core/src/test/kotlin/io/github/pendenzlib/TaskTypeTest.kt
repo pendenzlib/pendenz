@@ -1,7 +1,7 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.payload.KotlinxJsonCodec
-import io.github.pendenzlib.payload.PayloadUpgrade
+import io.github.pendenzlib.payload.KotlinxJsonPayloadCodec
+import io.github.pendenzlib.payload.PayloadMigrator
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
@@ -36,7 +36,7 @@ class TaskTypeTest {
             TaskType.json<Greeting>(
                 "greet",
                 version = 3,
-                upgrades = mapOf(3 to PayloadUpgrade { it }),
+                upgrades = mapOf(3 to PayloadMigrator { it }),
             )
         }.isInstanceOf(IllegalArgumentException::class.java)
             .hasMessageContaining("an upgrade starts at a version from 1 to 2")
@@ -44,7 +44,7 @@ class TaskTypeTest {
 
     @Nested
     inner class Builder {
-        private val codec = KotlinxJsonCodec.of<Greeting>()
+        private val codec = KotlinxJsonPayloadCodec.of<Greeting>()
 
         @Test
         fun `toBuilder - type with a refusedWriteRetry, name changed - the variant keeps the value`() {

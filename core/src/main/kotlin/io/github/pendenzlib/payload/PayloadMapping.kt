@@ -8,7 +8,7 @@ import java.util.UUID
 /**
  * How a task type's payload is stored: which columns it occupies and how a
  * payload becomes column values and back. JSON in one `jsonb` column is
- * the default, see [JsonPayload]; [ColumnsPayload] spreads fields over
+ * the default, see [JsonPayloadMapping]; [ColumnPayloadMapping] spreads fields over
  * typed columns so that SQL can read and write them. See ADR 0013.
  *
  * Values are keyed by column name and typed per [SqlType]: `Long` for
@@ -21,31 +21,31 @@ public interface PayloadMapping<P : Any> {
     public val columns: List<PayloadColumn>
 
     /** The column values of [payload]; keys must be among [columns]. */
-    public fun write(payload: P): Map<String, Any?>
+    public fun toColumnValues(payload: P): Map<String, Any?>
 
     /** The payload read from column values. */
-    public fun read(values: PayloadValues): P
+    public fun toPayload(row: PayloadRow): P
 }
 
 /** A payload column: its name in the table and its SQL type. */
 public class PayloadColumn(
     public val name: String,
-    public val type: SqlType,
+    public val sqlType: SqlType,
 ) {
     init {
         require(name.isNotBlank()) { "payload column name must not be blank" }
     }
 
-    override fun equals(other: Any?): Boolean = other is PayloadColumn && other.name == name && other.type == type
+    override fun equals(other: Any?): Boolean = other is PayloadColumn && other.name == name && other.sqlType == sqlType
 
-    override fun hashCode(): Int = 31 * name.hashCode() + type.hashCode()
+    override fun hashCode(): Int = 31 * name.hashCode() + sqlType.hashCode()
 
-    override fun toString(): String = "$name $type"
+    override fun toString(): String = "$name $sqlType"
 }
 
 /**
  * The SQL types a payload column may have, and the Java type each one
- * takes in [PayloadMapping.write] and gives in [PayloadValues].
+ * takes in [PayloadMapping.toColumnValues] and gives in [PayloadRow].
  */
 public enum class SqlType(
     /** The type as the DDL generator prints it. */
@@ -71,7 +71,7 @@ public enum class SqlType(
  * throw when the column is absent, the `...OrNull` ones return null.
  */
 @Suppress("TooManyFunctions") // one pair per SqlType, by design
-public class PayloadValues(
+public class PayloadRow(
     private val values: Map<String, Any?>,
 ) {
     /** Every present value by column name. */
@@ -125,14 +125,14 @@ public class PayloadValues(
             )
     }
 
-    override fun toString(): String = "PayloadValues(${toMap()})"
+    override fun toString(): String = "PayloadRow(${toMap()})"
 }
 
 /**
  * The default mapping: the whole payload as one JSON document in a
  * `jsonb` column, encoded by a [PayloadCodec].
  */
-public class JsonPayload<P : Any>
+public class JsonPayloadMapping<P : Any>
     @JvmOverloads
     constructor(
         private val codec: PayloadCodec<P>,
@@ -140,9 +140,9 @@ public class JsonPayload<P : Any>
     ) : PayloadMapping<P> {
         override val columns: List<PayloadColumn> = listOf(PayloadColumn(column, SqlType.JSONB))
 
-        override fun write(payload: P): Map<String, Any?> = mapOf(column to codec.encode(payload))
+        override fun toColumnValues(payload: P): Map<String, Any?> = mapOf(column to codec.encode(payload))
 
-        override fun read(values: PayloadValues): P = codec.decode(values.getJson(column))
+        override fun toPayload(row: PayloadRow): P = codec.decode(row.getJson(column))
 
         public companion object {
             public const val DEFAULT_COLUMN: String = "payload"
@@ -151,12 +151,12 @@ public class JsonPayload<P : Any>
 
 /**
  * A payload spread over typed columns, so that SQL can read, write and
- * join them. [write] and [read] are written by hand: no reflection.
+ * join them. [convertToColumnValues] and [convertToPayload] are written by hand: no reflection.
  */
-public class ColumnsPayload<P : Any>(
+public class ColumnPayloadMapping<P : Any>(
     override val columns: List<PayloadColumn>,
-    private val write: (P) -> Map<String, Any?>,
-    private val read: (PayloadValues) -> P,
+    private val convertToColumnValues: (P) -> Map<String, Any?>,
+    private val convertToPayload: (PayloadRow) -> P,
 ) : PayloadMapping<P> {
     init {
         require(columns.isNotEmpty()) { "a columns payload needs at least one column" }
@@ -164,7 +164,7 @@ public class ColumnsPayload<P : Any>(
         require(names.toSet().size == names.size) { "payload column names must be distinct, got $names" }
     }
 
-    override fun write(payload: P): Map<String, Any?> = write.invoke(payload)
+    override fun toColumnValues(payload: P): Map<String, Any?> = convertToColumnValues.invoke(payload)
 
-    override fun read(values: PayloadValues): P = read.invoke(values)
+    override fun toPayload(row: PayloadRow): P = convertToPayload.invoke(row)
 }

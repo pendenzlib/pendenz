@@ -1,6 +1,6 @@
 package io.github.pendenzlib
 
-import io.github.pendenzlib.payload.KotlinxJsonCodec
+import io.github.pendenzlib.payload.KotlinxJsonPayloadCodec
 import io.github.pendenzlib.payload.PayloadCodec
 import kotlinx.serialization.json.Json
 
@@ -65,6 +65,6 @@ public class TaskResult<P : Any, R : Any>
             public inline fun <P : Any, reified R : Any> json(
                 json: Json = Json,
                 validator: ResultValidator<P, R> = ResultValidator { _, _ -> Verdict.Accept },
-            ): TaskResult<P, R> = TaskResult(KotlinxJsonCodec.of<R>(json), validator)
+            ): TaskResult<P, R> = TaskResult(KotlinxJsonPayloadCodec.of<R>(json), validator)
         }
     }

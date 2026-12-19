@@ -59,10 +59,11 @@ internal class Binder(
             stmt.setNull(++index, Types.NULL)
             return
         }
-        require(column.type.javaType.isInstance(value)) {
-            "payload column '${column.name}' takes ${column.type.javaType.simpleName}, got ${value::class.simpleName}"
+        require(column.sqlType.javaType.isInstance(value)) {
+            "payload column '${column.name}' takes ${column.sqlType.javaType.simpleName}, " +
+                "got ${value::class.simpleName}"
         }
-        when (column.type) {
+        when (column.sqlType) {
             SqlType.TIMESTAMPTZ -> stmt.setObject(++index, OffsetDateTime.ofInstant(value as Instant, ZoneOffset.UTC))
             else -> stmt.setObject(++index, value)
         }
@@ -107,13 +108,13 @@ internal fun ResultSet.payload(columns: List<PayloadColumn>): Map<String, Any?> 
     buildMap {
         columns.forEach { column ->
             val value: Any? =
-                when (column.type) {
+                when (column.sqlType) {
                     SqlType.TIMESTAMPTZ -> instant(column.name)
 
                     // The driver refuses getObject(String) for jsonb; getString serves text and JSON alike.
                     SqlType.TEXT, SqlType.JSONB -> getString(column.name)
 
-                    else -> getObject(column.name, column.type.javaType)
+                    else -> getObject(column.name, column.sqlType.javaType)
                 }
             if (value != null) put(column.name, value)
         }
