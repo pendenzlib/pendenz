@@ -1,0 +1,456 @@
+# Recurring cycles at a fixed interval
+
+- Status: proposed
+- Date: 2026-12-19
+
+## Context
+
+A recurrence is one row per task type by which the cycles of that type
+come again (ADR 0059). The row holds one of two rules:
+
+- **`every`**, an interval: the next cycle starts so long after the
+  latest end of the recurrence's cycles
+  (`CycleRecurrence.afterEnd(every)`).
+- **`cron`** with a `zone`: cycles start at the fire times of a
+  five-field expression (`CycleRecurrence.cron(expression, zone)`).
+
+Neither says "every fourteen days, Mondays at three":
+
+- **`afterEnd` moves with the length of the run.** The next start is
+  the end of the last cycle plus `every`. A scan that is planned for
+  03:00 and takes three hours is followed by one at 06:00 fourteen
+  days later, and that one by one at 09:00. A run that waits three
+  hours for a quota moves every run after it by three hours. This is
+  the rule as ADR 0059 decided it; it fits "two hours after the last
+  import", not "every second Monday".
+- **`cron` keeps the time of day and knows no distance.** Its fields
+  name minutes, hours, days of the month, months and days of the week.
+  Seven days is `0 3 * * 1`. Fourteen days is not expressible: a step
+  in the day of the month starts again with every month (measured
+  below).
+
+Recurring tasks have the third rule since ADR 0033:
+`Schedule.every(interval, anchor)` fires at `anchor + n * interval`.
+The recurrence table has no column for it.
+
+An application with such runs has two ways today. It plans every cycle
+itself with `cycles.plan` from a handler and computes the time there,
+which is the tick task ADR 0059 was written to replace. Or it uses
+`afterEnd` and an operator moves the planned cycle back with
+`cycles.replan` whenever the drift is noticed.
+
+Read from the code, 2026-12-19:
+
+- `RecurrencePlanning.planned` computes the start of the next cycle
+  with `CycleRecurrence.nextStart(last, lastEnd, now)`. For `Cron` it
+  is `schedule.next(after)`, where `after` is the `starts_at` of the
+  cycle the recurrence created last when that lies after the clock of
+  the queue, and the clock otherwise. For `AfterEnd` it is the latest
+  `finished_at` plus `every`, and the clock for the first cycle.
+- `Schedule.every` is a pure function of its argument, as
+  `Schedule.cron` is.
+- The generated table has the checks "exactly one of `every` and
+  `cron`", "`every` at least a millisecond and without months or
+  years" and "a `zone` only beside a `cron`".
+- `CycleRecurrenceSetting`, `CycleRecurrenceColumns`,
+  `CycleRecurrenceSql`, `CycleRecurrenceStore` and the table itself
+  are entries under "Unreleased" in the changelog. No release contains
+  them.
+
+### Measured before the decision
+
+Checked on 2026-12-19 against PostgreSQL 17.11 through Testcontainers
+with a throwaway test. Nothing here is a timing: the decision adds no
+statement and no transaction.
+
+- **A cron step is not a distance.** `Schedule.cron("0 3 */14 * *",
+  UTC)` from 2027-01-01 fires on January 1, 15 and 29, February 1 and
+  15, March 1, 15 and 29: the distances are 14, 14, 3, 14, 14, 14 and
+  14 days.
+- **`Schedule.every` fires before its anchor.** With an interval of
+  14 days and the anchor 2027-01-04 03:00 UTC, the first fire time
+  after 2026-12-19 10:00 is 2026-12-21 03:00.
+- **A fixed length leaves the local time of day twice a year.** An
+  interval of 14 days anchored at 2027-03-15 03:00 in Europe/Berlin
+  fires at 03:00 on March 15 and at 04:00 on March 29 and April 12.
+- **The column can be added to a table that exists.** On a table from
+  `PostgresDdl.createCycleRecurrenceTable` as it is today, with one
+  row, `ALTER TABLE ... ADD COLUMN anchor timestamptz, ADD CHECK
+  (anchor IS NULL OR (every IS NOT NULL AND isfinite(anchor)))` was
+  accepted and left the row with a null anchor. After it the table
+  accepted a row with `every` and `anchor` and an `UPDATE` that sets
+  the anchor of the old row, and refused a row with `cron` and
+  `anchor`, one with an anchor alone, and one each with the anchor
+  `infinity` and `-infinity`.
+- **The driver reads an infinite anchor as a date.** pgjdbc returns
+  `infinity` as the year +1000000000 and `-infinity` as the year
+  -1000000000. `Schedule.every` computes a fire time from both without
+  an exception.
+- **An instant with nanoseconds comes back rounded to microseconds**:
+  `03:00:00.123456789` bound as the store binds an instant is read as
+  `03:00:00.123457`.
+
+Derived, not measured: the drift of `afterEnd` above, which is the
+arithmetic of the rule as read from the code.
+
+## Decision
+
+A third rule: **an interval and an anchor**. Cycles start at `anchor +
+n * every`, the first of them at the anchor. The table gets a nullable
+column `anchor`; a row with `every` and an anchor follows the new
+rule, a row with `every` alone stays "so long after the end". The next
+start is computed as for `cron`: the first time on the grid after the
+later of the queue's clock and the start the last cycle was planned
+for. Everything else ADR 0059 decided holds for the rule unchanged.
+
+```kotlin
+pendenz.cycles.setRecurrence(
+    scanRepositories,
+    CycleRecurrence.every(Duration.ofDays(14), anchor = Instant.parse("2027-01-04T03:00:00Z")),
+)
+```
+
+```sql
+INSERT INTO pendenz_cycle_recurrence (task_type, every, anchor)
+VALUES ('scan-repositories', interval '14 days', '2027-01-04 03:00+00');
+
+-- From "14 days after the end" to "every 14 days from that Monday", and back:
+UPDATE pendenz_cycle_recurrence SET anchor = '2027-01-04 03:00+00' WHERE task_type = 'scan-repositories';
+UPDATE pendenz_cycle_recurrence SET anchor = NULL WHERE task_type = 'scan-repositories';
+```
+
+### The column
+
+- **`anchor`, nullable `timestamptz`**, in `CycleRecurrenceColumns` as
+  `anchor` with that default name, mapped as the other columns
+  (principle 2).
+- **Which rule a row holds** is told by the columns that are filled,
+  as today:
+
+  | `every` | `anchor` | `cron` | Rule |
+  |---|---|---|---|
+  | set | null | null | so long after the end (`afterEnd`) |
+  | set | set | null | at the anchor and every interval after it (`every`) |
+  | null | null | set | at the fire times of the expression (`cron`) |
+
+- The generated table gets one more check: **an anchor only beside an
+  `every`, and a finite one**. The checks on `every` hold for both
+  rules that use it: at least a millisecond, no months or years.
+- `PostgresDdl.createCycleRecurrenceTable` generates the column and
+  the check. `CycleRecurrenceColumns.all` contains the column, so the
+  schema check reports a table without it as an error (ADR 0037).
+- **The recurrence table has not been part of a release.** A
+  deployment that created it from a build of the main branch adds the
+  column with the statement measured above; the changelog entry of the
+  table names it.
+
+### The rule
+
+- In code the rule is **`CycleRecurrence.every(interval, anchor =
+  Instant.EPOCH)`**, the class `CycleRecurrence.Every` with `interval`
+  and `anchor`. It refuses an interval below a millisecond, as
+  `afterEnd` does. With the default anchor an interval of an hour
+  starts cycles on the hour in UTC and one of a day at midnight UTC,
+  as `Schedule.every` does for tasks.
+- **The anchor is cut to whole milliseconds** by `every(...)`, so that
+  both stores return what was set. The interval is stored in whole
+  milliseconds today.
+- **The length is fixed.** A day counts as 24 hours, as ADR 0059
+  decided for `every`. The rule has no zone: a grid anchored at 03:00
+  local time starts at 04:00 local time while daylight saving holds
+  (measured above). A weekly run at a local time of day is a `cron`.
+- **No cycle starts before the anchor.** A row whose anchor lies in
+  the future gets one planned cycle for the anchor. This differs from
+  `Schedule.every`, whose grid also reaches back from the anchor
+  (measured above): there the anchor only sets the phase, here an
+  operator writes a date into a row and reads the next run from it.
+
+### The next start
+
+With `after` as the later of the queue's clock and the `starts_at` of
+the cycle the recurrence created last, and the clock alone when there
+is no such cycle or its `starts_at` is null:
+
+- the anchor, when it lies after `after`;
+- otherwise the first `anchor + n * every` that lies after `after`.
+
+This is the computation of `cron` with another schedule, and so the
+rules of ADR 0059 for `cron` hold word for word:
+
+- **The first cycle** is planned for the first time on the grid after
+  the clock. It is not due at once, as the first cycle of `afterEnd`
+  is.
+- **The length of a run does not move the next one.** A cycle planned
+  for January 4 at 03:00 that ends at 06:00 is followed by one for
+  January 18 at 03:00.
+- **Calling off the planned cycle skips one run**: the next is planned
+  for the time on the grid after the one that was called off.
+- **Nothing is caught up.** After a downtime one cycle runs, late, and
+  the next is planned for the first time on the grid after the pass
+  that plans it.
+- **A planned cycle that `cycles.replan` moved** keeps what it was
+  given. One that was moved to start earlier is followed by a cycle
+  for the time on the grid it was first planned for.
+- Two queues whose clocks differ plan the same time: the grid is a
+  function of the row, and the start of the last cycle counts when a
+  clock lies before it.
+
+### One cycle at a time
+
+- The planned cycle names the last cycle of the recurrence as its
+  predecessor with `PredecessorEnd.ANY`, and nothing is planned while
+  a cycle of the recurrence is `PLANNED`, `ACTIVE` or `PAUSED`, both as
+  ADR 0059 decided for every rule.
+- **A run that is longer than the interval skips the times it runs
+  over.** A cycle of an hourly grid that starts at 10:00 and ends at
+  11:20 is followed by one for 12:00; there is no cycle for 11:00.
+- **A run that ends shortly before a time on the grid is followed at
+  that time.** The rule keeps no distance between an end and the next
+  start. That includes a cycle that ran late after a downtime: it can
+  end minutes before the next time on the grid.
+- An interval shorter than `WorkerOptions.cycleInterval` gives one
+  cycle per pass at most, each planned for a time that the next pass
+  finds in the past.
+
+### Changing the rule
+
+- `cycles.setRecurrence`, `Builder.cycleRecurrence` and
+  `cycles.recurrences()` take and return the rule as they do the other
+  two. `CycleRecurrenceSetting` gets the property `anchor`, and its
+  `recurrence()` returns `Every` for a row with `every` and an anchor.
+- With SQL, setting or clearing `anchor` changes the rule of a row
+  with `every`; changing `every` beside an anchor changes the distance
+  and keeps the anchor.
+- A change holds from the next cycle that is planned, as ADR 0059
+  decided. The planned cycle stays; `cycles.replan` moves it.
+- **Moving the anchor moves the whole series.** An anchor set to a
+  later date holds the series until that date, once the planned cycle
+  has run or was called off.
+
+### When planning fails
+
+- A row with a `cron` and an anchor, in a table without the check, is
+  a row no rule can be read from: `recurrence()` throws for it, the
+  type gets no cycle in the pass, the other rows are planned, and the
+  pass logs as ADR 0059 and ADR 0065 decided. Nothing is added to
+  that path.
+- **An infinite anchor in a table without the check is not found.**
+  The driver returns a date for it. With `infinity` the recurrence
+  plans one cycle whose start never comes; an operator sees it as a
+  `PLANNED` cycle in the cycle table. With `-infinity` the grid has a
+  phase nobody chose.
+- A table without the column fails the statement that reads the row
+  under its lock, for every type, and the schema check reports the
+  column.
+
+### The in-memory store
+
+- `InMemoryCycleRecurrenceStore` keeps the setting with its anchor.
+  The rule adds no lock and no transaction, so the store promises for
+  it what it promises for `cron`: two threads that run the pass plan
+  one cycle, under the one lock of the store.
+- The in-memory store has no check constraint. A row that
+  `setRecurrence` writes comes from `CycleRecurrence`, which builds no
+  row the checks would refuse.
+
+### What stays as it is
+
+- **`afterEnd` and `cron`**, their rows and their computation. A row
+  that exists has a null anchor and keeps its rule.
+- **One rule per type**, no end date, no calendar of exceptions (ADR
+  0059).
+- **The pass**: where it plans, the lock of the row, the read of the
+  types to plan for, the listener's event, the log. The planning of a
+  type runs the same statements as for `cron`; the two that read a row
+  return one more column.
+- **Cycles by hand and cycles a handler starts** count as ADR 0059
+  left them.
+- **Retention can remove the skip.** A planned cycle that was called
+  off and that retention removes before the next pass is planned again
+  for the same time, as for `cron`.
+- **A recurrence does not wait for the successors of its last cycle**
+  (ADR 0067). With a short interval the next cycle of the first type
+  can start while the chain behind the last one still runs.
+- **Recurring tasks** and `Schedule.every`, including its grid that
+  reaches back from the anchor.
+- The time is the queue's clock (ADR 0027, ADR 0058).
+
+### Tests
+
+- Unit: `CycleRecurrence.every` refuses a zero and a negative interval
+  and one below a millisecond; it cuts an anchor with nanoseconds to
+  milliseconds; two rules with the same interval and anchor are equal.
+  `CycleRecurrenceSetting.recurrence()` returns `Every` for `every`
+  with an anchor, `AfterEnd` for `every` alone, and throws for a
+  `cron` with an anchor.
+- Through the public API on the in-memory store, with a `MutableClock`
+  and `runMaintenance`, the rule `every(14 days, anchor = January 4,
+  03:00)`:
+  - set on December 19: one cycle is planned for January 4, 03:00, and
+    it is not started on January 4 at 02:59;
+  - set on January 10, without a cycle yet: the cycle is planned for
+    January 18, 03:00, not due at once;
+  - a cycle that starts at 03:00 and ends at 06:00 is followed by one
+    for January 18, 03:00, where `afterEnd(14 days)` in the same
+    situation plans 06:00;
+  - the second cycle names the first as its predecessor with `ANY`;
+  - a planned cycle that is called off is followed by one for the
+    time on the grid after it, not for the same time;
+  - after 30 days without a pass one cycle is due, and the cycle
+    after it is planned for the first time on the grid after that
+    pass;
+  - a cycle that runs over two times on the grid is followed by one
+    for the third (interval one hour: start 10:00, end 12:20, next
+    13:00);
+  - a cycle that ends at 02:59 is followed by one that starts at
+    03:00;
+  - a planned cycle that `cycles.replan` moved to an earlier time is
+    followed by one for the time on the grid it was planned for;
+  - the default anchor: `every(1 hour)` at 10:20 plans 11:00;
+  - two queues whose clocks are ten seconds apart plan one cycle per
+    time on the grid over four passes;
+  - an anchor changed to a later date leaves the planned cycle, and
+    the cycle after it is planned for the new anchor;
+  - a row changed from `every` with an anchor to `every` alone plans
+    the next cycle from the end of the last one;
+  - the recurrence switched off plans nothing, and a paused planned
+    cycle holds the series, as for the other rules.
+- In the contract test of the stores, against PostgreSQL and the
+  in-memory store: set and list return the anchor; a seed does not
+  overwrite the anchor of a row that exists; the locked row carries
+  the anchor; a row set with `every` alone has a null anchor.
+- End-to-end on PostgreSQL: a worker with a cycle interval of 50 ms
+  and a grid of 300 ms plans, starts, finishes and plans again, and
+  every `starts_at` is the anchor plus a multiple of 300 ms; the
+  anchor set with SQL changes the rule from the next planned cycle; a
+  table without the check and a row with `cron` and an anchor plans
+  nothing while the recurrence of another type is planned.
+- DDL and schema check: the generated table refuses an anchor beside a
+  `cron`, an anchor alone and an infinite anchor; the generated table
+  is accepted; a table without the column is reported as an error; the
+  `ALTER TABLE` of the changelog on a table of the form before this
+  decision is accepted.
+- In Java: `CycleRecurrence.every(Duration)` and `every(Duration,
+  Instant)` through `PendenzJava`, set and read back.
+- Not tested: an infinite anchor in a table without the check.
+
+## Rejected alternatives
+
+- **Leave it and document the two ways.** Seven days is a `cron`
+  today. Fourteen days, or any distance that is not a divisor of an
+  hour, a day or a week, stays a handler that computes a time and
+  calls `cycles.plan`, or an `afterEnd` that an operator corrects.
+- **A cron syntax for distances**, such as a step that counts weeks.
+  `Schedule.cron` reads the five fields of Vixie cron and no
+  extension (ADR 0033); a field of its own would be a syntax no other
+  tool reads, and it would still need a date to count from.
+- **Count from the `starts_at` of the last cycle, without an anchor**:
+  the next start is the last planned start plus `every`, stepped
+  forward past the clock. No column is needed. The phase then lives in
+  the cycle rows: `cycles.replan` of one cycle moves every cycle after
+  it, and a recurrence whose last cycle retention has removed, or that
+  was switched off for a while, starts on a new phase.
+- **A column that names the rule**, `rule` with three values. The row
+  would say twice which rule it holds, and a further check would have
+  to tie the name to the columns that are filled. Today `every` and
+  `cron` are told apart by which of them is set.
+- **A second interval column for the grid**, beside `every`. Two
+  columns of the same type with the checks "exactly one of three" and
+  "an anchor only beside the second"; changing a row from one rule to
+  the other moves a value between columns.
+- **A null anchor that means the epoch**, with the rule named
+  elsewhere. See the two before.
+- **A zone beside the anchor**, so that an interval of whole days
+  keeps the local time of day. It needs a second way of counting,
+  dates in a zone for whole days and a duration otherwise, and a rule
+  for an interval of 36 hours. The check refuses a zone beside
+  `every` today, so allowing it later breaks no row.
+- **Start on the grid while the last cycle still runs.** Cycles of one
+  recurrence would overlap over the same stock. ADR 0059 decided one
+  planned cycle ahead and the last cycle as predecessor; a rule that
+  plans beside an open cycle needs a second planned cycle and a bound
+  on how many may be open.
+- **Catch up the times a long run or a downtime passed.** Rejected in
+  ADR 0033 and ADR 0059 for the same reason: the runs would follow
+  each other over the same stock.
+- **A grid that reaches back from the anchor**, as `Schedule.every`
+  has it. See the open decisions.
+
+## Consequences
+
+- An application says "every fourteen days from this Monday at three"
+  with one row, and the length of a run no longer moves the next one.
+  An operator moves the series with one `UPDATE` of the anchor.
+- **A deployment with the recurrence table adds a column and a
+  check.** Without the column the schema check reports an error and no
+  recurrence is planned; the pass logs the failure as ADR 0065
+  decided. The table is in no release, so this concerns builds of the
+  main branch.
+- A table created by an application's own DDL without the check
+  accepts an anchor beside a `cron`, which plans nothing and is
+  logged, and an infinite anchor, which is not found.
+- The rule skips the times a run takes longer than, and keeps no
+  distance between a late end and the next start. An interval below
+  the `cycleInterval` of the workers gives one cycle per pass at most.
+- The local time of day moves by an hour with daylight saving. Days
+  are 24 hours.
+- An anchor is kept to the millisecond.
+- No cycle before the anchor: `CycleRecurrence.every` and
+  `Schedule.every` differ there, and the documents say so at both.
+- The path without a fault costs one more column in the two statements
+  that read a recurrence row. No statement, transaction, lock or log
+  line is added.
+- Public API added: `CycleRecurrence.every` and `CycleRecurrence.Every`,
+  `CycleRecurrenceColumns.anchor`, `CycleRecurrenceSetting.anchor`.
+- Public API changed, all of it unreleased: the constructors of
+  `CycleRecurrenceColumns` and `CycleRecurrenceSetting` take the
+  anchor; `CycleRecurrenceSql.setRecurrence` and `seedRecurrence` bind
+  the anchor as a sixth value, and the statements that return rows
+  return the column.
+- A dialect of an application that has the five-value statements fails
+  at the first write of a recurrence, with the driver's message about
+  the number of parameters. **A `CycleRecurrenceStore` of an
+  application that does not keep the anchor turns the rule into
+  `afterEnd` without a message**; the interface cannot tell. Both were
+  written against a build of the main branch.
+- `sealed interface CycleRecurrence` gains a class: a `when` of an
+  application over its two classes no longer compiles as exhaustive.
+- Documents: concepts (the three rules, the difference to
+  `Schedule.every`), the guide (the table with the column), the SQL
+  recipes (set, move and clear an anchor), `docs/java.md`, the
+  changelog (the rule, and the `ALTER TABLE` at the entry of the
+  table), a note in ADR 0059.
+
+## Open decisions
+
+Each with the proposal this draft follows.
+
+1. How a row holds the rule: an `anchor` beside `every` (proposed); a
+   column that names the rule; a second interval column.
+2. Whether a cycle can start before the anchor: no, the first cycle is
+   the anchor's (proposed); yes, the grid reaches back as in
+   `Schedule.every`.
+3. How the next start is counted: as for `cron`, from the later of the
+   clock and the planned start of the last cycle, so a cancel skips
+   one run and nothing is caught up (proposed); from the planned start
+   of the last cycle alone, which catches up.
+4. Whether cycles of the recurrence can overlap: no, the last cycle is
+   the predecessor and a long run skips times (proposed); yes, a cycle
+   starts on the grid beside one that runs.
+5. The first cycle: at the first time on the grid (proposed); due at
+   once, as for `afterEnd`, and on the grid from the second.
+6. The length of a day: 24 hours, no zone (proposed); a zone beside
+   the anchor for intervals of whole days.
+7. The anchor in code: optional with `Instant.EPOCH`, as
+   `Schedule.every` (proposed); required.
+8. The names: `CycleRecurrence.every(interval, anchor)`, the class
+   `Every`, the column `anchor` (proposed); `atInterval` or `onGrid`
+   for the rule, `starts` or `first_start` for the column, which would
+   fit decision 2.
+9. The check of the generated table refuses an infinite anchor, and a
+   table without the check is not guarded in code (proposed); a guard
+   in `CycleRecurrenceSetting.recurrence()` for the two dates the
+   driver returns; no check.
+10. The precision of the anchor: cut to milliseconds by
+    `CycleRecurrence.every` (proposed); refused when finer; kept, with
+    stores that return different values.
