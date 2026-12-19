@@ -1,16 +1,5 @@
 package io.github.pendenzlib.testing
 
-import java.nio.file.Files
-import java.nio.file.Path
-import kotlin.io.path.extension
-import kotlin.io.path.readLines
-
-/** A source file of the core: its [path] below the source root, with `/` between the parts, and its [lines]. */
-class SourceFile(
-    val path: String,
-    val lines: List<String>,
-)
-
 /**
  * The directions between the packages of the core (ADR 0062), checked on source text: which package may
  * import from which, and that the package of the worker declares nothing public.
@@ -33,21 +22,10 @@ object PackageRules {
     /** Every package the rules cover: the root package, the worker, and those with a list in [forbidden]. */
     private val known: Set<String> = forbidden.keys + "worker" + ""
 
-    /** The main sources of the core, read from the directory the tests of the module run in. */
-    fun coreSources(): List<SourceFile> {
-        val root = Path.of("src/main/kotlin")
-        return Files.walk(root).use { paths ->
-            paths
-                .filter { it.extension == "kt" }
-                .map { SourceFile(root.relativize(it).joinToString("/"), it.readLines()) }
-                .toList()
-        }
-    }
-
     /** One line per finding: the file, the line number, and the rule the line is against. */
-    fun violations(sources: List<SourceFile>): List<String> = sources.flatMap { violations(it) }
+    fun findViolations(sources: List<SourceFile>): List<String> = sources.flatMap { findViolations(it) }
 
-    private fun violations(source: SourceFile): List<String> {
+    private fun findViolations(source: SourceFile): List<String> {
         val declared =
             source.lines
                 .firstOrNull { it.startsWith("package ") }
