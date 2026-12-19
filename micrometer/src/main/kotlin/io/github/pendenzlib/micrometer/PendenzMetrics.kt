@@ -52,18 +52,18 @@ public class PendenzMetrics<ID : Any>
         private val clock: Clock = Clock.systemUTC(),
     ) : TaskListener<ID> {
         private val tags: Tags = Tags.of(tags)
-        private val backlog = BacklogGauges(registry, this.tags, clock)
-        private val schedules = ScheduleGauges(registry, this.tags, clock)
+        private val backlogGaugeRegistrar = BacklogGaugeRegistrar(registry, this.tags, clock)
+        private val scheduleGaugeRegistrar = ScheduleGaugeRegistrar(registry, this.tags, clock)
 
         override fun onEnqueued(
             id: ID,
             type: String,
         ) {
-            enqueued(type, 1)
+            recordEnqueued(type, 1)
         }
 
         override fun onClaimed(task: TaskContext<ID>) {
-            timer(WAIT, "Time from a task's run time to its claim", Tags.of(TYPE, task.type))
+            getTimer(WAIT, "Time from a task's run time to its claim", Tags.of(TYPE, task.type))
                 .record(Duration.between(task.dueAt, task.claimedAt).coerceAtLeast(Duration.ZERO))
         }
 
@@ -71,7 +71,7 @@ public class PendenzMetrics<ID : Any>
             task: TaskContext<ID>,
             runDuration: Duration,
         ) {
-            execution(task, "succeeded", null, runDuration)
+            recordExecution(task, "succeeded", null, runDuration)
         }
 
         override fun onRetryScheduled(
@@ -79,29 +79,29 @@ public class PendenzMetrics<ID : Any>
             error: Throwable,
             nextAttemptTime: Instant,
         ) {
-            execution(task, "retry", error)
+            recordExecution(task, "retry", error)
         }
 
         override fun onRejected(
             task: TaskContext<ID>,
             reason: String,
         ) {
-            execution(task, "rejected", null)
+            recordExecution(task, "rejected", null)
         }
 
         override fun onFailed(
             task: TaskContext<ID>,
             error: Throwable,
         ) {
-            execution(task, "failed", error)
+            recordExecution(task, "failed", error)
         }
 
         override fun onReleased(task: TaskContext<ID>) {
-            execution(task, "released", null)
+            recordExecution(task, "released", null)
         }
 
         override fun onOutcomeDropped(task: TaskContext<ID>) {
-            execution(task, "dropped", null)
+            recordExecution(task, "dropped", null)
         }
 
         override fun onExpiredLockNotRecorded(
@@ -121,14 +121,14 @@ public class PendenzMetrics<ID : Any>
             runAt: Instant,
             reason: String,
         ) {
-            execution(task, "deferred", null)
+            recordExecution(task, "deferred", null)
         }
 
         override fun onHandedOver(
             task: TaskContext<ID>,
             reason: String,
         ) {
-            execution(task, "handed_over", null)
+            recordExecution(task, "handed_over", null)
         }
 
         override fun onResourceBlocked(
@@ -148,7 +148,11 @@ public class PendenzMetrics<ID : Any>
             type: String,
             taskCount: Int,
         ) {
-            counter(RETENTION, "Finished tasks deleted or archived by retention", type).increment(taskCount.toDouble())
+            getCounter(
+                RETENTION,
+                "Finished tasks deleted or archived by retention",
+                type,
+            ).increment(taskCount.toDouble())
         }
 
         override fun onHeld(
@@ -156,7 +160,7 @@ public class PendenzMetrics<ID : Any>
             type: String,
             reason: String,
         ) {
-            held(type, 1)
+            recordHeld(type, 1)
         }
 
         override fun onOperatorMove(move: OperatorMove<ID>) {
@@ -170,13 +174,13 @@ public class PendenzMetrics<ID : Any>
         }
 
         override fun onCycleStarted(event: CycleEvent<ID>) {
-            cycleOperation(event)
-            enqueued(event.type, event.taskCount)
-            held(event.type, event.heldTaskCount)
+            recordCycleOperation(event)
+            recordEnqueued(event.type, event.taskCount)
+            recordHeld(event.type, event.heldTaskCount)
         }
 
         override fun onCycleMoved(event: CycleEvent<ID>) {
-            cycleOperation(event)
+            recordCycleOperation(event)
         }
 
         override fun onCycleFinished(cycle: FinishedCycle<ID>) {
@@ -195,8 +199,8 @@ public class PendenzMetrics<ID : Any>
          * without schedules issues no query for them.
          */
         public suspend fun refreshBacklog(pendenz: Pendenz<*>) {
-            backlog.update(pendenz.readBacklog())
-            schedules.update(pendenz.readSchedules())
+            backlogGaugeRegistrar.update(pendenz.readBacklog())
+            scheduleGaugeRegistrar.update(pendenz.readSchedules())
         }
 
         /**
@@ -209,7 +213,7 @@ public class PendenzMetrics<ID : Any>
         }
 
         /**
-         * Refreshes the backlog and schedule gauges every [every] in [scope], until the
+         * Refreshes the backlog and schedule gauges every [interval] in [scope], until the
          * scope ends or the returned job is cancelled. A failed query is
          * logged and the gauges keep their last values. Scrapes read those
          * values and never touch the database.
@@ -218,45 +222,45 @@ public class PendenzMetrics<ID : Any>
         public fun watchBacklog(
             pendenz: Pendenz<*>,
             scope: CoroutineScope,
-            every: Duration = DEFAULT_BACKLOG_INTERVAL,
+            interval: Duration = DEFAULT_BACKLOG_INTERVAL,
         ): Job {
-            requirePositive(every)
+            requirePositive(interval)
             return scope.launch(CoroutineName("pendenz-backlog")) {
                 while (isActive) {
-                    refreshLogged(pendenz)
-                    delay(every.toMillis())
+                    refreshBacklogLogged(pendenz)
+                    delay(interval.toMillis())
                 }
             }
         }
 
         /**
          * Like [watchBacklog] for callers without coroutines, such as Java:
-         * refreshes on [executor] every [every] until the returned future is
+         * refreshes on [executor] every [interval] until the returned future is
          * cancelled.
          */
         @JvmOverloads
         public fun watchBacklog(
             pendenz: Pendenz<*>,
             executor: ScheduledExecutorService,
-            every: Duration = DEFAULT_BACKLOG_INTERVAL,
+            interval: Duration = DEFAULT_BACKLOG_INTERVAL,
         ): ScheduledFuture<*> {
-            requirePositive(every)
+            requirePositive(interval)
             return executor.scheduleWithFixedDelay(
-                { runBlocking { refreshLogged(pendenz) } },
+                { runBlocking { refreshBacklogLogged(pendenz) } },
                 0,
-                every.toMillis(),
+                interval.toMillis(),
                 TimeUnit.MILLISECONDS,
             )
         }
 
         /** Zero would read the backlog in a loop without a pause. */
-        private fun requirePositive(every: Duration) {
-            require(every.toMillis() >= 1) { "the backlog interval must be at least 1 ms, was $every" }
+        private fun requirePositive(interval: Duration) {
+            require(interval.toMillis() >= 1) { "the backlog interval must be at least 1 ms, was $interval" }
         }
 
         // A failed refresh must not end the loop; the next one may succeed.
         @Suppress("TooGenericExceptionCaught")
-        private suspend fun refreshLogged(pendenz: Pendenz<*>) {
+        private suspend fun refreshBacklogLogged(pendenz: Pendenz<*>) {
             try {
                 refreshBacklog(pendenz)
             } catch (e: CancellationException) {
@@ -266,7 +270,7 @@ public class PendenzMetrics<ID : Any>
             }
         }
 
-        private fun execution(
+        private fun recordExecution(
             task: TaskContext<ID>,
             outcome: String,
             error: Throwable?,
@@ -274,44 +278,44 @@ public class PendenzMetrics<ID : Any>
         ) {
             val exception = error?.javaClass?.let { it.simpleName.ifEmpty { it.name } } ?: "none"
             val meterTags = Tags.of(TYPE, task.type, OUTCOME, outcome, EXCEPTION, exception)
-            timer(EXECUTION, "Runs of a handler, by how they ended", meterTags)
+            getTimer(EXECUTION, "Runs of a handler, by how they ended", meterTags)
                 .record(duration.coerceAtLeast(Duration.ZERO))
         }
 
-        private fun enqueued(
+        private fun recordEnqueued(
             type: String,
             count: Int,
         ) {
-            counter(ENQUEUED, "Tasks stored by enqueue and by cycle starts", type).increment(count.toDouble())
+            getCounter(ENQUEUED, "Tasks stored by enqueue and by cycle starts", type).increment(count.toDouble())
         }
 
         /** The reason is no tag: a rule may compute it from the payload, and tag values would grow with the data. */
-        private fun held(
+        private fun recordHeld(
             type: String,
             count: Int,
         ) {
             if (count == 0) return
-            counter(HELD, "Tasks put on hold when they were enqueued, replaced or started with a cycle", type)
+            getCounter(HELD, "Tasks put on hold when they were enqueued, replaced or started with a cycle", type)
                 .increment(count.toDouble())
         }
 
-        private fun cycleOperation(cycle: CycleEvent<ID>) {
+        private fun recordCycleOperation(event: CycleEvent<ID>) {
             Counter
                 .builder(CYCLES)
                 .description("Operations on cycles: start, pause, resume, resume_held, cancel, plan, replan")
                 .tags(tags)
                 .tags(
                     TYPE,
-                    cycle.type,
+                    event.type,
                     ACTION,
-                    cycle.operation.name
+                    event.operation.name
                         .lowercase()
                         .removeSuffix("_cycle"),
                 ).register(registry)
                 .increment()
         }
 
-        private fun counter(
+        private fun getCounter(
             name: String,
             description: String,
             type: String,
@@ -323,7 +327,7 @@ public class PendenzMetrics<ID : Any>
                 .tag(TYPE, type)
                 .register(registry)
 
-        private fun timer(
+        private fun getTimer(
             name: String,
             description: String,
             meterTags: Tags,

@@ -48,7 +48,11 @@ internal class ScheduleGaugeRegistrar(
             .tags(SCHEDULE, name, TYPE, type)
             .register(registry)
         TimeGauge
-            .builder(SCHEDULE_LAST_SUCCESS, state.lastSucceededAt, TimeUnit.MILLISECONDS) { calculateMillisSince(it.get()) }
+            .builder(
+                SCHEDULE_LAST_SUCCESS,
+                state.lastSucceededAt,
+                TimeUnit.MILLISECONDS,
+            ) { calculateMillisSince(it.get()) }
             .description("Time since an occurrence of the schedule last succeeded; NaN when none did")
             .tags(tags)
             .tags(SCHEDULE, name, TYPE, type)
