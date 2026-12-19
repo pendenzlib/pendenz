@@ -1,6 +1,6 @@
 # Recurring cycles at a fixed interval
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-19
 
 ## Context
@@ -555,42 +555,23 @@ rules of ADR 0059 for `cron` hold:
   changelog (the rule, and the `ALTER TABLE` with its order at the
   entry of the table), a note in ADR 0059.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-19)
 
-Each with the proposal this draft follows.
+All as proposed.
 
-1. How a row holds the rule: an `anchor` beside `every` (proposed); a
-   column that names the rule; a second interval column.
-2. Whether a cycle can start before the anchor: no, the first cycle is
-   the anchor's (proposed); yes, the grid reaches back as in
-   `Schedule.every`.
-3. How the next start is counted: as for `cron`, from the later of the
-   clock and the planned start of the last cycle, so a cancel skips
-   one run and nothing is caught up (proposed); from the planned start
-   of the last cycle alone, which catches up.
-4. Whether cycles of the recurrence can overlap: no, the last cycle is
-   the predecessor and a long run skips times (proposed); yes, a cycle
-   starts on the grid beside one that runs.
-5. The first cycle: at the first time on the grid after the clock, so
-   a row first read at its anchor starts an interval later (proposed);
-   due at once, as for `afterEnd`, and on the grid from the second.
-6. The length of a day: 24 hours, no zone (proposed); a zone beside
-   the anchor for intervals of whole days.
-7. The anchor in code: required (proposed); optional with
-   `Instant.EPOCH`, as `Schedule.every`, which gives a Thursday at
-   00:00 UTC for seven and fourteen days.
-8. The names: `CycleRecurrence.atInterval(interval, anchor)`, the
-   class `AtInterval`, the column `anchor` (proposed); `every` for the
-   rule as in `Schedule.every`, which in the table names the other
-   rule; `onGrid` for the rule; `starts` or `first_start` for the
-   column, which would fit decision 2.
-9. An infinite anchor: the check of the generated table refuses it,
-   and a table without the check is not guarded in code, where
-   `infinity` fails the planning and is logged and `-infinity` is not
-   found (proposed); a guard in `CycleRecurrenceSetting.recurrence()`
-   for the date the driver returns for `-infinity`; no check.
-10. The precision of the anchor: cut to microseconds by
-    `CycleRecurrence.atInterval`, which is what the column holds
-    (proposed); to milliseconds, as the interval is stored, with an
-    anchor from SQL that is finer than what code can set; refused
-    when finer; kept, with stores that return different values.
+1. A row holds the rule as an `anchor` beside `every`.
+2. No cycle starts before the anchor; the first cycle is the anchor's.
+3. The next start is counted as for `cron`, from the later of the
+   clock and the planned start of the last cycle: a cancel skips one
+   run and nothing is caught up.
+4. Cycles of the recurrence do not overlap: the last cycle is the
+   predecessor, and a long run skips times.
+5. The first cycle is planned for the first time on the grid after the
+   clock, so a row first read at its anchor starts an interval later.
+6. A day is 24 hours; the rule has no zone.
+7. The anchor is required in code.
+8. The names are `CycleRecurrence.atInterval(interval, anchor)`, the
+   class `AtInterval` and the column `anchor`.
+9. The check of the generated table refuses an infinite anchor; a
+   table without the check is not guarded in code.
+10. `CycleRecurrence.atInterval` cuts the anchor to microseconds.
