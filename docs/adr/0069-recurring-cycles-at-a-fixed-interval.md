@@ -575,3 +575,62 @@ All as proposed.
 9. The check of the generated table refuses an infinite anchor; a
    table without the check is not guarded in code.
 10. `CycleRecurrence.atInterval` cuts the anchor to microseconds.
+
+## Noted during implementation
+
+Decided without asking:
+
+- **The anchor is the last constructor parameter, with a default**, of
+  `CycleRecurrenceSetting` (null) and of `CycleRecurrenceColumns`
+  (`"anchor"`). The constructors without it stay as overloads, so the
+  consequence "the constructors take the anchor" is an addition and no
+  break. In `CycleRecurrenceSetting` the anchor so stands behind
+  `everyByCalendar`, not beside `every`.
+- **`CycleRecurrence.AtInterval` cuts the anchor itself**, not only
+  the function `atInterval`: a rule read from a row and one built in
+  code are equal. It holds a `Schedule.every` for the grid and answers
+  the anchor while that lies ahead.
+- **`nextStart` computes "the later of the clock and the last planned
+  start" once**, for `cron` and `atInterval`; `cron` is unchanged by
+  it.
+- **`CycleRecurrenceSetting.recurrence()` names the anchor** when a
+  row has one beside a cron expression.
+- **The tests of the rule have a class of their own**,
+  `RecurringCycleAtIntervalTest`, beside `RecurringCycleTest`, which
+  has 859 lines; on PostgreSQL they are the group `AtAFixedInterval`
+  of `RecurringCycleEndToEndTest`.
+- **The guide carries the `ALTER TABLE` and the order of the
+  rollout**, in addition to the changelog the decision names.
+- No module but the core changed: the Java facade, the starter, the
+  metrics and the MCP server pass a `CycleRecurrence` through or do
+  not see it. `pendenz-core-java` got two tests.
+
+Deviations from the list of tests:
+
+- "`afterEnd(14 days)` in the same situation plans 06:00" is the test
+  of a rule changed to `afterEnd` before the cycle ends at 06:00.
+- "Two queues whose clocks are ten seconds apart plan no time twice
+  over four passes" runs over four hours with both queues passing in
+  each. Two further tests show a time on the grid between the clocks,
+  planned by the queue behind and skipped by the one ahead, each with
+  one queue.
+- The table "of the form before this decision" is the generated table
+  with the column dropped, which drops its check with it.
+- Not tested, as decided: an anchor `-infinity` in a table without
+  the check, and an anchor outside the range of the column.
+
+The counter-check, run twice on 2026-12-19 against the changed code:
+
+- With the anchor not guarded and not cut, `setRecurrence` not
+  updating it and the schema check not reading its type, 14 of the 340
+  tests around recurrences and the schema check failed.
+- With the rule counting like `afterEnd`, 21 of the 82 tests of the
+  two classes above failed.
+- New tests that passed in both runs show what the rule shares with
+  the others or what its class holds: the predecessor with `ANY`, a
+  paused planned cycle, a recurrence switched off, the start at the
+  anchor of a cycle that is planned, the listed anchor, the refused
+  intervals, equality, the rows the generated table refuses and
+  accepts, the queue on a table without the column, and "no time on
+  the grid twice" for two clocks, which the lock of the row and the
+  open cycle keep also for a rule that counts otherwise.
