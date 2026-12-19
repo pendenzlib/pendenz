@@ -42,7 +42,7 @@ class SchedulesFromJavaTest {
             pendenz.runPending();
 
             // Assert
-            List<TaskRecord<Long>> occurrences = pendenz.tasks();
+            List<TaskRecord<Long>> occurrences = pendenz.readTasks();
             assertThat(greeted).containsExactly("Ada");
             assertThat(occurrences).extracting(TaskRecord::getStatus)
                     .containsExactlyInAnyOrder(TaskStatus.SUCCEEDED, TaskStatus.SCHEDULED);
@@ -52,7 +52,7 @@ class SchedulesFromJavaTest {
     }
 
     @Test
-    void schedules_occurrenceSucceeded_lastSuccessAndNextFireTime() {
+    void readSchedules_occurrenceSucceeded_lastSuccessAndNextFireTime() {
         // Arrange: Monday 07:00 in Berlin, summer time; the first fire time is 07:30
         MutableClock clock = new MutableClock(Instant.parse("2026-10-19T05:00:00Z"));
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
@@ -67,7 +67,7 @@ class SchedulesFromJavaTest {
             pendenz.runPending();
 
             // Act
-            ScheduleState<Long> state = pendenz.schedules().get(0);
+            ScheduleState<Long> state = pendenz.readSchedules().get(0);
 
             // Assert
             assertThat(state.getName()).isEqualTo("morning");

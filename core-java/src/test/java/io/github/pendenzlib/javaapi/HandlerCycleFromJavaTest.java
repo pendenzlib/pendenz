@@ -32,7 +32,7 @@ class HandlerCycleFromJavaTest {
             pendenz.runPending();
 
             // Assert
-            List<TaskRecord<Long>> greetings = pendenz.tasks(new TaskQuery(null, Set.of("greet")));
+            List<TaskRecord<Long>> greetings = pendenz.readTasks(new TaskQuery(null, Set.of("greet")));
             assertThat(greetings).hasSize(2).extracting(TaskRecord::getParentId).containsOnly(starting);
         }
     }
@@ -55,7 +55,7 @@ class HandlerCycleFromJavaTest {
 
             // Assert
             assertThat(pendenz.cycles().find(4711L).orElseThrow().getDescription()).isEqualTo("autumn mailing");
-            List<TaskRecord<Long>> greetings = pendenz.tasks(new TaskQuery(null, Set.of("greet")));
+            List<TaskRecord<Long>> greetings = pendenz.readTasks(new TaskQuery(null, Set.of("greet")));
             assertThat(greetings).extracting(TaskRecord::getPriority).containsOnly(5);
             assertThat(greetings).extracting(TaskRecord::getResource).containsOnly("mail-server");
         }

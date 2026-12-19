@@ -381,7 +381,7 @@ class PendenzAutoConfigurationTest {
                 context.queue<Long>().runPending()
 
                 // Assert
-                val state = context.queue<Long>().schedules().single()
+                val state = context.queue<Long>().readSchedules().single()
                 assertThat(state.name).isEqualTo("daily-statement")
                 assertThat(state.nextRunTime?.atZone(ZoneOffset.UTC)?.toLocalTime()).isEqualTo(LocalTime.of(12, 30))
             }
@@ -416,7 +416,7 @@ class PendenzAutoConfigurationTest {
             app.withUserConfiguration(MailHandler::class.java, DailyStatementBean::class.java).run { context ->
                 // Assert
                 assertThat(context).hasNotFailed()
-                assertThat(context.queue<Long>().schedules()).isEmpty()
+                assertThat(context.queue<Long>().readSchedules()).isEmpty()
             }
         }
 
@@ -437,7 +437,7 @@ class PendenzAutoConfigurationTest {
                 val next =
                     context
                         .queue<Long>()
-                        .schedules()
+                        .readSchedules()
                         .single()
                         .nextRunTime
                 assertThat(next?.atZone(ZoneOffset.UTC)?.toLocalTime()).isEqualTo(LocalTime.of(3, 15))

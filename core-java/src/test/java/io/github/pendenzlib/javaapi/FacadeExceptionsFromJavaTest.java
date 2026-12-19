@@ -60,7 +60,7 @@ class FacadeExceptionsFromJavaTest {
         return PendenzJava.builder(new TaskTable<>(IdType.BIGINT))
                 .connectionProvider(new BlockingConnectionProvider() {
                     @Override
-                    public <T> T inTransaction(Function<Connection, T> block) throws Exception {
+                    public <T> T runInTransaction(Function<Connection, T> block) throws Exception {
                         throw failure;
                     }
                 })

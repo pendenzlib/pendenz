@@ -90,7 +90,7 @@ public class PendenzJava<ID : Any> private constructor(
         type: TaskType<P>,
         payload: P,
         options: EnqueueOptions<ID> = EnqueueOptions(),
-    ): ID = blocking { pendenz.enqueue(type, payload, options) }
+    ): ID = runBlockingUnchecked { pendenz.enqueue(type, payload, options) }
 
     /** Enqueues inside the caller's transaction; the caller commits. */
     @JvmOverloads
@@ -100,7 +100,7 @@ public class PendenzJava<ID : Any> private constructor(
         type: TaskType<P>,
         payload: P,
         options: EnqueueOptions<ID> = EnqueueOptions(),
-    ): ID = jdbc { pendenz.enqueue(connection, type, payload, options) }
+    ): ID = runJdbcCall { pendenz.enqueue(connection, type, payload, options) }
 
     /**
      * Enqueues [requests] in one transaction and blocks until they are
@@ -114,7 +114,7 @@ public class PendenzJava<ID : Any> private constructor(
     public fun enqueueAll(
         requests: List<EnqueueRequest<ID, *>>,
         createdBy: String? = null,
-    ): List<ID> = blocking { pendenz.enqueueAll(requests, createdBy) }
+    ): List<ID> = runBlockingUnchecked { pendenz.enqueueAll(requests, createdBy) }
 
     /** Enqueues [requests] inside the caller's transaction; the caller commits. */
     @JvmOverloads
@@ -123,7 +123,7 @@ public class PendenzJava<ID : Any> private constructor(
         connection: Connection,
         requests: List<EnqueueRequest<ID, *>>,
         createdBy: String? = null,
-    ): List<ID> = jdbc { pendenz.enqueueAll(connection, requests, createdBy) }
+    ): List<ID> = runJdbcCall { pendenz.enqueueAll(connection, requests, createdBy) }
 
     /**
      * Enqueues without blocking the caller. The write runs on another thread,
@@ -148,7 +148,7 @@ public class PendenzJava<ID : Any> private constructor(
     }
 
     /** Reads a task back, empty when there is none. */
-    public fun find(id: ID): Optional<TaskRecord<ID>> = Optional.ofNullable(blocking { pendenz.find(id) })
+    public fun find(id: ID): Optional<TaskRecord<ID>> = Optional.ofNullable(runBlockingUnchecked { pendenz.find(id) })
 
     public fun findAsync(id: ID): CompletableFuture<Optional<TaskRecord<ID>>> {
         checkOpen()
@@ -157,13 +157,14 @@ public class PendenzJava<ID : Any> private constructor(
 
     /** The tasks matching [query], newest first. See [Pendenz.readTasks]. */
     @JvmOverloads
-    public fun tasks(query: TaskQuery = TaskQuery()): List<TaskRecord<ID>> = blocking { pendenz.readTasks(query) }
+    public fun readTasks(query: TaskQuery = TaskQuery()): List<TaskRecord<ID>> =
+        runBlockingUnchecked { pendenz.readTasks(query) }
 
     /** What waits in the table, per task type. See [Pendenz.readBacklog]. */
-    public fun backlog(): List<Backlog> = blocking { pendenz.readBacklog() }
+    public fun readBacklog(): List<Backlog> = runBlockingUnchecked { pendenz.readBacklog() }
 
     /** Where every schedule of this queue stands. See [Pendenz.readSchedules]. */
-    public fun schedules(): List<ScheduleState<ID>> = blocking { pendenz.readSchedules() }
+    public fun readSchedules(): List<ScheduleState<ID>> = runBlockingUnchecked { pendenz.readSchedules() }
 
     /** The Kotlin queue behind this facade, for modules such as `pendenz-mcp` that build on it. */
     public fun asKotlin(): Pendenz<ID> = pendenz
@@ -172,19 +173,19 @@ public class PendenzJava<ID : Any> private constructor(
     public fun resume(
         id: ID,
         actor: String,
-    ): Boolean = blocking { pendenz.resume(id, actor) }
+    ): Boolean = runBlockingUnchecked { pendenz.resume(id, actor) }
 
     @JvmOverloads
     public fun restart(
         id: ID,
         actor: String? = null,
-    ): Boolean = blocking { pendenz.restart(id, actor) }
+    ): Boolean = runBlockingUnchecked { pendenz.restart(id, actor) }
 
     @JvmOverloads
     public fun complete(
         id: ID,
         actor: String? = null,
-    ): Boolean = blocking { pendenz.complete(id, actor) }
+    ): Boolean = runBlockingUnchecked { pendenz.complete(id, actor) }
 
     /** Holds a task that waits to run, with the reason. See [Pendenz.hold]. */
     @JvmOverloads
@@ -192,7 +193,7 @@ public class PendenzJava<ID : Any> private constructor(
         id: ID,
         reason: String,
         actor: String? = null,
-    ): Boolean = blocking { pendenz.hold(id, reason, actor) }
+    ): Boolean = runBlockingUnchecked { pendenz.hold(id, reason, actor) }
 
     /**
      * Cancels a task that is not finished; a [reason] is written to its status reason column. See
@@ -203,7 +204,7 @@ public class PendenzJava<ID : Any> private constructor(
         id: ID,
         reason: String? = null,
         actor: String? = null,
-    ): Boolean = blocking { pendenz.cancel(id, reason, actor) }
+    ): Boolean = runBlockingUnchecked { pendenz.cancel(id, reason, actor) }
 
     /** The operations on cycles and on the rules by which they recur. See [Pendenz.cycles]. */
     public fun cycles(): CyclesJava<ID> = CyclesJava(pendenz.cycles)
@@ -218,13 +219,17 @@ public class PendenzJava<ID : Any> private constructor(
     public fun setExecutionTimeout(
         type: TaskType<*>,
         timeout: Duration,
-    ): Unit = blocking { pendenz.setExecutionTimeout(type, timeout) }
+    ): Unit = runBlockingUnchecked { pendenz.setExecutionTimeout(type, timeout) }
 
     /** Removes the timeout of the task type named [type] from the table. See [Pendenz.removeExecutionTimeout]. */
-    public fun removeExecutionTimeout(type: String): Boolean = blocking { pendenz.removeExecutionTimeout(type) }
+    public fun removeExecutionTimeout(type: String): Boolean =
+        runBlockingUnchecked { pendenz.removeExecutionTimeout(type) }
 
     /** Every row of the timeout table as it stands, by type. See [Pendenz.readExecutionTimeouts]. */
-    public fun executionTimeouts(): List<ExecutionTimeoutSetting> = blocking { pendenz.readExecutionTimeouts() }
+    public fun readExecutionTimeouts(): List<ExecutionTimeoutSetting> =
+        runBlockingUnchecked {
+            pendenz.readExecutionTimeouts()
+        }
 
     /**
      * Runs every due task and returns how many ran, blocking the calling
@@ -232,20 +237,21 @@ public class PendenzJava<ID : Any> private constructor(
      * pool by default. See [Pendenz.runPending].
      */
     @JvmOverloads
-    public fun runPending(options: WorkerOptions = WorkerOptions()): Int = blocking { pendenz.runPending(options) }
+    public fun runPending(options: WorkerOptions = WorkerOptions()): Int =
+        runBlockingUnchecked { pendenz.runPending(options) }
 
     /** Applies retention once and returns how many rows went. See [Pendenz.runMaintenance]. */
     @JvmOverloads
     public fun runMaintenance(options: WorkerOptions = WorkerOptions()): Int =
-        blocking { pendenz.runMaintenance(options) }
+        runBlockingUnchecked { pendenz.runMaintenance(options) }
 
     /**
      * How far the clock of this queue is from the time of its database: positive when the clock is ahead,
      * negative when it is behind, empty when the store gives no time, as the in-memory store does. See
      * [Pendenz.measureClockDifference] and ADR 0058.
      */
-    public fun clockDifference(): Optional<Duration> =
-        Optional.ofNullable(blocking { pendenz.measureClockDifference() })
+    public fun measureClockDifference(): Optional<Duration> =
+        Optional.ofNullable(runBlockingUnchecked { pendenz.measureClockDifference() })
 
     /** Starts a worker on this queue's own threads. Close the handle, or this queue, to stop it. */
     @JvmOverloads
@@ -389,15 +395,18 @@ public class PendenzJava<ID : Any> private constructor(
                 }
             }
 
-        /** Registers a task type with a blocking handler that produces a result, stored and validated per [result]. */
+        /**
+         * Registers a task type with a blocking handler that produces a result, stored and validated per
+         * [resultConfig].
+         */
         public fun <P : Any, R : Any> register(
             type: TaskType<P>,
-            result: TaskResultConfig<P, R>,
+            resultConfig: TaskResultConfig<P, R>,
             handler: JavaResultHandler<ID, P, R>,
         ): Builder<ID> =
             apply {
                 registrations += { dispatcher, interceptors ->
-                    inner.register(type, result, handler.asResultHandler(dispatcher, interceptors))
+                    inner.register(type, resultConfig, handler.asResultHandler(dispatcher, interceptors))
                 }
             }
 
@@ -444,9 +453,9 @@ public class PendenzJava<ID : Any> private constructor(
         @JvmStatic
         public fun builder(): Builder<Long> = builder(TaskTable())
 
-        /** A builder for [table], whose id type becomes the queue's. */
+        /** A builder for [taskTable], whose id type becomes the queue's. */
         @JvmStatic
-        public fun <ID : Any> builder(table: TaskTable<ID>): Builder<ID> = Builder(Pendenz.builder(table))
+        public fun <ID : Any> builder(taskTable: TaskTable<ID>): Builder<ID> = Builder(Pendenz.builder(taskTable))
 
         /**
          * The facade in front of [pendenz], a queue built with the Kotlin

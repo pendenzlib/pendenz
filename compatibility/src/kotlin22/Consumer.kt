@@ -52,6 +52,6 @@ fun main() {
         pendenz.enqueue(greet, "Ada")
         pendenz.runPending(WorkerOptions(pollInterval = Duration.ofMillis(10)))
     }
-    PendenzJava.wrap(pendenz).use { println(it.backlog()) }
+    PendenzJava.wrap(pendenz).use { println(it.readBacklog()) }
     println(PostgresDdlGenerator.createTable(TaskTable(name = "greeting_task"), greet))
 }

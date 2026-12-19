@@ -18,13 +18,13 @@ public class ResourcesJava internal constructor(
     public fun setLimit(
         name: String,
         maxRunning: Int,
-    ): Unit = blocking { resources.setLimit(name, maxRunning) }
+    ): Unit = runBlockingUnchecked { resources.setLimit(name, maxRunning) }
 
     /** Removes the limit for [name]. See [ResourceService.removeLimit]. */
-    public fun removeLimit(name: String): Boolean = blocking { resources.removeLimit(name) }
+    public fun removeLimit(name: String): Boolean = runBlockingUnchecked { resources.removeLimit(name) }
 
     /** Every resource limit. See [ResourceService.readLimits]. */
-    public fun readLimits(): List<ResourceLimit> = blocking { resources.readLimits() }
+    public fun readLimits(): List<ResourceLimit> = runBlockingUnchecked { resources.readLimits() }
 
     /**
      * Sets how many tasks of a resource, or of a `LIKE` pattern, may be claimed within any window of length
@@ -34,24 +34,24 @@ public class ResourcesJava internal constructor(
         name: String,
         maxStarts: Int,
         per: Duration,
-    ): Unit = blocking { resources.setRate(name, maxStarts, per) }
+    ): Unit = runBlockingUnchecked { resources.setRate(name, maxStarts, per) }
 
     /** Removes the rate for [name]. See [ResourceService.removeRate]. */
-    public fun removeRate(name: String): Boolean = blocking { resources.removeRate(name) }
+    public fun removeRate(name: String): Boolean = runBlockingUnchecked { resources.removeRate(name) }
 
     /** Every resource rate. See [ResourceService.readRates]. */
-    public fun readRates(): List<ResourceRate> = blocking { resources.readRates() }
+    public fun readRates(): List<ResourceRate> = runBlockingUnchecked { resources.readRates() }
 
     /** Blocks a resource, or a `LIKE` pattern, until [blockedUntil]. See [ResourceService.block]. */
     public fun block(
         name: String,
         blockedUntil: Instant,
         reason: String,
-    ): Unit = blocking { resources.block(name, blockedUntil, reason) }
+    ): Unit = runBlockingUnchecked { resources.block(name, blockedUntil, reason) }
 
     /** Lifts the block of [name]. See [ResourceService.unblock]. */
-    public fun unblock(name: String): Boolean = blocking { resources.unblock(name) }
+    public fun unblock(name: String): Boolean = runBlockingUnchecked { resources.unblock(name) }
 
     /** Every resource block. See [ResourceService.readBlocks]. */
-    public fun readBlocks(): List<ResourceBlock> = blocking { resources.readBlocks() }
+    public fun readBlocks(): List<ResourceBlock> = runBlockingUnchecked { resources.readBlocks() }
 }

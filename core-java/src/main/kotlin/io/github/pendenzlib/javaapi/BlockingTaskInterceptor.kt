@@ -15,30 +15,30 @@ import io.github.pendenzlib.TaskContext
  *
  * The rules of [io.github.pendenzlib.listener.TaskInterceptor] apply: what it
  * throws counts as the handler's exception, and it must call
- * [Proceed.proceed] exactly once, or the attempt fails with an
+ * [BlockingTaskInterceptorChain.proceed] exactly once, or the attempt fails with an
  * [IllegalStateException].
  */
 public fun interface BlockingTaskInterceptor<ID : Any> {
     @Throws(Exception::class)
     public fun intercept(
         context: TaskContext<ID>,
-        proceed: Proceed,
+        chain: BlockingTaskInterceptorChain,
     )
 }
 
 /** Runs the next interceptor, or the handler when this is the innermost. */
-public fun interface Proceed {
+public fun interface BlockingTaskInterceptorChain {
     @Throws(Exception::class)
     public fun proceed()
 }
 
 /** Runs one blocking handler through the interceptors, outermost first, and checks each calls proceed once. */
-internal class BlockingRun<ID : Any, R>(
+internal class BlockingTaskInterceptorRunner<ID : Any, R>(
     private val interceptors: List<BlockingTaskInterceptor<ID>>,
     private val context: TaskContext<ID>,
     private val handler: () -> R,
 ) {
-    private var completed: Completed<R>? = null
+    private var completed: CompletedCallResult<R>? = null
     private var thrown: Throwable? = null
 
     fun run(): R {
@@ -72,10 +72,10 @@ internal class BlockingRun<ID : Any, R>(
     @Suppress("TooGenericExceptionCaught") // kept to be rethrown should an interceptor swallow it
     private fun runHandler() {
         try {
-            completed = Completed(handler())
-        } catch (e: Throwable) {
-            thrown = e
-            throw e
+            completed = CompletedCallResult(handler())
+        } catch (exception: Throwable) {
+            thrown = exception
+            throw exception
         }
     }
 

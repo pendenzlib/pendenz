@@ -15,7 +15,7 @@ class BacklogFromJavaTest {
     static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE);
 
     @Test
-    void backlog_twoPendingTasks_countsTwoPendingForTheType() {
+    void readBacklog_twoPendingTasks_countsTwoPendingForTheType() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
                 .register(GREET, (ctx, p) -> {})
@@ -25,7 +25,7 @@ class BacklogFromJavaTest {
             pendenz.enqueue(GREET, new Greeting("Grace"));
 
             // Act
-            List<Backlog> backlog = pendenz.backlog();
+            List<Backlog> backlog = pendenz.readBacklog();
 
             // Assert
             assertThat(backlog).extracting(Backlog::getType).containsExactly("greet");

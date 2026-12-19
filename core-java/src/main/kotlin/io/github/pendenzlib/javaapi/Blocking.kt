@@ -8,14 +8,14 @@ import java.sql.SQLException
 
 /**
  * [runBlocking] for a method of the facade: no checked exception leaves
- * it, see [unchecked].
+ * it, see [toUncheckedException].
  */
 @Suppress("TooGenericExceptionCaught") // every checked exception is translated, whatever its type
-internal fun <T> blocking(block: suspend CoroutineScope.() -> T): T =
+internal fun <T> runBlockingUnchecked(block: suspend CoroutineScope.() -> T): T =
     try {
         runBlocking(block = block)
-    } catch (e: Exception) {
-        throw unchecked(e)
+    } catch (exception: Exception) {
+        throw toUncheckedException(exception)
     }
 
 /**
@@ -26,44 +26,44 @@ internal fun <T> blocking(block: suspend CoroutineScope.() -> T): T =
  */
 internal fun stopAndJoin(job: Job) {
     job.cancel()
-    if (Thread.currentThread().isInterrupted) throw unchecked(InterruptedException())
-    blocking { job.join() }
+    if (Thread.currentThread().isInterrupted) throw toUncheckedException(InterruptedException())
+    runBlockingUnchecked { job.join() }
 }
 
 /**
  * Calls the core for a method that takes the caller's connection and
  * declares [SQLException]: that exception passes, any other checked one
- * is wrapped as in [unchecked].
+ * is wrapped as in [toUncheckedException].
  */
 @Suppress("TooGenericExceptionCaught") // every checked exception is translated, whatever its type
-internal inline fun <T> jdbc(block: () -> T): T =
+internal inline fun <T> runJdbcCall(block: () -> T): T =
     try {
         block()
-    } catch (e: SQLException) {
-        throw e
-    } catch (e: Exception) {
-        throw unchecked(e)
+    } catch (exception: SQLException) {
+        throw exception
+    } catch (exception: Exception) {
+        throw toUncheckedException(exception)
     }
 
 /**
- * What a method of the facade throws for [e] (ADR 0066): an unchecked
+ * What a method of the facade throws for [exception] (ADR 0066): an unchecked
  * exception as it is, an [SQLException] as [PendenzSqlException], any
  * other checked exception as [UndeclaredThrowableException]. An
  * [InterruptedException] sets the interrupt flag of the thread again,
  * which `runBlocking` has cleared when it threw.
  */
-internal fun unchecked(e: Exception): RuntimeException =
-    when (e) {
+internal fun toUncheckedException(exception: Exception): RuntimeException =
+    when (exception) {
         is RuntimeException -> {
-            e
+            exception
         }
 
         is SQLException -> {
-            PendenzSqlException(e)
+            PendenzSqlException(exception)
         }
 
         else -> {
-            if (e is InterruptedException) Thread.currentThread().interrupt()
-            UndeclaredThrowableException(e, e.toString())
+            if (exception is InterruptedException) Thread.currentThread().interrupt()
+            UndeclaredThrowableException(exception, exception.toString())
         }
     }

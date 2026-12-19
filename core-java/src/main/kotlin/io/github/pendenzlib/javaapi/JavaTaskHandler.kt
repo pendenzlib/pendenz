@@ -49,7 +49,9 @@ public fun <ID : Any, P : Any> JavaTaskHandler<ID, P>.asTaskHandler(
     interceptors: List<BlockingTaskInterceptor<ID>>,
 ): TaskHandler<ID, P> =
     TaskHandler { context, payload ->
-        blocking(dispatcher) { BlockingRun(interceptors, context) { handle(context, payload) }.run() }
+        runBlockingHandler(dispatcher) {
+            BlockingTaskInterceptorRunner(interceptors, context) { handle(context, payload) }.run()
+        }
     }
 
 /** This handler as a [TaskHandler] that runs it on [executor], for Java callers with an executor of their own. */
@@ -63,15 +65,17 @@ public fun <ID : Any, P : Any> JavaTaskHandler<ID, P>.asTaskHandler(executor: Ex
  * is recorded rather than thrown away (ADR 0005). An interrupt that a call of
  * the blocking facade inside the block has wrapped counts as the interrupt.
  */
-internal suspend fun <R> blocking(
+internal suspend fun <R> runBlockingHandler(
     dispatcher: CoroutineDispatcher,
     block: () -> R,
 ): R {
-    val completed = AtomicReference<Completed<R>?>(null)
+    val completed = AtomicReference<CompletedCallResult<R>?>(null)
     try {
-        return runInterruptible(dispatcher) { interruptedAsThrown(block).also { completed.set(Completed(it)) } }
-    } catch (e: CancellationException) {
-        return completed.get()?.value ?: throw e
+        return runInterruptible(
+            dispatcher,
+        ) { runWithInterruptUnwrapped(block).also { completed.set(CompletedCallResult(it)) } }
+    } catch (exception: CancellationException) {
+        return completed.get()?.value ?: throw exception
     }
 }
 
@@ -83,16 +87,16 @@ internal suspend fun <R> blocking(
  * clears it only for an interrupt of its own, so after one from elsewhere the thread would go back to its
  * pool interrupted and fail the next handler at its first wait.
  */
-private fun <R> interruptedAsThrown(block: () -> R): R =
+private fun <R> runWithInterruptUnwrapped(block: () -> R): R =
     try {
         block()
-    } catch (e: UndeclaredThrowableException) {
-        val interrupt = e.cause as? InterruptedException ?: throw e
+    } catch (exception: UndeclaredThrowableException) {
+        val interrupt = exception.cause as? InterruptedException ?: throw exception
         Thread.interrupted()
         throw interrupt
     }
 
 /** Holds a value so that a completed block returning `Unit` is told apart from one that never completed. */
-internal class Completed<R>(
+internal class CompletedCallResult<R>(
     val value: R,
 )

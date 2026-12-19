@@ -48,13 +48,13 @@ class ExecutionTimeoutsFromJavaTest {
     }
 
     @Test
-    void executionTimeouts_typeWithATimeout_listsTheRowAsUsable() {
+    void readExecutionTimeouts_typeWithATimeout_listsTheRowAsUsable() {
         try (PendenzJava<Long> pendenz = inMemory()) {
             // Arrange
             pendenz.setExecutionTimeout(GREET, HALF_AN_HOUR);
 
             // Act
-            List<ExecutionTimeoutSetting> listed = pendenz.executionTimeouts();
+            List<ExecutionTimeoutSetting> listed = pendenz.readExecutionTimeouts();
 
             // Assert
             assertThat(listed).hasSize(1);
@@ -75,7 +75,7 @@ class ExecutionTimeoutsFromJavaTest {
 
             // Assert
             assertThat(removed).isTrue();
-            assertThat(pendenz.executionTimeouts()).isEmpty();
+            assertThat(pendenz.readExecutionTimeouts()).isEmpty();
         }
     }
 

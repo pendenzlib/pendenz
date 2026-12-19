@@ -83,7 +83,7 @@ class RecurringCyclesFromJavaTest {
     }
 
     @Test
-    void recurrences_atInterval_listsTheRowWithItsIntervalAndAnchor() {
+    void readRecurrences_atInterval_listsTheRowWithItsIntervalAndAnchor() {
         try (PendenzJava<Long> pendenz = builder().build()) {
             // Arrange
             pendenz.cycles().setRecurrence(GREET, EVERY_SECOND_MONDAY);
@@ -99,7 +99,7 @@ class RecurringCyclesFromJavaTest {
     }
 
     @Test
-    void recurrences_cronWithoutAZone_listsTheRowWithItsRuleInUtc() {
+    void readRecurrences_cronWithoutAZone_listsTheRowWithItsRuleInUtc() {
         try (PendenzJava<Long> pendenz = builder().build()) {
             // Arrange
             pendenz.cycles().setRecurrence(GREET, CycleRecurrence.cron("0 3 * * *"));

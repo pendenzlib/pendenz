@@ -98,7 +98,7 @@ class CyclesFromJavaTest {
 
             // Assert
             assertThat(id).isEqualTo(4711L);
-            TaskRecord<Long> task = pendenz.tasks(new TaskQuery(null, Set.of(), Set.of(), "autumn-mailing")).get(0);
+            TaskRecord<Long> task = pendenz.readTasks(new TaskQuery(null, Set.of(), Set.of(), "autumn-mailing")).get(0);
             assertThat(task.getResource()).isEqualTo("mail-server");
         }
     }
@@ -166,7 +166,7 @@ class CyclesFromJavaTest {
             assertThat(cycle.getId()).isEqualTo(900L);
             assertThat(cycle.getDescription()).isEqualTo("autumn mailing");
             assertThat(cycle.getCreatedBy()).isEqualTo("marketing");
-            TaskRecord<Long> task = pendenz.tasks().get(0);
+            TaskRecord<Long> task = pendenz.readTasks().get(0);
             assertThat(task.getPriority()).isEqualTo(2);
             assertThat(task.getResource()).isEqualTo("mail-server");
             assertThat(task.getCorrelationId()).isEqualTo("autumn-2026");

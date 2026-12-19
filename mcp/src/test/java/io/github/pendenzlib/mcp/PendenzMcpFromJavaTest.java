@@ -81,7 +81,7 @@ class PendenzMcpFromJavaTest {
             // Assert
             assertThat(answer.isError()).isTrue();
             assertThat(answer.text("error")).contains("greet").contains("not accepted");
-            assertThat(pendenz.tasks(new TaskQuery())).isEmpty();
+            assertThat(pendenz.readTasks(new TaskQuery())).isEmpty();
         }
     }
 

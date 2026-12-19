@@ -139,7 +139,7 @@ class JavaFacadeEndToEndTest {
             final AtomicInteger transactions = new AtomicInteger();
 
             @Override
-            public <T> T inTransaction(Function<Connection, T> block) throws Exception {
+            public <T> T runInTransaction(Function<Connection, T> block) throws Exception {
                 transactions.incrementAndGet();
                 try (Connection connection = db.getDataSource().getConnection()) {
                     connection.setAutoCommit(false);

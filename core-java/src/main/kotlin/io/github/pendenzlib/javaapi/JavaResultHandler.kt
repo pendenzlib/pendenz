@@ -32,8 +32,8 @@ public fun <ID : Any, P : Any, R : Any> JavaResultHandler<ID, P, R>.asResultHand
     interceptors: List<BlockingTaskInterceptor<ID>>,
 ): ResultProducingTaskHandler<ID, P, R> =
     ResultProducingTaskHandler { context, payload ->
-        blocking(dispatcher) {
-            BlockingRun(interceptors, context) {
+        runBlockingHandler(dispatcher) {
+            BlockingTaskInterceptorRunner(interceptors, context) {
                 // Java can return null where Kotlin promises a value; fail the attempt here, naming the type
                 val result: R? = handle(context, payload)
                 checkNotNull(result) {

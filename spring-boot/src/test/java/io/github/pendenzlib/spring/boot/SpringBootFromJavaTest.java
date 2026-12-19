@@ -116,12 +116,12 @@ class SpringBootFromJavaTest {
     }
 
     @Test
-    void schedules_scheduleRegistrationBean_queueKeepsItsNextRunAtTheDeclaredTime() {
+    void readSchedules_scheduleRegistrationBean_queueKeepsItsNextRunAtTheDeclaredTime() {
         // Act
         pendenz.runPending();
 
         // Assert
-        ScheduleState<Long> statement = pendenz.schedules().get(0);
+        ScheduleState<Long> statement = pendenz.readSchedules().get(0);
         assertThat(statement.getName()).isEqualTo("monthly-statement");
         assertThat(statement.getNextRunTime().atZone(ZoneOffset.UTC).getDayOfMonth()).isEqualTo(1);
     }

@@ -21,7 +21,7 @@ class ClockDifferenceFromJavaTest {
     static final PostgresDatabase db = new PostgresDatabase();
 
     @Test
-    void clockDifference_clockOneHourAheadOfPostgres_oneHourToWithinASecond() {
+    void measureClockDifference_clockOneHourAheadOfPostgres_oneHourToWithinASecond() {
         // Arrange
         TaskTable<Long> table = db.createTable();
         Clock ahead = Clock.offset(Clock.systemUTC(), Duration.ofHours(1));
@@ -32,7 +32,7 @@ class ClockDifferenceFromJavaTest {
                 .build()) {
 
             // Act
-            Optional<Duration> difference = pendenz.clockDifference();
+            Optional<Duration> difference = pendenz.measureClockDifference();
 
             // Assert
             assertThat(difference).isPresent();
@@ -41,11 +41,11 @@ class ClockDifferenceFromJavaTest {
     }
 
     @Test
-    void clockDifference_inMemoryStore_empty() {
+    void measureClockDifference_inMemoryStore_empty() {
         try (PendenzJava<Long> pendenz =
                 PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build()) {
 
-            Optional<Duration> difference = pendenz.clockDifference();
+            Optional<Duration> difference = pendenz.measureClockDifference();
 
             assertThat(difference).isEmpty();
         }
