@@ -231,6 +231,7 @@ that is its receiver.
 | `read` | asks the database and returns rows or a value |
 | `find` | asks for one thing; null when it is absent |
 | `count` | asks how many |
+| `measure` | asks the database and compares with a value of its own: `measureClockDifference()` |
 | `calculate` | computes from its arguments and touches nothing |
 | `resolve` | derives a value from its arguments or from the context of the call |
 | `evaluate`, `filter`, `format`, `migrate`, `generate` | the one function of a `Rule`, `Filter`, `Formatter`, `Migrator`, `Generator` |
