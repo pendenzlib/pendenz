@@ -19,38 +19,40 @@ import tools.jackson.databind.json.JsonMapper
  * reason, payload classes should not carry `@JsonTypeInfo(use = CLASS)`;
  * name subtypes with `@JsonSubTypes` instead. See ADR 0012.
  */
-public class JacksonCodec<P : Any> private constructor(
+public class JacksonPayloadCodec<P : Any> private constructor(
     private val mapper: ObjectMapper,
-    private val type: JavaType,
+    private val payloadType: JavaType,
 ) : PayloadCodec<P> {
     override fun encode(payload: P): String = mapper.writeValueAsString(payload)
 
-    override fun decode(text: String): P = mapper.readValue(text, type)
+    override fun decode(text: String): P = mapper.readValue(text, payloadType)
 
     public companion object {
         /**
-         * A codec for [type] with [mapper], a plain `JsonMapper` when omitted.
+         * A codec for [payloadClass] with [mapper], a plain `JsonMapper` when omitted.
          *
          * @throws IllegalArgumentException when [mapper] has default typing activated.
          */
         @JvmStatic
         @JvmOverloads
         public fun <P : Any> of(
-            type: Class<P>,
+            payloadClass: Class<P>,
             mapper: ObjectMapper = defaultMapper(),
-        ): JacksonCodec<P> = JacksonCodec(requireNoDefaultTyping(mapper), mapper.constructType(type))
+        ): JacksonPayloadCodec<P> =
+            JacksonPayloadCodec(requireNoDefaultTyping(mapper), mapper.constructType(payloadClass))
 
         /**
-         * A codec for a generic type such as `List<Invoice>`, described by a [TypeReference].
+         * A codec for a generic type such as `List<Invoice>`, described by a [TypeReference], [payloadType].
          *
          * @throws IllegalArgumentException when [mapper] has default typing activated.
          */
         @JvmStatic
         @JvmOverloads
         public fun <P : Any> of(
-            type: TypeReference<P>,
+            payloadType: TypeReference<P>,
             mapper: ObjectMapper = defaultMapper(),
-        ): JacksonCodec<P> = JacksonCodec(requireNoDefaultTyping(mapper), mapper.constructType(type))
+        ): JacksonPayloadCodec<P> =
+            JacksonPayloadCodec(requireNoDefaultTyping(mapper), mapper.constructType(payloadType))
 
         /** Every kind of default typing covers `Object`, so asking for it finds any. */
         private fun requireNoDefaultTyping(mapper: ObjectMapper): ObjectMapper {

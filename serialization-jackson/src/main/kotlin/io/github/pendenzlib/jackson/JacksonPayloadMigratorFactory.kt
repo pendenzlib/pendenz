@@ -15,37 +15,38 @@ import java.util.function.UnaryOperator
  * A step that fails, say because the stored document is not what it
  * expects, fails the task at once, without retries. See ADR 0010.
  */
-public object JacksonPayloadUpgrade {
+public object JacksonPayloadMigratorFactory {
     /**
-     * An upgrade that hands the JSON object stored in [column], `payload`
+     * A migrator that hands the JSON object stored in [column], `payload`
      * by default, to [rewrite] and stores what comes back. Other columns
      * stay.
      */
     @JvmStatic
     @JvmOverloads
-    public fun json(
+    public fun createJsonMigrator(
         mapper: ObjectMapper = JsonMapper.builder().build(),
         column: String = JsonPayloadMapping.DEFAULT_COLUMN,
         rewrite: UnaryOperator<ObjectNode>,
     ): PayloadMigrator =
-        node(mapper, column) { node ->
+        createNodeMigrator(mapper, column) { node ->
             require(node is ObjectNode) { "payload is not a JSON object" }
             rewrite.apply(node)
         }
 
     /**
-     * Like [json] for any JSON document, an array included, as the codec
+     * Like [createJsonMigrator] for any JSON document, an array included, as the codec
      * stores a `List` payload.
      */
     @JvmStatic
     @JvmOverloads
-    public fun node(
+    public fun createNodeMigrator(
         mapper: ObjectMapper = JsonMapper.builder().build(),
         column: String = JsonPayloadMapping.DEFAULT_COLUMN,
         rewrite: UnaryOperator<JsonNode>,
     ): PayloadMigrator =
-        PayloadMigrator { values ->
-            val text = values[column] as? String ?: throw IllegalArgumentException("no JSON in column '$column'")
-            values + (column to mapper.writeValueAsString(rewrite.apply(mapper.readTree(text))))
+        PayloadMigrator { columnValues ->
+            val text =
+                columnValues[column] as? String ?: throw IllegalArgumentException("no JSON in column '$column'")
+            columnValues + (column to mapper.writeValueAsString(rewrite.apply(mapper.readTree(text))))
         }
 }

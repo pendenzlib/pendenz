@@ -22,7 +22,7 @@ import tools.jackson.databind.jsontype.BasicPolymorphicTypeValidator;
 import tools.jackson.databind.node.ArrayNode;
 
 /** Written in Java on purpose: the module exists for teams that write their payloads in Java. */
-class JacksonCodecTest {
+class JacksonPayloadCodecTest {
 
     record SendInvoice(long invoiceId, String currency, LocalDate dueOn) {}
 
@@ -31,7 +31,7 @@ class JacksonCodecTest {
         @Test
         void codec_recordWithADate_encodesToJsonAndDecodesBack() {
             // Arrange
-            JacksonCodec<SendInvoice> codec = JacksonCodec.of(SendInvoice.class);
+            JacksonPayloadCodec<SendInvoice> codec = JacksonPayloadCodec.of(SendInvoice.class);
             SendInvoice invoice = new SendInvoice(42, "EUR", LocalDate.of(2026, 11, 30));
 
             String text = codec.encode(invoice);
@@ -44,7 +44,7 @@ class JacksonCodecTest {
         @Test
         void codec_genericListType_decodesTheElements() {
             // Arrange
-            JacksonCodec<List<SendInvoice>> codec = JacksonCodec.of(new TypeReference<>() {});
+            JacksonPayloadCodec<List<SendInvoice>> codec = JacksonPayloadCodec.of(new TypeReference<>() {});
             List<SendInvoice> batch = List.of(new SendInvoice(1, "EUR", LocalDate.of(2026, 1, 1)));
 
             List<SendInvoice> decoded = codec.decode(codec.encode(batch));
@@ -56,7 +56,7 @@ class JacksonCodecTest {
         void codec_ownMapper_isUsedForEncoding() {
             // Arrange
             JsonMapper mapper = JsonMapper.builder().enable(tools.jackson.databind.SerializationFeature.INDENT_OUTPUT).build();
-            JacksonCodec<SendInvoice> codec = JacksonCodec.of(SendInvoice.class, mapper);
+            JacksonPayloadCodec<SendInvoice> codec = JacksonPayloadCodec.of(SendInvoice.class, mapper);
 
             String text = codec.encode(new SendInvoice(7, "CHF", LocalDate.of(2026, 2, 2)));
 
@@ -72,7 +72,7 @@ class JacksonCodecTest {
                     .activateDefaultTyping(BasicPolymorphicTypeValidator.builder().allowIfBaseType(Object.class).build())
                     .build();
 
-            assertThatThrownBy(() -> JacksonCodec.of(SendInvoice.class, typing))
+            assertThatThrownBy(() -> JacksonPayloadCodec.of(SendInvoice.class, typing))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("default typing");
         }
@@ -83,9 +83,9 @@ class JacksonCodecTest {
         @Test
         void upgrade_storedVersionWithoutCurrency_addsTheFieldBeforeDecoding() {
             // Arrange
-            PayloadMigrator addCurrency = JacksonPayloadUpgrade.json(node -> node.put("currency", "EUR"));
+            PayloadMigrator addCurrency = JacksonPayloadMigratorFactory.createJsonMigrator(node -> node.put("currency", "EUR"));
             TaskType<SendInvoice> type = new TaskType<>(
-                    "send-invoice", JacksonCodec.of(SendInvoice.class), new ExponentialBackoff(), 2, Map.of(1, addCurrency));
+                    "send-invoice", JacksonPayloadCodec.of(SendInvoice.class), new ExponentialBackoff(), 2, Map.of(1, addCurrency));
 
             SendInvoice decoded = type.decode(Map.of("payload", "{\"invoiceId\":42,\"dueOn\":\"2026-11-30\"}"), 1);
 
@@ -94,7 +94,7 @@ class JacksonCodecTest {
 
         @Test
         void upgrade_storedVersionNewerThanTheType_throwsUnsupportedPayloadVersionException() {
-            TaskType<SendInvoice> type = new TaskType<>("send-invoice", JacksonCodec.of(SendInvoice.class));
+            TaskType<SendInvoice> type = new TaskType<>("send-invoice", JacksonPayloadCodec.of(SendInvoice.class));
 
             assertThatThrownBy(() -> type.decode(Map.of("payload", "{}"), 2))
                     .isInstanceOf(UnsupportedPayloadVersionException.class);
@@ -103,7 +103,7 @@ class JacksonCodecTest {
         @Test
         void upgrade_customColumn_rewritesThatColumnAndKeepsTheOthers() {
             // Arrange
-            PayloadMigrator addCurrency = JacksonPayloadUpgrade.json(
+            PayloadMigrator addCurrency = JacksonPayloadMigratorFactory.createJsonMigrator(
                     JsonMapper.builder().build(), "invoice", node -> node.put("currency", "EUR"));
             Map<String, Object> stored = Map.of("invoice", "{\"invoiceId\":42}", "customer", "Globex");
 
@@ -116,7 +116,7 @@ class JacksonCodecTest {
 
         @Test
         void upgrade_arrayPayload_throwsIllegalArgumentException() {
-            PayloadMigrator addCurrency = JacksonPayloadUpgrade.json(node -> node.put("currency", "EUR"));
+            PayloadMigrator addCurrency = JacksonPayloadMigratorFactory.createJsonMigrator(node -> node.put("currency", "EUR"));
 
             assertThatThrownBy(() -> addCurrency.migrate(Map.of("payload", "[1, 2]")))
                     .isInstanceOf(IllegalArgumentException.class)
@@ -126,7 +126,7 @@ class JacksonCodecTest {
         @Test
         void node_arrayPayload_rewritesTheList() {
             // Arrange
-            PayloadMigrator addInvoice = JacksonPayloadUpgrade.node(node -> {
+            PayloadMigrator addInvoice = JacksonPayloadMigratorFactory.createNodeMigrator(node -> {
                 ((ArrayNode) node).addObject().put("invoiceId", 43);
                 return node;
             });
@@ -139,9 +139,9 @@ class JacksonCodecTest {
         @Test
         void decode_upgradeStepFails_throwsUnsupportedPayloadVersionExceptionWithTheCause() {
             // Arrange
-            PayloadMigrator addCurrency = JacksonPayloadUpgrade.json(node -> node.put("currency", "EUR"));
+            PayloadMigrator addCurrency = JacksonPayloadMigratorFactory.createJsonMigrator(node -> node.put("currency", "EUR"));
             TaskType<SendInvoice> type = new TaskType<>(
-                    "send-invoice", JacksonCodec.of(SendInvoice.class), new ExponentialBackoff(), 2, Map.of(1, addCurrency));
+                    "send-invoice", JacksonPayloadCodec.of(SendInvoice.class), new ExponentialBackoff(), 2, Map.of(1, addCurrency));
 
             Throwable thrown = catchThrowable(() -> type.decode(Map.of("payload", "[1, 2]"), 1));
 
@@ -152,7 +152,7 @@ class JacksonCodecTest {
 
         @Test
         void upgrade_columnMissing_throwsIllegalArgumentExceptionNamingIt() {
-            PayloadMigrator addCurrency = JacksonPayloadUpgrade.json(node -> node.put("currency", "EUR"));
+            PayloadMigrator addCurrency = JacksonPayloadMigratorFactory.createJsonMigrator(node -> node.put("currency", "EUR"));
 
             assertThatThrownBy(() -> addCurrency.migrate(Map.of("invoice", "{}")))
                     .isInstanceOf(IllegalArgumentException.class)
@@ -165,7 +165,7 @@ class JacksonCodecTest {
         @Test
         void runPending_recordPayloadThroughTheJavaFacade_reachesTheHandlerDecoded() {
             // Arrange
-            TaskType<SendInvoice> sendInvoice = new TaskType<>("send-invoice", JacksonCodec.of(SendInvoice.class));
+            TaskType<SendInvoice> sendInvoice = new TaskType<>("send-invoice", JacksonPayloadCodec.of(SendInvoice.class));
             List<SendInvoice> sent = new CopyOnWriteArrayList<>();
             try (PendenzJava<Long> pendenz =
                     PendenzJava.builder().inMemory().register(sendInvoice, (ctx, p) -> sent.add(p)).build()) {

@@ -3,7 +3,7 @@ package compatibility
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
-import io.github.pendenzlib.jackson.JacksonCodec
+import io.github.pendenzlib.jackson.JacksonPayloadCodec
 import io.github.pendenzlib.javaapi.PendenzJava
 import io.github.pendenzlib.mcp.JsonSchema
 import io.github.pendenzlib.mcp.PendenzMcp
@@ -34,7 +34,7 @@ fun queue(): Pendenz<Long> =
 
 fun registration(): TaskRegistration<Long> = TaskRegistration.of(greet) { _, name -> println(name) }
 
-val invoice = TaskType("send-invoice", JacksonCodec.of(String::class.java))
+val invoice = TaskType("send-invoice", JacksonPayloadCodec.of(String::class.java))
 
 fun listener(dataSource: DataSource): PostgresNotify = PostgresNotify.start(dataSource, TaskTable(name = "greeting_task"))
 

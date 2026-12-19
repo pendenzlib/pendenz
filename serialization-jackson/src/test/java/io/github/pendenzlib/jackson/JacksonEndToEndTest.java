@@ -33,7 +33,7 @@ class JacksonEndToEndTest {
     @Test
     void runPending_recordStoredAsJsonb_handlerReceivesTheRecordAsEnqueued() {
         // Arrange
-        TaskType<SendInvoice> type = new TaskType<>("send-invoice", JacksonCodec.of(SendInvoice.class));
+        TaskType<SendInvoice> type = new TaskType<>("send-invoice", JacksonPayloadCodec.of(SendInvoice.class));
         List<SendInvoice> received = new CopyOnWriteArrayList<>();
         SendInvoice invoice = new SendInvoice(42, "EUR", LocalDate.of(2026, 11, 30));
         try (PendenzJava<Long> pendenz = PendenzJava.builder(table)
@@ -55,10 +55,10 @@ class JacksonEndToEndTest {
         // Arrange
         TaskType<SendInvoice> type = new TaskType<>(
                 "send-invoice",
-                JacksonCodec.of(SendInvoice.class),
+                JacksonPayloadCodec.of(SendInvoice.class),
                 new ExponentialBackoff(),
                 2,
-                Map.of(1, JacksonPayloadUpgrade.json(node -> node.put("currency", "EUR"))));
+                Map.of(1, JacksonPayloadMigratorFactory.createJsonMigrator(node -> node.put("currency", "EUR"))));
         List<SendInvoice> received = new CopyOnWriteArrayList<>();
         db.sql("INSERT INTO " + table.getName() + " (task_type, status, run_at, payload, payload_version) "
                 + "VALUES ('send-invoice', 'PENDING', now(), '{\"dueOn\": \"2026-11-30\", \"invoiceId\": 7}', 1)");
