@@ -114,14 +114,14 @@ kind of the type, and the kind is one of two.
 
 | Last word | The type |
 |---|---|
-| `Policy`, `Strategy`, `Rule` | decides; an application can replace it |
+| `Policy`, `Strategy`, `Rule` | decides or states what is allowed |
 | `Provider`, `Source`, `Factory`, `Generator` | supplies or builds something when asked |
 | `Handler`, `Listener`, `Interceptor`, `Validator`, `Gate`, `Filter`, `Job` | is called by the queue at a point of a run |
 | `Codec`, `Mapper`, `Formatter`, `Migrator`, `Quoter`, `Binder` | turns one form into another |
 | `Store`, `Dialect`, `Registry`, `Buffer` | holds rows or entries and answers for them |
 | `Planner`, `Starter`, `Writer`, `Reader`, `Runner`, `Recorder`, `Promoter`, `Seeder`, `Inserter`, `Registrar` | performs the one step it is named after |
 | `Pass`, `Check`, `Detector`, `Guard`, `Limiter`, `Counter`, `Monitor` | runs over rows, verifies, recognises, refuses, limits, counts or observes |
-| `Chain`, `Handle`, `Lifecycle`, `StateMachine`, `Operations`, `Worker` | is called through |
+| `Service`, `Chain`, `Handle`, `Lifecycle`, `Worker` | is called through |
 | `Configuration`, `Customizer`, `Analyzer`, `Metrics` | what the framework of an adapter module calls such a type |
 
 **A type that holds something** ends in the thing it holds or in a
@@ -167,11 +167,10 @@ facade, see "What stays as it is".
   what the several are together: `QueueSchema` for the tables of a
   queue, `PayloadRow` for the column values of one payload,
   `TaskColumnMapping` for the column names of the task table. The
-  plural stays in four last words that other libraries of the JVM
-  use in the plural: `Options`, `Properties`, `Metrics` and
-  `Operations` (Spring names the calls on a resource
-  `JdbcOperations`, Spring Boot the bound configuration
-  `DataSourceProperties`, Micrometer its binders `JvmMemoryMetrics`).
+  plural stays in three last words that other libraries of the JVM
+  use in the plural: `Options`, `Properties` and `Metrics` (Spring
+  Boot names the bound configuration `DataSourceProperties`,
+  Micrometer its binders `JvmMemoryMetrics`).
 - **An implementation carries the whole name of what it implements**,
   with what tells it apart in front: `JdbcCycleStore`,
   `InMemoryCycleRecurrenceStore`, `ExponentialBackoffRetryPolicy`,
@@ -282,7 +281,7 @@ Public:
 | `ExponentialBackoff` | `ExponentialBackoffRetryPolicy` | core | retries with a growing pause |
 | `Action` | `QueueOperation` | core | the operation of ADR 0063 that an `OperatorMove` or a `CycleEvent` reports |
 | `TaskResult` | `TaskResultSpec` | core | how the result of a task is stored and validated |
-| `ResultHandler` | `ResultProducingTaskHandler` | core | a task handler that returns a result |
+| `ResultHandler` | `ResultTaskHandler` | core | a `TaskHandler` that returns a result |
 | `ResultValidator` | `TaskResultValidator` | core | validates the result of a task against its payload |
 | `Verdict` | `TaskResultVerdict` | core | what the validator says about the result of a task |
 | `Outcome` | `TaskRunOutcome` | core | how one run of a claimed task ended, as a store writes it |
@@ -292,13 +291,13 @@ Public:
 | `PayloadUpgrade` | `PayloadVersionMigrator` | core | rewrites a stored payload from one version to the next |
 | `JacksonPayloadUpgrade` | `JacksonPayloadMigratorFactory` | serialization-jackson | creates such migrators on Jackson's tree |
 | `PayloadValues` | `PayloadRow` | core | the payload columns of one task as read back |
-| `Cycles` | `CycleOperations` | core | the operations on cycles, `pendenz.cycles` |
-| `Resources` | `ResourceOperations` | core | the operations on resources, `pendenz.resources` |
+| `Cycles` | `CycleService` | core | the operations on cycles, `pendenz.cycles` |
+| `Resources` | `ResourceService` | core | the operations on resources, `pendenz.resources` |
 | `CycleTasks` | `CycleTaskSpec` | core | where the tasks of a cycle come from: a query or payloads |
 | `CycleResource` | `CycleResourceSpec` | core | which resource the tasks of a cycle run against |
 | `TaskResource` | `TaskResourceSpec` | core | how a task type names the resource of its tasks |
-| `TaskStatusTransitions` | `TaskStateMachine` | core | the legal changes of status of a task |
-| `CycleStatusTransitions` | `CycleStateMachine` | core | the legal changes of status of a cycle |
+| `TaskStatusTransitions` | `TaskStatusTransitionRule` | core | the legal changes of status of a task |
+| `CycleStatusTransitions` | `CycleStatusTransitionRule` | core | the legal changes of status of a cycle |
 | `PostgresDdl` | `PostgresDdlGenerator` | core | generates the DDL of the tables |
 | `PostgresOperatorDdl` | `PostgresOperatorDdlGenerator` | core | generates the views and functions for operators |
 | `QueueTables` | `QueueSchema` | core | the tables a queue uses |
@@ -450,7 +449,7 @@ implementation". Those named in the context become:
   words and the five excepted names. It finds a top-level type whose
   last word is in neither list, and a function outside a companion
   object that is named by a preposition alone. A plural is found by
-  the first check, since the lists hold the four plurals that stay.
+  the first check, since the lists hold the three plurals that stay.
 - **The skills of the repository**: `adr-draft` checks the names of
   new public API against the rules before a draft is handed over;
   `adr-implement` checks the names it chooses without asking;
@@ -497,7 +496,7 @@ implementation". Those named in the context become:
   - a sample file with a top-level type whose last word is in
     neither list: one finding with the file and the line;
   - a sample for one last word of each list: none;
-  - a sample with a plural that is not one of the four: one finding;
+  - a sample with a plural that is not one of the three: one finding;
   - a sample with a nested type of one word: none;
   - each of the five excepted names: none;
   - a sample with a function `during` in a class: one finding; the
@@ -604,20 +603,22 @@ Each with the proposal this draft follows.
    `PostgresDdlGenerator`, `PostgresOperatorDdlGenerator`,
    `JsonSchemaGenerator` (proposed). Alternative: these ten keep
    their short names as an exception of the rule.
-4. Type names are singular apart from `Options`, `Properties`,
-   `Metrics` and `Operations` (proposed). Alternative: `Columns` and
+4. Type names are singular apart from `Options`, `Properties` and
+   `Metrics` (proposed). Alternative: `Columns` and
    `Tables` stay plural too, and `TaskColumns` and its seven
    siblings, `QueueTables` and `PayloadValues` keep their names.
-5. `Cycles` and `Resources` become `CycleOperations` and
-   `ResourceOperations` (proposed). Alternatives: they keep the names
-   ADR 0063 gave them; or a singular such as `CycleService`.
+5. `Cycles` and `Resources` become `CycleService` and
+   `ResourceService` (proposed). Alternatives: they keep the names
+   ADR 0063 gave them; or `CycleOperations` and `ResourceOperations`,
+   a plural Spring uses in `JdbcOperations`.
 6. The result of a task is named in full wherever it appears:
-   `TaskResultSpec`, `ResultProducingTaskHandler`,
-   `TaskResultValidator`, `TaskResultVerdict` (proposed). The draft
-   is least certain about `ResultProducingTaskHandler`, about
-   `QueueOperation` for `Action` (the properties that hold it are
-   named `action`, and the enum lists only the operations reported
-   with an actor), about `TaskStateMachine` and about
+   `TaskResultSpec`, `TaskResultValidator`, `TaskResultVerdict`; the
+   handler that returns one is a `ResultTaskHandler`, a `TaskHandler`
+   with what tells it apart in front, and not a `TaskResultHandler`,
+   which would read as something that handles a result (proposed).
+   The draft is least certain about `QueueOperation` for `Action`
+   (the properties that hold it are named `action`, and the enum
+   lists only the operations reported with an actor) and about
    `PayloadVersionMigrator`.
 7. A function that returns and changes nothing may be a noun phrase
    (proposed). Alternative: `get`, `find` or `read` in front of each.
