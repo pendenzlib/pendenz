@@ -1,0 +1,68 @@
+---
+name: name-review
+description: Review the names of a package or a module of this repository against ADR 0070 (types and functions) and ADR 0071 (properties, parameters and constants). Lists every name with its kind, the names that break a rule, and a proposal for each; renames nothing. Use when asked to check, review or look through the names, the naming or the API names of a package, a module or a change.
+---
+
+# Reviewing names
+
+For a pass over a package, a module, or the names a change adds. The
+review reports; it renames nothing. A rename of a public name is a
+change of the API and is the maintainer's decision.
+
+## 1. Read
+
+1. ADR 0070 and ADR 0071 as a whole, including "Noted during
+   implementation": the two lists of last words, the table of verbs,
+   the forms by kind of value, the words with a fixed meaning, and
+   what stays as it is.
+2. The sources of the package or the module, main code only. Tests
+   are read only for the names of test classes that follow a class.
+3. For each name, the KDoc and the callers, so that the proposal says
+   what the thing is, not what its old name said.
+
+## 2. List
+
+One table per kind, each row with the name, its visibility and the
+file and line:
+
+- types, with their last word and the list it is on;
+- functions, with their first word and the meaning the table gives
+  it, or the form without a verb they use;
+- properties and parameters of public and internal functions, with
+  their kind of value;
+- constants, with their suffix or prefix.
+
+## 3. Questions for every name
+
+- **Alone.** Does a reader who sees only the name, without the
+  package, the KDoc or the class around it, know what it is or does?
+- **Of what, whose.** Do the words in front of the last word say of
+  what and whose? Which word could be left out without losing that?
+- **The last word.** Is the last word of a type on one of the two
+  lists, and true of the type: does a `...Runner` run, does a
+  `...Config` hold the parts of one feature?
+- **The verb.** Does a function begin with a verb of the table, with
+  the meaning the table gives it (`read` asks the database, `get`
+  returns what is held, `find` may return null, `create` builds or
+  returns SQL text)? A function without one uses one of the five
+  forms, where it stands.
+- **The kind of value.** `is...` for a public yes/no; `...At`,
+  `...Until`, `...Before` or `...Time` for a point in time; `...Count`,
+  `...Size`, `...Limit`, `max...` or `min...` for a count; no
+  preposition or question word alone; no abbreviation.
+- **One word, one thing.** Is a word of the project used with the
+  meaning `docs/concepts.md` gives it? Does the same thing have the
+  same word in the other places?
+
+## 4. Report
+
+1. The names that break a rule, each with the rule, the file and
+   line, and a proposal. A proposal that needs a new last word or a
+   new verb says so: that is a change to ADR 0070.
+2. The names that keep their form but read poorly, with the reason.
+3. What was read and left as it is.
+4. What the review did not read.
+
+A public name is marked as such; its rename breaks applications and
+needs a line in `CHANGELOG.md`. Names in strings, resources and
+Markdown that would have to follow a rename are listed with it.

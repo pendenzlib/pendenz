@@ -1,6 +1,6 @@
 ---
 name: implementation-review
-description: Review the implementation of an ADR or another finished change of this repository against its decision and against ten fixed criteria - completeness, correctness, concurrency, failure paths, performance, resources, security, maintainability, API and Java use, tests. Use when asked to review, check or look through an implementation, a branch or a set of commits. Complements the general code review for bugs; it adds what only this project's ADRs and conventions say.
+description: Review the implementation of an ADR or another finished change of this repository against its decision and against eleven fixed criteria - completeness, correctness, concurrency, failure paths, performance, resources, security, maintainability, names, API and Java use, tests. Use when asked to review, check or look through an implementation, a branch or a set of commits. Complements the general code review for bugs; it adds what only this project's ADRs and conventions say.
 ---
 
 # Reviewing an implementation
@@ -92,15 +92,15 @@ Each criterion is answered, also when the answer is "nothing found".
   is news.
 
 **Security**
-- Identifiers that reach SQL text go through `SqlIdentifiers`; values
+- Identifiers that reach SQL text go through `SqlIdentifierQuoter`; values
   are bound.
 - What an exception, a log entry or a listener event quotes from a
   row: the database's messages can carry column values, and the KDoc
   says so where they are passed on.
 - The core checks no permission (ADR 0052): an operation an actor can
   trigger records the actor, and the documentation says that the
-  application decides who may call it. A new operator move has an
-  `Action` of its own or names the one it uses.
+  application decides who may call it. A new operator move has a
+  `QueueOperation` of its own or names the one it uses.
 - What an agent sees through `pendenz-mcp` does not tell it of tasks
   that are not its own.
 
@@ -112,6 +112,20 @@ Each criterion is answered, also when the answer is "nothing found".
   so; moving them to the test fixtures is the maintainer's choice.
 - KDoc states the contract, comments state the reason; neither
   repeats the code.
+
+**Names** (ADR 0070 and ADR 0071)
+- For every type and function the change adds or renames: does the
+  name say of what and whose to a reader who sees it alone? Which word
+  could be left out? Is the last word of a type true of it, and is it
+  on one of the two lists? Does a function begin with a verb of the
+  table, with the meaning the table gives it?
+- Properties, parameters and constants: the form for their kind of
+  value (`is...`, `...At`, `...Time`, `...Count`), no preposition or
+  question word alone, no abbreviation, the fixed words (`type`,
+  `create`, `resolve`, `run`) with their one meaning.
+- A renamed name is searched in strings, resources and Markdown, and
+  in `compatibility/src/kotlin22/Consumer.kt`, which no IDE indexes.
+- `NameRulesTest` passes; it checks only what the text shows exactly.
 
 **API and Java use**
 - Every change in `*/api/*.api` is intended and named in a commit

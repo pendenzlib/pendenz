@@ -40,6 +40,37 @@ with `git add -f`. Versioned files never link to anything in it.
   claimed.
 - No reflection, no annotation processing in the core.
 
+### Names
+
+The rules hold for every visibility. ADR 0070 (types and functions) and
+ADR 0071 (properties, parameters and constants) give the lists and the
+reasons; `NameRulesTest` checks what the source text shows exactly.
+
+- A type name is a noun phrase in the singular. Its last word comes from
+  one of the two lists of ADR 0070: what the type does (`Policy`,
+  `Store`, `Runner`, `Check` ...) or what it holds (`Task`, `Options`,
+  `Result`, `Table` ...). The words in front say of what and whose:
+  `HoldOnEnqueueRule`, not `Hold`; `ValidatedTaskResult`, not
+  `Produced`. An object without state that groups functions ends in
+  `Utils`. An implementation carries the whole name of what it
+  implements: `ExponentialBackoffRetryPolicy`.
+- A function begins with a verb that says what kind of call it is:
+  `read` for the database, `get` for what is held already, `find` for
+  what may be missing, `create` for a new object or SQL text, `resolve`
+  for a value derived from the arguments. Five forms have no verb: the
+  setters of a builder, the functions of a companion object that create
+  the type (`of`), conversions with `to`/`as`, callbacks with `on`, and
+  `@Bean` functions.
+- A public yes/no begins with `is`. A point in time is a participle with
+  `At`, `Until` or `Before`, or a noun with `Time`; a count ends in
+  `Count`, `Size` or `Limit` or begins with `max`/`min`. No preposition
+  or question word alone (`from`, `to`, `at`, `what`), no abbreviation
+  (`transaction`, not `tx`; `exception`, not `e`).
+- A field that holds something that does something has the name of its
+  type: `failureLogLimiter`, `operationRunner`.
+- A rename reaches strings, resources and Markdown only by hand: search
+  for the old name in all three.
+
 ## Tests
 
 Principle: every change in behaviour comes with a test. Tests exercise
