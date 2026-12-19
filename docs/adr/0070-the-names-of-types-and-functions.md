@@ -115,12 +115,12 @@ kind of the type, and the kind is one of two.
 | Last word | The type |
 |---|---|
 | `Policy`, `Strategy`, `Rule` | decides; it is set, registered or written as a row |
-| `Provider`, `Source`, `Factory`, `Generator` | supplies or builds something when asked |
+| `Provider`, `Source`, `Resolver`, `Factory`, `Generator` | supplies, derives or builds something when asked |
 | `Handler`, `Listener`, `Interceptor`, `Validator`, `Gate`, `Filter`, `Job` | is called by the queue at a point of a run |
 | `Codec`, `Mapper`, `Formatter`, `Migrator`, `Quoter`, `Binder` | turns one form into another |
 | `Store`, `Dialect`, `Registry`, `Buffer` | holds rows or entries and answers for them |
 | `Planner`, `Starter`, `Writer`, `Reader`, `Runner`, `Recorder`, `Promoter`, `Seeder`, `Inserter`, `Registrar` | performs the one step it is named after |
-| `Pass`, `Check`, `Detector`, `Guard`, `Limiter`, `Counter`, `Monitor` | runs over rows, verifies, recognises, refuses, limits, counts or observes |
+| `Pass`, `Check`, `Detector`, `Guard`, `Limiter`, `Tracker`, `Monitor` | runs over rows, verifies, recognises, refuses, limits, keeps count or observes |
 | `Service`, `Chain`, `Handle`, `Lifecycle`, `Worker` | is called through |
 | `Configuration`, `Customizer`, `Analyzer`, `Metrics` | what the framework of an adapter module calls such a type |
 
@@ -130,8 +130,8 @@ word for what the value is for:
 | Last word | The type |
 |---|---|
 | `Task`, `Cycle`, `Lock`, `Run`, `Attempt`, `Occurrence`, `Recurrence`, `Schedule`, `Backlog`, `Retention`, `Transaction` | is that thing of the domain, with its state in front where it has one: `ClaimedTask`, `DueCycle`, `ExpiredLock`, `EndedRun` |
-| `Block`, `Limit`, `Rate`, `Move`, `Plan`, `Group`, `End`, `Operation`, `Type`, `Mode`, `Status`, `State`, `Prefix`, `Width` | is one value of the domain |
-| `Options`, `Request`, `Query`, `Cursor`, `Spec`, `Setting`, `Input`, `Registration`, `Definition`, `Properties` | what a call, a row or a declaration asks for |
+| `Resource`, `Block`, `Limit`, `Rate`, `Move`, `Plan`, `Group`, `End`, `Operation`, `Type`, `Mode`, `Status`, `State`, `Prefix`, `Width` | is one value of the domain |
+| `Options`, `Request`, `Query`, `Cursor`, `Setting`, `Input`, `Registration`, `Definition`, `Properties` | what a call, a row or a declaration asks for |
 | `Record`, `Event`, `Result`, `Outcome`, `Verdict`, `Finding`, `Reply`, `Error`, `Exception` | what a call or a run reports |
 | `Table`, `Column`, `Row`, `Mapping`, `Schema`, `Sql` | names or text of the database |
 | `Context`, `Pair`, `Bean` | what is handed to a callback, or two or one of something kept together |
@@ -161,13 +161,14 @@ facade, see "What stays as it is".
   `SettingSeeder` not which settings. `ValidatedTaskResult`,
   `HoldOnEnqueueRule` and `RuntimeSettingSeeder` do. The result a
   handler returns for a task is "the result of a task" wherever it
-  is named: `TaskResultSpec`, `TaskResultValidator`,
+  is named: `TaskResultDefinition`, `TaskResultValidator`,
   `TaskResultVerdict`.
 - **Every word carries something the reader needs.** A word that only
   says how the value came about is left out: `HandlerDecisionResult`,
   not `MappedHandlerDecision`.
-- **The words are known.** A last word is one a reader meets in other
-  libraries of the JVM: `Limiter`, not `Throttle`; `Counter`, not
+- **The words are known.** `Definition`, not `Spec`. A last word is
+  one a reader meets in other
+  libraries of the JVM: `Limiter`, not `Throttle`; `Tracker`, not
   `Tally`; `Monitor`, not `Watch`. A word of this project is used
   only with the meaning the list below gives it.
 - **Singular.** A type that holds several of a thing is named after
@@ -240,7 +241,7 @@ names.
    attribute (`lane(...)`, `retryPolicy(...)`); a function of a
    companion object that creates the type reads with the type
    (`Schedule.every`, `HoldOnEnqueueRule.always`,
-   `CycleTaskSpec.of`); a conversion begins with `to` or `as`; a
+   `CycleTaskDefinition.of`); a conversion begins with `to` or `as`; a
    callback of a listener begins with `on`.
 
 Further rules:
@@ -269,7 +270,7 @@ Further rules:
 
 ### The types that change
 
-112 of the 263 top-level declarations: 45 public, 67 not public. Each
+112 of the 263 top-level declarations: 44 public, 68 not public. Each
 proposal is read from the KDoc of the type.
 
 Public:
@@ -287,7 +288,7 @@ Public:
 | `NoRetry` | `NoRetryPolicy` | core | fails a task at its first failed attempt |
 | `ExponentialBackoff` | `ExponentialBackoffRetryPolicy` | core | retries with a growing pause |
 | `Action` | `QueueOperation` | core | the operation of ADR 0063 that an `OperatorMove` or a `CycleEvent` reports |
-| `TaskResult` | `TaskResultSpec` | core | how the result of a task is stored and validated |
+| `TaskResult` | `TaskResultDefinition` | core | how the result of a task is stored and validated |
 | `ResultHandler` | `ResultProducingTaskHandler` | core | a `TaskHandler` that returns a result |
 | `ResultValidator` | `TaskResultValidator` | core | validates the result of a task against its payload |
 | `Verdict` | `TaskResultVerdict` | core | what the validator says about the result of a task |
@@ -300,9 +301,8 @@ Public:
 | `PayloadValues` | `PayloadRow` | core | the payload columns of one task as read back |
 | `Cycles` | `CycleService` | core | the operations on cycles, `pendenz.cycles` |
 | `Resources` | `ResourceService` | core | the operations on resources, `pendenz.resources` |
-| `CycleTasks` | `CycleTaskSpec` | core | where the tasks of a cycle come from: a query or payloads |
-| `CycleResource` | `CycleResourceSpec` | core | which resource the tasks of a cycle run against |
-| `TaskResource` | `TaskResourceSpec` | core | how a task type names the resource of its tasks |
+| `CycleTasks` | `CycleTaskDefinition` | core | where the tasks of a cycle come from: a query or payloads |
+| `TaskResource` | `TaskResourceResolver` | core | derives the resource of a task from its payload |
 | `TaskStatusTransitions` | `TaskStatusTransitionUtils` | core | the legal changes of status of a task |
 | `CycleStatusTransitions` | `CycleStatusTransitionUtils` | core | the legal changes of status of a cycle |
 | `PostgresDdl` | `PostgresDdlGenerator` | core | generates the DDL of the tables |
@@ -327,6 +327,7 @@ Not public:
 | Today | New | Package | What it is |
 |---|---|---|---|
 | `Chain` | `HandlerFollowUpFactory` | root | builds the follow-ups and cycle starts a handler asks for |
+| `NewTaskSpec` | `NewTaskDefinition` | root | the optional parts of an enqueue |
 | `Decisions` | `HandlerDecisionMapper` | root | turns a decision a handler threw into an outcome |
 | `Decided` | `HandlerDecisionResult` | root | the outcome, block and reason that mapper returns |
 | `DecidedBlock` | `RequestedResourceBlock` | root | the resource a decision asks to block |
@@ -376,8 +377,8 @@ Not public:
 | `Recorded` | `RecordedRunOutcome` | worker | what was written for a run |
 | `PollClaims` | `PollClaimContext` | worker | the `ClaimContext` of one poll |
 | `PollResources` | `PollResourceState` | worker | what one poll knows about limits, rates and blocks |
-| `ResourceTally` | `ResourceLimitCounter` | worker | counts running tasks per resource against the limits |
-| `RateTally` | `ResourceRateCounter` | worker | counts starts per resource against the rates |
+| `ResourceTally` | `ResourceLimitTracker` | worker | keeps which resources are at their limit during one poll |
+| `RateTally` | `ResourceRateTracker` | worker | keeps which resources have used up their rate during one poll |
 | `PolledTimeouts` | `ExecutionTimeoutReader` | worker | reads the execution timeouts for one poll |
 | `Polled` | `PollClaimResult` | worker | the tasks one poll claimed, with their timeouts |
 | `Promotion` | `TaskPromoter` | worker | moves due `SCHEDULED` tasks to `PENDING` |
@@ -443,7 +444,7 @@ implementation". Those named in the context become:
 | `CycleBeingStarted.isAsked(store, id)` | `CycleStartReentryGuard.isStarting` |
 | `CycleBeingStarted.requireNot(store, id, operation)` | `CycleStartReentryGuard.requireNotStarting` |
 | `CyclePass.isolated(what) { }`, `Maintenance.isolated` | `runAndLogFailure` |
-| `CyclePlanner.predecessorEnd(...)` | `predecessorEndOrDefault` |
+| `CyclePlanner.predecessorEnd(startsAfter, startsAfterEnd)` | `resolveStartsAfterEnd` |
 | `PostgresMoves.to(status)` | `PostgresOperatorMoveSql.moveTo` |
 
 ### How the rules are kept
@@ -524,9 +525,9 @@ implementation". Those named in the context become:
   breaks nothing. Not taken: the types have KDoc today, and the
   names are read where the KDoc is not, in a signature, a stack
   trace, a search result, the import list of a file.
-- **Rules for public names only.** 45 types instead of 112. Not
+- **Rules for public names only.** 44 types instead of 112. Not
   taken: the internal names are the ones a change to the library is
-  written against, and 67 of the 112 names are there.
+  written against, and 68 of the 112 names are there.
 - **A role word only where a name is unclear, short names for the
   known variants**: `ExponentialBackoff`, `FifoClaim`, `JsonPayload`,
   `PostgresDdl` stay. Ten public renames fewer, and shorter names in
@@ -557,15 +558,15 @@ implementation". Those named in the context become:
 ## Consequences
 
 - **An application** changes the name wherever it names one of the
-  45 public types or calls one of the 24 public functions. Among
+  44 public types or calls one of the 24 public functions. Among
   them are the types of nearly every setup: `TaskColumns`,
   `PostgresDdl`, `ExponentialBackoff`, `TaskResult`, `Cycles`. A
   lambda passed where a renamed interface is expected does not
   change. The changelog lists both tables under "Changed". Which of
   the names 0.5.0 had was not checked; the implementation checks
   against the tag and lists only those.
-- **Names get longer.** The 45 public names have 13 characters on
-  average today and 19 afterwards (counted from the table).
+- **Names get longer.** The 44 public names have 13 characters on
+  average today and 20 afterwards (counted from the table).
 - **A custom store** renames `transaction`, `readTransaction` and
   `heartbeat` and the types `Outcome` and `ClaimTerms`. **A custom
   claim strategy** renames `Claims` and two of its calls. **A custom
@@ -600,7 +601,7 @@ implementation". Those named in the context become:
 Each with the proposal this draft follows.
 
 1. The rules hold for every visibility (proposed). Alternative:
-   public names only, and the 67 internal types stay.
+   public names only, and the 68 internal types stay.
 2. The last word of a type name comes from two closed lists, one for
    types that do something and one for types that hold something,
    and `NameRulesTest` checks it (proposed). Alternatives: the lists
@@ -621,7 +622,7 @@ Each with the proposal this draft follows.
    ADR 0063 gave them; or `CycleOperations` and `ResourceOperations`,
    a plural Spring uses in `JdbcOperations`.
 6. The result of a task is named in full wherever it appears:
-   `TaskResultSpec`, `TaskResultValidator`, `TaskResultVerdict`; the
+   `TaskResultDefinition`, `TaskResultValidator`, `TaskResultVerdict`; the
    handler that returns one is a `ResultProducingTaskHandler`, beside
    the `TaskHandler` that returns nothing. The participle binds
    "result" to the handler: a `TaskResultHandler` would read as
