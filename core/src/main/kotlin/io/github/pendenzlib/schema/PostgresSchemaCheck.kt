@@ -242,7 +242,16 @@ internal object ExpectedTables {
                 val widths = listOfNotNull(seeded(it.columns.type, facts.seededRecurrences, "recurrence"), settable)
                 val ddl = "createCycleRecurrenceTable"
                 val intervals = listOf(it.columns.every)
-                ExpectedTable("cycle recurrence table", it.name, ddl, it.columns.all, widths, intervals = intervals)
+                val times = listOf(it.columns.anchor)
+                ExpectedTable(
+                    "cycle recurrence table",
+                    it.name,
+                    ddl,
+                    it.columns.all,
+                    widths,
+                    times = times,
+                    intervals = intervals,
+                )
             },
         )
 

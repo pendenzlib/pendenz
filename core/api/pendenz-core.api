@@ -799,6 +799,7 @@ public final class io/github/pendenzlib/cycle/CycleRecord {
 public abstract interface class io/github/pendenzlib/cycle/CycleRecurrence {
 	public static final field Companion Lio/github/pendenzlib/cycle/CycleRecurrence$Companion;
 	public static fun afterEnd (Ljava/time/Duration;)Lio/github/pendenzlib/cycle/CycleRecurrence;
+	public static fun atInterval (Ljava/time/Duration;Ljava/time/Instant;)Lio/github/pendenzlib/cycle/CycleRecurrence;
 	public static fun cron (Ljava/lang/String;)Lio/github/pendenzlib/cycle/CycleRecurrence;
 	public static fun cron (Ljava/lang/String;Ljava/time/ZoneId;)Lio/github/pendenzlib/cycle/CycleRecurrence;
 }
@@ -810,8 +811,17 @@ public final class io/github/pendenzlib/cycle/CycleRecurrence$AfterEnd : io/gith
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/github/pendenzlib/cycle/CycleRecurrence$AtInterval : io/github/pendenzlib/cycle/CycleRecurrence {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnchor ()Ljava/time/Instant;
+	public final fun getInterval ()Ljava/time/Duration;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/pendenzlib/cycle/CycleRecurrence$Companion {
 	public final fun afterEnd (Ljava/time/Duration;)Lio/github/pendenzlib/cycle/CycleRecurrence;
+	public final fun atInterval (Ljava/time/Duration;Ljava/time/Instant;)Lio/github/pendenzlib/cycle/CycleRecurrence;
 	public final fun cron (Ljava/lang/String;)Lio/github/pendenzlib/cycle/CycleRecurrence;
 	public final fun cron (Ljava/lang/String;Ljava/time/ZoneId;)Lio/github/pendenzlib/cycle/CycleRecurrence;
 	public static synthetic fun cron$default (Lio/github/pendenzlib/cycle/CycleRecurrence$Companion;Ljava/lang/String;Ljava/time/ZoneId;ILjava/lang/Object;)Lio/github/pendenzlib/cycle/CycleRecurrence;
@@ -828,7 +838,9 @@ public final class io/github/pendenzlib/cycle/CycleRecurrence$Cron : io/github/p
 public final class io/github/pendenzlib/cycle/CycleRecurrenceSetting {
 	public fun <init> (Ljava/lang/String;ZLjava/time/Duration;Ljava/lang/String;Ljava/lang/String;)V
 	public fun <init> (Ljava/lang/String;ZLjava/time/Duration;Ljava/lang/String;Ljava/lang/String;Z)V
-	public synthetic fun <init> (Ljava/lang/String;ZLjava/time/Duration;Ljava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;ZLjava/time/Duration;Ljava/lang/String;Ljava/lang/String;ZLjava/time/Instant;)V
+	public synthetic fun <init> (Ljava/lang/String;ZLjava/time/Duration;Ljava/lang/String;Ljava/lang/String;ZLjava/time/Instant;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAnchor ()Ljava/time/Instant;
 	public final fun getCron ()Ljava/lang/String;
 	public final fun getEnabled ()Z
 	public final fun getEvery ()Ljava/time/Duration;
@@ -1374,8 +1386,10 @@ public final class io/github/pendenzlib/schema/CycleRecurrenceColumns {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAll ()Ljava/util/List;
+	public final fun getAnchor ()Ljava/lang/String;
 	public final fun getCron ()Ljava/lang/String;
 	public final fun getEnabled ()Ljava/lang/String;
 	public final fun getEvery ()Ljava/lang/String;

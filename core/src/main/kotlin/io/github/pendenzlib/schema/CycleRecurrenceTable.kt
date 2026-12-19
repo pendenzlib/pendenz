@@ -26,10 +26,12 @@ public class CycleRecurrenceTable
 /**
  * @property type the name of the task type, the primary key.
  * @property enabled whether the recurrence plans cycles, a `boolean`.
- * @property every the time between the end of one cycle and the start of the next, an `interval`; null beside
- *   a [cron].
+ * @property every the time between the end of one cycle and the start of the next, or with an [anchor] between
+ *   two starts, an `interval`; null beside a [cron].
  * @property cron the cron expression of the fire times; null beside an [every].
  * @property zone the time zone the [cron] is read in; null means UTC.
+ * @property anchor the first start of a recurrence at a fixed interval, a `timestamptz`; with it, cycles start
+ *   at the anchor and every [every] after it (ADR 0069). Null for the other rules.
  */
 public class CycleRecurrenceColumns
     @JvmOverloads
@@ -39,9 +41,10 @@ public class CycleRecurrenceColumns
         public val every: String = "every",
         public val cron: String = "cron",
         public val zone: String = "zone",
+        public val anchor: String = "anchor",
     ) {
         /** All column names, for a check that the table has them. */
-        public val all: List<String> = listOf(type, enabled, every, cron, zone)
+        public val all: List<String> = listOf(type, enabled, every, cron, zone, anchor)
 
         init {
             require(all.all { it.isNotBlank() }) { "column names must not be blank" }

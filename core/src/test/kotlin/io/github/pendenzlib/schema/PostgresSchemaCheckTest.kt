@@ -788,6 +788,33 @@ class PostgresSchemaCheckTest {
         }
 
         @Test
+        fun `check - recurrence table without the anchor column - one error naming the column`() {
+            // Arrange
+            db.sql(PostgresDdl.createCycleRecurrenceTable(recurrences))
+            db.sql("""ALTER TABLE "${recurrences.name}" DROP COLUMN anchor""")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, recurring())
+
+            // Assert
+            assertThat(findings.map { it.severity }).containsExactly(Severity.ERROR)
+            assertThat(findings.single().column).isEqualTo("anchor")
+        }
+
+        @Test
+        fun `check - anchor of the recurrence table is a timestamp without time zone - one warning naming it`() {
+            // Arrange
+            db.sql(PostgresDdl.createCycleRecurrenceTable(recurrences))
+            db.sql("""ALTER TABLE "${recurrences.name}" ALTER COLUMN anchor TYPE timestamp""")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, recurring())
+
+            // Assert
+            assertThat(findings.map { it.severity to it.column }).containsExactly(Severity.WARNING to "anchor")
+        }
+
+        @Test
         fun `check - recurrence table without the zone column - one error naming the column`() {
             // Arrange
             db.sql(PostgresDdl.createCycleRecurrenceTable(recurrences))

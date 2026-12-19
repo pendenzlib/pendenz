@@ -7,11 +7,12 @@ import io.github.pendenzlib.store.CycleRecurrenceStore
  * the order listed per statement. The interval binds as whole milliseconds
  * or null.
  *
- * The statements that return rows return the type, enabled, cron and zone
- * columns, the interval in milliseconds as [EVERY_MILLIS] and the months
+ * The statements that return rows return the type, enabled, cron, zone and
+ * anchor columns, the interval in milliseconds as [EVERY_MILLIS] and the months
  * of the interval, years counted as twelve, as [EVERY_MONTHS].
  *
- * @property setRecurrence binds type, enabled, the interval, cron, zone; inserts or updates.
+ * @property setRecurrence binds type, enabled, the interval, cron, zone, anchor; inserts, or updates every one
+ *   of them, so that a rule without an anchor clears the anchor of the row (ADR 0069).
  * @property seedRecurrence binds the same; inserts unless the type has a row.
  * @property removeRecurrence binds type.
  * @property recurrences binds nothing; returns every row, by type.

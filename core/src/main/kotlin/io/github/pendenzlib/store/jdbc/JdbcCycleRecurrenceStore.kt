@@ -35,6 +35,7 @@ internal class JdbcCycleRecurrenceStore(
         bind.long(setting.every?.toMillis())
         bind.string(setting.cron)
         bind.string(setting.zone)
+        bind.instant(setting.anchor)
     }
 
     override fun removeRecurrence(
@@ -74,6 +75,7 @@ internal class JdbcCycleRecurrenceStore(
             cron = getString(columns.cron),
             zone = getString(columns.zone),
             everyByCalendar = getInt(CycleRecurrenceSql.EVERY_MONTHS) != 0,
+            anchor = instant(columns.anchor),
         )
     }
 }
