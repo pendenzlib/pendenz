@@ -56,7 +56,8 @@ runtime.
 - Names of one or two letters among properties and local variables:
   `c` 22 times, `t` 18, `ct` 5, `cc` 4, `at` 5, `to` 3, `s` 2, and
   one each of `f`, `fn`, `i`, `lt`, `bt`, `rt`, `st`, `tx`, `pg`.
-- 155 names in upper case.
+- 155 names in upper case. 77 declarations of them are public; 23
+  of these are names of metrics and tags in `PendenzMetrics`.
 - Type parameters: `ID` 138 times, `P` 104, `T` 40, `R` 19.
 - 93 public properties of the types that hold SQL text
   (`TaskSql`, `CycleSql` and five more) are named after the function
@@ -121,13 +122,17 @@ are for every other name, and for the name of a column that is new.
 | Kind | Form | Examples |
 |---|---|---|
 | yes or no | `is`, `has`, `can`, `was`, `should`, or a verb in the third person | `isUsable`, `wasReplaced`, `runsQueries` |
-| a point in time | ends in `At`, `Until`, `Before` or `After` | `retryAt`, `unavailableUntil`, `nextRunAt`, `finishedBefore` |
+| a point in time | a participle or an adjective with `At`, `Until` or `Before`; otherwise a noun with `Time` | `createdAt`, `unavailableUntil`, `finishedBefore`; `retryTime`, `nextRunTime` |
 | a length of time | ends in `Interval`, `Timeout`, `Delay`, `Period`, `Tolerance` or `Window` | `pollInterval`, `retentionPeriod` |
 | a count | ends in `Count`, or begins with `max` or `min` for a bound | `taskCount`, `heldCount`, `maxAttempts` |
 | several of a thing | the plural of the thing | `payloadColumns`, `interceptors` |
 | a map | the value, `By`, the key | `batchSizeByType` |
 | a function | a verb, or `block` or `action` | `rewrite`, `block` |
 | SQL or DDL text | ends in `Sql` or `Ddl` | `resourceSql` |
+
+A verb in its base form with `At` is not a name for a point in
+time: `retryAt` and `nextRunAt` read as a call that takes one. The
+column `runAt` has this form and stays as a column.
 
 The 93 properties of the types that hold the statements of a store
 are the exception to the last line: each has the name of the store
@@ -139,6 +144,14 @@ follows that function when ADR 0070 renames it.
 - A constant is a noun phrase in upper case with underscores that
   says of what: `DEFAULT_POLL_INTERVAL`, `MAX_ACTOR_LENGTH`. A default
   begins with `DEFAULT_`, a bound with `MAX_` or `MIN_`.
+- A constant says of which kind it is where its value does not: the
+  alias of a column in a statement ends in `_ALIAS`, a regular
+  expression in `_PATTERN`, a set of statuses in `_STATUSES`, a
+  number of things in `_COUNT`, a prefix in `_PREFIX` with what it
+  is the prefix of in front.
+- A public constant on the companion object of a type is read with
+  the type and need not repeat it: `TaskTable.DEFAULT_NAME`,
+  `TaskQuery.MAX_LIMIT`.
 - An instance kept on the companion object of its type reads with
   the type, as a function that creates the type does:
   `HoldOnEnqueueRule.NEVER`, `AgentErrorTextFilter.NOTHING`.
@@ -156,17 +169,68 @@ Not columns, and not already in ADR 0070.
 | `CycleEvent.from`, `to` | `fromStatus`, `toStatus` | as above |
 | `CycleEvent.tasks`, `held` | `taskCount`, `heldCount` | counts |
 | `FinishedCycle.failed` | `failedCount` | a count |
-| `RetryLaterException.at` | `retryAt` | a preposition alone |
+| `RetryLaterException.at` | `retryTime` | a preposition alone |
 | `ResourceUnavailableException.until` | `unavailableUntil` | as above |
 | `Retention.Delete.after`, `Retention.Archive.after` | `retentionPeriod` | a length of time named by a preposition |
 | `Retention.Archive.table` | `archiveTable` | of what |
-| `ScheduleState.next` | `nextRunAt` | a point in time |
+| `ScheduleState.next` | `nextRunTime` | a point in time |
 | `ScheduleState.latest` | `latestOccurrence` | of what |
 | `WorkerOptions.refusedWriteRetry`, `TaskType.refusedWriteRetry`, their setters | `refusedWriteRetryPeriod` | a length of time |
 | `ExecutionTimeoutSetting.usable` | `isUsable` | yes or no |
 | `InsertedTask.replaced` | `wasReplaced` | as above |
 | `NewTask.replaceWaiting` | `shouldReplaceWaiting` | as above |
 | `all` on the eight mappings | `columnNames` | of what |
+
+### The constants that change
+
+Public, apart from `DEFAULT_WAKE_UP`, which ADR 0070 renames:
+
+| Today | New | Why |
+|---|---|---|
+| `TaskSql.RUNNING_COUNT`, `BACKLOG_COUNT`, `BACKLOG_OLDEST_DUE`, `MOVED_FROM` | `RUNNING_COUNT_ALIAS`, `BACKLOG_COUNT_ALIAS`, `BACKLOG_OLDEST_DUE_ALIAS`, `MOVED_FROM_ALIAS` | the alias of a column |
+| `CycleSql.MOVED_FROM`, `LATEST_END`, `FAILED` | `MOVED_FROM_ALIAS`, `LATEST_END_ALIAS`, `FAILED_COUNT_ALIAS` | as above |
+| `CycleRecurrenceSql.EVERY_MILLIS`, `EVERY_MONTHS` | `EVERY_MILLIS_ALIAS`, `EVERY_MONTHS_ALIAS` | as above |
+| `ExecutionTimeoutSql.TIMEOUT_MICROS`, `TIMEOUT_MONTHS` | `TIMEOUT_MICROS_ALIAS`, `TIMEOUT_MONTHS_ALIAS` | as above |
+| `ResourceRateSql.PER_MILLIS`, `STARTS_COUNT` | `PER_MILLIS_ALIAS`, `STARTS_COUNT_ALIAS` | as above |
+| `ExecutionTimeoutSql.MAXIMUM_SECONDS` | `MAX_TIMEOUT_SECONDS` | a bound, of what |
+| `CycleStore.PAUSED_REASON` | `CYCLE_PAUSED_REASON` | of what |
+| `WorkerOptions.DEFAULT_REFUSED_WRITE_RETRY` | `DEFAULT_REFUSED_WRITE_RETRY_PERIOD` | follows its property |
+| `PostgresOperatorDdl.DEFAULT_STUCK_AFTER` | `DEFAULT_STUCK_DELAY` | a length of time named by a preposition |
+
+Unchanged among the public ones: the eight `DEFAULT_NAME` of the
+tables, `PayloadMapping.DEFAULT_COLUMN`, `TaskQuery.DEFAULT_LIMIT`
+and `MAX_LIMIT`, the other `DEFAULT_...` of `WorkerOptions`,
+`PendenzAutoConfiguration.WORKER_PHASE`, the instances on a
+companion (`NEVER`, `NONE`, `NOTHING`, `EVERYTHING`, `OPEN`,
+`POLLING`, `DEFAULT`, `BIGINT`, `UUID`), and the constants of
+`PendenzMetrics`, which are the names of metrics and tags.
+
+Not public, under the names of today's types. These are the ones
+read for this draft; the others are read during the implementation.
+
+| Today | New | What it is |
+|---|---|---|
+| `LockExpiry.PER_POLL` | `MAX_RECORDED_PER_POLL` | how many expired locks one poll records at most |
+| `Promotion.PER_PASS` | `MAX_PROMOTED_PER_PASS` | how many rows one pass promotes at most |
+| `Promotion.PASSES_IN_A_ROW` | `MAX_PASSES_IN_A_ROW` | a bound |
+| `CHAIN_LIMIT` in three classes | `MAX_CAUSE_DEPTH` | how far a chain of causes is followed, as `HandlerDecisions` names it |
+| `ExecutionTimeoutSetting.MINIMUM`, `MAXIMUM` | `MIN_TIMEOUT`, `MAX_TIMEOUT` | bounds, of what |
+| `PREFIX` in `CycleRecurrence`, `CycleSuccessor`, `Occurrences` | `CREATOR_PREFIX` | the prefix of `created_by` |
+| `CycleLane.PREFIX` | `LANE_PREFIX` | the prefix of a lane |
+| `ScheduleBeans.PREFIX` | `PROPERTY_PREFIX` | the prefix of the configuration keys |
+| `Backlog.STATUSES`, `WAITING` | `COUNTED_STATUSES`, `WAITING_STATUSES` | sets of statuses |
+| `Occurrences.OPEN` | `OPEN_STATUSES` | as above |
+| `InMemoryTaskStore.FINISHABLE` | `FINISHABLE_STATUSES` | as above |
+| `Occurrences.NAME`, `TaskTools.TOOL_NAME` | `NAME_PATTERN`, `TOOL_NAME_PATTERN` | regular expressions |
+| `TaskTools.DEFAULT_LIST`, `MAX_LIST` | `DEFAULT_LIST_LIMIT`, `MAX_LIST_LIMIT` | of what |
+| `CronSchedule.FIELDS` | `FIELD_COUNT` | a count |
+| `CronSchedule.MINUTES`, `HOURS` | `MINUTES_PER_HOUR`, `HOURS_PER_DAY` | of what |
+| `PostgresMoves.ARGS`, `NOW`, `REASON`, `ID`, `VERSION`, `ACTOR` | `ARGUMENTS_ALIAS`, `NOW_ALIAS`, `REASON_ALIAS`, `ID_ALIAS`, `VERSION_ALIAS`, `ACTOR_ALIAS` | names in the generated SQL |
+| `PostgresSchemaCheck.NAME`, `TYPE`, `LENGTH` | `NAME_COLUMN_INDEX`, `TYPE_COLUMN_INDEX`, `LENGTH_COLUMN_INDEX` | positions in a result set |
+| `SqlIdentifiers.MAX_BYTES`, `HASH_CHARS` | `MAX_IDENTIFIER_BYTES`, `HASH_LENGTH` | of what |
+| `TaskRunner.HEARTBEATS` | `HEARTBEAT_DISPATCHER` | the dispatcher the heartbeats run on |
+| `Maintenance.SWEEP`, `RecurrencePlanning.PLANS`, `CyclePass.STARTS` | `SWEEP_STEP_NAME`, `PLANNING_STEP_NAME`, `START_STEP_NAME` | the name of a step in the log of repeated failures |
+| `SchemaFacts.SAMPLE` | `SAMPLE_TIMESTAMP` | of what |
 
 ### The public parameters that change
 
@@ -176,6 +240,8 @@ Not columns, and not already in ADR 0070.
 | `from`, `to` | `fromStatus`, `toStatus` | the functions of the two status transition objects and of the stores that take two statuses |
 | `after` | `retentionPeriod` | `Retention.delete`, `Retention.archive` |
 | `table` beside `after` | `archiveTable` | `Retention.archive` |
+| `nextRunAt` | `nextRunTime` | `TaskListener.onRetryScheduled` |
+| `stuckAfter` | `stuckDelay` | `PostgresOperatorDdl.views`, `functions` |
 
 The other parameters of public functions, 158 names in all, are read
 against the rules while the decision is implemented, and the list of
@@ -219,7 +285,7 @@ implementation".
   the first table and in nothing else; parameter names are not in the
   dump.
 - A test in Java under `core-java` reads `isUsable()`,
-  `wasReplaced()` and `getRetryAt()`, as proof of the getter names.
+  `wasReplaced()` and `getRetryTime()`, as proof of the getter names.
 - The tests of every module pass with no change but the names.
 
 ## Rejected alternatives
@@ -246,7 +312,7 @@ implementation".
 - **An application in Kotlin** that passes one of the renamed
   parameters by name changes the name. **An application in Java**
   changes the getters of the first table: `getAt()` becomes
-  `getRetryAt()`, `getUsable()` becomes `isUsable()`.
+  `getRetryTime()`, `getUsable()` becomes `isUsable()`.
 - **A custom store** renames `tx` in every function it overrides, or
   keeps it and gets a warning of the compiler for each; with warnings
   as errors that is a build failure.
@@ -270,7 +336,10 @@ Each with the proposal this draft follows.
    is a verb in the third person (proposed). Alternative: the
    adjective alone stays allowed (`usable`, `paused`).
 4. A point in time and a length of time end in one of the listed
-   words (proposed). Alternative: no fixed endings.
+   words, and a point in time named by a noun ends in `Time`, not in
+   `At`: `retryTime`, `nextRunTime` (proposed). Alternatives: `At`
+   for every point in time (`retryAt`, `nextRunAt`); no fixed
+   endings.
 5. `tx` becomes `transaction` (proposed). Alternative: `tx` stays as
    the one abbreviation.
 6. `from` and `to` of an event become `fromStatus` and `toStatus`
@@ -282,3 +351,7 @@ Each with the proposal this draft follows.
 9. The names that are not public, and the parameters not in the
    table, are chosen during the implementation and listed afterwards
    (proposed). Alternative: the full list is decided before.
+10. A constant says its kind by `_ALIAS`, `_PATTERN`, `_STATUSES`,
+    `_COUNT` or `_PREFIX`, and 13 public constants of the types that
+    hold SQL text get `_ALIAS` (proposed). Alternative: the public
+    constants stay, and the rule holds for new ones.
