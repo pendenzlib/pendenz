@@ -1,8 +1,6 @@
 package io.github.pendenzlib.store
 
 import io.github.pendenzlib.testing.StoreContract
-import io.github.pendenzlib.testing.claim
-import io.github.pendenzlib.testing.dueGroups
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Nested
@@ -21,25 +19,35 @@ abstract class ResourceBlockStoreContractTest : StoreContract() {
         fun `claim - resource of a blocked pattern - skipped, other resources are claimed`() =
             runBlocking<Unit> {
                 // Arrange
-                store.transaction { store.insert(it, pending("greet", "Ada").against("customer:acme")).id }
-                val free = store.transaction { store.insert(it, pending("greet", "Bob").against("ledger")).id }
+                store.runInTransaction { store.insert(it, pending("greet", "Ada").against("customer:acme")).id }
+                val free = store.runInTransaction { store.insert(it, pending("greet", "Bob").against("ledger")).id }
                 val blocked =
-                    ClaimTerms("w1", t0, t1, ResourceFilter(emptySet(), emptyList(), emptyList(), listOf("customer:%")))
+                    StoreClaimRequest(
+                        "w1",
+                        t0,
+                        t1,
+                        ResourceExclusion(emptySet(), emptyList(), emptyList(), listOf("customer:%")),
+                    )
 
-                val claimed = store.transaction { store.claim(it, setOf("greet"), 10, blocked) }
+                val claimed = store.runInTransaction { store.claim(it, setOf("greet"), 10, blocked) }
 
                 assertThat(claimed.map { it.id }).containsExactly(free)
             }
 
         @Test
-        fun `dueGroups - the group's only resource is blocked by a pattern - the group is not listed`() =
+        fun `readDueGroups - the group's only resource is blocked by a pattern - the group is not listed`() =
             runBlocking<Unit> {
                 // Arrange
-                store.transaction { store.insert(it, pending("greet", "Ada").against("customer:acme")).id }
+                store.runInTransaction { store.insert(it, pending("greet", "Ada").against("customer:acme")).id }
                 val blocked =
-                    ClaimTerms("w1", t0, t1, ResourceFilter(emptySet(), emptyList(), emptyList(), listOf("customer:%")))
+                    StoreClaimRequest(
+                        "w1",
+                        t0,
+                        t1,
+                        ResourceExclusion(emptySet(), emptyList(), emptyList(), listOf("customer:%")),
+                    )
 
-                val groups = store.transaction { store.dueGroups(it, setOf("greet"), blocked) }
+                val groups = store.runInTransaction { store.readDueGroups(it, setOf("greet"), blocked) }
 
                 assertThat(groups).isEmpty()
             }
@@ -48,25 +56,25 @@ abstract class ResourceBlockStoreContractTest : StoreContract() {
         fun `block - name blocked twice, the second time earlier - the later time and its reason stay`() =
             runBlocking<Unit> {
                 // Arrange
-                store.transaction { blocks.block(it, "partner-api", t0.plusSeconds(7200), "daily quota", t0) }
+                store.runInTransaction { blocks.block(it, "partner-api", t0.plusSeconds(7200), "daily quota", t0) }
 
-                store.transaction { blocks.block(it, "partner-api", t0.plusSeconds(3600), "hourly quota", t1) }
+                store.runInTransaction { blocks.block(it, "partner-api", t0.plusSeconds(3600), "hourly quota", t1) }
 
                 // Assert
-                val block = store.transaction { blocks.blocks(it) }.single()
+                val block = store.runInTransaction { blocks.readBlocks(it) }.single()
                 assertThat(block.blockedUntil).isEqualTo(t0.plusSeconds(7200))
                 assertThat(block.reason).isEqualTo("daily quota")
                 assertThat(block.blockedAt).isEqualTo(t0)
             }
 
         @Test
-        fun `activeBlocks - one block ahead, one ending now - only the one ahead`() =
+        fun `readActiveBlocks - one block ahead, one ending now - only the one ahead`() =
             runBlocking<Unit> {
                 // Arrange
-                store.transaction { blocks.block(it, "partner-api", t1, "quota", t0) }
-                store.transaction { blocks.block(it, "ledger", t0, "closing", t0) }
+                store.runInTransaction { blocks.block(it, "partner-api", t1, "quota", t0) }
+                store.runInTransaction { blocks.block(it, "ledger", t0, "closing", t0) }
 
-                val active = store.transaction { blocks.activeBlocks(it, t0) }
+                val active = store.runInTransaction { blocks.readActiveBlocks(it, t0) }
 
                 assertThat(active).containsExactly("partner-api")
             }
@@ -75,27 +83,29 @@ abstract class ResourceBlockStoreContractTest : StoreContract() {
         fun `deleteExpired - one block ahead, one ending now - deletes the one ending now`() =
             runBlocking<Unit> {
                 // Arrange
-                store.transaction { blocks.block(it, "partner-api", t1, "quota", t0) }
-                store.transaction { blocks.block(it, "ledger", t0, "closing", t0) }
+                store.runInTransaction { blocks.block(it, "partner-api", t1, "quota", t0) }
+                store.runInTransaction { blocks.block(it, "ledger", t0, "closing", t0) }
 
-                val deleted = store.transaction { blocks.deleteExpired(it, t0) }
+                val deleted = store.runInTransaction { blocks.deleteExpired(it, t0) }
 
                 // Assert
                 assertThat(deleted).isOne()
-                assertThat(store.transaction { blocks.blocks(it) }.map { it.name }).containsExactly("partner-api")
+                assertThat(
+                    store.runInTransaction { blocks.readBlocks(it) }.map { it.name },
+                ).containsExactly("partner-api")
             }
 
         @Test
         fun `unblock - existing block and a name without one - true, then false`() =
             runBlocking<Unit> {
                 // Arrange
-                store.transaction { blocks.block(it, "partner-api", t1, "quota", t0) }
+                store.runInTransaction { blocks.block(it, "partner-api", t1, "quota", t0) }
 
-                val removed = store.transaction { blocks.unblock(it, "partner-api") }
+                val removed = store.runInTransaction { blocks.unblock(it, "partner-api") }
 
                 // Assert
                 assertThat(removed).isTrue()
-                assertThat(store.transaction { blocks.unblock(it, "partner-api") }).isFalse()
+                assertThat(store.runInTransaction { blocks.unblock(it, "partner-api") }).isFalse()
             }
     }
 }

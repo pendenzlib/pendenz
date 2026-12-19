@@ -1,7 +1,7 @@
 package io.github.pendenzlib.schema
 
 import io.github.pendenzlib.TaskStatus
-import io.github.pendenzlib.store.OperatorMoves
+import io.github.pendenzlib.store.OperatorMoveUtils
 
 /**
  * The SET clauses of the moves in `OperatorMoves`, in SQL, shared by the
@@ -35,7 +35,7 @@ internal class PostgresOperatorMoveSql(
         listOfNotNull(
             "${columns.status} = '${toStatus.name}'",
             "${columns.finishedAt} = ${if (toStatus.isFinished) now else "NULL"}",
-            unlock.takeUnless { OperatorMoves.keepsLock(toStatus) },
+            unlock.takeUnless { OperatorMoveUtils.keepsLock(toStatus) },
             "${columns.statusReason} = ${createStatusReasonClause(toStatus)}",
             "${columns.runAt} = LEAST($runAt, $now)".takeIf { toStatus == TaskStatus.PENDING },
             bump,

@@ -176,7 +176,7 @@ class DuplicateKeyTest {
                 // Arrange
                 val pendenz = pendenz { register(reindex) { _, _ -> } }
                 val id = pendenz.enqueue(reindex, Reindex("P-42", listOf("price"))) { idempotencyKey = "P-42" }
-                store.transaction { store.claim(it, "worker-1", setOf("reindex-product"), 1, clock.now) }
+                store.runInTransaction { store.claim(it, "worker-1", setOf("reindex-product"), 1, clock.now) }
 
                 pendenz.enqueue(reindex, Reindex("P-42", listOf("title"))) { idempotencyKey = "P-42" }
 

@@ -15,74 +15,79 @@ internal class JdbcResourceRateStore(
     private val startColumns: ResourceStartColumnMapping,
 ) : ResourceRateStore {
     override fun setRate(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         rate: ResourceRate,
     ) {
-        tx.jdbc.update(sql.setRate) { bind -> bindRate(bind, rate) }
+        transaction.jdbc.update(sql.setRate) { bind -> bindRate(bind, rate) }
     }
 
     override fun seedRate(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         rate: ResourceRate,
     ) {
-        tx.jdbc.update(sql.seedRate) { bind -> bindRate(bind, rate) }
+        transaction.jdbc.update(sql.seedRate) { bind -> bindRate(bind, rate) }
     }
 
     private fun bindRate(
-        bind: Binder,
+        bind: SqlParameterBinder,
         rate: ResourceRate,
     ) {
-        bind.string(rate.name)
-        bind.int(rate.maxStarts)
-        bind.long(rate.per.toMillis())
+        bind.setString(rate.name)
+        bind.setInt(rate.maxStarts)
+        bind.setLong(rate.per.toMillis())
     }
 
     override fun removeRate(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         name: String,
-    ): Boolean = tx.jdbc.update(sql.removeRate) { bind -> bind.string(name) } == 1
+    ): Boolean = transaction.jdbc.update(sql.removeRate) { bind -> bind.setString(name) } == 1
 
-    override fun rates(tx: StoreTransaction): List<ResourceRate> =
-        tx.jdbc.query(sql.rates, {}) { rs ->
+    override fun readRates(transaction: StoreTransaction): List<ResourceRate> =
+        transaction.jdbc.runQuery(sql.readRates, {}) { resultSet ->
             buildList {
-                while (rs.next()) {
-                    val per = Duration.ofMillis(rs.getLong(ResourceRateSql.PER_MILLIS))
-                    add(ResourceRate(rs.getString(columns.name), rs.getInt(columns.maxStarts), per))
+                while (resultSet.next()) {
+                    val window = Duration.ofMillis(resultSet.getLong(ResourceRateSql.PER_MILLIS_ALIAS))
+                    add(ResourceRate(resultSet.getString(columns.name), resultSet.getInt(columns.maxStarts), window))
                 }
             }
         }
 
-    override fun startsPerResource(
-        tx: StoreTransaction,
+    override fun countStartsPerResource(
+        transaction: StoreTransaction,
         now: Instant,
     ): Map<String, Int> =
-        tx.jdbc.query(
-            sql.startsPerResource,
+        transaction.jdbc.runQuery(
+            sql.countStartsPerResource,
             { bind ->
-                bind.instant(now)
-                bind.instant(now)
+                bind.setInstant(now)
+                bind.setInstant(now)
             },
-        ) { rs ->
+        ) { resultSet ->
             buildMap {
-                while (rs.next()) put(rs.getString(startColumns.resource), rs.getInt(ResourceRateSql.STARTS_COUNT))
+                while (resultSet.next()) {
+                    put(
+                        resultSet.getString(startColumns.resource),
+                        resultSet.getInt(ResourceRateSql.STARTS_COUNT_ALIAS),
+                    )
+                }
             }
         }
 
     override fun recordStarts(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         resources: List<String>,
         now: Instant,
     ) {
         if (resources.isEmpty()) return
-        val connection = tx.jdbc
+        val connection = transaction.jdbc
         connection.update(sql.recordStarts) { bind ->
-            bind.stringArray(connection, resources)
-            bind.instant(now)
+            bind.setStringArray(connection, resources)
+            bind.setInstant(now)
         }
     }
 
     override fun deleteStartsBefore(
-        tx: StoreTransaction,
-        before: Instant,
-    ): Int = tx.jdbc.update(sql.deleteStartsBefore) { bind -> bind.instant(before) }
+        transaction: StoreTransaction,
+        startedBefore: Instant,
+    ): Int = transaction.jdbc.update(sql.deleteStartsBefore) { bind -> bind.setInstant(startedBefore) }
 }

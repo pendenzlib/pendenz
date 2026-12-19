@@ -84,7 +84,7 @@ class ExpiredLockTest {
                 clock.advance(Duration.ofMinutes(2))
                 pendenz.runPending()
                 clock.advance(Duration.ofMinutes(10))
-                store.transaction { store.promoteDue(it, clock.now) }
+                store.runInTransaction { store.promoteDue(it, clock.now) }
             }
             claimByDeadWorker()
             clock.advance(Duration.ofMinutes(2))
@@ -146,7 +146,7 @@ class ExpiredLockTest {
 
     /** Claims the next due task as a worker that dies right after; returns the lock deadline it left behind. */
     private suspend fun claimByDeadWorker(type: String = "greet"): Instant {
-        val claimed = store.transaction { store.claim(it, "dead-worker", setOf(type), 1, clock.now) }
+        val claimed = store.runInTransaction { store.claim(it, "dead-worker", setOf(type), 1, clock.now) }
         assertThat(claimed).describedAs("a due task of type %s to claim", type).hasSize(1)
         return clock.now.plus(WorkerOptions.DEFAULT_LOCK_TIMEOUT)
     }

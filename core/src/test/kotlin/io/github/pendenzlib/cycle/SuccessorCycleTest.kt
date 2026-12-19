@@ -217,7 +217,7 @@ class SuccessorCycleTest {
 
                 // Assert
                 assertThat(pendenz.statusOf(planned)).isEqualTo(CycleStatus.PLANNED)
-                assertThat(store.tasks()).isEmpty()
+                assertThat(store.getTasks()).isEmpty()
                 assertThat(pendenz.cyclesOf(trends)).isEmpty()
             }
 
@@ -297,7 +297,7 @@ class SuccessorCycleTest {
                 // Assert
                 val successor = pendenz.cyclesOf(trends).single()
                 assertThat(successor.status).isEqualTo(CycleStatus.ACTIVE)
-                val tasks = store.tasks().filter { it.type == "compute-trends" }
+                val tasks = store.getTasks().filter { it.type == "compute-trends" }
                 assertThat(tasks).hasSize(2).allSatisfy { task ->
                     assertThat(task.lane).isEqualTo("cycle:${successor.id}")
                     assertThat(task.createdBy).isEqualTo(bySuccessor)
@@ -397,7 +397,7 @@ class SuccessorCycleTest {
                 pendenz.cycles.replan(successor, startsAt = inAnHour, startsAfter = started)
                 pendenz.runAndPass()
                 val finished = pendenz.statusOf(started)
-                pendenz.restart(store.tasks().first().id)
+                pendenz.restart(store.getTasks().first().id)
                 clock.advance(Duration.ofHours(1))
 
                 pendenz.runMaintenance()
@@ -452,7 +452,7 @@ class SuccessorCycleTest {
                 assertThat(after.status).isEqualTo(CycleStatus.CANCELLED)
                 assertThat(after.finishedAt).isEqualTo(clock.now)
                 assertThat(after.version).isGreaterThan(before.version)
-                assertThat(store.tasks().filter { it.type == "compute-trends" }).isEmpty()
+                assertThat(store.getTasks().filter { it.type == "compute-trends" }).isEmpty()
             }
 
         @Test
@@ -577,7 +577,7 @@ class SuccessorCycleTest {
             val thrown = refused { it.enqueue(scan, Repository("pendenz")) { createdBy = reserved } }
 
             assertThat(thrown).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("successor:")
-            assertThat(store.tasks()).isEmpty()
+            assertThat(store.getTasks()).isEmpty()
         }
 
         @Test
@@ -585,7 +585,7 @@ class SuccessorCycleTest {
             val thrown = refused { it.cycles.start(report, CycleTasks.of(repositories)) { createdBy = reserved } }
 
             assertThat(thrown).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("successor:")
-            assertThat(store.tasks()).isEmpty()
+            assertThat(store.getTasks()).isEmpty()
         }
 
         @Test

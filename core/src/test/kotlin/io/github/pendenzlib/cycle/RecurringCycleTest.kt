@@ -130,7 +130,7 @@ class RecurringCycleTest {
                 assertThat(cycle.status).isEqualTo(CycleStatus.ACTIVE)
                 assertThat(cycle.createdBy).isEqualTo(byRecurrence)
                 assertThat(cycle.startsAt).isEqualTo(clock.now)
-                assertThat(store.tasks()).hasSize(3).allMatch { it.createdBy == byRecurrence }
+                assertThat(store.getTasks()).hasSize(3).allMatch { it.createdBy == byRecurrence }
             }
 
         @Test
@@ -308,7 +308,7 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = afterTheFirstCycle()
-                pendenz.restart(store.tasks().first().id)
+                pendenz.restart(store.getTasks().first().id)
                 at("2026-10-19T14:10:00Z")
 
                 pendenz.runMaintenance()
@@ -325,7 +325,7 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = afterTheFirstCycle()
-                pendenz.restart(store.tasks().first().id)
+                pendenz.restart(store.getTasks().first().id)
                 at("2026-10-19T14:30:00Z")
                 pendenz.runMaintenance()
 
@@ -341,7 +341,7 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = afterTheFirstCycle()
-                pendenz.restart(store.tasks().first().id)
+                pendenz.restart(store.getTasks().first().id)
                 at("2026-10-19T13:00:00Z")
                 pendenz.cycles.cancel(2)
                 at("2026-10-19T16:00:00Z")
@@ -365,7 +365,7 @@ class RecurringCycleTest {
                 at("2026-10-20T03:00:00Z")
                 pendenz.runMaintenance()
                 pendenz.runAndPass()
-                pendenz.restart(store.tasks().first().id)
+                pendenz.restart(store.getTasks().first().id)
                 pendenz.cycles.cancel(2)
                 at("2026-10-20T09:00:00Z")
 
@@ -380,7 +380,7 @@ class RecurringCycleTest {
                 // Arrange
                 val pendenz = afterTheFirstCycle()
                 pendenz.cycles.replan(2, startsAt = Instant.parse("2026-10-19T14:10:00Z"))
-                pendenz.restart(store.tasks().first().id)
+                pendenz.restart(store.getTasks().first().id)
                 at("2026-10-19T14:10:00Z")
 
                 pendenz.runMaintenance()
@@ -657,7 +657,7 @@ class RecurringCycleTest {
     @Nested
     inner class RowsThatCannotBePlannedFor {
         private suspend fun row(setting: CycleRecurrenceSetting) =
-            store.transaction { tx -> store.cycleRecurrences.setRecurrence(tx, setting) }
+            store.runInTransaction { transaction -> store.cycleRecurrences.setRecurrence(transaction, setting) }
 
         private suspend fun plannedTypes(setting: CycleRecurrenceSetting): List<String> {
             val pendenz = pendenz()

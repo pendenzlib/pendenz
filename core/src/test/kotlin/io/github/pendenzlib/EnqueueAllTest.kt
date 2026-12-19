@@ -139,7 +139,7 @@ class EnqueueAllTest {
 
                 // Assert
                 assertThat(ids).isEmpty()
-                assertThat(store.tasks()).isEmpty()
+                assertThat(store.getTasks()).isEmpty()
             }
     }
 
@@ -216,7 +216,7 @@ class EnqueueAllTest {
                 assertThatThrownBy(attempt)
                     .isInstanceOf(IllegalArgumentException::class.java)
                     .hasMessageContaining("archive-order")
-                assertThat(store.tasks()).isEmpty()
+                assertThat(store.getTasks()).isEmpty()
             }
 
         @Test
@@ -240,7 +240,7 @@ class EnqueueAllTest {
                 assertThatThrownBy(
                     attempt,
                 ).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("cycle")
-                assertThat(store.tasks()).isEmpty()
+                assertThat(store.getTasks()).isEmpty()
             }
     }
 

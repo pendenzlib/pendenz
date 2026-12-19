@@ -44,7 +44,7 @@ internal class Chain<ID : Any>(
             )
         when (tasks) {
             is CycleTasks.Query -> {
-                if (!cycles.runsQueries) {
+                if (!cycles.isQueryInsertSupported) {
                     throw UnsupportedOperationException("this store cannot run a query; use CycleTasks.of(payloads)")
                 }
                 type.hold.checkedReason(parent.createdBy, null)

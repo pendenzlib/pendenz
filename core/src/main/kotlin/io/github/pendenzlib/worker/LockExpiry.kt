@@ -6,8 +6,8 @@ import io.github.pendenzlib.context
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.ExpiredLock
-import io.github.pendenzlib.store.Outcome
 import io.github.pendenzlib.store.StoreTransaction
+import io.github.pendenzlib.store.TaskRunOutcome
 import io.github.pendenzlib.store.TaskStore
 import kotlinx.coroutines.CancellationException
 import org.slf4j.LoggerFactory
@@ -41,12 +41,12 @@ internal class LockExpiry<ID : Any>(
      * an [ExpiredLockWriteException].
      */
     fun failExpired(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         now: Instant,
     ): List<Failed<ID>> =
-        due(tx, now).mapNotNull { expired ->
+        due(transaction, now).mapNotNull { expired ->
             val decision = decide(expired, now)
-            writing { record(tx, expired.task, decision, now) }
+            writing { record(transaction, expired.task, decision, now) }
         }
 
     fun report(failed: List<Failed<ID>>) {
@@ -67,12 +67,12 @@ internal class LockExpiry<ID : Any>(
      * row whose time aside has passed is among the returned ones.
      */
     fun due(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         now: Instant,
         limit: Int = PER_POLL,
     ): List<ExpiredLock<ID>> {
         setAside.values.removeIf { !it.isAfter(now) }
-        return store.expiredLocks(tx, registry.typeNames, now, limit, setAside.keys.toList())
+        return store.lockTasksWithExpiredLock(transaction, registry.typeNames, now, limit, setAside.keys.toList())
     }
 
     /** Asks the retry policy and the error description about [expired]. */
@@ -87,14 +87,32 @@ internal class LockExpiry<ID : Any>(
 
     /** Writes the failed attempt of [task] as decided; null when the row moved on meanwhile. */
     fun record(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         task: ClaimedTask<ID>,
         decision: Decision,
         now: Instant,
     ): Failed<ID>? {
         val next = decision.nextRunAt
-        val outcome = if (next == null) Outcome.Failed(decision.error) else Outcome.Retry(next, decision.error)
-        return if (store.finish(tx, task.id, task.version, outcome, now)) Failed(task, decision.cause, next) else null
+        val outcome =
+            if (next ==
+                null
+            ) {
+                TaskRunOutcome.Failed(decision.error)
+            } else {
+                TaskRunOutcome.Retry(next, decision.error)
+            }
+        return if (store.finish(
+                transaction,
+                task.id,
+                task.version,
+                outcome,
+                now,
+            )
+        ) {
+            Failed(task, decision.cause, next)
+        } else {
+            null
+        }
     }
 
     /** Leaves the row with this [id] out of [due] until [until]. */

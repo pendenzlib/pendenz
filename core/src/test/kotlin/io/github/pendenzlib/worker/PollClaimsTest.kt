@@ -43,7 +43,7 @@ class PollClaimsTest {
     fun `fromGroup - ten free permits, resource limited to two - claims two, the rest wait`() =
         runBlocking<Unit> {
             // Arrange
-            store.transaction { store.resourceLimits!!.setLimit(it, ResourceLimit("mail-server", 2)) }
+            store.runInTransaction { store.resourceLimits!!.setLimit(it, ResourceLimit("mail-server", 2)) }
             repeat(5) { enqueue(resource = "mail-server") }
 
             val claimed = poll { claims -> claims.claimFromGroup(ClaimGroup(0, "mail", null), 10).size }
@@ -52,10 +52,10 @@ class PollClaimsTest {
         }
 
     @Test
-    fun `dueGroups - lanes whose resource is at its limit - only the lane with a free resource is listed`() =
+    fun `readDueGroups - lanes whose resource is at its limit - only the lane with a free resource is listed`() =
         runBlocking<Unit> {
             // Arrange: tenant-a's resource is busy with a running task, tenant-b's is free
-            store.transaction { store.resourceLimits!!.setLimit(it, ResourceLimit("customer:%", 1)) }
+            store.runInTransaction { store.resourceLimits!!.setLimit(it, ResourceLimit("customer:%", 1)) }
             enqueue(lane = "tenant-a", resource = "customer:a")
             poll { claims -> claims.claimOldest(1).size }
             enqueue(lane = "tenant-a", resource = "customer:a")
@@ -70,7 +70,7 @@ class PollClaimsTest {
     fun `fromGroup - groups claimed one after another in one poll - the tally carries over between them`() =
         runBlocking<Unit> {
             // Arrange: one slot on the shared resource, two lanes that both want it
-            store.transaction { store.resourceLimits!!.setLimit(it, ResourceLimit("mail-server", 1)) }
+            store.runInTransaction { store.resourceLimits!!.setLimit(it, ResourceLimit("mail-server", 1)) }
             enqueue(lane = "tenant-a", resource = "mail-server")
             enqueue(lane = "tenant-b", resource = "mail-server")
 
@@ -98,16 +98,26 @@ class PollClaimsTest {
                 lane = lane,
                 resource = resource,
             )
-        store.transaction { store.insert(it, task).id }
+        store.runInTransaction { store.insert(it, task).id }
     }
 
     /** One poll as the worker runs it: lock, tally, then [use] the claims. */
     private suspend fun <T> poll(use: (ClaimContext<Long>) -> T): T =
-        store.transaction { tx: StoreTransaction ->
+        store.runInTransaction { transaction: StoreTransaction ->
             val limits = store.resourceLimits!!
-            limits.lockClaims(tx)
-            val tally = ResourceTally(store.runningPerResource(tx, now), limits.limits(tx))
-            use(PollClaims(store, tx, setOf("mail"), "w1", now, now.plusSeconds(60), PollResources(tally, emptyList())))
+            limits.lockClaims(transaction)
+            val tally = ResourceTally(store.countRunningPerResource(transaction, now), limits.readLimits(transaction))
+            use(
+                PollClaims(
+                    store,
+                    transaction,
+                    setOf("mail"),
+                    "w1",
+                    now,
+                    now.plusSeconds(60),
+                    PollResources(tally, emptyList()),
+                ),
+            )
         }
 
     companion object {

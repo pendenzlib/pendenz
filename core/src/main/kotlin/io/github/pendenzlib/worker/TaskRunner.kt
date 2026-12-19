@@ -12,7 +12,7 @@ import io.github.pendenzlib.context
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.payload.UnsupportedPayloadVersionException
 import io.github.pendenzlib.store.ClaimedTask
-import io.github.pendenzlib.store.Outcome
+import io.github.pendenzlib.store.TaskRunOutcome
 import io.github.pendenzlib.store.TaskStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -104,7 +104,7 @@ internal class TaskRunner<ID : Any>(
                 produced.get()?.let { success(task, it, context) } ?: failure(task, context, e)
             } catch (e: UnsupportedPayloadVersionException) {
                 log.error("task {} cannot run on worker {}: {}", task.id, workerId, e.message)
-                EndedRun(Outcome.Failed(registry.describe(context, e), context.provenance), e)
+                EndedRun(TaskRunOutcome.Failed(registry.describe(context, e), context.provenance), e)
             } catch (e: CancellationException) {
                 // Being cancelled makes await() return before the handler has ended. A blocking handler
                 // cannot be interrupted, so wait for it; what it produced meanwhile is recorded, not lost.
@@ -183,7 +183,14 @@ internal class TaskRunner<ID : Any>(
     @Suppress("TooGenericExceptionCaught")
     private suspend fun refreshLock(task: ClaimedTask<ID>): Boolean =
         try {
-            store.transaction { store.heartbeat(it, task.id, task.version, clock.instant().plus(options.lockTimeout)) }
+            store.runInTransaction {
+                store.extendLock(
+                    it,
+                    task.id,
+                    task.version,
+                    clock.instant().plus(options.lockTimeout),
+                )
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -234,12 +241,12 @@ internal class TaskRunner<ID : Any>(
     ) {
         ended.block?.let { listener.onResourceBlocked(it.resource, it.until, it.reason) }
         when (val outcome = ended.outcome) {
-            is Outcome.Succeeded -> listener.onSucceeded(context, duration)
-            is Outcome.Rejected -> listener.onRejected(context, outcome.reason)
-            is Outcome.Retry -> listener.onRetryScheduled(context, ended.cause!!, outcome.runAt)
-            is Outcome.Failed -> listener.onFailed(context, ended.cause!!)
-            is Outcome.Deferred -> listener.onDeferred(context, outcome.runAt, ended.reason!!)
-            is Outcome.HandedOver -> listener.onHandedOver(context, outcome.reason)
+            is TaskRunOutcome.Succeeded -> listener.onSucceeded(context, duration)
+            is TaskRunOutcome.Rejected -> listener.onRejected(context, outcome.reason)
+            is TaskRunOutcome.Retry -> listener.onRetryScheduled(context, ended.cause!!, outcome.runAt)
+            is TaskRunOutcome.Failed -> listener.onFailed(context, ended.cause!!)
+            is TaskRunOutcome.Deferred -> listener.onDeferred(context, outcome.runAt, ended.reason!!)
+            is TaskRunOutcome.HandedOver -> listener.onHandedOver(context, outcome.reason)
         }
     }
 
@@ -258,15 +265,15 @@ internal class TaskRunner<ID : Any>(
             return failure(task, context, IllegalStateException("the result of task type '${task.type}' is not JSON"))
         }
         return when (val verdict = produced.verdict) {
-            Verdict.Accept -> EndedRun(Outcome.Succeeded(result, context.provenance), null)
-            is Verdict.Reject -> EndedRun(Outcome.Rejected(result, verdict.reason, context.provenance), null)
+            Verdict.Accept -> EndedRun(TaskRunOutcome.Succeeded(result, context.provenance), null)
+            is Verdict.Reject -> EndedRun(TaskRunOutcome.Rejected(result, verdict.reason, context.provenance), null)
         }
     }
 
     private suspend fun release(task: ClaimedTask<ID>) {
         log.info("worker {} stopping, releasing task {} for another worker", workerId, task.id)
         val released =
-            withContext(NonCancellable) { store.transaction { store.release(it, task.id, task.version) } }
+            withContext(NonCancellable) { store.runInTransaction { store.release(it, task.id, task.version) } }
         if (released) {
             listener.onReleased(task.context())
         } else {
@@ -292,7 +299,14 @@ internal class TaskRunner<ID : Any>(
         val next = registry.nextAttemptAt(task, clock.instant(), cause)
         log.debug("task {} attempt {} failed: {}", task.id, task.attempt, error)
         val provenance = context.provenance
-        val outcome = if (next == null) Outcome.Failed(error, provenance) else Outcome.Retry(next, error, provenance)
+        val outcome =
+            if (next ==
+                null
+            ) {
+                TaskRunOutcome.Failed(error, provenance)
+            } else {
+                TaskRunOutcome.Retry(next, error, provenance)
+            }
         return EndedRun(outcome, cause)
     }
 }
@@ -325,8 +339,8 @@ private class CancelledLock<ID : Any>(
     @Suppress("TooGenericExceptionCaught")
     private suspend fun holdLock(task: ClaimedTask<ID>): Boolean =
         try {
-            store.transaction {
-                store.holdCancelled(it, task.id, workerId, clock.instant().plus(options.lockTimeout))
+            store.runInTransaction {
+                store.extendCancelledTaskLock(it, task.id, workerId, clock.instant().plus(options.lockTimeout))
             }
         } catch (e: CancellationException) {
             throw e
@@ -343,7 +357,7 @@ private class CancelledLock<ID : Any>(
     @Suppress("TooGenericExceptionCaught")
     suspend fun letGo(task: ClaimedTask<ID>) {
         try {
-            withContext(NonCancellable) { store.transaction { store.unlockCancelled(it, task.id, workerId) } }
+            withContext(NonCancellable) { store.runInTransaction { store.unlockCancelled(it, task.id, workerId) } }
         } catch (e: Exception) {
             log.warn("worker {} could not release the lock of cancelled task {}", workerId, task.id, e)
         }

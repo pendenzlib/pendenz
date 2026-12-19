@@ -26,11 +26,11 @@ class DataSourceConnectionProviderTest {
         } as DataSource
 
     @Test
-    fun `inTransaction - block and rollback both fail - the block's failure arrives, the rollback's attached`() =
+    fun `runInTransaction - block and rollback both fail - the block's failure arrives, the rollback's attached`() =
         runBlocking<Unit> {
             val provider = DataSourceConnectionProvider(dataSource)
 
-            val thrown = catchThrowable { runBlocking { provider.inTransaction { error("invoice not found") } } }
+            val thrown = catchThrowable { runBlocking { provider.runInTransaction { error("invoice not found") } } }
 
             // Assert
             assertThat(thrown).isInstanceOf(IllegalStateException::class.java).hasMessage("invoice not found")

@@ -20,50 +20,50 @@ import java.util.Collections
  * - A move to PENDING runs the task now: a run time ahead becomes now, so PENDING always means due.
  * - A released task is PENDING when due and SCHEDULED when its run time lies ahead.
  */
-internal object OperatorMoves {
+internal object OperatorMoveUtils {
     /** The states a pause holds a task from: those an operator may hold from. A held task is left alone. */
-    val pausable: Set<TaskStatus> = TaskStatusTransitions.holdable
+    val pausableStatuses: Set<TaskStatus> = TaskStatusTransitions.holdable
 
     /** The states a cycle's cancel takes its tasks from. */
-    val cancellable: Set<TaskStatus> = TaskStatusTransitions.cancellable
+    val cancellableStatuses: Set<TaskStatus> = TaskStatusTransitions.cancellable
 
     /** The states that keep a cycle from finishing: every one that is not finished. */
-    val unfinished: Set<TaskStatus> = frozen(TaskStatus.entries.filter { !it.isFinished })
+    val unfinishedStatuses: Set<TaskStatus> = freeze(TaskStatus.entries.filter { !it.isFinished })
 
     /** Whether a row in [status] with the lock holder [lockedBy] may be moved: not a cancelled one with a lock. */
-    fun movable(
+    fun isMovable(
         status: TaskStatus,
         lockedBy: String?,
     ): Boolean = status != TaskStatus.CANCELLED || lockedBy == null
 
-    /** The status reason after a move to [to] with the reason [given], for a row that holds [current]. */
-    fun statusReason(
-        to: TaskStatus,
+    /** The status reason after a move to [toStatus] with the reason [given], for a row that holds [current]. */
+    fun resolveStatusReason(
+        toStatus: TaskStatus,
         given: String?,
         current: String?,
     ): String? =
-        when (to) {
+        when (toStatus) {
             TaskStatus.ON_HOLD -> given
             TaskStatus.CANCELLED -> given ?: current
             else -> null
         }
 
-    /** Whether a move to [to] leaves the lock in place: only a cancel, so a running task keeps its slot. */
-    fun keepsLock(to: TaskStatus): Boolean = to == TaskStatus.CANCELLED
+    /** Whether a move to [toStatus] leaves the lock in place: only a cancel, so a running task keeps its slot. */
+    fun keepsLock(toStatus: TaskStatus): Boolean = toStatus == TaskStatus.CANCELLED
 
-    /** The run time after a move to [to] at [now]: now for PENDING when the run time lies ahead. */
-    fun runAt(
-        to: TaskStatus,
+    /** The run time after a move to [toStatus] at [now]: now for PENDING when the run time lies ahead. */
+    fun resolveRunTime(
+        toStatus: TaskStatus,
         runAt: Instant,
         now: Instant,
-    ): Instant = if (to == TaskStatus.PENDING && runAt.isAfter(now)) now else runAt
+    ): Instant = if (toStatus == TaskStatus.PENDING && runAt.isAfter(now)) now else runAt
 
     /** Where a released task goes: PENDING when due at [now], SCHEDULED when its run time lies ahead. */
-    fun released(
+    fun resolveReleaseStatus(
         runAt: Instant,
         now: Instant,
     ): TaskStatus = if (runAt.isAfter(now)) TaskStatus.SCHEDULED else TaskStatus.PENDING
 
-    private fun frozen(states: Collection<TaskStatus>): Set<TaskStatus> =
+    private fun freeze(states: Collection<TaskStatus>): Set<TaskStatus> =
         Collections.unmodifiableSet(states.toCollection(LinkedHashSet()))
 }

@@ -57,7 +57,7 @@ abstract class StoreContract {
             statusReason = statusReason,
         )
 
-    protected suspend fun insert(task: NewTask<Long>): Long = store.transaction { store.insert(it, task).id }
+    protected suspend fun insert(task: NewTask<Long>): Long = store.runInTransaction { store.insert(it, task).id }
 
     protected fun pending(
         type: String,

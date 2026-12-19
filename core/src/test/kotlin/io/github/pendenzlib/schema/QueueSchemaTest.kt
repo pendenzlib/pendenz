@@ -12,7 +12,8 @@ class QueueSchemaTest {
     /** The tables are only reported, so no test here needs a connection. */
     private val noConnections =
         object : ConnectionProvider {
-            override suspend fun <T> inTransaction(block: (Connection) -> T): T = error("this test opens no connection")
+            override suspend fun <T> runInTransaction(block: (Connection) -> T): T =
+                error("this test opens no connection")
         }
 
     private val invoices = TaskTable(IdType.BIGINT, "billing.invoice_task")

@@ -19,7 +19,7 @@ public interface CycleStore<ID : Any> {
      * Whether [insertTasksFromQuery] works. A handler that starts a cycle
      * from a query is refused at its call when this is false (ADR 0047).
      */
-    public val runsQueries: Boolean
+    public val isQueryInsertSupported: Boolean
         get() = true
 
     /**
@@ -27,32 +27,32 @@ public interface CycleStore<ID : Any> {
      * plan (ADR 0057), and returns its id.
      */
     public fun insertCycle(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         cycle: NewCycle<ID>,
     ): ID
 
     /**
-     * Inserts one task per row of [query] into [lane], with the fixed
+     * Inserts one task per row of [querySql] into [lane], with the fixed
      * columns given here and the payload [columns] of the task type taken
      * from the query in their declared order. [resourceSql] is a SQL
      * expression over the query's columns, aliased `q`, for the resource
-     * of each task; null uses the fixed resource. The parent of [fixed],
+     * of each task; null uses the fixed resource. The parent of [taskTemplate],
      * the task whose handler started the cycle, is written to every task
      * (ADR 0047). Returns how many tasks were created.
      *
      * @throws UnsupportedOperationException when the store cannot run SQL, as the in-memory store.
      */
     public fun insertTasksFromQuery(
-        tx: StoreTransaction,
-        query: String,
+        transaction: StoreTransaction,
+        querySql: String,
         columns: List<PayloadColumn>,
         lane: String,
-        fixed: NewTask<ID>,
+        taskTemplate: NewTask<ID>,
         resourceSql: String?,
     ): Int
 
     public fun findCycle(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         id: ID,
     ): CycleRecord<ID>?
 
@@ -65,7 +65,7 @@ public interface CycleStore<ID : Any> {
      * refuses in [insertCycle] and [replanCycle] a predecessor that is gone by then.
      */
     public fun lockPredecessor(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         id: ID,
     ): CycleRecord<ID>?
 
@@ -77,20 +77,20 @@ public interface CycleStore<ID : Any> {
      * tasks, so the two cannot pass each other (ADR 0053).
      */
     public fun lockCycle(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         lane: String,
     ): CycleRecord<ID>?
 
     /**
-     * Moves a cycle to [to] if it is still in one of [from]; returns the
+     * Moves a cycle to [toStatus] if it is still in one of [fromStatuses]; returns the
      * status the row left, read from the row it changed, or null when no
      * row changed (ADR 0032).
      */
     public fun updateCycleStatus(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         id: ID,
-        from: Collection<CycleStatus>,
-        to: CycleStatus,
+        fromStatuses: Collection<CycleStatus>,
+        toStatus: CycleStatus,
         now: Instant,
     ): CycleStatus?
 
@@ -101,8 +101,8 @@ public interface CycleStore<ID : Any> {
      * [PredecessorEnd.ANY]. A predecessor one of whose tasks is
      * CANCELLED and still has a lock has not ended: a handler of it has not returned (ADR 0061). Locks nothing.
      */
-    public fun dueCycles(
-        tx: StoreTransaction,
+    public fun readDueCycles(
+        transaction: StoreTransaction,
         types: Collection<String>,
         now: Instant,
     ): List<DueCycle<ID>>
@@ -113,7 +113,7 @@ public interface CycleStore<ID : Any> {
      * transaction holds the row. The predecessor and its tasks are read, not locked (ADR 0057, ADR 0061).
      */
     public fun lockDueCycle(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         id: ID,
         now: Instant,
     ): CycleRecord<ID>?
@@ -128,7 +128,7 @@ public interface CycleStore<ID : Any> {
      * pauses the started cycle.
      */
     public fun pausePlannedCycle(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         id: ID,
         paused: Boolean,
     ): Boolean
@@ -143,8 +143,8 @@ public interface CycleStore<ID : Any> {
      * as the in-memory store, holds its lock over [start] and removes the tasks of a start that failed
      * (ADR 0057).
      */
-    public fun <T> startOfPlannedCycle(
-        tx: StoreTransaction,
+    public fun <T> runPlannedCycleStart(
+        transaction: StoreTransaction,
         id: ID,
         start: () -> T,
     ): T = start()
@@ -154,7 +154,7 @@ public interface CycleStore<ID : Any> {
      * The caller holds the row through [lockDueCycle] and has inserted the tasks (ADR 0057).
      */
     public fun startPlannedCycle(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         id: ID,
         now: Instant,
     ): Boolean
@@ -165,7 +165,7 @@ public interface CycleStore<ID : Any> {
      * (ADR 0057).
      */
     public fun replanCycle(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         id: ID,
         startsAt: Instant?,
         startsAfter: ID?,
@@ -177,7 +177,7 @@ public interface CycleStore<ID : Any> {
      * already keeps its reason (ADR 0054).
      */
     public fun holdLane(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         lane: String,
         reason: String,
         now: Instant,
@@ -185,7 +185,7 @@ public interface CycleStore<ID : Any> {
 
     /** Gives back the tasks of [lane] that are held with exactly [reason]; returns how many. */
     public fun releaseLane(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         lane: String,
         reason: String,
         now: Instant,
@@ -193,14 +193,14 @@ public interface CycleStore<ID : Any> {
 
     /** Cancels every task of [lane] that is not finished; returns how many. */
     public fun cancelLane(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         lane: String,
         now: Instant,
     ): Int
 
     /** How many tasks of [lane] are in each status. */
     public fun countLane(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         lane: String,
     ): Map<TaskStatus, Int>
 
@@ -216,7 +216,7 @@ public interface CycleStore<ID : Any> {
      * the cycle (ADR 0053).
      */
     public fun finishCycles(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         now: Instant,
     ): List<FinishedCycle<ID>>
 
@@ -227,7 +227,7 @@ public interface CycleStore<ID : Any> {
      * went. Retention of the cycle row follows the type's rule (ADR 0016).
      */
     public fun deleteFinishedCycles(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         type: String,
         finishedBefore: Instant,
         limit: Int,
@@ -240,8 +240,8 @@ public interface CycleStore<ID : Any> {
      * an ended cycle alone does not say that none is open. Locks nothing. The default refuses: a store
      * written before recurring cycles has none.
      */
-    public fun newestCycle(
-        tx: StoreTransaction,
+    public fun findNewestCycle(
+        transaction: StoreTransaction,
         type: String,
         createdBy: String,
     ): CycleRecord<ID>? =
@@ -250,11 +250,11 @@ public interface CycleStore<ID : Any> {
     /**
      * When the cycle of [type] with the creator [createdBy] that ended last did so: the latest finish time
      * among those that are FINISHED or CANCELLED, null when none has ended (ADR 0059). A cycle that a
-     * restart made ACTIVE again and that ended once more can be an older one than [newestCycle] returns.
+     * restart made ACTIVE again and that ended once more can be an older one than [findNewestCycle] returns.
      * Locks nothing. The default refuses: a store written before recurring cycles has none.
      */
-    public fun latestCycleEnd(
-        tx: StoreTransaction,
+    public fun findLatestCycleEnd(
+        transaction: StoreTransaction,
         type: String,
         createdBy: String,
     ): Instant? = throw UnsupportedOperationException("${this::class.simpleName} does not support recurring cycles")
@@ -263,7 +263,7 @@ public interface CycleStore<ID : Any> {
      * Cancels the successors of rules that wait behind a cancelled cycle and returns them (ADR 0067): every
      * PLANNED cycle that is not paused, whose creator starts with [creatorPrefix], whose `starts_after_end`
      * is not [PredecessorEnd.ANY], and whose predecessor is CANCELLED. A `starts_after_end` that is null or
-     * no [PredecessorEnd] counts as FINISHED, as [dueCycles] reads it. Each becomes CANCELLED with [now] as
+     * no [PredecessorEnd] counts as FINISHED, as [readDueCycles] reads it. Each becomes CANCELLED with [now] as
      * the time it finished, and its version is incremented.
      *
      * A store on a database skips a row another transaction holds and waits for none; the next call reads
@@ -271,7 +271,7 @@ public interface CycleStore<ID : Any> {
      * waiting without a sign.
      */
     public fun callOffSuccessors(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         creatorPrefix: String,
         now: Instant,
     ): List<CalledOffCycle<ID>>
@@ -315,7 +315,7 @@ public class NewCycle<ID : Any>(
     }
 }
 
-/** A planned cycle that is due, as [CycleStore.dueCycles] lists it: its id and its task type. */
+/** A planned cycle that is due, as [CycleStore.readDueCycles] lists it: its id and its task type. */
 public class DueCycle<ID : Any>(
     public val id: ID,
     public val type: String,

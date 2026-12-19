@@ -118,7 +118,7 @@ class PlannedCycleTest {
                 assertThat(cycle.description).isEqualTo("January invoices")
                 assertThat(cycle.createdBy).isEqualTo("billing-run")
                 assertThat(cycle.createdAt).isEqualTo(clock.now)
-                assertThat(store.tasks()).isEmpty()
+                assertThat(store.getTasks()).isEmpty()
             }
 
         @Test
@@ -133,7 +133,7 @@ class PlannedCycleTest {
                 // Assert
                 assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.ACTIVE)
                 assertThat(pendenz.cycles.progress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.PENDING to 3))
-                assertThat(store.tasks()).hasSize(3).allSatisfy { task ->
+                assertThat(store.getTasks()).hasSize(3).allSatisfy { task ->
                     assertThat(task.type).isEqualTo("send-invoice")
                     assertThat(task.lane).isEqualTo("cycle:$id")
                     assertThat(task.createdBy).isEqualTo("billing-run")
@@ -153,7 +153,7 @@ class PlannedCycleTest {
 
                 // Assert
                 assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.PLANNED)
-                assertThat(store.tasks()).isEmpty()
+                assertThat(store.getTasks()).isEmpty()
             }
 
         @Test
@@ -264,7 +264,7 @@ class PlannedCycleTest {
 
                 // Assert
                 assertThat(pendenz.cycles.progress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.PENDING to 3))
-                assertThat(store.tasks()).hasSize(3)
+                assertThat(store.getTasks()).hasSize(3)
             }
 
         @Test
@@ -308,7 +308,7 @@ class PlannedCycleTest {
                 pendenz.runMaintenance()
 
                 // Assert
-                assertThat(store.tasks()).hasSize(3).allSatisfy { task ->
+                assertThat(store.getTasks()).hasSize(3).allSatisfy { task ->
                     assertThat(task.priority).isEqualTo(2)
                     assertThat(task.resource).isEqualTo("mail-server")
                 }
@@ -325,7 +325,7 @@ class PlannedCycleTest {
 
                 // Assert
                 assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.ACTIVE)
-                assertThat(store.tasks()).isEmpty()
+                assertThat(store.getTasks()).isEmpty()
             }
 
         @Test
@@ -356,7 +356,7 @@ class PlannedCycleTest {
 
                 // Assert
                 assertThat(pendenz.cycles.progress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 3))
-                assertThat(store.tasks()).allSatisfy { assertThat(it.statusReason).isEqualTo("second pair of eyes") }
+                assertThat(store.getTasks()).allSatisfy { assertThat(it.statusReason).isEqualTo("second pair of eyes") }
             }
     }
 
@@ -449,7 +449,7 @@ class PlannedCycleTest {
 
         /** A planned row as an `INSERT` writes it that names [after] and leaves `starts_after_end` out. */
         private suspend fun plannedWithoutAnEnd(after: Long): Long =
-            store.transaction { tx ->
+            store.runInTransaction { transaction ->
                 val row =
                     NewCycle(
                         id = null,
@@ -464,7 +464,7 @@ class PlannedCycleTest {
                         startedAt = null,
                         paused = false,
                     )
-                store.insertCycle(tx, row)
+                store.insertCycle(transaction, row)
             }
 
         @Test
@@ -480,7 +480,7 @@ class PlannedCycleTest {
 
                 // Assert
                 assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.PLANNED)
-                assertThat(store.tasks().filter { it.type == "send-reminder" }).isEmpty()
+                assertThat(store.getTasks().filter { it.type == "send-reminder" }).isEmpty()
             }
 
         @Test
@@ -664,7 +664,7 @@ class PlannedCycleTest {
                 assertThat(cancelled).isTrue()
                 assertThat(cycle.status).isEqualTo(CycleStatus.CANCELLED)
                 assertThat(cycle.finishedAt).isEqualTo(clock.now)
-                assertThat(store.tasks()).isEmpty()
+                assertThat(store.getTasks()).isEmpty()
             }
 
         @Test
@@ -838,7 +838,7 @@ class PlannedCycleTest {
                 // Assert
                 assertThat(pendenz.statusOf(failing)).isEqualTo(CycleStatus.PLANNED)
                 assertThat(pendenz.statusOf(next)).isEqualTo(CycleStatus.ACTIVE)
-                assertThat(store.tasks().map { it.type }).containsOnly("send-reminder")
+                assertThat(store.getTasks().map { it.type }).containsOnly("send-reminder")
             }
 
         @Test
@@ -880,7 +880,7 @@ class PlannedCycleTest {
 
                 // Assert
                 assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.PLANNED)
-                assertThat(store.tasks()).isEmpty()
+                assertThat(store.getTasks()).isEmpty()
             }
 
         @Test
@@ -914,7 +914,7 @@ class PlannedCycleTest {
 
                 // Assert
                 assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.ACTIVE)
-                assertThat(store.tasks()).hasSize(3)
+                assertThat(store.getTasks()).hasSize(3)
             }
 
         @Test
@@ -928,7 +928,7 @@ class PlannedCycleTest {
 
                 // Assert
                 assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.PLANNED)
-                assertThat(store.tasks()).isEmpty()
+                assertThat(store.getTasks()).isEmpty()
             }
     }
 
@@ -1030,7 +1030,7 @@ class PlannedCycleTest {
                 // Assert
                 assertThat(asked.get()).isEqualTo(1)
                 assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.ACTIVE)
-                assertThat(store.tasks()).hasSize(3)
+                assertThat(store.getTasks()).hasSize(3)
             }
 
         @Test
@@ -1342,7 +1342,7 @@ class PlannedCycleTest {
                 val id = pendenz.finishedCycle()
                 clock.advance(oneHour)
 
-                pendenz.restart(store.tasks().first().id)
+                pendenz.restart(store.getTasks().first().id)
 
                 // Assert
                 val cycle = pendenz.cycles.find(id)!!
@@ -1359,11 +1359,16 @@ class PlannedCycleTest {
                 override val cycles: CycleStore<Long> =
                     object : CycleStore<Long> by store.cycles {
                         override fun lockPredecessor(
-                            tx: StoreTransaction,
+                            transaction: StoreTransaction,
                             id: Long,
                         ): CycleRecord<Long>? =
-                            store.cycles.lockPredecessor(tx, id).also {
-                                store.cycles.deleteFinishedCycles(tx, "send-invoice", clock.now.plusSeconds(1), 10)
+                            store.cycles.lockPredecessor(transaction, id).also {
+                                store.cycles.deleteFinishedCycles(
+                                    transaction,
+                                    "send-invoice",
+                                    clock.now.plusSeconds(1),
+                                    10,
+                                )
                             }
                     }
             }
@@ -1437,7 +1442,7 @@ class PlannedCycleTest {
                 pendenz.runMaintenance()
 
                 // Assert
-                assertThat(store.tasks()).isEmpty()
+                assertThat(store.getTasks()).isEmpty()
                 assertThat(pendenz.statusOf(finished)).isEqualTo(CycleStatus.FINISHED)
             }
 

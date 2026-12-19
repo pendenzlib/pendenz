@@ -217,25 +217,35 @@ internal class Worker<ID : Any>(
         var timeoutRows: List<ExecutionTimeoutSetting>? = null
         val (expired, claimed) =
             withContext(NonCancellable) {
-                store.transaction { tx ->
-                    fullBatch = promotion.promote(tx, now)
-                    val expired = lockExpiry.failExpired(tx, now)
+                store.runInTransaction { transaction ->
+                    fullBatch = promotion.promote(transaction, now)
+                    val expired = lockExpiry.failExpired(transaction, now)
                     val tally =
                         store.resourceLimits?.let { limits ->
-                            limits.lockClaims(tx)
-                            ResourceTally(store.runningPerResource(tx, now), limits.limits(tx))
+                            limits.lockClaims(transaction)
+                            ResourceTally(
+                                store.countRunningPerResource(transaction, now),
+                                limits.readLimits(transaction),
+                            )
                         }
                     // Rates count under the claim lock the limits take (ADR 0040)
                     val rateStore = store.resourceRates?.takeIf { tally != null }
-                    val rates = rateStore?.let { RateTally(it.startsPerResource(tx, now), it.rates(tx)) }
-                    val blocked = store.resourceBlocks?.activeBlocks(tx, now).orEmpty()
+                    val rates =
+                        rateStore?.let {
+                            RateTally(
+                                it.countStartsPerResource(transaction, now),
+                                it.readRates(transaction),
+                            )
+                        }
+                    val blocked = store.resourceBlocks?.readActiveBlocks(transaction, now).orEmpty()
                     val lockedUntil = now.plus(options.lockTimeout)
                     val resources = PollResources(tally, blocked, rates)
-                    val claims = PollClaims(store, tx, registry.typeNames, workerId, now, lockedUntil, resources)
+                    val claims =
+                        PollClaims(store, transaction, registry.typeNames, workerId, now, lockedUntil, resources)
                     val claimed = options.claimStrategy.claim(claims, ClaimRequest(registry.batchSizes, limit))
-                    rateStore?.recordStarts(tx, resources.starts, now)
+                    rateStore?.recordStarts(transaction, resources.starts, now)
                     // Read with the claim, so the tasks run under what applied when they were claimed (ADR 0060)
-                    if (claimed.isNotEmpty()) timeoutRows = polledTimeouts.read(tx)
+                    if (claimed.isNotEmpty()) timeoutRows = polledTimeouts.read(transaction)
                     expired to claimed
                 }
             }
@@ -255,9 +265,9 @@ internal class Worker<ID : Any>(
         log.info("worker {} stopping, giving back {} task(s) it had just claimed", workerId, claimed.size)
         withContext(NonCancellable) {
             val released =
-                store.transaction { tx ->
-                    val (released, changed) = claimed.partition { store.release(tx, it.id, it.version) }
-                    changed.forEach { store.unlockCancelled(tx, it.id, workerId) }
+                store.runInTransaction { transaction ->
+                    val (released, changed) = claimed.partition { store.release(transaction, it.id, it.version) }
+                    changed.forEach { store.unlockCancelled(transaction, it.id, workerId) }
                     released
                 }
             released.forEach { listener.onReleased(it.context()) }

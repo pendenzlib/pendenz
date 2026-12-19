@@ -1,7 +1,7 @@
 package io.github.pendenzlib
 
 import io.github.pendenzlib.listener.LastErrorFormatter
-import io.github.pendenzlib.store.Outcome
+import io.github.pendenzlib.store.TaskRunOutcome
 import java.sql.SQLException
 
 /**
@@ -28,17 +28,17 @@ public class OutcomeNotRecordedException(
     internal companion object {
         /** The exception for [intended], an outcome that is no failure, whose write ended with [failure]. */
         fun of(
-            intended: Outcome,
+            intended: TaskRunOutcome,
             failure: Throwable,
         ): OutcomeNotRecordedException {
             val what =
                 when (intended) {
-                    is Outcome.Succeeded -> TaskStatus.SUCCEEDED.name
-                    is Outcome.Rejected -> TaskStatus.FAILED.name
-                    is Outcome.HandedOver -> TaskStatus.ON_HOLD.name
-                    is Outcome.Deferred -> "deferral"
-                    is Outcome.Retry -> TaskStatus.SCHEDULED.name
-                    is Outcome.Failed -> TaskStatus.FAILED.name
+                    is TaskRunOutcome.Succeeded -> TaskStatus.SUCCEEDED.name
+                    is TaskRunOutcome.Rejected -> TaskStatus.FAILED.name
+                    is TaskRunOutcome.HandedOver -> TaskStatus.ON_HOLD.name
+                    is TaskRunOutcome.Deferred -> "deferral"
+                    is TaskRunOutcome.Retry -> TaskStatus.SCHEDULED.name
+                    is TaskRunOutcome.Failed -> TaskStatus.FAILED.name
                 }
             val reported = RefusedWrite.reported(failure)
             val firstLine =

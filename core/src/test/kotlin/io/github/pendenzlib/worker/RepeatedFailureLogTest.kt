@@ -52,10 +52,10 @@ class RepeatedFailureLogTest {
         val failing = AtomicBoolean(true)
         val transactions = AtomicInteger()
 
-        override suspend fun <T> transaction(block: (StoreTransaction) -> T): T {
+        override suspend fun <T> runInTransaction(block: (StoreTransaction) -> T): T {
             transactions.incrementAndGet()
             if (failing.get()) throw SQLException("the database system is starting up", "57P03")
-            return inner.transaction(block)
+            return inner.runInTransaction(block)
         }
     }
 

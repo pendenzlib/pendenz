@@ -45,13 +45,13 @@ public class ResourceService internal constructor(
     public suspend fun setLimit(
         name: String,
         maxRunning: Int,
-    ): Unit = store.transaction { limitStore.setLimit(it, ResourceLimit(name, maxRunning)) }
+    ): Unit = store.runInTransaction { limitStore.setLimit(it, ResourceLimit(name, maxRunning)) }
 
     /** Removes the limit for [name]; returns whether there was one. */
-    public suspend fun removeLimit(name: String): Boolean = store.transaction { limitStore.removeLimit(it, name) }
+    public suspend fun removeLimit(name: String): Boolean = store.runInTransaction { limitStore.removeLimit(it, name) }
 
     /** Every resource limit, by name. */
-    public suspend fun readLimits(): List<ResourceLimit> = store.readTransaction { limitStore.limits(it) }
+    public suspend fun readLimits(): List<ResourceLimit> = store.runInReadTransaction { limitStore.readLimits(it) }
 
     /**
      * Sets how many tasks of [name], an exact resource or a `LIKE` pattern, may be claimed within any window of
@@ -63,14 +63,14 @@ public class ResourceService internal constructor(
         per: Duration,
     ) {
         val rate = ResourceRate(name, maxStarts, per)
-        store.transaction { rateStore.setRate(it, rate) }
+        store.runInTransaction { rateStore.setRate(it, rate) }
     }
 
     /** Removes the rate for [name]; returns whether there was one. */
-    public suspend fun removeRate(name: String): Boolean = store.transaction { rateStore.removeRate(it, name) }
+    public suspend fun removeRate(name: String): Boolean = store.runInTransaction { rateStore.removeRate(it, name) }
 
     /** Every resource rate, by name. */
-    public suspend fun readRates(): List<ResourceRate> = store.readTransaction { rateStore.rates(it) }
+    public suspend fun readRates(): List<ResourceRate> = store.runInReadTransaction { rateStore.readRates(it) }
 
     /**
      * Blocks [name], an exact resource or a `LIKE` pattern, until [blockedUntil]:
@@ -87,13 +87,13 @@ public class ResourceService internal constructor(
         reason: String,
     ) {
         require(name.isNotBlank()) { "resource name must not be blank" }
-        store.transaction { blockStore.block(it, name, blockedUntil, reason, clock.instant()) }
-        store.afterCommit { onBlocked(name, blockedUntil, reason) }
+        store.runInTransaction { blockStore.block(it, name, blockedUntil, reason, clock.instant()) }
+        store.runAfterCommit { onBlocked(name, blockedUntil, reason) }
     }
 
     /** Lifts the block of [name]; its tasks are claimed again from the next poll on. Returns whether there was one. */
-    public suspend fun unblock(name: String): Boolean = store.transaction { blockStore.unblock(it, name) }
+    public suspend fun unblock(name: String): Boolean = store.runInTransaction { blockStore.unblock(it, name) }
 
     /** Every resource block, by name, including expired ones the maintenance sweep has not deleted yet. */
-    public suspend fun readBlocks(): List<ResourceBlock> = store.readTransaction { blockStore.blocks(it) }
+    public suspend fun readBlocks(): List<ResourceBlock> = store.runInReadTransaction { blockStore.readBlocks(it) }
 }

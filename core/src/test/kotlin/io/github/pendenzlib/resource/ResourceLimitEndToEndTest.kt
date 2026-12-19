@@ -297,7 +297,7 @@ class ResourceLimitEndToEndTest {
         }
 
         @Test
-        fun `rates - queue without the rate table - throws IllegalStateException naming the builder call`() {
+        fun `readRates - queue without the rate table - throws IllegalStateException naming the builder call`() {
             val attempt = ThrowingCallable { runBlocking { withoutTables.resources.readRates() } }
 
             assertThatThrownBy(attempt)

@@ -190,7 +190,7 @@ class LastErrorFormatterTest {
                         register(transfer) { _, _ -> }
                     }
                 val id = pendenz.enqueue(transfer, Transfer("DE89370400440532013000"))
-                store.transaction { store.claim(it, "dead-worker", setOf("transfer"), 1, clock.now) }
+                store.runInTransaction { store.claim(it, "dead-worker", setOf("transfer"), 1, clock.now) }
                 clock.advance(Duration.ofMinutes(2))
 
                 pendenz.runPending()

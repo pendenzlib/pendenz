@@ -25,19 +25,19 @@ public interface SqlDialect {
      * tasks whose resource is at its limit (ADR 0017); with a [blockTable],
      * tasks whose resource is blocked (ADR 0035).
      */
-    public fun statements(
-        table: TaskTable<*>,
+    public fun createTaskSql(
+        taskTable: TaskTable<*>,
         payloadColumns: List<PayloadColumn>,
         limitTable: ResourceLimitTable?,
         blockTable: ResourceBlockTable? = null,
     ): TaskSql
 
     /** The statements for the resource block table (ADR 0035). */
-    public fun resourceBlockStatements(blockTable: ResourceBlockTable): ResourceBlockSql
+    public fun createResourceBlockSql(blockTable: ResourceBlockTable): ResourceBlockSql
 
     /** The statements for the resource limit table. */
-    public fun resourceLimitStatements(
-        table: TaskTable<*>,
+    public fun createResourceLimitSql(
+        taskTable: TaskTable<*>,
         limitTable: ResourceLimitTable,
     ): ResourceLimitSql
 
@@ -45,7 +45,7 @@ public interface SqlDialect {
      * The statements for the rate table and the start table (ADR 0040). The
      * default refuses: a dialect written before rates has none.
      */
-    public fun resourceRateStatements(
+    public fun createResourceRateSql(
         rateTable: ResourceRateTable,
         startTable: ResourceStartTable,
     ): ResourceRateSql =
@@ -57,7 +57,7 @@ public interface SqlDialect {
      * The statements for the recurrence table of the cycles (ADR 0059). The
      * default refuses: a dialect written before recurring cycles has none.
      */
-    public fun cycleRecurrenceStatements(
+    public fun createCycleRecurrenceSql(
         recurrenceTable: CycleRecurrenceTable,
         cycleTable: CycleTable<*>,
     ): CycleRecurrenceSql =
@@ -70,15 +70,15 @@ public interface SqlDialect {
      * The statements for the execution timeout table (ADR 0060). The default
      * refuses: a dialect written before execution timeouts has none.
      */
-    public fun executionTimeoutStatements(timeoutTable: ExecutionTimeoutTable): ExecutionTimeoutSql =
+    public fun createExecutionTimeoutSql(timeoutTable: ExecutionTimeoutTable): ExecutionTimeoutSql =
         throw UnsupportedOperationException(
             "${this::class.simpleName} does not support execution timeouts; " +
                 "override executionTimeoutStatements in the dialect",
         )
 
-    /** The statements for cycles over [table], kept in [cycleTable]. See ADR 0016. */
-    public fun cycleStatements(
-        table: TaskTable<*>,
+    /** The statements for cycles over [taskTable], kept in [cycleTable]. See ADR 0016. */
+    public fun createCycleSql(
+        taskTable: TaskTable<*>,
         cycleTable: CycleTable<*>,
     ): CycleSql
 
@@ -87,7 +87,7 @@ public interface SqlDialect {
      * column of one row; null, the default, for a dialect that gives none. A queue on such a dialect is not
      * compared with its database (ADR 0058).
      */
-    public val databaseTime: String?
+    public val databaseTimeSql: String?
         get() = null
 }
 
@@ -104,32 +104,32 @@ public interface SqlDialect {
  *   JDBC store runs it as a batch for [TaskStore.insertAll] and tells the rows apart by type and key (ADR 0046).
  * @property insertWithId binds id, then the same as [insert].
  * @property findIdByKey binds type and idempotencyKey; returns the id column.
- * @property dueIds binds the SCHEDULED status, now, the ids to leave out as an array of
+ * @property lockDueIds binds the SCHEDULED status, now, the ids to leave out as an array of
  *   the id type, the limit; returns the id column, the earliest run time first, locked with
  *   `FOR UPDATE SKIP LOCKED` (ADR 0050).
  * @property promote binds the PENDING status, the ids as an array of the id type, the SCHEDULED
  *   status, now; moves the rows with these ids that are still due, clears their status reason column, which
  *   holds the reason of a deferral (ADR 0056), and skips rows another transaction holds (ADR 0050).
- * @property expiredLocks binds the RUNNING status, now, the task types as a string array, the ids to leave out
- *   as an array of the id type, the limit; returns the same columns as [claim] plus lockedBy and lockedUntil,
+ * @property lockTasksWithExpiredLock binds the RUNNING status, now, the task types as a string array, the ids to
+ *   leave out as an array of the id type, the limit; returns the same columns as [claim] plus lockedBy and lockedUntil,
  *   the longest expired first, locked with `FOR UPDATE SKIP LOCKED` (ADR 0050).
  * @property claim binds the PENDING status, now, the task types as a string array, [the resource filter,] the
  *   limit, the RUNNING status, the worker id, the lock deadline; returns id, type, attempts, version, createdBy,
  *   payloadVersion, lane, priority, resource, parentId, correlationId, runAt, createdAt and every payload column. With
  *   a limit table or a block table, the resource filter is four string arrays: the full resources, the paused
- *   patterns, the other patterns and the blocked patterns of [io.github.pendenzlib.store.ResourceFilter]
+ *   patterns, the other patterns and the blocked patterns of [io.github.pendenzlib.store.ResourceExclusion]
  *   (ADR 0029, ADR 0035); without either it binds nothing.
- * @property dueGroups binds the PENDING status, now, the task types as a string array, [the resource filter];
+ * @property readDueGroups binds the PENDING status, now, the task types as a string array, [the resource filter];
  *   returns priority, type and lane, highest priority first.
- * @property runningPerResource binds the RUNNING status, the CANCELLED status, now; returns the resource column
- *   and the count of tasks whose handler may still run as [RUNNING_COUNT]: running ones, and cancelled ones whose
+ * @property countRunningPerResource binds the RUNNING status, the CANCELLED status, now; returns the resource column
+ *   and the count of tasks whose handler may still run as [RUNNING_COUNT_ALIAS]: running ones, and cancelled ones whose
  *   lock is still alive (ADR 0031). One row per resource with such tasks.
  * @property claimFromLane binds the PENDING status, now, type, lane, priority, [the resource filter,] the limit,
  *   the RUNNING status, the worker id, the lock deadline; returns the same columns as [claim]. Lane and priority
  *   are equality conditions, so the claim index of ADR 0028 yields the rows in run time order.
  * @property claimWithoutLane binds the same as [claimFromLane] without the lane, for tasks whose lane is null.
- * @property heartbeat binds the new lock deadline, id, version, the RUNNING status.
- * @property holdCancelled binds the new lock deadline, id, the worker id, the CANCELLED status.
+ * @property extendLock binds the new lock deadline, id, version, the RUNNING status.
+ * @property extendCancelledTaskLock binds the new lock deadline, id, the worker id, the CANCELLED status.
  * @property unlockCancelled binds id, the worker id, the CANCELLED status.
  * @property unlockExpiredCancelled binds the CANCELLED status, now.
  * @property finish binds the new status, the new runAt or null, whether the error column keeps its text (true
@@ -144,12 +144,12 @@ public interface SqlDialect {
  *   order: createdBy, the types as a string array, the statuses as a string array, correlationId, lane, parentId,
  *   the cursor's creation time and id; then the limit. Returns the same columns as [find], newest first: by
  *   creation time and then by id, both descending.
- * @property backlog binds now, then the statuses to count as a string array; returns type, status, the row count
- *   as [BACKLOG_COUNT] and the earliest run time not after now as [BACKLOG_OLDEST_DUE], one row
+ * @property readBacklog binds now, then the statuses to count as a string array; returns type, status, the row count
+ *   as [BACKLOG_COUNT_ALIAS] and the earliest run time not after now as [BACKLOG_OLDEST_DUE_ALIAS], one row
  *   per type and status.
  * @property move takes the target status and returns a statement that binds now, the reason or null, id, then
  *   the source statuses as a string array. It writes what ADR 0031 describes for an operator's move and returns
- *   the status the row left under [MOVED_FROM], read from the row it locked (ADR 0032). A CANCELLED row whose
+ *   the status the row left under [MOVED_FROM_ALIAS], read from the row it locked (ADR 0032). A CANCELLED row whose
  *   lock holder is set is not moved (ADR 0053).
  * @property resume binds the actor, now, null, id; releases an ON_HOLD task to PENDING, or to SCHEDULED when
  *   its run time lies ahead, clears the status reason column and writes the actor and now to the resumedBy and
@@ -177,16 +177,16 @@ public class TaskSql
         public val insert: String,
         public val insertWithId: String,
         public val findIdByKey: String,
-        public val dueIds: String,
+        public val lockDueIds: String,
         public val promote: String,
-        public val expiredLocks: String,
+        public val lockTasksWithExpiredLock: String,
         public val claim: String,
-        public val dueGroups: String,
-        public val runningPerResource: String,
+        public val readDueGroups: String,
+        public val countRunningPerResource: String,
         public val claimFromLane: String,
         public val claimWithoutLane: String,
-        public val heartbeat: String,
-        public val holdCancelled: String,
+        public val extendLock: String,
+        public val extendCancelledTaskLock: String,
         public val unlockCancelled: String,
         public val unlockExpiredCancelled: String,
         public val finish: String,
@@ -194,8 +194,8 @@ public class TaskSql
         public val release: String,
         public val find: String,
         public val search: (query: TaskQuery) -> String,
-        public val backlog: String,
-        public val move: (to: TaskStatus) -> String,
+        public val readBacklog: String,
+        public val move: (toStatus: TaskStatus) -> String,
         public val resume: String,
         public val resumeLane: String,
         public val deleteFinished: String,
@@ -204,16 +204,16 @@ public class TaskSql
         public val replaceWaiting: String? = null,
     ) {
         public companion object {
-            /** The column alias [TaskSql.runningPerResource] returns the count under. */
-            public const val RUNNING_COUNT: String = "running_count"
+            /** The column alias [TaskSql.countRunningPerResource] returns the count under. */
+            public const val RUNNING_COUNT_ALIAS: String = "running_count"
 
-            /** The column alias [TaskSql.backlog] returns the row count under. */
-            public const val BACKLOG_COUNT: String = "backlog_count"
+            /** The column alias [TaskSql.readBacklog] returns the row count under. */
+            public const val BACKLOG_COUNT_ALIAS: String = "backlog_count"
 
-            /** The column alias [TaskSql.backlog] returns the earliest due run time under. */
-            public const val BACKLOG_OLDEST_DUE: String = "backlog_oldest_due"
+            /** The column alias [TaskSql.readBacklog] returns the earliest due run time under. */
+            public const val BACKLOG_OLDEST_DUE_ALIAS: String = "backlog_oldest_due"
 
             /** The column alias [TaskSql.move] returns the status the row left under. */
-            public const val MOVED_FROM: String = "moved_from"
+            public const val MOVED_FROM_ALIAS: String = "moved_from"
         }
     }

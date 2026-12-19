@@ -197,7 +197,7 @@ class RetentionTest {
 
                 // Assert
                 assertThat(removed).isEqualTo(5)
-                assertThat(store.tasks()).isEmpty()
+                assertThat(store.getTasks()).isEmpty()
             }
     }
 
@@ -218,8 +218,8 @@ class RetentionTest {
                 // Assert
                 assertThat(moved).isEqualTo(1)
                 assertThat(pendenz.find(id)).isNull()
-                assertThat(store.archived().map { it.id }).containsExactly(id)
-                assertThat(store.archived().single().status).isEqualTo(TaskStatus.SUCCEEDED)
+                assertThat(store.getArchivedTasks().map { it.id }).containsExactly(id)
+                assertThat(store.getArchivedTasks().single().status).isEqualTo(TaskStatus.SUCCEEDED)
             }
     }
 
@@ -274,7 +274,7 @@ class RetentionTest {
 
                 // Assert
                 assertThat(moved).isEqualTo(1)
-                assertThat(store.archived().map { it.id }).containsExactly(cancelled)
+                assertThat(store.getArchivedTasks().map { it.id }).containsExactly(cancelled)
             }
 
         @Test
@@ -307,7 +307,7 @@ class RetentionTest {
                 // Assert
                 assertThat(removed).isEqualTo(1)
                 assertThat(pendenz.find(failed)).isNull()
-                assertThat(store.archived()).isEmpty()
+                assertThat(store.getArchivedTasks()).isEmpty()
             }
 
         @Test
@@ -341,21 +341,21 @@ class RetentionTest {
                 val oldStore =
                     object : TaskStore<Long> by store {
                         override fun deleteFinished(
-                            tx: StoreTransaction,
+                            transaction: StoreTransaction,
                             type: String,
                             statuses: Set<TaskStatus>,
                             finishedBefore: Instant,
                             limit: Int,
-                        ): Int = super.deleteFinished(tx, type, statuses, finishedBefore, limit)
+                        ): Int = super.deleteFinished(transaction, type, statuses, finishedBefore, limit)
 
                         override fun archiveFinished(
-                            tx: StoreTransaction,
+                            transaction: StoreTransaction,
                             type: String,
                             statuses: Set<TaskStatus>,
                             finishedBefore: Instant,
                             limit: Int,
                             archiveTable: String,
-                        ): Int = super.archiveFinished(tx, type, statuses, finishedBefore, limit, archiveTable)
+                        ): Int = super.archiveFinished(transaction, type, statuses, finishedBefore, limit, archiveTable)
                     }
                 val greet = TaskType.json<Greeting>("greet", retention = Retention.delete(oneDay))
                 val pendenz =
@@ -393,14 +393,14 @@ class RetentionTest {
         private val failing =
             object : TaskStore<Long> by store {
                 override fun deleteFinished(
-                    tx: StoreTransaction,
+                    transaction: StoreTransaction,
                     type: String,
                     statuses: Set<TaskStatus>,
                     finishedBefore: Instant,
                     limit: Int,
                 ): Int {
                     check(type != "broken") { "archive table missing" }
-                    return store.deleteFinished(tx, type, statuses, finishedBefore, limit)
+                    return store.deleteFinished(transaction, type, statuses, finishedBefore, limit)
                 }
             }
 

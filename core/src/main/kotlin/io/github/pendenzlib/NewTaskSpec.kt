@@ -51,7 +51,7 @@ internal fun <ID : Any, P : Any> TaskType<P>.newTask(
         parentId = spec.parentId,
         correlationId = spec.correlationId,
         preview = preview?.invoke(payload),
-        replaceWaiting = replaceable && onDuplicateKey == OnDuplicateKey.REPLACE && spec.idempotencyKey != null,
+        isReplacingWaiting = replaceable && onDuplicateKey == OnDuplicateKey.REPLACE && spec.idempotencyKey != null,
         statusReason = reason,
     )
 }

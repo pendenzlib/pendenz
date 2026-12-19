@@ -96,9 +96,9 @@ internal class CyclePass<ID : Any>(
     private suspend fun finish(cycles: CycleStore<ID>) {
         currentCoroutineContext().ensureActive()
         withContext(NonCancellable) {
-            val finished = store.transaction { tx -> cycles.finishCycles(tx, clock.instant()) }
+            val finished = store.runInTransaction { transaction -> cycles.finishCycles(transaction, clock.instant()) }
             if (finished.isEmpty()) return@withContext
-            store.afterCommit { finished.forEach { listener.onCycleFinished(it) } }
+            store.runAfterCommit { finished.forEach { listener.onCycleFinished(it) } }
             log.info("{} cycle(s) finished", finished.size)
         }
     }
@@ -113,10 +113,12 @@ internal class CyclePass<ID : Any>(
         currentCoroutineContext().ensureActive()
         withContext(NonCancellable) {
             val calledOff =
-                store.transaction { tx -> cycles.callOffSuccessors(tx, SuccessorMark.PREFIX, clock.instant()) }
+                store.runInTransaction { transaction ->
+                    cycles.callOffSuccessors(transaction, SuccessorMark.PREFIX, clock.instant())
+                }
             if (calledOff.isEmpty()) return@withContext
             val planned = CycleStatus.PLANNED
-            store.afterCommit {
+            store.runAfterCommit {
                 calledOff.forEach {
                     val event =
                         CycleEvent(
@@ -145,7 +147,10 @@ internal class CyclePass<ID : Any>(
     private suspend fun startDue(cycles: CycleStore<ID>) {
         val sources = registry.cycleSources
         if (sources.isEmpty()) return
-        val due = store.readTransaction { tx -> cycles.dueCycles(tx, sources.keys, clock.instant()) }
+        val due =
+            store.runInReadTransaction { transaction ->
+                cycles.readDueCycles(transaction, sources.keys, clock.instant())
+            }
         var failed = 0
         var first: Pair<DueCycle<ID>, Exception>? = null
         due.forEach { cycle ->
@@ -205,15 +210,15 @@ internal class CyclePass<ID : Any>(
         job.ensureActive()
         withContext(NonCancellable) {
             val started =
-                store.transaction { tx ->
-                    cycles.startOfPlannedCycle(tx, due.id) {
+                store.runInTransaction { transaction ->
+                    cycles.runPlannedCycleStart(transaction, due.id) {
                         val now = clock.instant()
-                        val cycle = cycles.lockDueCycle(tx, due.id, now) ?: return@startOfPlannedCycle null
+                        val cycle = cycles.lockDueCycle(transaction, due.id, now) ?: return@runPlannedCycleStart null
                         val start = CycleBeingStarted.during(store, cycle.id) { source.startOf(cycle) }
-                        starter(cycles).startPlanned(tx, cycle, start, now) { job.ensureActive() }
+                        starter(cycles).startPlanned(transaction, cycle, start, now) { job.ensureActive() }
                     }
                 } ?: return@withContext
-            store.afterCommit { started.report(listener) }
+            store.runAfterCommit { started.report(listener) }
             val event = started.started
             log.info("planned cycle {} of type {} started with {} task(s)", event.id, event.type, event.tasks)
         }

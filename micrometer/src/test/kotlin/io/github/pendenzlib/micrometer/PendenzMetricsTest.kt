@@ -16,9 +16,9 @@ import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.cycle.CycleTasks
 import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.IdType
-import io.github.pendenzlib.store.ClaimTerms
-import io.github.pendenzlib.store.Outcome
+import io.github.pendenzlib.store.StoreClaimRequest
 import io.github.pendenzlib.store.StoreTransaction
+import io.github.pendenzlib.store.TaskRunOutcome
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
 import io.github.pendenzlib.testing.MutableClock
@@ -156,12 +156,12 @@ class PendenzMetricsTest {
                         register(greet) { _, _ -> }
                     }
                 pendenz.enqueue(greet, Greeting("Fay"))
-                store.transaction {
+                store.runInTransaction {
                     store.claim(
                         it,
                         setOf("greet"),
                         1,
-                        ClaimTerms("dead-worker", clock.now, clock.now),
+                        StoreClaimRequest("dead-worker", clock.now, clock.now),
                     )
                 }
                 clock.advance(Duration.ofSeconds(1))
@@ -179,10 +179,10 @@ class PendenzMetricsTest {
                 val refusing =
                     object : TaskStore<Long> by inner {
                         override fun finish(
-                            tx: StoreTransaction,
+                            transaction: StoreTransaction,
                             id: Long,
                             expectedVersion: Long,
-                            outcome: Outcome,
+                            outcome: TaskRunOutcome,
                             now: Instant,
                         ): Boolean = throw SQLException("this row is closed", "P0001")
                     }
@@ -194,8 +194,8 @@ class PendenzMetricsTest {
                         register(greet) { _, _ -> }
                     }
                 pendenz.enqueue(greet, Greeting("Gus"))
-                inner.transaction {
-                    inner.claim(it, setOf("greet"), 1, ClaimTerms("dead-worker", clock.now, clock.now))
+                inner.runInTransaction {
+                    inner.claim(it, setOf("greet"), 1, StoreClaimRequest("dead-worker", clock.now, clock.now))
                 }
                 clock.advance(Duration.ofSeconds(1))
 
@@ -683,12 +683,12 @@ class PendenzMetricsTest {
                 val inner = InMemoryTaskStore(IdType.BIGINT)
                 val flaky =
                     object : TaskStore<Long> by inner {
-                        override fun backlog(
-                            tx: StoreTransaction,
+                        override fun readBacklog(
+                            transaction: StoreTransaction,
                             now: Instant,
                         ): List<io.github.pendenzlib.Backlog> {
                             check(!failOnce.getAndSet(false)) { "pool exhausted" }
-                            return inner.backlog(tx, now)
+                            return inner.readBacklog(transaction, now)
                         }
                     }
                 val pendenz =

@@ -4,12 +4,12 @@ import io.github.pendenzlib.claim.ClaimContext
 import io.github.pendenzlib.resource.ResourceLimit
 import io.github.pendenzlib.resource.ResourceRate
 import io.github.pendenzlib.store.ClaimGroup
-import io.github.pendenzlib.store.ClaimTerms
 import io.github.pendenzlib.store.ClaimedTask
-import io.github.pendenzlib.store.ResourceFilter
+import io.github.pendenzlib.store.ResourceExclusion
+import io.github.pendenzlib.store.StoreClaimRequest
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
-import io.github.pendenzlib.store.likeRegex
+import io.github.pendenzlib.store.createLikeRegex
 import java.time.Instant
 
 /**
@@ -22,24 +22,24 @@ import java.time.Instant
  */
 internal class PollClaims<ID : Any>(
     private val store: TaskStore<ID>,
-    private val tx: StoreTransaction,
+    private val transaction: StoreTransaction,
     private val types: Set<String>,
     private val workerId: String,
     private val now: Instant,
     private val lockedUntil: Instant,
     private val resources: PollResources,
 ) : ClaimContext<ID> {
-    override fun readDueGroups(): List<ClaimGroup> = store.dueGroups(tx, types, terms())
+    override fun readDueGroups(): List<ClaimGroup> = store.readDueGroups(transaction, types, terms())
 
     override fun claimFromGroup(
         group: ClaimGroup,
         limit: Int,
-    ): List<ClaimedTask<ID>> = take(limit) { n -> store.claimFromGroup(tx, group, n, terms()) }
+    ): List<ClaimedTask<ID>> = take(limit) { n -> store.claimFromGroup(transaction, group, n, terms()) }
 
     override fun claimOldest(limit: Int): List<ClaimedTask<ID>> =
-        take(limit) { n -> store.claim(tx, types, n, terms()) }
+        take(limit) { n -> store.claim(transaction, types, n, terms()) }
 
-    private fun terms() = ClaimTerms(workerId, now, lockedUntil, resources.filter())
+    private fun terms() = StoreClaimRequest(workerId, now, lockedUntil, resources.filter())
 
     private fun take(
         limit: Int,
@@ -91,12 +91,12 @@ internal class PollResources(
         blockedPatterns = patterns
     }
 
-    fun filter(): ResourceFilter {
-        val limits = tally?.filter() ?: ResourceFilter.NONE
+    fun filter(): ResourceExclusion {
+        val limits = tally?.filter() ?: ResourceExclusion.NONE
         val used = rates?.used().orEmpty()
         if (blockedExactly.isEmpty() && blockedPatterns.isEmpty() && used.isEmpty()) return limits
-        return ResourceFilter(
-            limits.full + used + blockedExactly,
+        return ResourceExclusion(
+            limits.fullResources + used + blockedExactly,
             limits.pausedPatterns,
             limits.otherPatterns,
             blockedPatterns,
@@ -118,7 +118,7 @@ internal class ResourceTally(
     private val limits: List<ResourceLimit>,
 ) {
     private val running = running.toMutableMap()
-    private val patterns = limits.associate { it.name to likeRegex(it.name) }
+    private val patterns = limits.associate { it.name to createLikeRegex(it.name) }
     private val full = running.keys.filterTo(HashSet()) { atLimit(it) }
 
     fun claimed(resource: String) {
@@ -126,9 +126,9 @@ internal class ResourceTally(
         if (atLimit(resource)) full += resource
     }
 
-    fun filter(): ResourceFilter {
+    fun filter(): ResourceExclusion {
         val (paused, other) = limits.partition { it.maxRunning == 0 }
-        return ResourceFilter(full.toSet(), paused.map { it.name }, other.map { it.name })
+        return ResourceExclusion(full.toSet(), paused.map { it.name }, other.map { it.name })
     }
 
     private fun atLimit(resource: String): Boolean {
@@ -149,7 +149,7 @@ internal class RateTally(
     private val rates: List<ResourceRate>,
 ) {
     private val counted = starts.toMutableMap()
-    private val patterns = rates.associate { it.name to likeRegex(it.name) }
+    private val patterns = rates.associate { it.name to createLikeRegex(it.name) }
     private val exhausted = counted.keys.filterTo(HashSet()) { usedUp(it) }
     private val added = ArrayList<String>()
 

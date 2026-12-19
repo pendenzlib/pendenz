@@ -65,16 +65,16 @@ internal class CycleStarter<ID : Any>(
     private val successors: Map<String, List<CycleSuccessor>>,
 ) {
     fun <P : Any> start(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         start: CycleStart<ID, P>,
         now: Instant,
     ): StartedCycle<ID> {
         val type = start.type
         val row = NewCycle.started(start.id, type.name, start.description, now, start.createdBy)
-        val cycleId = cycles.insertCycle(tx, row)
-        val (inserted, held) = insertTasks(tx, start, CycleLane.of(cycleId), now)
+        val cycleId = cycles.insertCycle(transaction, row)
+        val (inserted, held) = insertTasks(transaction, start, CycleLane.of(cycleId), now)
         // Last, so that a store without a rollback keeps no successor of a start that failed before
-        val planned = planSuccessors(tx, cycleId, type.name, now)
+        val planned = planSuccessors(transaction, cycleId, type.name, now)
         val started =
             CycleEvent(
                 cycleId,
@@ -90,21 +90,23 @@ internal class CycleStarter<ID : Any>(
     }
 
     /**
-     * Starts the planned cycle [cycle], whose row [tx] holds and found due: inserts the tasks of [start],
+     * Starts the planned cycle [cycle], whose row [transaction] holds and found due: inserts the tasks of [start],
      * then makes the cycle ACTIVE with [now] as its start. [beforeActive] runs between the two and may throw
      * to roll the start back.
      */
     fun <P : Any> startPlanned(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         cycle: CycleRecord<ID>,
         start: CycleStart<ID, P>,
         now: Instant,
         beforeActive: () -> Unit,
     ): StartedCycle<ID> {
-        val (inserted, held) = insertTasks(tx, start, CycleLane.of(cycle.id), now)
-        val planned = planSuccessors(tx, cycle.id, cycle.type, now)
+        val (inserted, held) = insertTasks(transaction, start, CycleLane.of(cycle.id), now)
+        val planned = planSuccessors(transaction, cycle.id, cycle.type, now)
         beforeActive()
-        check(cycles.startPlannedCycle(tx, cycle.id, now)) { "cycle ${cycle.id} is locked as PLANNED and is not" }
+        check(
+            cycles.startPlannedCycle(transaction, cycle.id, now),
+        ) { "cycle ${cycle.id} is locked as PLANNED and is not" }
         val active = CycleStatus.ACTIVE
         val started =
             CycleEvent(
@@ -125,7 +127,7 @@ internal class CycleStarter<ID : Any>(
      * holds: its row is not read and not locked again (ADR 0067).
      */
     private fun planSuccessors(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         id: ID,
         type: String,
         now: Instant,
@@ -146,14 +148,14 @@ internal class CycleStarter<ID : Any>(
                     startedAt = null,
                     paused = false,
                 )
-            val planned = cycles.insertCycle(tx, plan)
+            val planned = cycles.insertCycle(transaction, plan)
             CycleEvent(planned, rule.type, QueueOperation.PLAN_CYCLE, null, CycleStatus.PLANNED, creator, 0, 0)
         }
     }
 
     /** Inserts the tasks of a cycle into [lane]; returns how many were inserted and how many of them are held. */
     private fun <P : Any> insertTasks(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         start: CycleStart<ID, P>,
         lane: String,
         now: Instant,
@@ -182,7 +184,7 @@ internal class CycleStarter<ID : Any>(
                     )
                 val count =
                     cycles.insertTasksFromQuery(
-                        tx,
+                        transaction,
                         tasks.sql,
                         type.payload.columns,
                         lane,
@@ -203,7 +205,7 @@ internal class CycleStarter<ID : Any>(
                         correlationId = start.correlationId,
                     )
                 val stored = tasks.payloads.map { type.newTask(it, spec, now) }
-                stored.forEach { store.insert(tx, it) }
+                stored.forEach { store.insert(transaction, it) }
                 stored.size to stored.count { it.status == TaskStatus.ON_HOLD }
             }
         }

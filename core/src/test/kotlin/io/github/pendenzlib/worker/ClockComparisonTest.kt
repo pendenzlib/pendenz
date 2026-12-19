@@ -52,7 +52,7 @@ class ClockComparisonTest {
         var answer: () -> Instant? = { null }
         val calls = CopyOnWriteArrayList<String>()
 
-        override fun databaseTime(tx: StoreTransaction): Instant? {
+        override fun readDatabaseTime(transaction: StoreTransaction): Instant? {
             calls += ASKED_FOR_TIME
             return answer()
         }
@@ -62,16 +62,16 @@ class ClockComparisonTest {
         var connectionWait: Duration = Duration.ZERO
         lateinit var clock: MutableClock
 
-        override suspend fun <T> transaction(block: (StoreTransaction) -> T): T {
+        override suspend fun <T> runInTransaction(block: (StoreTransaction) -> T): T {
             calls += WRITE_PATH
             clock.advance(connectionWait)
-            return inner.transaction(block)
+            return inner.runInTransaction(block)
         }
 
-        override suspend fun <T> readTransaction(block: (StoreTransaction) -> T): T {
+        override suspend fun <T> runInReadTransaction(block: (StoreTransaction) -> T): T {
             calls += READ_PATH
             clock.advance(connectionWait)
-            return inner.readTransaction(block)
+            return inner.runInReadTransaction(block)
         }
 
         fun timesAsked(): Int = calls.count { it == ASKED_FOR_TIME }
@@ -343,8 +343,8 @@ class ClockComparisonTest {
     }
 
     private companion object {
-        const val ASKED_FOR_TIME = "databaseTime"
-        const val WRITE_PATH = "transaction"
-        const val READ_PATH = "readTransaction"
+        const val ASKED_FOR_TIME = "readDatabaseTime"
+        const val WRITE_PATH = "runInTransaction"
+        const val READ_PATH = "runInReadTransaction"
     }
 }

@@ -171,7 +171,7 @@ class HandlerDecisionTest {
 
                 pendenz.runPending()
 
-                assertThat(store.tasks().map { it.type }).containsExactly("sync-customer")
+                assertThat(store.getTasks().map { it.type }).containsExactly("sync-customer")
             }
 
         @Test
@@ -200,7 +200,7 @@ class HandlerDecisionTest {
 
                 pendenz.runPending()
 
-                assertThat(store.tasks().map { it.status }).containsExactly(TaskStatus.SCHEDULED)
+                assertThat(store.getTasks().map { it.status }).containsExactly(TaskStatus.SCHEDULED)
             }
     }
 
@@ -273,7 +273,7 @@ class HandlerDecisionTest {
                 // Assert
                 clock.now = Instant.parse("2026-11-04T11:30:00Z")
                 pendenz.runPending()
-                assertThat(store.tasks().map { it.status to it.runAt }).containsExactly(
+                assertThat(store.getTasks().map { it.status to it.runAt }).containsExactly(
                     TaskStatus.ON_HOLD to Instant.parse("2026-11-04T09:00:00Z"),
                 )
             }
@@ -297,11 +297,11 @@ class HandlerDecisionTest {
                 clock.now = Instant.parse("2026-11-04T09:05:00Z")
 
                 // Act
-                pendenz.resume(store.tasks().single().id, actor = "ops")
+                pendenz.resume(store.getTasks().single().id, actor = "ops")
                 pendenz.runPending()
 
                 // Assert
-                assertThat(store.tasks().map { it.status to it.runAt }).containsExactly(
+                assertThat(store.getTasks().map { it.status to it.runAt }).containsExactly(
                     TaskStatus.SUCCEEDED to Instant.parse("2026-11-04T09:00:00Z"),
                     TaskStatus.SCHEDULED to Instant.parse("2026-11-04T10:00:00Z"),
                 )
@@ -322,11 +322,11 @@ class HandlerDecisionTest {
                 clock.now = Instant.parse("2026-11-04T09:05:00Z")
 
                 // Act
-                pendenz.cancel(store.tasks().single().id, actor = "ops", reason = "booked by hand")
+                pendenz.cancel(store.getTasks().single().id, actor = "ops", reason = "booked by hand")
                 pendenz.runPending()
 
                 // Assert
-                assertThat(store.tasks().map { it.status to it.runAt }).containsExactly(
+                assertThat(store.getTasks().map { it.status to it.runAt }).containsExactly(
                     TaskStatus.CANCELLED to Instant.parse("2026-11-04T09:00:00Z"),
                     TaskStatus.SCHEDULED to Instant.parse("2026-11-04T10:00:00Z"),
                 )
@@ -355,7 +355,7 @@ class HandlerDecisionTest {
 
                 // Assert: globex has waited since 09:00, acme was deferred to 10:00
                 assertThat(ran).containsExactly("acme", "globex", "acme")
-                assertThat(store.tasks().map { it.status }).containsOnly(TaskStatus.SUCCEEDED)
+                assertThat(store.getTasks().map { it.status }).containsOnly(TaskStatus.SUCCEEDED)
             }
 
         @Test

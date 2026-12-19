@@ -32,8 +32,11 @@ internal class Reporting<ID : Any>(
 ) {
     /** Runs [block] in a transaction of the store and reports its events once that has committed. */
     suspend fun <T> reported(block: (StoreTransaction, Events<ID>) -> T): T {
-        val (result, events) = store.transaction { tx -> Events<ID>().let { block(tx, it) to it } }
-        store.afterCommit { events.deliver(listener) }
+        val (result, events) =
+            store.runInTransaction { transaction ->
+                Events<ID>().let { block(transaction, it) to it }
+            }
+        store.runAfterCommit { events.deliver(listener) }
         return result
     }
 

@@ -45,7 +45,10 @@ internal class RecurrencePlanning<ID : Any>(
         val recurrences = store.cycleRecurrences ?: return
         val sources = registry.cycleSources.keys
         if (sources.isEmpty()) return
-        val types = store.readTransaction { tx -> recurrences.typesToPlanFor(tx, sources, RecurrenceMark.PREFIX) }
+        val types =
+            store.runInReadTransaction { transaction ->
+                recurrences.readTypesToPlanFor(transaction, sources, RecurrenceMark.PREFIX)
+            }
         var failed = 0
         var first: Pair<String, Exception>? = null
         types.forEach { type ->
@@ -89,9 +92,11 @@ internal class RecurrencePlanning<ID : Any>(
         currentCoroutineContext().ensureActive()
         withContext(NonCancellable) {
             val planned =
-                store.transaction { tx -> recurrences.planning(tx, type) { planned(tx, recurrences, cycles, type) } }
+                store.runInTransaction { transaction ->
+                    recurrences.runPlanning(transaction, type) { planned(transaction, recurrences, cycles, type) }
+                }
                     ?: return@withContext
-            store.afterCommit { listener.onCycleMoved(planned) }
+            store.runAfterCommit { listener.onCycleMoved(planned) }
             log.info("cycle {} of type {} planned by its recurrence", planned.id, planned.type)
         }
     }
@@ -102,22 +107,22 @@ internal class RecurrencePlanning<ID : Any>(
      * one, waiting for the last ended cycle with [PredecessorEnd.ANY].
      */
     private fun planned(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         recurrences: CycleRecurrenceStore,
         cycles: CycleStore<ID>,
         type: String,
     ): CycleEvent<ID>? {
-        val setting = recurrences.lockEnabled(tx, type) ?: return null
+        val setting = recurrences.lockEnabled(transaction, type) ?: return null
         val recurrence = setting.recurrence()
         val creator = RecurrenceMark.creator(type)
-        val last = cycles.newestCycle(tx, type, creator)
+        val last = cycles.findNewestCycle(transaction, type, creator)
         if (last != null && !last.status.isFinal) return null
         val now = clock.instant()
         // Only the rule that counts from an end needs it, and not for the first cycle
         val counts = last != null && recurrence is CycleRecurrence.AfterEnd
-        val lastEnd = if (counts) cycles.latestCycleEnd(tx, type, creator) else null
+        val lastEnd = if (counts) cycles.findLatestCycleEnd(transaction, type, creator) else null
         // A predecessor that retention has deleted since the read is not named
-        val predecessor = last?.let { cycles.lockPredecessor(tx, it.id) }
+        val predecessor = last?.let { cycles.lockPredecessor(transaction, it.id) }
         val plan =
             NewCycle(
                 id = null,
@@ -132,7 +137,7 @@ internal class RecurrencePlanning<ID : Any>(
                 startedAt = null,
                 paused = false,
             )
-        val id = cycles.insertCycle(tx, plan)
+        val id = cycles.insertCycle(transaction, plan)
         return CycleEvent(id, type, QueueOperation.PLAN_CYCLE, null, CycleStatus.PLANNED, creator, 0, 0)
     }
 

@@ -138,7 +138,7 @@ class RetryPolicyTest {
                         register(greet) { _, payload -> greeted += payload.partner }
                     }
                 val lost = pendenz.enqueue(callPartner, Call("acme"))
-                store.transaction { store.claim(it, "dead-worker", setOf("call-partner"), 1, clock.now) }
+                store.runInTransaction { store.claim(it, "dead-worker", setOf("call-partner"), 1, clock.now) }
                 clock.advance(Duration.ofMinutes(2))
                 pendenz.enqueue(greet, Call("globex"))
 

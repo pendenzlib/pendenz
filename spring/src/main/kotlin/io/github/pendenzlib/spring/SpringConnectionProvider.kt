@@ -54,7 +54,7 @@ public class SpringConnectionProvider
         private val transactional: DataSource = TransactionPair.check(dataSource, transactionManager)
         private val own = DataSourceConnectionProvider(withoutTransactionAwareness(dataSource), dispatcher)
 
-        override suspend fun <T> inTransaction(block: (Connection) -> T): T =
+        override suspend fun <T> runInTransaction(block: (Connection) -> T): T =
             if (TransactionSynchronizationManager.isActualTransactionActive()) {
                 check(!TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
                     "the current transaction is read-only; Pendenz cannot write a task in it. " +
@@ -62,17 +62,17 @@ public class SpringConnectionProvider
                 }
                 joined(block)
             } else {
-                own.inTransaction(block)
+                own.runInTransaction(block)
             }
 
-        override suspend fun <T> inReadTransaction(block: (Connection) -> T): T =
+        override suspend fun <T> runInReadTransaction(block: (Connection) -> T): T =
             if (TransactionSynchronizationManager.isActualTransactionActive()) {
                 joined(block)
             } else {
-                own.inTransaction(block)
+                own.runInTransaction(block)
             }
 
-        override fun afterCommit(action: () -> Unit) {
+        override fun runAfterCommit(action: () -> Unit) {
             // Only a joined transaction is still open here; an own one has committed already
             if (TransactionSynchronizationManager.isActualTransactionActive() &&
                 TransactionSynchronizationManager.isSynchronizationActive()

@@ -57,7 +57,7 @@ class CycleTest {
                 assertThat(cycle.description).isEqualTo("October")
                 assertThat(cycle.createdBy).isEqualTo("billing-run")
                 assertThat(pendenz.cycles.progress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.PENDING to 5))
-                assertThat(store.tasks()).hasSize(5).allSatisfy { task ->
+                assertThat(store.getTasks()).hasSize(5).allSatisfy { task ->
                     assertThat(task.lane).isEqualTo("cycle:$id")
                     assertThat(task.priority).isEqualTo(2)
                     assertThat(task.createdBy).isEqualTo("billing-run")
@@ -162,7 +162,7 @@ class CycleTest {
                 pendenz.runMaintenance()
 
                 // Assert
-                assertThat(store.tasks()).isEmpty()
+                assertThat(store.getTasks()).isEmpty()
                 assertThat(pendenz.cycles.find(id)).isNull()
             }
 
@@ -247,7 +247,7 @@ class CycleTest {
             return pendenz to id
         }
 
-        private fun failedTask(): Long = store.tasks().single { it.status == TaskStatus.FAILED }.id
+        private fun failedTask(): Long = store.getTasks().single { it.status == TaskStatus.FAILED }.id
 
         @Test
         fun `restart - failed task of a FINISHED cycle - the cycle is ACTIVE again without a finish time`() =
@@ -379,7 +379,7 @@ class CycleTest {
                 assertThat(paused).isTrue()
                 assertThat(pendenz.cycles.find(id)!!.status).isEqualTo(CycleStatus.PAUSED)
                 assertThat(pendenz.cycles.progress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 5))
-                assertThat(store.tasks().map { it.statusReason }).containsOnly(CycleStore.PAUSED_REASON)
+                assertThat(store.getTasks().map { it.statusReason }).containsOnly(CycleStore.PAUSED_REASON)
                 assertThat(pendenz.runPending()).isZero()
             }
 
@@ -444,15 +444,15 @@ class CycleTest {
                     }
                 val id = pendenz.cycles.start(flaky, CycleTasks.of(listOf(Invoice(1))))
                 pendenz.runPending()
-                val retryAt = store.tasks().single().runAt
+                val retryAt = store.getTasks().single().runAt
                 pendenz.cycles.pause(id)
 
                 // Act
                 pendenz.cycles.resume(id)
 
                 // Assert
-                assertThat(store.tasks().single().status).isEqualTo(TaskStatus.SCHEDULED)
-                assertThat(store.tasks().single().runAt).isEqualTo(retryAt)
+                assertThat(store.getTasks().single().status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(store.getTasks().single().runAt).isEqualTo(retryAt)
                 assertThat(pendenz.runPending()).isZero()
                 clock.advance(Duration.ofMinutes(5))
                 assertThat(pendenz.runPending()).isEqualTo(1)
@@ -503,7 +503,7 @@ class CycleTest {
                 assertThat(cycle.status).isEqualTo(CycleStatus.CANCELLED)
                 assertThat(cycle.finishedAt).isEqualTo(clock.now)
                 assertThat(pendenz.cycles.progress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.CANCELLED to 5))
-                assertThat(store.tasks().map { it.finishedAt }).containsOnly(clock.now)
+                assertThat(store.getTasks().map { it.finishedAt }).containsOnly(clock.now)
             }
 
         @Test

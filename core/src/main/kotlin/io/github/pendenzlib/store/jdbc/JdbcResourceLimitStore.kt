@@ -11,38 +11,42 @@ internal class JdbcResourceLimitStore(
     private val columns: ResourceLimitColumnMapping,
 ) : ResourceLimitStore {
     override fun setLimit(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         limit: ResourceLimit,
     ) {
-        tx.jdbc.update(sql.setLimit) { bind ->
-            bind.string(limit.name)
-            bind.int(limit.maxRunning)
+        transaction.jdbc.update(sql.setLimit) { bind ->
+            bind.setString(limit.name)
+            bind.setInt(limit.maxRunning)
         }
     }
 
     override fun seedLimit(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         limit: ResourceLimit,
     ) {
-        tx.jdbc.update(sql.seedLimit) { bind ->
-            bind.string(limit.name)
-            bind.int(limit.maxRunning)
+        transaction.jdbc.update(sql.seedLimit) { bind ->
+            bind.setString(limit.name)
+            bind.setInt(limit.maxRunning)
         }
     }
 
     override fun removeLimit(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         name: String,
-    ): Boolean = tx.jdbc.update(sql.removeLimit) { bind -> bind.string(name) } == 1
+    ): Boolean = transaction.jdbc.update(sql.removeLimit) { bind -> bind.setString(name) } == 1
 
-    override fun limits(tx: StoreTransaction): List<ResourceLimit> =
-        tx.jdbc.query(sql.limits, {}) { rs ->
+    override fun readLimits(transaction: StoreTransaction): List<ResourceLimit> =
+        transaction.jdbc.runQuery(sql.readLimits, {}) { resultSet ->
             buildList {
-                while (rs.next()) add(ResourceLimit(rs.getString(columns.name), rs.getInt(columns.maxRunning)))
+                while (resultSet.next()) {
+                    add(
+                        ResourceLimit(resultSet.getString(columns.name), resultSet.getInt(columns.maxRunning)),
+                    )
+                }
             }
         }
 
-    override fun lockClaims(tx: StoreTransaction) {
-        tx.jdbc.query(sql.lockClaims, {}) { rs -> rs.next() }
+    override fun lockClaims(transaction: StoreTransaction) {
+        transaction.jdbc.runQuery(sql.lockClaims, {}) { resultSet -> resultSet.next() }
     }
 }

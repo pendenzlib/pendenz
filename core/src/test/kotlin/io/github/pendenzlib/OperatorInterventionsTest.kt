@@ -128,7 +128,7 @@ class OperatorInterventionsTest {
                         register(greet) { _, _ -> }
                     }
                 val id = pendenz.enqueue(greet, Greeting("Ada"))
-                store.transaction { store.claim(it, "w1", setOf("greet"), 1, clock.now) }
+                store.runInTransaction { store.claim(it, "w1", setOf("greet"), 1, clock.now) }
                 pendenz.cancel(id)
 
                 // Act
@@ -283,7 +283,7 @@ class OperatorInterventionsTest {
                         register(greet) { _, _ -> }
                     }
                 val id = pendenz.enqueue(greet, Greeting("Ada"))
-                store.transaction { store.claim(it, "w1", setOf("greet"), 1, clock.now) }
+                store.runInTransaction { store.claim(it, "w1", setOf("greet"), 1, clock.now) }
                 pendenz.cancel(id)
                 clock.advance(WorkerOptions.DEFAULT_LOCK_TIMEOUT.plusSeconds(1))
 

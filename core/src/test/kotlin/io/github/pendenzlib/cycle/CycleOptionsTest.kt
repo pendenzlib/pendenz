@@ -50,7 +50,7 @@ class CycleOptionsTest {
                 assertThat(cycle.id).isEqualTo(900L)
                 assertThat(cycle.description).isEqualTo("October invoices")
                 assertThat(cycle.createdBy).isEqualTo("billing-run")
-                assertThat(store.tasks()).hasSize(2).allSatisfy { task ->
+                assertThat(store.getTasks()).hasSize(2).allSatisfy { task ->
                     assertThat(task.priority).isEqualTo(2)
                     assertThat(task.resource).isEqualTo("mail-server")
                     assertThat(task.correlationId).isEqualTo("run-october")
@@ -77,7 +77,7 @@ class CycleOptionsTest {
                 assertThat(cycle.id).isEqualTo(900L)
                 assertThat(cycle.description).isEqualTo("October invoices")
                 assertThat(cycle.createdBy).isEqualTo("billing-run")
-                assertThat(store.tasks()).hasSize(2).allSatisfy { task ->
+                assertThat(store.getTasks()).hasSize(2).allSatisfy { task ->
                     assertThat(task.priority).isEqualTo(2)
                     assertThat(task.resource).isEqualTo("mail-server")
                     assertThat(task.correlationId).isEqualTo("run-october")

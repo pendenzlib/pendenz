@@ -12,51 +12,51 @@ internal class JdbcResourceBlockStore(
     private val columns: ResourceBlockColumnMapping,
 ) : ResourceBlockStore {
     override fun block(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         name: String,
-        until: Instant,
+        blockedUntil: Instant,
         reason: String,
         now: Instant,
     ) {
-        tx.jdbc.update(sql.block) { bind ->
-            bind.string(name)
-            bind.instant(until)
-            bind.string(reason)
-            bind.instant(now)
+        transaction.jdbc.update(sql.block) { bind ->
+            bind.setString(name)
+            bind.setInstant(blockedUntil)
+            bind.setString(reason)
+            bind.setInstant(now)
         }
     }
 
     override fun unblock(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         name: String,
-    ): Boolean = tx.jdbc.update(sql.unblock) { bind -> bind.string(name) } == 1
+    ): Boolean = transaction.jdbc.update(sql.unblock) { bind -> bind.setString(name) } == 1
 
-    override fun blocks(tx: StoreTransaction): List<ResourceBlock> =
-        tx.jdbc.query(sql.blocks, {}) { rs ->
+    override fun readBlocks(transaction: StoreTransaction): List<ResourceBlock> =
+        transaction.jdbc.runQuery(sql.readBlocks, {}) { resultSet ->
             buildList {
-                while (rs.next()) {
+                while (resultSet.next()) {
                     add(
                         ResourceBlock(
-                            rs.getString(columns.name),
-                            checkNotNull(rs.instant(columns.blockedUntil)),
-                            rs.getString(columns.reason),
-                            checkNotNull(rs.instant(columns.blockedAt)),
+                            resultSet.getString(columns.name),
+                            checkNotNull(resultSet.getInstant(columns.blockedUntil)),
+                            resultSet.getString(columns.reason),
+                            checkNotNull(resultSet.getInstant(columns.blockedAt)),
                         ),
                     )
                 }
             }
         }
 
-    override fun activeBlocks(
-        tx: StoreTransaction,
+    override fun readActiveBlocks(
+        transaction: StoreTransaction,
         now: Instant,
     ): List<String> =
-        tx.jdbc.query(sql.activeBlocks, { bind -> bind.instant(now) }) { rs ->
-            buildList { while (rs.next()) add(rs.getString(columns.name)) }
+        transaction.jdbc.runQuery(sql.readActiveBlocks, { bind -> bind.setInstant(now) }) { resultSet ->
+            buildList { while (resultSet.next()) add(resultSet.getString(columns.name)) }
         }
 
     override fun deleteExpired(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         now: Instant,
-    ): Int = tx.jdbc.update(sql.deleteExpired) { bind -> bind.instant(now) }
+    ): Int = transaction.jdbc.update(sql.deleteExpired) { bind -> bind.setInstant(now) }
 }

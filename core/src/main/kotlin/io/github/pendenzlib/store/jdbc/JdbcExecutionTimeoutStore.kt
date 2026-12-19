@@ -13,29 +13,33 @@ internal class JdbcExecutionTimeoutStore(
     private val columns: ExecutionTimeoutColumnMapping,
 ) : ExecutionTimeoutStore {
     override fun setTimeout(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         type: String,
         timeout: Duration,
     ) {
         val micros = Math.multiplyExact(timeout.seconds, MICROS_PER_SECOND) + timeout.nano / NANOS_PER_MICRO
-        tx.jdbc.update(sql.setTimeout) { bind ->
-            bind.string(type)
-            bind.long(micros)
+        transaction.jdbc.update(sql.setTimeout) { bind ->
+            bind.setString(type)
+            bind.setLong(micros)
         }
     }
 
     override fun removeTimeout(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         type: String,
-    ): Boolean = tx.jdbc.update(sql.removeTimeout) { bind -> bind.string(type) } == 1
+    ): Boolean = transaction.jdbc.update(sql.removeTimeout) { bind -> bind.setString(type) } == 1
 
-    override fun timeouts(tx: StoreTransaction): List<ExecutionTimeoutSetting> =
-        tx.jdbc.query(sql.timeouts, {}) { rs ->
+    override fun readTimeouts(transaction: StoreTransaction): List<ExecutionTimeoutSetting> =
+        transaction.jdbc.runQuery(sql.readTimeouts, {}) { resultSet ->
             buildList {
-                while (rs.next()) {
-                    val timeout = Duration.of(rs.getLong(ExecutionTimeoutSql.TIMEOUT_MICROS), ChronoUnit.MICROS)
-                    val byCalendar = rs.getInt(ExecutionTimeoutSql.TIMEOUT_MONTHS) != 0
-                    add(ExecutionTimeoutSetting(rs.getString(columns.type), timeout, byCalendar))
+                while (resultSet.next()) {
+                    val timeout =
+                        Duration.of(
+                            resultSet.getLong(ExecutionTimeoutSql.TIMEOUT_MICROS_ALIAS),
+                            ChronoUnit.MICROS,
+                        )
+                    val byCalendar = resultSet.getInt(ExecutionTimeoutSql.TIMEOUT_MONTHS_ALIAS) != 0
+                    add(ExecutionTimeoutSetting(resultSet.getString(columns.type), timeout, byCalendar))
                 }
             }
         }

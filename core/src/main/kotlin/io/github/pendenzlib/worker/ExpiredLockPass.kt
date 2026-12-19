@@ -69,9 +69,16 @@ internal class ExpiredLockPass<ID : Any>(
         var read: Read<ID>? = null
         try {
             val failed =
-                inTransaction { tx ->
-                    read = expiry.due(tx, now, limit = 1).firstOrNull()?.let { Read(it.task, expiry.decide(it, now)) }
-                    read?.let { expiry.record(tx, it.task, it.decision, now) }
+                inTransaction { transaction ->
+                    read =
+                        expiry
+                            .due(
+                                transaction,
+                                now,
+                                limit = 1,
+                            ).firstOrNull()
+                            ?.let { Read(it.task, expiry.decide(it, now)) }
+                    read?.let { expiry.record(transaction, it.task, it.decision, now) }
                 }
             failed?.let { expiry.report(listOf(it)) }
         } catch (e: CancellationException) {
@@ -109,10 +116,10 @@ internal class ExpiredLockPass<ID : Any>(
         val nameOnly = row.decision.copy(error = LockExpiredException::class.java.name)
         try {
             val failed =
-                inTransaction { tx ->
+                inTransaction { transaction ->
                     // Still the oldest row that is not set aside, unless it moved on meanwhile
-                    expiry.due(tx, now, limit = 1).firstOrNull { it.task.id == row.task.id }?.let {
-                        expiry.record(tx, it.task, nameOnly, now)
+                    expiry.due(transaction, now, limit = 1).firstOrNull { it.task.id == row.task.id }?.let {
+                        expiry.record(transaction, it.task, nameOnly, now)
                     }
                 }
             failed?.let { expiry.report(listOf(it)) }
@@ -143,7 +150,7 @@ internal class ExpiredLockPass<ID : Any>(
 
     /** The transaction runs to its end even when the worker is being cancelled, like the poll's. */
     private suspend fun <T> inTransaction(block: (StoreTransaction) -> T): T =
-        withContext(NonCancellable) { store.transaction(block) }
+        withContext(NonCancellable) { store.runInTransaction(block) }
 
     /** A row as the pass read it, with what the retry policy and the description said about it. */
     private class Read<ID : Any>(

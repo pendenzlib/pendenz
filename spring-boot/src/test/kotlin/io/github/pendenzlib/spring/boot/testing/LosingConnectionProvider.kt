@@ -19,14 +19,14 @@ class LosingConnectionProvider(
         lost.set(true)
     }
 
-    override suspend fun <T> inTransaction(block: (Connection) -> T): T {
+    override suspend fun <T> runInTransaction(block: (Connection) -> T): T {
         throwIfLost()
-        return delegate.inTransaction(block)
+        return delegate.runInTransaction(block)
     }
 
-    override suspend fun <T> inReadTransaction(block: (Connection) -> T): T {
+    override suspend fun <T> runInReadTransaction(block: (Connection) -> T): T {
         throwIfLost()
-        return delegate.inReadTransaction(block)
+        return delegate.runInReadTransaction(block)
     }
 
     private fun throwIfLost() {

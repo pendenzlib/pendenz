@@ -19,6 +19,6 @@ public interface BlockingConnectionProvider {
 /** The suspending provider the core takes, calling the blocking one on the caller's thread. */
 internal fun BlockingConnectionProvider.asConnectionProvider(): ConnectionProvider =
     object : ConnectionProvider {
-        override suspend fun <T> inTransaction(block: (Connection) -> T): T =
+        override suspend fun <T> runInTransaction(block: (Connection) -> T): T =
             this@asConnectionProvider.inTransaction { block(it) }
     }

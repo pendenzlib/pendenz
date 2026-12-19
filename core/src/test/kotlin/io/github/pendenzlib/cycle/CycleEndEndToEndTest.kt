@@ -17,7 +17,7 @@ import io.github.pendenzlib.schema.TaskColumnMapping
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.store.jdbc.CycleSql
 import io.github.pendenzlib.store.jdbc.JdbcTaskStore
-import io.github.pendenzlib.store.jdbc.PostgresDialect
+import io.github.pendenzlib.store.jdbc.PostgresSqlDialect
 import io.github.pendenzlib.store.jdbc.SqlDialect
 import io.github.pendenzlib.testing.PostgresDatabase
 import kotlinx.coroutines.CoroutineScope
@@ -306,8 +306,8 @@ class CycleEndEndToEndTest {
         private inner class WaitingBeforeTheCommitOfAFinish(
             private val inner: ConnectionProvider,
         ) : ConnectionProvider {
-            override suspend fun <T> inTransaction(block: (Connection) -> T): T =
-                inner.inTransaction { connection ->
+            override suspend fun <T> runInTransaction(block: (Connection) -> T): T =
+                inner.runInTransaction { connection ->
                     block(connection).also { result ->
                         if ((result as? List<*>)?.firstOrNull() is FinishedCycle<*>) {
                             beforeCommit.countDown()
@@ -316,9 +316,10 @@ class CycleEndEndToEndTest {
                     }
                 }
 
-            override suspend fun <T> inReadTransaction(block: (Connection) -> T): T = inner.inReadTransaction(block)
+            override suspend fun <T> runInReadTransaction(block: (Connection) -> T): T =
+                inner.runInReadTransaction(block)
 
-            override fun afterCommit(action: () -> Unit) = inner.afterCommit(action)
+            override fun runAfterCommit(action: () -> Unit) = inner.runAfterCommit(action)
         }
 
         @Test
@@ -346,12 +347,12 @@ class CycleEndEndToEndTest {
     }
 
     /** The PostgreSQL dialect with a statement for the finished cycles that the database refuses when it runs. */
-    private object CountDividedByZero : SqlDialect by PostgresDialect {
-        override fun cycleStatements(
-            table: TaskTable<*>,
+    private object CountDividedByZero : SqlDialect by PostgresSqlDialect {
+        override fun createCycleSql(
+            taskTable: TaskTable<*>,
             cycleTable: CycleTable<*>,
         ): CycleSql {
-            val s = PostgresDialect.cycleStatements(table, cycleTable)
+            val s = PostgresSqlDialect.createCycleSql(taskTable, cycleTable)
             return s.with(finishedCycles = s.finishedCycles.replace("count(*)", "count(*) / 0"))
         }
     }
@@ -361,12 +362,12 @@ class CycleEndEndToEndTest {
      * from, also one with an open task. That is outside the contract of the statement; the test uses it to
      * reach a cycle that is locked and not marked without a second transaction.
      */
-    private object LocksEveryActiveCycle : SqlDialect by PostgresDialect {
-        override fun cycleStatements(
-            table: TaskTable<*>,
+    private object LocksEveryActiveCycle : SqlDialect by PostgresSqlDialect {
+        override fun createCycleSql(
+            taskTable: TaskTable<*>,
             cycleTable: CycleTable<*>,
         ): CycleSql {
-            val s = PostgresDialect.cycleStatements(table, cycleTable)
+            val s = PostgresSqlDialect.createCycleSql(taskTable, cycleTable)
             val lockAll =
                 s.lockFinishableCycles
                     .replace("NOT EXISTS (", "(true OR NOT EXISTS (")
@@ -393,7 +394,7 @@ class CycleEndEndToEndTest {
                 lockCycle = lockCycle,
                 lockPredecessor = lockPredecessor,
                 updateCycleStatus = updateCycleStatus,
-                dueCycles = dueCycles,
+                readDueCycles = readDueCycles,
                 lockDueCycle = lockDueCycle,
                 startPlannedCycle = startPlannedCycle,
                 replanCycle = replanCycle,
@@ -408,8 +409,8 @@ class CycleEndEndToEndTest {
                 lockExpiredCycles = lockExpiredCycles,
                 deleteFinishedCycles = deleteFinishedCycles,
                 callOffSuccessors = callOffSuccessors,
-                newestCycle = newestCycle,
-                latestCycleEnd = latestCycleEnd,
+                findNewestCycle = findNewestCycle,
+                findLatestCycleEnd = findLatestCycleEnd,
             )
     }
 }

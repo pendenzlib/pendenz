@@ -27,16 +27,16 @@ internal class ClockComparison(
      * gives no time. A slow answer widens the span between the readings and so never shows as a difference.
      */
     suspend fun difference(): Duration? =
-        if (onWritePath) store.transaction(::proven) else store.readTransaction(::proven)
+        if (onWritePath) store.runInTransaction(::proven) else store.runInReadTransaction(::proven)
 
     /**
      * Both readings are taken inside the transaction, right around the statement: the wait for a connection
      * is not part of the span, so it cannot hide a difference.
      */
-    private fun proven(tx: StoreTransaction): Duration? {
+    private fun proven(transaction: StoreTransaction): Duration? {
         // Cut to what a timestamptz holds: a clock that reads nanoseconds is not ahead by the part the database drops
         val before = clock.instant().truncatedTo(ChronoUnit.MICROS)
-        val database = store.databaseTime(tx) ?: return null
+        val database = store.readDatabaseTime(transaction) ?: return null
         val after = clock.instant().truncatedTo(ChronoUnit.MICROS)
         return when {
             database.isBefore(before) -> Duration.between(database, before)

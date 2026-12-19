@@ -82,15 +82,15 @@ class PromotionTest {
         fun triedAlone(id: Long): Int = promotions.count { it == listOf(id) }
 
         @Suppress("TooGenericExceptionCaught") // a store that wraps does so for whatever its transaction throws
-        override suspend fun <T> transaction(block: (StoreTransaction) -> T): T =
+        override suspend fun <T> runInTransaction(block: (StoreTransaction) -> T): T =
             try {
-                inner.transaction(block)
+                inner.runInTransaction(block)
             } catch (e: Exception) {
                 throw if (wrapsFailures) IllegalStateException("transaction failed", e) else e
             }
 
         override fun promote(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             ids: Collection<Long>,
             now: Instant,
         ): Int {
@@ -103,7 +103,7 @@ class PromotionTest {
             }
             failure(ids)?.let { throw it }
             if (ids.any { it in refusingRows }) throw refusal()
-            return inner.promote(tx, ids, now)
+            return inner.promote(transaction, ids, now)
         }
     }
 

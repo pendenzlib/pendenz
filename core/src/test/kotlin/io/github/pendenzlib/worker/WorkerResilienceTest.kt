@@ -18,9 +18,9 @@ import io.github.pendenzlib.payload.PayloadCodec
 import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.ClaimGroup
-import io.github.pendenzlib.store.ClaimTerms
-import io.github.pendenzlib.store.Outcome
+import io.github.pendenzlib.store.StoreClaimRequest
 import io.github.pendenzlib.store.StoreTransaction
+import io.github.pendenzlib.store.TaskRunOutcome
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
 import io.github.pendenzlib.testing.awaitStatus
@@ -70,14 +70,14 @@ class WorkerResilienceTest {
         val failNextFinish = AtomicBoolean(false)
 
         override fun finish(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             id: Long,
             expectedVersion: Long,
-            outcome: Outcome,
+            outcome: TaskRunOutcome,
             now: Instant,
         ): Boolean {
             if (failNextFinish.compareAndSet(true, false)) error("connection reset")
-            return inner.finish(tx, id, expectedVersion, outcome, now)
+            return inner.finish(transaction, id, expectedVersion, outcome, now)
         }
 
         /** Runs once before the next release, in its transaction: what an operator did since the claim. */
@@ -85,12 +85,12 @@ class WorkerResilienceTest {
         var beforeNextRelease: (() -> Unit)? = null
 
         override fun release(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             id: Long,
             expectedVersion: Long,
         ): Boolean {
             beforeNextRelease?.also { beforeNextRelease = null }?.invoke()
-            return inner.release(tx, id, expectedVersion)
+            return inner.release(transaction, id, expectedVersion)
         }
 
         /** When set, a claim announces itself on [claimStarted] and then blocks until [claimMayFinish]. */
@@ -99,14 +99,14 @@ class WorkerResilienceTest {
         val claimStarted = CountDownLatch(1)
         val claimMayFinish = CountDownLatch(1)
 
-        override fun heartbeat(
-            tx: StoreTransaction,
+        override fun extendLock(
+            transaction: StoreTransaction,
             id: Long,
             expectedVersion: Long,
             lockedUntil: Instant,
         ): Boolean {
             if (failNextHeartbeat.compareAndSet(true, false)) error("pool exhausted")
-            return inner.heartbeat(tx, id, expectedVersion, lockedUntil).also {
+            return inner.extendLock(transaction, id, expectedVersion, lockedUntil).also {
                 if (refreshes.incrementAndGet() >= 2) twoRefreshes.complete(Unit)
             }
         }
@@ -123,7 +123,7 @@ class WorkerResilienceTest {
         val sweeps = AtomicInteger()
 
         override fun deleteFinished(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             type: String,
             statuses: Set<TaskStatus>,
             finishedBefore: Instant,
@@ -136,7 +136,7 @@ class WorkerResilienceTest {
                 // Longer than any wait of a test, so a claim blocked behind the sweep shows as a failure
                 check(sweepMayFinish.await(30, TimeUnit.SECONDS)) { "the stalled sweep was never let go" }
             }
-            return inner.deleteFinished(tx, type, statuses, finishedBefore, limit)
+            return inner.deleteFinished(transaction, type, statuses, finishedBefore, limit)
         }
 
         /** When set, the next lock of a schedule or retention statement throws a cancellation of the store's own. */
@@ -144,24 +144,24 @@ class WorkerResilienceTest {
         val timeOutNextSweep = AtomicBoolean(false)
 
         override fun lockSchedule(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             name: String,
         ) {
             if (timeOutNextScheduleLock.compareAndSet(true, false)) throw CancellationException("the lock timed out")
-            inner.lockSchedule(tx, name)
+            inner.lockSchedule(transaction, name)
         }
 
         /** The first step of every poll under the default [FairClaimStrategy]; a stall here stalls the claim. */
-        override fun dueGroups(
-            tx: StoreTransaction,
+        override fun readDueGroups(
+            transaction: StoreTransaction,
             types: Collection<String>,
-            terms: ClaimTerms,
+            request: StoreClaimRequest,
         ): List<ClaimGroup> {
             if (stallClaims) {
                 claimStarted.countDown()
                 check(claimMayFinish.await(10, TimeUnit.SECONDS)) { "the stalled claim was never let go" }
             }
-            return inner.dueGroups(tx, types, terms)
+            return inner.readDueGroups(transaction, types, request)
         }
     }
 
@@ -180,7 +180,7 @@ class WorkerResilienceTest {
     @Nested
     inner class Heartbeat {
         @Test
-        fun `heartbeat - one refresh fails - the next refreshes go on and the task finishes under its lock`() =
+        fun `extendLock - one refresh fails - the next refreshes go on and the task finishes under its lock`() =
             runBlocking<Unit> {
                 // Arrange: the handler runs until two refreshes got through after the failed one; without them it
                 // times out and the attempt FAILS
@@ -198,7 +198,7 @@ class WorkerResilienceTest {
             }
 
         @Test
-        fun `heartbeat - handler blocks the only thread of its worker - the lock still holds, the task runs once`() =
+        fun `extendLock - handler blocks the only thread of its worker - the lock still holds, the task runs once`() =
             runBlocking<Unit> {
                 // Arrange: the owner's dispatcher has one thread, which the handler blocks for a while
                 val runs = AtomicInteger()
@@ -583,7 +583,7 @@ class WorkerResilienceTest {
                 val mostRunning = AtomicInteger()
                 val pendenz =
                     pendenz { _, _ ->
-                        val running = inner.tasks().count { it.status == TaskStatus.RUNNING }
+                        val running = inner.getTasks().count { it.status == TaskStatus.RUNNING }
                         mostRunning.accumulateAndGet(running, ::maxOf)
                     }
                 repeat(4) { pendenz.enqueue(greet, Greeting(guest(it))) }

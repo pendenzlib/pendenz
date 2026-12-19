@@ -43,9 +43,9 @@ internal class Seeds<ID : Any>(
             val defaultRates = registry.types.mapNotNull { it.resource.defaultRate }
             val rates = store.resourceRates
             if (defaults.isNotEmpty() || (rates != null && defaultRates.isNotEmpty())) {
-                store.transaction { tx ->
-                    defaults.forEach { limits.seedLimit(tx, it) }
-                    if (rates != null) defaultRates.forEach { rates.seedRate(tx, it) }
+                store.runInTransaction { transaction ->
+                    defaults.forEach { limits.seedLimit(transaction, it) }
+                    if (rates != null) defaultRates.forEach { rates.seedRate(transaction, it) }
                 }
             }
             limitsSeeded = true
@@ -59,7 +59,9 @@ internal class Seeds<ID : Any>(
             if (declaredRecurrences.isNotEmpty()) {
                 // The builder refuses a declared recurrence on a store without the table
                 val recurrences = checkNotNull(store.cycleRecurrences) { "recurring cycles are not enabled" }
-                store.transaction { tx -> declaredRecurrences.forEach { recurrences.seedRecurrence(tx, it) } }
+                store.runInTransaction { transaction ->
+                    declaredRecurrences.forEach { recurrences.seedRecurrence(transaction, it) }
+                }
             }
             recurrencesSeeded = true
         }

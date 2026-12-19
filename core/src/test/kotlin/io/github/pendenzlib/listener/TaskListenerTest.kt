@@ -117,15 +117,15 @@ class TaskListenerTest {
 
     /** The in-memory store, recording when a transaction of its own has committed. */
     private inner class CommitRecording : TaskStore<Long> by store {
-        override suspend fun <T> transaction(block: (StoreTransaction) -> T): T =
-            store.transaction(block).also { recording.events += "committed" }
+        override suspend fun <T> runInTransaction(block: (StoreTransaction) -> T): T =
+            store.runInTransaction(block).also { recording.events += "committed" }
     }
 
     /** The in-memory store as one that joined a transaction it does not commit: it keeps what runs after it. */
     private inner class JoinedTransaction : TaskStore<Long> by store {
         val afterCommit = ArrayList<() -> Unit>()
 
-        override fun afterCommit(action: () -> Unit) {
+        override fun runAfterCommit(action: () -> Unit) {
             afterCommit += action
         }
     }
@@ -188,7 +188,7 @@ class TaskListenerTest {
                 val type = TaskType.json<Greeting>("greet", retryPolicy = ExponentialBackoff(jitter = 0.0))
                 val pendenz = pendenz { register(type) { _, _ -> } }
                 val id = pendenz.enqueue(type, Greeting("Dan"))
-                store.transaction { store.claim(it, "dead-worker", setOf("greet"), 1, clock.now) }
+                store.runInTransaction { store.claim(it, "dead-worker", setOf("greet"), 1, clock.now) }
                 clock.advance(Duration.ofMinutes(5))
 
                 pendenz.runPending()

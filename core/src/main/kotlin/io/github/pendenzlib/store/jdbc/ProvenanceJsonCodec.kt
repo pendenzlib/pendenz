@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /** The provenance column: key-value pairs as a JSON object; empty pairs are stored as null. */
-internal object ProvenanceJson {
+internal object ProvenanceJsonCodec {
     private val serializer = MapSerializer(String.serializer(), String.serializer())
 
     fun encode(pairs: Map<String, String>): String? =

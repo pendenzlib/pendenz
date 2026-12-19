@@ -255,11 +255,11 @@ class ClaimStrategyTest {
             limit: Int,
         ): List<String> =
             store
-                .transaction { tx ->
+                .runInTransaction { transaction ->
                     val claims =
                         PollClaims(
                             store,
-                            tx,
+                            transaction,
                             types.keys,
                             "w1",
                             clock.now,

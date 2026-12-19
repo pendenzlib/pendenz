@@ -90,7 +90,7 @@ class HoldTest {
 
                 // Assert
                 assertThatThrownBy(attempt).isInstanceOf(IllegalStateException::class.java)
-                assertThat(store.tasks()).isEmpty()
+                assertThat(store.getTasks()).isEmpty()
             }
 
         @Test
@@ -116,7 +116,7 @@ class HoldTest {
                 assertThatThrownBy(attempt)
                     .isInstanceOf(IllegalStateException::class.java)
                     .hasMessageContaining(CycleStore.PAUSED_REASON)
-                assertThat(store.tasks()).isEmpty()
+                assertThat(store.getTasks()).isEmpty()
             }
 
         @Test
@@ -139,7 +139,7 @@ class HoldTest {
                 assertThatThrownBy(
                     attempt,
                 ).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("refund")
-                assertThat(store.tasks()).isEmpty()
+                assertThat(store.getTasks()).isEmpty()
             }
 
         @Test
@@ -156,7 +156,7 @@ class HoldTest {
 
                 // Assert
                 assertThatThrownBy(attempt).isInstanceOf(IllegalArgumentException::class.java)
-                assertThat(store.tasks()).isEmpty()
+                assertThat(store.getTasks()).isEmpty()
             }
     }
 
@@ -538,7 +538,7 @@ class HoldTest {
 
                 // Assert
                 assertThat(pendenz.cycles.progress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 3))
-                assertThat(store.tasks().map { it.statusReason }).containsOnly(SECOND_PAIR_OF_EYES)
+                assertThat(store.getTasks().map { it.statusReason }).containsOnly(SECOND_PAIR_OF_EYES)
             }
 
         @Test
@@ -553,7 +553,7 @@ class HoldTest {
 
                 // Assert
                 assertThat(resumed).isEqualTo(3)
-                assertThat(store.tasks().map { it.resumedBy }).containsOnly("bob")
+                assertThat(store.getTasks().map { it.resumedBy }).containsOnly("bob")
                 assertThat(pendenz.runPending()).isEqualTo(3)
             }
 
@@ -596,7 +596,7 @@ class HoldTest {
                 val pendenz = pendenz()
                 val payloads = listOf(Refund("small", 10), Refund("large", 5000))
                 val cycle = pendenz.cycles.start(bigRefund, CycleTasks.of(payloads)) { createdBy = "ada" }
-                val small = store.tasks().single { it.status == TaskStatus.PENDING }.id
+                val small = store.getTasks().single { it.status == TaskStatus.PENDING }.id
                 pendenz.hold(small, reason = "address unclear")
 
                 val resumed = pendenz.cycles.resumeHeld(cycle, LARGE_AMOUNT, actor = "bob")
@@ -635,7 +635,7 @@ class HoldTest {
 
                 // Assert
                 assertThat(pendenz.cycles.progress(cycle)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 2))
-                assertThat(store.tasks().map { it.statusReason }).containsOnly(SECOND_PAIR_OF_EYES)
+                assertThat(store.getTasks().map { it.statusReason }).containsOnly(SECOND_PAIR_OF_EYES)
             }
 
         @Test
@@ -663,7 +663,7 @@ class HoldTest {
                 val cycle =
                     pendenz.cycles.start(payout, CycleTasks.of(List(2) { Refund("c$it", 10) })) { createdBy = "ada" }
                 pendenz.cycles.pause(cycle)
-                val one = store.tasks().first().id
+                val one = store.getTasks().first().id
 
                 // Act
                 pendenz.resume(one, actor = "bob")
@@ -695,7 +695,7 @@ class HoldTest {
 
                 // Assert
                 assertThatThrownBy(attempt).isInstanceOf(IllegalArgumentException::class.java)
-                assertThat(store.tasks().map { it.createdBy }).containsExactly("ada")
+                assertThat(store.getTasks().map { it.createdBy }).containsExactly("ada")
             }
     }
 

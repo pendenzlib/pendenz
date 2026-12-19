@@ -77,7 +77,7 @@ class CycleEndTest {
         runMaintenance()
     }
 
-    private fun failedTask(): Long = store.tasks().single { it.status == TaskStatus.FAILED }.id
+    private fun failedTask(): Long = store.getTasks().single { it.status == TaskStatus.FAILED }.id
 
     @Nested
     inner class Finish {

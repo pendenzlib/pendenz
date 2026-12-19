@@ -54,16 +54,16 @@ internal class Promotion<ID : Any>(
      */
     @Suppress("TooGenericExceptionCaught") // whatever the store throws, the poll must know it failed here
     fun promote(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         now: Instant,
     ): Boolean {
         setAside.values.removeIf { !it.isAfter(now) }
         refusedBefore.values.removeIf { !it.isAfter(now) }
-        val ids = store.dueIds(tx, now, batchSize, setAside.keys.toList())
+        val ids = store.lockDueIds(transaction, now, batchSize, setAside.keys.toList())
         if (ids.isEmpty()) return false
         val promoted =
             try {
-                store.promote(tx, ids, now)
+                store.promote(transaction, ids, now)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

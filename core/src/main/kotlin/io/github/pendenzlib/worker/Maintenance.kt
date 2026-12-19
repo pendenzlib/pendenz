@@ -116,24 +116,27 @@ internal class Maintenance<ID : Any>(
         occurrences.schedules.forEach { scheduled ->
             isolated("checking schedule ${scheduled.name}") {
                 val occurrence =
-                    store.transaction { tx ->
-                        occurrences.ensureOpenOccurrence(tx, scheduled, clock.instant())
+                    store.runInTransaction { transaction ->
+                        occurrences.ensureOpenOccurrence(transaction, scheduled, clock.instant())
                     }
-                store.afterCommit { occurrence?.report(listener) }
+                store.runAfterCommit { occurrence?.report(listener) }
             }
         }
     }
 
     /** Clears locks a dead worker left on tasks cancelled while it ran them (ADR 0031). */
     private suspend fun unlockExpiredCancelled() {
-        val cleared = store.transaction { tx -> store.unlockExpiredCancelled(tx, clock.instant()) }
+        val cleared =
+            store.runInTransaction { transaction ->
+                store.unlockExpiredCancelled(transaction, clock.instant())
+            }
         if (cleared > 0) log.info("{} expired lock(s) of cancelled tasks cleared", cleared)
     }
 
     /** Deletes blocks whose time has passed (ADR 0035); the listener event of each block is its history. */
     private suspend fun deleteExpiredBlocks() {
         val blocks = store.resourceBlocks ?: return
-        val deleted = store.transaction { tx -> blocks.deleteExpired(tx, clock.instant()) }
+        val deleted = store.runInTransaction { transaction -> blocks.deleteExpired(transaction, clock.instant()) }
         if (deleted > 0) log.info("{} expired resource block(s) deleted", deleted)
     }
 
@@ -144,10 +147,10 @@ internal class Maintenance<ID : Any>(
     private suspend fun deleteOldStarts() {
         val rates = store.resourceRates ?: return
         val deleted =
-            store.transaction { tx ->
+            store.runInTransaction { transaction ->
                 val now = clock.instant()
-                val longest = rates.rates(tx).maxOfOrNull { it.per }
-                rates.deleteStartsBefore(tx, if (longest == null) now else now.minus(longest))
+                val longest = rates.readRates(transaction).maxOfOrNull { it.per }
+                rates.deleteStartsBefore(transaction, if (longest == null) now else now.minus(longest))
             }
         if (deleted > 0) log.debug("{} old resource start(s) deleted", deleted)
     }
@@ -168,7 +171,7 @@ internal class Maintenance<ID : Any>(
                 type.name,
                 rules.minOf { it.after },
                 "cycle(s)",
-            ) { tx, before, limit -> cycles.deleteFinishedCycles(tx, type.name, before, limit) }
+            ) { transaction, before, limit -> cycles.deleteFinishedCycles(transaction, type.name, before, limit) }
         }
         return removed
     }
@@ -177,13 +180,13 @@ internal class Maintenance<ID : Any>(
         type: String,
         after: Duration,
         what: String,
-        batch: (tx: StoreTransaction, finishedBefore: Instant, limit: Int) -> Int,
+        batch: (transaction: StoreTransaction, finishedBefore: Instant, limit: Int) -> Int,
     ): Int {
         val limit = options.retentionBatchSize
         var total = 0
         do {
             val finishedBefore = clock.instant().minus(after)
-            val removed = store.transaction { tx -> batch(tx, finishedBefore, limit) }
+            val removed = store.runInTransaction { transaction -> batch(transaction, finishedBefore, limit) }
             total += removed
         } while (removed == limit)
         if (total > 0) log.info("retention removed {} finished {} of type {}", total, what, type)
@@ -194,7 +197,7 @@ internal class Maintenance<ID : Any>(
 /** One rule that removes rows of some finished statuses once [after] has passed since they finished. */
 private class Rule(
     val after: Duration,
-    val remove: (tx: StoreTransaction, finishedBefore: Instant, limit: Int) -> Int,
+    val remove: (transaction: StoreTransaction, finishedBefore: Instant, limit: Int) -> Int,
 )
 
 /** The rules of [retention] over the finished [statuses] of [type]; none for rows that are kept (ADR 0045). */
@@ -209,13 +212,17 @@ private fun TaskStore<*>.retentionRules(
         }
 
         is Retention.Delete -> {
-            listOf(Rule(retention.after) { tx, before, limit -> deleteFinished(tx, type, statuses, before, limit) })
+            listOf(
+                Rule(
+                    retention.after,
+                ) { transaction, before, limit -> deleteFinished(transaction, type, statuses, before, limit) },
+            )
         }
 
         is Retention.Archive -> {
             listOf(
-                Rule(retention.after) { tx, before, limit ->
-                    archiveFinished(tx, type, statuses, before, limit, retention.table)
+                Rule(retention.after) { transaction, before, limit ->
+                    archiveFinished(transaction, type, statuses, before, limit, retention.table)
                 },
             )
         }

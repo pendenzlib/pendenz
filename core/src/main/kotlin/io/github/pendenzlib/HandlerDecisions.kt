@@ -1,7 +1,7 @@
 package io.github.pendenzlib
 
 import io.github.pendenzlib.store.ClaimedTask
-import io.github.pendenzlib.store.Outcome
+import io.github.pendenzlib.store.TaskRunOutcome
 import io.github.pendenzlib.store.TaskStore
 import org.slf4j.LoggerFactory
 import java.time.Clock
@@ -89,7 +89,7 @@ internal class Decisions<ID : Any>(
         return when (decision) {
             is HandOverException -> {
                 log.info("task {} handed over to a person: {}", task.id, decision.reason)
-                Decided(Outcome.HandedOver(decision.reason, provenance))
+                Decided(TaskRunOutcome.HandedOver(decision.reason, provenance))
             }
 
             is RetryLaterException -> {
@@ -115,7 +115,7 @@ internal class Decisions<ID : Any>(
             return null
         }
         log.debug("task {} deferred until {}: {}", task.id, at, reason)
-        return Decided(Outcome.Deferred(at, reason, provenance), block(), reason)
+        return Decided(TaskRunOutcome.Deferred(at, reason, provenance), block(), reason)
     }
 
     /** The block a [decision] asks for, or null when there is no resource or blocks are not enabled. */
@@ -141,7 +141,7 @@ internal class Decisions<ID : Any>(
 
 /** What a decision records: the outcome, the block it asks for, and the reason the handler gave for a deferral. */
 internal class Decided(
-    val outcome: Outcome,
+    val outcome: TaskRunOutcome,
     val block: DecidedBlock? = null,
     val reason: String? = null,
 )

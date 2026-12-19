@@ -38,6 +38,6 @@ public class ExecutionTimeoutSetting
              * What `setExecutionTimeout` takes at most and what a longer row is read as: a hundred thousand
              * years of 365 days, which fits a `bigint` of microseconds.
              */
-            val MAXIMUM: Duration = Duration.ofSeconds(ExecutionTimeoutSql.MAXIMUM_SECONDS)
+            val MAXIMUM: Duration = Duration.ofSeconds(ExecutionTimeoutSql.MAX_TIMEOUT_SECONDS)
         }
     }

@@ -118,7 +118,12 @@ internal class PromotionPass<ID : Any>(
         private suspend fun write(ids: List<ID>): Boolean =
             try {
                 // The transaction runs to its end even when the worker is being cancelled, like the poll's
-                promoted += withContext(NonCancellable) { store.transaction { tx -> store.promote(tx, ids, now) } }
+                promoted +=
+                    withContext(NonCancellable) {
+                        store.runInTransaction { transaction ->
+                            store.promote(transaction, ids, now)
+                        }
+                    }
                 true
             } catch (e: CancellationException) {
                 throw e

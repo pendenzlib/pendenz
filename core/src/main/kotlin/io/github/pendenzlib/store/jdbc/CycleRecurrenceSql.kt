@@ -8,15 +8,15 @@ import io.github.pendenzlib.store.CycleRecurrenceStore
  * or null.
  *
  * The statements that return rows return the type, enabled, cron, zone and
- * anchor columns, the interval in milliseconds as [EVERY_MILLIS] and the months
- * of the interval, years counted as twelve, as [EVERY_MONTHS].
+ * anchor columns, the interval in milliseconds as [EVERY_MILLIS_ALIAS] and the months
+ * of the interval, years counted as twelve, as [EVERY_MONTHS_ALIAS].
  *
  * @property setRecurrence binds type, enabled, the interval, cron, zone, anchor; inserts, or updates every one
  *   of them, so that a rule without an anchor clears the anchor of the row (ADR 0069).
  * @property seedRecurrence binds the same; inserts unless the type has a row.
  * @property removeRecurrence binds type.
- * @property recurrences binds nothing; returns every row, by type.
- * @property typesToPlanFor binds the types as a string array, then the prefix of the creator; returns the type
+ * @property readRecurrences binds nothing; returns every row, by type.
+ * @property readTypesToPlanFor binds the types as a string array, then the prefix of the creator; returns the type
  *   column of those whose row is switched on and that have no cycle of their type, with the prefix and the
  *   type as creator, that has not ended, by type.
  * @property lockEnabled binds type; locks the row until the transaction ends if it is switched on, skipping a
@@ -26,15 +26,15 @@ public class CycleRecurrenceSql(
     public val setRecurrence: String,
     public val seedRecurrence: String,
     public val removeRecurrence: String,
-    public val recurrences: String,
-    public val typesToPlanFor: String,
+    public val readRecurrences: String,
+    public val readTypesToPlanFor: String,
     public val lockEnabled: String,
 ) {
     public companion object {
         /** The column alias the interval is returned under, in milliseconds. */
-        public const val EVERY_MILLIS: String = "every_millis"
+        public const val EVERY_MILLIS_ALIAS: String = "every_millis"
 
         /** The column alias the months of the interval are returned under. */
-        public const val EVERY_MONTHS: String = "every_months"
+        public const val EVERY_MONTHS_ALIAS: String = "every_months"
     }
 }

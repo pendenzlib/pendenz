@@ -123,7 +123,7 @@ class StatusReasonTest {
                 pendenz.cycles.pause(cycle)
 
                 // Assert
-                val task = store.tasks().single()
+                val task = store.getTasks().single()
                 assertThat(task.status).isEqualTo(TaskStatus.ON_HOLD)
                 assertThat(task.statusReason).isEqualTo(CycleStore.PAUSED_REASON)
                 assertThat(task.lastError).contains(LEDGER_DOWN)
@@ -141,7 +141,7 @@ class StatusReasonTest {
                 pendenz.cycles.resume(cycle)
 
                 // Assert
-                val task = store.tasks().single()
+                val task = store.getTasks().single()
                 assertThat(task.status).isEqualTo(TaskStatus.SCHEDULED)
                 assertThat(task.statusReason).isNull()
                 assertThat(task.lastError).contains(LEDGER_DOWN)

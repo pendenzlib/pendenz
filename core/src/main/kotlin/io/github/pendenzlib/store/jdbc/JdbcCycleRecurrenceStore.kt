@@ -13,60 +13,64 @@ internal class JdbcCycleRecurrenceStore(
     private val columns: CycleRecurrenceColumnMapping,
 ) : CycleRecurrenceStore {
     override fun setRecurrence(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         setting: CycleRecurrenceSetting,
     ) {
-        tx.jdbc.update(sql.setRecurrence) { bind -> bindSetting(bind, setting) }
+        transaction.jdbc.update(sql.setRecurrence) { bind -> bindSetting(bind, setting) }
     }
 
     override fun seedRecurrence(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         setting: CycleRecurrenceSetting,
     ) {
-        tx.jdbc.update(sql.seedRecurrence) { bind -> bindSetting(bind, setting) }
+        transaction.jdbc.update(sql.seedRecurrence) { bind -> bindSetting(bind, setting) }
     }
 
     private fun bindSetting(
-        bind: Binder,
+        bind: SqlParameterBinder,
         setting: CycleRecurrenceSetting,
     ) {
-        bind.string(setting.type)
-        bind.boolean(setting.enabled)
-        bind.long(setting.every?.toMillis())
-        bind.string(setting.cron)
-        bind.string(setting.zone)
-        bind.instant(setting.anchor)
+        bind.setString(setting.type)
+        bind.setBoolean(setting.enabled)
+        bind.setLong(setting.every?.toMillis())
+        bind.setString(setting.cron)
+        bind.setString(setting.zone)
+        bind.setInstant(setting.anchor)
     }
 
     override fun removeRecurrence(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         type: String,
-    ): Boolean = tx.jdbc.update(sql.removeRecurrence) { bind -> bind.string(type) } == 1
+    ): Boolean = transaction.jdbc.update(sql.removeRecurrence) { bind -> bind.setString(type) } == 1
 
-    override fun recurrences(tx: StoreTransaction): List<CycleRecurrenceSetting> =
-        tx.jdbc.query(sql.recurrences, {}) { rs -> buildList { while (rs.next()) add(rs.setting()) } }
+    override fun readRecurrences(transaction: StoreTransaction): List<CycleRecurrenceSetting> =
+        transaction.jdbc.runQuery(sql.readRecurrences, {
+        }) { resultSet -> buildList { while (resultSet.next()) add(resultSet.readSetting()) } }
 
-    override fun typesToPlanFor(
-        tx: StoreTransaction,
+    override fun readTypesToPlanFor(
+        transaction: StoreTransaction,
         types: Collection<String>,
         creatorPrefix: String,
     ): List<String> {
         if (types.isEmpty()) return emptyList()
-        val connection = tx.jdbc
-        return connection.query(sql.typesToPlanFor, { bind ->
-            bind.stringArray(connection, types)
-            bind.string(creatorPrefix)
-        }) { rs -> buildList { while (rs.next()) add(rs.getString(columns.type)) } }
+        val connection = transaction.jdbc
+        return connection.runQuery(sql.readTypesToPlanFor, { bind ->
+            bind.setStringArray(connection, types)
+            bind.setString(creatorPrefix)
+        }) { resultSet -> buildList { while (resultSet.next()) add(resultSet.getString(columns.type)) } }
     }
 
     override fun lockEnabled(
-        tx: StoreTransaction,
+        transaction: StoreTransaction,
         type: String,
     ): CycleRecurrenceSetting? =
-        tx.jdbc.query(sql.lockEnabled, { bind -> bind.string(type) }) { rs -> if (rs.next()) rs.setting() else null }
+        transaction.jdbc.runQuery(
+            sql.lockEnabled,
+            { bind -> bind.setString(type) },
+        ) { resultSet -> if (resultSet.next()) resultSet.readSetting() else null }
 
-    private fun ResultSet.setting(): CycleRecurrenceSetting {
-        val millis = getLong(CycleRecurrenceSql.EVERY_MILLIS)
+    private fun ResultSet.readSetting(): CycleRecurrenceSetting {
+        val millis = getLong(CycleRecurrenceSql.EVERY_MILLIS_ALIAS)
         val every = if (wasNull()) null else Duration.ofMillis(millis)
         return CycleRecurrenceSetting(
             type = getString(columns.type),
@@ -74,8 +78,8 @@ internal class JdbcCycleRecurrenceStore(
             every = every,
             cron = getString(columns.cron),
             zone = getString(columns.zone),
-            everyByCalendar = getInt(CycleRecurrenceSql.EVERY_MONTHS) != 0,
-            anchor = instant(columns.anchor),
+            everyByCalendar = getInt(CycleRecurrenceSql.EVERY_MONTHS_ALIAS) != 0,
+            anchor = getInstant(columns.anchor),
         )
     }
 }

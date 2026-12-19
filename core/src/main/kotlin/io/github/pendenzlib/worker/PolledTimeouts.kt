@@ -28,7 +28,8 @@ internal class PolledTimeouts<ID : Any>(
     private val reported = HashMap<String, ExecutionTimeoutSetting>()
 
     /** The rows as the transaction of the poll sees them; empty for a store without the table. */
-    fun read(tx: StoreTransaction): List<ExecutionTimeoutSetting> = store.executionTimeouts?.timeouts(tx).orEmpty()
+    fun read(transaction: StoreTransaction): List<ExecutionTimeoutSetting> =
+        store.executionTimeouts?.readTimeouts(transaction).orEmpty()
 
     /**
      * The timeout per type name from [rows], after the transaction that read them. Called for a poll that

@@ -8,8 +8,8 @@ import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schema.IdType
-import io.github.pendenzlib.store.Outcome
 import io.github.pendenzlib.store.StoreTransaction
+import io.github.pendenzlib.store.TaskRunOutcome
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
 import io.github.pendenzlib.testing.MutableClock
@@ -68,26 +68,26 @@ class ExpiredLockWriteTest {
         var wrapsFailures: Boolean = false
 
         @Suppress("TooGenericExceptionCaught") // a store that wraps does so for whatever its transaction throws
-        override suspend fun <T> transaction(block: (StoreTransaction) -> T): T =
+        override suspend fun <T> runInTransaction(block: (StoreTransaction) -> T): T =
             try {
-                inner.transaction(block)
+                inner.runInTransaction(block)
             } catch (e: Exception) {
                 throw if (wrapsFailures) IllegalStateException("transaction failed", e) else e
             }
 
         override fun finish(
-            tx: StoreTransaction,
+            transaction: StoreTransaction,
             id: Long,
             expectedVersion: Long,
-            outcome: Outcome,
+            outcome: TaskRunOutcome,
             now: Instant,
         ): Boolean {
-            val error = (outcome as? Outcome.Failed)?.error
+            val error = (outcome as? TaskRunOutcome.Failed)?.error
             if (error != null) {
                 writes.incrementAndGet()
                 failure(id, error)?.let { throw it }
             }
-            return inner.finish(tx, id, expectedVersion, outcome, now)
+            return inner.finish(transaction, id, expectedVersion, outcome, now)
         }
     }
 
@@ -373,7 +373,7 @@ class ExpiredLockWriteTest {
     /** Enqueues an invoice, lets a worker claim it and die, and moves the clock past its lock; returns the id. */
     private suspend fun expiredLockOf(number: String): Long {
         val id = pendenz().enqueue(closeInvoice, Invoice(number))
-        val claimed = store.transaction { store.claim(it, "dead-worker", setOf(closeInvoice.name), 1, clock.now) }
+        val claimed = store.runInTransaction { store.claim(it, "dead-worker", setOf(closeInvoice.name), 1, clock.now) }
         assertThat(claimed.map { it.id }).describedAs("the claim of the dead worker").containsExactly(id)
         clock.advance(Duration.ofMinutes(2))
         return id

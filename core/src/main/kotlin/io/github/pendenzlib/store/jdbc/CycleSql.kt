@@ -23,14 +23,14 @@ import io.github.pendenzlib.store.CycleStore
  * @property lockPredecessor binds the id; returns all mapped cycle columns and keeps the row from being
  *   deleted until the transaction ends, without keeping a change of its other columns waiting (ADR 0057).
  * @property updateCycleStatus binds the new status, finishedAt or null, id, the expected statuses as an array;
- *   returns the status the row left under [MOVED_FROM], read from the row it locked (ADR 0032).
- * @property dueCycles binds the task types as a string array, then now; returns the id and the type column of
+ *   returns the status the row left under [MOVED_FROM_ALIAS], read from the row it locked (ADR 0032).
+ * @property readDueCycles binds the task types as a string array, then now; returns the id and the type column of
  *   the PLANNED cycles of those types that are due, ordered by id. A cycle whose mark is true is not due
  *   (ADR 0064). The statuses it compares with are
  *   literals in the statement, so that an index on the planned cycles can serve it (ADR 0057). A cycle
  *   is not due while a task of its predecessor is CANCELLED and still has a lock (ADR 0061).
  * @property lockDueCycle binds the id, then now; locks the cycle row until the transaction ends if the cycle
- *   is PLANNED and due by the same condition as [dueCycles], skipping a row another transaction holds, and
+ *   is PLANNED and due by the same condition as [readDueCycles], skipping a row another transaction holds, and
  *   returns all mapped cycle columns.
  * @property startPlannedCycle binds startedAt, then the id; moves a PLANNED cycle to ACTIVE.
  * @property replanCycle binds startsAt, startsAfter as the id type's Java object or null, startsAfterEnd, then
@@ -51,8 +51,8 @@ import io.github.pendenzlib.store.CycleStore
  *   array of the cycle id's SQL type, then the task statuses that keep a cycle from finishing as an array.
  * @property finishedCycles binds the FAILED task status, the ids [lockFinishableCycles] returned as an array
  *   of the cycle id's SQL type, then the FINISHED cycle status; returns, for those of the cycles that are
- *   FINISHED, the id column, the type column and under [FAILED] the number of the cycle's tasks in the bound
- *   status. Run after [finishCycles] in its transaction, when that changed a row (ADR 0068).
+ *   FINISHED, the id column, the type column and under [FAILED_COUNT_ALIAS] the number of the cycle's tasks in the
+ *   bound status. Run after [finishCycles] in its transaction, when that changed a row (ADR 0068).
  * @property lockExpiredCycles binds type, the FINISHED and CANCELLED cycle statuses, the instant before which a
  *   cycle counts as expired, the limit; locks the rows of such cycles that have no task left in their lane and
  *   that no PLANNED cycle names as its predecessor until the transaction ends, skipping rows another
@@ -64,24 +64,24 @@ import io.github.pendenzlib.store.CycleStore
  *   the PLANNED cycles that are not paused, whose creator starts with the prefix, whose end asked of the
  *   predecessor is not ANY and whose predecessor is CANCELLED, skipping rows another transaction holds, and
  *   returns the id, the type and the creator column of each (ADR 0067).
- * @property newestCycle binds type, then createdBy; returns all mapped cycle columns of one cycle of that type
+ * @property findNewestCycle binds type, then createdBy; returns all mapped cycle columns of one cycle of that type
  *   and creator: one that has not ended before those that are FINISHED or CANCELLED, then the one created
  *   last, the larger id first among cycles of one creation time. Null for a
  *   dialect without recurring cycles (ADR 0059).
- * @property latestCycleEnd binds type, then createdBy; returns, as [LATEST_END], the latest finish time of the
- *   cycles of that type and creator that are FINISHED or CANCELLED, null when there is none. Null for a
+ * @property findLatestCycleEnd binds type, then createdBy; returns, as [LATEST_END_ALIAS], the latest finish time of
+ *   the cycles of that type and creator that are FINISHED or CANCELLED, null when there is none. Null for a
  *   dialect without recurring cycles (ADR 0059).
  */
 @Suppress("LongParameterList") // one parameter per statement, by design
 public class CycleSql(
     public val insertCycle: String,
     public val insertCycleWithId: String,
-    public val insertTasksFromQuery: (query: String, columns: List<PayloadColumn>, resourceSql: String?) -> String,
+    public val insertTasksFromQuery: (querySql: String, columns: List<PayloadColumn>, resourceSql: String?) -> String,
     public val findCycle: String,
     public val lockCycle: String,
     public val lockPredecessor: String,
     public val updateCycleStatus: String,
-    public val dueCycles: String,
+    public val readDueCycles: String,
     public val lockDueCycle: String,
     public val startPlannedCycle: String,
     public val replanCycle: String,
@@ -96,17 +96,17 @@ public class CycleSql(
     public val lockExpiredCycles: String,
     public val deleteFinishedCycles: String,
     public val callOffSuccessors: String,
-    public val newestCycle: String?,
-    public val latestCycleEnd: String?,
+    public val findNewestCycle: String?,
+    public val findLatestCycleEnd: String?,
 ) {
     public companion object {
         /** The column alias [CycleSql.updateCycleStatus] returns the status the cycle left under. */
-        public const val MOVED_FROM: String = "moved_from"
+        public const val MOVED_FROM_ALIAS: String = "moved_from"
 
-        /** The column alias [CycleSql.latestCycleEnd] returns the finish time under. */
-        public const val LATEST_END: String = "latest_end"
+        /** The column alias [CycleSql.findLatestCycleEnd] returns the finish time under. */
+        public const val LATEST_END_ALIAS: String = "latest_end"
 
         /** The column alias [CycleSql.finishedCycles] returns the number of failed tasks under. */
-        public const val FAILED: String = "failed"
+        public const val FAILED_COUNT_ALIAS: String = "failed"
     }
 }

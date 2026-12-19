@@ -64,7 +64,7 @@ class ChainingTest {
                 pendenz.runPending()
 
                 // Assert
-                val child = store.tasks().single { it.type == "remind" }
+                val child = store.getTasks().single { it.type == "remind" }
                 assertThat(child.parentId).isEqualTo(parent)
                 assertThat(child.correlationId).isEqualTo("inv-42")
                 assertThat(child.createdBy).isEqualTo("billing")
@@ -94,7 +94,7 @@ class ChainingTest {
                 pendenz.runPending()
 
                 // Assert
-                val child = store.tasks().single { it.type == "remind" }
+                val child = store.getTasks().single { it.type == "remind" }
                 assertThat(child.lane).isEqualTo("reminders")
                 assertThat(child.priority).isEqualTo(7)
                 assertThat(child.resource).isEqualTo("mail-server")
@@ -118,7 +118,7 @@ class ChainingTest {
 
                 pendenz.runPending()
 
-                assertThat(store.tasks().filter { it.type == "remind" }).hasSize(1)
+                assertThat(store.getTasks().filter { it.type == "remind" }).hasSize(1)
             }
 
         @Test
@@ -143,7 +143,7 @@ class ChainingTest {
 
                 // Assert
                 assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.FAILED)
-                assertThat(store.tasks().filter { it.type == "remind" }).isEmpty()
+                assertThat(store.getTasks().filter { it.type == "remind" }).isEmpty()
             }
 
         @Test
@@ -161,7 +161,7 @@ class ChainingTest {
 
                 // Assert
                 assertThat(pendenz.find(parent)!!.status).isEqualTo(TaskStatus.FAILED)
-                assertThat(store.tasks().map { it.type }).containsExactly("send-invoice")
+                assertThat(store.getTasks().map { it.type }).containsExactly("send-invoice")
             }
 
         @Test
@@ -206,7 +206,7 @@ class ChainingTest {
                 pendenz.runPending()
 
                 // Assert
-                val followUp = store.tasks().single { it.type == "vetted-remind" }
+                val followUp = store.getTasks().single { it.type == "vetted-remind" }
                 assertThat(followUp.status).isEqualTo(TaskStatus.ON_HOLD)
                 assertThat(followUp.statusReason).isEqualTo("second pair of eyes")
             }
@@ -225,7 +225,7 @@ class ChainingTest {
                 val record = pendenz.find(parent)!!
                 assertThat(record.status).isEqualTo(TaskStatus.FAILED)
                 assertThat(record.lastError).contains("stranger")
-                assertThat(store.tasks().map { it.type }).containsExactly(sendInvoice.name)
+                assertThat(store.getTasks().map { it.type }).containsExactly(sendInvoice.name)
             }
 
         @Test
@@ -245,7 +245,7 @@ class ChainingTest {
 
                 // Assert
                 assertThat(pendenz.find(parent)!!.status).isEqualTo(TaskStatus.FAILED)
-                assertThat(store.tasks().map { it.type }).containsExactly(sendInvoice.name)
+                assertThat(store.getTasks().map { it.type }).containsExactly(sendInvoice.name)
             }
 
         @Test
@@ -260,7 +260,7 @@ class ChainingTest {
 
                 // Assert
                 assertThat(pendenz.find(parent)!!.status).isEqualTo(TaskStatus.FAILED)
-                assertThat(store.tasks().map { it.type }).containsExactly(sendInvoice.name)
+                assertThat(store.getTasks().map { it.type }).containsExactly(sendInvoice.name)
             }
 
         @Test
@@ -276,7 +276,7 @@ class ChainingTest {
                 pendenz.runPending()
 
                 // Assert
-                val child = store.tasks().single { it.type == "remind" }
+                val child = store.getTasks().single { it.type == "remind" }
                 assertThat(child.lane).isEqualTo("october")
                 assertThat(child.priority).isEqualTo(3)
             }
@@ -294,7 +294,7 @@ class ChainingTest {
                 pendenz.runPending()
 
                 // Assert
-                val child = store.tasks().single { it.type == "remind" }
+                val child = store.getTasks().single { it.type == "remind" }
                 assertThat(child.lane).isNull()
                 assertThat(child.priority).isEqualTo(3)
             }
@@ -314,7 +314,7 @@ class ChainingTest {
             val record = pendenz.find(parent)!!
             assertThat(record.status).isEqualTo(TaskStatus.FAILED)
             assertThat(record.lastError).contains("a follow-up cannot set ${case.attribute}")
-            assertThat(store.tasks().map { it.type }).containsExactly(sendInvoice.name)
+            assertThat(store.getTasks().map { it.type }).containsExactly(sendInvoice.name)
         }
     }
 

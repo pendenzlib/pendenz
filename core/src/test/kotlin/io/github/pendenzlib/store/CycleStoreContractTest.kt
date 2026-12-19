@@ -33,9 +33,13 @@ abstract class CycleStoreContractTest : StoreContract() {
 
         /** A cycle that was started at [t0] and has left ACTIVE for [status]. */
         private suspend fun cycleIn(status: CycleStatus): Long =
-            store.transaction { tx ->
-                val id = cycleStore.insertCycle(tx, NewCycle.started(null, "invoice-run", "October", t0, "ops"))
-                cycleStore.updateCycleStatus(tx, id, setOf(CycleStatus.ACTIVE), status, t0)
+            store.runInTransaction { transaction ->
+                val id =
+                    cycleStore.insertCycle(
+                        transaction,
+                        NewCycle.started(null, "invoice-run", "October", t0, "ops"),
+                    )
+                cycleStore.updateCycleStatus(transaction, id, setOf(CycleStatus.ACTIVE), status, t0)
                 id
             }
 
@@ -44,7 +48,7 @@ abstract class CycleStoreContractTest : StoreContract() {
             predecessor: Long?,
             end: PredecessorEnd?,
         ): Long =
-            store.transaction {
+            store.runInTransaction {
                 val planned = CycleStatus.PLANNED
                 cycleStore.insertCycle(
                     it,
@@ -66,22 +70,29 @@ abstract class CycleStoreContractTest : StoreContract() {
 
         /** A task of [cycle] that w1 claimed with a lock until [t1] and an operator cancelled while it ran. */
         private suspend fun cancelledRunningTask(cycle: Long): Long {
-            val id = store.transaction { store.insert(it, pending("invoice", "Ada").inLane(CycleLane.of(cycle))).id }
-            store.transaction { store.claim(it, "w1", setOf("invoice"), 1, t0, lockedUntil = t1) }
-            store.transaction { store.move(it, id, setOf(TaskStatus.RUNNING), TaskStatus.CANCELLED, null, t0) }
+            val id =
+                store.runInTransaction {
+                    store
+                        .insert(
+                            it,
+                            pending("invoice", "Ada").inLane(CycleLane.of(cycle)),
+                        ).id
+                }
+            store.runInTransaction { store.claim(it, "w1", setOf("invoice"), 1, t0, lockedUntil = t1) }
+            store.runInTransaction { store.move(it, id, setOf(TaskStatus.RUNNING), TaskStatus.CANCELLED, null, t0) }
             return id
         }
 
         private suspend fun dueIds(now: Instant = t0): List<Long> =
-            store.transaction { tx -> cycleStore.dueCycles(tx, types, now).map { it.id } }
+            store.runInTransaction { transaction -> cycleStore.readDueCycles(transaction, types, now).map { it.id } }
 
         private suspend fun lockedDue(
             id: Long,
             now: Instant = t0,
-        ): Long? = store.transaction { cycleStore.lockDueCycle(it, id, now)?.id }
+        ): Long? = store.runInTransaction { cycleStore.lockDueCycle(it, id, now)?.id }
 
         @Test
-        fun `dueCycles - cancelled predecessor, a cancelled task of it has a lock - not due, not locked`() =
+        fun `readDueCycles - cancelled predecessor, a cancelled task of it has a lock - not due, not locked`() =
             runBlocking<Unit> {
                 // Arrange
                 val predecessor = cycleIn(CycleStatus.CANCELLED)
@@ -97,13 +108,13 @@ abstract class CycleStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `dueCycles - cancelled predecessor, the worker has cleared the lock - due and locked`() =
+        fun `readDueCycles - cancelled predecessor, the worker has cleared the lock - due and locked`() =
             runBlocking<Unit> {
                 // Arrange
                 val predecessor = cycleIn(CycleStatus.CANCELLED)
                 val task = cancelledRunningTask(predecessor)
                 val successor = plannedBehind(predecessor, PredecessorEnd.ANY)
-                store.transaction { store.unlockCancelled(it, task, "w1") }
+                store.runInTransaction { store.unlockCancelled(it, task, "w1") }
 
                 // Act
                 val due = dueIds()
@@ -114,7 +125,7 @@ abstract class CycleStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `dueCycles - lock of the cancelled task expired, sweep not yet run - not due`() =
+        fun `readDueCycles - lock of the cancelled task expired, sweep not yet run - not due`() =
             runBlocking<Unit> {
                 // Arrange
                 val predecessor = cycleIn(CycleStatus.CANCELLED)
@@ -130,14 +141,14 @@ abstract class CycleStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `dueCycles - lock of the cancelled task expired and the sweep has cleared it - due`() =
+        fun `readDueCycles - lock of the cancelled task expired and the sweep has cleared it - due`() =
             runBlocking<Unit> {
                 // Arrange
                 val predecessor = cycleIn(CycleStatus.CANCELLED)
                 cancelledRunningTask(predecessor)
                 val successor = plannedBehind(predecessor, PredecessorEnd.ANY)
                 val afterTheLock = t1.plusSeconds(60)
-                store.transaction { store.unlockExpiredCancelled(it, afterTheLock) }
+                store.runInTransaction { store.unlockExpiredCancelled(it, afterTheLock) }
 
                 // Act
                 val due = dueIds(afterTheLock)
@@ -152,20 +163,20 @@ abstract class CycleStoreContractTest : StoreContract() {
          */
         private suspend fun plannedBehindACycleCancelledAfterItsLockExpired(at: Instant): Long {
             val started = NewCycle.started<Long>(null, "invoice-run", null, t0, "ops")
-            val predecessor = store.transaction { cycleStore.insertCycle(it, started) }
+            val predecessor = store.runInTransaction { cycleStore.insertCycle(it, started) }
             val lane = CycleLane.of(predecessor)
-            store.transaction { store.insert(it, pending("invoice", "Ada").inLane(lane)) }
-            store.transaction { store.claim(it, "w1", setOf("invoice"), 1, t0, lockedUntil = t1) }
-            store.transaction { tx ->
+            store.runInTransaction { store.insert(it, pending("invoice", "Ada").inLane(lane)) }
+            store.runInTransaction { store.claim(it, "w1", setOf("invoice"), 1, t0, lockedUntil = t1) }
+            store.runInTransaction { transaction ->
                 val active = setOf(CycleStatus.ACTIVE)
-                cycleStore.updateCycleStatus(tx, predecessor, active, CycleStatus.CANCELLED, at)
-                cycleStore.cancelLane(tx, lane, at)
+                cycleStore.updateCycleStatus(transaction, predecessor, active, CycleStatus.CANCELLED, at)
+                cycleStore.cancelLane(transaction, lane, at)
             }
             return plannedBehind(predecessor, PredecessorEnd.ANY)
         }
 
         @Test
-        fun `dueCycles - task had an expired lock when its cycle was cancelled, sweep not yet run - not due`() =
+        fun `readDueCycles - task had an expired lock when its cycle was cancelled, sweep not yet run - not due`() =
             runBlocking<Unit> {
                 // Arrange
                 val afterTheLock = t1.plusSeconds(60)
@@ -179,12 +190,12 @@ abstract class CycleStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `dueCycles - task had an expired lock when its cycle was cancelled, the sweep has run - due`() =
+        fun `readDueCycles - task had an expired lock when its cycle was cancelled, the sweep has run - due`() =
             runBlocking<Unit> {
                 // Arrange
                 val afterTheLock = t1.plusSeconds(60)
                 val successor = plannedBehindACycleCancelledAfterItsLockExpired(afterTheLock)
-                store.transaction { store.unlockExpiredCancelled(it, afterTheLock) }
+                store.runInTransaction { store.unlockExpiredCancelled(it, afterTheLock) }
 
                 // Act
                 val due = dueIds(afterTheLock)
@@ -195,7 +206,7 @@ abstract class CycleStoreContractTest : StoreContract() {
 
         @ParameterizedTest
         @EnumSource(PredecessorEnd::class)
-        fun `dueCycles - finished predecessor, a cancelled task of it has a lock - not due`(end: PredecessorEnd) =
+        fun `readDueCycles - finished predecessor, a cancelled task of it has a lock - not due`(end: PredecessorEnd) =
             runBlocking<Unit> {
                 // Arrange
                 val predecessor = cycleIn(CycleStatus.FINISHED)
@@ -211,13 +222,13 @@ abstract class CycleStoreContractTest : StoreContract() {
 
         @ParameterizedTest
         @EnumSource(PredecessorEnd::class)
-        fun `dueCycles - finished predecessor, the worker has cleared the lock - due`(end: PredecessorEnd) =
+        fun `readDueCycles - finished predecessor, the worker has cleared the lock - due`(end: PredecessorEnd) =
             runBlocking<Unit> {
                 // Arrange
                 val predecessor = cycleIn(CycleStatus.FINISHED)
                 val task = cancelledRunningTask(predecessor)
                 val successor = plannedBehind(predecessor, end)
-                store.transaction { store.unlockCancelled(it, task, "w1") }
+                store.runInTransaction { store.unlockCancelled(it, task, "w1") }
 
                 // Act
                 val due = dueIds()
@@ -227,7 +238,7 @@ abstract class CycleStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `dueCycles - the locked cancelled task belongs to another cycle - due`() =
+        fun `readDueCycles - the locked cancelled task belongs to another cycle - due`() =
             runBlocking<Unit> {
                 // Arrange
                 val predecessor = cycleIn(CycleStatus.CANCELLED)
@@ -242,13 +253,13 @@ abstract class CycleStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `dueCycles - cancelled predecessor whose cancelled tasks never ran - due`() =
+        fun `readDueCycles - cancelled predecessor whose cancelled tasks never ran - due`() =
             runBlocking<Unit> {
                 // Arrange
                 val predecessor = cycleIn(CycleStatus.CANCELLED)
                 val lane = CycleLane.of(predecessor)
                 val neverRan = pending("invoice", "Ada", status = TaskStatus.CANCELLED).inLane(lane)
-                store.transaction { store.insert(it, neverRan) }
+                store.runInTransaction { store.insert(it, neverRan) }
                 val successor = plannedBehind(predecessor, PredecessorEnd.ANY)
 
                 // Act
@@ -259,7 +270,7 @@ abstract class CycleStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `dueCycles - no predecessor, a cancelled task of some cycle has a lock - due`() =
+        fun `readDueCycles - no predecessor, a cancelled task of some cycle has a lock - due`() =
             runBlocking<Unit> {
                 // Arrange
                 cancelledRunningTask(cycleIn(CycleStatus.CANCELLED))
@@ -278,7 +289,7 @@ abstract class CycleStoreContractTest : StoreContract() {
         private val cycleStore get() = store.cycles!!
 
         private suspend fun startCycle(): Long =
-            store.transaction {
+            store.runInTransaction {
                 cycleStore.insertCycle(
                     it,
                     NewCycle.started(null, "invoice-run", "October", t0, "ops"),
@@ -291,7 +302,7 @@ abstract class CycleStoreContractTest : StoreContract() {
                 val id = startCycle()
 
                 // Assert
-                val cycle = store.transaction { cycleStore.findCycle(it, id) }!!
+                val cycle = store.runInTransaction { cycleStore.findCycle(it, id) }!!
                 assertThat(cycle.status).isEqualTo(CycleStatus.ACTIVE)
                 assertThat(cycle.description).isEqualTo("October")
                 assertThat(cycle.createdBy).isEqualTo("ops")
@@ -305,7 +316,7 @@ abstract class CycleStoreContractTest : StoreContract() {
                 val id = startCycle()
 
                 val changed =
-                    store.transaction {
+                    store.runInTransaction {
                         cycleStore.updateCycleStatus(
                             it,
                             id,
@@ -317,7 +328,7 @@ abstract class CycleStoreContractTest : StoreContract() {
 
                 // Assert
                 assertThat(changed).isEqualTo(CycleStatus.ACTIVE)
-                val cycle = store.transaction { cycleStore.findCycle(it, id) }!!
+                val cycle = store.runInTransaction { cycleStore.findCycle(it, id) }!!
                 assertThat(cycle.status).isEqualTo(CycleStatus.CANCELLED)
                 assertThat(cycle.finishedAt).isEqualTo(t1)
             }
@@ -329,7 +340,7 @@ abstract class CycleStoreContractTest : StoreContract() {
                 val id = startCycle()
 
                 val changed =
-                    store.transaction {
+                    store.runInTransaction {
                         cycleStore.updateCycleStatus(
                             it,
                             id,
@@ -348,28 +359,28 @@ abstract class CycleStoreContractTest : StoreContract() {
                 // Arrange
                 val lane = CycleLane.of(startCycle())
                 val (waiting, running, heldOtherwise) =
-                    store.transaction { tx ->
+                    store.runInTransaction { transaction ->
                         listOf(
-                            store.insert(tx, pending("invoice", "Ada").inLane(lane)).id,
-                            store.insert(tx, pending("invoice", "Bob").inLane(lane, priority = 1)).id,
+                            store.insert(transaction, pending("invoice", "Ada").inLane(lane)).id,
+                            store.insert(transaction, pending("invoice", "Bob").inLane(lane, priority = 1)).id,
                             store
                                 .insert(
-                                    tx,
+                                    transaction,
                                     pending("invoice", "Cleo", status = TaskStatus.ON_HOLD).inLane(lane),
                                 ).id,
                         )
                     }
-                store.transaction { store.claim(it, "w1", setOf("invoice"), 1, t0) }
-                val held = store.transaction { cycleStore.holdLane(it, lane, CycleStore.PAUSED_REASON, t0) }
+                store.runInTransaction { store.claim(it, "w1", setOf("invoice"), 1, t0) }
+                val held = store.runInTransaction { cycleStore.holdLane(it, lane, CycleStore.PAUSED_REASON, t0) }
 
-                val released = store.transaction { cycleStore.releaseLane(it, lane, CycleStore.PAUSED_REASON, t1) }
+                val released = store.runInTransaction { cycleStore.releaseLane(it, lane, CycleStore.PAUSED_REASON, t1) }
 
                 // Assert
                 assertThat(held).isEqualTo(1)
                 assertThat(released).isEqualTo(1)
                 val statuses =
-                    store.transaction { tx ->
-                        listOf(waiting, running, heldOtherwise).map { store.find(tx, it)!!.status }
+                    store.runInTransaction { transaction ->
+                        listOf(waiting, running, heldOtherwise).map { store.find(transaction, it)!!.status }
                     }
                 assertThat(statuses).containsExactly(TaskStatus.PENDING, TaskStatus.RUNNING, TaskStatus.ON_HOLD)
             }
@@ -381,22 +392,25 @@ abstract class CycleStoreContractTest : StoreContract() {
                 val lane = CycleLane.of(startCycle())
                 val later = t1.plusSeconds(3600)
                 val (due, ahead) =
-                    store.transaction { tx ->
+                    store.runInTransaction { transaction ->
                         listOf(
-                            store.insert(tx, pending("invoice", "Ada").inLane(lane)).id,
+                            store.insert(transaction, pending("invoice", "Ada").inLane(lane)).id,
                             store
                                 .insert(
-                                    tx,
+                                    transaction,
                                     pending("invoice", "Bob", runAt = later, TaskStatus.SCHEDULED).inLane(lane),
                                 ).id,
                         )
                     }
-                store.transaction { cycleStore.holdLane(it, lane, CycleStore.PAUSED_REASON, t0) }
+                store.runInTransaction { cycleStore.holdLane(it, lane, CycleStore.PAUSED_REASON, t0) }
 
-                store.transaction { cycleStore.releaseLane(it, lane, CycleStore.PAUSED_REASON, t1) }
+                store.runInTransaction { cycleStore.releaseLane(it, lane, CycleStore.PAUSED_REASON, t1) }
 
                 // Assert
-                val tasks = store.transaction { tx -> listOf(due, ahead).map { store.find(tx, it)!! } }
+                val tasks =
+                    store.runInTransaction { transaction ->
+                        listOf(due, ahead).map { store.find(transaction, it)!! }
+                    }
                 assertThat(tasks.map { it.status }).containsExactly(TaskStatus.PENDING, TaskStatus.SCHEDULED)
                 assertThat(tasks.map { it.runAt }).containsExactly(t0, later)
             }
@@ -406,10 +420,10 @@ abstract class CycleStoreContractTest : StoreContract() {
             runBlocking<Unit> {
                 val id = startCycle()
 
-                val locked = store.transaction { cycleStore.lockCycle(it, CycleLane.of(id)) }
+                val locked = store.runInTransaction { cycleStore.lockCycle(it, CycleLane.of(id)) }
 
                 // Assert
-                val found = store.transaction { cycleStore.findCycle(it, id) }
+                val found = store.runInTransaction { cycleStore.findCycle(it, id) }
                 assertThat(locked).usingRecursiveComparison().isEqualTo(found)
             }
 
@@ -419,7 +433,7 @@ abstract class CycleStoreContractTest : StoreContract() {
             runBlocking<Unit> {
                 startCycle()
 
-                val locked = store.transaction { cycleStore.lockCycle(it, lane) }
+                val locked = store.runInTransaction { cycleStore.lockCycle(it, lane) }
 
                 assertThat(locked).isNull()
             }
@@ -429,16 +443,16 @@ abstract class CycleStoreContractTest : StoreContract() {
             runBlocking<Unit> {
                 // Arrange
                 val id = startCycle()
-                store.transaction { cycleStore.finishCycles(it, t0) }
+                store.runInTransaction { cycleStore.finishCycles(it, t0) }
 
                 val left =
-                    store.transaction {
+                    store.runInTransaction {
                         cycleStore.updateCycleStatus(it, id, setOf(CycleStatus.FINISHED), CycleStatus.ACTIVE, t1)
                     }
 
                 // Assert
                 assertThat(left).isEqualTo(CycleStatus.FINISHED)
-                val cycle = store.transaction { cycleStore.findCycle(it, id) }!!
+                val cycle = store.runInTransaction { cycleStore.findCycle(it, id) }!!
                 assertThat(cycle.status).isEqualTo(CycleStatus.ACTIVE)
                 assertThat(cycle.finishedAt).isNull()
             }
@@ -446,7 +460,7 @@ abstract class CycleStoreContractTest : StoreContract() {
         @Test
         fun `finishCycles - no cycle at all - returns nothing`() =
             runBlocking<Unit> {
-                val finished = store.transaction { cycleStore.finishCycles(it, t1) }
+                val finished = store.runInTransaction { cycleStore.finishCycles(it, t1) }
 
                 assertThat(finished).isEmpty()
             }
@@ -457,15 +471,18 @@ abstract class CycleStoreContractTest : StoreContract() {
                 // Arrange
                 val twoFailed = startCycle()
                 val noneFailed = startCycle()
-                store.transaction { tx ->
+                store.runInTransaction { transaction ->
                     listOf(TaskStatus.FAILED, TaskStatus.FAILED, TaskStatus.SUCCEEDED, TaskStatus.CANCELLED).forEach {
-                        store.insert(tx, pending("invoice", "Ada", status = it).inLane(CycleLane.of(twoFailed)))
+                        store.insert(
+                            transaction,
+                            pending("invoice", "Ada", status = it).inLane(CycleLane.of(twoFailed)),
+                        )
                     }
                     val succeeded = pending("invoice", "Bob", status = TaskStatus.SUCCEEDED)
-                    store.insert(tx, succeeded.inLane(CycleLane.of(noneFailed)))
+                    store.insert(transaction, succeeded.inLane(CycleLane.of(noneFailed)))
                 }
 
-                val finished = store.transaction { cycleStore.finishCycles(it, t1) }
+                val finished = store.runInTransaction { cycleStore.finishCycles(it, t1) }
 
                 // Assert
                 assertThat(finished.map { it.id to it.failed }).containsExactlyInAnyOrder(
@@ -483,7 +500,7 @@ abstract class CycleStoreContractTest : StoreContract() {
             runBlocking<Unit> {
                 val empty = startCycle()
 
-                val finished = store.transaction { cycleStore.finishCycles(it, t1) }
+                val finished = store.runInTransaction { cycleStore.finishCycles(it, t1) }
 
                 assertThat(finished.map { it.id to it.failed }).containsExactly(empty to 0)
             }
@@ -495,7 +512,7 @@ abstract class CycleStoreContractTest : StoreContract() {
         ) = runBlocking<Unit> {
             // Arrange
             val id =
-                store.transaction { tx ->
+                store.runInTransaction { transaction ->
                     if (status == CycleStatus.PLANNED) {
                         val planned =
                             NewCycle<Long>(
@@ -511,23 +528,23 @@ abstract class CycleStoreContractTest : StoreContract() {
                                 null,
                                 false,
                             )
-                        cycleStore.insertCycle(tx, planned)
+                        cycleStore.insertCycle(transaction, planned)
                     } else {
                         val started =
                             cycleStore.insertCycle(
-                                tx,
+                                transaction,
                                 NewCycle.started(null, "invoice-run", "October", t0, "ops"),
                             )
-                        cycleStore.updateCycleStatus(tx, started, setOf(CycleStatus.ACTIVE), status, t0)
+                        cycleStore.updateCycleStatus(transaction, started, setOf(CycleStatus.ACTIVE), status, t0)
                         started
                     }
                 }
 
-            val finished = store.transaction { cycleStore.finishCycles(it, t1) }
+            val finished = store.runInTransaction { cycleStore.finishCycles(it, t1) }
 
             // Assert
             assertThat(finished).describedAs("%s", status).isEmpty()
-            assertThat(store.transaction { cycleStore.findCycle(it, id) }!!.status).isEqualTo(status)
+            assertThat(store.runInTransaction { cycleStore.findCycle(it, id) }!!.status).isEqualTo(status)
         }
 
         @Test
@@ -535,9 +552,9 @@ abstract class CycleStoreContractTest : StoreContract() {
             runBlocking<Unit> {
                 // Arrange
                 startCycle()
-                store.transaction { cycleStore.finishCycles(it, t0) }
+                store.runInTransaction { cycleStore.finishCycles(it, t0) }
 
-                val again = store.transaction { cycleStore.finishCycles(it, t1) }
+                val again = store.runInTransaction { cycleStore.finishCycles(it, t1) }
 
                 assertThat(again).isEmpty()
             }
@@ -547,17 +564,17 @@ abstract class CycleStoreContractTest : StoreContract() {
             runBlocking<Unit> {
                 // Arrange
                 val lane = CycleLane.of(startCycle())
-                store.transaction { tx ->
-                    store.insert(tx, pending("invoice", "Ada").inLane(lane)).id
-                    store.insert(tx, pending("invoice", "Bob", status = TaskStatus.FAILED).inLane(lane)).id
-                    store.insert(tx, pending("invoice", "Cleo", status = TaskStatus.SUCCEEDED).inLane(lane)).id
+                store.runInTransaction { transaction ->
+                    store.insert(transaction, pending("invoice", "Ada").inLane(lane)).id
+                    store.insert(transaction, pending("invoice", "Bob", status = TaskStatus.FAILED).inLane(lane)).id
+                    store.insert(transaction, pending("invoice", "Cleo", status = TaskStatus.SUCCEEDED).inLane(lane)).id
                 }
 
-                val cancelled = store.transaction { cycleStore.cancelLane(it, lane, t1) }
+                val cancelled = store.runInTransaction { cycleStore.cancelLane(it, lane, t1) }
 
                 // Assert
                 assertThat(cancelled).isEqualTo(1)
-                val counts = store.transaction { cycleStore.countLane(it, lane) }
+                val counts = store.runInTransaction { cycleStore.countLane(it, lane) }
                 assertThat(counts).containsExactlyInAnyOrderEntriesOf(
                     mapOf(TaskStatus.CANCELLED to 1, TaskStatus.FAILED to 1, TaskStatus.SUCCEEDED to 1),
                 )
@@ -569,24 +586,24 @@ abstract class CycleStoreContractTest : StoreContract() {
                 // Arrange
                 val done = startCycle()
                 val open = startCycle()
-                store.transaction { tx ->
+                store.runInTransaction { transaction ->
                     store
                         .insert(
-                            tx,
+                            transaction,
                             pending("invoice", "Ada", status = TaskStatus.SUCCEEDED).inLane(CycleLane.of(done)),
                         ).id
                     val failed = pending("invoice", "Cleo", status = TaskStatus.FAILED)
-                    store.insert(tx, failed.inLane(CycleLane.of(done))).id
-                    store.insert(tx, pending("invoice", "Bob").inLane(CycleLane.of(open))).id
+                    store.insert(transaction, failed.inLane(CycleLane.of(done))).id
+                    store.insert(transaction, pending("invoice", "Bob").inLane(CycleLane.of(open))).id
                 }
 
-                val finished = store.transaction { cycleStore.finishCycles(it, t1) }
+                val finished = store.runInTransaction { cycleStore.finishCycles(it, t1) }
 
                 // Assert
                 assertThat(finished.map { it.id to it.failed }).containsExactly(done to 1)
                 val statuses =
-                    store.transaction { tx ->
-                        listOf(done, open).map { cycleStore.findCycle(tx, it)!!.status }
+                    store.runInTransaction { transaction ->
+                        listOf(done, open).map { cycleStore.findCycle(transaction, it)!!.status }
                     }
                 assertThat(statuses).containsExactly(CycleStatus.FINISHED, CycleStatus.ACTIVE)
             }
@@ -597,21 +614,21 @@ abstract class CycleStoreContractTest : StoreContract() {
                 // Arrange
                 val empty = startCycle()
                 val withTask = startCycle()
-                store.transaction { tx ->
+                store.runInTransaction { transaction ->
                     store
                         .insert(
-                            tx,
+                            transaction,
                             pending("invoice", "Ada", status = TaskStatus.SUCCEEDED).inLane(CycleLane.of(withTask)),
                         ).id
-                    cycleStore.finishCycles(tx, t0)
+                    cycleStore.finishCycles(transaction, t0)
                 }
 
-                val deleted = store.transaction { cycleStore.deleteFinishedCycles(it, "invoice-run", t1, 10) }
+                val deleted = store.runInTransaction { cycleStore.deleteFinishedCycles(it, "invoice-run", t1, 10) }
 
                 // Assert
                 assertThat(deleted).isEqualTo(1)
-                assertThat(store.transaction { cycleStore.findCycle(it, empty) }).isNull()
-                assertThat(store.transaction { cycleStore.findCycle(it, withTask) }).isNotNull()
+                assertThat(store.runInTransaction { cycleStore.findCycle(it, empty) }).isNull()
+                assertThat(store.runInTransaction { cycleStore.findCycle(it, withTask) }).isNotNull()
             }
     }
 
@@ -629,7 +646,7 @@ abstract class CycleStoreContractTest : StoreContract() {
             paused: Boolean = false,
             createdBy: String = "ops",
         ): Long =
-            store.transaction {
+            store.runInTransaction {
                 cycleStore.insertCycle(
                     it,
                     NewCycle(
@@ -651,7 +668,7 @@ abstract class CycleStoreContractTest : StoreContract() {
         private suspend fun pause(
             id: Long,
             paused: Boolean = true,
-        ): Boolean = store.transaction { cycleStore.pausePlannedCycle(it, id, paused) }
+        ): Boolean = store.runInTransaction { cycleStore.pausePlannedCycle(it, id, paused) }
 
         /** A cycle of reminders as a rule plans it behind the cycle [predecessor]. */
         private fun behind(predecessor: Long): NewCycle<Long> =
@@ -671,18 +688,23 @@ abstract class CycleStoreContractTest : StoreContract() {
 
         /** A cycle that was started at [t0] and has left ACTIVE for [status] at [t0]. */
         private suspend fun cycleIn(status: CycleStatus): Long =
-            store.transaction { tx ->
-                val id = cycleStore.insertCycle(tx, NewCycle.started(null, "invoice-run", "October", t0, "ops"))
+            store.runInTransaction { transaction ->
+                val id =
+                    cycleStore.insertCycle(
+                        transaction,
+                        NewCycle.started(null, "invoice-run", "October", t0, "ops"),
+                    )
                 if (status != CycleStatus.ACTIVE) {
-                    cycleStore.updateCycleStatus(tx, id, setOf(CycleStatus.ACTIVE), status, t0)
+                    cycleStore.updateCycleStatus(transaction, id, setOf(CycleStatus.ACTIVE), status, t0)
                 }
                 id
             }
 
-        private suspend fun cycle(id: Long): CycleRecord<Long>? = store.transaction { cycleStore.findCycle(it, id) }
+        private suspend fun cycle(id: Long): CycleRecord<Long>? =
+            store.runInTransaction { cycleStore.findCycle(it, id) }
 
         private suspend fun dueIds(now: Instant): List<Long> =
-            store.transaction { tx -> cycleStore.dueCycles(tx, types, now).map { it.id } }
+            store.runInTransaction { transaction -> cycleStore.readDueCycles(transaction, types, now).map { it.id } }
 
         @Test
         fun `insertCycle - plan with a start time and a predecessor - findCycle reads it back as PLANNED`() =
@@ -703,7 +725,7 @@ abstract class CycleStoreContractTest : StoreContract() {
 
         @ParameterizedTest(name = "now {0} microseconds from the start time: due {1}")
         @CsvSource("-1, false", "0, true", "1, true")
-        fun `dueCycles - now one microsecond around the start time - due from the start time on`(
+        fun `readDueCycles - now one microsecond around the start time - due from the start time on`(
             microseconds: Long,
             due: Boolean,
         ) = runBlocking<Unit> {
@@ -717,7 +739,7 @@ abstract class CycleStoreContractTest : StoreContract() {
         }
 
         @Test
-        fun `dueCycles - plan without a start time and without a predecessor - due`() =
+        fun `readDueCycles - plan without a start time and without a predecessor - due`() =
             runBlocking<Unit> {
                 val november = plan()
 
@@ -737,7 +759,7 @@ abstract class CycleStoreContractTest : StoreContract() {
             "CANCELLED, FINISHED, false",
             "CANCELLED, ANY, true",
         )
-        fun `dueCycles - predecessor in a status, plan asks for an end - due once the predecessor ended that way`(
+        fun `readDueCycles - predecessor in a status, plan asks for an end - due once the predecessor ended that way`(
             predecessor: CycleStatus,
             end: PredecessorEnd,
             due: Boolean,
@@ -752,7 +774,7 @@ abstract class CycleStoreContractTest : StoreContract() {
         }
 
         @Test
-        fun `dueCycles - predecessor is itself still planned - only the predecessor is due`() =
+        fun `readDueCycles - predecessor is itself still planned - only the predecessor is due`() =
             runBlocking<Unit> {
                 // Arrange
                 val november = plan()
@@ -764,7 +786,7 @@ abstract class CycleStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `dueCycles - predecessor cancelled, plan names no end - not due`() =
+        fun `readDueCycles - predecessor cancelled, plan names no end - not due`() =
             runBlocking<Unit> {
                 // Arrange
                 val october = cycleIn(CycleStatus.CANCELLED)
@@ -776,7 +798,7 @@ abstract class CycleStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `dueCycles - predecessor finished, start time still ahead - not due`() =
+        fun `readDueCycles - predecessor finished, start time still ahead - not due`() =
             runBlocking<Unit> {
                 // Arrange
                 val october = cycleIn(CycleStatus.FINISHED)
@@ -788,13 +810,13 @@ abstract class CycleStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `dueCycles - due plans of two task types, one type asked for - lists that type with its name`() =
+        fun `readDueCycles - due plans of two task types, one type asked for - lists that type with its name`() =
             runBlocking<Unit> {
                 // Arrange
                 val invoices = plan()
                 plan(type = "reminder-run")
 
-                val listed = store.transaction { cycleStore.dueCycles(it, types, t0) }
+                val listed = store.runInTransaction { cycleStore.readDueCycles(it, types, t0) }
 
                 // Assert
                 assertThat(listed.map { it.id }).containsExactly(invoices)
@@ -802,7 +824,7 @@ abstract class CycleStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `dueCycles - three due plans and one ahead between them - the due ones in the order of their ids`() =
+        fun `readDueCycles - three due plans and one ahead between them - the due ones in the order of their ids`() =
             runBlocking<Unit> {
                 // Arrange
                 val first = plan()
@@ -816,11 +838,11 @@ abstract class CycleStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `dueCycles - cycle that has started - no longer listed`() =
+        fun `readDueCycles - cycle that has started - no longer listed`() =
             runBlocking<Unit> {
                 // Arrange
                 val november = plan()
-                store.transaction { cycleStore.startPlannedCycle(it, november, t0) }
+                store.runInTransaction { cycleStore.startPlannedCycle(it, november, t0) }
 
                 val listed = dueIds(t1)
 
@@ -834,7 +856,7 @@ abstract class CycleStoreContractTest : StoreContract() {
                 val october = cycleIn(CycleStatus.FINISHED)
                 val november = plan(startsAt = t0, startsAfter = october, startsAfterEnd = PredecessorEnd.FINISHED)
 
-                val locked = store.transaction { cycleStore.lockDueCycle(it, november, t0) }
+                val locked = store.runInTransaction { cycleStore.lockDueCycle(it, november, t0) }
 
                 // Assert
                 assertThat(locked).isNotNull()
@@ -846,7 +868,7 @@ abstract class CycleStoreContractTest : StoreContract() {
             runBlocking<Unit> {
                 val november = plan(startsAt = t1)
 
-                val locked = store.transaction { cycleStore.lockDueCycle(it, november, t1.minusNanos(1_000)) }
+                val locked = store.runInTransaction { cycleStore.lockDueCycle(it, november, t1.minusNanos(1_000)) }
 
                 assertThat(locked).isNull()
             }
@@ -858,7 +880,7 @@ abstract class CycleStoreContractTest : StoreContract() {
                 val october = cycleIn(CycleStatus.ACTIVE)
                 val november = plan(startsAfter = october, startsAfterEnd = PredecessorEnd.ANY)
 
-                val locked = store.transaction { cycleStore.lockDueCycle(it, november, t1) }
+                val locked = store.runInTransaction { cycleStore.lockDueCycle(it, november, t1) }
 
                 assertThat(locked).isNull()
             }
@@ -868,9 +890,9 @@ abstract class CycleStoreContractTest : StoreContract() {
             runBlocking<Unit> {
                 // Arrange
                 val november = plan()
-                store.transaction { cycleStore.startPlannedCycle(it, november, t0) }
+                store.runInTransaction { cycleStore.startPlannedCycle(it, november, t0) }
 
-                val locked = store.transaction { cycleStore.lockDueCycle(it, november, t1) }
+                val locked = store.runInTransaction { cycleStore.lockDueCycle(it, november, t1) }
 
                 assertThat(locked).isNull()
             }
@@ -878,7 +900,7 @@ abstract class CycleStoreContractTest : StoreContract() {
         @Test
         fun `lockDueCycle - no cycle with that id - null`() =
             runBlocking<Unit> {
-                val locked = store.transaction { cycleStore.lockDueCycle(it, 999_999L, t1) }
+                val locked = store.runInTransaction { cycleStore.lockDueCycle(it, 999_999L, t1) }
 
                 assertThat(locked).isNull()
             }
@@ -889,7 +911,7 @@ abstract class CycleStoreContractTest : StoreContract() {
                 // Arrange
                 val november = plan(startsAt = t0)
 
-                val started = store.transaction { cycleStore.startPlannedCycle(it, november, t1) }
+                val started = store.runInTransaction { cycleStore.startPlannedCycle(it, november, t1) }
 
                 // Assert
                 assertThat(started).isTrue()
@@ -905,9 +927,9 @@ abstract class CycleStoreContractTest : StoreContract() {
             runBlocking<Unit> {
                 // Arrange
                 val november = plan()
-                store.transaction { cycleStore.startPlannedCycle(it, november, t0) }
+                store.runInTransaction { cycleStore.startPlannedCycle(it, november, t0) }
 
-                val startedAgain = store.transaction { cycleStore.startPlannedCycle(it, november, t1) }
+                val startedAgain = store.runInTransaction { cycleStore.startPlannedCycle(it, november, t1) }
 
                 // Assert
                 assertThat(startedAgain).isFalse()
@@ -919,11 +941,11 @@ abstract class CycleStoreContractTest : StoreContract() {
             runBlocking<Unit> {
                 // Arrange
                 val november = plan()
-                store.transaction {
+                store.runInTransaction {
                     cycleStore.updateCycleStatus(it, november, setOf(CycleStatus.PLANNED), CycleStatus.CANCELLED, t0)
                 }
 
-                val started = store.transaction { cycleStore.startPlannedCycle(it, november, t1) }
+                val started = store.runInTransaction { cycleStore.startPlannedCycle(it, november, t1) }
 
                 // Assert
                 assertThat(started).isFalse()
@@ -931,19 +953,19 @@ abstract class CycleStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `startOfPlannedCycle - start that locks, inserts two tasks and starts - ACTIVE with both, returns 2`() =
+        fun `runPlannedCycleStart - start that locks, inserts two tasks and starts - ACTIVE with both, returns 2`() =
             runBlocking<Unit> {
                 // Arrange
                 val november = plan()
                 val lane = CycleLane.of(november)
 
                 val inserted =
-                    store.transaction { tx ->
-                        cycleStore.startOfPlannedCycle(tx, november) {
-                            cycleStore.lockDueCycle(tx, november, t1)
-                            store.insert(tx, pending("invoice", "Ada").inLane(lane))
-                            store.insert(tx, pending("invoice", "Bob").inLane(lane))
-                            cycleStore.startPlannedCycle(tx, november, t1)
+                    store.runInTransaction { transaction ->
+                        cycleStore.runPlannedCycleStart(transaction, november) {
+                            cycleStore.lockDueCycle(transaction, november, t1)
+                            store.insert(transaction, pending("invoice", "Ada").inLane(lane))
+                            store.insert(transaction, pending("invoice", "Bob").inLane(lane))
+                            cycleStore.startPlannedCycle(transaction, november, t1)
                             2
                         }
                     }
@@ -951,12 +973,12 @@ abstract class CycleStoreContractTest : StoreContract() {
                 // Assert
                 assertThat(inserted).isEqualTo(2)
                 assertThat(cycle(november)!!.status).isEqualTo(CycleStatus.ACTIVE)
-                assertThat(store.transaction { cycleStore.countLane(it, lane) })
+                assertThat(store.runInTransaction { cycleStore.countLane(it, lane) })
                     .containsExactlyEntriesOf(mapOf(TaskStatus.PENDING to 2))
             }
 
         @Test
-        fun `startOfPlannedCycle - start throws after it inserted a task - no task left, still PLANNED and due`() =
+        fun `runPlannedCycleStart - start throws after it inserted a task - no task left, still PLANNED and due`() =
             runBlocking<Unit> {
                 // Arrange
                 val november = plan()
@@ -964,10 +986,10 @@ abstract class CycleStoreContractTest : StoreContract() {
 
                 val failure =
                     runCatching {
-                        store.transaction { tx ->
-                            cycleStore.startOfPlannedCycle(tx, november) {
-                                cycleStore.lockDueCycle(tx, november, t1)
-                                store.insert(tx, pending("invoice", "Ada").inLane(lane))
+                        store.runInTransaction { transaction ->
+                            cycleStore.runPlannedCycleStart(transaction, november) {
+                                cycleStore.lockDueCycle(transaction, november, t1)
+                                store.insert(transaction, pending("invoice", "Ada").inLane(lane))
                                 error("the source of the invoices is down")
                             }
                         }
@@ -975,13 +997,13 @@ abstract class CycleStoreContractTest : StoreContract() {
 
                 // Assert
                 assertThat(failure).isInstanceOf(IllegalStateException::class.java).hasMessageContaining("is down")
-                assertThat(store.transaction { cycleStore.countLane(it, lane) }).isEmpty()
+                assertThat(store.runInTransaction { cycleStore.countLane(it, lane) }).isEmpty()
                 assertThat(cycle(november)!!.status).isEqualTo(CycleStatus.PLANNED)
                 assertThat(dueIds(t1)).containsExactly(november)
             }
 
         @Test
-        fun `startOfPlannedCycle - start throws, the lane held a task before - that task stays, the new one goes`() =
+        fun `runPlannedCycleStart - start throws, the lane held a task before - that task stays, the new one goes`() =
             runBlocking<Unit> {
                 // Arrange
                 val november = plan()
@@ -989,21 +1011,21 @@ abstract class CycleStoreContractTest : StoreContract() {
                 val before = insert(pending("invoice", "Ada").inLane(lane))
 
                 runCatching {
-                    store.transaction { tx ->
-                        cycleStore.startOfPlannedCycle(tx, november) {
-                            store.insert(tx, pending("invoice", "Bob").inLane(lane))
+                    store.runInTransaction { transaction ->
+                        cycleStore.runPlannedCycleStart(transaction, november) {
+                            store.insert(transaction, pending("invoice", "Bob").inLane(lane))
                             error("the source of the invoices is down")
                         }
                     }
                 }
 
                 // Assert
-                val left = store.transaction { store.search(it, TaskQuery(lane = lane)) }
+                val left = store.runInTransaction { store.search(it, TaskQuery(lane = lane)) }
                 assertThat(left.map { it.id }).containsExactly(before)
             }
 
         @Test
-        fun `startOfPlannedCycle - start throws after a task and a cycle planned behind it - leaves neither`() =
+        fun `runPlannedCycleStart - start throws after a task and a cycle planned behind it - leaves neither`() =
             runBlocking<Unit> {
                 // Arrange
                 val november = plan()
@@ -1011,18 +1033,18 @@ abstract class CycleStoreContractTest : StoreContract() {
                 val successor = AtomicReference<Long>()
 
                 runCatching {
-                    store.transaction { tx ->
-                        cycleStore.startOfPlannedCycle(tx, november) {
-                            cycleStore.lockDueCycle(tx, november, t1)
-                            store.insert(tx, pending("invoice", "Ada").inLane(lane))
-                            successor.set(cycleStore.insertCycle(tx, behind(november)))
+                    store.runInTransaction { transaction ->
+                        cycleStore.runPlannedCycleStart(transaction, november) {
+                            cycleStore.lockDueCycle(transaction, november, t1)
+                            store.insert(transaction, pending("invoice", "Ada").inLane(lane))
+                            successor.set(cycleStore.insertCycle(transaction, behind(november)))
                             error("the source of the invoices is down")
                         }
                     }
                 }
 
                 // Assert
-                assertThat(store.transaction { cycleStore.countLane(it, lane) }).isEmpty()
+                assertThat(store.runInTransaction { cycleStore.countLane(it, lane) }).isEmpty()
                 assertThat(cycle(november)!!.status).isEqualTo(CycleStatus.PLANNED)
                 assertThat(cycle(successor.get())).isNull()
             }
@@ -1049,7 +1071,7 @@ abstract class CycleStoreContractTest : StoreContract() {
                         "without a predecessor" to plan(createdBy = byRule),
                     )
 
-                val calledOff = store.transaction { cycleStore.callOffSuccessors(it, "successor:", t1) }
+                val calledOff = store.runInTransaction { cycleStore.callOffSuccessors(it, "successor:", t1) }
 
                 // Assert
                 assertThat(calledOff.map { Triple(it.id, it.type, it.createdBy) }).containsExactlyInAnyOrder(
@@ -1065,7 +1087,7 @@ abstract class CycleStoreContractTest : StoreContract() {
                 staying.forEach { (situation, id) ->
                     assertThat(cycle(id)!!.status).describedAs(situation).isEqualTo(CycleStatus.PLANNED)
                 }
-                assertThat(store.transaction { cycleStore.callOffSuccessors(it, "successor:", t1) }).isEmpty()
+                assertThat(store.runInTransaction { cycleStore.callOffSuccessors(it, "successor:", t1) }).isEmpty()
             }
 
         @Test
@@ -1076,7 +1098,7 @@ abstract class CycleStoreContractTest : StoreContract() {
                 val november = plan(startsAt = t0)
 
                 val replanned =
-                    store.transaction { cycleStore.replanCycle(it, november, t1, october, PredecessorEnd.ANY) }
+                    store.runInTransaction { cycleStore.replanCycle(it, november, t1, october, PredecessorEnd.ANY) }
 
                 // Assert
                 assertThat(replanned).isTrue()
@@ -1093,7 +1115,7 @@ abstract class CycleStoreContractTest : StoreContract() {
                 val october = cycleIn(CycleStatus.ACTIVE)
                 val november = plan(startsAt = t1, startsAfter = october, startsAfterEnd = PredecessorEnd.FINISHED)
 
-                store.transaction { cycleStore.replanCycle(it, november, null, null, null) }
+                store.runInTransaction { cycleStore.replanCycle(it, november, null, null, null) }
 
                 // Assert
                 val planned = cycle(november)!!
@@ -1106,9 +1128,9 @@ abstract class CycleStoreContractTest : StoreContract() {
             runBlocking<Unit> {
                 // Arrange
                 val november = plan(startsAt = t0)
-                store.transaction { cycleStore.startPlannedCycle(it, november, t0) }
+                store.runInTransaction { cycleStore.startPlannedCycle(it, november, t0) }
 
-                val replanned = store.transaction { cycleStore.replanCycle(it, november, t1, null, null) }
+                val replanned = store.runInTransaction { cycleStore.replanCycle(it, november, t1, null, null) }
 
                 // Assert
                 assertThat(replanned).isFalse()
@@ -1118,7 +1140,7 @@ abstract class CycleStoreContractTest : StoreContract() {
         @Test
         fun `replan - no cycle with that id - false`() =
             runBlocking<Unit> {
-                val replanned = store.transaction { cycleStore.replanCycle(it, 999_999L, t1, null, null) }
+                val replanned = store.runInTransaction { cycleStore.replanCycle(it, 999_999L, t1, null, null) }
 
                 assertThat(replanned).isFalse()
             }
@@ -1135,18 +1157,18 @@ abstract class CycleStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `dueCycles - plan without conditions that is paused - not due, and lockDueCycle returns null`() =
+        fun `readDueCycles - plan without conditions that is paused - not due, and lockDueCycle returns null`() =
             runBlocking<Unit> {
                 val november = plan(paused = true)
 
                 val listed = dueIds(t1)
 
                 assertThat(listed).isEmpty()
-                assertThat(store.transaction { cycleStore.lockDueCycle(it, november, t1) }).isNull()
+                assertThat(store.runInTransaction { cycleStore.lockDueCycle(it, november, t1) }).isNull()
             }
 
         @Test
-        fun `dueCycles - paused plan that is resumed - due, and lockDueCycle returns it`() =
+        fun `readDueCycles - paused plan that is resumed - due, and lockDueCycle returns it`() =
             runBlocking<Unit> {
                 // Arrange
                 val november = plan(paused = true)
@@ -1155,11 +1177,11 @@ abstract class CycleStoreContractTest : StoreContract() {
                 val listed = dueIds(t0)
 
                 assertThat(listed).containsExactly(november)
-                assertThat(store.transaction { cycleStore.lockDueCycle(it, november, t0) }?.id).isEqualTo(november)
+                assertThat(store.runInTransaction { cycleStore.lockDueCycle(it, november, t0) }?.id).isEqualTo(november)
             }
 
         @Test
-        fun `dueCycles - plan behind a paused plan - neither is due`() =
+        fun `readDueCycles - plan behind a paused plan - neither is due`() =
             runBlocking<Unit> {
                 // Arrange
                 val november = plan(paused = true)
@@ -1228,7 +1250,7 @@ abstract class CycleStoreContractTest : StoreContract() {
                 // Arrange
                 val november = plan(startsAt = t1, paused = true)
 
-                val changed = store.transaction { cycleStore.replanCycle(it, november, null, null, null) }
+                val changed = store.runInTransaction { cycleStore.replanCycle(it, november, null, null, null) }
 
                 assertThat(changed).isTrue()
                 assertThat(cycle(november)!!.paused).isTrue()
@@ -1240,7 +1262,7 @@ abstract class CycleStoreContractTest : StoreContract() {
             runBlocking<Unit> {
                 val october = cycleIn(CycleStatus.FINISHED)
 
-                val locked = store.transaction { cycleStore.lockPredecessor(it, october) }
+                val locked = store.runInTransaction { cycleStore.lockPredecessor(it, october) }
 
                 // Assert
                 assertThat(locked).isNotNull()
@@ -1250,7 +1272,7 @@ abstract class CycleStoreContractTest : StoreContract() {
         @Test
         fun `lockPredecessor - no cycle with that id - null`() =
             runBlocking<Unit> {
-                val locked = store.transaction { cycleStore.lockPredecessor(it, 999_999L) }
+                val locked = store.runInTransaction { cycleStore.lockPredecessor(it, 999_999L) }
 
                 assertThat(locked).isNull()
             }
@@ -1262,7 +1284,7 @@ abstract class CycleStoreContractTest : StoreContract() {
                 val october = cycleIn(CycleStatus.FINISHED)
                 plan(startsAfter = october, startsAfterEnd = PredecessorEnd.FINISHED)
 
-                val deleted = store.transaction { cycleStore.deleteFinishedCycles(it, "invoice-run", t1, 10) }
+                val deleted = store.runInTransaction { cycleStore.deleteFinishedCycles(it, "invoice-run", t1, 10) }
 
                 // Assert
                 assertThat(deleted).isZero()
@@ -1276,7 +1298,7 @@ abstract class CycleStoreContractTest : StoreContract() {
                 val october = cycleIn(CycleStatus.FINISHED)
                 plan(startsAfter = october, startsAfterEnd = PredecessorEnd.FINISHED, paused = true)
 
-                val deleted = store.transaction { cycleStore.deleteFinishedCycles(it, "invoice-run", t1, 10) }
+                val deleted = store.runInTransaction { cycleStore.deleteFinishedCycles(it, "invoice-run", t1, 10) }
 
                 // Assert
                 assertThat(deleted).isZero()
@@ -1289,9 +1311,9 @@ abstract class CycleStoreContractTest : StoreContract() {
                 // Arrange
                 val october = cycleIn(CycleStatus.FINISHED)
                 val november = plan(startsAfter = october, startsAfterEnd = PredecessorEnd.FINISHED)
-                store.transaction { cycleStore.startPlannedCycle(it, november, t1) }
+                store.runInTransaction { cycleStore.startPlannedCycle(it, november, t1) }
 
-                val deleted = store.transaction { cycleStore.deleteFinishedCycles(it, "invoice-run", t1, 10) }
+                val deleted = store.runInTransaction { cycleStore.deleteFinishedCycles(it, "invoice-run", t1, 10) }
 
                 // Assert
                 assertThat(deleted).isEqualTo(1)
@@ -1304,11 +1326,11 @@ abstract class CycleStoreContractTest : StoreContract() {
                 // Arrange: the plan is cancelled at t1, so its own row is not yet past the bound of the retention
                 val october = cycleIn(CycleStatus.FINISHED)
                 val november = plan(startsAfter = october, startsAfterEnd = PredecessorEnd.FINISHED)
-                store.transaction {
+                store.runInTransaction {
                     cycleStore.updateCycleStatus(it, november, setOf(CycleStatus.PLANNED), CycleStatus.CANCELLED, t1)
                 }
 
-                val deleted = store.transaction { cycleStore.deleteFinishedCycles(it, "invoice-run", t1, 10) }
+                val deleted = store.runInTransaction { cycleStore.deleteFinishedCycles(it, "invoice-run", t1, 10) }
 
                 // Assert
                 assertThat(deleted).isEqualTo(1)
@@ -1322,9 +1344,9 @@ abstract class CycleStoreContractTest : StoreContract() {
                 // Arrange
                 val october = cycleIn(CycleStatus.FINISHED)
                 val november = plan(startsAfter = october, startsAfterEnd = PredecessorEnd.FINISHED)
-                store.transaction { cycleStore.replanCycle(it, november, t1, null, null) }
+                store.runInTransaction { cycleStore.replanCycle(it, november, t1, null, null) }
 
-                val deleted = store.transaction { cycleStore.deleteFinishedCycles(it, "invoice-run", t1, 10) }
+                val deleted = store.runInTransaction { cycleStore.deleteFinishedCycles(it, "invoice-run", t1, 10) }
 
                 // Assert
                 assertThat(deleted).isEqualTo(1)
@@ -1338,7 +1360,7 @@ abstract class CycleStoreContractTest : StoreContract() {
                 val november = plan()
 
                 val deleted =
-                    store.transaction {
+                    store.runInTransaction {
                         cycleStore.deleteFinishedCycles(it, "invoice-run", t1.plus(Duration.ofDays(365)), 10)
                     }
 

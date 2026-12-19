@@ -234,7 +234,7 @@ class HandlerCycleTest {
 
                 pendenz.runPending()
 
-                assertThat(store.tasks().filter { it.type == "pay-out" }.map { it.status })
+                assertThat(store.getTasks().filter { it.type == "pay-out" }.map { it.status })
                     .hasSize(3)
                     .containsOnly(TaskStatus.ON_HOLD)
             }
@@ -416,7 +416,7 @@ class HandlerCycleTest {
         }
     }
 
-    private fun invoiceTasks(): List<TaskRecord<Long>> = store.tasks().filter { it.type == "send-invoice" }
+    private fun invoiceTasks(): List<TaskRecord<Long>> = store.getTasks().filter { it.type == "send-invoice" }
 
     private fun pendenz(handler: TaskHandler<Long, InvoiceRun>): Pendenz<Long> =
         Pendenz.create {
