@@ -1,16 +1,16 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.Hold
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.HoldOnEnqueueRule
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.RetryPolicy
 import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskHandler
 import io.github.pendenzlib.TaskRecord
-import io.github.pendenzlib.TaskResult
+import io.github.pendenzlib.TaskResultConfig
+import io.github.pendenzlib.TaskResultVerdict
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
-import io.github.pendenzlib.Verdict
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.IdType
@@ -53,9 +53,19 @@ class HandlerCycleTest {
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val events = CopyOnWriteArrayList<String>()
     private val contexts = CopyOnWriteArrayList<TaskContext<Long>>()
-    private val startRun = TaskType.json<InvoiceRun>("start-invoice-run", retryPolicy = NoRetry)
+    private val startRun = TaskType.json<InvoiceRun>("start-invoice-run", retryPolicy = NoRetryPolicy)
     private val sendInvoice = TaskType.json<Invoice>("send-invoice")
-    private val heldWithoutReason = TaskType.json<Invoice>("vet-invoice", hold = Hold.rule { _, _ -> " " })
+    private val heldWithoutReason =
+        TaskType.json<Invoice>(
+            "vet-invoice",
+            holdOnEnqueueRule =
+                HoldOnEnqueueRule.of {
+                    _,
+                    _,
+                    ->
+                    " "
+                },
+        )
     private val october = CycleTaskDefinition.of(listOf(Invoice(41), Invoice(42), Invoice(43)))
 
     @Nested
@@ -217,8 +227,8 @@ class HandlerCycleTest {
                 val payOut =
                     TaskType.json<Invoice>(
                         "pay-out",
-                        hold =
-                            Hold.rule { creator, _ ->
+                        holdOnEnqueueRule =
+                            HoldOnEnqueueRule.of { creator, _ ->
                                 "second pair of eyes".takeIf {
                                     creator ==
                                         "billing"
@@ -290,7 +300,13 @@ class HandlerCycleTest {
         fun `context startCycle - result refused by the validator - starts nothing`() =
             runBlocking<Unit> {
                 // Arrange
-                val refused = TaskResult.json<InvoiceRun, Invoice> { _, _ -> Verdict.reject("wrong month") }
+                val refused =
+                    TaskResultConfig.json<InvoiceRun, Invoice> {
+                        _,
+                        _,
+                        ->
+                        TaskResultVerdict.reject("wrong month")
+                    }
                 val pendenz =
                     Pendenz.create {
                         store(store)

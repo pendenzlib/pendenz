@@ -10,7 +10,7 @@ import java.time.Duration
 import java.time.Instant
 import kotlin.random.Random
 
-class ExponentialBackoffTest {
+class ExponentialBackoffRetryPolicyTest {
     private val t0 = Instant.parse("2026-10-18T12:00:00Z")
     private val cause = RuntimeException("boom")
 
@@ -23,26 +23,27 @@ class ExponentialBackoffTest {
     inner class Delays {
         @Test
         fun `delay - no jitter - grows by the multiplier per failed attempt`() {
-            val policy = ExponentialBackoff(maxAttempts = 10, initialDelay = Duration.ofSeconds(1), jitter = 0.0)
+            val policy =
+                ExponentialBackoffRetryPolicy(maxAttempts = 10, initialDelay = Duration.ofSeconds(1), jitter = 0.0)
 
             // Assert
-            assertThat(policy.nextAttemptAt(failed(1))).isEqualTo(t0.plusSeconds(1))
-            assertThat(policy.nextAttemptAt(failed(2))).isEqualTo(t0.plusSeconds(2))
-            assertThat(policy.nextAttemptAt(failed(3))).isEqualTo(t0.plusSeconds(4))
+            assertThat(policy.calculateNextAttemptTime(failed(1))).isEqualTo(t0.plusSeconds(1))
+            assertThat(policy.calculateNextAttemptTime(failed(2))).isEqualTo(t0.plusSeconds(2))
+            assertThat(policy.calculateNextAttemptTime(failed(3))).isEqualTo(t0.plusSeconds(4))
         }
 
         @Test
         fun `delay - would exceed maxDelay - is capped at maxDelay`() {
             // Arrange
             val policy =
-                ExponentialBackoff(
+                ExponentialBackoffRetryPolicy(
                     maxAttempts = 10,
                     initialDelay = Duration.ofSeconds(1),
                     maxDelay = Duration.ofSeconds(5),
                     jitter = 0.0,
                 )
 
-            val next = policy.nextAttemptAt(failed(9))
+            val next = policy.calculateNextAttemptTime(failed(9))
 
             assertThat(next).isEqualTo(t0.plusSeconds(5))
         }
@@ -63,8 +64,8 @@ class ExponentialBackoffTest {
                     },
                 )
 
-            val earliest = lowest.nextAttemptAt(failed(1))!!
-            val latest = highest.nextAttemptAt(failed(1))!!
+            val earliest = lowest.calculateNextAttemptTime(failed(1))!!
+            val latest = highest.calculateNextAttemptTime(failed(1))!!
 
             // Assert
             assertThat(earliest).isEqualTo(t0.plusSeconds(5))
@@ -72,36 +73,42 @@ class ExponentialBackoffTest {
         }
 
         private fun jittered(random: Random) =
-            ExponentialBackoff(maxAttempts = 10, initialDelay = Duration.ofSeconds(10), jitter = 0.5, random = random)
+            ExponentialBackoffRetryPolicy(
+                maxAttempts = 10,
+                initialDelay = Duration.ofSeconds(10),
+                jitter = 0.5,
+                random = random,
+            )
     }
 
     @Nested
     inner class GivingUp {
         @Test
         fun `next attempt - last allowed attempt failed - returns null`() {
-            val policy = ExponentialBackoff(maxAttempts = 3, jitter = 0.0)
+            val policy = ExponentialBackoffRetryPolicy(maxAttempts = 3, jitter = 0.0)
 
             // Assert
-            assertThat(policy.nextAttemptAt(failed(2))).isNotNull()
-            assertThat(policy.nextAttemptAt(failed(3))).isNull()
+            assertThat(policy.calculateNextAttemptTime(failed(2))).isNotNull()
+            assertThat(policy.calculateNextAttemptTime(failed(3))).isNull()
         }
 
         @Test
         fun `next attempt - first attempt's outcome was refused by the database - returns null`() {
-            val policy = ExponentialBackoff(maxAttempts = 5, jitter = 0.0)
+            val policy = ExponentialBackoffRetryPolicy(maxAttempts = 5, jitter = 0.0)
             val refused = OutcomeNotRecordedException("outcome SUCCEEDED could not be recorded", true, cause)
 
-            val next = policy.nextAttemptAt(failed(1, refused))
+            val next = policy.calculateNextAttemptTime(failed(1, refused))
 
             assertThat(next).isNull()
         }
 
         @Test
         fun `next attempt - first attempt's outcome not recorded for another reason - returns the usual delay`() {
-            val policy = ExponentialBackoff(maxAttempts = 5, initialDelay = Duration.ofSeconds(1), jitter = 0.0)
+            val policy =
+                ExponentialBackoffRetryPolicy(maxAttempts = 5, initialDelay = Duration.ofSeconds(1), jitter = 0.0)
             val poolExhausted = OutcomeNotRecordedException("outcome SUCCEEDED could not be recorded", false, cause)
 
-            val next = policy.nextAttemptAt(failed(1, poolExhausted))
+            val next = policy.calculateNextAttemptTime(failed(1, poolExhausted))
 
             assertThat(next).isEqualTo(t0.plusSeconds(1))
         }
@@ -114,11 +121,28 @@ class ExponentialBackoffTest {
         fun `constructor - one value out of range - throws IllegalArgumentException naming it`(value: String) {
             val attempt = {
                 when (value) {
-                    "maxAttempts" -> ExponentialBackoff(maxAttempts = 0)
-                    "initialDelay" -> ExponentialBackoff(initialDelay = Duration.ofSeconds(-1))
-                    "multiplier" -> ExponentialBackoff(multiplier = 0.5)
-                    "jitter" -> ExponentialBackoff(jitter = 1.5)
-                    else -> ExponentialBackoff(initialDelay = Duration.ofMinutes(2), maxDelay = Duration.ofMinutes(1))
+                    "maxAttempts" -> {
+                        ExponentialBackoffRetryPolicy(maxAttempts = 0)
+                    }
+
+                    "initialDelay" -> {
+                        ExponentialBackoffRetryPolicy(initialDelay = Duration.ofSeconds(-1))
+                    }
+
+                    "multiplier" -> {
+                        ExponentialBackoffRetryPolicy(multiplier = 0.5)
+                    }
+
+                    "jitter" -> {
+                        ExponentialBackoffRetryPolicy(jitter = 1.5)
+                    }
+
+                    else -> {
+                        ExponentialBackoffRetryPolicy(
+                            initialDelay = Duration.ofMinutes(2),
+                            maxDelay = Duration.ofMinutes(1),
+                        )
+                    }
                 }
             }
 

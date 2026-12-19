@@ -453,7 +453,7 @@ public class InMemoryTaskStore<ID : Any>(
                     it.id
                         .asComparable()
                 }
-            val cursor = query.olderThan
+            val cursor = query.cursor
             rows.values
                 .asSequence()
                 .filter { query.createdBy == null || it.createdBy == query.createdBy }

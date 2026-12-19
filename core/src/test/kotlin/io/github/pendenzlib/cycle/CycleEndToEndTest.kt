@@ -1,6 +1,6 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.Hold
+import io.github.pendenzlib.HoldOnEnqueueRule
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.Retention
 import io.github.pendenzlib.TaskHandler
@@ -47,8 +47,8 @@ class CycleEndToEndTest {
         TaskType.columns<SendInvoice>(
             "send-invoice",
             listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),
-            write = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
-            read = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
+            toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
+            toPayload = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
         )
 
     /** A second type on the same table, with a column of its own, so the table is wider than one type's payload. */
@@ -56,8 +56,8 @@ class CycleEndToEndTest {
         TaskType.columns<Reminder>(
             "send-reminder",
             listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("reminder_text", SqlType.TEXT)),
-            write = { mapOf("invoice_id" to it.invoiceId, "reminder_text" to it.text) },
-            read = { Reminder(it.getLong("invoice_id"), it.getString("reminder_text")) },
+            toColumnValues = { mapOf("invoice_id" to it.invoiceId, "reminder_text" to it.text) },
+            toPayload = { Reminder(it.getLong("invoice_id"), it.getString("reminder_text")) },
         )
 
     data class Reminder(
@@ -151,9 +151,9 @@ class CycleEndToEndTest {
                 val throttled =
                     TaskType.columns<SendInvoice>(
                         sendInvoice.name,
-                        sendInvoice.payload.columns,
-                        write = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
-                        read = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
+                        sendInvoice.payloadMapping.columns,
+                        toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
+                        toPayload = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
                         resource = TaskResourceAssignment.fixed("billing-api"),
                     )
                 val pendenz =
@@ -179,10 +179,10 @@ class CycleEndToEndTest {
                 val held =
                     TaskType.columns<SendInvoice>(
                         "send-invoice",
-                        sendInvoice.payload.columns,
-                        write = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
-                        read = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
-                        hold = Hold.always("second pair of eyes"),
+                        sendInvoice.payloadMapping.columns,
+                        toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
+                        toPayload = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
+                        holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
                     )
                 val started = CopyOnWriteArrayList<CycleEvent<Long>>()
                 val pendenz =
@@ -222,10 +222,10 @@ class CycleEndToEndTest {
                 val held =
                     TaskType.columns<SendInvoice>(
                         "send-invoice",
-                        sendInvoice.payload.columns,
-                        write = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
-                        read = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
-                        hold = Hold.always("second pair of eyes"),
+                        sendInvoice.payloadMapping.columns,
+                        toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
+                        toPayload = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
+                        holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
                     )
                 val pendenz =
                     Pendenz.create(table) {
@@ -325,8 +325,8 @@ class CycleEndToEndTest {
                     TaskType.columns<SendInvoice>(
                         "send-invoice",
                         listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),
-                        write = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
-                        read = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
+                        toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
+                        toPayload = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
                         retention = Retention.delete(Duration.ofMillis(200)),
                     )
                 val pendenz =

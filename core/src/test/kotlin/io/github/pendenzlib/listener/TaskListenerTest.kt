@@ -1,8 +1,8 @@
 package io.github.pendenzlib.listener
 
-import io.github.pendenzlib.ExponentialBackoff
-import io.github.pendenzlib.Hold
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.ExponentialBackoffRetryPolicy
+import io.github.pendenzlib.HoldOnEnqueueRule
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.Retention
 import io.github.pendenzlib.TaskContext
@@ -157,7 +157,8 @@ class TaskListenerTest {
         fun `listener - handler throws with attempts left - sees retry with the next run time and the cause`() =
             runBlocking<Unit> {
                 // Arrange
-                val backoff = ExponentialBackoff(maxAttempts = 2, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
+                val backoff =
+                    ExponentialBackoffRetryPolicy(maxAttempts = 2, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
                 val type = TaskType.json<Greeting>("greet", retryPolicy = backoff)
                 val pendenz = pendenz { register(type) { _, _ -> error("mail server down") } }
                 val id = pendenz.enqueue(type, Greeting("Bob"))
@@ -173,7 +174,7 @@ class TaskListenerTest {
         fun `listener - attempts exhausted - sees failed with the cause`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet", retryPolicy = NoRetry)
+                val type = TaskType.json<Greeting>("greet", retryPolicy = NoRetryPolicy)
                 val pendenz = pendenz { register(type) { _, _ -> error("mail server down") } }
                 val id = pendenz.enqueue(type, Greeting("Cleo"))
 
@@ -186,7 +187,7 @@ class TaskListenerTest {
         fun `listener - lock of a dead worker expired - sees a retry caused by the expired lock`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet", retryPolicy = ExponentialBackoff(jitter = 0.0))
+                val type = TaskType.json<Greeting>("greet", retryPolicy = ExponentialBackoffRetryPolicy(jitter = 0.0))
                 val pendenz = pendenz { register(type) { _, _ -> } }
                 val id = pendenz.enqueue(type, Greeting("Dan"))
                 store.runInTransaction { store.claim(it, "dead-worker", setOf("greet"), 1, clock.now) }
@@ -287,7 +288,11 @@ class TaskListenerTest {
         fun `listener - repeat of a resumed task under its key - hears no second hold`() =
             runBlocking<Unit> {
                 // Arrange
-                val refund = TaskType.json<Greeting>("refund", hold = Hold.always("second pair of eyes"))
+                val refund =
+                    TaskType.json<Greeting>(
+                        "refund",
+                        holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
+                    )
                 val pendenz = pendenz { register(refund) { _, _ -> } }
                 val id =
                     pendenz.enqueue(refund, Greeting("Ada")) {
@@ -365,7 +370,11 @@ class TaskListenerTest {
 
     @Nested
     inner class Cycles {
-        private val refund = TaskType.json<Greeting>("refund", hold = Hold.always("second pair of eyes"))
+        private val refund =
+            TaskType.json<Greeting>(
+                "refund",
+                holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
+            )
         private val payloads = CycleTaskDefinition.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
 
         @Test

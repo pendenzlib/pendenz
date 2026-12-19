@@ -14,7 +14,7 @@ import java.time.Duration
  * One object per worker and component. The steps of a component run one after the other; the lock is for a
  * dispatcher that moves a coroutine between threads.
  */
-internal class RepeatedFailures(
+internal class FailureLogLimiter(
     private val interval: Duration,
     private val nanoTime: () -> Long = System::nanoTime,
 ) {
@@ -30,7 +30,7 @@ internal class RepeatedFailures(
      * to be logged, and null when it is counted instead.
      */
     @Synchronized
-    fun failed(step: String): Long? {
+    fun recordFailure(step: String): Long? {
         if (interval.isZero) return 0
         val now = nanoTime()
         val state = steps[step]
@@ -59,14 +59,14 @@ internal class RepeatedFailures(
      * there were any, which is then worth a line, and null otherwise.
      */
     @Synchronized
-    fun ran(step: String): Long? {
+    fun recordSuccess(step: String): Long? {
         val state = steps[step] ?: return null
         return state.leftOut.takeIf { it > 0 }?.also { state.leftOut = 0 }
     }
 
     companion object {
         /** What the entry of a failure ends with: nothing, or the number of failures left out before it. */
-        fun leftOut(count: Long): String =
+        fun formatLeftOut(count: Long): String =
             if (count == 0L) "" else "; $count more failure(s) since the entry before were not logged"
 
         /** The end of the line a run without a failure writes. */

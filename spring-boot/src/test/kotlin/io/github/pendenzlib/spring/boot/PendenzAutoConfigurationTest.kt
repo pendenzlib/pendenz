@@ -2,7 +2,7 @@ package io.github.pendenzlib.spring.boot
 
 import io.github.pendenzlib.EnqueueOptions
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.ResultHandler
+import io.github.pendenzlib.ResultProducingTaskHandler
 import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskHandler
 import io.github.pendenzlib.TaskStatus
@@ -970,7 +970,7 @@ class PendenzAutoConfigurationTest {
             TaskRegistration.of(SEND_WITH_RECEIPT, RECEIPT) { _, invoice -> Receipt(invoice.number) }
     }
 
-    class ReceiptHandler : ResultHandler<Long, Invoice, Receipt> {
+    class ReceiptHandler : ResultProducingTaskHandler<Long, Invoice, Receipt> {
         override suspend fun handle(
             context: TaskContext<Long>,
             payload: Invoice,

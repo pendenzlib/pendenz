@@ -2,7 +2,7 @@ package io.github.pendenzlib.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.pendenzlib.Hold;
+import io.github.pendenzlib.HoldOnEnqueueRule;
 import io.github.pendenzlib.payload.PayloadCodec;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
@@ -105,7 +105,7 @@ class PendenzMcpFromJavaTest {
     @Test
     void getTask_reasonTextFromALambdaAndErrorTextEverything_showsTheReasonTheRuleLetsThrough() {
         // Arrange
-        TaskType<Greeting> vetted = GREET.toBuilder().hold(Hold.always("second pair of eyes")).build();
+        TaskType<Greeting> vetted = GREET.toBuilder().holdOnEnqueueRule(HoldOnEnqueueRule.always("second pair of eyes")).build();
         try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(vetted, (ctx, p) -> {}).build();
                 PendenzMcp<Long> mcp = PendenzMcp.builder(pendenz.asKotlin(), IdType.BIGINT, "ticket-agent")
                         .tool(vetted, "Greets a customer by name.", SCHEMA)

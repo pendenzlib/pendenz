@@ -5,7 +5,7 @@ import io.github.pendenzlib.TaskRecord
 import java.time.Instant
 
 /**
- * Where a schedule stands, as [Pendenz.schedules] reads it from the table
+ * Where a schedule stands, as [Pendenz.readSchedules] reads it from the table
  * (ADR 0034). Both records are ordinary occurrences: tasks of [type]
  * created by the schedule.
  *

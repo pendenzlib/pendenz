@@ -509,7 +509,7 @@ public class JdbcTaskStore<ID : Any>
                 query.correlationId?.let { bind.setString(it) }
                 query.lane?.let { bind.setString(it) }
                 query.parentId?.let { bind.setId(it) }
-                query.olderThan?.let {
+                query.cursor?.let {
                     bind.setInstant(it.createdAt)
                     bind.setId(it.id)
                 }
@@ -525,7 +525,7 @@ public class JdbcTaskStore<ID : Any>
             val rows =
                 connection.runQuery(sql.readBacklog, { bind ->
                     bind.setInstant(now)
-                    bind.setStringArray(connection, Backlog.STATUSES.map { it.name })
+                    bind.setStringArray(connection, Backlog.COUNTED_STATUSES.map { it.name })
                 }) { resultSet ->
                     buildList {
                         while (resultSet.next()) {
@@ -534,7 +534,7 @@ public class JdbcTaskStore<ID : Any>
                                     type = resultSet.getString(names.type),
                                     status = TaskStatus.valueOf(resultSet.getString(names.status)),
                                     count = resultSet.getLong(TaskSql.BACKLOG_COUNT_ALIAS),
-                                    oldestDue = resultSet.getInstant(TaskSql.BACKLOG_OLDEST_DUE_ALIAS),
+                                    oldestDueAt = resultSet.getInstant(TaskSql.BACKLOG_OLDEST_DUE_ALIAS),
                                 ),
                             )
                         }

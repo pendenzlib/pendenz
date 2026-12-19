@@ -1,6 +1,6 @@
 package io.github.pendenzlib.schedule
 
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskRecord
@@ -39,7 +39,7 @@ class RecurringTaskEndToEndTest {
         val target: String,
     )
 
-    private val healthCheck = TaskType.json<Probe>("health-check", retryPolicy = NoRetry)
+    private val healthCheck = TaskType.json<Probe>("health-check", retryPolicy = NoRetryPolicy)
     private val checked = CopyOnWriteArrayList<Instant>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()
@@ -90,7 +90,7 @@ class RecurringTaskEndToEndTest {
         }
 
     @Test
-    fun `schedules - occurrence succeeded on PostgreSQL - lastSuccess and next read from the table`() =
+    fun `readSchedules - occurrence succeeded on PostgreSQL - lastSuccess and next read from the table`() =
         runBlocking<Unit> {
             // Arrange
             val clock = MutableClock(Instant.parse("2026-10-19T09:20:00Z"))
@@ -99,7 +99,7 @@ class RecurringTaskEndToEndTest {
             clock.now = Instant.parse("2026-10-19T10:00:00Z")
             pendenz.runPending()
 
-            val state = pendenz.schedules().single()
+            val state = pendenz.readSchedules().single()
 
             assertThat(state.name).isEqualTo("health")
             assertThat(state.lastSucceededOccurrence?.runAt).isEqualTo(Instant.parse("2026-10-19T10:00:00Z"))
@@ -107,7 +107,7 @@ class RecurringTaskEndToEndTest {
         }
 
     private suspend fun occurrences(pendenz: Pendenz<Long>): List<TaskRecord<Long>> =
-        pendenz.tasks(TaskQuery(createdBy = "schedule:health"))
+        pendenz.readTasks(TaskQuery(createdBy = "schedule:health"))
 
     private fun pendenz(
         clock: Clock,

@@ -1,6 +1,6 @@
 package io.github.pendenzlib.notify
 
-import io.github.pendenzlib.WakeUp
+import io.github.pendenzlib.WorkerWakeUpStrategy
 import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import kotlinx.coroutines.CompletableDeferred
@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicReference
 import javax.sql.DataSource
 
 /**
- * A [WakeUp] that listens for the trigger of
+ * A [WorkerWakeUpStrategy] that listens for the trigger of
  * `PostgresDdl.notifyTrigger` and wakes workers the moment a task of a
  * type they handle becomes pending. See ADR 0014.
  *
@@ -39,7 +39,7 @@ public class PostgresNotify private constructor(
     private val dataSource: DataSource,
     public val channel: String,
     private val livenessInterval: Duration,
-) : WakeUp,
+) : WorkerWakeUpStrategy,
     AutoCloseable {
     private val log = LoggerFactory.getLogger(PostgresNotify::class.java)
     private val waiters = ConcurrentHashMap.newKeySet<Waiter>()

@@ -1,12 +1,12 @@
 package io.github.pendenzlib.mcp
 
-import io.github.pendenzlib.Hold
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.HoldOnEnqueueRule
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.TaskResult
+import io.github.pendenzlib.TaskResultConfig
+import io.github.pendenzlib.TaskResultVerdict
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
-import io.github.pendenzlib.Verdict
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.mcp.testing.McpHttpClient
 import io.github.pendenzlib.schema.IdType
@@ -58,23 +58,23 @@ class McpEndToEndTest {
     private val escalate =
         TaskType.json<Escalation>(
             "escalate-ticket",
-            retryPolicy = NoRetry,
-            hold = Hold.rule { createdBy, _ -> AGENT_HOLD.takeIf { createdBy == AGENT } },
+            retryPolicy = NoRetryPolicy,
+            holdOnEnqueueRule = HoldOnEnqueueRule.of { createdBy, _ -> AGENT_HOLD.takeIf { createdBy == AGENT } },
             preview = {
                 require(it.reason.isNotBlank()) { "an escalation needs a reason" }
                 "Escalate ticket ${it.ticketId}: ${it.reason}"
             },
         )
-    private val reply = TaskType.json<Reply>("reply-to-ticket", retryPolicy = NoRetry)
-    private val notify = TaskType.json<Reply>("notify-customer", retryPolicy = NoRetry)
+    private val reply = TaskType.json<Reply>("reply-to-ticket", retryPolicy = NoRetryPolicy)
+    private val notify = TaskType.json<Reply>("notify-customer", retryPolicy = NoRetryPolicy)
     private val counted =
-        TaskResult.json<Reply, Answer> { _, answer ->
+        TaskResultConfig.json<Reply, Answer> { _, answer ->
             if (answer.sentences >
                 0
             ) {
-                Verdict.accept()
+                TaskResultVerdict.accept()
             } else {
-                Verdict.reject("empty")
+                TaskResultVerdict.reject("empty")
             }
         }
 
@@ -216,7 +216,7 @@ class McpEndToEndTest {
 
                 // Assert
                 assertThat(second.text("id")).isEqualTo(first.text("id"))
-                assertThat(pendenz.tasks()).hasSize(1)
+                assertThat(pendenz.readTasks()).hasSize(1)
             }
 
         @Test
@@ -238,7 +238,7 @@ class McpEndToEndTest {
                 // Assert
                 assertThat(answer.isError).isFalse()
                 assertThat(answer.text("id")).isNotEqualTo(clerks.toString())
-                assertThat(pendenz.tasks().map { it.createdBy }).containsExactlyInAnyOrder(null, AGENT)
+                assertThat(pendenz.readTasks().map { it.createdBy }).containsExactlyInAnyOrder(null, AGENT)
             }
 
         @Test
@@ -276,7 +276,7 @@ class McpEndToEndTest {
                 // Assert
                 assertThat(answer.isError).isTrue()
                 assertThat(answer.text("error")).contains("runAt")
-                assertThat(pendenz.tasks()).isEmpty()
+                assertThat(pendenz.readTasks()).isEmpty()
             }
 
         @Test
@@ -297,7 +297,7 @@ class McpEndToEndTest {
                 // Assert
                 assertThat(answer.isError).isTrue()
                 assertThat(answer.text("error")).doesNotContain("the call failed on the server")
-                assertThat(pendenz.tasks()).isEmpty()
+                assertThat(pendenz.readTasks()).isEmpty()
             }
 
         @Test
@@ -332,7 +332,7 @@ class McpEndToEndTest {
 
                 // Assert
                 assertThat(answer.isError).isTrue()
-                assertThat(pendenz.tasks()).isEmpty()
+                assertThat(pendenz.readTasks()).isEmpty()
             }
 
         @Test
@@ -355,7 +355,7 @@ class McpEndToEndTest {
                 // Assert
                 assertThat(answer.isError).isTrue()
                 assertThat(answer.text("error")).contains("reply-to-ticket")
-                assertThat(pendenz.tasks()).isEmpty()
+                assertThat(pendenz.readTasks()).isEmpty()
             }
 
         @Test
@@ -371,14 +371,24 @@ class McpEndToEndTest {
                 // Assert
                 assertThat(answer.isError).isTrue()
                 assertThat(answer.text("error")).contains("an escalation needs a reason")
-                assertThat(pendenz.tasks()).isEmpty()
+                assertThat(pendenz.readTasks()).isEmpty()
             }
 
         @Test
         fun `enqueue tool - hold rule returns a blank reason - the general error, not a refused input`() =
             runBlocking<Unit> {
                 // Arrange
-                val vetted = TaskType.json<Reply>("vetted-reply", hold = Hold.rule { _, _ -> " " })
+                val vetted =
+                    TaskType.json<Reply>(
+                        "vetted-reply",
+                        holdOnEnqueueRule =
+                            HoldOnEnqueueRule.of {
+                                _,
+                                _,
+                                ->
+                                " "
+                            },
+                    )
                 val pendenz =
                     Pendenz.create(table) {
                         dataSource(db.dataSource)
@@ -396,7 +406,7 @@ class McpEndToEndTest {
                 // Assert
                 assertThat(answer.isError).isTrue()
                 assertThat(answer.text("error")).isEqualTo("the call failed on the server; the error is in its log")
-                assertThat(pendenz.tasks()).isEmpty()
+                assertThat(pendenz.readTasks()).isEmpty()
             }
 
         @Test
@@ -412,7 +422,7 @@ class McpEndToEndTest {
                 // Assert
                 assertThat(answer.isError).isTrue()
                 assertThat(answer.text("error")).isEqualTo("task type 'reply-to-ticket' is not accepted at the moment")
-                assertThat(pendenz.tasks()).isEmpty()
+                assertThat(pendenz.readTasks()).isEmpty()
             }
 
         @Test
@@ -427,7 +437,7 @@ class McpEndToEndTest {
 
                 // Assert
                 assertThat(answer.isError).isFalse()
-                assertThat(pendenz.tasks()).singleElement().extracting { it.type }.isEqualTo("escalate-ticket")
+                assertThat(pendenz.readTasks()).singleElement().extracting { it.type }.isEqualTo("escalate-ticket")
             }
 
         @ParameterizedTest
@@ -445,7 +455,7 @@ class McpEndToEndTest {
                 // Assert
                 assertThat(answer.isError).isTrue()
                 assertThat(answer.text("error")).isEqualTo("the call failed on the server; the error is in its log")
-                assertThat(pendenz.tasks()).isEmpty()
+                assertThat(pendenz.readTasks()).isEmpty()
             }
 
         @Test
@@ -484,7 +494,7 @@ class McpEndToEndTest {
 
                 // Assert
                 assertThat(answer.text("preview")).isEqualTo("Escalate ticket 42: VIP")
-                assertThat(pendenz.tasks()).isEmpty()
+                assertThat(pendenz.readTasks()).isEmpty()
             }
 
         @Test
@@ -980,7 +990,7 @@ class McpEndToEndTest {
                 // Assert
                 assertThatThrownBy { client.call("reply-to-ticket", """{"payload": {"ticketId": 1, "text": "Hi"}}""") }
                     .hasMessageContaining("503")
-                assertThat(pendenz.tasks()).isEmpty()
+                assertThat(pendenz.readTasks()).isEmpty()
             }
     }
 
@@ -991,7 +1001,7 @@ class McpEndToEndTest {
             dataSource(db.dataSource)
             register(escalate) { _, _ -> }
             register(reply, counted) { ctx, r ->
-                ctx.provenance("rules", "2026-10")
+                ctx.addProvenance("rules", "2026-10")
                 ctx.enqueue(notify, r)
                 Answer(r.text.split(". ").size)
             }

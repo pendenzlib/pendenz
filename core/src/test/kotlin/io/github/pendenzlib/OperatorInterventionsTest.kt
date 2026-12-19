@@ -20,7 +20,7 @@ class OperatorInterventionsTest {
         val name: String,
     )
 
-    private val greet = TaskType.json<Greeting>("greet", retryPolicy = NoRetry)
+    private val greet = TaskType.json<Greeting>("greet", retryPolicy = NoRetryPolicy)
 
     @Nested
     inner class Restart {
@@ -147,7 +147,11 @@ class OperatorInterventionsTest {
         fun `restart - held task that was cancelled - PENDING and run without a resume`() =
             runBlocking<Unit> {
                 // Arrange
-                val vetted = TaskType.json<Greeting>("vetted", hold = Hold.always("second pair of eyes"))
+                val vetted =
+                    TaskType.json<Greeting>(
+                        "vetted",
+                        holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
+                    )
                 val greeted = CopyOnWriteArrayList<String>()
                 val pendenz =
                     Pendenz.create {
@@ -190,7 +194,7 @@ class OperatorInterventionsTest {
                 pendenz.runPending()
 
                 // Assert
-                val reminders = pendenz.tasks(TaskQuery(types = setOf("remind")))
+                val reminders = pendenz.readTasks(TaskQuery(types = setOf("remind")))
                 assertThat(reminders.count { it.idempotencyKey == "remind-Ada" }).isEqualTo(1)
                 assertThat(reminders.count { it.idempotencyKey == null }).isEqualTo(2)
             }

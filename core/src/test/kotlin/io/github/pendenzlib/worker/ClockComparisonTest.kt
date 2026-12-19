@@ -1,6 +1,6 @@
 package io.github.pendenzlib.worker
 
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
@@ -79,7 +79,7 @@ class ClockComparisonTest {
 
     private val clock = MutableClock()
     private val store = WithDatabaseTime(InMemoryTaskStore(IdType.BIGINT)).also { it.clock = clock }
-    private val closeInvoice = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetry)
+    private val closeInvoice = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
     private val pendenz =
         Pendenz.create {
             store(store)
@@ -98,27 +98,27 @@ class ClockComparisonTest {
     @Nested
     inner class ClockDifference {
         @Test
-        fun `clockDifference - clock 30 s ahead of the database - 30 s`() =
+        fun `measureClockDifference - clock 30 s ahead of the database - 30 s`() =
             runBlocking<Unit> {
                 store.answer = { clock.now.minusSeconds(30) }
 
-                val difference = pendenz.clockDifference()
+                val difference = pendenz.measureClockDifference()
 
                 assertThat(difference).isEqualTo(Duration.ofSeconds(30))
             }
 
         @Test
-        fun `clockDifference - clock 30 s behind the database - minus 30 s`() =
+        fun `measureClockDifference - clock 30 s behind the database - minus 30 s`() =
             runBlocking<Unit> {
                 store.answer = { clock.now.plusSeconds(30) }
 
-                val difference = pendenz.clockDifference()
+                val difference = pendenz.measureClockDifference()
 
                 assertThat(difference).isEqualTo(Duration.ofSeconds(-30))
             }
 
         @Test
-        fun `clockDifference - database answers after 2 s with a time in between - zero`() =
+        fun `measureClockDifference - database answers after 2 s with a time in between - zero`() =
             runBlocking<Unit> {
                 // Arrange: the clock moves by two seconds while the database answers
                 store.answer = {
@@ -127,13 +127,13 @@ class ClockComparisonTest {
                     asked.plusSeconds(1)
                 }
 
-                val difference = pendenz.clockDifference()
+                val difference = pendenz.measureClockDifference()
 
                 assertThat(difference).isEqualTo(Duration.ZERO)
             }
 
         @Test
-        fun `clockDifference - database answers after 2 s with a time 5 s before the first reading - 5 s`() =
+        fun `measureClockDifference - database answers after 2 s with a time 5 s before the first reading - 5 s`() =
             runBlocking<Unit> {
                 // Arrange: the two seconds the answer took are not part of the difference
                 store.answer = {
@@ -142,61 +142,61 @@ class ClockComparisonTest {
                     asked.minusSeconds(5)
                 }
 
-                val difference = pendenz.clockDifference()
+                val difference = pendenz.measureClockDifference()
 
                 assertThat(difference).isEqualTo(Duration.ofSeconds(5))
             }
 
         @Test
-        fun `clockDifference - clock 10 s ahead, the connection takes 11 s to arrive - 10 s`() =
+        fun `measureClockDifference - clock 10 s ahead, the connection takes 11 s to arrive - 10 s`() =
             runBlocking<Unit> {
                 // Arrange: the wait for the connection is longer than the difference and must not hide it
                 store.connectionWait = Duration.ofSeconds(11)
                 store.answer = { clock.now.minusSeconds(10) }
 
-                val difference = pendenz.clockDifference()
+                val difference = pendenz.measureClockDifference()
 
                 assertThat(difference).isEqualTo(Duration.ofSeconds(10))
             }
 
         @Test
-        fun `clockDifference - store with a read path - asks the database in a read transaction`() =
+        fun `measureClockDifference - store with a read path - asks the database in a read transaction`() =
             runBlocking<Unit> {
                 store.answer = { clock.now }
 
-                pendenz.clockDifference()
+                pendenz.measureClockDifference()
 
                 assertThat(store.calls).containsExactly(READ_PATH, ASKED_FOR_TIME)
             }
 
         @Test
-        fun `clockDifference - clock 500 ns past the microsecond the database returns - zero`() =
+        fun `measureClockDifference - clock 500 ns past the microsecond the database returns - zero`() =
             runBlocking<Unit> {
                 // Arrange
                 val microsecond = Instant.parse("2026-12-12T09:00:00.123456Z")
                 clock.now = microsecond.plusNanos(500)
                 store.answer = { microsecond }
 
-                val difference = pendenz.clockDifference()
+                val difference = pendenz.measureClockDifference()
 
                 assertThat(difference).isEqualTo(Duration.ZERO)
             }
 
         @Test
-        fun `clockDifference - clock one microsecond ahead of the database - one microsecond`() =
+        fun `measureClockDifference - clock one microsecond ahead of the database - one microsecond`() =
             runBlocking<Unit> {
                 // Arrange
                 val microsecond = Instant.parse("2026-12-12T09:00:00.123456Z")
                 clock.now = microsecond.plusNanos(1_000)
                 store.answer = { microsecond }
 
-                val difference = pendenz.clockDifference()
+                val difference = pendenz.measureClockDifference()
 
                 assertThat(difference).isEqualTo(Duration.ofNanos(1_000))
             }
 
         @Test
-        fun `clockDifference - in-memory store, which has no database - null`() =
+        fun `measureClockDifference - in-memory store, which has no database - null`() =
             runBlocking<Unit> {
                 val inMemory =
                     Pendenz.create {
@@ -204,7 +204,7 @@ class ClockComparisonTest {
                         register(closeInvoice) { _, _ -> }
                     }
 
-                val difference = inMemory.clockDifference()
+                val difference = inMemory.measureClockDifference()
 
                 assertThat(difference).isNull()
             }

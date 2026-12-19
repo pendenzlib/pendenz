@@ -1,7 +1,7 @@
 package io.github.pendenzlib.store
 
 import io.github.pendenzlib.TaskStatus
-import io.github.pendenzlib.TaskStatusTransitions
+import io.github.pendenzlib.TaskStatusTransitionUtils
 import java.time.Instant
 import java.util.Collections
 
@@ -22,10 +22,10 @@ import java.util.Collections
  */
 internal object OperatorMoveUtils {
     /** The states a pause holds a task from: those an operator may hold from. A held task is left alone. */
-    val pausableStatuses: Set<TaskStatus> = TaskStatusTransitions.holdable
+    val pausableStatuses: Set<TaskStatus> = TaskStatusTransitionUtils.holdableStatuses
 
     /** The states a cycle's cancel takes its tasks from. */
-    val cancellableStatuses: Set<TaskStatus> = TaskStatusTransitions.cancellable
+    val cancellableStatuses: Set<TaskStatus> = TaskStatusTransitionUtils.cancellableStatuses
 
     /** The states that keep a cycle from finishing: every one that is not finished. */
     val unfinishedStatuses: Set<TaskStatus> = freeze(TaskStatus.entries.filter { !it.isFinished })

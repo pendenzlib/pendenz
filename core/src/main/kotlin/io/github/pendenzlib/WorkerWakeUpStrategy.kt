@@ -11,7 +11,7 @@ import java.time.Duration
  * The poll interval stays the upper bound either way: tasks become due by
  * time, and an announcement can be lost while a connection is down.
  */
-public fun interface WakeUp {
+public fun interface WorkerWakeUpStrategy {
     /**
      * Returns when a task of one of [types] may have become pending, or
      * after [atMost], whichever comes first.
@@ -24,6 +24,6 @@ public fun interface WakeUp {
     public companion object {
         /** Waits for the whole interval: plain polling, the default. */
         @JvmField
-        public val POLLING: WakeUp = WakeUp { _, atMost -> delay(atMost.toMillis()) }
+        public val POLLING: WorkerWakeUpStrategy = WorkerWakeUpStrategy { _, atMost -> delay(atMost.toMillis()) }
     }
 }

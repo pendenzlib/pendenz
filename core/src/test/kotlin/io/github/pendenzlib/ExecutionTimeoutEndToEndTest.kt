@@ -54,7 +54,7 @@ class ExecutionTimeoutEndToEndTest {
     fun stopWorkers() = runBlocking<Unit> { workers.forEach { it.cancelAndJoin() } }
 
     private fun importOrders(inCode: Duration? = null): TaskType<Orders> =
-        TaskType.json<Orders>("import-orders", retryPolicy = NoRetry, executionTimeout = inCode)
+        TaskType.json<Orders>("import-orders", retryPolicy = NoRetryPolicy, executionTimeout = inCode)
 
     private fun queue(
         type: TaskType<Orders>,
@@ -240,7 +240,7 @@ class ExecutionTimeoutEndToEndTest {
             }
 
         @Test
-        fun `executionTimeouts - rows of a month, of zero and of NULL for three types - lists all as not usable`() =
+        fun `readExecutionTimeouts - rows of a month, of zero and of NULL for three types - lists all as not usable`() =
             runBlocking<Unit> {
                 // Arrange
                 withoutCheck()
@@ -249,12 +249,14 @@ class ExecutionTimeoutEndToEndTest {
                 db.sql("""INSERT INTO "${timeoutTable.name}" VALUES ('archive-orders', NULL)""")
                 val pendenz = queue(importOrders()) { _, _ -> }
 
-                val rows = pendenz.executionTimeouts()
+                val rows = pendenz.readExecutionTimeouts()
 
-                assertThat(rows.map { "${it.type} byCalendar=${it.byCalendar} usable=${it.usable}" }).containsExactly(
-                    "archive-orders byCalendar=false usable=false",
-                    "export-orders byCalendar=false usable=false",
-                    "import-orders byCalendar=true usable=false",
+                assertThat(
+                    rows.map { "${it.type} isCalendarBased=${it.isCalendarBased} isUsable=${it.isUsable}" },
+                ).containsExactly(
+                    "archive-orders isCalendarBased=false isUsable=false",
+                    "export-orders isCalendarBased=false isUsable=false",
+                    "import-orders isCalendarBased=true isUsable=false",
                 )
             }
     }

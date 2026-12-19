@@ -1,9 +1,9 @@
 package io.github.pendenzlib.listener
 
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.Produced
 import io.github.pendenzlib.RetryLaterException
 import io.github.pendenzlib.TaskContext
+import io.github.pendenzlib.ValidatedTaskResult
 
 /**
  * Code that encloses every handler run: a logging context, a span, an
@@ -39,14 +39,14 @@ public fun interface TaskInterceptor<ID : Any> {
 internal class TaskInterceptorRunner<ID : Any>(
     private val interceptors: List<TaskInterceptor<ID>>,
     private val context: TaskContext<ID>,
-    private val handler: suspend () -> Produced,
+    private val handler: suspend () -> ValidatedTaskResult,
 ) {
-    private var produced: Produced? = null
+    private var validatedResult: ValidatedTaskResult? = null
     private var thrown: Throwable? = null
 
-    suspend fun run(): Produced {
+    suspend fun run(): ValidatedTaskResult {
         enter(0)
-        produced?.let { return it }
+        validatedResult?.let { return it }
         // An interceptor caught what the handler threw and returned: the run still failed
         thrown?.let { throw it }
         error("the handler of task ${context.id} produced nothing")
@@ -74,7 +74,7 @@ internal class TaskInterceptorRunner<ID : Any>(
     @Suppress("TooGenericExceptionCaught") // kept to be rethrown should an interceptor swallow it
     private suspend fun runHandler() {
         try {
-            produced = handler()
+            validatedResult = handler()
         } catch (e: Throwable) {
             thrown = e
             throw e

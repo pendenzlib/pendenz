@@ -1,6 +1,6 @@
 package io.github.pendenzlib.listener
 
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.RetryLaterException
 import io.github.pendenzlib.TaskHandler
@@ -34,7 +34,7 @@ class TaskInterceptorTest {
     private val clock = MutableClock(Instant.parse("2026-11-06T09:00:00Z"))
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val calls = CopyOnWriteArrayList<String>()
-    private val send = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetry)
+    private val send = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
     private val inAnHour = Instant.parse("2026-11-06T10:00:00Z")
 
     @Nested

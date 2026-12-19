@@ -7,7 +7,7 @@ import io.github.pendenzlib.ExecutionTimeoutSetting
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskRecord
-import io.github.pendenzlib.TaskResult
+import io.github.pendenzlib.TaskResultConfig
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.connection.ConnectionProvider
@@ -155,15 +155,15 @@ public class PendenzJava<ID : Any> private constructor(
         return calls.future { Optional.ofNullable(pendenz.find(id)) }
     }
 
-    /** The tasks matching [query], newest first. See [Pendenz.tasks]. */
+    /** The tasks matching [query], newest first. See [Pendenz.readTasks]. */
     @JvmOverloads
-    public fun tasks(query: TaskQuery = TaskQuery()): List<TaskRecord<ID>> = blocking { pendenz.tasks(query) }
+    public fun tasks(query: TaskQuery = TaskQuery()): List<TaskRecord<ID>> = blocking { pendenz.readTasks(query) }
 
-    /** What waits in the table, per task type. See [Pendenz.backlog]. */
-    public fun backlog(): List<Backlog> = blocking { pendenz.backlog() }
+    /** What waits in the table, per task type. See [Pendenz.readBacklog]. */
+    public fun backlog(): List<Backlog> = blocking { pendenz.readBacklog() }
 
-    /** Where every schedule of this queue stands. See [Pendenz.schedules]. */
-    public fun schedules(): List<ScheduleState<ID>> = blocking { pendenz.schedules() }
+    /** Where every schedule of this queue stands. See [Pendenz.readSchedules]. */
+    public fun schedules(): List<ScheduleState<ID>> = blocking { pendenz.readSchedules() }
 
     /** The Kotlin queue behind this facade, for modules such as `pendenz-mcp` that build on it. */
     public fun asKotlin(): Pendenz<ID> = pendenz
@@ -223,8 +223,8 @@ public class PendenzJava<ID : Any> private constructor(
     /** Removes the timeout of the task type named [type] from the table. See [Pendenz.removeExecutionTimeout]. */
     public fun removeExecutionTimeout(type: String): Boolean = blocking { pendenz.removeExecutionTimeout(type) }
 
-    /** Every row of the timeout table as it stands, by type. See [Pendenz.executionTimeouts]. */
-    public fun executionTimeouts(): List<ExecutionTimeoutSetting> = blocking { pendenz.executionTimeouts() }
+    /** Every row of the timeout table as it stands, by type. See [Pendenz.readExecutionTimeouts]. */
+    public fun executionTimeouts(): List<ExecutionTimeoutSetting> = blocking { pendenz.readExecutionTimeouts() }
 
     /**
      * Runs every due task and returns how many ran, blocking the calling
@@ -242,9 +242,10 @@ public class PendenzJava<ID : Any> private constructor(
     /**
      * How far the clock of this queue is from the time of its database: positive when the clock is ahead,
      * negative when it is behind, empty when the store gives no time, as the in-memory store does. See
-     * [Pendenz.clockDifference] and ADR 0058.
+     * [Pendenz.measureClockDifference] and ADR 0058.
      */
-    public fun clockDifference(): Optional<Duration> = Optional.ofNullable(blocking { pendenz.clockDifference() })
+    public fun clockDifference(): Optional<Duration> =
+        Optional.ofNullable(blocking { pendenz.measureClockDifference() })
 
     /** Starts a worker on this queue's own threads. Close the handle, or this queue, to stop it. */
     @JvmOverloads
@@ -391,7 +392,7 @@ public class PendenzJava<ID : Any> private constructor(
         /** Registers a task type with a blocking handler that produces a result, stored and validated per [result]. */
         public fun <P : Any, R : Any> register(
             type: TaskType<P>,
-            result: TaskResult<P, R>,
+            result: TaskResultConfig<P, R>,
             handler: JavaResultHandler<ID, P, R>,
         ): Builder<ID> =
             apply {

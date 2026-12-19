@@ -6,9 +6,9 @@ import kotlinx.serialization.json.Json
 
 /**
  * A handler that produces a result (ADR 0020). Registered together with a
- * [TaskResult] that says how to store and validate it.
+ * [TaskResultConfig] that says how to store and validate it.
  */
-public fun interface ResultHandler<ID : Any, P : Any, R : Any> {
+public fun interface ResultProducingTaskHandler<ID : Any, P : Any, R : Any> {
     public suspend fun handle(
         context: TaskContext<ID>,
         payload: P,
@@ -16,12 +16,12 @@ public fun interface ResultHandler<ID : Any, P : Any, R : Any> {
 }
 
 /** What the worker does with a result after the handler returned it: accept, or refuse with a reason. */
-public sealed class Verdict {
-    public object Accept : Verdict()
+public sealed class TaskResultVerdict {
+    public object Accept : TaskResultVerdict()
 
     public class Reject(
         public val reason: String,
-    ) : Verdict() {
+    ) : TaskResultVerdict() {
         init {
             require(reason.isNotBlank()) { "a rejection needs a reason" }
         }
@@ -29,19 +29,19 @@ public sealed class Verdict {
 
     public companion object {
         @JvmStatic
-        public fun accept(): Verdict = Accept
+        public fun accept(): TaskResultVerdict = Accept
 
         @JvmStatic
-        public fun reject(reason: String): Verdict = Reject(reason)
+        public fun reject(reason: String): TaskResultVerdict = Reject(reason)
     }
 }
 
 /** Validates a result against the payload it was produced for. */
-public fun interface ResultValidator<P : Any, R : Any> {
+public fun interface TaskResultValidator<P : Any, R : Any> {
     public fun validate(
         payload: P,
         result: R,
-    ): Verdict
+    ): TaskResultVerdict
 }
 
 /**
@@ -54,17 +54,17 @@ public fun interface ResultValidator<P : Any, R : Any> {
  * task stays `RUNNING` until its lock times out and then runs again, to
  * the same end. The kotlinx and Jackson codecs produce JSON.
  */
-public class TaskResult<P : Any, R : Any>
+public class TaskResultConfig<P : Any, R : Any>
     @JvmOverloads
     constructor(
         public val codec: PayloadCodec<R>,
-        public val validator: ResultValidator<P, R> = ResultValidator { _, _ -> Verdict.Accept },
+        public val validator: TaskResultValidator<P, R> = TaskResultValidator { _, _ -> TaskResultVerdict.Accept },
     ) {
         public companion object {
             /** A `@Serializable` result stored as JSON, validated by [validator]. */
             public inline fun <P : Any, reified R : Any> json(
                 json: Json = Json,
-                validator: ResultValidator<P, R> = ResultValidator { _, _ -> Verdict.Accept },
-            ): TaskResult<P, R> = TaskResult(KotlinxJsonPayloadCodec.of<R>(json), validator)
+                validator: TaskResultValidator<P, R> = TaskResultValidator { _, _ -> TaskResultVerdict.Accept },
+            ): TaskResultConfig<P, R> = TaskResultConfig(KotlinxJsonPayloadCodec.of<R>(json), validator)
         }
     }

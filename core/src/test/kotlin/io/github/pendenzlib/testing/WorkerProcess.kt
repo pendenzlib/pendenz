@@ -1,6 +1,6 @@
 package io.github.pendenzlib.testing
 
-import io.github.pendenzlib.ExponentialBackoff
+import io.github.pendenzlib.ExponentialBackoffRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
@@ -29,7 +29,7 @@ object WorkerProcess {
 
     /** A killed worker's attempt counts as failed (ADR 0026); the retry follows one second later, no jitter. */
     val HANDOVER: TaskType<Handover> =
-        TaskType.json<Handover>("handover", retryPolicy = ExponentialBackoff(jitter = 0.0))
+        TaskType.json<Handover>("handover", retryPolicy = ExponentialBackoffRetryPolicy(jitter = 0.0))
 
     /**
      * Short enough for a test, long enough that a living worker sends many heartbeats per timeout, and

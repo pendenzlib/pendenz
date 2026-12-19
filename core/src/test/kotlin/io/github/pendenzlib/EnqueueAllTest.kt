@@ -35,7 +35,13 @@ class EnqueueAllTest {
     private val refund =
         TaskType.json<Refund>(
             "refund",
-            hold = Hold.rule { _, refund -> "more than 1000".takeIf { refund!!.amount > 1000 } },
+            holdOnEnqueueRule =
+                HoldOnEnqueueRule.of {
+                    _,
+                    refund,
+                    ->
+                    "more than 1000".takeIf { refund!!.amount > 1000 }
+                },
         )
     private val unregistered = TaskType.json<Order>("archive-order")
 

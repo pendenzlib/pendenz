@@ -16,13 +16,14 @@ import java.sql.SQLException
  * constraint and leaves out the values of the row. The whole exception of
  * the write is the [cause], for a listener or an [LastErrorFormatter].
  *
- * @property refused true when the database refused the statement: a SQL state of class 22, 23 or 42. Running
- *   the handler again then ends in the same refusal until its cause is removed, and [ExponentialBackoff] gives
- *   up. False for any other failure, such as a connection pool that stayed exhausted.
+ * @property isRefused true when the database refused the statement: a SQL state of class 22, 23 or 42. Running
+ *   the handler again then ends in the same refusal until its cause is removed, and
+ *   [ExponentialBackoffRetryPolicy] gives up. False for any other failure, such as a connection pool that stayed
+ *   exhausted.
  */
 public class OutcomeNotRecordedException(
     message: String,
-    @get:JvmName("isRefused") public val refused: Boolean,
+    public val isRefused: Boolean,
     cause: Throwable,
 ) : RuntimeException(message, cause) {
     internal companion object {
@@ -40,14 +41,14 @@ public class OutcomeNotRecordedException(
                     is TaskRunOutcome.Retry -> TaskStatus.SCHEDULED.name
                     is TaskRunOutcome.Failed -> TaskStatus.FAILED.name
                 }
-            val reported = RefusedWrite.reported(failure)
+            val reported = RefusedWriteDetector.findReportedFailure(failure)
             val firstLine =
                 reported.message
                     .orEmpty()
                     .lineSequence()
                     .first()
             val message = "outcome $what could not be recorded: ${reported.javaClass.name}: $firstLine"
-            return OutcomeNotRecordedException(message, RefusedWrite.isRefused(failure), failure)
+            return OutcomeNotRecordedException(message, RefusedWriteDetector.isRefused(failure), failure)
         }
     }
 }
@@ -62,14 +63,14 @@ public class OutcomeNotRecordedException(
  * exceptions it links with [SQLException.getNextException], where a
  * driver may keep the server's error of a batch.
  */
-internal object RefusedWrite {
-    private const val CHAIN_LIMIT = 20
+internal object RefusedWriteDetector {
+    private const val MAX_CHAIN_LENGTH = 20
     private const val CLASS_LENGTH = 2
     private const val CONNECTION_CLASS = "08"
     private val REFUSED_CLASSES = setOf("22", "23", "42")
 
     fun isRefused(failure: Throwable): Boolean =
-        sqlExceptions(failure).any { it.sqlState?.take(CLASS_LENGTH) in REFUSED_CLASSES }
+        findSqlExceptions(failure).any { it.sqlState?.take(CLASS_LENGTH) in REFUSED_CLASSES }
 
     /**
      * Whether the database answered with an error of its own: an SQL state
@@ -77,27 +78,27 @@ internal object RefusedWrite {
      * one the failure says nothing about the row that was written (ADR 0049).
      */
     fun isAnswer(failure: Throwable): Boolean =
-        sqlExceptions(failure).any { it.sqlState?.startsWith(CONNECTION_CLASS) == false }
+        findSqlExceptions(failure).any { it.sqlState?.startsWith(CONNECTION_CLASS) == false }
 
     /** Whether an [SQLException] among the causes carries this SQL [state]. */
     fun hasState(
         failure: Throwable,
         state: String,
-    ): Boolean = sqlExceptions(failure).any { it.sqlState == state }
+    ): Boolean = findSqlExceptions(failure).any { it.sqlState == state }
 
     /**
      * What the database reported: the innermost [SQLException] among the
      * causes, since a batch wraps the server's error in one that quotes the
      * statement. [failure] itself when there is none.
      */
-    fun reported(failure: Throwable): Throwable = sqlExceptions(failure).lastOrNull() ?: failure
+    fun findReportedFailure(failure: Throwable): Throwable = findSqlExceptions(failure).lastOrNull() ?: failure
 
     /** Outermost first; the linked exceptions of one follow it, before its own cause. */
-    private fun sqlExceptions(failure: Throwable): List<SQLException> =
+    private fun findSqlExceptions(failure: Throwable): List<SQLException> =
         generateSequence(failure) { it.cause }
-            .take(CHAIN_LIMIT)
+            .take(MAX_CHAIN_LENGTH)
             .filterIsInstance<SQLException>()
-            .flatMap { generateSequence(it) { linked -> linked.nextException }.take(CHAIN_LIMIT) }
+            .flatMap { generateSequence(it) { linked -> linked.nextException }.take(MAX_CHAIN_LENGTH) }
             .distinct()
             .toList()
 }

@@ -4,7 +4,7 @@
 
 package io.github.pendenzlib.javaapi
 
-import io.github.pendenzlib.ResultHandler
+import io.github.pendenzlib.ResultProducingTaskHandler
 import io.github.pendenzlib.TaskContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -20,18 +20,18 @@ public fun interface JavaResultHandler<ID : Any, P : Any, R : Any> {
     ): R
 }
 
-/** This handler as a [ResultHandler] that runs it on [dispatcher]; see [asTaskHandler]. */
+/** This handler as a [ResultProducingTaskHandler] that runs it on [dispatcher]; see [asTaskHandler]. */
 @JvmOverloads
 public fun <ID : Any, P : Any, R : Any> JavaResultHandler<ID, P, R>.asResultHandler(
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
-): ResultHandler<ID, P, R> = asResultHandler(dispatcher, emptyList())
+): ResultProducingTaskHandler<ID, P, R> = asResultHandler(dispatcher, emptyList())
 
 /** Like [asResultHandler], with [interceptors] around the handler on its thread, outermost first (ADR 0036). */
 public fun <ID : Any, P : Any, R : Any> JavaResultHandler<ID, P, R>.asResultHandler(
     dispatcher: CoroutineDispatcher,
     interceptors: List<BlockingTaskInterceptor<ID>>,
-): ResultHandler<ID, P, R> =
-    ResultHandler { context, payload ->
+): ResultProducingTaskHandler<ID, P, R> =
+    ResultProducingTaskHandler { context, payload ->
         blocking(dispatcher) {
             BlockingRun(interceptors, context) {
                 // Java can return null where Kotlin promises a value; fail the attempt here, naming the type
@@ -44,7 +44,7 @@ public fun <ID : Any, P : Any, R : Any> JavaResultHandler<ID, P, R>.asResultHand
         }
     }
 
-/** This handler as a [ResultHandler] that runs it on [executor]; see [asTaskHandler]. */
+/** This handler as a [ResultProducingTaskHandler] that runs it on [executor]; see [asTaskHandler]. */
 public fun <ID : Any, P : Any, R : Any> JavaResultHandler<ID, P, R>.asResultHandler(
     executor: Executor,
-): ResultHandler<ID, P, R> = asResultHandler(executor.asCoroutineDispatcher())
+): ResultProducingTaskHandler<ID, P, R> = asResultHandler(executor.asCoroutineDispatcher())

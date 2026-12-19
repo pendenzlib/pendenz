@@ -1,6 +1,6 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.RepeatedFailures
+import io.github.pendenzlib.FailureLogLimiter
 import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.listener.QueueOperation
 import io.github.pendenzlib.listener.TaskListener
@@ -30,7 +30,7 @@ internal class RecurringCyclePlanner<ID : Any>(
     private val registry: TaskRegistry<ID>,
     private val clock: Clock,
     private val listener: TaskListener<ID>,
-    private val failures: RepeatedFailures,
+    private val failureLogLimiter: FailureLogLimiter,
 ) {
     private val log = LoggerFactory.getLogger(RecurringCyclePlanner::class.java)
 
@@ -62,18 +62,18 @@ internal class RecurringCyclePlanner<ID : Any>(
         }
         val failure = first
         if (failure == null) {
-            failures.ran(PLANNING_STEP_NAME)?.let { leftOut ->
-                log.info("no recurrence of cycles failed in this pass; ${RepeatedFailures.RUNS_AGAIN}", leftOut)
+            failureLogLimiter.recordSuccess(PLANNING_STEP_NAME)?.let { leftOut ->
+                log.info("no recurrence of cycles failed in this pass; ${FailureLogLimiter.RUNS_AGAIN}", leftOut)
             }
             return
         }
-        failures.failed(PLANNING_STEP_NAME)?.let { leftOut ->
+        failureLogLimiter.recordFailure(PLANNING_STEP_NAME)?.let { leftOut ->
             log.error(
                 "{} recurrence(s) of cycles could not be planned for, the first is that of type {}; " +
                     "the next pass tries again{}",
                 failed,
                 failure.first,
-                RepeatedFailures.leftOut(leftOut),
+                FailureLogLimiter.formatLeftOut(leftOut),
                 failure.second,
             )
         }

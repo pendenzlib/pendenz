@@ -1,6 +1,6 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.Retention
 import io.github.pendenzlib.RetryPolicy
@@ -65,14 +65,14 @@ class PlannedCycleEndToEndTest {
 
     private fun type(
         name: String,
-        retryPolicy: RetryPolicy = NoRetry,
+        retryPolicy: RetryPolicy = NoRetryPolicy,
         retention: Retention = Retention.Keep,
     ): TaskType<Invoice> =
         TaskType.columns(
             name,
             columns,
-            write = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
-            read = { Invoice(it.getLong("invoice_id"), it.getString("customer")) },
+            toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
+            toPayload = { Invoice(it.getLong("invoice_id"), it.getString("customer")) },
             retryPolicy = retryPolicy,
             retention = retention,
         )
@@ -414,7 +414,7 @@ class PlannedCycleEndToEndTest {
                 val cycle = pendenz.cycles.find(id)!!
                 assertThat(cycle.status).isEqualTo(CycleStatus.ACTIVE)
                 assertThat(cycle.startedAt).isNotNull()
-                val tasks = pendenz.tasks(TaskQuery(types = setOf("send-invoice")))
+                val tasks = pendenz.readTasks(TaskQuery(types = setOf("send-invoice")))
                 assertThat(tasks.map { it.payload["invoice_id"] }).containsExactlyInAnyOrder(1L, 2L, 3L, 4L, 5L)
                 assertThat(tasks).allSatisfy { task ->
                     assertThat(task.lane).isEqualTo("cycle:$id")

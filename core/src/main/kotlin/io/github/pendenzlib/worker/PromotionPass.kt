@@ -1,6 +1,6 @@
 package io.github.pendenzlib.worker
 
-import io.github.pendenzlib.RefusedWrite
+import io.github.pendenzlib.RefusedWriteDetector
 import io.github.pendenzlib.store.TaskStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -51,7 +51,7 @@ internal class PromotionPass<ID : Any>(
             val mayFollow = passes == 0 || (lastPromoted > 0 && passes < TaskPromoter.MAX_PASSES_IN_A_ROW)
             val noPass =
                 when {
-                    !RefusedWrite.isAnswer(failure) -> failure
+                    !RefusedWriteDetector.isAnswer(failure) -> failure
                     promoter.isAtBound -> PromotionBoundException(failure)
                     !mayFollow -> failure
                     else -> null
@@ -128,7 +128,7 @@ internal class PromotionPass<ID : Any>(
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
-                if (!RefusedWrite.isAnswer(exception)) throw exception
+                if (!RefusedWriteDetector.isAnswer(exception)) throw exception
                 if (ids.size == 1) {
                     promoter.setAside(ids.single(), now, exception)
                     setAside += ids.single()

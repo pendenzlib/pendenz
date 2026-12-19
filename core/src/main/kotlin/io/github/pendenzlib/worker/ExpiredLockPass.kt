@@ -1,12 +1,12 @@
 package io.github.pendenzlib.worker
 
 import io.github.pendenzlib.LockExpiredException
-import io.github.pendenzlib.RefusedWrite
-import io.github.pendenzlib.context
+import io.github.pendenzlib.RefusedWriteDetector
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
+import io.github.pendenzlib.toContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -86,8 +86,8 @@ internal class ExpiredLockPass<ID : Any>(
         } catch (exception: Exception) {
             val row = read
             when {
-                row == null || !RefusedWrite.isAnswer(exception) -> throw exception
-                RefusedWrite.isRefused(exception) -> recordNameOnly(row, now, exception)
+                row == null || !RefusedWriteDetector.isAnswer(exception) -> throw exception
+                RefusedWriteDetector.isRefused(exception) -> recordNameOnly(row, now, exception)
                 else -> setAside(row.task, now, exception)
             }
         }
@@ -111,7 +111,7 @@ internal class ExpiredLockPass<ID : Any>(
             "worker {} could not record the expired lock of task {}, writing the class name instead of the text: {}",
             workerId,
             row.task.id,
-            RefusedWrite.reported(refusal).toString(),
+            RefusedWriteDetector.findReportedFailure(refusal).toString(),
         )
         val nameOnly = row.nextAttempt.copy(error = LockExpiredException::class.java.name)
         try {
@@ -132,7 +132,7 @@ internal class ExpiredLockPass<ID : Any>(
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
-            if (!RefusedWrite.isAnswer(exception)) throw exception
+            if (!RefusedWriteDetector.isAnswer(exception)) throw exception
             setAside(row.task, now, exception)
         }
     }
@@ -151,7 +151,7 @@ internal class ExpiredLockPass<ID : Any>(
             setAsideFor,
             error,
         )
-        listener.onExpiredLockNotRecorded(task.context(), error)
+        listener.onExpiredLockNotRecorded(task.toContext(), error)
     }
 
     /** The transaction runs to its end even when the worker is being cancelled, like the poll's. */

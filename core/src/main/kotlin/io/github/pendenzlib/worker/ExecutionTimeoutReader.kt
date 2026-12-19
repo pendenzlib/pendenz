@@ -37,17 +37,21 @@ internal class ExecutionTimeoutReader<ID : Any>(
      */
     fun filterUsable(rows: List<ExecutionTimeoutSetting>): Map<String, Duration> {
         val own = rows.filter { it.type in registry.typeNames }
-        val (usable, wrong) = own.partition { it.usable }
+        val (usable, wrong) = own.partition { it.isUsable }
         reported.keys.retainAll(wrong.map { it.type }.toSet())
         wrong.forEach { row ->
             val last = reported.put(row.type, row)
-            if (last == null || last.timeout != row.timeout || last.byCalendar != row.byCalendar) logUnusableRow(row)
+            if (last == null || last.timeout != row.timeout ||
+                last.isCalendarBased != row.isCalendarBased
+            ) {
+                logUnusableRow(row)
+            }
         }
         return usable.associate { it.type to it.timeout }
     }
 
     private fun logUnusableRow(row: ExecutionTimeoutSetting) {
-        val why = if (row.byCalendar) "has months or years, which have no fixed length" else "is below 1 ms"
+        val why = if (row.isCalendarBased) "has months or years, which have no fixed length" else "is below 1 ms"
         log.warn(
             "worker {} skips the execution timeout of task type {} in the table: {} {}; the timeout from code applies",
             workerId,

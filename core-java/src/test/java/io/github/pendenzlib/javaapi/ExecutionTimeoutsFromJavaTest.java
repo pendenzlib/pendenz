@@ -60,7 +60,7 @@ class ExecutionTimeoutsFromJavaTest {
             assertThat(listed).hasSize(1);
             assertThat(listed.get(0).getType()).isEqualTo("greet");
             assertThat(listed.get(0).getTimeout()).isEqualTo(HALF_AN_HOUR);
-            assertThat(listed.get(0).getUsable()).isTrue();
+            assertThat(listed.get(0).isUsable()).isTrue();
         }
     }
 

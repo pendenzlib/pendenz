@@ -190,13 +190,13 @@ public class PendenzMetrics<ID : Any>
         }
 
         /**
-         * Reads [Pendenz.backlog] and [Pendenz.schedules] once and updates the
+         * Reads [Pendenz.readBacklog] and [Pendenz.readSchedules] once and updates the
          * backlog and schedule gauges; throws when a query fails. A queue
          * without schedules issues no query for them.
          */
         public suspend fun refreshBacklog(pendenz: Pendenz<*>) {
-            backlog.update(pendenz.backlog())
-            schedules.update(pendenz.schedules())
+            backlog.update(pendenz.readBacklog())
+            schedules.update(pendenz.readSchedules())
         }
 
         /**

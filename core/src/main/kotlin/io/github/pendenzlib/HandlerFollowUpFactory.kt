@@ -10,7 +10,7 @@ import io.github.pendenzlib.store.NewTask
 import java.time.Clock
 
 /** Builds the follow-ups a handler enqueues on its context (ADR 0019). */
-internal class Chain<ID : Any>(
+internal class HandlerFollowUpFactory<ID : Any>(
     private val registry: TaskRegistry<ID>,
     private val clock: Clock,
     private val cycles: CycleStore<ID>? = null,
@@ -20,7 +20,7 @@ internal class Chain<ID : Any>(
      * that a mistake fails the attempt with its own message and not the
      * write of the outcome.
      */
-    fun <P : Any> cycleStart(
+    fun <P : Any> createCycleStart(
         parent: TaskContext<ID>,
         type: TaskType<P>,
         tasks: CycleTaskDefinition<P>,
@@ -47,7 +47,7 @@ internal class Chain<ID : Any>(
                 if (!cycles.isQueryInsertSupported) {
                     throw UnsupportedOperationException("this store cannot run a query; use CycleTasks.of(payloads)")
                 }
-                type.hold.checkedReason(parent.createdBy, null)
+                type.holdOnEnqueueRule.evaluateChecked(parent.createdBy, null)
             }
 
             // A payload the mapping refuses and a reason of the hold rule that cannot be used fail here,
@@ -55,14 +55,14 @@ internal class Chain<ID : Any>(
             is CycleTaskDefinition.Payloads -> {
                 tasks.payloads.forEach {
                     type.encode(it)
-                    type.hold.checkedReason(parent.createdBy, it)
+                    type.holdOnEnqueueRule.evaluateChecked(parent.createdBy, it)
                 }
             }
         }
         return start
     }
 
-    fun <P : Any> followUp(
+    fun <P : Any> createFollowUp(
         parent: TaskContext<ID>,
         type: TaskType<P>,
         payload: P,
@@ -78,7 +78,7 @@ internal class Chain<ID : Any>(
             "lane '$lane' belongs to another cycle; a follow-up may only keep its parent's cycle lane"
         }
         val spec =
-            NewTaskSpec(
+            NewTaskDefinition(
                 runAt = options.runAt,
                 idempotencyKey = options.idempotencyKey,
                 createdBy = parent.createdBy,
@@ -88,7 +88,7 @@ internal class Chain<ID : Any>(
                 parentId = parent.id,
                 correlationId = parent.correlationId,
             )
-        return type.newTask(payload, spec, clock.instant())
+        return type.createNewTask(payload, spec, clock.instant())
     }
 
     /** A handler cannot set what its follow-ups and cycles inherit, nor the id of a follow-up (ADR 0063). */

@@ -3,7 +3,7 @@ package io.github.pendenzlib.javaapi;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.pendenzlib.EnqueueOptions;
-import io.github.pendenzlib.OnDuplicateKey;
+import io.github.pendenzlib.DuplicateKeyAction;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
 import org.junit.jupiter.api.Test;
@@ -14,7 +14,7 @@ class DuplicateKeyFromJavaTest {
     @Test
     void enqueue_keyTakenByWaitingTaskOfReplacingType_returnsItsIdWithTheNewPayload() {
         TaskType<Greeting> greet = TaskType.builder("greet", GreetingCodec.INSTANCE)
-                .onDuplicateKey(OnDuplicateKey.REPLACE)
+                .duplicateKeyAction(DuplicateKeyAction.REPLACE)
                 .build();
         try (PendenzJava<Long> pendenz =
                 PendenzJava.builder().inMemory().register(greet, (ctx, p) -> {}).build()) {

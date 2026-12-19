@@ -2,8 +2,8 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.pendenzlib.Hold;
-import io.github.pendenzlib.NoRetry;
+import io.github.pendenzlib.HoldOnEnqueueRule;
+import io.github.pendenzlib.NoRetryPolicy;
 import io.github.pendenzlib.Retention;
 import io.github.pendenzlib.TaskRecord;
 import io.github.pendenzlib.resource.TaskResourceAssignment;
@@ -20,13 +20,13 @@ class ExecutionTimeoutFromJavaTest {
     static final TaskType<Greeting> QUICK = new TaskType<>(
             "greet-quickly",
             GreetingCodec.INSTANCE,
-            NoRetry.INSTANCE,
+            NoRetryPolicy.INSTANCE,
             1,
             Map.of(),
             Retention.keep(),
             TaskResourceAssignment.none(),
             1,
-            Hold.NEVER,
+            HoldOnEnqueueRule.NEVER,
             null,
             Duration.ofMillis(100));
 

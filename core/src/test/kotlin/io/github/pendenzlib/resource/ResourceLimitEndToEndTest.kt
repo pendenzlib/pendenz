@@ -47,8 +47,8 @@ class ResourceLimitEndToEndTest {
         TaskType.columns<Mail>(
             "mail",
             listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),
-            write = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
-            read = { Mail(it.getLong("invoice_id"), it.getString("customer")) },
+            toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
+            toPayload = { Mail(it.getLong("invoice_id"), it.getString("customer")) },
             resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 2),
         )
 

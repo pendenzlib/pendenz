@@ -141,51 +141,54 @@ class WorkerOptionsTest {
     @Nested
     inner class RefusedWriteRetry {
         @Test
-        fun `refusedWriteRetry - above half the lock timeout - throws IllegalArgumentException naming it`() {
+        fun `refusedWriteRetryPeriod - above half the lock timeout - throws IllegalArgumentException naming it`() {
             val attempt = {
-                WorkerOptions(lockTimeout = Duration.ofSeconds(60), refusedWriteRetry = Duration.ofSeconds(31))
+                WorkerOptions(lockTimeout = Duration.ofSeconds(60), refusedWriteRetryPeriod = Duration.ofSeconds(31))
             }
 
             assertThatThrownBy { attempt() }
                 .isInstanceOf(IllegalArgumentException::class.java)
-                .hasMessageContaining("refusedWriteRetry")
+                .hasMessageContaining("refusedWriteRetryPeriod")
         }
 
         @Test
-        fun `refusedWriteRetry - not set, lock timeout of 60 s and of 400 ms - 300 ms and half the lock timeout`() {
+        fun `refusedWriteRetryPeriod - not set, lock timeout of 60 s and 400 ms - 300 ms and half the lock timeout`() {
             val defaults = WorkerOptions()
             val short = WorkerOptions(heartbeatInterval = Duration.ofMillis(100), lockTimeout = Duration.ofMillis(400))
 
             // Assert
-            assertThat(defaults.refusedWriteRetry).isEqualTo(Duration.ofMillis(300))
-            assertThat(short.refusedWriteRetry).isEqualTo(Duration.ofMillis(200))
+            assertThat(defaults.refusedWriteRetryPeriod).isEqualTo(Duration.ofMillis(300))
+            assertThat(short.refusedWriteRetryPeriod).isEqualTo(Duration.ofMillis(200))
         }
 
         @Test
-        fun `toBuilder - lock timeout shortened, refusedWriteRetry never set - the default follows the lock timeout`() {
+        fun `toBuilder - lock timeout shortened, refusedWriteRetryPeriod never set - the default follows it`() {
             val builder = WorkerOptions().toBuilder().heartbeatInterval(Duration.ofMillis(100))
 
             val options = builder.lockTimeout(Duration.ofMillis(400)).build()
 
-            assertThat(options.refusedWriteRetry).isEqualTo(Duration.ofMillis(200))
+            assertThat(options.refusedWriteRetryPeriod).isEqualTo(Duration.ofMillis(200))
         }
 
         @Test
-        fun `toBuilder - refusedWriteRetry given as 300 ms, lock timeout shortened to 400 ms - build throws`() {
+        fun `toBuilder - refusedWriteRetryPeriod given as 300 ms, lock timeout shortened to 400 ms - build throws`() {
             val given =
-                WorkerOptions(heartbeatInterval = Duration.ofMillis(100), refusedWriteRetry = Duration.ofMillis(300))
+                WorkerOptions(
+                    heartbeatInterval = Duration.ofMillis(100),
+                    refusedWriteRetryPeriod = Duration.ofMillis(300),
+                )
 
             val builder = given.toBuilder().lockTimeout(Duration.ofMillis(400))
 
             assertThatThrownBy { builder.build() }
                 .isInstanceOf(IllegalArgumentException::class.java)
-                .hasMessageContaining("refusedWriteRetry")
+                .hasMessageContaining("refusedWriteRetryPeriod")
         }
 
         @Test
-        fun `startWorker - type's refusedWriteRetry above half the worker's lock timeout - throws, naming the type`() {
+        fun `startWorker - type's refusedWriteRetryPeriod above half the lock timeout - throws, naming the type`() {
             // Arrange
-            val patient = TaskType.json<Report>("monthly-report", refusedWriteRetry = Duration.ofMinutes(5))
+            val patient = TaskType.json<Report>("monthly-report", refusedWriteRetryPeriod = Duration.ofMinutes(5))
             val pendenz =
                 Pendenz.create {
                     inMemory()

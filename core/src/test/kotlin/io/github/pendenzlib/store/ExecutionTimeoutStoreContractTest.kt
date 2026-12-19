@@ -15,7 +15,7 @@ abstract class ExecutionTimeoutStoreContractTest : StoreContract() {
 
         private suspend fun rows(): List<String> =
             store.runInTransaction { transaction ->
-                timeouts.readTimeouts(transaction).map { "${it.type} ${it.timeout} ${it.byCalendar}" }
+                timeouts.readTimeouts(transaction).map { "${it.type} ${it.timeout} ${it.isCalendarBased}" }
             }
 
         @Test

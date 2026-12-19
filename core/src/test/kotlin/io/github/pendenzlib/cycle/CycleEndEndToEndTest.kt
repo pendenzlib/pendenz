@@ -1,6 +1,6 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
@@ -56,9 +56,9 @@ class CycleEndEndToEndTest {
         TaskType.columns(
             "send-invoice",
             columns,
-            write = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
-            read = { Invoice(it.getLong("invoice_id"), it.getString("customer")) },
-            retryPolicy = NoRetry,
+            toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
+            toPayload = { Invoice(it.getLong("invoice_id"), it.getString("customer")) },
+            retryPolicy = NoRetryPolicy,
         )
 
     private lateinit var suffix: String

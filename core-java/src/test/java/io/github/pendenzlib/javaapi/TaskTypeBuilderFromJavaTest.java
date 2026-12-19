@@ -2,8 +2,8 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.pendenzlib.Hold;
-import io.github.pendenzlib.NoRetry;
+import io.github.pendenzlib.HoldOnEnqueueRule;
+import io.github.pendenzlib.NoRetryPolicy;
 import io.github.pendenzlib.TaskRecord;
 import io.github.pendenzlib.resource.TaskResourceAssignment;
 import io.github.pendenzlib.TaskStatus;
@@ -19,7 +19,7 @@ class TaskTypeBuilderFromJavaTest {
     @Test
     void builder_holdAndPreviewOnly_taskIsOnHoldWithItsPreview() {
         TaskType<Greeting> vetted = TaskType.builder("vetted", GreetingCodec.INSTANCE)
-                .hold(Hold.always("second pair of eyes"))
+                .holdOnEnqueueRule(HoldOnEnqueueRule.always("second pair of eyes"))
                 .preview(greeting -> "greets " + greeting.name())
                 .build();
         try (PendenzJava<Long> pendenz =
@@ -37,7 +37,7 @@ class TaskTypeBuilderFromJavaTest {
     @Test
     void builder_executionTimeoutAndNoRetry_blockingHandlerFailsAfterTheTypesTimeout() {
         TaskType<Greeting> quick = TaskType.builder("greet-quickly", GreetingCodec.INSTANCE)
-                .retryPolicy(NoRetry.INSTANCE)
+                .retryPolicy(NoRetryPolicy.INSTANCE)
                 .resource(TaskResourceAssignment.fixed("mail-server"))
                 .executionTimeout(Duration.ofMillis(100))
                 .build();
@@ -60,14 +60,14 @@ class TaskTypeBuilderFromJavaTest {
     @Test
     void builders_refusedWriteRetrySetOnTypeAndWorker_bothCarryTheirValue() {
         TaskType<Greeting> patient = TaskType.builder("greet-patiently", GreetingCodec.INSTANCE)
-                .refusedWriteRetry(Duration.ofSeconds(20))
+                .refusedWriteRetryPeriod(Duration.ofSeconds(20))
                 .build();
 
-        WorkerOptions options = WorkerOptions.builder().refusedWriteRetry(Duration.ofSeconds(1)).build();
+        WorkerOptions options = WorkerOptions.builder().refusedWriteRetryPeriod(Duration.ofSeconds(1)).build();
 
         // Assert
-        assertThat(patient.getRefusedWriteRetry()).isEqualTo(Duration.ofSeconds(20));
-        assertThat(options.getRefusedWriteRetry()).isEqualTo(Duration.ofSeconds(1));
+        assertThat(patient.getRefusedWriteRetryPeriod()).isEqualTo(Duration.ofSeconds(20));
+        assertThat(options.getRefusedWriteRetryPeriod()).isEqualTo(Duration.ofSeconds(1));
     }
 
     @Test

@@ -1,4 +1,4 @@
-public final class io/github/pendenzlib/notify/PostgresNotify : io/github/pendenzlib/WakeUp, java/lang/AutoCloseable {
+public final class io/github/pendenzlib/notify/PostgresNotify : io/github/pendenzlib/WorkerWakeUpStrategy, java/lang/AutoCloseable {
 	public static final field Companion Lio/github/pendenzlib/notify/PostgresNotify$Companion;
 	public static final field DEFAULT_LIVENESS_INTERVAL Ljava/time/Duration;
 	public synthetic fun <init> (Ljavax/sql/DataSource;Ljava/lang/String;Ljava/time/Duration;Lkotlin/jvm/internal/DefaultConstructorMarker;)V

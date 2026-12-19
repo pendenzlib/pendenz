@@ -32,7 +32,7 @@ class RetentionTest {
         fun `runMaintenance - succeeded task older than the retention period - is deleted`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet", retention = Retention.delete(after = sevenDays))
+                val type = TaskType.json<Greeting>("greet", retention = Retention.delete(retentionPeriod = sevenDays))
                 val pendenz = pendenz { register(type) { _, _ -> } }
                 val id = pendenz.enqueue(type, Greeting("Ada"))
                 pendenz.runPending()
@@ -49,7 +49,7 @@ class RetentionTest {
         fun `runMaintenance - succeeded task younger than the retention period - stays`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet", retention = Retention.delete(after = sevenDays))
+                val type = TaskType.json<Greeting>("greet", retention = Retention.delete(retentionPeriod = sevenDays))
                 val pendenz = pendenz { register(type) { _, _ -> } }
                 val id = pendenz.enqueue(type, Greeting("Ada"))
                 pendenz.runPending()
@@ -67,7 +67,11 @@ class RetentionTest {
             runBlocking<Unit> {
                 // Arrange
                 val type =
-                    TaskType.json<Greeting>("greet", retryPolicy = NoRetry, retention = Retention.delete(sevenDays))
+                    TaskType.json<Greeting>(
+                        "greet",
+                        retryPolicy = NoRetryPolicy,
+                        retention = Retention.delete(sevenDays),
+                    )
                 val pendenz = pendenz { register(type) { _, _ -> error("broken") } }
                 val id = pendenz.enqueue(type, Greeting("Ada"))
                 pendenz.runPending()
@@ -85,7 +89,11 @@ class RetentionTest {
             runBlocking<Unit> {
                 // Arrange
                 val type =
-                    TaskType.json<Greeting>("greet", retryPolicy = NoRetry, retention = Retention.delete(sevenDays))
+                    TaskType.json<Greeting>(
+                        "greet",
+                        retryPolicy = NoRetryPolicy,
+                        retention = Retention.delete(sevenDays),
+                    )
                 val pendenz = pendenz { register(type) { _, _ -> error("broken") } }
                 val id = pendenz.enqueue(type, Greeting("Ada"))
                 pendenz.runPending()
@@ -102,7 +110,7 @@ class RetentionTest {
         fun `runMaintenance - failed task of a type kept forever - stays however old`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet", retryPolicy = NoRetry)
+                val type = TaskType.json<Greeting>("greet", retryPolicy = NoRetryPolicy)
                 val pendenz = pendenz { register(type) { _, _ -> error("broken") } }
                 val id = pendenz.enqueue(type, Greeting("Ada"))
                 pendenz.runPending()
@@ -154,8 +162,12 @@ class RetentionTest {
             runBlocking<Unit> {
                 // Arrange
                 val rude =
-                    TaskType.json<Greeting>("rude", retryPolicy = NoRetry, retention = Retention.delete(sevenDays))
-                val refused = TaskResult.json<Greeting, Greeting> { _, _ -> Verdict.reject("rude") }
+                    TaskType.json<Greeting>(
+                        "rude",
+                        retryPolicy = NoRetryPolicy,
+                        retention = Retention.delete(sevenDays),
+                    )
+                val refused = TaskResultConfig.json<Greeting, Greeting> { _, _ -> TaskResultVerdict.reject("rude") }
                 val pendenz = pendenz { register(rude, refused) { _, g -> g } }
                 val rejected = pendenz.enqueue(rude, Greeting("Bob"))
                 pendenz.runPending()
@@ -233,7 +245,7 @@ class RetentionTest {
         private val invoice =
             TaskType.json<Greeting>(
                 "send-invoice",
-                retryPolicy = NoRetry,
+                retryPolicy = NoRetryPolicy,
                 retention =
                     Retention.byStatus(
                         succeeded = Retention.delete(oneDay),
@@ -408,8 +420,12 @@ class RetentionTest {
         fun `runMaintenance - retention of one type fails - the other types are still swept`() =
             runBlocking<Unit> {
                 // Arrange: the broken type comes first in the registry
-                val broken = TaskType.json<Greeting>("broken", retention = Retention.delete(after = sevenDays))
-                val greet = TaskType.json<Greeting>("greet", retention = Retention.delete(after = sevenDays))
+                val broken =
+                    TaskType.json<Greeting>(
+                        "broken",
+                        retention = Retention.delete(retentionPeriod = sevenDays),
+                    )
+                val greet = TaskType.json<Greeting>("greet", retention = Retention.delete(retentionPeriod = sevenDays))
                 val pendenz =
                     Pendenz.create {
                         store(failing)

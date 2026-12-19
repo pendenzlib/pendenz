@@ -19,7 +19,7 @@ import java.time.Instant
  *   type of the predecessor (ADR 0067).
  */
 @Suppress("LongParameterList") // one parameter per kind of value the check compares
-internal class SchemaFacts(
+internal class SchemaCheckInput(
     val workerId: String,
     val typeNames: Set<String>,
     val payloadColumns: List<String>,

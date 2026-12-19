@@ -1,19 +1,19 @@
 package io.github.pendenzlib.worker
 
-import io.github.pendenzlib.Chain
-import io.github.pendenzlib.Decisions
+import io.github.pendenzlib.HandlerDecisionMapper
+import io.github.pendenzlib.HandlerFollowUpFactory
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.Produced
 import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskRegistry
-import io.github.pendenzlib.Verdict
+import io.github.pendenzlib.TaskResultVerdict
+import io.github.pendenzlib.ValidatedTaskResult
 import io.github.pendenzlib.WorkerOptions
-import io.github.pendenzlib.context
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.payload.UnsupportedPayloadVersionException
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.TaskRunOutcome
 import io.github.pendenzlib.store.TaskStore
+import io.github.pendenzlib.toContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +49,7 @@ internal class TaskRunner<ID : Any>(
 ) {
     private val log = LoggerFactory.getLogger(TaskRunner::class.java)
     private val cancelledTaskLockExtender = CancelledTaskLockExtender(workerId, store, clock, options)
-    private val decisions = Decisions<ID>(store, clock)
+    private val decisionMapper = HandlerDecisionMapper<ID>(store, clock)
     private val writer = OutcomeWriter(workerId, store, registry, clock, options)
 
     /**
@@ -85,15 +85,19 @@ internal class TaskRunner<ID : Any>(
         fromTable: Duration?,
     ) = supervisorScope {
         val startedAt = clock.instant()
-        val timeout = fromTable ?: registry.executionTimeout(task.type, options.executionTimeout)
-        val context = task.context(startedAt.plus(timeout)).also { it.chain = Chain(registry, clock, store.cycles) }
+        val timeout = fromTable ?: registry.resolveExecutionTimeout(task.type, options.executionTimeout)
+        val context =
+            task.toContext(startedAt.plus(timeout)).also {
+                it.followUpFactory =
+                    HandlerFollowUpFactory(registry, clock, store.cycles)
+            }
         // What the handler returned, kept even if a cancellation or timeout is noticed only afterwards:
         // a blocking handler cannot be interrupted, and work that was done is recorded, not thrown away.
-        val produced = AtomicReference<Produced?>(null)
+        val validatedResult = AtomicReference<ValidatedTaskResult?>(null)
         val handler =
             async {
                 withTimeout(timeout.toMillis()) {
-                    registry.run(task, context).also { produced.set(it) }
+                    registry.run(task, context).also { validatedResult.set(it) }
                 }
             }
         val heartbeat = startHeartbeat(task, handler)
@@ -101,7 +105,8 @@ internal class TaskRunner<ID : Any>(
             try {
                 evaluateResult(task, handler.await(), context)
             } catch (exception: TimeoutCancellationException) {
-                produced.get()?.let { evaluateResult(task, it, context) } ?: evaluateFailure(task, context, exception)
+                validatedResult.get()?.let { evaluateResult(task, it, context) }
+                    ?: evaluateFailure(task, context, exception)
             } catch (exception: UnsupportedPayloadVersionException) {
                 log.error("task {} cannot run on worker {}: {}", task.id, workerId, exception.message)
                 EndedRun(TaskRunOutcome.Failed(registry.describe(context, exception), context.provenance), exception)
@@ -110,7 +115,7 @@ internal class TaskRunner<ID : Any>(
                 // cannot be interrupted, so wait for it; what it produced meanwhile is recorded, not lost.
                 withContext(NonCancellable) { handler.join() }
                 heartbeat.cancel()
-                val done = produced.get()
+                val done = validatedResult.get()
                 when {
                     heartbeat.isTakenAway -> {
                         cancelledTaskLockExtender.releaseLock(task)
@@ -239,7 +244,7 @@ internal class TaskRunner<ID : Any>(
         ended: EndedRun,
         duration: Duration,
     ) {
-        ended.resourceBlock?.let { listener.onResourceBlocked(it.resource, it.until, it.reason) }
+        ended.resourceBlock?.let { listener.onResourceBlocked(it.resource, it.blockedUntil, it.reason) }
         when (val outcome = ended.outcome) {
             is TaskRunOutcome.Succeeded -> listener.onSucceeded(context, duration)
             is TaskRunOutcome.Rejected -> listener.onRejected(context, outcome.reason)
@@ -257,10 +262,10 @@ internal class TaskRunner<ID : Any>(
      */
     private fun evaluateResult(
         task: ClaimedTask<ID>,
-        produced: Produced,
+        validatedResult: ValidatedTaskResult,
         context: TaskContext<ID>,
     ): EndedRun {
-        val result = produced.result
+        val result = validatedResult.result
         if (result != null && runCatching { Json.parseToJsonElement(result) }.isFailure) {
             return evaluateFailure(
                 task,
@@ -268,9 +273,17 @@ internal class TaskRunner<ID : Any>(
                 IllegalStateException("the result of task type '${task.type}' is not JSON"),
             )
         }
-        return when (val verdict = produced.verdict) {
-            Verdict.Accept -> EndedRun(TaskRunOutcome.Succeeded(result, context.provenance), null)
-            is Verdict.Reject -> EndedRun(TaskRunOutcome.Rejected(result, verdict.reason, context.provenance), null)
+        return when (val verdict = validatedResult.verdict) {
+            TaskResultVerdict.Accept -> {
+                EndedRun(TaskRunOutcome.Succeeded(result, context.provenance), null)
+            }
+
+            is TaskResultVerdict.Reject -> {
+                EndedRun(
+                    TaskRunOutcome.Rejected(result, verdict.reason, context.provenance),
+                    null,
+                )
+            }
         }
     }
 
@@ -279,7 +292,7 @@ internal class TaskRunner<ID : Any>(
         val released =
             withContext(NonCancellable) { store.runInTransaction { store.release(it, task.id, task.version) } }
         if (released) {
-            listener.onReleased(task.context())
+            listener.onReleased(task.toContext())
         } else {
             log.warn("task {} was changed while running, not released", task.id)
             // Cancelled since the last heartbeat: the handler has ended with the worker, and no heartbeat
@@ -298,9 +311,11 @@ internal class TaskRunner<ID : Any>(
         context: TaskContext<ID>,
         cause: Throwable,
     ): EndedRun {
-        decisions.outcomeOf(task, context, cause)?.let { return EndedRun(it.outcome, cause, it.block, it.reason) }
+        decisionMapper.resolveOutcome(task, context, cause)?.let {
+            return EndedRun(it.outcome, cause, it.resourceBlock, it.reason)
+        }
         val error = registry.describe(context, cause)
-        val next = registry.nextAttemptAt(task, clock.instant(), cause)
+        val next = registry.calculateNextAttemptTime(task, clock.instant(), cause)
         log.debug("task {} attempt {} failed: {}", task.id, task.attempt, error)
         val provenance = context.provenance
         val outcome =

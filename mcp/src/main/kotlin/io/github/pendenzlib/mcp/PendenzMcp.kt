@@ -220,7 +220,7 @@ public class PendenzMcp<ID : Any> internal constructor(
             arguments: PayloadCodec<P>?,
         ): (String) -> P {
             if (arguments != null) return arguments::decode
-            val mapping = type.payload
+            val mapping = type.payloadMapping
             require(mapping is JsonPayloadMapping<P>) {
                 "task type '${type.name}' stores its payload in columns; name a codec for its tool arguments"
             }

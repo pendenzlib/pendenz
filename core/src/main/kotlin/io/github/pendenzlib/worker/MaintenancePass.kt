@@ -1,7 +1,7 @@
 package io.github.pendenzlib.worker
 
 import io.github.pendenzlib.FINISHED_STATUSES
-import io.github.pendenzlib.RepeatedFailures
+import io.github.pendenzlib.FailureLogLimiter
 import io.github.pendenzlib.Retention
 import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.TaskStatus
@@ -37,7 +37,7 @@ internal class MaintenancePass<ID : Any>(
 ) {
     private val log = LoggerFactory.getLogger(MaintenancePass::class.java)
     private val occurrences = ScheduleOccurrencePlanner(store, registry.schedules)
-    private val failures = RepeatedFailures(options.failureLogInterval)
+    private val failureLogLimiter = FailureLogLimiter(options.failureLogInterval)
 
     /**
      * Runs the sweep every [WorkerOptions.maintenanceInterval], the first
@@ -53,12 +53,12 @@ internal class MaintenancePass<ID : Any>(
                 run()
             } catch (exception: Exception) {
                 rethrowWhenStopped(exception)
-                failures.failed(SWEEP_STEP_NAME)?.let { leftOut ->
+                failureLogLimiter.recordFailure(SWEEP_STEP_NAME)?.let { leftOut ->
                     log.error(
                         "worker {} could not run maintenance, retrying after {}{}",
                         workerId,
                         options.maintenanceInterval,
-                        RepeatedFailures.leftOut(leftOut),
+                        FailureLogLimiter.formatLeftOut(leftOut),
                         exception,
                     )
                 }
@@ -89,18 +89,18 @@ internal class MaintenancePass<ID : Any>(
     ): T? =
         try {
             part().also {
-                failures.ran(stepName)?.let { leftOut ->
-                    log.info("maintenance runs again at {}; ${RepeatedFailures.RUNS_AGAIN}", stepName, leftOut)
+                failureLogLimiter.recordSuccess(stepName)?.let { leftOut ->
+                    log.info("maintenance runs again at {}; ${FailureLogLimiter.RUNS_AGAIN}", stepName, leftOut)
                 }
             }
         } catch (exception: Exception) {
             // A timeout of the store's own must not end the sweeps of a worker, or the worker at its start
             rethrowWhenStopped(exception)
-            failures.failed(stepName)?.let { leftOut ->
+            failureLogLimiter.recordFailure(stepName)?.let { leftOut ->
                 log.error(
                     "maintenance failed at {}, going on with the rest{}",
                     stepName,
-                    RepeatedFailures.leftOut(leftOut),
+                    FailureLogLimiter.formatLeftOut(leftOut),
                     exception,
                 )
             }
@@ -214,15 +214,15 @@ private fun TaskStore<*>.createRetentionRules(
         is Retention.Delete -> {
             listOf(
                 RetentionRule(
-                    retention.after,
+                    retention.retentionPeriod,
                 ) { transaction, before, limit -> deleteFinished(transaction, type, statuses, before, limit) },
             )
         }
 
         is Retention.Archive -> {
             listOf(
-                RetentionRule(retention.after) { transaction, before, limit ->
-                    archiveFinished(transaction, type, statuses, before, limit, retention.table)
+                RetentionRule(retention.retentionPeriod) { transaction, before, limit ->
+                    archiveFinished(transaction, type, statuses, before, limit, retention.archiveTable)
                 },
             )
         }

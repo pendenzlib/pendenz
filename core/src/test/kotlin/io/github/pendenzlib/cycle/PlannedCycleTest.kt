@@ -1,7 +1,7 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.Hold
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.HoldOnEnqueueRule
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.Retention
 import io.github.pendenzlib.TaskStatus
@@ -352,7 +352,11 @@ class PlannedCycleTest {
         fun `pass - type that holds its tasks - the tasks of the cycle are ON_HOLD with the rule's reason`() =
             runBlocking<Unit> {
                 // Arrange
-                val refund = TaskType.json<Invoice>("refund", hold = Hold.always("second pair of eyes"))
+                val refund =
+                    TaskType.json<Invoice>(
+                        "refund",
+                        holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
+                    )
                 val pendenz = pendenzWith(refund) { CyclePlan(CycleTaskDefinition.of(invoices)) }
                 val id = pendenz.cycles.plan(refund)
 
@@ -426,7 +430,7 @@ class PlannedCycleTest {
         fun `pass - planned after a cycle with a FAILED task - starts once that cycle is FINISHED`() =
             runBlocking<Unit> {
                 // Arrange
-                val fragile = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetry)
+                val fragile = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
                 val pendenz =
                     Pendenz.create {
                         store(store)

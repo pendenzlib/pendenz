@@ -319,7 +319,7 @@ class PostgresNotifyEndToEndTest {
                 val type = TaskType.json<Greeting>("greet")
                 val pendenz = pendenz { register(type) { _, _ -> } }
                 val wakeUp = CountingWakeUp(notify)
-                val options = WorkerOptions(pollInterval = Duration.ofMinutes(5), wakeUp = wakeUp)
+                val options = WorkerOptions(pollInterval = Duration.ofMinutes(5), wakeUpStrategy = wakeUp)
                 workers += pendenz.startWorker(scope, options)
                 awaitListening()
                 awaitWaiting(wakeUp)
@@ -338,7 +338,7 @@ class PostgresNotifyEndToEndTest {
                 val type = TaskType.json<Greeting>("greet")
                 val pendenz = pendenz { register(type) { _, _ -> } }
                 val wakeUp = CountingWakeUp(notify)
-                val options = WorkerOptions(pollInterval = Duration.ofMinutes(5), wakeUp = wakeUp)
+                val options = WorkerOptions(pollInterval = Duration.ofMinutes(5), wakeUpStrategy = wakeUp)
                 workers += pendenz.startWorker(scope, options)
                 awaitListening()
                 awaitWaiting(wakeUp)
@@ -362,7 +362,7 @@ class PostgresNotifyEndToEndTest {
                 // Arrange
                 val type = TaskType.json<Greeting>("greet")
                 val pendenz = pendenz { register(type) { _, _ -> } }
-                val options = WorkerOptions(pollInterval = Duration.ofMillis(200), wakeUp = notify)
+                val options = WorkerOptions(pollInterval = Duration.ofMillis(200), wakeUpStrategy = notify)
                 workers += pendenz.startWorker(scope, options)
                 notify.close()
 

@@ -16,7 +16,7 @@ import java.util.Collections
  * functions enforce it, and the documented raw SQL recipes follow it. Anything
  * not listed here is not a legal transition, for the API and the generated SQL alike.
  */
-public object TaskStatusTransitions {
+public object TaskStatusTransitionUtils {
     private val allowed: Map<TaskStatus, Set<TaskStatus>> =
         mapOf(
             SCHEDULED to setOf(PENDING, CANCELLED, ON_HOLD),
@@ -31,7 +31,7 @@ public object TaskStatusTransitions {
             // Finished, and restarted as long as the row exists (ADR 0053).
             SUCCEEDED to setOf(PENDING),
             CANCELLED to setOf(PENDING),
-        ).mapValues { (_, targets) -> frozen(targets) }
+        ).mapValues { (_, targets) -> freeze(targets) }
 
     /**
      * The states an operator's restart takes a task from: the finished ones
@@ -40,11 +40,11 @@ public object TaskStatusTransitions {
      * restarted but resumed (ADR 0054).
      */
     @JvmField
-    public val restartable: Set<TaskStatus> = frozen(setOf(SUCCEEDED, FAILED, CANCELLED))
+    public val restartableStatuses: Set<TaskStatus> = freeze(setOf(SUCCEEDED, FAILED, CANCELLED))
 
     /** The states an operator may mark done from: `FAILED` and `ON_HOLD`. */
     @JvmField
-    public val completable: Set<TaskStatus> = frozen(setOf(FAILED, ON_HOLD))
+    public val completableStatuses: Set<TaskStatus> = freeze(setOf(FAILED, ON_HOLD))
 
     /**
      * The states an operator may hold a task from. `RUNNING` is left out:
@@ -53,24 +53,24 @@ public object TaskStatusTransitions {
      * the handler has returned (ADR 0031).
      */
     @JvmField
-    public val holdable: Set<TaskStatus> =
-        frozen(TaskStatus.entries.filter { it != RUNNING && isAllowed(it, ON_HOLD) })
+    public val holdableStatuses: Set<TaskStatus> =
+        freeze(TaskStatus.entries.filter { it != RUNNING && isAllowed(it, ON_HOLD) })
 
     /** The states an operator may cancel from: every one that is not finished (ADR 0053). */
     @JvmField
-    public val cancellable: Set<TaskStatus> = frozen(TaskStatus.entries.filter { isAllowed(it, CANCELLED) })
+    public val cancellableStatuses: Set<TaskStatus> = freeze(TaskStatus.entries.filter { isAllowed(it, CANCELLED) })
 
-    /** All states a task in [from] may legally move to. */
+    /** All states a task in [fromStatus] may legally move to. */
     @JvmStatic
-    public fun targetsFrom(from: TaskStatus): Set<TaskStatus> = allowed.getValue(from)
+    public fun getTargetsFrom(fromStatus: TaskStatus): Set<TaskStatus> = allowed.getValue(fromStatus)
 
     /** A set Java callers cannot change either: `Set` is read-only in Kotlin only. */
-    private fun frozen(states: Collection<TaskStatus>): Set<TaskStatus> = Collections.unmodifiableSet(states.toSet())
+    private fun freeze(states: Collection<TaskStatus>): Set<TaskStatus> = Collections.unmodifiableSet(states.toSet())
 
-    /** Whether moving from [from] to [to] is legal. */
+    /** Whether moving from [fromStatus] to [toStatus] is legal. */
     @JvmStatic
     public fun isAllowed(
-        from: TaskStatus,
-        to: TaskStatus,
-    ): Boolean = to in targetsFrom(from)
+        fromStatus: TaskStatus,
+        toStatus: TaskStatus,
+    ): Boolean = toStatus in getTargetsFrom(fromStatus)
 }

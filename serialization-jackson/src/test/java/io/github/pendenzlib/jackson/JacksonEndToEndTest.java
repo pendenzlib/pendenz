@@ -2,7 +2,7 @@ package io.github.pendenzlib.jackson;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.pendenzlib.ExponentialBackoff;
+import io.github.pendenzlib.ExponentialBackoffRetryPolicy;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.PendenzJava;
 import io.github.pendenzlib.schema.TaskTable;
@@ -56,7 +56,7 @@ class JacksonEndToEndTest {
         TaskType<SendInvoice> type = new TaskType<>(
                 "send-invoice",
                 JacksonPayloadCodec.of(SendInvoice.class),
-                new ExponentialBackoff(),
+                new ExponentialBackoffRetryPolicy(),
                 2,
                 Map.of(1, JacksonPayloadMigratorFactory.createJsonMigrator(node -> node.put("currency", "EUR"))));
         List<SendInvoice> received = new CopyOnWriteArrayList<>();

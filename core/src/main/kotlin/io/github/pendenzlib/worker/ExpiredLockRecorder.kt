@@ -2,13 +2,13 @@ package io.github.pendenzlib.worker
 
 import io.github.pendenzlib.LockExpiredException
 import io.github.pendenzlib.TaskRegistry
-import io.github.pendenzlib.context
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.ExpiredLock
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskRunOutcome
 import io.github.pendenzlib.store.TaskStore
+import io.github.pendenzlib.toContext
 import kotlinx.coroutines.CancellationException
 import org.slf4j.LoggerFactory
 import java.time.Instant
@@ -53,9 +53,9 @@ internal class ExpiredLockRecorder<ID : Any>(
         failed.forEach { (task, cause, nextRunAt) ->
             log.warn("worker {} found the lock of task {} expired: {}", workerId, task.id, cause.message)
             if (nextRunAt == null) {
-                listener.onFailed(task.context(), cause)
+                listener.onFailed(task.toContext(), cause)
             } else {
-                listener.onRetryScheduled(task.context(), cause, nextRunAt)
+                listener.onRetryScheduled(task.toContext(), cause, nextRunAt)
             }
         }
     }
@@ -81,8 +81,8 @@ internal class ExpiredLockRecorder<ID : Any>(
         now: Instant,
     ): NextAttempt {
         val cause = LockExpiredException(expired.lockedBy, expired.lockedUntil)
-        val next = registry.nextAttemptAt(expired.task, now, cause)
-        return NextAttempt(cause, next, registry.describe(expired.task.context(), cause))
+        val next = registry.calculateNextAttemptTime(expired.task, now, cause)
+        return NextAttempt(cause, next, registry.describe(expired.task.toContext(), cause))
     }
 
     /** Writes the failed attempt of [task] as decided; null when the row moved on meanwhile. */

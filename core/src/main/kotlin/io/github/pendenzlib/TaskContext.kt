@@ -58,7 +58,7 @@ public class TaskContext<ID : Any>
         public val cycleId: ID?
             get() = CycleLaneCodec.decode(lane, id)
 
-        internal var chain: Chain<ID>? = null
+        internal var followUpFactory: HandlerFollowUpFactory<ID>? = null
         private val collected = ArrayList<NewTask<ID>>()
         private val startedCycles = ArrayList<CycleStartRequest<ID, *>>()
         private val attached = LinkedHashMap<String, String>()
@@ -68,7 +68,7 @@ public class TaskContext<ID : Any>
             get() = attached
 
         /** Attaches what produced the result: a code, rule or model version. Stored with every outcome (ADR 0020). */
-        public fun provenance(
+        public fun addProvenance(
             key: String,
             value: String,
         ) {
@@ -93,7 +93,7 @@ public class TaskContext<ID : Any>
         }
 
         /**
-         * Enqueues a follow-up with the attributes [block] sets (ADR 0063). The builder starts with the lane
+         * Enqueues a follow-up with the attributes [configure] sets (ADR 0063). The builder starts with the lane
          * and the priority of this task, so a block that does not name them keeps them; `lane = null` leaves
          * the lane. Another cycle's lane is refused (ADR 0018).
          *
@@ -104,18 +104,18 @@ public class TaskContext<ID : Any>
         public fun <P : Any> enqueue(
             type: TaskType<P>,
             payload: P,
-            block: EnqueueOptions.Builder<ID>.() -> Unit,
+            configure: EnqueueOptions.Builder<ID>.() -> Unit,
         ) {
-            followUp(type, payload, block)
+            followUp(type, payload, configure)
         }
 
-        /** Enqueues a follow-up with the attributes [options] sets, for Java: `o -> o.runAt(inAWeek)`. */
+        /** Enqueues a follow-up with the attributes [configure] sets, for Java: `o -> o.runAt(inAWeek)`. */
         public fun <P : Any> enqueue(
             type: TaskType<P>,
             payload: P,
-            options: Consumer<EnqueueOptions.Builder<ID>>,
+            configure: Consumer<EnqueueOptions.Builder<ID>>,
         ) {
-            followUp(type, payload, options::accept)
+            followUp(type, payload, configure::accept)
         }
 
         /** Collects a follow-up whose options start with what it inherits; [set] may change them. */
@@ -124,12 +124,12 @@ public class TaskContext<ID : Any>
             payload: P,
             set: (EnqueueOptions.Builder<ID>) -> Unit,
         ) {
-            val chain =
-                checkNotNull(chain) {
+            val factory =
+                checkNotNull(followUpFactory) {
                     "follow-ups can only be enqueued from a running handler; elsewhere, call enqueue on the queue"
                 }
             val options = EnqueueOptions<ID>(lane = lane, priority = priority).toBuilder().also(set).build()
-            collected += chain.followUp(this, type, payload, options)
+            collected += factory.createFollowUp(this, type, payload, options)
         }
 
         /** The cycle starts collected so far, in order. */
@@ -152,11 +152,11 @@ public class TaskContext<ID : Any>
             type: TaskType<P>,
             tasks: CycleTaskDefinition<P>,
         ) {
-            cycleStart(type, tasks) {}
+            addCycleStart(type, tasks) {}
         }
 
         /**
-         * Starts a cycle with the attributes [block] sets (ADR 0063). The builder starts with the priority of
+         * Starts a cycle with the attributes [configure] sets (ADR 0063). The builder starts with the priority of
          * this task. The id is for a table without generated ids, or to know it beforehand.
          *
          * @throws IllegalArgumentException when the block sets `createdBy` or `correlationId`: the cycle
@@ -166,32 +166,32 @@ public class TaskContext<ID : Any>
         public fun <P : Any> startCycle(
             type: TaskType<P>,
             tasks: CycleTaskDefinition<P>,
-            block: CycleOptions.Builder<ID>.() -> Unit,
+            configure: CycleOptions.Builder<ID>.() -> Unit,
         ) {
-            cycleStart(type, tasks, block)
+            addCycleStart(type, tasks, configure)
         }
 
-        /** Starts a cycle with the attributes [options] sets, for Java: `o -> o.description("October")`. */
+        /** Starts a cycle with the attributes [configure] sets, for Java: `o -> o.description("October")`. */
         public fun <P : Any> startCycle(
             type: TaskType<P>,
             tasks: CycleTaskDefinition<P>,
-            options: Consumer<CycleOptions.Builder<ID>>,
+            configure: Consumer<CycleOptions.Builder<ID>>,
         ) {
-            cycleStart(type, tasks, options::accept)
+            addCycleStart(type, tasks, configure::accept)
         }
 
         /** Collects a cycle start whose options start with what it inherits; [set] may change them. */
-        private fun <P : Any> cycleStart(
+        private fun <P : Any> addCycleStart(
             type: TaskType<P>,
             tasks: CycleTaskDefinition<P>,
             set: (CycleOptions.Builder<ID>) -> Unit,
         ) {
-            val chain =
-                checkNotNull(chain) {
+            val factory =
+                checkNotNull(followUpFactory) {
                     "a cycle can only be started from a running handler; elsewhere, call cycles.start on the queue"
                 }
             val options = CycleOptions<ID>(priority = priority).toBuilder().also(set).build()
-            startedCycles += chain.cycleStart(this, type, tasks, options)
+            startedCycles += factory.createCycleStart(this, type, tasks, options)
         }
 
         override fun toString(): String =
@@ -199,7 +199,7 @@ public class TaskContext<ID : Any>
                 "parentId=$parentId, correlationId=$correlationId)"
     }
 
-internal fun <ID : Any> ClaimedTask<ID>.context(deadline: Instant? = null): TaskContext<ID> =
+internal fun <ID : Any> ClaimedTask<ID>.toContext(deadline: Instant? = null): TaskContext<ID> =
     TaskContext(
         id,
         type,

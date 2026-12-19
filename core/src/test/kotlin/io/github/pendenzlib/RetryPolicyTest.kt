@@ -101,7 +101,7 @@ class RetryPolicyTest {
 
                 // Assert
                 assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.FAILED)
-                assertThat(pendenz.tasks(TaskQuery(types = setOf("send-apology")))).isEmpty()
+                assertThat(pendenz.readTasks(TaskQuery(types = setOf("send-apology")))).isEmpty()
             }
     }
 

@@ -28,8 +28,8 @@ fun catalogQueue(
             val product = checkNotNull(products.find(task.productId)) { "product ${task.productId} does not exist" }
             check(!product.recalled) { "product ${product.id} is recalled and must not be listed" }
             checkNotNull(product.description) { "product ${product.id} has no description to classify" }
-            ctx.provenance("model", model.name)
-            ctx.provenance("prompt", PROMPT_VERSION)
+            ctx.addProvenance("model", model.name)
+            ctx.addProvenance("prompt", PROMPT_VERSION)
             val answer = withContext(Dispatchers.IO) { disruptions.categorise(product, ctx.attempt) }
             Classification(canonical(answer))
         }

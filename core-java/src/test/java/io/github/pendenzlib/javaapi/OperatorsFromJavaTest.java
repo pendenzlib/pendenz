@@ -2,7 +2,7 @@ package io.github.pendenzlib.javaapi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.pendenzlib.NoRetry;
+import io.github.pendenzlib.NoRetryPolicy;
 import io.github.pendenzlib.resource.ResourceLimit;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 class OperatorsFromJavaTest {
 
     static final TaskType<Greeting> GREET =
-            new TaskType<>("greet", GreetingCodec.INSTANCE, NoRetry.INSTANCE);
+            new TaskType<>("greet", GreetingCodec.INSTANCE, NoRetryPolicy.INSTANCE);
 
     @Test
     void operatorMove_builtInTheTestOfAListener_theListenerHandlesIt() {

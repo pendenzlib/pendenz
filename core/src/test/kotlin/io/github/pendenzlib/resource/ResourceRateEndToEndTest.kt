@@ -1,6 +1,6 @@
 package io.github.pendenzlib.resource
 
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
@@ -44,7 +44,7 @@ class ResourceRateEndToEndTest {
     private val callPartner =
         TaskType.json<Call>(
             "call-partner",
-            retryPolicy = NoRetry,
+            retryPolicy = NoRetryPolicy,
             resource =
                 TaskResourceAssignment.fromPayload({
                     it.partner

@@ -1,7 +1,7 @@
 package io.github.pendenzlib.listener
 
-import io.github.pendenzlib.ExponentialBackoff
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.ExponentialBackoffRetryPolicy
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskStatus
@@ -28,7 +28,7 @@ class LastErrorFormatterTest {
 
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
-    private val transfer = TaskType.json<Transfer>("transfer", retryPolicy = NoRetry)
+    private val transfer = TaskType.json<Transfer>("transfer", retryPolicy = NoRetryPolicy)
 
     /** What a driver might report: the value that broke the insert, quoted. */
     private val leakyFailure = IllegalStateException("insert failed for iban=DE89370400440532013000")
@@ -76,7 +76,11 @@ class LastErrorFormatterTest {
         fun `failed attempt - retry scheduled - last_error holds the description`() =
             runBlocking<Unit> {
                 // Arrange
-                val retried = TaskType.json<Transfer>("transfer", retryPolicy = ExponentialBackoff(jitter = 0.0))
+                val retried =
+                    TaskType.json<Transfer>(
+                        "transfer",
+                        retryPolicy = ExponentialBackoffRetryPolicy(jitter = 0.0),
+                    )
                 val pendenz =
                     pendenz {
                         lastErrorFormatter(redacting)

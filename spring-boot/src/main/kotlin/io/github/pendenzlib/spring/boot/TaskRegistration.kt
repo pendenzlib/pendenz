@@ -1,9 +1,9 @@
 package io.github.pendenzlib.spring.boot
 
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.ResultHandler
+import io.github.pendenzlib.ResultProducingTaskHandler
 import io.github.pendenzlib.TaskHandler
-import io.github.pendenzlib.TaskResult
+import io.github.pendenzlib.TaskResultConfig
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.javaapi.BlockingTaskInterceptor
 import io.github.pendenzlib.javaapi.JavaResultHandler
@@ -68,8 +68,8 @@ public class TaskRegistration<ID : Any> private constructor(
         @JvmStatic
         public fun <ID : Any, P : Any, R : Any> of(
             type: TaskType<P>,
-            result: TaskResult<P, R>,
-            handler: ResultHandler<ID, P, R>,
+            result: TaskResultConfig<P, R>,
+            handler: ResultProducingTaskHandler<ID, P, R>,
         ): TaskRegistration<ID> =
             TaskRegistration(type.name, null) { builder, _, _ -> builder.register(type, result, handler) }
 
@@ -87,7 +87,7 @@ public class TaskRegistration<ID : Any> private constructor(
         @JvmStatic
         public fun <ID : Any, P : Any, R : Any> blocking(
             type: TaskType<P>,
-            result: TaskResult<P, R>,
+            result: TaskResultConfig<P, R>,
             handler: JavaResultHandler<ID, P, R>,
         ): TaskRegistration<ID> =
             TaskRegistration(
@@ -112,8 +112,8 @@ public class TaskRegistration<ID : Any> private constructor(
         @JvmStatic
         public fun <ID : Any, P : Any, R : Any> of(
             type: TaskType<P>,
-            result: TaskResult<P, R>,
-            handlerType: Class<out ResultHandler<ID, P, R>>,
+            result: TaskResultConfig<P, R>,
+            handlerType: Class<out ResultProducingTaskHandler<ID, P, R>>,
         ): TaskRegistration<ID> =
             TaskRegistration(type.name, handlerType) { builder, beans, _ ->
                 val handler = LazyBean(handlerType, beans)
@@ -136,7 +136,7 @@ public class TaskRegistration<ID : Any> private constructor(
         @JvmStatic
         public fun <ID : Any, P : Any, R : Any> blocking(
             type: TaskType<P>,
-            result: TaskResult<P, R>,
+            result: TaskResultConfig<P, R>,
             handlerType: Class<out JavaResultHandler<ID, P, R>>,
         ): TaskRegistration<ID> =
             TaskRegistration(type.name, handlerType) { builder, beans, interceptors ->

@@ -3,7 +3,7 @@ package io.github.pendenzlib.javaapi;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.pendenzlib.listener.LastErrorFormatter;
-import io.github.pendenzlib.NoRetry;
+import io.github.pendenzlib.NoRetryPolicy;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
 import org.junit.jupiter.api.Test;
@@ -13,7 +13,7 @@ class LastErrorFormatterFromJavaTest {
 
     @Test
     void lastErrorFormatter_lambdaNamingTypeAndClass_isStoredAsLastError() {
-        TaskType<Greeting> greet = new TaskType<>("greet", GreetingCodec.INSTANCE, NoRetry.INSTANCE);
+        TaskType<Greeting> greet = new TaskType<>("greet", GreetingCodec.INSTANCE, NoRetryPolicy.INSTANCE);
         LastErrorFormatter typeAndClass =
                 (context, error) -> context.getType() + ": " + error.getClass().getSimpleName();
         try (PendenzJava<Long> pendenz = PendenzJava.builder()

@@ -1,6 +1,6 @@
 package io.github.pendenzlib.worker
 
-import io.github.pendenzlib.RefusedWrite
+import io.github.pendenzlib.RefusedWriteDetector
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
 import kotlinx.coroutines.CancellationException
@@ -106,7 +106,7 @@ internal class TaskPromoter<ID : Any>(
                 workerId,
                 id,
                 setAsideFor,
-                RefusedWrite.reported(error).toString(),
+                RefusedWriteDetector.findReportedFailure(error).toString(),
             )
         }
     }
@@ -139,7 +139,7 @@ internal class TaskPromoter<ID : Any>(
         batch: Int,
         now: Instant,
     ) {
-        if (!RefusedWrite.hasState(failure, QUERY_CANCELLED_SQL_STATE)) {
+        if (!RefusedWriteDetector.hasState(failure, QUERY_CANCELLED_SQL_STATE)) {
             log.warn("worker {} could not promote due tasks in its poll, promoting them in halves", workerId, failure)
             return
         }
@@ -151,7 +151,7 @@ internal class TaskPromoter<ID : Any>(
             timeoutTraceLoggedAt = now
             log.warn(message, workerId, batch, failure)
         } else {
-            log.warn("$message: {}", workerId, batch, RefusedWrite.reported(failure).toString())
+            log.warn("$message: {}", workerId, batch, RefusedWriteDetector.findReportedFailure(failure).toString())
         }
     }
 

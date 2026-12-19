@@ -46,11 +46,15 @@ class RestartEndToEndTest {
     )
 
     /** Invoice 3 cannot be printed: its task fails on the first attempt. */
-    private val send = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetry)
+    private val send = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
 
     /** Finished rows of this type are due for retention at once. */
     private val fleeting = TaskType.json<Invoice>("fleeting-invoice", retention = Retention.delete(Duration.ZERO))
-    private val vetted = TaskType.json<Invoice>("vetted-invoice", hold = Hold.always("second pair of eyes"))
+    private val vetted =
+        TaskType.json<Invoice>(
+            "vetted-invoice",
+            holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
+        )
 
     private lateinit var suffix: String
     private lateinit var table: TaskTable<Long>
@@ -484,7 +488,7 @@ class RestartEndToEndTest {
         ): Pair<Long, Long> {
             val invoice = Invoice(if (status == TaskStatus.FAILED) 3 else 1)
             val cycle = pendenz.cycles.start(send, CycleTaskDefinition.of(listOf(invoice)))
-            val id = pendenz.tasks(TaskQuery(lane = "cycle:$cycle")).single().id
+            val id = pendenz.readTasks(TaskQuery(lane = "cycle:$cycle")).single().id
             if (status == TaskStatus.CANCELLED) pendenz.cancel(id) else pendenz.runPending()
             when (cycleStatus) {
                 CycleStatus.FINISHED -> pendenz.runMaintenance()
@@ -515,7 +519,7 @@ class RestartEndToEndTest {
     }
 
     private suspend fun failedTaskOf(cycle: Long): Long =
-        pendenz.tasks(TaskQuery(lane = "cycle:$cycle", statuses = setOf(TaskStatus.FAILED))).single().id
+        pendenz.readTasks(TaskQuery(lane = "cycle:$cycle", statuses = setOf(TaskStatus.FAILED))).single().id
 
     /** The generated restart function for the row as it is now, returning 1 when it changed the row. */
     private suspend fun restartBySql(

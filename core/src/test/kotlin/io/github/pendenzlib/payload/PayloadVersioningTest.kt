@@ -39,7 +39,12 @@ class PayloadVersioningTest {
     inner class Decode {
         @Test
         fun `decode - stored version older with an upgrade registered - upgrades before decoding`() {
-            val type = TaskType.json<SendInvoice>("send-invoice", version = 2, upgrades = mapOf(1 to addCurrency))
+            val type =
+                TaskType.json<SendInvoice>(
+                    "send-invoice",
+                    version = 2,
+                    payloadMigrators = mapOf(1 to addCurrency),
+                )
 
             val payload = type.decode(json("""{"invoiceId":42}"""), storedVersion = 1)
 
@@ -48,7 +53,12 @@ class PayloadVersioningTest {
 
         @Test
         fun `decode - stored version equals the type's - decodes as is`() {
-            val type = TaskType.json<SendInvoice>("send-invoice", version = 2, upgrades = mapOf(1 to addCurrency))
+            val type =
+                TaskType.json<SendInvoice>(
+                    "send-invoice",
+                    version = 2,
+                    payloadMigrators = mapOf(1 to addCurrency),
+                )
 
             val payload = type.decode(json("""{"invoiceId":42,"currency":"CHF"}"""), storedVersion = 2)
 
@@ -57,7 +67,12 @@ class PayloadVersioningTest {
 
         @Test
         fun `decode - stored version older with a gap in the upgrades - throws UnsupportedPayloadVersionException`() {
-            val type = TaskType.json<SendInvoice>("send-invoice", version = 3, upgrades = mapOf(2 to addCurrency))
+            val type =
+                TaskType.json<SendInvoice>(
+                    "send-invoice",
+                    version = 3,
+                    payloadMigrators = mapOf(2 to addCurrency),
+                )
 
             assertThatThrownBy { type.decode(json("""{"invoiceId":42}"""), storedVersion = 1) }
                 .isInstanceOf(UnsupportedPayloadVersionException::class.java)
@@ -69,7 +84,7 @@ class PayloadVersioningTest {
         fun `decode - upgrade step throws - throws UnsupportedPayloadVersionException with that cause`() {
             // Arrange
             val broken = PayloadMigrator { error("currency table missing") }
-            val type = TaskType.json<SendInvoice>("send-invoice", version = 2, upgrades = mapOf(1 to broken))
+            val type = TaskType.json<SendInvoice>("send-invoice", version = 2, payloadMigrators = mapOf(1 to broken))
 
             val thrown = catchThrowable { type.decode(json("""{"invoiceId":42}"""), storedVersion = 1) }
 
@@ -91,8 +106,13 @@ class PayloadVersioningTest {
     inner class Configuration {
         @Test
         fun `constructor - upgrade from a version at or above the type's - throws IllegalArgumentException`() {
-            assertThatThrownBy { TaskType.json<SendInvoice>("x", version = 2, upgrades = mapOf(2 to addCurrency)) }
-                .isInstanceOf(IllegalArgumentException::class.java)
+            assertThatThrownBy {
+                TaskType.json<SendInvoice>(
+                    "x",
+                    version = 2,
+                    payloadMigrators = mapOf(2 to addCurrency),
+                )
+            }.isInstanceOf(IllegalArgumentException::class.java)
         }
     }
 
@@ -110,7 +130,13 @@ class PayloadVersioningTest {
                         register(v1) { _, _ -> }
                     }
                 val consumed = CopyOnWriteArrayList<SendInvoice>()
-                val v2 = TaskType.json<SendInvoice>("send-invoice", version = 2, upgrades = mapOf(1 to addCurrency))
+                val v2 =
+                    TaskType.json<SendInvoice>(
+                        "send-invoice",
+                        version = 2,
+                        payloadMigrators =
+                            mapOf(1 to addCurrency),
+                    )
                 val consumer =
                     Pendenz.create {
                         store(shared)

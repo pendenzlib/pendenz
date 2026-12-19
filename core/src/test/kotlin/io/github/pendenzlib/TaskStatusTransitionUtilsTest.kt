@@ -6,11 +6,11 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 
-class TaskStatusTransitionsTest {
+class TaskStatusTransitionUtilsTest {
     @Test
     fun `transitions - every status - never targets itself`() {
         TaskStatus.entries.forEach { status ->
-            assertThat(TaskStatusTransitions.isAllowed(status, status))
+            assertThat(TaskStatusTransitionUtils.isAllowed(status, status))
                 .describedAs("%s -> %s", status, status)
                 .isFalse()
         }
@@ -38,12 +38,12 @@ class TaskStatusTransitionsTest {
         @ParameterizedTest
         @EnumSource(TaskStatus::class, names = ["SUCCEEDED", "CANCELLED"])
         fun `transitions - succeeded or cancelled task - may be restarted, nothing else`(status: TaskStatus) {
-            assertThat(TaskStatusTransitions.targetsFrom(status)).containsExactly(TaskStatus.PENDING)
+            assertThat(TaskStatusTransitionUtils.getTargetsFrom(status)).containsExactly(TaskStatus.PENDING)
         }
 
         @Test
         fun `transitions - failed task - may be restarted or marked done, nothing else`() {
-            assertThat(TaskStatusTransitions.targetsFrom(TaskStatus.FAILED))
+            assertThat(TaskStatusTransitionUtils.getTargetsFrom(TaskStatus.FAILED))
                 .containsExactlyInAnyOrder(TaskStatus.PENDING, TaskStatus.SUCCEEDED)
         }
     }
@@ -52,7 +52,7 @@ class TaskStatusTransitionsTest {
     inner class Claiming {
         @Test
         fun `claim - any status - only PENDING may become RUNNING`() {
-            val claimable = TaskStatus.entries.filter { TaskStatusTransitions.isAllowed(it, TaskStatus.RUNNING) }
+            val claimable = TaskStatus.entries.filter { TaskStatusTransitionUtils.isAllowed(it, TaskStatus.RUNNING) }
 
             assertThat(claimable).containsExactly(TaskStatus.PENDING)
         }
@@ -62,7 +62,7 @@ class TaskStatusTransitionsTest {
     inner class Finishing {
         @Test
         fun `finish - running task - ends only in a handler outcome, a hand-over, a lock release or a cancel`() {
-            assertThat(TaskStatusTransitions.targetsFrom(TaskStatus.RUNNING))
+            assertThat(TaskStatusTransitionUtils.getTargetsFrom(TaskStatus.RUNNING))
                 .containsExactlyInAnyOrder(
                     TaskStatus.SUCCEEDED,
                     // waits for its next attempt, after a failure or a deferral (ADR 0055)
@@ -82,7 +82,7 @@ class TaskStatusTransitionsTest {
         @ParameterizedTest
         @EnumSource(TaskStatus::class, mode = EnumSource.Mode.EXCLUDE, names = ["SUCCEEDED", "FAILED", "CANCELLED"])
         fun `cancel - status that is not finished - is allowed`(status: TaskStatus) {
-            assertThat(TaskStatusTransitions.isAllowed(status, TaskStatus.CANCELLED)).isTrue()
+            assertThat(TaskStatusTransitionUtils.isAllowed(status, TaskStatus.CANCELLED)).isTrue()
         }
 
         @Test
@@ -90,13 +90,13 @@ class TaskStatusTransitionsTest {
             val finished = TaskStatus.entries.filter { it.isFinished }
 
             // Assert
-            assertThat(TaskStatusTransitions.cancellable).doesNotContainAnyElementsOf(finished)
-            assertThat(TaskStatusTransitions.holdable).doesNotContainAnyElementsOf(finished)
+            assertThat(TaskStatusTransitionUtils.cancellableStatuses).doesNotContainAnyElementsOf(finished)
+            assertThat(TaskStatusTransitionUtils.holdableStatuses).doesNotContainAnyElementsOf(finished)
         }
 
         @Test
         fun `holdable - every status - the ones that wait to run, not RUNNING and not ON_HOLD`() {
-            assertThat(TaskStatusTransitions.holdable).containsExactlyInAnyOrder(
+            assertThat(TaskStatusTransitionUtils.holdableStatuses).containsExactlyInAnyOrder(
                 TaskStatus.SCHEDULED,
                 TaskStatus.PENDING,
             )
@@ -104,7 +104,7 @@ class TaskStatusTransitionsTest {
 
         @Test
         fun `restartable - every status - exactly the three finished ones`() {
-            assertThat(TaskStatusTransitions.restartable).containsExactlyInAnyOrder(
+            assertThat(TaskStatusTransitionUtils.restartableStatuses).containsExactlyInAnyOrder(
                 TaskStatus.SUCCEEDED,
                 TaskStatus.FAILED,
                 TaskStatus.CANCELLED,
@@ -113,8 +113,8 @@ class TaskStatusTransitionsTest {
 
         @Test
         fun `restartable - every status in it - may become PENDING`() {
-            TaskStatusTransitions.restartable.forEach { status ->
-                assertThat(TaskStatusTransitions.isAllowed(status, TaskStatus.PENDING))
+            TaskStatusTransitionUtils.restartableStatuses.forEach { status ->
+                assertThat(TaskStatusTransitionUtils.isAllowed(status, TaskStatus.PENDING))
                     .describedAs("%s", status)
                     .isTrue()
             }
@@ -122,7 +122,7 @@ class TaskStatusTransitionsTest {
 
         @Test
         fun `completable - every status - exactly FAILED and ON_HOLD`() {
-            assertThat(TaskStatusTransitions.completable)
+            assertThat(TaskStatusTransitionUtils.completableStatuses)
                 .containsExactlyInAnyOrder(TaskStatus.FAILED, TaskStatus.ON_HOLD)
         }
     }
@@ -144,7 +144,7 @@ class TaskStatusTransitionsTest {
 
         @Test
         fun `transitions - held task - may be resumed, completed or cancelled, nothing else`() {
-            assertThat(TaskStatusTransitions.targetsFrom(TaskStatus.ON_HOLD)).containsExactlyInAnyOrder(
+            assertThat(TaskStatusTransitionUtils.getTargetsFrom(TaskStatus.ON_HOLD)).containsExactlyInAnyOrder(
                 TaskStatus.PENDING,
                 TaskStatus.SCHEDULED,
                 TaskStatus.SUCCEEDED,
@@ -154,7 +154,7 @@ class TaskStatusTransitionsTest {
 
         @Test
         fun `transitions - every status - only one that waits to run or runs may become ON_HOLD`() {
-            val sources = TaskStatus.entries.filter { TaskStatusTransitions.isAllowed(it, TaskStatus.ON_HOLD) }
+            val sources = TaskStatus.entries.filter { TaskStatusTransitionUtils.isAllowed(it, TaskStatus.ON_HOLD) }
 
             assertThat(sources).containsExactlyInAnyOrder(
                 TaskStatus.SCHEDULED,
@@ -165,10 +165,10 @@ class TaskStatusTransitionsTest {
 
         @Test
         fun `operator sets - ON_HOLD - can be completed and cancelled, not restarted and not held again`() {
-            assertThat(TaskStatusTransitions.completable).contains(TaskStatus.ON_HOLD)
-            assertThat(TaskStatusTransitions.cancellable).contains(TaskStatus.ON_HOLD)
-            assertThat(TaskStatusTransitions.restartable).doesNotContain(TaskStatus.ON_HOLD)
-            assertThat(TaskStatusTransitions.holdable).doesNotContain(TaskStatus.ON_HOLD)
+            assertThat(TaskStatusTransitionUtils.completableStatuses).contains(TaskStatus.ON_HOLD)
+            assertThat(TaskStatusTransitionUtils.cancellableStatuses).contains(TaskStatus.ON_HOLD)
+            assertThat(TaskStatusTransitionUtils.restartableStatuses).doesNotContain(TaskStatus.ON_HOLD)
+            assertThat(TaskStatusTransitionUtils.holdableStatuses).doesNotContain(TaskStatus.ON_HOLD)
         }
     }
 }

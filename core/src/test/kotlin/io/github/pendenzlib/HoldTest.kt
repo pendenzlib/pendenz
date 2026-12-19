@@ -34,11 +34,21 @@ class HoldTest {
     private val events = CopyOnWriteArrayList<String>()
     private val moves = CopyOnWriteArrayList<OperatorMove<Long>>()
     private val cycleMoves = CopyOnWriteArrayList<CycleEvent<Long>>()
-    private val refund = TaskType.json<Refund>("refund", hold = Hold.always(SECOND_PAIR_OF_EYES))
+    private val refund =
+        TaskType.json<Refund>(
+            "refund",
+            holdOnEnqueueRule = HoldOnEnqueueRule.always(SECOND_PAIR_OF_EYES),
+        )
     private val bigRefund =
         TaskType.json<Refund>(
             "big-refund",
-            hold = Hold.rule { _, payload -> LARGE_AMOUNT.takeIf { payload == null || payload.amount > 1000 } },
+            holdOnEnqueueRule =
+                HoldOnEnqueueRule.of { _, payload ->
+                    LARGE_AMOUNT.takeIf {
+                        payload == null ||
+                            payload.amount > 1000
+                    }
+                },
         )
     private val payout = TaskType.json<Refund>("payout")
 
@@ -83,7 +93,17 @@ class HoldTest {
         fun `enqueue - rule returns a blank reason - IllegalStateException, nothing stored`() =
             runBlocking<Unit> {
                 // Arrange
-                val blank = TaskType.json<Refund>("blank-reason", hold = Hold.rule { _, _ -> "  " })
+                val blank =
+                    TaskType.json<Refund>(
+                        "blank-reason",
+                        holdOnEnqueueRule =
+                            HoldOnEnqueueRule.of {
+                                _,
+                                _,
+                                ->
+                                "  "
+                            },
+                    )
                 val pendenz = pendenz { register(blank) { _, _ -> } }
 
                 val attempt = ThrowingCallable { runBlocking { pendenz.enqueue(blank, Refund("acme", 50)) } }
@@ -100,8 +120,8 @@ class HoldTest {
                 val paused =
                     TaskType.json<Refund>(
                         "paused-reason",
-                        hold =
-                            Hold.rule {
+                        holdOnEnqueueRule =
+                            HoldOnEnqueueRule.of {
                                 _,
                                 _,
                                 ->
@@ -121,7 +141,7 @@ class HoldTest {
 
         @Test
         fun `always - blank reason - refused when the rule is built`() {
-            val attempt = ThrowingCallable { Hold.always(" ") }
+            val attempt = ThrowingCallable { HoldOnEnqueueRule.always(" ") }
 
             assertThatThrownBy(attempt).isInstanceOf(IllegalArgumentException::class.java)
         }

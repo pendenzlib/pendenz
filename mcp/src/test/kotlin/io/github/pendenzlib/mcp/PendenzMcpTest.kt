@@ -52,8 +52,8 @@ class PendenzMcpTest {
                 TaskType.columns<Greeting>(
                     "greet-in-columns",
                     columns = listOf(PayloadColumn("name", SqlType.TEXT)),
-                    write = { mapOf("name" to it.name) },
-                    read = { Greeting(it.getString("name")) },
+                    toColumnValues = { mapOf("name" to it.name) },
+                    toPayload = { Greeting(it.getString("name")) },
                 )
 
             val attempt =

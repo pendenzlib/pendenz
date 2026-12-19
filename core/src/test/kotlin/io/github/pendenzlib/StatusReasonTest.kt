@@ -31,10 +31,10 @@ class StatusReasonTest {
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val post = TaskType.json<Invoice>("post-invoice", retryPolicy = retryAfterAMinute)
     private val sum = TaskType.json<Invoice>("sum-invoice", retryPolicy = retryAfterAMinute)
-    private val sumOnce = TaskType.json<Invoice>("sum-invoice-once", retryPolicy = NoRetry)
+    private val sumOnce = TaskType.json<Invoice>("sum-invoice-once", retryPolicy = NoRetryPolicy)
     private val positive =
-        TaskResult.json<Invoice, Total> { _, total ->
-            if (total.cents > 0) Verdict.accept() else Verdict.reject(NOT_POSITIVE)
+        TaskResultConfig.json<Invoice, Total> { _, total ->
+            if (total.cents > 0) TaskResultVerdict.accept() else TaskResultVerdict.reject(NOT_POSITIVE)
         }
 
     /** What the handler of [post] does on the attempts after the first, which always fails. */
@@ -448,6 +448,7 @@ class StatusReasonTest {
         const val LEDGER_DOWN = "ledger unreachable"
         const val EXPORT_NOT_READY = "export not ready"
         const val NOT_POSITIVE = "total is not positive"
-        val retryAfterAMinute = ExponentialBackoff(maxAttempts = 5, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
+        val retryAfterAMinute =
+            ExponentialBackoffRetryPolicy(maxAttempts = 5, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
     }
 }

@@ -1,6 +1,6 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.RepeatedFailures
+import io.github.pendenzlib.FailureLogLimiter
 import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.listener.QueueOperation
@@ -36,8 +36,8 @@ internal class CyclePass<ID : Any>(
     private val listener: TaskListener<ID>,
 ) {
     private val log = LoggerFactory.getLogger(CyclePass::class.java)
-    private val failures = RepeatedFailures(options.failureLogInterval)
-    private val recurrences = RecurringCyclePlanner(store, registry, clock, listener, failures)
+    private val failureLogLimiter = FailureLogLimiter(options.failureLogInterval)
+    private val recurrences = RecurringCyclePlanner(store, registry, clock, listener, failureLogLimiter)
 
     /**
      * Runs the pass every [WorkerOptions.cycleInterval], or every
@@ -72,16 +72,16 @@ internal class CyclePass<ID : Any>(
     ) {
         try {
             part()
-            failures.ran(stepName)?.let { leftOut ->
-                log.info("the pass for cycles runs again at {}; ${RepeatedFailures.RUNS_AGAIN}", stepName, leftOut)
+            failureLogLimiter.recordSuccess(stepName)?.let { leftOut ->
+                log.info("the pass for cycles runs again at {}; ${FailureLogLimiter.RUNS_AGAIN}", stepName, leftOut)
             }
         } catch (exception: Exception) {
             rethrowWhenStopped(exception)
-            failures.failed(stepName)?.let { leftOut ->
+            failureLogLimiter.recordFailure(stepName)?.let { leftOut ->
                 log.error(
                     "the pass for cycles failed at {}, the next pass tries again{}",
                     stepName,
-                    RepeatedFailures.leftOut(leftOut),
+                    FailureLogLimiter.formatLeftOut(leftOut),
                     exception,
                 )
             }
@@ -165,19 +165,19 @@ internal class CyclePass<ID : Any>(
         val failure = first
         if (failure == null) {
             // Says that no start failed in this pass, not that the cycles of before have started (ADR 0065)
-            failures.ran(START_STEP_NAME)?.let { leftOut ->
-                log.info("no start of a planned cycle failed in this pass; ${RepeatedFailures.RUNS_AGAIN}", leftOut)
+            failureLogLimiter.recordSuccess(START_STEP_NAME)?.let { leftOut ->
+                log.info("no start of a planned cycle failed in this pass; ${FailureLogLimiter.RUNS_AGAIN}", leftOut)
             }
             return
         }
-        failures.failed(START_STEP_NAME)?.let { leftOut ->
+        failureLogLimiter.recordFailure(START_STEP_NAME)?.let { leftOut ->
             log.error(
                 "{} planned cycle(s) could not be started and stay PLANNED, the first is cycle {} of type {}; " +
                     "the next pass tries again{}",
                 failed,
                 failure.first.id,
                 failure.first.type,
-                RepeatedFailures.leftOut(leftOut),
+                FailureLogLimiter.formatLeftOut(leftOut),
                 failure.second,
             )
         }

@@ -1,7 +1,7 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.ExponentialBackoff
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.ExponentialBackoffRetryPolicy
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.Retention
 import io.github.pendenzlib.TaskStatus
@@ -210,7 +210,7 @@ class CycleTest {
         fun `runMaintenance - a task of the cycle FAILED, the others succeeded - the cycle is FINISHED`() =
             runBlocking<Unit> {
                 // Arrange
-                val fragile = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetry)
+                val fragile = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -232,7 +232,7 @@ class CycleTest {
     inner class RestartInACycle {
         /** A cycle of five invoices whose third fails, swept: FINISHED with one FAILED task. */
         private suspend fun finishedWithOneFailure(printerJammed: AtomicBoolean): Pair<Pendenz<Long>, Long> {
-            val fragile = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetry)
+            val fragile = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
             val pendenz =
                 Pendenz.create {
                     store(store)
@@ -300,7 +300,7 @@ class CycleTest {
         fun `restart - failed task of a CANCELLED cycle - returns false, task and cycle unchanged`() =
             runBlocking<Unit> {
                 // Arrange: the third invoice failed, the cycle was cancelled before the sweep finished it
-                val fragile = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetry)
+                val fragile = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -326,7 +326,7 @@ class CycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val printerJammed = AtomicBoolean(true)
-                val fragile = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetry)
+                val fragile = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -406,7 +406,7 @@ class CycleTest {
                 val flaky =
                     TaskType.json<Invoice>(
                         "flaky",
-                        retryPolicy = ExponentialBackoff(initialDelay = Duration.ofMinutes(5), jitter = 0.0),
+                        retryPolicy = ExponentialBackoffRetryPolicy(initialDelay = Duration.ofMinutes(5), jitter = 0.0),
                     )
                 val pendenz =
                     Pendenz.create {
@@ -434,7 +434,7 @@ class CycleTest {
                 val flaky =
                     TaskType.json<Invoice>(
                         "flaky",
-                        retryPolicy = ExponentialBackoff(initialDelay = Duration.ofMinutes(5), jitter = 0.0),
+                        retryPolicy = ExponentialBackoffRetryPolicy(initialDelay = Duration.ofMinutes(5), jitter = 0.0),
                     )
                 val pendenz =
                     Pendenz.create {

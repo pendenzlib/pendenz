@@ -1,12 +1,12 @@
 package io.github.pendenzlib.schedule
 
-import io.github.pendenzlib.NewTaskSpec
-import io.github.pendenzlib.OnDuplicateKey
+import io.github.pendenzlib.DuplicateKeyAction
+import io.github.pendenzlib.NewTaskDefinition
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.createNewTask
 import io.github.pendenzlib.listener.TaskListener
-import io.github.pendenzlib.newTask
 import io.github.pendenzlib.store.NewTask
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
@@ -52,14 +52,14 @@ internal class RegisteredSchedule<P : Any>(
 
     /**
      * The occurrence at [fireTime], keyed by it, so that every instance inserts it at most once; a repeat
-     * never replaces it, whatever the type's [OnDuplicateKey] (ADR 0044).
+     * never replaces it, whatever the type's [DuplicateKeyAction] (ADR 0044).
      */
     fun <ID : Any> createOccurrence(
         fireTime: Instant,
         now: Instant,
     ): NewTask<ID> {
-        val spec = NewTaskSpec<ID>(runAt = fireTime, idempotencyKey = "$creator@$fireTime", createdBy = creator)
-        return type.newTask(payload, spec, now, replaceable = false)
+        val spec = NewTaskDefinition<ID>(runAt = fireTime, idempotencyKey = "$creator@$fireTime", createdBy = creator)
+        return type.createNewTask(payload, spec, now, replaceable = false)
     }
 
     override fun toString(): String = "RegisteredSchedule($name, ${type.name}, $schedule)"

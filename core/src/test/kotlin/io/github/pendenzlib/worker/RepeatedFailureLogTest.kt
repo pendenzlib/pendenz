@@ -7,8 +7,8 @@ import ch.qos.logback.core.read.ListAppender
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.Retention
 import io.github.pendenzlib.TaskType
-import io.github.pendenzlib.WakeUp
 import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.WorkerWakeUpStrategy
 import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.StoreTransaction
@@ -93,7 +93,7 @@ class RepeatedFailureLogTest {
         failureLogInterval: Duration,
         maintenanceInterval: Duration = Duration.ZERO,
         cycleInterval: Duration? = null,
-        wakeUp: WakeUp = WakeUp.POLLING,
+        wakeUpStrategy: WorkerWakeUpStrategy = WorkerWakeUpStrategy.POLLING,
     ) {
         val options =
             WorkerOptions(
@@ -101,7 +101,7 @@ class RepeatedFailureLogTest {
                 maintenanceInterval = maintenanceInterval,
                 cycleInterval = cycleInterval,
                 failureLogInterval = failureLogInterval,
-                wakeUp = wakeUp,
+                wakeUpStrategy = wakeUpStrategy,
             )
         workers += startWorker(scope, options)
     }
@@ -173,17 +173,17 @@ class RepeatedFailureLogTest {
         }
 
         @Test
-        fun `wait for work - WakeUp throws at every wait - one entry within the interval`() {
+        fun `wait for work - wake-up strategy throws at every wait - one entry within the interval`() {
             // Arrange
             store.failing.set(false)
             val waits = AtomicInteger()
             val broken =
-                WakeUp { _, _ ->
+                WorkerWakeUpStrategy { _, _ ->
                     waits.incrementAndGet()
                     error("the listener connection is closed")
                 }
 
-            pendenz().work(failureLogInterval = longerThanTheTest, wakeUp = broken)
+            pendenz().work(failureLogInterval = longerThanTheTest, wakeUpStrategy = broken)
 
             // Assert
             await atMost tenSeconds untilAsserted { assertThat(waits.get()).isGreaterThanOrEqualTo(10) }

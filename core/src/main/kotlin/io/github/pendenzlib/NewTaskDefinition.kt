@@ -5,7 +5,7 @@ import java.time.Instant
 
 /** The optional parts of an enqueue, shared by `Pendenz.enqueue`, cycles and follow-ups. */
 @Suppress("LongParameterList") // one field per concept the caller may set, by design
-internal class NewTaskSpec<ID : Any>(
+internal class NewTaskDefinition<ID : Any>(
     val runAt: Instant? = null,
     val id: ID? = null,
     val idempotencyKey: String? = null,
@@ -21,14 +21,14 @@ internal class NewTaskSpec<ID : Any>(
  * The row for [payload] at [now]: status by hold rule and run time, resource by spec or type. A taken key
  * replaces a waiting row when the type says so and [replaceable] allows it (ADR 0044).
  */
-internal fun <ID : Any, P : Any> TaskType<P>.newTask(
+internal fun <ID : Any, P : Any> TaskType<P>.createNewTask(
     payload: P,
-    spec: NewTaskSpec<ID>,
+    spec: NewTaskDefinition<ID>,
     now: Instant,
     replaceable: Boolean = true,
 ): NewTask<ID> {
     val due = spec.runAt ?: now
-    val reason = hold.checkedReason(spec.createdBy, payload)
+    val reason = holdOnEnqueueRule.evaluateChecked(spec.createdBy, payload)
     val status =
         when {
             reason != null -> TaskStatus.ON_HOLD
@@ -51,7 +51,8 @@ internal fun <ID : Any, P : Any> TaskType<P>.newTask(
         parentId = spec.parentId,
         correlationId = spec.correlationId,
         preview = preview?.invoke(payload),
-        isReplacingWaiting = replaceable && onDuplicateKey == OnDuplicateKey.REPLACE && spec.idempotencyKey != null,
+        isReplacingWaiting =
+            replaceable && duplicateKeyAction == DuplicateKeyAction.REPLACE && spec.idempotencyKey != null,
         statusReason = reason,
     )
 }

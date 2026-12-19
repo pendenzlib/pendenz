@@ -1,7 +1,7 @@
 package io.github.pendenzlib.spring.boot
 
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.WakeUp
+import io.github.pendenzlib.WorkerWakeUpStrategy
 import io.github.pendenzlib.claim.ClaimStrategy
 import io.github.pendenzlib.claim.FairClaimStrategy
 import io.github.pendenzlib.connection.ConnectionProvider
@@ -138,7 +138,7 @@ public class PendenzAutoConfiguration {
         fun pendenzWorkerLifecycle(
             pendenz: Pendenz<*>,
             properties: PendenzProperties,
-            wakeUp: ObjectProvider<WakeUp>,
+            wakeUp: ObjectProvider<WorkerWakeUpStrategy>,
             claimStrategy: ObjectProvider<ClaimStrategy>,
             companions: ObjectProvider<WorkerCompanion>,
             environment: Environment,
@@ -155,7 +155,7 @@ public class PendenzAutoConfiguration {
             }
             val options =
                 properties.worker.toOptions(
-                    wakeUp.getIfAvailable { WakeUp.POLLING },
+                    wakeUp.getIfAvailable { WorkerWakeUpStrategy.POLLING },
                     claimStrategy.getIfAvailable { FairClaimStrategy() },
                 )
             return PendenzWorkerLifecycle(pendenz, options, companions.orderedStream().toList())

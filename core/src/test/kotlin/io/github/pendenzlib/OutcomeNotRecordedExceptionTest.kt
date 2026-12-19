@@ -25,7 +25,7 @@ class OutcomeNotRecordedExceptionTest {
         fun `refused - SQL state of class 22, 23 or 42 - true`(state: String) {
             val notRecorded = OutcomeNotRecordedException.of(TaskRunOutcome.Succeeded(), SQLException("refused", state))
 
-            assertThat(notRecorded.refused).describedAs(state).isTrue()
+            assertThat(notRecorded.isRefused).describedAs(state).isTrue()
         }
 
         @ParameterizedTest
@@ -33,7 +33,7 @@ class OutcomeNotRecordedExceptionTest {
         fun `refused - SQL state of another class - false`(state: String) {
             val notRecorded = OutcomeNotRecordedException.of(TaskRunOutcome.Succeeded(), SQLException("failed", state))
 
-            assertThat(notRecorded.refused).describedAs(state).isFalse()
+            assertThat(notRecorded.isRefused).describedAs(state).isFalse()
         }
 
         @Test
@@ -50,8 +50,8 @@ class OutcomeNotRecordedExceptionTest {
                 )
 
             // Assert
-            assertThat(poolExhausted.refused).isFalse()
-            assertThat(stateless.refused).isFalse()
+            assertThat(poolExhausted.isRefused).isFalse()
+            assertThat(stateless.isRefused).isFalse()
         }
 
         @Test
@@ -60,7 +60,7 @@ class OutcomeNotRecordedExceptionTest {
 
             val notRecorded = OutcomeNotRecordedException.of(TaskRunOutcome.Succeeded(), wrapped)
 
-            assertThat(notRecorded.refused).isTrue()
+            assertThat(notRecorded.isRefused).isTrue()
         }
     }
 
@@ -103,7 +103,7 @@ class OutcomeNotRecordedExceptionTest {
             val notRecorded = OutcomeNotRecordedException.of(TaskRunOutcome.Succeeded(), batch)
 
             // Assert
-            assertThat(notRecorded.refused).isTrue()
+            assertThat(notRecorded.isRefused).isTrue()
             assertThat(notRecorded.message).contains("invoice_fk").doesNotContain("Batch entry", "4711")
         }
 

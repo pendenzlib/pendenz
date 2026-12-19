@@ -1,17 +1,17 @@
 package io.github.pendenzlib.worker
 
 import io.github.pendenzlib.ExecutionTimeoutSetting
-import io.github.pendenzlib.RefusedWrite
-import io.github.pendenzlib.RepeatedFailures
+import io.github.pendenzlib.FailureLogLimiter
+import io.github.pendenzlib.RefusedWriteDetector
 import io.github.pendenzlib.TaskRegistry
-import io.github.pendenzlib.WakeUp
 import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.WorkerWakeUpStrategy
 import io.github.pendenzlib.claim.ClaimRequest
-import io.github.pendenzlib.context
 import io.github.pendenzlib.cycle.CyclePass
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.TaskStore
+import io.github.pendenzlib.toContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -64,7 +64,7 @@ internal class Worker<ID : Any>(
     private val runner = TaskRunner(workerId, store, registry, clock, options, listener)
     private val maintenance = MaintenancePass(store, registry, clock, options, listener)
     private val cyclePass = CyclePass(store, registry, clock, options, listener)
-    private val failures = RepeatedFailures(options.failureLogInterval)
+    private val failureLogLimiter = FailureLogLimiter(options.failureLogInterval)
     private val pause get() = options.pollInterval
     private val clockWatch =
         DatabaseClockMonitor(
@@ -184,7 +184,7 @@ internal class Worker<ID : Any>(
                         }
 
                         expiredLockFailure == null || expiredLocksRecorded ||
-                            !RefusedWrite.isAnswer(expiredLockFailure) -> {
+                            !RefusedWriteDetector.isAnswer(expiredLockFailure) -> {
                             throw expiredLockFailure ?: exception
                         }
 
@@ -260,7 +260,7 @@ internal class Worker<ID : Any>(
             }
         promotedFullBatch = fullBatch
         expiredLockRecorder.report(expired)
-        claimed.forEach { listener.onClaimed(it.context()) }
+        claimed.forEach { listener.onClaimed(it.toContext()) }
         return PollClaimResult(claimed, timeoutRows?.let { timeoutReader.filterUsable(it) }.orEmpty())
     }
 
@@ -279,17 +279,17 @@ internal class Worker<ID : Any>(
                     changed.forEach { store.unlockCancelled(transaction, it.id, workerId) }
                     released
                 }
-            released.forEach { listener.onReleased(it.context()) }
+            released.forEach { listener.onReleased(it.toContext()) }
         }
         return emptyList()
     }
 
     /**
-     * Waits for the configured [WakeUp], or for one of this worker's own
+     * Waits for the configured [WorkerWakeUpStrategy], or for one of this worker's own
      * handlers to end, whichever comes first. A handler that ends may have
      * freed a resource slot (ADR 0017) that a pending task was waiting for,
      * and nothing else would announce that before the poll interval. A
-     * [WakeUp] that throws is logged and stood in for by the poll interval.
+     * [WorkerWakeUpStrategy] that throws is logged and stood in for by the poll interval.
      */
     @Suppress("TooGenericExceptionCaught")
     private suspend fun awaitWork() =
@@ -297,15 +297,15 @@ internal class Worker<ID : Any>(
             val external =
                 async {
                     try {
-                        options.wakeUp.await(registry.typeNames, options.pollInterval)
+                        options.wakeUpStrategy.await(registry.typeNames, options.pollInterval)
                         // A wait that a handler's end cancels is neither a failure nor a run (ADR 0065)
-                        failures.ran(WAIT_STEP_NAME)?.let {
-                            log.info("worker {} waits for work again; ${RepeatedFailures.RUNS_AGAIN}", workerId, it)
+                        failureLogLimiter.recordSuccess(WAIT_STEP_NAME)?.let {
+                            log.info("worker {} waits for work again; ${FailureLogLimiter.RUNS_AGAIN}", workerId, it)
                         }
                     } catch (exception: CancellationException) {
                         // Someone else's cancellation, say a timeout inside the WakeUp, is a failure, not a stop
                         if (!currentCoroutineContext().isActive) throw exception
-                        failures.logFailure(
+                        failureLogLimiter.logFailure(
                             log,
                             WAIT_STEP_NAME,
                             "worker $workerId could not wait for work, polling after $pause",
@@ -313,7 +313,7 @@ internal class Worker<ID : Any>(
                         )
                         delay(options.pollInterval.toMillis())
                     } catch (exception: Exception) {
-                        failures.logFailure(
+                        failureLogLimiter.logFailure(
                             log,
                             WAIT_STEP_NAME,
                             "worker $workerId could not wait for work, polling after $pause",
@@ -358,13 +358,13 @@ internal class Worker<ID : Any>(
     private suspend fun pollSafely(limit: Int): PollClaimResult<ID> =
         try {
             pollOnce(limit).also {
-                failures.ran(POLL_STEP_NAME)?.let { leftOut ->
-                    log.info("worker {} polls again; ${RepeatedFailures.RUNS_AGAIN}", workerId, leftOut)
+                failureLogLimiter.recordSuccess(POLL_STEP_NAME)?.let { leftOut ->
+                    log.info("worker {} polls again; ${FailureLogLimiter.RUNS_AGAIN}", workerId, leftOut)
                 }
             }
         } catch (exception: CancellationException) {
             if (!currentCoroutineContext().isActive) throw exception
-            failures.logFailure(
+            failureLogLimiter.logFailure(
                 log,
                 POLL_STEP_NAME,
                 "worker $workerId could not poll, retrying after $pause",
@@ -372,7 +372,7 @@ internal class Worker<ID : Any>(
             )
             PollClaimResult.nothing()
         } catch (exception: Exception) {
-            failures.logFailure(
+            failureLogLimiter.logFailure(
                 log,
                 POLL_STEP_NAME,
                 "worker $workerId could not poll, retrying after $pause",
@@ -391,11 +391,11 @@ internal class Worker<ID : Any>(
  * Logs [text] with [e] at ERROR, unless [step] has its entry for this interval; the entry ends with the number
  * of failures left out before it (ADR 0065).
  */
-private fun RepeatedFailures.logFailure(
+private fun FailureLogLimiter.logFailure(
     log: Logger,
     step: String,
     text: String,
     exception: Exception,
 ) {
-    failed(step)?.let { leftOut -> log.error("{}{}", text, RepeatedFailures.leftOut(leftOut), exception) }
+    recordFailure(step)?.let { leftOut -> log.error("{}{}", text, FailureLogLimiter.formatLeftOut(leftOut), exception) }
 }

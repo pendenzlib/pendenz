@@ -383,7 +383,7 @@ public object PostgresDdlGenerator {
 internal fun payloadColumnsOf(types: Collection<TaskType<*>>): List<PayloadColumn> {
     if (types.isEmpty()) return listOf(PayloadColumn(JsonPayloadMapping.DEFAULT_COLUMN, SqlType.JSONB))
     val byName = LinkedHashMap<String, PayloadColumn>()
-    types.flatMap { it.payload.columns }.forEach { column ->
+    types.flatMap { it.payloadMapping.columns }.forEach { column ->
         val known = byName.putIfAbsent(column.name, column)
         require(known == null || known.sqlType == column.sqlType) {
             "payload column '${column.name}' is declared as ${known?.sqlType} and as ${column.sqlType}; " +

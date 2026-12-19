@@ -1,6 +1,6 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.Retention
 import io.github.pendenzlib.TaskStatus
@@ -66,16 +66,16 @@ class SuccessorCycleEndToEndTest {
         TaskType.columns(
             name,
             columns,
-            write = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
-            read = { Invoice(it.getLong("invoice_id"), it.getString("customer")) },
-            retryPolicy = NoRetry,
+            toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
+            toPayload = { Invoice(it.getLong("invoice_id"), it.getString("customer")) },
+            retryPolicy = NoRetryPolicy,
             retention = retention,
         )
 
     private val sendInvoice = type("send-invoice")
     private val sendReminder = type("send-reminder")
     private val archive = type("archive-invoice")
-    private val startRun = TaskType.json<InvoiceRun>("start-invoice-run", retryPolicy = NoRetry)
+    private val startRun = TaskType.json<InvoiceRun>("start-invoice-run", retryPolicy = NoRetryPolicy)
     private val bySuccessor = "successor:send-invoice"
 
     private lateinit var suffix: String

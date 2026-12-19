@@ -1,6 +1,6 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskStatus
@@ -42,7 +42,7 @@ class SuccessorCycleTest {
     private val scan = TaskType.json<Repository>("scan-repositories")
     private val trends = TaskType.json<Repository>("compute-trends")
     private val report = TaskType.json<Repository>("publish-report")
-    private val startScan = TaskType.json<Repository>("start-scan", retryPolicy = NoRetry)
+    private val startScan = TaskType.json<Repository>("start-scan", retryPolicy = NoRetryPolicy)
     private val repositories = listOf(Repository("pendenz"), Repository("pruefstand"))
     private val bySuccessor = "successor:scan-repositories"
 

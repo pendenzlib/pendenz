@@ -1,17 +1,17 @@
 package io.github.pendenzlib.worker
 
-import io.github.pendenzlib.ExponentialBackoff
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.ExponentialBackoffRetryPolicy
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.Retention
 import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskHandler
-import io.github.pendenzlib.TaskResult
+import io.github.pendenzlib.TaskResultConfig
+import io.github.pendenzlib.TaskResultVerdict
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
-import io.github.pendenzlib.Verdict
-import io.github.pendenzlib.WakeUp
 import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.WorkerWakeUpStrategy
 import io.github.pendenzlib.claim.FairClaimStrategy
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.payload.PayloadCodec
@@ -167,7 +167,7 @@ class WorkerResilienceTest {
 
     private val inner = InMemoryTaskStore(IdType.BIGINT)
     private val store = Misbehaving(inner)
-    private val greet = TaskType.json<Greeting>("greet", retryPolicy = NoRetry)
+    private val greet = TaskType.json<Greeting>("greet", retryPolicy = NoRetryPolicy)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()
 
@@ -289,7 +289,12 @@ class WorkerResilienceTest {
         fun `worker - type's own timeout shorter than the worker's - cancelled after the type's, attempt fails`() =
             runBlocking<Unit> {
                 // Arrange
-                val quick = TaskType.json<Greeting>("greet-quickly", retryPolicy = NoRetry, executionTimeout = 100.ms)
+                val quick =
+                    TaskType.json<Greeting>(
+                        "greet-quickly",
+                        retryPolicy = NoRetryPolicy,
+                        executionTimeout = 100.ms,
+                    )
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -308,7 +313,7 @@ class WorkerResilienceTest {
             runBlocking<Unit> {
                 // Arrange
                 val patient =
-                    TaskType.json<Greeting>("greet-patiently", retryPolicy = NoRetry, executionTimeout = 5_000.ms)
+                    TaskType.json<Greeting>("greet-patiently", retryPolicy = NoRetryPolicy, executionTimeout = 5_000.ms)
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -366,7 +371,11 @@ class WorkerResilienceTest {
         fun `runPending - handler overflows its stack - the retry policy schedules the next attempt`() =
             runBlocking<Unit> {
                 // Arrange
-                val retried = TaskType.json<Greeting>("retried", retryPolicy = ExponentialBackoff(jitter = 0.0))
+                val retried =
+                    TaskType.json<Greeting>(
+                        "retried",
+                        retryPolicy = ExponentialBackoffRetryPolicy(jitter = 0.0),
+                    )
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -387,15 +396,15 @@ class WorkerResilienceTest {
         fun `runPending - result that is not JSON - the attempt fails instead of the write`() =
             runBlocking<Unit> {
                 // Arrange: a result codec that writes plain text
-                val text = TaskType.json<Greeting>("text", retryPolicy = NoRetry)
+                val text = TaskType.json<Greeting>("text", retryPolicy = NoRetryPolicy)
                 val plain =
-                    TaskResult<Greeting, Greeting>(
+                    TaskResultConfig<Greeting, Greeting>(
                         object : PayloadCodec<Greeting> {
                             override fun encode(payload: Greeting) = "hello ${payload.name}"
 
                             override fun decode(text: String) = Greeting(text)
                         },
-                    ) { _, _ -> Verdict.accept() }
+                    ) { _, _ -> TaskResultVerdict.accept() }
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -601,7 +610,7 @@ class WorkerResilienceTest {
         private val fleeting =
             TaskType.json<Greeting>(
                 "greet",
-                retryPolicy = NoRetry,
+                retryPolicy = NoRetryPolicy,
                 retention = Retention.delete(Duration.ZERO),
             )
 
@@ -652,17 +661,17 @@ class WorkerResilienceTest {
     @Nested
     inner class WakeUpFailures {
         @Test
-        fun `worker - WakeUp that throws - keeps polling and runs the task`() =
+        fun `worker - wake-up strategy that throws - keeps polling and runs the task`() =
             runBlocking<Unit> {
                 // Arrange: the task comes only after the worker hit the broken wake-up
                 val pendenz = pendenz { _, _ -> }
                 val calls = AtomicInteger()
                 val broken =
-                    WakeUp { _, _ ->
+                    WorkerWakeUpStrategy { _, _ ->
                         calls.incrementAndGet()
                         error("listener down")
                     }
-                startWorker(pendenz, wakeUp = broken)
+                startWorker(pendenz, wakeUpStrategy = broken)
                 await atMost Duration.ofSeconds(10) untilAsserted { assertThat(calls.get()).isPositive() }
 
                 // Act
@@ -676,21 +685,21 @@ class WorkerResilienceTest {
     @Nested
     inner class ForeignCancellation {
         @Test
-        fun `worker - WakeUp that times out with its own withTimeout - keeps polling and runs the task`() =
+        fun `worker - wake-up strategy that times out with its own withTimeout - keeps polling and runs the task`() =
             runBlocking<Unit> {
                 // Arrange: a WakeUp written the natural way, throwing TimeoutCancellationException when nothing came;
                 // the task comes only after it timed out a few times
                 val pendenz = pendenz { _, _ -> }
                 val timeouts = AtomicInteger()
                 val timingOut =
-                    WakeUp { _, atMost ->
+                    WorkerWakeUpStrategy { _, atMost ->
                         try {
                             withTimeout(atMost.toMillis()) { awaitCancellation() }
                         } finally {
                             timeouts.incrementAndGet()
                         }
                     }
-                startWorker(pendenz, wakeUp = timingOut)
+                startWorker(pendenz, wakeUpStrategy = timingOut)
                 await atMost Duration.ofSeconds(10) untilAsserted { assertThat(timeouts.get()).isGreaterThan(2) }
 
                 // Act
@@ -748,7 +757,7 @@ class WorkerResilienceTest {
         heartbeat: Duration = Duration.ofMillis(50),
         lockTimeout: Duration = Duration.ofSeconds(5),
         shutdownTimeout: Duration = Duration.ofSeconds(5),
-        wakeUp: WakeUp = WakeUp.POLLING,
+        wakeUpStrategy: WorkerWakeUpStrategy = WorkerWakeUpStrategy.POLLING,
         maintenanceInterval: Duration = WorkerOptions.DEFAULT_MAINTENANCE_INTERVAL,
         executionTimeout: Duration = WorkerOptions.DEFAULT_EXECUTION_TIMEOUT,
     ): Job {
@@ -759,7 +768,7 @@ class WorkerResilienceTest {
                 heartbeatInterval = heartbeat,
                 lockTimeout = lockTimeout,
                 shutdownTimeout = shutdownTimeout,
-                wakeUp = wakeUp,
+                wakeUpStrategy = wakeUpStrategy,
                 maintenanceInterval = maintenanceInterval,
                 executionTimeout = executionTimeout,
             )

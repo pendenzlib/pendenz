@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.pendenzlib.EnqueueOptions;
 import io.github.pendenzlib.listener.CallerContextProvider;
-import io.github.pendenzlib.NoRetry;
+import io.github.pendenzlib.NoRetryPolicy;
 import io.github.pendenzlib.TaskRecord;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 /** Blocking interceptors and caller defaults written in Java (ADR 0036). */
 class InterceptorsFromJavaTest {
 
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE, NoRetry.INSTANCE);
+    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE, NoRetryPolicy.INSTANCE);
 
     /** Stands for a framework's thread-local, such as the MDC or a security context. */
     static final ThreadLocal<String> TENANT = new ThreadLocal<>();

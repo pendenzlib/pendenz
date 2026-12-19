@@ -846,7 +846,7 @@ public object PostgresSqlDialect : SqlDialect {
                     "${taskColumns.correlationId} = ?".takeIf { query.correlationId != null },
                     "${taskColumns.lane} = ?".takeIf { query.lane != null },
                     "${taskColumns.parentId} = ?".takeIf { query.parentId != null },
-                    "(${taskColumns.createdAt}, ${taskColumns.id}) < (?, ?)".takeIf { query.olderThan != null },
+                    "(${taskColumns.createdAt}, ${taskColumns.id}) < (?, ?)".takeIf { query.cursor != null },
                 )
             val where = if (conditions.isEmpty()) "" else " WHERE " + conditions.joinToString(" AND ")
             return "$selectRecord$where ORDER BY ${taskColumns.createdAt} DESC, ${taskColumns.id} DESC LIMIT ?"

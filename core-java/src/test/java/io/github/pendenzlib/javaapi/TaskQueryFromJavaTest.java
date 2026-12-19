@@ -94,7 +94,7 @@ class TaskQueryFromJavaTest {
             List<TaskRecord<Long>> first = pendenz.tasks(onePerPage);
 
             // Act
-            List<TaskRecord<Long>> second = pendenz.tasks(onePerPage.after(first.get(0)));
+            List<TaskRecord<Long>> second = pendenz.tasks(onePerPage.continueAfter(first.get(0)));
 
             // Assert
             assertThat(second).extracting(TaskRecord::getId).containsExactly(older);

@@ -1,7 +1,7 @@
 package io.github.pendenzlib.schema
 
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.SchemaFacts
+import io.github.pendenzlib.SchemaCheckInput
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.cycle.CycleStatus
@@ -196,33 +196,33 @@ internal class ExpectedTable(
 internal object ExpectedTableFactory {
     fun createExpectedTables(
         tables: QueueSchema<*>,
-        facts: SchemaFacts,
+        checkInput: SchemaCheckInput,
     ): List<ExpectedTable> =
         listOfNotNull(
-            createTaskTable(tables, facts),
-            tables.cycles?.let { createCycleTable(it, facts) },
+            createTaskTable(tables, checkInput),
+            tables.cycles?.let { createCycleTable(it, checkInput) },
             tables.resourceLimits?.let {
                 val columns = it.columnMapping
-                val widths = listOfNotNull(createSeededNameWidth(columns.name, facts.seededLimits, "limit"))
+                val widths = listOfNotNull(createSeededNameWidth(columns.name, checkInput.seededLimits, "limit"))
                 ExpectedTable("resource limit table", it.name, "createResourceLimitTable", columns.columnNames, widths)
             },
             tables.resourceBlocks?.let {
                 // A handler blocks a resource when it reports it unavailable, so the name may be written
-                val widths = listOfNotNull(createResourceWidth(it.columnMapping.name, facts, Severity.WARNING))
+                val widths = listOfNotNull(createResourceWidth(it.columnMapping.name, checkInput, Severity.WARNING))
                 val times = listOf(it.columnMapping.blockedUntil, it.columnMapping.blockedAt)
                 val ddl = "createResourceBlockTable"
                 ExpectedTable("resource block table", it.name, ddl, it.columnMapping.columnNames, widths, times = times)
             },
             tables.resourceRates?.let {
                 val columns = it.columnMapping
-                val widths = listOfNotNull(createSeededNameWidth(columns.name, facts.seededRates, "rate"))
+                val widths = listOfNotNull(createSeededNameWidth(columns.name, checkInput.seededRates, "rate"))
                 val ddl = "createResourceRateTable"
                 val intervals = listOf(columns.per)
                 ExpectedTable("resource rate table", it.name, ddl, columns.columnNames, widths, intervals = intervals)
             },
             tables.resourceStarts?.let {
                 // A start is recorded only for a task whose resource has a rate, so the name may be written
-                val widths = listOfNotNull(createResourceWidth(it.columnMapping.resource, facts, Severity.WARNING))
+                val widths = listOfNotNull(createResourceWidth(it.columnMapping.resource, checkInput, Severity.WARNING))
                 val times = listOf(it.columnMapping.startedAt)
                 val ddl = "createResourceStartTable"
                 ExpectedTable("resource start table", it.name, ddl, it.columnMapping.columnNames, widths, times = times)
@@ -230,7 +230,7 @@ internal object ExpectedTableFactory {
             tables.executionTimeouts?.let {
                 val columns = it.columnMapping
                 // setExecutionTimeout can write a row for every registered type; it may never be called
-                val widths = listOfNotNull(createTypeWidth(columns.type, facts, Severity.WARNING))
+                val widths = listOfNotNull(createTypeWidth(columns.type, checkInput, Severity.WARNING))
                 val ddl = "createExecutionTimeoutTable"
                 val intervals = listOf(columns.timeout)
                 val kind = "execution timeout table"
@@ -240,11 +240,11 @@ internal object ExpectedTableFactory {
                 val columns = it.columnMapping
                 // cycles.setRecurrence can write a row for every type with a cycle source; it may never be called
                 val settable =
-                    facts.recurringTypes.maxByOrNull { name -> name.length }?.let { name ->
+                    checkInput.recurringTypes.maxByOrNull { name -> name.length }?.let { name ->
                         val valueName = "the task type $name, which has a cycle source,"
                         RequiredColumnWidth(columns.type, name.length, valueName, Severity.WARNING)
                     }
-                val seeded = createSeededNameWidth(columns.type, facts.seededRecurrences, "recurrence")
+                val seeded = createSeededNameWidth(columns.type, checkInput.seededRecurrences, "recurrence")
                 val widths = listOfNotNull(seeded, settable)
                 val ddl = "createCycleRecurrenceTable"
                 val intervals = listOf(columns.every)
@@ -256,22 +256,23 @@ internal object ExpectedTableFactory {
 
     private fun createTaskTable(
         tables: QueueSchema<*>,
-        facts: SchemaFacts,
+        checkInput: SchemaCheckInput,
     ): ExpectedTable {
         val table = tables.tasks
         val columns = table.columnMapping
         val status = TaskStatus.entries.maxBy { it.name.length }.name
-        val className = SchemaFacts.EXPIRED_LOCK_CLASS_NAME
+        val className = SchemaCheckInput.EXPIRED_LOCK_CLASS_NAME
         val lane = CycleLaneCodec.LANE_PREFIX.length + table.idType.longestText
+        val workerId = checkInput.workerId
         val widths =
             listOfNotNull(
                 RequiredColumnWidth(columns.status, status.length, "the status $status"),
-                createTypeWidth(columns.type, facts),
-                RequiredColumnWidth(columns.lockedBy, facts.workerId.length, "the worker id ${facts.workerId}"),
-                createCreatorWidth(columns.createdBy, facts, Severity.ERROR),
-                createRecurrenceCreatorWidth(columns.createdBy, facts),
-                createSuccessorCreatorWidth(columns.createdBy, facts),
-                facts.longestScheduleKey?.let {
+                createTypeWidth(columns.type, checkInput),
+                RequiredColumnWidth(columns.lockedBy, workerId.length, "the worker id $workerId"),
+                createCreatorWidth(columns.createdBy, checkInput, Severity.ERROR),
+                createRecurrenceCreatorWidth(columns.createdBy, checkInput),
+                createSuccessorCreatorWidth(columns.createdBy, checkInput),
+                checkInput.longestScheduleKey?.let {
                     RequiredColumnWidth(columns.idempotencyKey, it, "the idempotency key of a schedule's occurrence")
                 },
                 tables.cycles?.let {
@@ -291,7 +292,7 @@ internal object ExpectedTableFactory {
                         Severity.WARNING,
                     )
                 },
-                createResourceWidth(columns.resource, facts, Severity.ERROR),
+                createResourceWidth(columns.resource, checkInput, Severity.ERROR),
                 RequiredColumnWidth(
                     columns.lastError,
                     className.length,
@@ -299,13 +300,13 @@ internal object ExpectedTableFactory {
                 ),
                 RequiredColumnWidth(
                     columns.lastError,
-                    facts.expiredLockText,
+                    checkInput.expiredLockText,
                     "the text of an expired lock, as far as it can be told,",
                     Severity.WARNING,
-                ).takeIf { facts.describesErrorsByDefault },
+                ).takeIf { checkInput.describesErrorsByDefault },
             )
         val times = listOf(columns.runAt, columns.lockedUntil, columns.createdAt, columns.finishedAt, columns.resumedAt)
-        val columnNames = columns.columnNames + facts.payloadColumns
+        val columnNames = columns.columnNames + checkInput.payloadColumns
         return ExpectedTable(
             "task table",
             table.name,
@@ -319,7 +320,7 @@ internal object ExpectedTableFactory {
 
     private fun createCycleTable(
         table: CycleTable<*>,
-        facts: SchemaFacts,
+        checkInput: SchemaCheckInput,
     ): ExpectedTable {
         val columns = table.columnMapping
         val status = CycleStatus.entries.maxBy { it.name.length }.name
@@ -328,11 +329,11 @@ internal object ExpectedTableFactory {
             listOfNotNull(
                 RequiredColumnWidth(columns.status, status.length, "the cycle status $status"),
                 RequiredColumnWidth(columns.startsAfterEnd, end.length, "the end $end asked of a predecessor"),
-                createTypeWidth(columns.type, facts),
+                createTypeWidth(columns.type, checkInput),
                 // Only a cycle that the handler of a scheduled task starts takes the schedule's creator
-                createCreatorWidth(columns.createdBy, facts, Severity.WARNING),
-                createRecurrenceCreatorWidth(columns.createdBy, facts),
-                createSuccessorCreatorWidth(columns.createdBy, facts),
+                createCreatorWidth(columns.createdBy, checkInput, Severity.WARNING),
+                createRecurrenceCreatorWidth(columns.createdBy, checkInput),
+                createSuccessorCreatorWidth(columns.createdBy, checkInput),
             )
         val times = listOf(columns.createdAt, columns.finishedAt, columns.startsAt, columns.startedAt)
         return ExpectedTable(
@@ -348,10 +349,10 @@ internal object ExpectedTableFactory {
 
     private fun createTypeWidth(
         column: String,
-        facts: SchemaFacts,
+        checkInput: SchemaCheckInput,
         severity: Severity = Severity.ERROR,
     ): RequiredColumnWidth? =
-        facts.typeNames.maxByOrNull { it.length }?.let {
+        checkInput.typeNames.maxByOrNull { it.length }?.let {
             RequiredColumnWidth(
                 column,
                 it.length,
@@ -362,19 +363,19 @@ internal object ExpectedTableFactory {
 
     private fun createCreatorWidth(
         column: String,
-        facts: SchemaFacts,
+        checkInput: SchemaCheckInput,
         severity: Severity,
     ): RequiredColumnWidth? =
-        facts.scheduleCreators.maxByOrNull { it.length }?.let {
+        checkInput.scheduleCreators.maxByOrNull { it.length }?.let {
             RequiredColumnWidth(column, it.length, "the creator $it of a schedule's occurrences", severity)
         }
 
     /** A recurrence plans only for a type whose row is in the table, so the creator may be written. */
     private fun createRecurrenceCreatorWidth(
         column: String,
-        facts: SchemaFacts,
+        checkInput: SchemaCheckInput,
     ): RequiredColumnWidth? =
-        facts.recurringTypes.maxByOrNull { it.length }?.let {
+        checkInput.recurringTypes.maxByOrNull { it.length }?.let {
             val creator = RecurrenceCreatorUtils.createCreator(it)
             RequiredColumnWidth(
                 column,
@@ -387,19 +388,19 @@ internal object ExpectedTableFactory {
     /** A rule is code: every start of its predecessor type writes the creator, and the tasks get it (ADR 0067). */
     private fun createSuccessorCreatorWidth(
         column: String,
-        facts: SchemaFacts,
+        checkInput: SchemaCheckInput,
     ): RequiredColumnWidth? =
-        facts.successorCreators.maxByOrNull { it.length }?.let {
+        checkInput.successorCreators.maxByOrNull { it.length }?.let {
             RequiredColumnWidth(column, it.length, "the creator $it of the cycles a rule of cycleAfter plans")
         }
 
     /** The longest resource name fixed on a task type: every task of the type has it. */
     private fun createResourceWidth(
         column: String,
-        facts: SchemaFacts,
+        checkInput: SchemaCheckInput,
         severity: Severity,
     ): RequiredColumnWidth? =
-        facts.fixedResources
+        checkInput.fixedResources
             .maxByOrNull {
                 it.length
             }?.let { RequiredColumnWidth(column, it.length, "the resource $it", severity) }

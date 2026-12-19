@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.pendenzlib.EnqueueOptions;
 import io.github.pendenzlib.HandOverException;
-import io.github.pendenzlib.NoRetry;
+import io.github.pendenzlib.NoRetryPolicy;
 import io.github.pendenzlib.resource.ResourceBlock;
 import io.github.pendenzlib.ResourceUnavailableException;
 import io.github.pendenzlib.RetryLaterException;
@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 /** Decisions a blocking Java handler reports by throwing, and the resource blocks of the facade (ADR 0035). */
 class DecisionsFromJavaTest {
 
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE, NoRetry.INSTANCE);
+    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE, NoRetryPolicy.INSTANCE);
 
     final MutableClock clock = new MutableClock(Instant.parse("2026-11-04T09:00:00Z"));
 

@@ -1,6 +1,6 @@
 package io.github.pendenzlib.listener
 
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskHandler
 import io.github.pendenzlib.TaskQuery
@@ -27,8 +27,8 @@ class CallerContextProviderTest {
     )
 
     private val store = InMemoryTaskStore(IdType.BIGINT)
-    private val place = TaskType.json<Order>("place-order", retryPolicy = NoRetry)
-    private val confirm = TaskType.json<Order>("confirm-order", retryPolicy = NoRetry)
+    private val place = TaskType.json<Order>("place-order", retryPolicy = NoRetryPolicy)
+    private val confirm = TaskType.json<Order>("confirm-order", retryPolicy = NoRetryPolicy)
     private val moves = CopyOnWriteArrayList<String>()
 
     /** What a request filter would have put on the thread: the signed-in user and the trace id. */
@@ -100,7 +100,7 @@ class CallerContextProviderTest {
                 assertThatThrownBy(
                     attempt,
                 ).isInstanceOf(IllegalStateException::class.java).hasMessage("no user signed in")
-                assertThat(pendenz.tasks()).isEmpty()
+                assertThat(pendenz.readTasks()).isEmpty()
             }
 
         @Test
@@ -123,7 +123,7 @@ class CallerContextProviderTest {
                 pendenz.runPending()
 
                 // Assert
-                val followUp = pendenz.tasks(TaskQuery(types = setOf("confirm-order"))).single()
+                val followUp = pendenz.readTasks(TaskQuery(types = setOf("confirm-order"))).single()
                 assertThat(followUp.createdBy).isEqualTo("ada@example.com")
                 assertThat(followUp.correlationId).isEqualTo("trace-4bf92f35")
             }
@@ -144,7 +144,7 @@ class CallerContextProviderTest {
 
                 // Assert
                 assertThat(pendenz.cycles.find(cycle)!!.createdBy).isEqualTo("ada@example.com")
-                assertThat(pendenz.tasks()).allSatisfy {
+                assertThat(pendenz.readTasks()).allSatisfy {
                     assertThat(it.createdBy).isEqualTo("ada@example.com")
                     assertThat(it.correlationId).isEqualTo("trace-4bf92f35")
                 }

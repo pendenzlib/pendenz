@@ -34,8 +34,8 @@ internal class BacklogGauges(
 
     fun update(backlog: List<Backlog>) {
         backlog.forEach { ofType ->
-            ofType.counts.forEach { (status, count) -> count(ofType.type, status).set(count) }
-            oldestDue(ofType.type).set(ofType.oldestDue)
+            ofType.countByStatus.forEach { (status, count) -> count(ofType.type, status).set(count) }
+            oldestDue(ofType.type).set(ofType.oldestDueAt)
         }
         // A type that drained reports 0 instead of its last value, so a dashboard shows the drain.
         val present = backlog.map { it.type }.toSet()

@@ -1,8 +1,8 @@
 package io.github.pendenzlib.worker
 
-import io.github.pendenzlib.DecidedBlock
 import io.github.pendenzlib.OutcomeNotRecordedException
-import io.github.pendenzlib.RefusedWrite
+import io.github.pendenzlib.RefusedWriteDetector
+import io.github.pendenzlib.RequestedResourceBlock
 import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.WorkerOptions
@@ -28,7 +28,7 @@ import java.time.Instant
 internal class EndedRun(
     val outcome: TaskRunOutcome,
     val cause: Throwable?,
-    val resourceBlock: DecidedBlock? = null,
+    val resourceBlock: RequestedResourceBlock? = null,
     val reason: String? = null,
 )
 
@@ -132,7 +132,15 @@ internal class OutcomeWriter<ID : Any>(
                 val next = occurrences.ensureOpenOccurrenceAfterOutcome(transaction, task.createdBy, task.type, now)
                 if (next != null) events += { next.report(it) }
             }
-            ended.resourceBlock?.let { store.resourceBlocks?.block(transaction, it.resource, it.until, it.reason, now) }
+            ended.resourceBlock?.let {
+                store.resourceBlocks?.block(
+                    transaction,
+                    it.resource,
+                    it.blockedUntil,
+                    it.reason,
+                    now,
+                )
+            }
             RecordedRunOutcome(ended, now, events)
         }
     }
@@ -142,7 +150,7 @@ internal class OutcomeWriter<ID : Any>(
      * half the lock timeout has not passed: the work is done, and losing the
      * outcome to a brief database hiccup would let the lock expire and the
      * work run once more. A write the database refuses is repeated only while
-     * its pauses fit into the type's or the worker's `refusedWriteRetry`,
+     * its pauses fit into the type's or the worker's `refusedWriteRetryPeriod`,
      * since waiting does not change a refusal. Past that point the failure
      * propagates.
      */
@@ -152,7 +160,12 @@ internal class OutcomeWriter<ID : Any>(
         write: suspend () -> T,
     ): T {
         val giveUpAt = System.nanoTime() + options.lockTimeout.toNanos() / 2
-        val refusedRetry = registry.refusedWriteRetry(task.type, options.refusedWriteRetry).toMillis()
+        val refusedRetry =
+            registry
+                .resolveRefusedWriteRetryPeriod(
+                    task.type,
+                    options.refusedWriteRetryPeriod,
+                ).toMillis()
         var paused = 0L
         var pause = FIRST_PAUSE_MILLIS
         while (true) {
@@ -162,7 +175,7 @@ internal class OutcomeWriter<ID : Any>(
                 throw exception
             } catch (exception: Exception) {
                 val outOfTime = System.nanoTime() + pause * NANOS_PER_MILLI > giveUpAt
-                val refusedLongEnough = RefusedWrite.isRefused(exception) && paused + pause > refusedRetry
+                val refusedLongEnough = RefusedWriteDetector.isRefused(exception) && paused + pause > refusedRetry
                 if (outOfTime || refusedLongEnough) throw exception
                 log.warn(
                     "worker {} could not record the outcome of task {}, again in {} ms",
@@ -220,7 +233,7 @@ internal class OutcomeWriter<ID : Any>(
         val outcome = ended.outcome
         val provenance = outcome.provenance
         if (outcome is TaskRunOutcome.Retry || outcome is TaskRunOutcome.Failed) {
-            if (!RefusedWrite.isRefused(failure)) return ended
+            if (!RefusedWriteDetector.isRefused(failure)) return ended
             // Of what this write contains, the text is what a constraint most likely refused: the class name fits
             val cause = checkNotNull(ended.cause) { "a failed attempt has a cause" }
             val name = cause.javaClass.name
@@ -237,7 +250,7 @@ internal class OutcomeWriter<ID : Any>(
         }
         val notRecorded = OutcomeNotRecordedException.of(outcome, failure)
         val error = registry.describe(context, notRecorded)
-        val next = registry.nextAttemptAt(task, now, notRecorded)
+        val next = registry.calculateNextAttemptTime(task, now, notRecorded)
         val failed =
             if (next ==
                 null

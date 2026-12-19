@@ -56,7 +56,7 @@ class RetryPolicyFromJavaTest {
                 new TaskContext<>(
                         1L, "greet", 1, null, null, 0, "mail-server", null, null, failedAt, failedAt, failedAt);
 
-        Instant next = BY_RESOURCE.nextAttemptAt(new FailedAttempt(task, failedAt, new IllegalStateException("down")));
+        Instant next = BY_RESOURCE.calculateNextAttemptTime(new FailedAttempt(task, failedAt, new IllegalStateException("down")));
 
         assertThat(next).isEqualTo(failedAt.plus(Duration.ofMinutes(10)));
     }
@@ -76,8 +76,8 @@ class RetryPolicyFromJavaTest {
         OutcomeNotRecordedException poolExhausted = new OutcomeNotRecordedException("outcome not recorded", false, write);
 
         // Act
-        Instant afterRefusal = unlessRefused.nextAttemptAt(new FailedAttempt(task, failedAt, refused));
-        Instant afterOutage = unlessRefused.nextAttemptAt(new FailedAttempt(task, failedAt, poolExhausted));
+        Instant afterRefusal = unlessRefused.calculateNextAttemptTime(new FailedAttempt(task, failedAt, refused));
+        Instant afterOutage = unlessRefused.calculateNextAttemptTime(new FailedAttempt(task, failedAt, poolExhausted));
 
         // Assert
         assertThat(afterRefusal).isNull();

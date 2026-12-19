@@ -1,6 +1,6 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskHandler
@@ -57,11 +57,11 @@ class HandlerCycleEndToEndTest {
         TaskType.columns<SendInvoice>(
             "send-invoice",
             listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),
-            write = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
-            read = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
+            toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
+            toPayload = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
         )
-    private val startRun = TaskType.json<InvoiceRun>("start-invoice-run", retryPolicy = NoRetry)
-    private val audit = TaskType.json<InvoiceRun>("audit-invoice-run", retryPolicy = NoRetry)
+    private val startRun = TaskType.json<InvoiceRun>("start-invoice-run", retryPolicy = NoRetryPolicy)
+    private val audit = TaskType.json<InvoiceRun>("audit-invoice-run", retryPolicy = NoRetryPolicy)
 
     private lateinit var table: TaskTable<Long>
     private lateinit var cycleTable: CycleTable<Long>
@@ -295,7 +295,7 @@ class HandlerCycleEndToEndTest {
                     )
                 workers += pendenz.startWorker(scope, options)
                 auditRunning.await()
-                val next = pendenz.tasks(TaskQuery(types = setOf("start-invoice-run"))).first()
+                val next = pendenz.readTasks(TaskQuery(types = setOf("start-invoice-run"))).first()
                 pendenz.cancel(next.id, actor = "operator")
                 clock.now = Instant.parse("2026-10-19T11:30:00Z")
 
@@ -306,7 +306,7 @@ class HandlerCycleEndToEndTest {
                 await atMost Duration.ofSeconds(10) untilAsserted {
                     assertThat(count("task_type = 'audit-invoice-run' AND status = 'SUCCEEDED'")).isEqualTo(1)
                 }
-                assertThat(pendenz.tasks(TaskQuery(types = setOf("start-invoice-run"))).map { it.status })
+                assertThat(pendenz.readTasks(TaskQuery(types = setOf("start-invoice-run"))).map { it.status })
                     .containsExactly(TaskStatus.CANCELLED, TaskStatus.SUCCEEDED)
             }
     }

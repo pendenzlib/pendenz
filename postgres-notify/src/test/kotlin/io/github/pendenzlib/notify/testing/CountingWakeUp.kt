@@ -1,6 +1,6 @@
 package io.github.pendenzlib.notify.testing
 
-import io.github.pendenzlib.WakeUp
+import io.github.pendenzlib.WorkerWakeUpStrategy
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -13,8 +13,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * a task only once [waiting] says the worker is listening for it.
  */
 class CountingWakeUp(
-    private val inner: WakeUp,
-) : WakeUp {
+    private val inner: WorkerWakeUpStrategy,
+) : WorkerWakeUpStrategy {
     val waiting = AtomicInteger()
 
     override suspend fun await(

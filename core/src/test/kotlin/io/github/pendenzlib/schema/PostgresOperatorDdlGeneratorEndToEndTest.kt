@@ -1,12 +1,12 @@
 package io.github.pendenzlib.schema
 
-import io.github.pendenzlib.Hold
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.HoldOnEnqueueRule
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
-import io.github.pendenzlib.TaskResult
+import io.github.pendenzlib.TaskResultConfig
+import io.github.pendenzlib.TaskResultVerdict
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
-import io.github.pendenzlib.Verdict
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.testing.PostgresDatabase
@@ -29,17 +29,28 @@ class PostgresOperatorDdlGeneratorEndToEndTest {
         val name: String,
     )
 
-    private val greet = TaskType.json<Greeting>("greet", retryPolicy = NoRetry)
-    private val vetted = TaskType.json<Greeting>("vetted", hold = Hold.always(SECOND_PAIR_OF_EYES))
-    private val scored = TaskType.json<Greeting>("scored", retryPolicy = NoRetry)
+    private val greet = TaskType.json<Greeting>("greet", retryPolicy = NoRetryPolicy)
+    private val vetted =
+        TaskType.json<Greeting>(
+            "vetted",
+            holdOnEnqueueRule = HoldOnEnqueueRule.always(SECOND_PAIR_OF_EYES),
+        )
+    private val scored = TaskType.json<Greeting>("scored", retryPolicy = NoRetryPolicy)
     private val shortNames =
-        TaskResult.json<Greeting, Greeting> { _, greeting ->
-            if (greeting.name.length <= SHORT) Verdict.accept() else Verdict.reject(NAME_TOO_LONG)
+        TaskResultConfig.json<Greeting, Greeting> { _, greeting ->
+            if (greeting.name.length <= SHORT) TaskResultVerdict.accept() else TaskResultVerdict.reject(NAME_TOO_LONG)
         }
     private val previewed =
-        TaskType.json<Greeting>("previewed", hold = Hold.always(SECOND_PAIR_OF_EYES), preview = {
-            "Greet ${it.name}"
-        })
+        TaskType.json<Greeting>(
+            "previewed",
+            holdOnEnqueueRule =
+                HoldOnEnqueueRule.always(
+                    SECOND_PAIR_OF_EYES,
+                ),
+            preview = {
+                "Greet ${it.name}"
+            },
+        )
     private lateinit var table: TaskTable<Long>
     private lateinit var cycleTable: CycleTable<Long>
     private lateinit var pendenz: Pendenz<Long>

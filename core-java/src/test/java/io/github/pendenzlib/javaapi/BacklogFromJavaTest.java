@@ -29,7 +29,7 @@ class BacklogFromJavaTest {
 
             // Assert
             assertThat(backlog).extracting(Backlog::getType).containsExactly("greet");
-            assertThat(backlog.get(0).count(TaskStatus.PENDING)).isEqualTo(2L);
+            assertThat(backlog.get(0).getCount(TaskStatus.PENDING)).isEqualTo(2L);
         }
     }
 }

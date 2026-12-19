@@ -40,7 +40,7 @@ class ChainingTest {
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val reminded = CopyOnWriteArrayList<Reminder>()
     private val events = CopyOnWriteArrayList<String>()
-    private val sendInvoice = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetry)
+    private val sendInvoice = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
     private val remind = TaskType.json<Reminder>("remind")
 
     @Nested
@@ -125,8 +125,14 @@ class ChainingTest {
         fun `result handler - result rejected by the validator - the follow-ups it enqueued are dropped`() =
             runBlocking<Unit> {
                 // Arrange
-                val draft = TaskType.json<Invoice>("draft", retryPolicy = NoRetry)
-                val refused = TaskResult.json<Invoice, Reminder> { _, _ -> Verdict.reject("not this one") }
+                val draft = TaskType.json<Invoice>("draft", retryPolicy = NoRetryPolicy)
+                val refused =
+                    TaskResultConfig.json<Invoice, Reminder> {
+                        _,
+                        _,
+                        ->
+                        TaskResultVerdict.reject("not this one")
+                    }
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -193,7 +199,11 @@ class ChainingTest {
         fun `context enqueue - type that holds - the follow-up is ON_HOLD with the reason`() =
             runBlocking<Unit> {
                 // Arrange
-                val vetted = TaskType.json<Reminder>("vetted-remind", hold = Hold.always("second pair of eyes"))
+                val vetted =
+                    TaskType.json<Reminder>(
+                        "vetted-remind",
+                        holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
+                    )
                 val pendenz =
                     Pendenz.create {
                         store(store)

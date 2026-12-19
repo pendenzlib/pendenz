@@ -1,6 +1,6 @@
 package io.github.pendenzlib.worker
 
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskStatus
@@ -94,7 +94,7 @@ class ExpiredLockWriteTest {
     private val clock = MutableClock()
     private val inner = InMemoryTaskStore(IdType.BIGINT)
     private val store = Refusing(inner)
-    private val closeInvoice = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetry)
+    private val closeInvoice = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
     private val events = CopyOnWriteArrayList<String>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()

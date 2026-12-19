@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.pendenzlib.EnqueueOptions;
 import io.github.pendenzlib.cycle.CycleTaskDefinition;
-import io.github.pendenzlib.ExponentialBackoff;
-import io.github.pendenzlib.Hold;
+import io.github.pendenzlib.ExponentialBackoffRetryPolicy;
+import io.github.pendenzlib.HoldOnEnqueueRule;
 import io.github.pendenzlib.Retention;
 import io.github.pendenzlib.TaskRecord;
 import io.github.pendenzlib.resource.TaskResourceAssignment;
@@ -25,13 +25,13 @@ class HoldFromJavaTest {
     static final TaskType<Greeting> VETTED = new TaskType<>(
             "vetted",
             GreetingCodec.INSTANCE,
-            new ExponentialBackoff(),
+            new ExponentialBackoffRetryPolicy(),
             1,
             Map.of(),
             Retention.keep(),
             TaskResourceAssignment.none(),
             1,
-            Hold.rule((createdBy, payload) ->
+            HoldOnEnqueueRule.of((createdBy, payload) ->
                     payload == null || payload.name().startsWith("M") ? UNKNOWN_SENDER : null));
 
     static final TaskType<Greeting> GREET = TaskType.builder("greet", GreetingCodec.INSTANCE).build();

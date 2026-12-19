@@ -14,12 +14,12 @@ import org.slf4j.LoggerFactory
  * two is done once per queue, once it has worked; a failed attempt is
  * tried again by the next start.
  */
-internal class Seeds<ID : Any>(
+internal class RuntimeSettingSeeder<ID : Any>(
     private val store: TaskStore<ID>,
     private val registry: TaskRegistry<ID>,
     private val declaredRecurrences: List<CycleRecurrenceSetting>,
 ) {
-    private val log = LoggerFactory.getLogger(Seeds::class.java)
+    private val log = LoggerFactory.getLogger(RuntimeSettingSeeder::class.java)
     private val seeding = Mutex()
 
     @Volatile
@@ -76,9 +76,12 @@ internal class Seeds<ID : Any>(
     suspend fun insertRecurrencesOrLog() {
         try {
             insertRecurrences()
-        } catch (e: Exception) {
-            rethrowWhenStopped(e)
-            log.error("the declared recurrences of cycles could not be inserted, the next maintenance tries again", e)
+        } catch (exception: Exception) {
+            rethrowWhenStopped(exception)
+            log.error(
+                "the declared recurrences of cycles could not be inserted, the next maintenance tries again",
+                exception,
+            )
         }
     }
 }

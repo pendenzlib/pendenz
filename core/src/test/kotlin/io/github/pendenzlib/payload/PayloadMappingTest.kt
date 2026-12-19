@@ -27,8 +27,14 @@ class PayloadMappingTest {
         TaskType.columns<SendInvoice>(
             "send-invoice",
             columns,
-            write = { mapOf("invoice_id" to it.invoiceId, "currency" to it.currency, "due_at" to it.dueAt) },
-            read = { SendInvoice(it.getLong("invoice_id"), it.getString("currency"), it.getInstantOrNull("due_at")) },
+            toColumnValues = { mapOf("invoice_id" to it.invoiceId, "currency" to it.currency, "due_at" to it.dueAt) },
+            toPayload = {
+                SendInvoice(
+                    it.getLong("invoice_id"),
+                    it.getString("currency"),
+                    it.getInstantOrNull("due_at"),
+                )
+            },
         )
 
     @Nested
@@ -50,8 +56,8 @@ class PayloadMappingTest {
                 TaskType.columns<SendInvoice>(
                     "sloppy",
                     columns,
-                    write = { mapOf("invoice_id" to it.invoiceId, "customer" to "nobody") },
-                    read = { SendInvoice(it.getLong("invoice_id"), "EUR", null) },
+                    toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to "nobody") },
+                    toPayload = { SendInvoice(it.getLong("invoice_id"), "EUR", null) },
                 )
 
             assertThatThrownBy { sloppy.encode(SendInvoice(1, "EUR", null)) }
@@ -95,10 +101,10 @@ class PayloadMappingTest {
                 TaskType.columns<SendInvoice>(
                     "send-invoice",
                     columns,
-                    write = { mapOf("invoice_id" to it.invoiceId, "currency" to it.currency) },
-                    read = { SendInvoice(it.getLong("invoice_id"), it.getString("currency"), null) },
+                    toColumnValues = { mapOf("invoice_id" to it.invoiceId, "currency" to it.currency) },
+                    toPayload = { SendInvoice(it.getLong("invoice_id"), it.getString("currency"), null) },
                     version = 2,
-                    upgrades = mapOf(1 to addCurrency),
+                    payloadMigrators = mapOf(1 to addCurrency),
                 )
 
             val payload = v2.decode(mapOf("invoice_id" to 7L), storedVersion = 1)

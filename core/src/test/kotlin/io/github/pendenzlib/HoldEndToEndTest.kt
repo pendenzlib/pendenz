@@ -35,11 +35,21 @@ class HoldEndToEndTest {
         val amount: Int,
     )
 
-    private val refund = TaskType.json<Refund>("refund", hold = Hold.always(SECOND_PAIR_OF_EYES))
+    private val refund =
+        TaskType.json<Refund>(
+            "refund",
+            holdOnEnqueueRule = HoldOnEnqueueRule.always(SECOND_PAIR_OF_EYES),
+        )
     private val bigRefund =
         TaskType.json<Refund>(
             "big-refund",
-            hold = Hold.rule { _, payload -> "more than 1000".takeIf { payload == null || payload.amount > 1000 } },
+            holdOnEnqueueRule =
+                HoldOnEnqueueRule.of { _, payload ->
+                    "more than 1000".takeIf {
+                        payload == null ||
+                            payload.amount > 1000
+                    }
+                },
         )
     private val payout = TaskType.json<Refund>("payout")
 

@@ -1,8 +1,8 @@
 package io.github.pendenzlib.worker
 
-import io.github.pendenzlib.ExponentialBackoff
+import io.github.pendenzlib.ExponentialBackoffRetryPolicy
 import io.github.pendenzlib.LockExpiredException
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.RetryPolicy
 import io.github.pendenzlib.TaskStatus
@@ -34,7 +34,7 @@ class ExpiredLockTest {
 
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
-    private val noJitter = ExponentialBackoff(maxAttempts = 3, jitter = 0.0)
+    private val noJitter = ExponentialBackoffRetryPolicy(maxAttempts = 3, jitter = 0.0)
 
     @Test
     fun `expired lock - attempts left - task waits SCHEDULED for the backoff, naming the dead worker`() =
@@ -61,7 +61,7 @@ class ExpiredLockTest {
     fun `expired lock - last attempt - task ends FAILED`() =
         runBlocking<Unit> {
             // Arrange
-            val greet = TaskType.json<Greeting>("greet", retryPolicy = NoRetry)
+            val greet = TaskType.json<Greeting>("greet", retryPolicy = NoRetryPolicy)
             val pendenz = pendenz { register(greet) { _, _ -> } }
             val id = pendenz.enqueue(greet, Greeting("Bob"))
             claimByDeadWorker()

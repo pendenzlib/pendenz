@@ -24,7 +24,7 @@ class HandlerDecisionEndToEndTest {
         val customer: String,
     )
 
-    private val sync = TaskType.json<Sync>("sync-customer", retryPolicy = NoRetry)
+    private val sync = TaskType.json<Sync>("sync-customer", retryPolicy = NoRetryPolicy)
     private val clock = MutableClock(Instant.parse("2026-11-04T09:00:00Z"))
     private val inAnHour = Instant.parse("2026-11-04T10:00:00Z")
     private val ran = CopyOnWriteArrayList<String>()
@@ -83,7 +83,8 @@ class HandlerDecisionEndToEndTest {
         fun `failed attempt - retry's run time reached - promoted and run to SUCCEEDED on the second attempt`() =
             runBlocking<Unit> {
                 // Arrange
-                val aMinute = ExponentialBackoff(maxAttempts = 2, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
+                val aMinute =
+                    ExponentialBackoffRetryPolicy(maxAttempts = 2, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
                 val flaky = sync.toBuilder().retryPolicy(aMinute).build()
                 val pendenz =
                     Pendenz.create(table) {

@@ -3,7 +3,7 @@ package io.github.pendenzlib.store
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
-import io.github.pendenzlib.TaskStatusTransitions
+import io.github.pendenzlib.TaskStatusTransitionUtils
 import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.testing.StoreContract
@@ -79,7 +79,7 @@ abstract class TaskStoreContractTest : StoreContract() {
         // Assert
         val after = store.runInTransaction { store.find(it, id) }!!.status
         if (after != status) {
-            assertThat(TaskStatusTransitions.isAllowed(status, after))
+            assertThat(TaskStatusTransitionUtils.isAllowed(status, after))
                 .describedAs("%s took %s -> %s", operation, status, after)
                 .isTrue()
         }
@@ -1579,9 +1579,21 @@ abstract class TaskStoreContractTest : StoreContract() {
                 }
                 val all = store.runInTransaction { store.search(it, TaskQuery()) }
                 val first = store.runInTransaction { store.search(it, TaskQuery(limit = 2)) }
-                val second = store.runInTransaction { store.search(it, TaskQuery(limit = 2).after(first.last())) }
+                val second =
+                    store.runInTransaction {
+                        store.search(
+                            it,
+                            TaskQuery(limit = 2).continueAfter(first.last()),
+                        )
+                    }
 
-                val third = store.runInTransaction { store.search(it, TaskQuery(limit = 2).after(second.last())) }
+                val third =
+                    store.runInTransaction {
+                        store.search(
+                            it,
+                            TaskQuery(limit = 2).continueAfter(second.last()),
+                        )
+                    }
 
                 // Assert
                 assertThat((first + second + third).map { it.id }).containsExactlyElementsOf(all.map { it.id })
@@ -1633,12 +1645,12 @@ abstract class TaskStoreContractTest : StoreContract() {
                 // Assert
                 assertThat(backlog.map { it.type }).containsExactly("greet", "remind")
                 val greet = backlog.first { it.type == "greet" }
-                assertThat(greet.count(TaskStatus.PENDING)).isEqualTo(2)
-                assertThat(greet.count(TaskStatus.ON_HOLD)).isEqualTo(1)
-                assertThat(greet.count(TaskStatus.RUNNING)).isZero()
-                assertThat(greet.counts.keys)
+                assertThat(greet.getCount(TaskStatus.PENDING)).isEqualTo(2)
+                assertThat(greet.getCount(TaskStatus.ON_HOLD)).isEqualTo(1)
+                assertThat(greet.getCount(TaskStatus.RUNNING)).isZero()
+                assertThat(greet.countByStatus.keys)
                     .doesNotContain(TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED)
-                assertThat(backlog.first { it.type == "remind" }.count(TaskStatus.ON_HOLD)).isEqualTo(1)
+                assertThat(backlog.first { it.type == "remind" }.getCount(TaskStatus.ON_HOLD)).isEqualTo(1)
             }
 
         @Test
@@ -1649,7 +1661,7 @@ abstract class TaskStoreContractTest : StoreContract() {
 
                 val backlog = store.runInTransaction { store.readBacklog(it, t1) }.single()
 
-                assertThat(backlog.count(TaskStatus.SCHEDULED)).isEqualTo(2)
+                assertThat(backlog.getCount(TaskStatus.SCHEDULED)).isEqualTo(2)
             }
 
         @Test
@@ -1663,7 +1675,7 @@ abstract class TaskStoreContractTest : StoreContract() {
 
                 val backlog = store.runInTransaction { store.readBacklog(it, t1) }.single()
 
-                assertThat(backlog.oldestDue).isEqualTo(t0)
+                assertThat(backlog.oldestDueAt).isEqualTo(t0)
             }
 
         @Test
@@ -1679,9 +1691,9 @@ abstract class TaskStoreContractTest : StoreContract() {
                 val backlog = store.runInTransaction { store.readBacklog(it, t0) }.single()
 
                 // Assert
-                assertThat(backlog.count(TaskStatus.RUNNING)).isEqualTo(1)
-                assertThat(backlog.count(TaskStatus.SCHEDULED)).isEqualTo(1)
-                assertThat(backlog.oldestDue).isNull()
+                assertThat(backlog.getCount(TaskStatus.RUNNING)).isEqualTo(1)
+                assertThat(backlog.getCount(TaskStatus.SCHEDULED)).isEqualTo(1)
+                assertThat(backlog.oldestDueAt).isNull()
             }
     }
 
@@ -1705,7 +1717,7 @@ abstract class TaskStoreContractTest : StoreContract() {
             val id = store.runInTransaction { store.insert(it, pending("greet", "Ada")).id }
             store.runInTransaction { store.move(it, id, setOf(TaskStatus.PENDING), status, null, t0) }
 
-            val from = TaskStatusTransitions.restartable
+            val from = TaskStatusTransitionUtils.restartableStatuses
             val moved = store.runInTransaction { store.move(it, id, from, TaskStatus.PENDING, null, t1) }
 
             // Assert
@@ -1726,7 +1738,7 @@ abstract class TaskStoreContractTest : StoreContract() {
 
                 val moved =
                     store.runInTransaction {
-                        store.move(it, id, TaskStatusTransitions.restartable, TaskStatus.PENDING, null, t1)
+                        store.move(it, id, TaskStatusTransitionUtils.restartableStatuses, TaskStatus.PENDING, null, t1)
                     }
 
                 // Assert

@@ -30,8 +30,14 @@ class ResultTest {
     private val events = CopyOnWriteArrayList<String>()
     private val scoreTicket = TaskType.json<Ticket>("score-ticket", retryPolicy = fastRetry)
     private val inRange =
-        TaskResult.json<Ticket, Score> { _, score ->
-            if (score.value in 0..100) Verdict.accept() else Verdict.reject("score ${score.value} out of range")
+        TaskResultConfig.json<Ticket, Score> { _, score ->
+            if (score.value in
+                0..100
+            ) {
+                TaskResultVerdict.accept()
+            } else {
+                TaskResultVerdict.reject("score ${score.value} out of range")
+            }
         }
 
     @Nested
@@ -75,7 +81,7 @@ class ResultTest {
         fun `result handler - validator throws - treated as a handler failure and retried`() =
             runBlocking<Unit> {
                 // Arrange
-                val broken = TaskResult.json<Ticket, Score> { _, _ -> error("validator down") }
+                val broken = TaskResultConfig.json<Ticket, Score> { _, _ -> error("validator down") }
                 val pendenz = pendenz(broken) { _, _ -> Score(1) }
                 val id = pendenz.enqueue(scoreTicket, Ticket(1, "x"))
 
@@ -134,8 +140,8 @@ class ResultTest {
                 // Arrange
                 val pendenz =
                     pendenz(inRange) { ctx, _ ->
-                        ctx.provenance("model", "claude-sonnet-5-5")
-                        ctx.provenance("rules", "2026-10")
+                        ctx.addProvenance("model", "claude-sonnet-5-5")
+                        ctx.addProvenance("rules", "2026-10")
                         Score(1)
                     }
                 val id = pendenz.enqueue(scoreTicket, Ticket(1, "x"))
@@ -152,7 +158,7 @@ class ResultTest {
                 // Arrange
                 val pendenz =
                     pendenz(inRange) { ctx, _ ->
-                        ctx.provenance("model", "claude-sonnet-5-5")
+                        ctx.addProvenance("model", "claude-sonnet-5-5")
                         error("model timed out")
                     }
                 val id = pendenz.enqueue(scoreTicket, Ticket(1, "x"))
@@ -202,8 +208,8 @@ class ResultTest {
     }
 
     private fun pendenz(
-        result: TaskResult<Ticket, Score>,
-        handler: ResultHandler<Long, Ticket, Score>,
+        result: TaskResultConfig<Ticket, Score>,
+        handler: ResultProducingTaskHandler<Long, Ticket, Score>,
     ): Pendenz<Long> =
         Pendenz.create {
             store(store)
@@ -222,6 +228,7 @@ class ResultTest {
         }
 
     private companion object {
-        val fastRetry = ExponentialBackoff(maxAttempts = 3, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
+        val fastRetry =
+            ExponentialBackoffRetryPolicy(maxAttempts = 3, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
     }
 }

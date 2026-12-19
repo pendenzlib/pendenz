@@ -1,6 +1,6 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
@@ -35,8 +35,8 @@ class CycleEndTest {
     private val events = CopyOnWriteArrayList<String>()
     private val ends = CopyOnWriteArrayList<FinishedCycle<Long>>()
     private val printerJams = AtomicBoolean(true)
-    private val sendInvoice = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetry)
-    private val sendReminder = TaskType.json<Invoice>("send-reminder", retryPolicy = NoRetry)
+    private val sendInvoice = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
+    private val sendReminder = TaskType.json<Invoice>("send-reminder", retryPolicy = NoRetryPolicy)
     private val threeInvoices = listOf(Invoice("Ada"), Invoice("Bob"), Invoice("jammed"))
 
     private val recording =

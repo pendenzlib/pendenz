@@ -1,12 +1,12 @@
 package io.github.pendenzlib.cycle
 
-import io.github.pendenzlib.NewTaskSpec
+import io.github.pendenzlib.NewTaskDefinition
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
-import io.github.pendenzlib.checkedReason
+import io.github.pendenzlib.createNewTask
+import io.github.pendenzlib.evaluateChecked
 import io.github.pendenzlib.listener.QueueOperation
 import io.github.pendenzlib.listener.TaskListener
-import io.github.pendenzlib.newTask
 import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.NewCycle
@@ -164,7 +164,7 @@ internal class CycleStarter<ID : Any>(
         val own = (start.resource as? CycleResource.Fixed)?.name
         return when (val tasks = start.tasks) {
             is CycleTaskDefinition.Query -> {
-                val reason = type.hold.checkedReason(start.createdBy, null)
+                val reason = type.holdOnEnqueueRule.evaluateChecked(start.createdBy, null)
                 val fixed =
                     NewTask(
                         id = null,
@@ -186,7 +186,7 @@ internal class CycleStarter<ID : Any>(
                     cycles.insertTasksFromQuery(
                         transaction,
                         tasks.sql,
-                        type.payload.columns,
+                        type.payloadMapping.columns,
                         lane,
                         fixed,
                         tasks.resource,
@@ -196,7 +196,7 @@ internal class CycleStarter<ID : Any>(
 
             is CycleTaskDefinition.Payloads -> {
                 val spec =
-                    NewTaskSpec(
+                    NewTaskDefinition(
                         createdBy = start.createdBy,
                         lane = lane,
                         priority = start.priority,
@@ -204,7 +204,7 @@ internal class CycleStarter<ID : Any>(
                         parentId = start.parentId,
                         correlationId = start.correlationId,
                     )
-                val stored = tasks.payloads.map { type.newTask(it, spec, now) }
+                val stored = tasks.payloads.map { type.createNewTask(it, spec, now) }
                 stored.forEach { store.insert(transaction, it) }
                 stored.size to stored.count { it.status == TaskStatus.ON_HOLD }
             }

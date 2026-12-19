@@ -1,7 +1,7 @@
 package io.github.pendenzlib.schema
 
-import io.github.pendenzlib.ExponentialBackoff
-import io.github.pendenzlib.NoRetry
+import io.github.pendenzlib.ExponentialBackoffRetryPolicy
+import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
@@ -70,7 +70,7 @@ class CustomMappingEndToEndTest {
         runBlocking<Unit> {
             // Arrange
             val attempts = AtomicInteger()
-            val immediately = ExponentialBackoff(initialDelay = Duration.ZERO, jitter = 0.0)
+            val immediately = ExponentialBackoffRetryPolicy(initialDelay = Duration.ZERO, jitter = 0.0)
             val send = TaskType.json<Invoice>("send", retryPolicy = immediately)
             createTables(send)
             val pendenz =
@@ -95,7 +95,7 @@ class CustomMappingEndToEndTest {
             val send =
                 TaskType.json<Invoice>(
                     "send",
-                    retryPolicy = NoRetry,
+                    retryPolicy = NoRetryPolicy,
                     resource = TaskResourceAssignment.fixed("mail", maxRunning = 1),
                 )
             createTables(send)
@@ -164,7 +164,7 @@ class CustomMappingEndToEndTest {
     fun `task functions - columns named like their parameters and variables - every function changes its row`() =
         runBlocking<Unit> {
             // Arrange: two failed tasks of a finished cycle
-            val send = TaskType.json<Invoice>("send", retryPolicy = NoRetry)
+            val send = TaskType.json<Invoice>("send", retryPolicy = NoRetryPolicy)
             val pendenz = collidingQueue { register(send) { _, _ -> error("rejected by the mail server") } }
             pendenz.cycles.start(send, CycleTaskDefinition.of(listOf(Invoice("2026-0101"), Invoice("2026-0102"))))
             pendenz.runPending()
@@ -229,7 +229,7 @@ class CustomMappingEndToEndTest {
             db.sql(PostgresDdlGenerator.createTable(tasks))
             db.sql(PostgresDdlGenerator.createCycleTable(runs))
             db.sql(PostgresOperatorDdlGenerator.createFunctions(tasks, runs))
-            val send = TaskType.json<Invoice>("send", retryPolicy = NoRetry)
+            val send = TaskType.json<Invoice>("send", retryPolicy = NoRetryPolicy)
             val pendenz =
                 Pendenz.create(tasks) {
                     dataSource(db.dataSource)

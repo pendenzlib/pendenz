@@ -3,9 +3,9 @@ package io.github.pendenzlib
 /**
  * What an enqueue does when its idempotency key is already taken by a task
  * of the same type (ADR 0009). A property of the task type, see
- * [TaskType.onDuplicateKey] and ADR 0044.
+ * [TaskType.duplicateKeyAction] and ADR 0044.
  */
-public enum class OnDuplicateKey {
+public enum class DuplicateKeyAction {
     /** The first enqueue wins; the repeat stores nothing. The default. */
     KEEP,
 

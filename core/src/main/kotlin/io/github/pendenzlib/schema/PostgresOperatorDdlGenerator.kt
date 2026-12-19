@@ -1,7 +1,7 @@
 package io.github.pendenzlib.schema
 
 import io.github.pendenzlib.TaskStatus
-import io.github.pendenzlib.TaskStatusTransitions
+import io.github.pendenzlib.TaskStatusTransitionUtils
 import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.CycleStatusTransitionUtils
@@ -147,7 +147,7 @@ public object PostgresOperatorDdlGenerator {
             """
             |CREATE FUNCTION ${quotedFunction("_restart")}(task_id $id, expected_version bigint) RETURNS boolean AS $$
             |BEGIN
-            |${move(TaskStatus.PENDING, TaskStatusTransitions.restartable)}
+            |${move(TaskStatus.PENDING, TaskStatusTransitionUtils.restartableStatuses)}
             |    RETURN FOUND;
             |END $$ LANGUAGE plpgsql;
             """.trimMargin()
@@ -186,7 +186,7 @@ public object PostgresOperatorDdlGenerator {
                 |            RETURN false;
                 |        END IF;
                 |    END IF;
-                |${move(TaskStatus.PENDING, TaskStatusTransitions.restartable)}
+                |${move(TaskStatus.PENDING, TaskStatusTransitionUtils.restartableStatuses)}
                 |    IF NOT FOUND THEN
                 |        RETURN false;
                 |    END IF;
@@ -204,7 +204,7 @@ public object PostgresOperatorDdlGenerator {
             """
             |CREATE FUNCTION ${quotedFunction("_complete")}(task_id $id, expected_version bigint) RETURNS boolean AS $$
             |BEGIN
-            |${move(TaskStatus.SUCCEEDED, TaskStatusTransitions.completable)}
+            |${move(TaskStatus.SUCCEEDED, TaskStatusTransitionUtils.completableStatuses)}
             |    RETURN FOUND;
             |END $$ LANGUAGE plpgsql;
             |
@@ -212,7 +212,7 @@ public object PostgresOperatorDdlGenerator {
                 "_cancel",
             )}(task_id $id, expected_version bigint, reason text) RETURNS boolean AS $$
             |BEGIN
-            |${move(TaskStatus.CANCELLED, TaskStatusTransitions.cancellable, "reason")}
+            |${move(TaskStatus.CANCELLED, TaskStatusTransitionUtils.cancellableStatuses, "reason")}
             |    RETURN FOUND;
             |END $$ LANGUAGE plpgsql;
             """.trimMargin()
@@ -223,7 +223,12 @@ public object PostgresOperatorDdlGenerator {
                 "_hold",
             )}(task_id $id, expected_version bigint, reason text) RETURNS boolean AS $$
             |BEGIN
-            |${move(TaskStatus.ON_HOLD, TaskStatusTransitions.holdable, "reason", " AND $given IS NOT NULL")}
+            |${move(
+                TaskStatus.ON_HOLD,
+                TaskStatusTransitionUtils.holdableStatuses,
+                "reason",
+                " AND $given IS NOT NULL",
+            )}
             |    RETURN FOUND;
             |END $$ LANGUAGE plpgsql;
             |
@@ -252,7 +257,7 @@ public object PostgresOperatorDdlGenerator {
         val quotedCycleTable = SqlIdentifierQuoter.quoteTable(cycleTable.name)
         val quotedFunction = SqlIdentifierQuoter.quoteDerivedName(cycleTable.name, "_cancel")
         val cancellable = CycleStatusTransitionUtils.getSourcesOf(CycleStatus.CANCELLED).sqlList()
-        val tasks = TaskStatusTransitions.cancellable.sortedBy { it.ordinal }.sqlList()
+        val tasks = TaskStatusTransitionUtils.cancellableStatuses.sortedBy { it.ordinal }.sqlList()
         val arg = PostgresOperatorMoveSql.ARGUMENTS_ALIAS
         val caller =
             listOf(

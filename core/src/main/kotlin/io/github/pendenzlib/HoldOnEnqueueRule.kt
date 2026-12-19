@@ -9,7 +9,7 @@ import io.github.pendenzlib.store.CycleStore
  * it. What a held task waits for, and who may resume it, is decided by the
  * application (ADR 0052).
  */
-public fun interface Hold<in P : Any> {
+public fun interface HoldOnEnqueueRule<in P : Any> {
     /**
      * The reason to hold this task when it is enqueued, or null to let it
      * run. [payload] is null for tasks a cycle creates from a query, which
@@ -17,7 +17,7 @@ public fun interface Hold<in P : Any> {
      * writes, [CycleStore.PAUSED_REASON], fail the enqueue with an
      * [IllegalStateException]: the fault is the rule's, not the caller's.
      */
-    public fun reason(
+    public fun evaluate(
         createdBy: String?,
         payload: P?,
     ): String?
@@ -25,18 +25,18 @@ public fun interface Hold<in P : Any> {
     public companion object {
         /** No task of the type is held. The default. */
         @JvmField
-        public val NEVER: Hold<Any> = Hold { _, _ -> null }
+        public val NEVER: HoldOnEnqueueRule<Any> = HoldOnEnqueueRule { _, _ -> null }
 
         /** Every task of the type is held with [reason]. */
         @JvmStatic
-        public fun always(reason: String): Hold<Any> {
+        public fun always(reason: String): HoldOnEnqueueRule<Any> {
             requireUsable(reason)
-            return Hold { _, _ -> reason }
+            return HoldOnEnqueueRule { _, _ -> reason }
         }
 
         /** A rule over creator and payload, for example "refunds above a thousand" or "what an agent created". */
         @JvmStatic
-        public fun <P : Any> rule(rule: Hold<P>): Hold<P> = rule
+        public fun <P : Any> of(rule: HoldOnEnqueueRule<P>): HoldOnEnqueueRule<P> = rule
 
         /** A reason is text somebody reads, and never the one the resume of a cycle gives tasks back by. */
         internal fun requireUsable(reason: String) {
@@ -55,14 +55,17 @@ public fun interface Hold<in P : Any> {
  * [IllegalStateException]: a caller that reports an [IllegalArgumentException] as refused input, as the MCP
  * module does, does not blame the input for it.
  */
-internal fun <P : Any> Hold<P>.checkedReason(
+internal fun <P : Any> HoldOnEnqueueRule<P>.evaluateChecked(
     createdBy: String?,
     payload: P?,
 ): String? =
-    reason(createdBy, payload)?.also {
+    evaluate(createdBy, payload)?.also {
         try {
-            Hold.requireUsable(it)
-        } catch (e: IllegalArgumentException) {
-            throw IllegalStateException("the hold rule returned a reason that cannot be used: ${e.message}", e)
+            HoldOnEnqueueRule.requireUsable(it)
+        } catch (exception: IllegalArgumentException) {
+            throw IllegalStateException(
+                "the hold rule returned a reason that cannot be used: ${exception.message}",
+                exception,
+            )
         }
     }

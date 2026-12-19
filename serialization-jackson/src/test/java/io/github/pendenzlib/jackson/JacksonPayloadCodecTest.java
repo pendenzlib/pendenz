@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
-import io.github.pendenzlib.ExponentialBackoff;
+import io.github.pendenzlib.ExponentialBackoffRetryPolicy;
 import io.github.pendenzlib.payload.PayloadMigrator;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
@@ -85,7 +85,7 @@ class JacksonPayloadCodecTest {
             // Arrange
             PayloadMigrator addCurrency = JacksonPayloadMigratorFactory.createJsonMigrator(node -> node.put("currency", "EUR"));
             TaskType<SendInvoice> type = new TaskType<>(
-                    "send-invoice", JacksonPayloadCodec.of(SendInvoice.class), new ExponentialBackoff(), 2, Map.of(1, addCurrency));
+                    "send-invoice", JacksonPayloadCodec.of(SendInvoice.class), new ExponentialBackoffRetryPolicy(), 2, Map.of(1, addCurrency));
 
             SendInvoice decoded = type.decode(Map.of("payload", "{\"invoiceId\":42,\"dueOn\":\"2026-11-30\"}"), 1);
 
@@ -141,7 +141,7 @@ class JacksonPayloadCodecTest {
             // Arrange
             PayloadMigrator addCurrency = JacksonPayloadMigratorFactory.createJsonMigrator(node -> node.put("currency", "EUR"));
             TaskType<SendInvoice> type = new TaskType<>(
-                    "send-invoice", JacksonPayloadCodec.of(SendInvoice.class), new ExponentialBackoff(), 2, Map.of(1, addCurrency));
+                    "send-invoice", JacksonPayloadCodec.of(SendInvoice.class), new ExponentialBackoffRetryPolicy(), 2, Map.of(1, addCurrency));
 
             Throwable thrown = catchThrowable(() -> type.decode(Map.of("payload", "[1, 2]"), 1));
 

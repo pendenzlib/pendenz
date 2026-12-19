@@ -41,11 +41,11 @@ public final class io/github/pendenzlib/javaapi/CyclesJava {
 }
 
 public final class io/github/pendenzlib/javaapi/JavaHandlers {
-	public static final fun asResultHandler (Lio/github/pendenzlib/javaapi/JavaResultHandler;)Lio/github/pendenzlib/ResultHandler;
-	public static final fun asResultHandler (Lio/github/pendenzlib/javaapi/JavaResultHandler;Ljava/util/concurrent/Executor;)Lio/github/pendenzlib/ResultHandler;
-	public static final fun asResultHandler (Lio/github/pendenzlib/javaapi/JavaResultHandler;Lkotlinx/coroutines/CoroutineDispatcher;)Lio/github/pendenzlib/ResultHandler;
-	public static final fun asResultHandler (Lio/github/pendenzlib/javaapi/JavaResultHandler;Lkotlinx/coroutines/CoroutineDispatcher;Ljava/util/List;)Lio/github/pendenzlib/ResultHandler;
-	public static synthetic fun asResultHandler$default (Lio/github/pendenzlib/javaapi/JavaResultHandler;Lkotlinx/coroutines/CoroutineDispatcher;ILjava/lang/Object;)Lio/github/pendenzlib/ResultHandler;
+	public static final fun asResultHandler (Lio/github/pendenzlib/javaapi/JavaResultHandler;)Lio/github/pendenzlib/ResultProducingTaskHandler;
+	public static final fun asResultHandler (Lio/github/pendenzlib/javaapi/JavaResultHandler;Ljava/util/concurrent/Executor;)Lio/github/pendenzlib/ResultProducingTaskHandler;
+	public static final fun asResultHandler (Lio/github/pendenzlib/javaapi/JavaResultHandler;Lkotlinx/coroutines/CoroutineDispatcher;)Lio/github/pendenzlib/ResultProducingTaskHandler;
+	public static final fun asResultHandler (Lio/github/pendenzlib/javaapi/JavaResultHandler;Lkotlinx/coroutines/CoroutineDispatcher;Ljava/util/List;)Lio/github/pendenzlib/ResultProducingTaskHandler;
+	public static synthetic fun asResultHandler$default (Lio/github/pendenzlib/javaapi/JavaResultHandler;Lkotlinx/coroutines/CoroutineDispatcher;ILjava/lang/Object;)Lio/github/pendenzlib/ResultProducingTaskHandler;
 	public static final fun asTaskHandler (Lio/github/pendenzlib/javaapi/JavaTaskHandler;)Lio/github/pendenzlib/TaskHandler;
 	public static final fun asTaskHandler (Lio/github/pendenzlib/javaapi/JavaTaskHandler;Ljava/util/concurrent/Executor;)Lio/github/pendenzlib/TaskHandler;
 	public static final fun asTaskHandler (Lio/github/pendenzlib/javaapi/JavaTaskHandler;Lkotlinx/coroutines/CoroutineDispatcher;)Lio/github/pendenzlib/TaskHandler;
@@ -154,7 +154,7 @@ public final class io/github/pendenzlib/javaapi/PendenzJava$Builder {
 	public final fun interceptor (Lio/github/pendenzlib/listener/TaskInterceptor;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun lastErrorFormatter (Lio/github/pendenzlib/listener/LastErrorFormatter;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun listener (Lio/github/pendenzlib/listener/TaskListener;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
-	public final fun register (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskResult;Lio/github/pendenzlib/javaapi/JavaResultHandler;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
+	public final fun register (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskResultConfig;Lio/github/pendenzlib/javaapi/JavaResultHandler;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun register (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/javaapi/JavaTaskHandler;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun schedule (Ljava/lang/String;Lio/github/pendenzlib/TaskType;Ljava/lang/Object;Lio/github/pendenzlib/schedule/Schedule;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun store (Lio/github/pendenzlib/store/TaskStore;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;

@@ -187,7 +187,7 @@ internal class TaskTools<ID : Any>(
                         correlationId = args.string("correlationId"),
                         limit = args.int("limit")?.coerceIn(1, MAX_LIST) ?: DEFAULT_LIST,
                     )
-                val tasks = runBlocking { pendenz.tasks(query) }
+                val tasks = runBlocking { pendenz.readTasks(query) }
                 buildJsonObject { put("tasks", JsonArray(tasks.map { it.summary() })) }
             }
         }
