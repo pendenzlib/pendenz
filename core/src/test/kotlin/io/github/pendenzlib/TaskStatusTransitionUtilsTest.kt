@@ -103,7 +103,7 @@ class TaskStatusTransitionUtilsTest {
         }
 
         @Test
-        fun `restartable - every status - exactly the three finished ones`() {
+        fun `restartableStatuses - every status - exactly the three finished ones`() {
             assertThat(TaskStatusTransitionUtils.restartableStatuses).containsExactlyInAnyOrder(
                 TaskStatus.SUCCEEDED,
                 TaskStatus.FAILED,
@@ -112,7 +112,7 @@ class TaskStatusTransitionUtilsTest {
         }
 
         @Test
-        fun `restartable - every status in it - may become PENDING`() {
+        fun `restartableStatuses - every status in it - may become PENDING`() {
             TaskStatusTransitionUtils.restartableStatuses.forEach { status ->
                 assertThat(TaskStatusTransitionUtils.isAllowed(status, TaskStatus.PENDING))
                     .describedAs("%s", status)

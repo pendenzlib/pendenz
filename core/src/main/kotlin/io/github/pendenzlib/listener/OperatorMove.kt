@@ -26,5 +26,5 @@ public class OperatorMove<ID : Any>(
     public val reason: String?,
 ) {
     override fun toString(): String =
-        "OperatorMove(id=$id, type=$type, action=$operation, $fromStatus -> $toStatus, actor=$actor)"
+        "OperatorMove(id=$id, type=$type, operation=$operation, $fromStatus -> $toStatus, actor=$actor)"
 }

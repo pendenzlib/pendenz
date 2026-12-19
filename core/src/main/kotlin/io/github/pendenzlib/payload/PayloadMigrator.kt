@@ -49,6 +49,6 @@ public class UnsupportedPayloadVersionException
         cause: Throwable? = null,
     ) : RuntimeException(
             "task type '$type' handles payload version $supportedVersion, the task carries version $storedVersion" +
-                (cause?.let { "; upgrading it failed: ${it.message}" }.orEmpty()),
+                (cause?.let { "; migrating it failed: ${it.message}" }.orEmpty()),
             cause,
         )

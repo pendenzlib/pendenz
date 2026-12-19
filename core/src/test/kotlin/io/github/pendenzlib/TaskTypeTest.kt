@@ -31,7 +31,7 @@ class TaskTypeTest {
     }
 
     @Test
-    fun `task type - upgrade from its own version - throws IllegalArgumentException naming the versions that fit`() {
+    fun `task type - migrator from its own version - throws IllegalArgumentException naming the versions that fit`() {
         assertThatThrownBy {
             TaskType.json<Greeting>(
                 "greet",
@@ -39,7 +39,7 @@ class TaskTypeTest {
                 payloadMigrators = mapOf(3 to PayloadMigrator { it }),
             )
         }.isInstanceOf(IllegalArgumentException::class.java)
-            .hasMessageContaining("an upgrade starts at a version from 1 to 2")
+            .hasMessageContaining("a migrator starts at a version from 1 to 2")
     }
 
     @Nested

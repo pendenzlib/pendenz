@@ -190,7 +190,7 @@ internal class CyclePass<ID : Any>(
      * holds, or that is not due any more, is left alone. A worker that is
      * stopped while the tasks are inserted rolls the start back, so the
      * cycle stays PLANNED for the next pass of any worker. A store without
-     * transactions undoes a failed start in `startOfPlannedCycle`.
+     * transactions undoes a failed start in `runPlannedCycleStart`.
      *
      * The stop is asked for before the start and once more before the cycle
      * becomes ACTIVE, on the job of the pass. Everything else runs

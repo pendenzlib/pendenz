@@ -611,7 +611,7 @@ class PendenzAutoConfigurationTest {
             app.run { context ->
                 // Assert: the lock timeout is left at its 60 seconds
                 assertThat(context).hasFailed()
-                assertThat(context.failureChain()).contains("refusedWriteRetry", "PT31S")
+                assertThat(context.failureChain()).contains("refusedWriteRetryPeriod", "PT31S")
             }
         }
 

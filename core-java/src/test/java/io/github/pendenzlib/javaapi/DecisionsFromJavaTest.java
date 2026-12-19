@@ -46,6 +46,38 @@ class DecisionsFromJavaTest {
     }
 
     @Test
+    void retryLater_runTimeCappedByAJavaInterceptor_deferredToTheCap() {
+        // Arrange
+        Instant inADay = Instant.parse("2026-11-05T09:00:00Z");
+        BlockingTaskInterceptor<Long> atMostAnHour = (context, chain) -> {
+            try {
+                chain.proceed();
+            } catch (RetryLaterException exception) {
+                if (!exception.getNextRunTime().isAfter(inAnHour)) throw exception;
+                throw new RetryLaterException(inAnHour, exception.getReason(), exception);
+            }
+        };
+        try (PendenzJava<Long> pendenz = PendenzJava.builder()
+                .inMemory()
+                .clock(clock)
+                .interceptor(atMostAnHour)
+                .register(GREET, (ctx, p) -> {
+                    throw new RetryLaterException(inADay, "mail server in maintenance");
+                })
+                .build()) {
+            Long id = pendenz.enqueue(GREET, new Greeting("Ada"));
+
+            // Act
+            pendenz.runPending();
+
+            // Assert
+            TaskRecord<Long> task = pendenz.find(id).orElseThrow();
+            assertThat(task.getStatus()).isEqualTo(TaskStatus.SCHEDULED);
+            assertThat(task.getRunAt()).isEqualTo(inAnHour);
+        }
+    }
+
+    @Test
     void decision_thrownWithTheExceptionOfAClientAsCause_recordedAsWithoutOne() {
         // Arrange
         IOException refused = new IOException("503 from the mail server");

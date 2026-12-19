@@ -28,7 +28,7 @@ import java.time.Duration
  * @property payloadMapping how the payload is laid out in the table, see [PayloadMapping] and ADR 0013.
  * @property retryPolicy what happens after the handler throws.
  * @property version the payload schema version this type writes and its handler reads, starting at 1.
- * @property payloadMigrators how to rewrite stored payloads of older versions, keyed by the version they upgrade
+ * @property payloadMigrators how to rewrite stored payloads of older versions, keyed by the version they migrate
  *   from; every step from the oldest supported version up to [version] needs one. See ADR 0010.
  * @property retention what happens to final rows of this type; kept forever by default. See ADR 0011.
  * @property resource what the tasks run against, for concurrency limits; none by default. See ADR 0017.
@@ -110,8 +110,8 @@ public class TaskType<P : Any>
             }
             payloadMigrators.keys.forEach {
                 require(it in 1 until version) {
-                    "upgrade from version $it makes no sense for version $version; " +
-                        "an upgrade starts at a version from 1 to ${version - 1}"
+                    "a payload migrator from version $it makes no sense for version $version; " +
+                        "a migrator starts at a version from 1 to ${version - 1}"
                 }
             }
         }
@@ -130,10 +130,10 @@ public class TaskType<P : Any>
         }
 
         /**
-         * Decodes stored column values, upgrading them first when they are
+         * Decodes stored column values, migrating them first when they are
          * older than [version].
          *
-         * @throws UnsupportedPayloadVersionException when no upgrade path exists, or when an upgrade step
+         * @throws UnsupportedPayloadVersionException when no migrator path exists, or when a migrator
          *   fails: the stored payload cannot be read, and trying again changes nothing.
          */
         public fun decode(
@@ -151,7 +151,7 @@ public class TaskType<P : Any>
             return payloadMapping.toPayload(PayloadRow(current))
         }
 
-        // An upgrade step may throw anything its JSON library throws; all of it means "this payload cannot be read"
+        // A migrator may throw anything its JSON library throws; all of it means "this payload cannot be read"
         @Suppress("TooGenericExceptionCaught")
         private fun migratePayload(
             migrator: PayloadMigrator,
@@ -213,13 +213,13 @@ public class TaskType<P : Any>
 
             public fun version(value: Int): Builder<P> = apply { version = value }
 
-            /** Adds the step that upgrades stored payloads of version [fromVersion] to the next one. */
+            /** Adds the migrator that rewrites stored payloads of version [fromVersion] to the next one. */
             public fun payloadMigrator(
                 fromVersion: Int,
                 migrator: PayloadMigrator,
             ): Builder<P> = apply { payloadMigrators[fromVersion] = migrator }
 
-            /** Replaces all upgrade steps, keyed by the version they upgrade from. */
+            /** Replaces all migrators, keyed by the version they migrate from. */
             public fun payloadMigrators(value: Map<Int, PayloadMigrator>): Builder<P> =
                 apply {
                     payloadMigrators.clear()

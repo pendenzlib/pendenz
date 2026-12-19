@@ -108,7 +108,7 @@ public class PendenzJava<ID : Any> private constructor(
      * come back in the order of the requests. See ADR 0046.
      *
      * @param createdBy who or what enqueues the list, for every request whose options name no creator; the
-     *   caller defaults' actor when null.
+     *   actor of the caller context provider when null.
      */
     @JvmOverloads
     public fun enqueueAll(
@@ -128,8 +128,8 @@ public class PendenzJava<ID : Any> private constructor(
     /**
      * Enqueues without blocking the caller. The write runs on another thread,
      * so it never joins the caller's transaction, a Spring one included.
-     * The caller defaults are read on the calling thread first, and what
-     * they throw is thrown here (ADR 0036).
+     * The caller context provider is asked on the calling thread first, and
+     * what it throws is thrown here (ADR 0036).
      */
     @JvmOverloads
     public fun <P : Any> enqueueAsync(

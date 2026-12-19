@@ -75,7 +75,7 @@ internal class ExpiredLockRecorder<ID : Any>(
         return store.lockTasksWithExpiredLock(transaction, registry.typeNames, now, limit, setAside.keys.toList())
     }
 
-    /** Asks the retry policy and the error description about [expired]. */
+    /** Asks the retry policy and the last error formatter about [expired]. */
     fun decideNextAttempt(
         expired: ExpiredLock<ID>,
         now: Instant,
