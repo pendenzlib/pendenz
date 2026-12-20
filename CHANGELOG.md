@@ -151,7 +151,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   whose default serves all three statuses together, so custom stores
   keep compiling (ADR 0045, ADR 0053).
 - `restart` takes every finished task, `SUCCEEDED`, `FAILED` or
-  `CANCELLED`, as well as a quarantined one. A restart in a `FINISHED`
+  `CANCELLED`; a held task is resumed, not restarted (ADR 0054). A restart in a `FINISHED`
   cycle makes the cycle `ACTIVE` again in the same transaction; in a
   `CANCELLED` cycle it returns false. The generated `_restart` does the
   same when it is generated with a cycle table (ADR 0053).
