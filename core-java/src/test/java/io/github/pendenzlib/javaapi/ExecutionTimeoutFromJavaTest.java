@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 /** A task type built in Java with an execution timeout of its own (ADR 0039). */
 class ExecutionTimeoutFromJavaTest {
 
-    static final TaskType<Greeting> QUICK = new TaskType<>(
+    static final TaskType<Greeting> QUICK_TYPE = new TaskType<>(
             "greet-quickly",
             GreetingCodec.INSTANCE,
             NoRetryPolicy.INSTANCE,
@@ -34,9 +34,9 @@ class ExecutionTimeoutFromJavaTest {
     void executionTimeout_ofTheTypeShorterThanTheWorkers_blockingHandlerInterruptedAndFailed() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(QUICK, (ctx, p) -> Thread.sleep(5_000))
+                .register(QUICK_TYPE, (ctx, p) -> Thread.sleep(5_000))
                 .build()) {
-            Long id = pendenz.enqueue(QUICK, new Greeting("Ada"));
+            Long id = pendenz.enqueue(QUICK_TYPE, new Greeting("Ada"));
 
             // Act
             pendenz.runPending();

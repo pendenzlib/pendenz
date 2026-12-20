@@ -32,11 +32,11 @@ class PendenzMcpTest {
         val name: String,
     )
 
-    private val greet = TaskType.json<Greeting>("greet")
+    private val greetType = TaskType.json<Greeting>("greet")
     private val pendenz =
         Pendenz.create {
             inMemory()
-            register(greet) { _, _ -> }
+            register(greetType) { _, _ -> }
         }
     private val closeables = mutableListOf<AutoCloseable>()
 
@@ -48,7 +48,7 @@ class PendenzMcpTest {
         @Test
         fun `tool - type with payload columns and no codec - throws IllegalArgumentException`() {
             // Arrange
-            val columns =
+            val columnsType =
                 TaskType.columns<Greeting>(
                     "greet-in-columns",
                     columns = listOf(PayloadColumn("name", SqlType.TEXT)),
@@ -62,7 +62,7 @@ class PendenzMcpTest {
                         pendenz,
                         IdType.BIGINT,
                         AGENT,
-                    ) { tool(columns, "Greets.", JsonSchemaGenerator.generate<Greeting>()) }
+                    ) { tool(columnsType, "Greets.", JsonSchemaGenerator.generate<Greeting>()) }
                 }
 
             assertThatThrownBy(attempt).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("codec")
@@ -70,7 +70,7 @@ class PendenzMcpTest {
 
         @Test
         fun `tool - type not registered at the queue - throws IllegalArgumentException naming it`() {
-            val stranger = TaskType.json<Greeting>("stranger")
+            val strangerType = TaskType.json<Greeting>("stranger")
 
             val attempt =
                 ThrowingCallable {
@@ -78,7 +78,7 @@ class PendenzMcpTest {
                         pendenz,
                         IdType.BIGINT,
                         AGENT,
-                    ) { tool(stranger, "Greets.", JsonSchemaGenerator.generate<Greeting>()) }
+                    ) { tool(strangerType, "Greets.", JsonSchemaGenerator.generate<Greeting>()) }
                 }
 
             assertThatThrownBy(
@@ -91,8 +91,8 @@ class PendenzMcpTest {
             val attempt =
                 ThrowingCallable {
                     PendenzMcp.create(pendenz, IdType.BIGINT, AGENT) {
-                        tool(greet, "Greets.", JsonSchemaGenerator.generate<Greeting>())
-                        tool(greet, "Greets again.", JsonSchemaGenerator.generate<Greeting>())
+                        tool(greetType, "Greets.", JsonSchemaGenerator.generate<Greeting>())
+                        tool(greetType, "Greets again.", JsonSchemaGenerator.generate<Greeting>())
                     }
                 }
 
@@ -107,7 +107,7 @@ class PendenzMcpTest {
                         pendenz,
                         IdType.BIGINT,
                         AGENT,
-                    ) { tool(greet, "Greets.", "[1, 2]") }
+                    ) { tool(greetType, "Greets.", "[1, 2]") }
                 }
 
             assertThatThrownBy(
@@ -118,7 +118,7 @@ class PendenzMcpTest {
         @Test
         fun `tool - type named like a fixed tool - throws IllegalArgumentException`() {
             // Arrange
-            val clash = TaskType.json<Greeting>("get_task")
+            val clashType = TaskType.json<Greeting>("get_task")
 
             val attempt =
                 ThrowingCallable {
@@ -126,7 +126,7 @@ class PendenzMcpTest {
                         pendenz,
                         IdType.BIGINT,
                         AGENT,
-                    ) { tool(clash, "Clashes.", JsonSchemaGenerator.generate<Greeting>()) }
+                    ) { tool(clashType, "Clashes.", JsonSchemaGenerator.generate<Greeting>()) }
                 }
 
             assertThatThrownBy(
@@ -160,7 +160,7 @@ class PendenzMcpTest {
                         pendenz,
                         IdType.BIGINT,
                         AGENT,
-                    ) { tool(greet, "Greets.", JsonSchemaGenerator.generate<Greeting>()) }
+                    ) { tool(greetType, "Greets.", JsonSchemaGenerator.generate<Greeting>()) }
                 closeables += mcp
                 val agent = StdioAgent()
                 mcp.serveStdio(agent.serverInput, agent.serverOutput)

@@ -48,9 +48,9 @@ class ExpiredLockWriteEndToEndTest {
         val customer: String,
     )
 
-    private val closeInvoice = TaskType.json<CloseInvoice>("close-invoice", retryPolicy = NoRetryPolicy)
-    private val archiveInvoice = TaskType.json<CloseInvoice>("archive-invoice", retryPolicy = NoRetryPolicy)
-    private val sendReminder = TaskType.json<Reminder>("send-reminder")
+    private val closeInvoiceType = TaskType.json<CloseInvoice>("close-invoice", retryPolicy = NoRetryPolicy)
+    private val archiveInvoiceType = TaskType.json<CloseInvoice>("archive-invoice", retryPolicy = NoRetryPolicy)
+    private val sendReminderType = TaskType.json<Reminder>("send-reminder")
 
     private lateinit var table: TaskTable<Long>
     private lateinit var pendenz: Pendenz<Long>
@@ -60,14 +60,14 @@ class ExpiredLockWriteEndToEndTest {
 
     @BeforeEach
     fun createTable() {
-        table = db.createTable("expired", closeInvoice, archiveInvoice, sendReminder)
+        table = db.createTable("expired", closeInvoiceType, archiveInvoiceType, sendReminderType)
         pendenz =
             Pendenz.create(table) {
                 dataSource(db.dataSource)
                 listener(Recording())
-                register(closeInvoice) { _, _ -> }
-                register(archiveInvoice) { _, _ -> }
-                register(sendReminder) { _, _ -> }
+                register(closeInvoiceType) { _, _ -> }
+                register(archiveInvoiceType) { _, _ -> }
+                register(sendReminderType) { _, _ -> }
             }
     }
 
@@ -84,9 +84,9 @@ class ExpiredLockWriteEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 db.sql("""ALTER TABLE "${table.name}" ALTER COLUMN last_error TYPE varchar(60)""")
-                val id = pendenz.enqueue(closeInvoice, CloseInvoice(4711))
+                val id = pendenz.enqueue(closeInvoiceType, CloseInvoice(4711))
                 expireLocks("id = $id")
-                repeat(20) { pendenz.enqueue(sendReminder, Reminder("customer-$it")) }
+                repeat(20) { pendenz.enqueue(sendReminderType, Reminder("customer-$it")) }
 
                 // Act
                 startWorker()
@@ -108,10 +108,10 @@ class ExpiredLockWriteEndToEndTest {
         fun `expired lock - trigger refuses every update of the row - stays RUNNING, reported, reminders run`() =
             runBlocking<Unit> {
                 // Arrange
-                val id = pendenz.enqueue(closeInvoice, CloseInvoice(4711))
+                val id = pendenz.enqueue(closeInvoiceType, CloseInvoice(4711))
                 expireLocks("id = $id")
                 refuseUpdates("OLD.id = $id", "USING ERRCODE = 'check_violation'")
-                repeat(20) { pendenz.enqueue(sendReminder, Reminder("customer-$it")) }
+                repeat(20) { pendenz.enqueue(sendReminderType, Reminder("customer-$it")) }
 
                 // Act
                 startWorker()
@@ -128,7 +128,7 @@ class ExpiredLockWriteEndToEndTest {
         fun `set aside - trigger dropped - the row is FAILED with the message once its time aside has passed`() =
             runBlocking<Unit> {
                 // Arrange
-                val id = pendenz.enqueue(closeInvoice, CloseInvoice(4711))
+                val id = pendenz.enqueue(closeInvoiceType, CloseInvoice(4711))
                 expireLocks("id = $id")
                 refuseUpdates("OLD.id = $id")
                 startWorker()
@@ -147,10 +147,10 @@ class ExpiredLockWriteEndToEndTest {
         fun `expired locks - more refusing rows than one poll reads - a newer expired lock is still recorded`() =
             runBlocking<Unit> {
                 // Arrange: a poll reads the hundred oldest expired locks; the archive task's lock ran out last
-                repeat(101) { pendenz.enqueue(closeInvoice, CloseInvoice(5000L + it)) }
+                repeat(101) { pendenz.enqueue(closeInvoiceType, CloseInvoice(5000L + it)) }
                 expireLocks("task_type = 'close-invoice'")
                 refuseUpdates("OLD.task_type = 'close-invoice'")
-                val newer = pendenz.enqueue(archiveInvoice, CloseInvoice(4711))
+                val newer = pendenz.enqueue(archiveInvoiceType, CloseInvoice(4711))
                 expireLocks("id = $newer", ago = "1 second")
 
                 // Act

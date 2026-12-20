@@ -161,7 +161,7 @@ class ExecutionTimeoutTest {
                 // Arrange
                 val store = InMemoryTaskStore(IdType.BIGINT)
                 val type = importOrders()
-                val exportOrders = TaskType.json<Orders>("export-orders")
+                val exportOrdersType = TaskType.json<Orders>("export-orders")
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -170,9 +170,9 @@ class ExecutionTimeoutTest {
                 val other =
                     Pendenz.create {
                         store(store)
-                        register(exportOrders) { _, _ -> }
+                        register(exportOrdersType) { _, _ -> }
                     }
-                other.setExecutionTimeout(exportOrders, 50.ms)
+                other.setExecutionTimeout(exportOrdersType, 50.ms)
                 val id = pendenz.enqueue(type, Orders("Nordwind"))
 
                 pendenz.runPending()
@@ -252,10 +252,10 @@ class ExecutionTimeoutTest {
         fun `setExecutionTimeout - type that is not registered - IllegalArgumentException naming the type`() {
             // Arrange
             val pendenz = queue(importOrders()) { _, _ -> }
-            val exportOrders = TaskType.json<Orders>("export-orders")
+            val exportOrdersType = TaskType.json<Orders>("export-orders")
 
             // Act
-            val outcome = runCatching { runBlocking { pendenz.setExecutionTimeout(exportOrders, tenSeconds) } }
+            val outcome = runCatching { runBlocking { pendenz.setExecutionTimeout(exportOrdersType, tenSeconds) } }
 
             // Assert
             assertThat(outcome.exceptionOrNull())

@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 /** A result handler with a validator, written in Java. */
 class ResultsFromJavaTest {
 
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> GREET_TYPE = new TaskType<>("greet", GreetingCodec.INSTANCE);
 
     /** The result is a plain string; a hand-written codec quotes it as JSON. */
     static final PayloadCodec<String> TEXT = new PayloadCodec<>() {
@@ -36,9 +36,9 @@ class ResultsFromJavaTest {
     void resultHandler_politeReply_succeedsWithTheResultStored() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(GREET, POLITE, (ctx, g) -> "Dear " + g.name())
+                .register(GREET_TYPE, POLITE, (ctx, g) -> "Dear " + g.name())
                 .build()) {
-            Long id = pendenz.enqueue(GREET, new Greeting("Ada"));
+            Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Ada"));
 
             pendenz.runPending();
 
@@ -52,9 +52,9 @@ class ResultsFromJavaTest {
     void resultHandler_rudeReply_rejectedWithTheReason() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(GREET, POLITE, (ctx, g) -> "Hey " + g.name())
+                .register(GREET_TYPE, POLITE, (ctx, g) -> "Hey " + g.name())
                 .build()) {
-            Long id = pendenz.enqueue(GREET, new Greeting("Bob"));
+            Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Bob"));
 
             pendenz.runPending();
 
@@ -68,9 +68,9 @@ class ResultsFromJavaTest {
     void resultHandler_returnsNull_failsTheAttemptNamingTheType() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(GREET, POLITE, (ctx, g) -> null)
+                .register(GREET_TYPE, POLITE, (ctx, g) -> null)
                 .build()) {
-            Long id = pendenz.enqueue(GREET, new Greeting("Cleo"));
+            Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Cleo"));
 
             pendenz.runPending();
 

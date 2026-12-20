@@ -558,17 +558,17 @@ class PlannedCycleEndToEndTest {
                 val tasks = db.createTable(IdType.UUID, "uuid_task")
                 val cycles = CycleTable(IdType.UUID, name = "${tasks.name}_cycle")
                 db.sql(PostgresDdlGenerator.createCycleTable(cycles))
-                val greet = TaskType.json<String>("greet")
+                val greetType = TaskType.json<String>("greet")
                 val pendenz =
                     Pendenz.create(tasks) {
                         dataSource(db.dataSource)
                         enableCycles(cycles)
-                        register(greet) { _, _ -> }
-                        cycleSource(greet) { CycleTaskDefinition.of(listOf("Ada", "Bob")) }
+                        register(greetType) { _, _ -> }
+                        cycleSource(greetType) { CycleTaskDefinition.of(listOf("Ada", "Bob")) }
                     }
-                val first: UUID = pendenz.cycles.start(greet, CycleTaskDefinition.of(listOf("Cleo")))
+                val first: UUID = pendenz.cycles.start(greetType, CycleTaskDefinition.of(listOf("Cleo")))
                 pendenz.runPending()
-                val second = pendenz.cycles.plan(greet) { startsAfter = first }
+                val second = pendenz.cycles.plan(greetType) { startsAfter = first }
 
                 // Act
                 pendenz.runMaintenance()

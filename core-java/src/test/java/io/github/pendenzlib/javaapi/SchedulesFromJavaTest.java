@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
  * state of a schedule (ADR 0034). */
 class SchedulesFromJavaTest {
 
-    static final TaskType<Greeting> MORNING_GREETING = new TaskType<>("morning-greeting", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> MORNING_GREETING_TYPE = new TaskType<>("morning-greeting", GreetingCodec.INSTANCE);
 
     @Test
     void schedule_fireTimeReached_occurrenceRunsAndTheNextIsScheduled() {
@@ -31,8 +31,8 @@ class SchedulesFromJavaTest {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
                 .clock(clock)
-                .register(MORNING_GREETING, (ctx, greeting) -> greeted.add(greeting.name()))
-                .schedule("morning", MORNING_GREETING, new Greeting("Ada"),
+                .register(MORNING_GREETING_TYPE, (ctx, greeting) -> greeted.add(greeting.name()))
+                .schedule("morning", MORNING_GREETING_TYPE, new Greeting("Ada"),
                         Schedule.cron("30 7 * * MON-FRI", ZoneId.of("Europe/Berlin")))
                 .build()) {
             pendenz.runPending();
@@ -58,8 +58,8 @@ class SchedulesFromJavaTest {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
                 .clock(clock)
-                .register(MORNING_GREETING, (ctx, greeting) -> { })
-                .schedule("morning", MORNING_GREETING, new Greeting("Ada"),
+                .register(MORNING_GREETING_TYPE, (ctx, greeting) -> { })
+                .schedule("morning", MORNING_GREETING_TYPE, new Greeting("Ada"),
                         Schedule.cron("30 7 * * MON-FRI", ZoneId.of("Europe/Berlin")))
                 .build()) {
             pendenz.runPending();

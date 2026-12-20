@@ -21,25 +21,25 @@ class LongTableNameEndToEndTest {
         val name: String,
     )
 
-    private val greet = TaskType.json<Greeting>("greet")
+    private val greetType = TaskType.json<Greeting>("greet")
 
     @Test
     fun `generated DDL - table name of sixty characters - every index and view exists, an enqueue succeeds`() =
         runBlocking<Unit> {
             // Arrange
             val table = TaskTable(name = longName())
-            db.sql(PostgresDdlGenerator.createTable(table, greet))
+            db.sql(PostgresDdlGenerator.createTable(table, greetType))
             db.sql(PostgresOperatorDdlGenerator.createViews(table))
             db.sql(PostgresOperatorDdlGenerator.createFunctions(table))
             db.sql(PostgresDdlGenerator.createNotifyTrigger(table))
             val pendenz =
                 Pendenz.create(table) {
                     dataSource(db.dataSource)
-                    register(greet) { _, _ -> }
+                    register(greetType) { _, _ -> }
                 }
 
             // Act
-            val id = pendenz.enqueue(greet, Greeting("Ada"))
+            val id = pendenz.enqueue(greetType, Greeting("Ada"))
 
             // Assert: the primary key and the nine generated indexes, none lost to a cut name
             assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.PENDING)

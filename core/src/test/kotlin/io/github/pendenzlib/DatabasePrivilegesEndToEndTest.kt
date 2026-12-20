@@ -46,7 +46,7 @@ class DatabasePrivilegesEndToEndTest {
         val number: Int,
     )
 
-    private val sendInvoice = TaskType.json<Invoice>("send-invoice")
+    private val sendInvoiceType = TaskType.json<Invoice>("send-invoice")
     private val mailServer = TaskResourceAssignment.fixed("mail-server")
     private val shortly = Duration.ofMillis(100)
 
@@ -118,10 +118,10 @@ class DatabasePrivilegesEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val asRole = roleWith(table.name to "SELECT, INSERT, UPDATE")
-                val pendenz = queue(asRole) { register(sendInvoice) { _, _ -> } }
+                val pendenz = queue(asRole) { register(sendInvoiceType) { _, _ -> } }
 
                 // Act
-                val id = pendenz.enqueue(sendInvoice, Invoice(4711))
+                val id = pendenz.enqueue(sendInvoiceType, Invoice(4711))
                 startWorker(pendenz)
 
                 // Assert
@@ -134,13 +134,13 @@ class DatabasePrivilegesEndToEndTest {
         fun `retention that deletes - role that may also DELETE from the task table - removes the finished task`() =
             runBlocking<Unit> {
                 // Arrange
-                val fleeting = TaskType.json<Invoice>("send-invoice", retention = Retention.delete(shortly))
+                val fleetingType = TaskType.json<Invoice>("send-invoice", retention = Retention.delete(shortly))
                 val asRole = roleWith(table.name to "SELECT, INSERT, UPDATE, DELETE")
                 val handled = AtomicBoolean()
-                val pendenz = queue(asRole) { register(fleeting) { _, _ -> handled.set(true) } }
+                val pendenz = queue(asRole) { register(fleetingType) { _, _ -> handled.set(true) } }
 
                 // Act
-                pendenz.enqueue(fleeting, Invoice(4711))
+                pendenz.enqueue(fleetingType, Invoice(4711))
                 startWorker(pendenz)
 
                 // Assert
@@ -156,12 +156,12 @@ class DatabasePrivilegesEndToEndTest {
                 // Arrange
                 val archive = "${table.name}_archive"
                 db.sql("""CREATE TABLE "$archive" (LIKE "${table.name}" INCLUDING ALL EXCLUDING INDEXES)""")
-                val kept = TaskType.json<Invoice>("send-invoice", retention = Retention.archive(shortly, archive))
+                val keptType = TaskType.json<Invoice>("send-invoice", retention = Retention.archive(shortly, archive))
                 val asRole = roleWith(table.name to "SELECT, INSERT, UPDATE, DELETE", archive to "INSERT")
-                val pendenz = queue(asRole) { register(kept) { _, _ -> } }
+                val pendenz = queue(asRole) { register(keptType) { _, _ -> } }
 
                 // Act
-                val id = pendenz.enqueue(kept, Invoice(4711))
+                val id = pendenz.enqueue(keptType, Invoice(4711))
                 startWorker(pendenz)
 
                 // Assert
@@ -193,8 +193,8 @@ class DatabasePrivilegesEndToEndTest {
                     queue(asRole) {
                         enableCycles(cycleTable)
                         enableRecurringCycles(recurrenceTable)
-                        register(sendInvoice) { _, _ -> }
-                        cycleSource(sendInvoice) { CycleTaskDefinition.of(invoices) }
+                        register(sendInvoiceType) { _, _ -> }
+                        cycleSource(sendInvoiceType) { CycleTaskDefinition.of(invoices) }
                     }
 
                 // Act
@@ -212,7 +212,7 @@ class DatabasePrivilegesEndToEndTest {
         fun `retention - role that may also DELETE from the cycle table - removes the finished cycle with its tasks`() =
             runBlocking<Unit> {
                 // Arrange
-                val fleeting = TaskType.json<Invoice>("send-invoice", retention = Retention.delete(shortly))
+                val fleetingType = TaskType.json<Invoice>("send-invoice", retention = Retention.delete(shortly))
                 val asRole =
                     roleWith(
                         table.name to "SELECT, INSERT, UPDATE, DELETE",
@@ -221,11 +221,11 @@ class DatabasePrivilegesEndToEndTest {
                 val pendenz =
                     queue(asRole) {
                         enableCycles(cycleTable)
-                        register(fleeting) { _, _ -> }
+                        register(fleetingType) { _, _ -> }
                     }
 
                 // Act
-                val cycleId = pendenz.cycles.start(fleeting, CycleTaskDefinition.of(invoices))
+                val cycleId = pendenz.cycles.start(fleetingType, CycleTaskDefinition.of(invoices))
                 startWorker(pendenz)
 
                 // Assert
@@ -238,7 +238,7 @@ class DatabasePrivilegesEndToEndTest {
 
     @Nested
     inner class Resources {
-        private val sendMail = TaskType.json<Invoice>("send-mail", resource = mailServer)
+        private val sendMailType = TaskType.json<Invoice>("send-mail", resource = mailServer)
 
         private fun Pendenz.Builder<Long>.enableResources() {
             enableResourceLimits(limitTable)
@@ -269,11 +269,11 @@ class DatabasePrivilegesEndToEndTest {
                 val pendenz =
                     queue(asRole) {
                         enableResources()
-                        register(sendMail) { _, _ -> }
+                        register(sendMailType) { _, _ -> }
                     }
 
                 // Act
-                val id = pendenz.enqueue(sendMail, Invoice(4711))
+                val id = pendenz.enqueue(sendMailType, Invoice(4711))
                 startWorker(pendenz)
 
                 // Assert
@@ -301,11 +301,13 @@ class DatabasePrivilegesEndToEndTest {
                 val pendenz =
                     queue(asRole) {
                         enableResources()
-                        register(sendMail) { _, _ -> throw ResourceUnavailableException(inAnHour, "mail server down") }
+                        register(
+                            sendMailType,
+                        ) { _, _ -> throw ResourceUnavailableException(inAnHour, "mail server down") }
                     }
 
                 // Act
-                pendenz.enqueue(sendMail, Invoice(4711))
+                pendenz.enqueue(sendMailType, Invoice(4711))
                 startWorker(pendenz)
 
                 // Assert
@@ -319,7 +321,7 @@ class DatabasePrivilegesEndToEndTest {
         fun `limit declared on a task type - role that may also INSERT limits - the limit is in the table`() =
             runBlocking<Unit> {
                 // Arrange
-                val limited =
+                val limitedType =
                     TaskType.json<Invoice>(
                         "send-mail",
                         resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 2),
@@ -332,11 +334,11 @@ class DatabasePrivilegesEndToEndTest {
                 val pendenz =
                     queue(asRole) {
                         enableResourceLimits(limitTable)
-                        register(limited) { _, _ -> }
+                        register(limitedType) { _, _ -> }
                     }
 
                 // Act
-                val id = pendenz.enqueue(limited, Invoice(4711))
+                val id = pendenz.enqueue(limitedType, Invoice(4711))
                 startWorker(pendenz)
 
                 // Assert
@@ -357,11 +359,11 @@ class DatabasePrivilegesEndToEndTest {
                 val pendenz =
                     queue(asRole) {
                         enableExecutionTimeouts(timeoutTable)
-                        register(sendInvoice) { _, _ -> }
+                        register(sendInvoiceType) { _, _ -> }
                     }
 
                 // Act
-                val id = pendenz.enqueue(sendInvoice, Invoice(4711))
+                val id = pendenz.enqueue(sendInvoiceType, Invoice(4711))
                 startWorker(pendenz)
 
                 // Assert
@@ -483,12 +485,12 @@ class DatabasePrivilegesEndToEndTest {
                     enableResourceRates(rateTable, startTable)
                     enableResourceBlocks(blockTable)
                     enableExecutionTimeouts(timeoutTable)
-                    register(sendInvoice) { _, _ -> }
-                    cycleSource(sendInvoice) { CycleTaskDefinition.of(listOf(Invoice(4711))) }
+                    register(sendInvoiceType) { _, _ -> }
+                    cycleSource(sendInvoiceType) { CycleTaskDefinition.of(listOf(Invoice(4711))) }
                 }
 
             // Act
-            case.call(pendenz, sendInvoice)
+            case.call(pendenz, sendInvoiceType)
 
             // Assert
             assertThat(rows(written)).describedAs(case.name).isEqualTo(case.rowsAfter)

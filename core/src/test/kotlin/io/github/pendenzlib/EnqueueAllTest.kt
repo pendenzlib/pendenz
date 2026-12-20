@@ -31,19 +31,19 @@ class EnqueueAllTest {
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val events = CopyOnWriteArrayList<String>()
-    private val importOrder = TaskType.json<Order>("import-order")
-    private val refund =
+    private val importOrderType = TaskType.json<Order>("import-order")
+    private val refundType =
         TaskType.json<Refund>(
             "refund",
             holdOnEnqueueRule =
                 HoldOnEnqueueRule.of {
                     _,
-                    refund,
+                    refundType,
                     ->
-                    "more than 1000".takeIf { refund!!.amount > 1000 }
+                    "more than 1000".takeIf { refundType!!.amount > 1000 }
                 },
         )
-    private val unregistered = TaskType.json<Order>("archive-order")
+    private val unregisteredType = TaskType.json<Order>("archive-order")
 
     @Nested
     inner class EnqueueAll {
@@ -56,17 +56,17 @@ class EnqueueAllTest {
                 val requests =
                     listOf<EnqueueRequest<Long, *>>(
                         EnqueueRequest(
-                            importOrder,
+                            importOrderType,
                             Order("A-1001"),
                             EnqueueOptions(idempotencyKey = "A-1001"),
                         ),
                         EnqueueRequest(
-                            refund,
+                            refundType,
                             Refund("A-1001", 40),
                             EnqueueOptions(runAt = later, lane = "tenant-7", priority = 3),
                         ),
                         EnqueueRequest(
-                            importOrder,
+                            importOrderType,
                             Order("A-1002"),
                             EnqueueOptions(resource = "erp", correlationId = "import-12"),
                         ),
@@ -92,18 +92,18 @@ class EnqueueAllTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val existing = pendenz.enqueue(importOrder, Order("A-1001")) { idempotencyKey = "A-1001" }
+                val existing = pendenz.enqueue(importOrderType, Order("A-1001")) { idempotencyKey = "A-1001" }
 
                 val ids =
                     pendenz.enqueueAll(
                         listOf(
                             EnqueueRequest(
-                                importOrder,
+                                importOrderType,
                                 Order("A-1001 corrected"),
                                 EnqueueOptions(idempotencyKey = "A-1001"),
                             ),
                             EnqueueRequest(
-                                importOrder,
+                                importOrderType,
                                 Order("A-1002"),
                                 EnqueueOptions(idempotencyKey = "A-1002"),
                             ),
@@ -128,7 +128,7 @@ class EnqueueAllTest {
                     }
                 val pendenz = pendenz(defaults = defaults)
 
-                val ids = pendenz.enqueueAll(listOf(EnqueueRequest(importOrder, Order("A-1001"))))
+                val ids = pendenz.enqueueAll(listOf(EnqueueRequest(importOrderType, Order("A-1001"))))
 
                 // Assert
                 val task = pendenz.find(ids.single())!!
@@ -157,7 +157,7 @@ class EnqueueAllTest {
                 // Arrange
                 val pendenz = pendenz()
                 val request =
-                    EnqueueRequest(importOrder, Order("A-1001"), EnqueueOptions(id = 4711L, createdBy = "shop"))
+                    EnqueueRequest(importOrderType, Order("A-1001"), EnqueueOptions(id = 4711L, createdBy = "shop"))
 
                 val ids = pendenz.enqueueAll(listOf(request))
 
@@ -173,8 +173,8 @@ class EnqueueAllTest {
                 val pendenz = pendenz()
                 val requests =
                     listOf<EnqueueRequest<Long, *>>(
-                        EnqueueRequest(importOrder, Order("A-1001")),
-                        EnqueueRequest(importOrder, Order("A-1002"), EnqueueOptions(createdBy = "shop")),
+                        EnqueueRequest(importOrderType, Order("A-1001")),
+                        EnqueueRequest(importOrderType, Order("A-1002"), EnqueueOptions(createdBy = "shop")),
                     )
 
                 val ids = pendenz.enqueueAll(requests, createdBy = "import-job")
@@ -193,8 +193,8 @@ class EnqueueAllTest {
                 val pendenz = pendenz(clerk)
                 val requests =
                     listOf<EnqueueRequest<Long, *>>(
-                        EnqueueRequest(importOrder, Order("A-1001")),
-                        EnqueueRequest(importOrder, Order("A-1002"), EnqueueOptions(createdBy = "shop")),
+                        EnqueueRequest(importOrderType, Order("A-1001")),
+                        EnqueueRequest(importOrderType, Order("A-1002"), EnqueueOptions(createdBy = "shop")),
                     )
 
                 val ids = pendenz.enqueueAll(requests)
@@ -212,8 +212,8 @@ class EnqueueAllTest {
                 val pendenz = pendenz()
                 val requests =
                     listOf<EnqueueRequest<Long, *>>(
-                        EnqueueRequest(importOrder, Order("A-1001")),
-                        EnqueueRequest(unregistered, Order("A-1001")),
+                        EnqueueRequest(importOrderType, Order("A-1001")),
+                        EnqueueRequest(unregisteredType, Order("A-1001")),
                     )
 
                 val attempt = ThrowingCallable { runBlocking { pendenz.enqueueAll(requests) } }
@@ -232,9 +232,9 @@ class EnqueueAllTest {
                 val pendenz = pendenz()
                 val requests =
                     listOf<EnqueueRequest<Long, *>>(
-                        EnqueueRequest(importOrder, Order("A-1001")),
+                        EnqueueRequest(importOrderType, Order("A-1001")),
                         EnqueueRequest(
-                            importOrder,
+                            importOrderType,
                             Order("A-1002"),
                             EnqueueOptions(lane = "cycle:7"),
                         ),
@@ -257,18 +257,18 @@ class EnqueueAllTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val existing = pendenz.enqueue(importOrder, Order("A-1001")) { idempotencyKey = "A-1001" }
+                val existing = pendenz.enqueue(importOrderType, Order("A-1001")) { idempotencyKey = "A-1001" }
                 events.clear()
 
                 val ids =
                     pendenz.enqueueAll(
                         listOf(
                             EnqueueRequest(
-                                importOrder,
+                                importOrderType,
                                 Order("A-1001"),
                                 EnqueueOptions(idempotencyKey = "A-1001"),
                             ),
-                            EnqueueRequest(refund, Refund("A-1001", 4000)),
+                            EnqueueRequest(refundType, Refund("A-1001", 4000)),
                         ),
                     )
 
@@ -301,7 +301,7 @@ class EnqueueAllTest {
                     }
                 },
             )
-            register(importOrder) { _, _ -> }
-            register(refund) { _, _ -> }
+            register(importOrderType) { _, _ -> }
+            register(refundType) { _, _ -> }
         }
 }

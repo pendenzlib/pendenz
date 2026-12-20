@@ -29,15 +29,15 @@ class StatusReasonTest {
 
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
-    private val post = TaskType.json<Invoice>("post-invoice", retryPolicy = retryAfterAMinute)
-    private val sum = TaskType.json<Invoice>("sum-invoice", retryPolicy = retryAfterAMinute)
-    private val sumOnce = TaskType.json<Invoice>("sum-invoice-once", retryPolicy = NoRetryPolicy)
+    private val postType = TaskType.json<Invoice>("post-invoice", retryPolicy = retryAfterAMinute)
+    private val sumType = TaskType.json<Invoice>("sum-invoice", retryPolicy = retryAfterAMinute)
+    private val sumOnceType = TaskType.json<Invoice>("sum-invoice-once", retryPolicy = NoRetryPolicy)
     private val positive =
         TaskResultConfig.json<Invoice, Total> { _, total ->
             if (total.cents > 0) TaskResultVerdict.accept() else TaskResultVerdict.reject(NOT_POSITIVE)
         }
 
-    /** What the handler of [post] does on the attempts after the first, which always fails. */
+    /** What the handler of [postType] does on the attempts after the first, which always fails. */
     private var afterTheFailure: () -> Unit = {}
 
     @Nested
@@ -118,7 +118,7 @@ class StatusReasonTest {
                 // Arrange
                 val pendenz = pendenz()
                 val cycle =
-                    pendenz.cycles.start(post, CycleTaskDefinition.of(listOf(Invoice("R-1")))) {
+                    pendenz.cycles.start(postType, CycleTaskDefinition.of(listOf(Invoice("R-1")))) {
                         createdBy =
                             "ada"
                     }
@@ -139,7 +139,7 @@ class StatusReasonTest {
                 // Arrange
                 val pendenz = pendenz()
                 val cycle =
-                    pendenz.cycles.start(post, CycleTaskDefinition.of(listOf(Invoice("R-1")))) {
+                    pendenz.cycles.start(postType, CycleTaskDefinition.of(listOf(Invoice("R-1")))) {
                         createdBy =
                             "ada"
                     }
@@ -195,11 +195,11 @@ class StatusReasonTest {
         fun `retry later - on the first run - SCHEDULED with the reason, no attempt and no error`() =
             runBlocking<Unit> {
                 // Arrange
-                val export = TaskType.json<Invoice>("export-invoice")
+                val exportType = TaskType.json<Invoice>("export-invoice")
                 val inAnHour = clock.now.plus(Duration.ofHours(1))
                 val pendenz =
-                    pendenz { register(export) { _, _ -> throw RetryLaterException(inAnHour, EXPORT_NOT_READY) } }
-                val id = pendenz.enqueue(export, Invoice("R-1"))
+                    pendenz { register(exportType) { _, _ -> throw RetryLaterException(inAnHour, EXPORT_NOT_READY) } }
+                val id = pendenz.enqueue(exportType, Invoice("R-1"))
 
                 pendenz.runPending()
 
@@ -262,8 +262,8 @@ class StatusReasonTest {
         fun `result handler - refused on the first run - FAILED with the validator's reason and no error`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { register(sum, positive) { _, _ -> Total(0) } }
-                val id = pendenz.enqueue(sum, Invoice("R-1"))
+                val pendenz = pendenz { register(sumType, positive) { _, _ -> Total(0) } }
+                val id = pendenz.enqueue(sumType, Invoice("R-1"))
 
                 pendenz.runPending()
 
@@ -281,9 +281,9 @@ class StatusReasonTest {
                 // Arrange
                 val pendenz =
                     pendenz {
-                        register(sum, positive) { ctx, _ -> if (ctx.attempt == 1) error(LEDGER_DOWN) else Total(0) }
+                        register(sumType, positive) { ctx, _ -> if (ctx.attempt == 1) error(LEDGER_DOWN) else Total(0) }
                     }
-                val id = pendenz.enqueue(sum, Invoice("R-1"))
+                val id = pendenz.enqueue(sumType, Invoice("R-1"))
                 pendenz.runPending()
 
                 // Act
@@ -301,8 +301,8 @@ class StatusReasonTest {
         fun `complete - task with a refused result - SUCCEEDED without a reason`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { register(sum, positive) { _, _ -> Total(0) } }
-                val id = pendenz.enqueue(sum, Invoice("R-1"))
+                val pendenz = pendenz { register(sumType, positive) { _, _ -> Total(0) } }
+                val id = pendenz.enqueue(sumType, Invoice("R-1"))
                 pendenz.runPending()
 
                 pendenz.complete(id)
@@ -317,8 +317,8 @@ class StatusReasonTest {
         fun `restart - task with a refused result - PENDING without a reason`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { register(sum, positive) { _, _ -> Total(0) } }
-                val id = pendenz.enqueue(sum, Invoice("R-1"))
+                val pendenz = pendenz { register(sumType, positive) { _, _ -> Total(0) } }
+                val id = pendenz.enqueue(sumType, Invoice("R-1"))
                 pendenz.runPending()
 
                 pendenz.restart(id)
@@ -336,9 +336,9 @@ class StatusReasonTest {
                 var runs = 0
                 val pendenz =
                     pendenz {
-                        register(sumOnce, positive) { _, _ -> if (runs++ == 0) Total(0) else error(LEDGER_DOWN) }
+                        register(sumOnceType, positive) { _, _ -> if (runs++ == 0) Total(0) else error(LEDGER_DOWN) }
                     }
-                val id = pendenz.enqueue(sumOnce, Invoice("R-1"))
+                val id = pendenz.enqueue(sumOnceType, Invoice("R-1"))
                 pendenz.runPending()
 
                 // Act
@@ -421,9 +421,9 @@ class StatusReasonTest {
             }
     }
 
-    /** Enqueues a task of [post] and runs its first attempt, which fails: SCHEDULED with the error. */
+    /** Enqueues a task of [postType] and runs its first attempt, which fails: SCHEDULED with the error. */
     private suspend fun failedOnce(pendenz: Pendenz<Long>): Long {
-        val id = pendenz.enqueue(post, Invoice("R-1"))
+        val id = pendenz.enqueue(postType, Invoice("R-1"))
         pendenz.runPending()
         return id
     }
@@ -440,7 +440,7 @@ class StatusReasonTest {
         Pendenz.create {
             store(store)
             clock(clock)
-            register(post) { ctx, _ -> if (ctx.attempt == 1) error(LEDGER_DOWN) else afterTheFailure() }
+            register(postType) { ctx, _ -> if (ctx.attempt == 1) error(LEDGER_DOWN) else afterTheFailure() }
             configure()
         }
 

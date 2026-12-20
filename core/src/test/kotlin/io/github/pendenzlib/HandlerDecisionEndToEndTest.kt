@@ -24,7 +24,7 @@ class HandlerDecisionEndToEndTest {
         val customer: String,
     )
 
-    private val sync = TaskType.json<Sync>("sync-customer", retryPolicy = NoRetryPolicy)
+    private val syncType = TaskType.json<Sync>("sync-customer", retryPolicy = NoRetryPolicy)
     private val clock = MutableClock(Instant.parse("2026-11-04T09:00:00Z"))
     private val inAnHour = Instant.parse("2026-11-04T10:00:00Z")
     private val ran = CopyOnWriteArrayList<String>()
@@ -45,7 +45,7 @@ class HandlerDecisionEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> throw RetryLaterException(inAnHour, "export not ready") }
-                val id = pendenz.enqueue(sync, Sync("acme"))
+                val id = pendenz.enqueue(syncType, Sync("acme"))
 
                 pendenz.runPending()
 
@@ -66,7 +66,7 @@ class HandlerDecisionEndToEndTest {
                     pendenz { _, _ ->
                         if (clock.now.isBefore(inAnHour)) throw RetryLaterException(inAnHour, "export not ready")
                     }
-                val id = pendenz.enqueue(sync, Sync("acme"))
+                val id = pendenz.enqueue(syncType, Sync("acme"))
                 pendenz.runPending()
                 clock.now = inAnHour
 
@@ -85,7 +85,7 @@ class HandlerDecisionEndToEndTest {
                 // Arrange
                 val aMinute =
                     ExponentialBackoffRetryPolicy(maxAttempts = 2, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
-                val flaky = sync.toBuilder().retryPolicy(aMinute).build()
+                val flaky = syncType.toBuilder().retryPolicy(aMinute).build()
                 val pendenz =
                     Pendenz.create(table) {
                         dataSource(db.dataSource)
@@ -110,7 +110,7 @@ class HandlerDecisionEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> throw HandOverException("lines do not add up") }
-                val id = pendenz.enqueue(sync, Sync("acme"))
+                val id = pendenz.enqueue(syncType, Sync("acme"))
 
                 pendenz.runPending()
 
@@ -129,8 +129,8 @@ class HandlerDecisionEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = quotaUntil(inAnHour)
-                pendenz.enqueue(sync, Sync("acme")) { resource = "partner-api" }
-                pendenz.enqueue(sync, Sync("globex")) { resource = "partner-api" }
+                pendenz.enqueue(syncType, Sync("acme")) { resource = "partner-api" }
+                pendenz.enqueue(syncType, Sync("globex")) { resource = "partner-api" }
                 pendenz.runPending()
                 assertThat(ran).containsExactly("acme")
                 clock.now = inAnHour
@@ -151,9 +151,9 @@ class HandlerDecisionEndToEndTest {
                     "INSERT INTO ${blockTable.name} (name, blocked_until, reason) " +
                         "VALUES ('customer:%', '$inAnHour', 'maintenance window')",
                 )
-                pendenz.enqueue(sync, Sync("acme")) { resource = "customer:acme" }
-                pendenz.enqueue(sync, Sync("globex")) { resource = "customer:globex" }
-                pendenz.enqueue(sync, Sync("ledger")) { resource = "ledger" }
+                pendenz.enqueue(syncType, Sync("acme")) { resource = "customer:acme" }
+                pendenz.enqueue(syncType, Sync("globex")) { resource = "customer:globex" }
+                pendenz.enqueue(syncType, Sync("ledger")) { resource = "ledger" }
 
                 pendenz.runPending()
 
@@ -198,7 +198,7 @@ class HandlerDecisionEndToEndTest {
                 // Arrange
                 val pendenz = pendenz { _, s -> ran += s.customer }
                 pendenz.resources.block("partner-api", inAnHour, "quota used up")
-                pendenz.enqueue(sync, Sync("acme")) { resource = "partner-api" }
+                pendenz.enqueue(syncType, Sync("acme")) { resource = "partner-api" }
                 pendenz.runPending()
                 db.sql("DELETE FROM ${blockTable.name} WHERE name = 'partner-api'")
 
@@ -231,7 +231,7 @@ class HandlerDecisionEndToEndTest {
                         )
                         throw ResourceUnavailableException(inAnHour, "quota used up")
                     }
-                pendenz.enqueue(sync, Sync("acme")) { resource = "partner-api" }
+                pendenz.enqueue(syncType, Sync("acme")) { resource = "partner-api" }
 
                 pendenz.runPending()
 
@@ -243,9 +243,9 @@ class HandlerDecisionEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = quotaUntil(inAnHour, blocks = false)
-                val first = pendenz.enqueue(sync, Sync("acme")) { resource = "partner-api" }
+                val first = pendenz.enqueue(syncType, Sync("acme")) { resource = "partner-api" }
                 pendenz.runPending()
-                pendenz.enqueue(sync, Sync("globex")) { resource = "partner-api" }
+                pendenz.enqueue(syncType, Sync("globex")) { resource = "partner-api" }
 
                 pendenz.runPending()
 
@@ -263,8 +263,8 @@ class HandlerDecisionEndToEndTest {
                 val pendenz = pendenz(limitTable) { _, s -> ran += s.customer }
                 pendenz.resources.setLimit("ledger", 1)
                 pendenz.resources.block("partner-api", inAnHour, "quota used up")
-                pendenz.enqueue(sync, Sync("acme")) { resource = "partner-api" }
-                pendenz.enqueue(sync, Sync("globex")) { resource = "ledger" }
+                pendenz.enqueue(syncType, Sync("acme")) { resource = "partner-api" }
+                pendenz.enqueue(syncType, Sync("globex")) { resource = "ledger" }
 
                 pendenz.runPending()
 
@@ -292,7 +292,7 @@ class HandlerDecisionEndToEndTest {
             clock(clock)
             if (blocks) enableResourceBlocks(blockTable)
             if (limitTable != null) enableResourceLimits(limitTable)
-            register(sync, handler)
+            register(syncType, handler)
         }
 
     companion object {

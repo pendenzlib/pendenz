@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 /** Blocking interceptors and caller defaults written in Java (ADR 0036). */
 class InterceptorsFromJavaTest {
 
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE, NoRetryPolicy.INSTANCE);
+    static final TaskType<Greeting> GREET_TYPE = new TaskType<>("greet", GreetingCodec.INSTANCE, NoRetryPolicy.INSTANCE);
 
     /** Stands for a framework's thread-local, such as the MDC or a security context. */
     static final ThreadLocal<String> TENANT = new ThreadLocal<>();
@@ -38,9 +38,9 @@ class InterceptorsFromJavaTest {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
                 .interceptor(tenant)
-                .register(GREET, (ctx, greeting) -> calls.add(greeting.name() + " for " + TENANT.get()))
+                .register(GREET_TYPE, (ctx, greeting) -> calls.add(greeting.name() + " for " + TENANT.get()))
                 .build()) {
-            pendenz.enqueue(GREET, new Greeting("Ada"), EnqueueOptions.<Long>builder().createdBy("acme").build());
+            pendenz.enqueue(GREET_TYPE, new Greeting("Ada"), EnqueueOptions.<Long>builder().createdBy("acme").build());
 
             // Act
             pendenz.runPending();
@@ -56,9 +56,9 @@ class InterceptorsFromJavaTest {
                 .inMemory()
                 .interceptor(recording("tracing"))
                 .interceptor(recording("logging"))
-                .register(GREET, (ctx, greeting) -> calls.add("handler " + greeting.name()))
+                .register(GREET_TYPE, (ctx, greeting) -> calls.add("handler " + greeting.name()))
                 .build()) {
-            pendenz.enqueue(GREET, new Greeting("Ada"));
+            pendenz.enqueue(GREET_TYPE, new Greeting("Ada"));
 
             // Act
             pendenz.runPending();
@@ -75,9 +75,9 @@ class InterceptorsFromJavaTest {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
                 .interceptor(recording("logging"))
-                .register(GREET, ResultsFromJavaTest.POLITE, (ctx, greeting) -> "Dear " + greeting.name())
+                .register(GREET_TYPE, ResultsFromJavaTest.POLITE, (ctx, greeting) -> "Dear " + greeting.name())
                 .build()) {
-            Long id = pendenz.enqueue(GREET, new Greeting("Ada"));
+            Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Ada"));
 
             // Act
             pendenz.runPending();
@@ -95,9 +95,9 @@ class InterceptorsFromJavaTest {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
                 .interceptor(KotlinInterceptors.creatorInto(TENANT))
-                .register(GREET, (ctx, greeting) -> calls.add(greeting.name() + " for " + TENANT.get()))
+                .register(GREET_TYPE, (ctx, greeting) -> calls.add(greeting.name() + " for " + TENANT.get()))
                 .build()) {
-            pendenz.enqueue(GREET, new Greeting("Ada"), EnqueueOptions.<Long>builder().createdBy("acme").build());
+            pendenz.enqueue(GREET_TYPE, new Greeting("Ada"), EnqueueOptions.<Long>builder().createdBy("acme").build());
 
             // Act
             pendenz.runPending();
@@ -113,9 +113,9 @@ class InterceptorsFromJavaTest {
                 .inMemory()
                 .interceptor(recording("logging"))
                 .interceptor(KotlinInterceptors.recording("tracing", calls))
-                .register(GREET, (ctx, greeting) -> calls.add("handler " + greeting.name()))
+                .register(GREET_TYPE, (ctx, greeting) -> calls.add("handler " + greeting.name()))
                 .build()) {
-            pendenz.enqueue(GREET, new Greeting("Ada"));
+            pendenz.enqueue(GREET_TYPE, new Greeting("Ada"));
 
             // Act
             pendenz.runPending();
@@ -132,9 +132,9 @@ class InterceptorsFromJavaTest {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
                 .interceptor((context, proceed) -> {})
-                .register(GREET, (ctx, greeting) -> calls.add("handler"))
+                .register(GREET_TYPE, (ctx, greeting) -> calls.add("handler"))
                 .build()) {
-            Long id = pendenz.enqueue(GREET, new Greeting("Ada"));
+            Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Ada"));
 
             // Act
             pendenz.runPending();
@@ -152,12 +152,12 @@ class InterceptorsFromJavaTest {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
                 .callerContextProvider(new SignedInUser())
-                .register(GREET, (ctx, greeting) -> {})
+                .register(GREET_TYPE, (ctx, greeting) -> {})
                 .build()) {
             TENANT.set("ada@example.com");
             Long id;
             try {
-                id = pendenz.enqueue(GREET, new Greeting("Ada"));
+                id = pendenz.enqueue(GREET_TYPE, new Greeting("Ada"));
             } finally {
                 TENANT.remove();
             }
@@ -173,12 +173,12 @@ class InterceptorsFromJavaTest {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
                 .callerContextProvider(new SignedInUser())
-                .register(GREET, (ctx, greeting) -> {})
+                .register(GREET_TYPE, (ctx, greeting) -> {})
                 .build()) {
             TENANT.set("ada@example.com");
             Long id;
             try {
-                id = pendenz.enqueueAsync(GREET, new Greeting("Ada")).join();
+                id = pendenz.enqueueAsync(GREET_TYPE, new Greeting("Ada")).join();
             } finally {
                 TENANT.remove();
             }

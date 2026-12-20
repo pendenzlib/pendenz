@@ -15,18 +15,18 @@ import org.junit.jupiter.api.Test;
 /** A cycle started from a blocking handler, with the calls Java has (ADR 0047). */
 class HandlerCycleFromJavaTest {
 
-    static final TaskType<Greeting> START_MAILING = new TaskType<>("start-mailing", GreetingCodec.INSTANCE);
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> START_MAILING_TYPE = new TaskType<>("start-mailing", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> GREET_TYPE = new TaskType<>("greet", GreetingCodec.INSTANCE);
     static final List<Greeting> GUESTS = List.of(new Greeting("Ada"), new Greeting("Bob"));
 
     @Test
     void startCycle_onTheContextWithTypeAndTasksOnly_cycleTasksNameTheStartingTaskAsParent() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(START_MAILING, (ctx, p) -> ctx.startCycle(GREET, CycleTaskDefinition.of(GUESTS)))
-                .register(GREET, (ctx, p) -> {})
+                .register(START_MAILING_TYPE, (ctx, p) -> ctx.startCycle(GREET_TYPE, CycleTaskDefinition.of(GUESTS)))
+                .register(GREET_TYPE, (ctx, p) -> {})
                 .build()) {
-            Long starting = pendenz.enqueue(START_MAILING, new Greeting("autumn"));
+            Long starting = pendenz.enqueue(START_MAILING_TYPE, new Greeting("autumn"));
 
             // Act
             pendenz.runPending();
@@ -41,14 +41,14 @@ class HandlerCycleFromJavaTest {
     void startCycle_onTheContextWithDescriptionPriorityIdAndResource_cycleAndTasksCarryThem() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(START_MAILING, (ctx, p) -> ctx.startCycle(GREET, CycleTaskDefinition.of(GUESTS), o -> o
+                .register(START_MAILING_TYPE, (ctx, p) -> ctx.startCycle(GREET_TYPE, CycleTaskDefinition.of(GUESTS), o -> o
                         .description("autumn mailing")
                         .priority(5)
                         .id(4711L)
                         .resource(CycleResource.fixed("mail-server"))))
-                .register(GREET, (ctx, p) -> {})
+                .register(GREET_TYPE, (ctx, p) -> {})
                 .build()) {
-            pendenz.enqueue(START_MAILING, new Greeting("autumn"));
+            pendenz.enqueue(START_MAILING_TYPE, new Greeting("autumn"));
 
             // Act
             pendenz.runPending();

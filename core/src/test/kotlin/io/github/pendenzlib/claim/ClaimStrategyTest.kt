@@ -38,7 +38,7 @@ class ClaimStrategyTest {
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val ran = CopyOnWriteArrayList<String>()
-    private val work = TaskType.json<Item>("work")
+    private val workType = TaskType.json<Item>("work")
 
     @Nested
     inner class Fair {
@@ -47,8 +47,8 @@ class ClaimStrategyTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                repeat(50) { pendenz.enqueue(work, Item("cycle-$it")) { lane = "cycle-1" } }
-                pendenz.enqueue(work, Item("single"))
+                repeat(50) { pendenz.enqueue(workType, Item("cycle-$it")) { lane = "cycle-1" } }
+                pendenz.enqueue(workType, Item("single"))
 
                 pendenz.runPending(WorkerOptions(parallelism = 1, claimStrategy = FairClaimStrategy()))
 
@@ -62,7 +62,7 @@ class ClaimStrategyTest {
                 val strategy = FairClaimStrategy()
                 val pendenz = pendenz()
                 listOf("a", "b", "c").forEach { lane ->
-                    repeat(2) { pendenz.enqueue(work, Item("$lane$it"), EnqueueOptions(lane = lane)) }
+                    repeat(2) { pendenz.enqueue(workType, Item("$lane$it"), EnqueueOptions(lane = lane)) }
                 }
 
                 pendenz.runPending(WorkerOptions(parallelism = 1, claimStrategy = strategy))
@@ -76,7 +76,7 @@ class ClaimStrategyTest {
                 // Arrange: b has a single task, so the cursor points at a lane that is gone after its turn
                 val pendenz = pendenz()
                 listOf("a" to 2, "b" to 1, "c" to 2).forEach { (lane, count) ->
-                    repeat(count) { pendenz.enqueue(work, Item("$lane$it"), EnqueueOptions(lane = lane)) }
+                    repeat(count) { pendenz.enqueue(workType, Item("$lane$it"), EnqueueOptions(lane = lane)) }
                 }
 
                 pendenz.runPending(WorkerOptions(parallelism = 1, claimStrategy = FairClaimStrategy()))
@@ -89,10 +89,10 @@ class ClaimStrategyTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                repeat(2) { pendenz.enqueue(work, Item("normal-$it")) { lane = "cycle-1" } }
-                pendenz.enqueue(work, Item("single"))
+                repeat(2) { pendenz.enqueue(workType, Item("normal-$it")) { lane = "cycle-1" } }
+                pendenz.enqueue(workType, Item("single"))
                 repeat(2) {
-                    pendenz.enqueue(work, Item("urgent-$it")) {
+                    pendenz.enqueue(workType, Item("urgent-$it")) {
                         lane = "payroll"
                         priority = 5
                     }
@@ -109,8 +109,8 @@ class ClaimStrategyTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                repeat(3) { pendenz.enqueue(work, Item("a$it")) { lane = "a" } }
-                pendenz.enqueue(work, Item("b0")) { lane = "b" }
+                repeat(3) { pendenz.enqueue(workType, Item("a$it")) { lane = "a" } }
+                pendenz.enqueue(workType, Item("b0")) { lane = "b" }
 
                 pendenz.runPending(WorkerOptions(parallelism = 4, claimStrategy = FairClaimStrategy()))
 
@@ -163,7 +163,7 @@ class ClaimStrategyTest {
         fun `worker - type declares a batch size of three - one poll takes three from each lane in turn`() =
             runBlocking<Unit> {
                 // Arrange
-                val bulk = TaskType.json<Item>("bulk", claimBatchSize = 3)
+                val bulkType = TaskType.json<Item>("bulk", claimBatchSize = 3)
                 val claimedOrder = CopyOnWriteArrayList<Long>()
                 val pendenz =
                     Pendenz.create {
@@ -175,14 +175,14 @@ class ClaimStrategyTest {
                                 }
                             },
                         )
-                        register(bulk) { _, _ -> }
+                        register(bulkType) { _, _ -> }
                     }
                 val names = mutableMapOf<Long, String>()
                 listOf("a", "b").forEach { lane ->
                     repeat(3) {
                         names[
                             pendenz.enqueue(
-                                bulk,
+                                bulkType,
                                 Item("$lane$it"),
                                 EnqueueOptions(lane = lane),
                             ),
@@ -204,12 +204,12 @@ class ClaimStrategyTest {
         fun `claim - type with a batch size of three and two lanes - takes three per lane per visit`() =
             runBlocking<Unit> {
                 // Arrange
-                val bulk = TaskType.json<Item>("bulk", claimBatchSize = 3)
-                val pendenz = bulkPendenz(bulk)
+                val bulkType = TaskType.json<Item>("bulk", claimBatchSize = 3)
+                val pendenz = bulkPendenz(bulkType)
                 listOf("a", "b").forEach { lane ->
                     repeat(4) {
                         pendenz.enqueue(
-                            bulk,
+                            bulkType,
                             Item("$lane$it"),
                             EnqueueOptions(lane = lane),
                         )
@@ -225,10 +225,10 @@ class ClaimStrategyTest {
         fun `claim - batch larger than the free permits - takes only what fits, the next poll moves on`() =
             runBlocking<Unit> {
                 // Arrange
-                val bulk = TaskType.json<Item>("bulk", claimBatchSize = 10)
-                val pendenz = bulkPendenz(bulk)
-                repeat(3) { pendenz.enqueue(bulk, Item("a$it")) { lane = "a" } }
-                repeat(3) { pendenz.enqueue(bulk, Item("b$it")) { lane = "b" } }
+                val bulkType = TaskType.json<Item>("bulk", claimBatchSize = 10)
+                val pendenz = bulkPendenz(bulkType)
+                repeat(3) { pendenz.enqueue(bulkType, Item("a$it")) { lane = "a" } }
+                repeat(3) { pendenz.enqueue(bulkType, Item("b$it")) { lane = "b" } }
                 val strategy = FairClaimStrategy()
 
                 // Act
@@ -240,12 +240,12 @@ class ClaimStrategyTest {
                 assertThat(second).containsExactly("b0", "b1")
             }
 
-        private fun bulkPendenz(bulk: TaskType<Item>): Pendenz<Long> =
+        private fun bulkPendenz(bulkType: TaskType<Item>): Pendenz<Long> =
             Pendenz
                 .create {
                     store(store)
                     clock(clock)
-                    register(bulk) { _, item -> ran += item.name }
+                    register(bulkType) { _, item -> ran += item.name }
                 }.also { ran.clear() }
 
         /** Claims through the strategy and returns the item names, decoded from the JSON payload column. */
@@ -277,8 +277,8 @@ class ClaimStrategyTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                repeat(50) { pendenz.enqueue(work, Item("cycle-$it")) { lane = "cycle-1" } }
-                pendenz.enqueue(work, Item("single"))
+                repeat(50) { pendenz.enqueue(workType, Item("cycle-$it")) { lane = "cycle-1" } }
+                pendenz.enqueue(workType, Item("single"))
 
                 pendenz.runPending(WorkerOptions(parallelism = 1, claimStrategy = FifoClaimStrategy))
 
@@ -290,8 +290,8 @@ class ClaimStrategyTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.enqueue(work, Item("normal"))
-                pendenz.enqueue(work, Item("urgent")) { priority = 1 }
+                pendenz.enqueue(workType, Item("normal"))
+                pendenz.enqueue(workType, Item("urgent")) { priority = 1 }
 
                 pendenz.runPending(WorkerOptions(parallelism = 1, claimStrategy = FifoClaimStrategy))
 
@@ -304,6 +304,6 @@ class ClaimStrategyTest {
             .create {
                 inMemory()
                 clock(clock)
-                register(work) { _, item -> ran += item.name }
+                register(workType) { _, item -> ran += item.name }
             }.also { ran.clear() }
 }

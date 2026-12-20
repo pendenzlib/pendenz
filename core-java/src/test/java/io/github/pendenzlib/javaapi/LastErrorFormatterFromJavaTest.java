@@ -13,18 +13,18 @@ class LastErrorFormatterFromJavaTest {
 
     @Test
     void lastErrorFormatter_lambdaNamingTypeAndClass_isStoredAsLastError() {
-        TaskType<Greeting> greet = new TaskType<>("greet", GreetingCodec.INSTANCE, NoRetryPolicy.INSTANCE);
+        TaskType<Greeting> greetType = new TaskType<>("greet", GreetingCodec.INSTANCE, NoRetryPolicy.INSTANCE);
         LastErrorFormatter typeAndClass =
                 (context, error) -> context.getType() + ": " + error.getClass().getSimpleName();
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
                 .lastErrorFormatter(typeAndClass)
-                .register(greet, (ctx, p) -> {
+                .register(greetType, (ctx, p) -> {
                     throw new IllegalStateException("smtp password rejected for " + p.name());
                 })
                 .build()) {
             // Arrange
-            Long id = pendenz.enqueue(greet, new Greeting("Ada"));
+            Long id = pendenz.enqueue(greetType, new Greeting("Ada"));
 
             // Act
             pendenz.runPending();

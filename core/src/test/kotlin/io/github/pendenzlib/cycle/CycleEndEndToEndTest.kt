@@ -52,7 +52,7 @@ class CycleEndEndToEndTest {
     )
 
     private val columns = listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT))
-    private val sendInvoice =
+    private val sendInvoiceType =
         TaskType.columns(
             "send-invoice",
             columns,
@@ -82,7 +82,7 @@ class CycleEndEndToEndTest {
         suffix = db.uniqueSuffix()
         table = TaskTable(name = "task_$suffix")
         cycleTable = CycleTable(name = "cycle_$suffix")
-        db.sql(PostgresDdlGenerator.createTable(table, sendInvoice))
+        db.sql(PostgresDdlGenerator.createTable(table, sendInvoiceType))
         db.sql(PostgresDdlGenerator.createCycleTable(cycleTable))
     }
 
@@ -102,7 +102,7 @@ class CycleEndEndToEndTest {
         },
     ): Pendenz<Long> =
         Pendenz.create(onTable) {
-            register(sendInvoice) { _, invoice -> check(invoice.customer != "Cleo") { "no address on file" } }
+            register(sendInvoiceType) { _, invoice -> check(invoice.customer != "Cleo") { "no address on file" } }
             listener(recording)
             configure()
         }
@@ -121,7 +121,7 @@ class CycleEndEndToEndTest {
     }
 
     private suspend fun Pendenz<Long>.cycleWithoutTasks(): Long =
-        cycles.start(sendInvoice, CycleTaskDefinition.of(emptyList()))
+        cycles.start(sendInvoiceType, CycleTaskDefinition.of(emptyList()))
 
     private fun statusOf(id: Long): String? = db.string("""SELECT status FROM "${cycleTable.name}" WHERE id = $id""")
 
@@ -156,7 +156,7 @@ class CycleEndEndToEndTest {
                         enableCycles(cycleTable)
                         listener(reading)
                     }
-                val id = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(threeInvoices))
+                val id = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.of(threeInvoices))
 
                 // Act
                 startWorker(pendenz)
@@ -185,14 +185,14 @@ class CycleEndEndToEndTest {
                 val renamedCycles = CycleColumnMapping(id = "run_id", type = "kind", status = "state")
                 val tasks = TaskTable(IdType.BIGINT, "task_renamed_$suffix", renamedTasks)
                 val runs = CycleTable(IdType.BIGINT, "cycle_renamed_$suffix", renamedCycles)
-                db.sql(PostgresDdlGenerator.createTable(tasks, sendInvoice))
+                db.sql(PostgresDdlGenerator.createTable(tasks, sendInvoiceType))
                 db.sql(PostgresDdlGenerator.createCycleTable(runs))
                 val pendenz =
                     queue(tasks) {
                         dataSource(db.dataSource)
                         enableCycles(runs)
                     }
-                val id = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(threeInvoices))
+                val id = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.of(threeInvoices))
                 pendenz.runPending()
 
                 // Act
@@ -284,7 +284,7 @@ class CycleEndEndToEndTest {
                 val store = JdbcTaskStore(table, connections, columns, LocksEveryActiveCycle, cycleTable)
                 val pendenz = queue { store(store) }
                 val withoutTasks = pendenz.cycleWithoutTasks()
-                val withOpenTasks = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(threeInvoices))
+                val withOpenTasks = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.of(threeInvoices))
 
                 // Act
                 pendenz.runMaintenance()

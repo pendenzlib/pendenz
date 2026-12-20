@@ -17,17 +17,17 @@ import org.junit.jupiter.api.Test;
 /** Querying tasks from Java, with the overloads a Java caller sees. */
 class TaskQueryFromJavaTest {
 
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> GREET_TYPE = new TaskType<>("greet", GreetingCodec.INSTANCE);
 
     @Test
     void readTasks_filteredByCreatorAndStatus_returnsOnlyThatCreatorsPendingTasks() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(GREET, (ctx, p) -> {})
+                .register(GREET_TYPE, (ctx, p) -> {})
                 .build()) {
             // Arrange
-            Long own = pendenz.enqueue(GREET, new Greeting("Ada"), EnqueueOptions.<Long>builder().createdBy("ticket-agent").build());
-            pendenz.enqueue(GREET, new Greeting("Grace"), EnqueueOptions.<Long>builder().createdBy("billing-clerk").build());
+            Long own = pendenz.enqueue(GREET_TYPE, new Greeting("Ada"), EnqueueOptions.<Long>builder().createdBy("ticket-agent").build());
+            pendenz.enqueue(GREET_TYPE, new Greeting("Grace"), EnqueueOptions.<Long>builder().createdBy("billing-clerk").build());
             TaskQuery query = new TaskQuery("ticket-agent", Set.of(), Set.of(TaskStatus.PENDING));
 
             // Act
@@ -42,11 +42,11 @@ class TaskQueryFromJavaTest {
     void readTasks_builderWithTypeStatusAndCreator_returnsOnlyThatCreatorsPendingTasks() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(GREET, (ctx, p) -> {})
+                .register(GREET_TYPE, (ctx, p) -> {})
                 .build()) {
             // Arrange
-            Long own = pendenz.enqueue(GREET, new Greeting("Ada"), EnqueueOptions.<Long>builder().createdBy("ticket-agent").build());
-            pendenz.enqueue(GREET, new Greeting("Grace"), EnqueueOptions.<Long>builder().createdBy("billing-clerk").build());
+            Long own = pendenz.enqueue(GREET_TYPE, new Greeting("Ada"), EnqueueOptions.<Long>builder().createdBy("ticket-agent").build());
+            pendenz.enqueue(GREET_TYPE, new Greeting("Grace"), EnqueueOptions.<Long>builder().createdBy("billing-clerk").build());
             TaskQuery query = TaskQuery.builder()
                     .types("greet")
                     .statuses(TaskStatus.PENDING)
@@ -66,12 +66,12 @@ class TaskQueryFromJavaTest {
     void readTasks_builderWithCycle_returnsOnlyTheTasksOfThatCycle() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(GREET, (ctx, p) -> {})
+                .register(GREET_TYPE, (ctx, p) -> {})
                 .build()) {
             // Arrange
             List<Greeting> guests = List.of(new Greeting("Ada"), new Greeting("Bob"));
-            Long welcome = pendenz.cycles().start(GREET, CycleTaskDefinition.of(guests), new CycleOptions<>());
-            pendenz.enqueue(GREET, new Greeting("Grace"));
+            Long welcome = pendenz.cycles().start(GREET_TYPE, CycleTaskDefinition.of(guests), new CycleOptions<>());
+            pendenz.enqueue(GREET_TYPE, new Greeting("Grace"));
 
             // Act
             List<TaskRecord<Long>> found = pendenz.readTasks(TaskQuery.builder().cycle(welcome).build());
@@ -85,11 +85,11 @@ class TaskQueryFromJavaTest {
     void readTasks_secondPageAfterTheFirst_returnsTheOlderTask() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(GREET, (ctx, p) -> {})
+                .register(GREET_TYPE, (ctx, p) -> {})
                 .build()) {
             // Arrange
-            Long older = pendenz.enqueue(GREET, new Greeting("Ada"));
-            pendenz.enqueue(GREET, new Greeting("Bob"));
+            Long older = pendenz.enqueue(GREET_TYPE, new Greeting("Ada"));
+            pendenz.enqueue(GREET_TYPE, new Greeting("Bob"));
             TaskQuery onePerPage = new TaskQuery(null, Set.of(), Set.of(), null, 1);
             List<TaskRecord<Long>> first = pendenz.readTasks(onePerPage);
 

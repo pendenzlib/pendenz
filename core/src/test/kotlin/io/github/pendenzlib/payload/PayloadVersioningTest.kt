@@ -123,14 +123,14 @@ class PayloadVersioningTest {
             runBlocking<Unit> {
                 // Arrange
                 val shared = InMemoryTaskStore(IdType.BIGINT)
-                val v1 = TaskType.json<SendInvoiceV1>("send-invoice", version = 1)
+                val v1Type = TaskType.json<SendInvoiceV1>("send-invoice", version = 1)
                 val producer =
                     Pendenz.create {
                         store(shared)
-                        register(v1) { _, _ -> }
+                        register(v1Type) { _, _ -> }
                     }
                 val consumed = CopyOnWriteArrayList<SendInvoice>()
-                val v2 =
+                val v2Type =
                     TaskType.json<SendInvoice>(
                         "send-invoice",
                         version = 2,
@@ -140,9 +140,9 @@ class PayloadVersioningTest {
                 val consumer =
                     Pendenz.create {
                         store(shared)
-                        register(v2) { _, p -> consumed += p }
+                        register(v2Type) { _, p -> consumed += p }
                     }
-                val id = producer.enqueue(v1, SendInvoiceV1(42))
+                val id = producer.enqueue(v1Type, SendInvoiceV1(42))
 
                 consumer.runPending()
 
@@ -156,19 +156,19 @@ class PayloadVersioningTest {
             runBlocking<Unit> {
                 // Arrange
                 val shared = InMemoryTaskStore(IdType.BIGINT)
-                val v2 = TaskType.json<SendInvoice>("send-invoice", version = 2)
+                val v2Type = TaskType.json<SendInvoice>("send-invoice", version = 2)
                 val producer =
                     Pendenz.create {
                         store(shared)
-                        register(v2) { _, _ -> }
+                        register(v2Type) { _, _ -> }
                     }
-                val v1 = TaskType.json<SendInvoice>("send-invoice", version = 1)
+                val v1Type = TaskType.json<SendInvoice>("send-invoice", version = 1)
                 val consumer =
                     Pendenz.create {
                         store(shared)
-                        register(v1) { _, _ -> }
+                        register(v1Type) { _, _ -> }
                     }
-                val id = producer.enqueue(v2, SendInvoice(42, "EUR"))
+                val id = producer.enqueue(v2Type, SendInvoice(42, "EUR"))
 
                 consumer.runPending()
 

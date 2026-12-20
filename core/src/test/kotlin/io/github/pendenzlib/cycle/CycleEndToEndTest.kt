@@ -43,7 +43,7 @@ class CycleEndToEndTest {
         val customer: String,
     )
 
-    private val sendInvoice =
+    private val sendInvoiceType =
         TaskType.columns<SendInvoice>(
             "send-invoice",
             listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),
@@ -52,7 +52,7 @@ class CycleEndToEndTest {
         )
 
     /** A second type on the same table, with a column of its own, so the table is wider than one type's payload. */
-    private val sendReminder =
+    private val sendReminderType =
         TaskType.columns<Reminder>(
             "send-reminder",
             listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("reminder_text", SqlType.TEXT)),
@@ -77,7 +77,7 @@ class CycleEndToEndTest {
         table = TaskTable(name = "task_$suffix")
         cycleTable = CycleTable(name = "cycle_$suffix")
         invoices = "invoice_$suffix"
-        db.sql(PostgresDdlGenerator.createTable(table, sendInvoice, sendReminder))
+        db.sql(PostgresDdlGenerator.createTable(table, sendInvoiceType, sendReminderType))
         db.sql(PostgresDdlGenerator.createCycleTable(cycleTable))
         db.sql(PostgresDdlGenerator.createCycleProgressView(table, cycleTable))
         db.sql("""CREATE TABLE "$invoices" (id bigint PRIMARY KEY, customer text NOT NULL, sent boolean NOT NULL)""")
@@ -102,7 +102,7 @@ class CycleEndToEndTest {
 
                 // Act
                 val id =
-                    pendenz.cycles.start(sendInvoice, CycleTaskDefinition.query(unsentInvoices)) {
+                    pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.query(unsentInvoices)) {
                         description = "October"
                         createdBy = "billing-run"
                     }
@@ -130,12 +130,12 @@ class CycleEndToEndTest {
                     Pendenz.create(table) {
                         dataSource(db.dataSource)
                         enableCycles(cycleTable)
-                        register(sendInvoice) { _, _ -> }
-                        register(sendReminder) { _, _ -> }
+                        register(sendInvoiceType) { _, _ -> }
+                        register(sendReminderType) { _, _ -> }
                     }
 
                 // Act
-                val id = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.query(unsentInvoices))
+                val id = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.query(unsentInvoices))
 
                 // Assert
                 assertThat(pendenz.cycles.readProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.PENDING to 15))
@@ -148,10 +148,10 @@ class CycleEndToEndTest {
         fun `start - query and a type with a fixed resource - every task carries the type's resource`() =
             runBlocking<Unit> {
                 // Arrange
-                val throttled =
+                val throttledType =
                     TaskType.columns<SendInvoice>(
-                        sendInvoice.name,
-                        sendInvoice.payloadMapping.columns,
+                        sendInvoiceType.name,
+                        sendInvoiceType.payloadMapping.columns,
                         toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
                         toPayload = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
                         resource = TaskResourceAssignment.fixed("billing-api"),
@@ -160,11 +160,11 @@ class CycleEndToEndTest {
                     Pendenz.create(table) {
                         dataSource(db.dataSource)
                         enableCycles(cycleTable)
-                        register(throttled) { _, _ -> }
+                        register(throttledType) { _, _ -> }
                     }
 
                 // Act
-                pendenz.cycles.start(throttled, CycleTaskDefinition.query(unsentInvoices))
+                pendenz.cycles.start(throttledType, CycleTaskDefinition.query(unsentInvoices))
 
                 // Assert
                 assertThat(
@@ -176,10 +176,10 @@ class CycleEndToEndTest {
         fun `start - query for a type that holds - the listener hears one start, 15 tasks, all held`() =
             runBlocking<Unit> {
                 // Arrange
-                val held =
+                val heldType =
                     TaskType.columns<SendInvoice>(
                         "send-invoice",
-                        sendInvoice.payloadMapping.columns,
+                        sendInvoiceType.payloadMapping.columns,
                         toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
                         toPayload = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
                         holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
@@ -189,7 +189,7 @@ class CycleEndToEndTest {
                     Pendenz.create(table) {
                         dataSource(db.dataSource)
                         enableCycles(cycleTable)
-                        register(held) { _, _ -> }
+                        register(heldType) { _, _ -> }
                         listener(
                             object : TaskListener<Long> {
                                 override fun onCycleStarted(event: CycleEvent<Long>) {
@@ -201,7 +201,7 @@ class CycleEndToEndTest {
 
                 // Act
                 val id =
-                    pendenz.cycles.start(held, CycleTaskDefinition.query(unsentInvoices)) {
+                    pendenz.cycles.start(heldType, CycleTaskDefinition.query(unsentInvoices)) {
                         createdBy =
                             "billing-run"
                     }
@@ -219,10 +219,10 @@ class CycleEndToEndTest {
         fun `start - query for a type that holds - every row is ON_HOLD with the reason of the rule`() =
             runBlocking<Unit> {
                 // Arrange
-                val held =
+                val heldType =
                     TaskType.columns<SendInvoice>(
                         "send-invoice",
-                        sendInvoice.payloadMapping.columns,
+                        sendInvoiceType.payloadMapping.columns,
                         toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
                         toPayload = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
                         holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
@@ -231,11 +231,11 @@ class CycleEndToEndTest {
                     Pendenz.create(table) {
                         dataSource(db.dataSource)
                         enableCycles(cycleTable)
-                        register(held) { _, _ -> }
+                        register(heldType) { _, _ -> }
                     }
 
                 // Act
-                val id = pendenz.cycles.start(held, CycleTaskDefinition.query(unsentInvoices))
+                val id = pendenz.cycles.start(heldType, CycleTaskDefinition.query(unsentInvoices))
 
                 // Assert
                 assertThat(pendenz.cycles.readProgress(id)).containsExactlyEntriesOf(mapOf(TaskStatus.ON_HOLD to 15))
@@ -260,7 +260,7 @@ class CycleEndToEndTest {
                         val id =
                             pendenz.cycles.start(
                                 connection,
-                                sendInvoice,
+                                sendInvoiceType,
                                 CycleTaskDefinition.query(unsentInvoices),
                             )
                         connection.rollback()
@@ -281,7 +281,7 @@ class CycleEndToEndTest {
                 // Arrange
                 val sent = CopyOnWriteArrayList<SendInvoice>()
                 val pendenz = pendenz { _, invoice -> sent += invoice }
-                val id = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.query(unsentInvoices))
+                val id = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.query(unsentInvoices))
 
                 // Act
                 startWorker(pendenz, parallelism = 4)
@@ -321,7 +321,7 @@ class CycleEndToEndTest {
         fun `worker - type with retention - the finished cycle row goes after its tasks`() =
             runBlocking<Unit> {
                 // Arrange
-                val fleeting =
+                val fleetingType =
                     TaskType.columns<SendInvoice>(
                         "send-invoice",
                         listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),
@@ -333,9 +333,9 @@ class CycleEndToEndTest {
                     Pendenz.create(table) {
                         dataSource(db.dataSource)
                         enableCycles(cycleTable)
-                        register(fleeting) { _, _ -> }
+                        register(fleetingType) { _, _ -> }
                     }
-                val id = pendenz.cycles.start(fleeting, CycleTaskDefinition.query(unsentInvoices))
+                val id = pendenz.cycles.start(fleetingType, CycleTaskDefinition.query(unsentInvoices))
 
                 // Act
                 startWorker(pendenz, parallelism = 4)
@@ -355,7 +355,7 @@ class CycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> delay(50) }
-                val id = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.query(unsentInvoices))
+                val id = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.query(unsentInvoices))
                 startWorker(pendenz, parallelism = 1)
                 await atMost Duration.ofSeconds(10) untilAsserted {
                     assertThat(
@@ -383,7 +383,7 @@ class CycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> delay(50) }
-                val id = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.query(unsentInvoices))
+                val id = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.query(unsentInvoices))
                 startWorker(pendenz, parallelism = 1)
                 await atMost Duration.ofSeconds(10) untilAsserted {
                     assertThat(
@@ -409,7 +409,7 @@ class CycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> }
-                val id = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.query(unsentInvoices))
+                val id = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.query(unsentInvoices))
                 pendenz.cycles.pause(id)
                 val held = """UPDATE "${table.name}" SET status_reason = 'held by operator', version = version + 1"""
                 db.sql("$held WHERE invoice_id = 7")
@@ -428,7 +428,7 @@ class CycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> delay(3_000) }
-                val id = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.query(unsentInvoices))
+                val id = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.query(unsentInvoices))
                 startWorker(pendenz, parallelism = 1)
                 await atMost Duration.ofSeconds(10) untilAsserted {
                     assertThat(runBlocking { pendenz.cycles.readProgress(id) }[TaskStatus.RUNNING] ?: 0).isEqualTo(1)
@@ -452,7 +452,7 @@ class CycleEndToEndTest {
         private val withoutCycles by lazy {
             Pendenz.create(table) {
                 dataSource(db.dataSource)
-                register(sendInvoice) { _, _ -> }
+                register(sendInvoiceType) { _, _ -> }
             }
         }
         private val message = "cycles are not enabled; call enableCycles() on the builder"
@@ -476,7 +476,7 @@ class CycleEndToEndTest {
         Pendenz.create(table) {
             dataSource(db.dataSource)
             enableCycles(cycleTable)
-            register(sendInvoice, handler)
+            register(sendInvoiceType, handler)
         }
 
     private fun startWorker(

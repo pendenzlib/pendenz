@@ -110,8 +110,8 @@ class PromotionTest {
     private val clock = MutableClock()
     private val inner = InMemoryTaskStore(IdType.BIGINT)
     private val store = Refusing(inner)
-    private val closeInvoice = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
-    private val archiveInvoice = TaskType.json<Invoice>("archive-invoice", retryPolicy = NoRetryPolicy)
+    private val closeInvoiceType = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
+    private val archiveInvoiceType = TaskType.json<Invoice>("archive-invoice", retryPolicy = NoRetryPolicy)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()
 
@@ -141,9 +141,9 @@ class PromotionTest {
                 // Arrange: the two tasks of the first batch are not the worker's, so its first poll claims nothing
                 val archiving = archiving()
                 val soon = clock.now.plusSeconds(10)
-                repeat(3) { archiving.enqueue(archiveInvoice, Invoice("2025-000$it")) { runAt = soon } }
+                repeat(3) { archiving.enqueue(archiveInvoiceType, Invoice("2025-000$it")) { runAt = soon } }
                 val pendenz = closing()
-                val own = pendenz.enqueue(closeInvoice, Invoice("2026-0117")) { runAt = clock.now.plusSeconds(60) }
+                val own = pendenz.enqueue(closeInvoiceType, Invoice("2026-0117")) { runAt = clock.now.plusSeconds(60) }
                 clock.advance(Duration.ofMinutes(2))
 
                 val ran = pendenz.runPending(WorkerOptions(promotionBatchSize = 2))
@@ -171,8 +171,12 @@ class PromotionTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = closing()
-                pendenz.enqueue(closeInvoice, Invoice("2026-0118")) { runAt = clock.now.plusSeconds(60) }
-                val later = pendenz.enqueue(closeInvoice, Invoice("2026-0119")) { runAt = clock.now.plusSeconds(600) }
+                pendenz.enqueue(closeInvoiceType, Invoice("2026-0118")) { runAt = clock.now.plusSeconds(60) }
+                val later =
+                    pendenz.enqueue(
+                        closeInvoiceType,
+                        Invoice("2026-0119"),
+                    ) { runAt = clock.now.plusSeconds(600) }
                 clock.advance(Duration.ofMinutes(2))
 
                 val ran = pendenz.runPending()
@@ -623,7 +627,7 @@ class PromotionTest {
         val pendenz = closing()
         val ids =
             (0 until count).map {
-                pendenz.enqueue(closeInvoice, Invoice("2026-%04d".format(it))) {
+                pendenz.enqueue(closeInvoiceType, Invoice("2026-%04d".format(it))) {
                     runAt = clock.now.plusSeconds(60L + it)
                 }
             }
@@ -635,14 +639,14 @@ class PromotionTest {
         Pendenz.create {
             store(store)
             clock(clock)
-            register(closeInvoice) { _, _ -> }
+            register(closeInvoiceType) { _, _ -> }
         }
 
     private fun archiving(): Pendenz<Long> =
         Pendenz.create {
             store(store)
             clock(clock)
-            register(archiveInvoice) { _, _ -> }
+            register(archiveInvoiceType) { _, _ -> }
         }
 
     private fun startWorker(

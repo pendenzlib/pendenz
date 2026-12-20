@@ -288,20 +288,20 @@ class TaskListenerTest {
         fun `listener - repeat of a resumed task under its key - hears no second hold`() =
             runBlocking<Unit> {
                 // Arrange
-                val refund =
+                val refundType =
                     TaskType.json<Greeting>(
                         "refund",
                         holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
                     )
-                val pendenz = pendenz { register(refund) { _, _ -> } }
+                val pendenz = pendenz { register(refundType) { _, _ -> } }
                 val id =
-                    pendenz.enqueue(refund, Greeting("Ada")) {
+                    pendenz.enqueue(refundType, Greeting("Ada")) {
                         idempotencyKey = "order-7"
                         createdBy = "agent"
                     }
                 pendenz.resume(id, actor = "clerk")
 
-                pendenz.enqueue(refund, Greeting("Ada")) {
+                pendenz.enqueue(refundType, Greeting("Ada")) {
                     idempotencyKey = "order-7"
                     createdBy = "agent"
                 }
@@ -370,7 +370,7 @@ class TaskListenerTest {
 
     @Nested
     inner class Cycles {
-        private val refund =
+        private val refundType =
             TaskType.json<Greeting>(
                 "refund",
                 holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
@@ -381,9 +381,9 @@ class TaskListenerTest {
         fun `listener - cycle of three payloads held by the rule - hears one start and no single enqueue`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { register(refund) { _, _ -> } }
+                val pendenz = pendenz { register(refundType) { _, _ -> } }
 
-                val id = pendenz.cycles.start(refund, payloads) { createdBy = "billing-run" }
+                val id = pendenz.cycles.start(refundType, payloads) { createdBy = "billing-run" }
 
                 assertThat(recording.events).containsExactly("cycle started refund #$id: 3 tasks, 3 held")
             }
@@ -392,8 +392,8 @@ class TaskListenerTest {
         fun `listener - held tasks of a cycle resumed - hears one move with the number of tasks`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { register(refund) { _, _ -> } }
-                val id = pendenz.cycles.start(refund, payloads) { createdBy = "billing-run" }
+                val pendenz = pendenz { register(refundType) { _, _ -> } }
+                val id = pendenz.cycles.start(refundType, payloads) { createdBy = "billing-run" }
 
                 pendenz.cycles.resumeHeld(id, "second pair of eyes", actor = "clerk")
 
@@ -404,9 +404,9 @@ class TaskListenerTest {
         fun `listener - cycle paused - hears one move from ACTIVE to PAUSED with the tasks set aside`() =
             runBlocking<Unit> {
                 // Arrange
-                val greet = TaskType.json<Greeting>("greet")
-                val pendenz = pendenz { register(greet) { _, _ -> } }
-                val id = pendenz.cycles.start(greet, payloads)
+                val greetType = TaskType.json<Greeting>("greet")
+                val pendenz = pendenz { register(greetType) { _, _ -> } }
+                val id = pendenz.cycles.start(greetType, payloads)
 
                 pendenz.cycles.pause(id, actor = "ops")
 

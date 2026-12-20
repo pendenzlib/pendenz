@@ -18,7 +18,7 @@ class TaskContextTimesFromJavaTest {
 
     @Test
     void handler_runAnHourAfterTheEnqueue_seesCreationTimeAndDeadlineOfItsRun() {
-        TaskType<Greeting> greet = TaskType.builder("greet", GreetingCodec.INSTANCE)
+        TaskType<Greeting> greetType = TaskType.builder("greet", GreetingCodec.INSTANCE)
                 .executionTimeout(Duration.ofSeconds(30))
                 .build();
         AtomicReference<Instant> createdAt = new AtomicReference<>();
@@ -26,12 +26,12 @@ class TaskContextTimesFromJavaTest {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
                 .clock(clock)
-                .register(greet, (ctx, p) -> {
+                .register(greetType, (ctx, p) -> {
                     createdAt.set(ctx.getCreatedAt());
                     deadline.set(ctx.getDeadline());
                 })
                 .build()) {
-            pendenz.enqueue(greet, new Greeting("Ada"));
+            pendenz.enqueue(greetType, new Greeting("Ada"));
             clock.advance(Duration.ofHours(1));
 
             // Act

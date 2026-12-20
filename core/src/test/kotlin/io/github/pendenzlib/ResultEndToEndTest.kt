@@ -33,7 +33,7 @@ class ResultEndToEndTest {
         val value: Int,
     )
 
-    private val scoreTicket = TaskType.json<Ticket>("score-ticket", retryPolicy = NoRetryPolicy)
+    private val scoreTicketType = TaskType.json<Ticket>("score-ticket", retryPolicy = NoRetryPolicy)
     private val inRange =
         TaskResultConfig.json<Ticket, Score> { _, score ->
             if (score.value in
@@ -70,7 +70,7 @@ class ResultEndToEndTest {
                 startWorker(pendenz)
 
                 // Act
-                val id = pendenz.enqueue(scoreTicket, Ticket(1, "hello"))
+                val id = pendenz.enqueue(scoreTicketType, Ticket(1, "hello"))
 
                 // Assert
                 val record = awaitStatus(pendenz, id, TaskStatus.SUCCEEDED)
@@ -88,7 +88,7 @@ class ResultEndToEndTest {
                 startWorker(pendenz)
 
                 // Act
-                val id = pendenz.enqueue(scoreTicket, Ticket(1, "x"))
+                val id = pendenz.enqueue(scoreTicketType, Ticket(1, "x"))
 
                 // Assert
                 val record = awaitStatus(pendenz, id, TaskStatus.FAILED)
@@ -106,7 +106,7 @@ class ResultEndToEndTest {
                 val fixed = AtomicBoolean(false)
                 val pendenz = pendenz { _, _ -> Score(if (fixed.get()) 42 else 500) }
                 startWorker(pendenz)
-                val id = pendenz.enqueue(scoreTicket, Ticket(1, "x"))
+                val id = pendenz.enqueue(scoreTicketType, Ticket(1, "x"))
                 awaitStatus(pendenz, id, TaskStatus.FAILED)
                 fixed.set(true)
 
@@ -136,7 +136,7 @@ class ResultEndToEndTest {
                 startWorker(pendenz)
 
                 // Act
-                val id = pendenz.enqueue(scoreTicket, Ticket(1, "x"))
+                val id = pendenz.enqueue(scoreTicketType, Ticket(1, "x"))
 
                 // Assert
                 val record = awaitStatus(pendenz, id, TaskStatus.SUCCEEDED)
@@ -156,15 +156,19 @@ class ResultEndToEndTest {
         fun `enqueue - type with a preview - the preview column holds it before the task runs`() =
             runBlocking<Unit> {
                 // Arrange
-                val previewed = TaskType.json<Ticket>("preview-ticket", preview = { "ticket #${it.id}: ${it.text}" })
+                val previewedType =
+                    TaskType.json<Ticket>(
+                        "preview-ticket",
+                        preview = { "ticket #${it.id}: ${it.text}" },
+                    )
                 val pendenz =
                     Pendenz.create(table) {
                         dataSource(db.dataSource)
-                        register(previewed) { _, _ -> }
+                        register(previewedType) { _, _ -> }
                     }
 
                 // Act
-                val id = pendenz.enqueue(previewed, Ticket(7, "printer on fire"))
+                val id = pendenz.enqueue(previewedType, Ticket(7, "printer on fire"))
 
                 // Assert
                 assertThat(pendenz.find(id)!!.preview).isEqualTo("ticket #7: printer on fire")
@@ -180,7 +184,7 @@ class ResultEndToEndTest {
     private fun pendenz(handler: ResultProducingTaskHandler<Long, Ticket, Score>): Pendenz<Long> =
         Pendenz.create(table) {
             dataSource(db.dataSource)
-            register(scoreTicket, inRange, handler)
+            register(scoreTicketType, inRange, handler)
         }
 
     private fun startWorker(pendenz: Pendenz<Long>): Job {

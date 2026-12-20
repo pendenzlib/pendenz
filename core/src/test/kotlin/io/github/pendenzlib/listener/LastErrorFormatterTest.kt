@@ -28,7 +28,7 @@ class LastErrorFormatterTest {
 
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
-    private val transfer = TaskType.json<Transfer>("transfer", retryPolicy = NoRetryPolicy)
+    private val transferType = TaskType.json<Transfer>("transfer", retryPolicy = NoRetryPolicy)
 
     /** What a driver might report: the value that broke the insert, quoted. */
     private val leakyFailure = IllegalStateException("insert failed for iban=DE89370400440532013000")
@@ -45,8 +45,8 @@ class LastErrorFormatterTest {
         fun `failed attempt - no description configured - last_error holds class name and message`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { register(transfer) { _, _ -> throw leakyFailure } }
-                val id = pendenz.enqueue(transfer, Transfer("DE89370400440532013000"))
+                val pendenz = pendenz { register(transferType) { _, _ -> throw leakyFailure } }
+                val id = pendenz.enqueue(transferType, Transfer("DE89370400440532013000"))
 
                 pendenz.runPending()
 
@@ -60,9 +60,9 @@ class LastErrorFormatterTest {
                 val pendenz =
                     pendenz {
                         lastErrorFormatter(redacting)
-                        register(transfer) { _, _ -> throw leakyFailure }
+                        register(transferType) { _, _ -> throw leakyFailure }
                     }
-                val id = pendenz.enqueue(transfer, Transfer("DE89370400440532013000"))
+                val id = pendenz.enqueue(transferType, Transfer("DE89370400440532013000"))
 
                 pendenz.runPending()
 
@@ -76,7 +76,7 @@ class LastErrorFormatterTest {
         fun `failed attempt - retry scheduled - last_error holds the description`() =
             runBlocking<Unit> {
                 // Arrange
-                val retried =
+                val retriedType =
                     TaskType.json<Transfer>(
                         "transfer",
                         retryPolicy = ExponentialBackoffRetryPolicy(jitter = 0.0),
@@ -84,9 +84,9 @@ class LastErrorFormatterTest {
                 val pendenz =
                     pendenz {
                         lastErrorFormatter(redacting)
-                        register(retried) { _, _ -> throw leakyFailure }
+                        register(retriedType) { _, _ -> throw leakyFailure }
                     }
-                val id = pendenz.enqueue(retried, Transfer("DE89370400440532013000"))
+                val id = pendenz.enqueue(retriedType, Transfer("DE89370400440532013000"))
 
                 pendenz.runPending()
 
@@ -107,9 +107,9 @@ class LastErrorFormatterTest {
                             asked += "${context.type} attempt ${context.attempt}: ${error.message}"
                             "described"
                         }
-                        register(transfer) { _, _ -> throw leakyFailure }
+                        register(transferType) { _, _ -> throw leakyFailure }
                     }
-                pendenz.enqueue(transfer, Transfer("DE89370400440532013000"))
+                pendenz.enqueue(transferType, Transfer("DE89370400440532013000"))
 
                 pendenz.runPending()
 
@@ -123,9 +123,9 @@ class LastErrorFormatterTest {
                 val pendenz =
                     pendenz {
                         lastErrorFormatter { _, _ -> error("redaction rules not loaded") }
-                        register(transfer) { _, _ -> throw leakyFailure }
+                        register(transferType) { _, _ -> throw leakyFailure }
                     }
-                val id = pendenz.enqueue(transfer, Transfer("DE89370400440532013000"))
+                val id = pendenz.enqueue(transferType, Transfer("DE89370400440532013000"))
 
                 pendenz.runPending()
 
@@ -153,9 +153,9 @@ class LastErrorFormatterTest {
                                 }
                             },
                         )
-                        register(transfer) { _, _ -> throw leakyFailure }
+                        register(transferType) { _, _ -> throw leakyFailure }
                     }
-                pendenz.enqueue(transfer, Transfer("DE89370400440532013000"))
+                pendenz.enqueue(transferType, Transfer("DE89370400440532013000"))
 
                 pendenz.runPending()
 
@@ -170,14 +170,14 @@ class LastErrorFormatterTest {
         fun `failed attempt - payload newer than the handler - last_error holds the description`() =
             runBlocking<Unit> {
                 // Arrange
-                val newer = TaskType.json<Transfer>("transfer", version = 2)
-                val producer = pendenz { register(newer) { _, _ -> } }
+                val newerType = TaskType.json<Transfer>("transfer", version = 2)
+                val producer = pendenz { register(newerType) { _, _ -> } }
                 val consumer =
                     pendenz {
                         lastErrorFormatter { _, error -> "unreadable: ${error.javaClass.simpleName}" }
-                        register(transfer) { _, _ -> }
+                        register(transferType) { _, _ -> }
                     }
-                val id = producer.enqueue(newer, Transfer("DE89370400440532013000"))
+                val id = producer.enqueue(newerType, Transfer("DE89370400440532013000"))
 
                 consumer.runPending()
 
@@ -191,9 +191,9 @@ class LastErrorFormatterTest {
                 val pendenz =
                     pendenz {
                         lastErrorFormatter { _, error -> "lost: ${error.javaClass.simpleName}" }
-                        register(transfer) { _, _ -> }
+                        register(transferType) { _, _ -> }
                     }
-                val id = pendenz.enqueue(transfer, Transfer("DE89370400440532013000"))
+                val id = pendenz.enqueue(transferType, Transfer("DE89370400440532013000"))
                 store.runInTransaction { store.claim(it, "dead-worker", setOf("transfer"), 1, clock.now) }
                 clock.advance(Duration.ofMinutes(2))
 

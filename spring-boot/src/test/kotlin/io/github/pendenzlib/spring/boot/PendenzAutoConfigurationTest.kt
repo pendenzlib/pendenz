@@ -30,8 +30,8 @@ import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.spring.boot.testing.Billing.Invoice
 import io.github.pendenzlib.spring.boot.testing.Billing.RECEIPT
 import io.github.pendenzlib.spring.boot.testing.Billing.Receipt
-import io.github.pendenzlib.spring.boot.testing.Billing.SEND_INVOICE
-import io.github.pendenzlib.spring.boot.testing.Billing.SEND_WITH_RECEIPT
+import io.github.pendenzlib.spring.boot.testing.Billing.SEND_INVOICE_TYPE
+import io.github.pendenzlib.spring.boot.testing.Billing.SEND_WITH_RECEIPT_TYPE
 import io.github.pendenzlib.spring.boot.testing.MailService
 import io.github.pendenzlib.spring.boot.testing.application
 import io.github.pendenzlib.store.ClaimedTask
@@ -113,7 +113,7 @@ class PendenzAutoConfigurationTest {
                 .withUserConfiguration(UuidHandler::class.java)
                 .run { context ->
                     // Assert
-                    val id = context.queue<UUID>().enqueue(SEND_INVOICE, Invoice("2026-0101"))
+                    val id = context.queue<UUID>().enqueue(SEND_INVOICE_TYPE, Invoice("2026-0101"))
                     assertThat(id).isInstanceOf(UUID::class.java)
                 }
         }
@@ -135,7 +135,7 @@ class PendenzAutoConfigurationTest {
         fun `registration bean - handler with an injected dependency - the worker runs the task`() {
             app.withUserConfiguration(MailHandler::class.java).run { context ->
                 // Act
-                context.queue<Long>().enqueue(SEND_INVOICE, Invoice("2026-0102"))
+                context.queue<Long>().enqueue(SEND_INVOICE_TYPE, Invoice("2026-0102"))
 
                 // Assert
                 await atMost Duration.ofSeconds(10) untilAsserted {
@@ -162,7 +162,7 @@ class PendenzAutoConfigurationTest {
             // Act
             app.withUserConfiguration(ReminderCustomizer::class.java).run { context ->
                 // Assert
-                val id = context.queue<Long>().enqueue(REMINDER, "2026-0103")
+                val id = context.queue<Long>().enqueue(REMINDER_TYPE, "2026-0103")
                 assertThat(tasksIn(id, TaskStatus.PENDING)).isOne()
             }
         }
@@ -174,7 +174,7 @@ class PendenzAutoConfigurationTest {
         fun `interceptor beans - ordered by @Order - run in that order around the handler, lowest outermost`() {
             app.withUserConfiguration(OrderedInterceptors::class.java).run { context ->
                 // Act
-                context.queue<Long>().enqueue(SEND_INVOICE, Invoice("2026-0120"))
+                context.queue<Long>().enqueue(SEND_INVOICE_TYPE, Invoice("2026-0120"))
 
                 // Assert
                 await atMost Duration.ofSeconds(10) untilAsserted {
@@ -195,7 +195,7 @@ class PendenzAutoConfigurationTest {
                 // Act
                 context
                     .queue<Long>()
-                    .enqueue(SEND_INVOICE, Invoice("2026-0121"), EnqueueOptions(createdBy = "acme"))
+                    .enqueue(SEND_INVOICE_TYPE, Invoice("2026-0121"), EnqueueOptions(createdBy = "acme"))
 
                 // Assert
                 await atMost Duration.ofSeconds(10) untilAsserted {
@@ -211,7 +211,7 @@ class PendenzAutoConfigurationTest {
 
             app.withUserConfiguration(SignedInUserBean::class.java, MailHandler::class.java).run { context ->
                 // Act
-                val id = context.queue<Long>().enqueue(SEND_INVOICE, Invoice("2026-0122"))
+                val id = context.queue<Long>().enqueue(SEND_INVOICE_TYPE, Invoice("2026-0122"))
 
                 // Assert
                 assertThat(
@@ -238,7 +238,7 @@ class PendenzAutoConfigurationTest {
         fun `last error formatter bean - handler throws - last_error holds the bean's text`() {
             app.withUserConfiguration(ClassNameOnlyErrors::class.java, RefusingMailServer::class.java).run { context ->
                 // Act
-                val id = context.queue<Long>().enqueue(SEND_INVOICE, Invoice("2026-0123"))
+                val id = context.queue<Long>().enqueue(SEND_INVOICE_TYPE, Invoice("2026-0123"))
 
                 // Assert
                 await atMost Duration.ofSeconds(10) untilAsserted {
@@ -270,7 +270,7 @@ class PendenzAutoConfigurationTest {
         fun `registration bean - result handler as a lambda - the worker stores its result`() {
             app.withUserConfiguration(ReceiptByLambda::class.java).run { context ->
                 // Act
-                val id = context.queue<Long>().enqueue(SEND_WITH_RECEIPT, Invoice("2026-0109"))
+                val id = context.queue<Long>().enqueue(SEND_WITH_RECEIPT_TYPE, Invoice("2026-0109"))
 
                 // Assert
                 await atMost Duration.ofSeconds(10) untilAsserted {
@@ -289,7 +289,7 @@ class PendenzAutoConfigurationTest {
         fun `registration bean - result handler named by type - the bean runs and its result is stored`() {
             app.withUserConfiguration(ReceiptByType::class.java).run { context ->
                 // Act
-                val id = context.queue<Long>().enqueue(SEND_WITH_RECEIPT, Invoice("2026-0110"))
+                val id = context.queue<Long>().enqueue(SEND_WITH_RECEIPT_TYPE, Invoice("2026-0110"))
 
                 // Assert
                 await atMost Duration.ofSeconds(10) untilAsserted {
@@ -311,7 +311,7 @@ class PendenzAutoConfigurationTest {
         fun `handler named by type - depends on a bean that injects the queue - the worker runs the task`() {
             app.withUserConfiguration(BookingByType::class.java).run { context ->
                 // Act
-                context.getBean(Ledger::class.java).pendenz.enqueue(SEND_INVOICE, Invoice("2026-0109"))
+                context.getBean(Ledger::class.java).pendenz.enqueue(SEND_INVOICE_TYPE, Invoice("2026-0109"))
 
                 // Assert
                 await atMost Duration.ofSeconds(10) untilAsserted {
@@ -550,7 +550,7 @@ class PendenzAutoConfigurationTest {
             val app = app.withPropertyValues("pendenz.worker.enabled=false")
 
             app.withUserConfiguration(MailHandler::class.java).run { context ->
-                context.queue<Long>().enqueue(SEND_INVOICE, Invoice("2026-0105"))
+                context.queue<Long>().enqueue(SEND_INVOICE_TYPE, Invoice("2026-0105"))
 
                 // Act
                 val ran = context.queue<Long>().runPending()
@@ -577,7 +577,7 @@ class PendenzAutoConfigurationTest {
         fun `worker - ClaimStrategy bean - the worker claims with it`() {
             app.withUserConfiguration(MailHandler::class.java, CountedClaims::class.java).run { context ->
                 // Act
-                context.queue<Long>().enqueue(SEND_INVOICE, Invoice("2026-0111"))
+                context.queue<Long>().enqueue(SEND_INVOICE_TYPE, Invoice("2026-0111"))
 
                 // Assert
                 await atMost Duration.ofSeconds(10) untilAsserted {
@@ -673,7 +673,7 @@ class PendenzAutoConfigurationTest {
             var id = 0L
 
             app.withUserConfiguration(SlowHandler::class.java).run { context ->
-                id = context.queue<Long>().enqueue(SEND_INVOICE, Invoice("2026-0106"))
+                id = context.queue<Long>().enqueue(SEND_INVOICE_TYPE, Invoice("2026-0106"))
                 assertThat(context.getBean(CountDownLatch::class.java).await(10, TimeUnit.SECONDS)).isTrue()
 
                 // Act
@@ -897,7 +897,7 @@ class PendenzAutoConfigurationTest {
         fun `metrics - meter registry present - counts enqueued tasks`() {
             app.withUserConfiguration(Registry::class.java, MailHandler::class.java).run { context ->
                 // Act
-                context.queue<Long>().enqueue(SEND_INVOICE, Invoice("2026-0107"))
+                context.queue<Long>().enqueue(SEND_INVOICE_TYPE, Invoice("2026-0107"))
 
                 // Assert
                 assertThat(enqueued(context)).isEqualTo(1.0)
@@ -908,7 +908,7 @@ class PendenzAutoConfigurationTest {
         fun `metrics - application defines its own PendenzMetrics - each enqueue counted once`() {
             app.withUserConfiguration(OwnMetrics::class.java, MailHandler::class.java).run { context ->
                 // Act
-                context.queue<Long>().enqueue(SEND_INVOICE, Invoice("2026-0108"))
+                context.queue<Long>().enqueue(SEND_INVOICE_TYPE, Invoice("2026-0108"))
 
                 // Assert
                 assertThat(context).getBeans(PendenzMetrics::class.java).hasSize(1)
@@ -967,7 +967,7 @@ class PendenzAutoConfigurationTest {
     class ReceiptByLambda {
         @Bean
         fun sendWithReceipt(): TaskRegistration<Long> =
-            TaskRegistration.of(SEND_WITH_RECEIPT, RECEIPT) { _, invoice -> Receipt(invoice.number) }
+            TaskRegistration.of(SEND_WITH_RECEIPT_TYPE, RECEIPT) { _, invoice -> Receipt(invoice.number) }
     }
 
     class ReceiptHandler : ResultProducingTaskHandler<Long, Invoice, Receipt> {
@@ -984,7 +984,7 @@ class PendenzAutoConfigurationTest {
 
         @Bean
         fun sendWithReceipt(): TaskRegistration<Long> =
-            TaskRegistration.of(SEND_WITH_RECEIPT, RECEIPT, ReceiptHandler::class.java)
+            TaskRegistration.of(SEND_WITH_RECEIPT_TYPE, RECEIPT, ReceiptHandler::class.java)
     }
 
     /** FairClaimStrategy, counting the tasks it claims, to show the worker uses the bean. */
@@ -1011,7 +1011,7 @@ class PendenzAutoConfigurationTest {
 
         @Bean
         fun sendInvoice(mail: MailService): TaskRegistration<Long> =
-            TaskRegistration.of(SEND_INVOICE) { _, invoice -> mail.send(invoice) }
+            TaskRegistration.of(SEND_INVOICE_TYPE) { _, invoice -> mail.send(invoice) }
     }
 
     /** Enqueues, and its handler books what it enqueued: the shape that closes the circle. */
@@ -1041,13 +1041,13 @@ class PendenzAutoConfigurationTest {
         fun bookingHandler(ledger: Ledger): BookingHandler = BookingHandler(ledger)
 
         @Bean
-        fun booking(): TaskRegistration<Long> = TaskRegistration.of(SEND_INVOICE, BookingHandler::class.java)
+        fun booking(): TaskRegistration<Long> = TaskRegistration.of(SEND_INVOICE_TYPE, BookingHandler::class.java)
     }
 
     @Configuration(proxyBeanMethods = false)
     class BookingWithoutHandler {
         @Bean
-        fun booking(): TaskRegistration<Long> = TaskRegistration.of(SEND_INVOICE, BookingHandler::class.java)
+        fun booking(): TaskRegistration<Long> = TaskRegistration.of(SEND_INVOICE_TYPE, BookingHandler::class.java)
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -1057,13 +1057,13 @@ class PendenzAutoConfigurationTest {
 
         @Bean
         fun booking(ledger: Ledger): TaskRegistration<Long> =
-            TaskRegistration.of(SEND_INVOICE) { _, invoice -> ledger.booked += invoice.number }
+            TaskRegistration.of(SEND_INVOICE_TYPE) { _, invoice -> ledger.booked += invoice.number }
     }
 
     @Configuration(proxyBeanMethods = false)
     class UuidHandler {
         @Bean
-        fun uuidInvoice(): TaskRegistration<UUID> = TaskRegistration.of(SEND_INVOICE) { _, _ -> }
+        fun uuidInvoice(): TaskRegistration<UUID> = TaskRegistration.of(SEND_INVOICE_TYPE) { _, _ -> }
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -1078,7 +1078,7 @@ class PendenzAutoConfigurationTest {
         fun dailyStatement(): ScheduleRegistration =
             ScheduleRegistration.of(
                 "daily-statement",
-                SEND_INVOICE,
+                SEND_INVOICE_TYPE,
                 Invoice("statement"),
                 Schedule.daily(LocalTime.of(12, 30), ZoneOffset.UTC),
             )
@@ -1090,7 +1090,7 @@ class PendenzAutoConfigurationTest {
         fun statementWithSpace(): ScheduleRegistration =
             ScheduleRegistration.of(
                 "daily statement",
-                SEND_INVOICE,
+                SEND_INVOICE_TYPE,
                 Invoice("statement"),
                 Schedule.every(Duration.ofDays(1)),
             )
@@ -1101,7 +1101,12 @@ class PendenzAutoConfigurationTest {
         @Bean
         fun statementCustomizer(): PendenzCustomizer<Long> =
             PendenzCustomizer {
-                it.schedule("daily-statement", SEND_INVOICE, Invoice("statement"), Schedule.every(Duration.ofDays(1)))
+                it.schedule(
+                    "daily-statement",
+                    SEND_INVOICE_TYPE,
+                    Invoice("statement"),
+                    Schedule.every(Duration.ofDays(1)),
+                )
             }
     }
 
@@ -1130,7 +1135,7 @@ class PendenzAutoConfigurationTest {
     @Configuration(proxyBeanMethods = false)
     class ReminderCustomizer {
         @Bean
-        fun reminders(): PendenzCustomizer<Long> = PendenzCustomizer { it.register(REMINDER) { _, _ -> } }
+        fun reminders(): PendenzCustomizer<Long> = PendenzCustomizer { it.register(REMINDER_TYPE) { _, _ -> } }
     }
 
     /** What interceptors and handlers did, in order. */
@@ -1153,7 +1158,7 @@ class PendenzAutoConfigurationTest {
 
         @Bean
         fun sendInvoice(calls: Calls): TaskRegistration<Long> =
-            TaskRegistration.of(SEND_INVOICE) { _, invoice -> calls.list += "handler ${invoice.number}" }
+            TaskRegistration.of(SEND_INVOICE_TYPE) { _, invoice -> calls.list += "handler ${invoice.number}" }
 
         private fun recording(
             name: String,
@@ -1183,7 +1188,7 @@ class PendenzAutoConfigurationTest {
 
         @Bean
         fun sendInvoice(calls: Calls): TaskRegistration<Long> =
-            TaskRegistration.blocking(SEND_INVOICE) { _, invoice ->
+            TaskRegistration.blocking(SEND_INVOICE_TYPE) { _, invoice ->
                 calls.list +=
                     "${invoice.number} for ${TENANT.get()}"
             }
@@ -1223,7 +1228,7 @@ class PendenzAutoConfigurationTest {
     class RefusingMailServer {
         @Bean
         fun refusedInvoice(): TaskRegistration<Long> =
-            TaskRegistration.of(SEND_INVOICE) { _, invoice ->
+            TaskRegistration.of(SEND_INVOICE_TYPE) { _, invoice ->
                 throw IllegalStateException("mail server refused invoice ${invoice.number} for billing@example.com")
             }
     }
@@ -1259,7 +1264,7 @@ class PendenzAutoConfigurationTest {
 
         @Bean
         fun slowInvoice(started: CountDownLatch): TaskRegistration<Long> =
-            TaskRegistration.of(SEND_INVOICE) { _, _ ->
+            TaskRegistration.of(SEND_INVOICE_TYPE) { _, _ ->
                 started.countDown()
                 delay(HANDLER_WORK_MILLIS) // the handler's work, still running when the context closes
             }
@@ -1285,7 +1290,7 @@ class PendenzAutoConfigurationTest {
         @RegisterExtension
         val db = PostgresDatabase()
 
-        val REMINDER: TaskType<String> = TaskType.json<String>("send-reminder")
+        val REMINDER_TYPE: TaskType<String> = TaskType.json<String>("send-reminder")
 
         /** Stands for a framework's thread-local, such as a security context. */
         val TENANT = ThreadLocal<String?>()

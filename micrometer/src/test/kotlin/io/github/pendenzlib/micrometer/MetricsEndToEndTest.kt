@@ -30,7 +30,7 @@ class MetricsEndToEndTest {
         val number: String,
     )
 
-    private val sendInvoice = TaskType.json<Invoice>("send-invoice")
+    private val sendInvoiceType = TaskType.json<Invoice>("send-invoice")
     private val registry = SimpleMeterRegistry()
     private val metrics = PendenzMetrics<Long>(registry)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -49,8 +49,8 @@ class MetricsEndToEndTest {
         runBlocking<Unit> {
             // Arrange
             val pendenz = pendenz()
-            pendenz.enqueue(sendInvoice, Invoice("2026-0001"))
-            pendenz.enqueue(sendInvoice, Invoice("2026-0002"))
+            pendenz.enqueue(sendInvoiceType, Invoice("2026-0001"))
+            pendenz.enqueue(sendInvoiceType, Invoice("2026-0002"))
 
             // Act
             pendenz.startWorker(scope, WorkerOptions(pollInterval = Duration.ofMillis(50)))
@@ -79,8 +79,8 @@ class MetricsEndToEndTest {
         runBlocking<Unit> {
             // Arrange
             val pendenz = pendenz()
-            val id = pendenz.enqueue(sendInvoice, Invoice("2026-0003"))
-            pendenz.enqueue(sendInvoice, Invoice("2026-0004"))
+            val id = pendenz.enqueue(sendInvoiceType, Invoice("2026-0003"))
+            pendenz.enqueue(sendInvoiceType, Invoice("2026-0004"))
             metrics.watchBacklog(pendenz, scope, Duration.ofMillis(50))
 
             // Act
@@ -104,7 +104,7 @@ class MetricsEndToEndTest {
         Pendenz.create(table) {
             dataSource(db.dataSource)
             listener(metrics)
-            register(sendInvoice) { _, _ -> }
+            register(sendInvoiceType) { _, _ -> }
         }
 
     companion object {

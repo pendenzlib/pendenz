@@ -13,16 +13,16 @@ import java.time.temporal.ChronoUnit;
 
 class EnqueueOptionsFromJavaTest {
 
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> GREET_TYPE = new TaskType<>("greet", GreetingCodec.INSTANCE);
 
     @Test
     void options_sharedBaseRefinedForOneCall_theBaseStaysAsItWas() {
-        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build()) {
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, p) -> {}).build()) {
             EnqueueOptions<Long> base = EnqueueOptions.<Long>builder().createdBy("clerk").build();
-            pendenz.enqueue(GREET, new Greeting("Ada"), base.toBuilder().lane("tenant-a").build());
+            pendenz.enqueue(GREET_TYPE, new Greeting("Ada"), base.toBuilder().lane("tenant-a").build());
 
             // Act
-            Long id = pendenz.enqueue(GREET, new Greeting("Bob"), base);
+            Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Bob"), base);
 
             // Assert
             assertThat(pendenz.find(id).orElseThrow().getLane()).isNull();
@@ -32,7 +32,7 @@ class EnqueueOptionsFromJavaTest {
 
     @Test
     void enqueue_everyAttributeThroughTheBuilder_theRecordHasEachOfThem() {
-        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build()) {
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, p) -> {}).build()) {
             // Arrange
             Instant tomorrow = Instant.now().plus(Duration.ofDays(1)).truncatedTo(ChronoUnit.MILLIS);
             EnqueueOptions<Long> options = EnqueueOptions.<Long>builder()
@@ -47,7 +47,7 @@ class EnqueueOptionsFromJavaTest {
                     .build();
 
             // Act
-            Long id = pendenz.enqueue(GREET, new Greeting("Ada"), options);
+            Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Ada"), options);
 
             // Assert
             TaskRecord<Long> task = pendenz.find(id).orElseThrow();

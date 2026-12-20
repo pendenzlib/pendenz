@@ -21,8 +21,8 @@ class CycleOptionsTest {
 
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
-    private val sendInvoice = TaskType.json<Invoice>("send-invoice")
-    private val sendReminder = TaskType.json<Invoice>("send-reminder")
+    private val sendInvoiceType = TaskType.json<Invoice>("send-invoice")
+    private val sendReminderType = TaskType.json<Invoice>("send-reminder")
     private val october = CycleTaskDefinition.of(listOf(Invoice(41), Invoice(42)))
     private val nextWeek = clock.now.plus(Duration.ofDays(7))
 
@@ -43,7 +43,7 @@ class CycleOptionsTest {
                         correlationId = "run-october",
                     )
 
-                val id = pendenz.cycles.start(sendInvoice, october, options)
+                val id = pendenz.cycles.start(sendInvoiceType, october, options)
 
                 // Assert
                 val cycle = pendenz.cycles.find(id)!!
@@ -63,7 +63,7 @@ class CycleOptionsTest {
                 val pendenz = pendenz()
 
                 val id =
-                    pendenz.cycles.start(sendInvoice, october) {
+                    pendenz.cycles.start(sendInvoiceType, october) {
                         description = "October invoices"
                         createdBy = "billing-run"
                         priority = 2
@@ -92,7 +92,7 @@ class CycleOptionsTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val invoices = pendenz.cycles.start(sendInvoice, october)
+                val invoices = pendenz.cycles.start(sendInvoiceType, october)
                 val options =
                     PlanOptions(
                         startsAt = nextWeek,
@@ -103,7 +103,7 @@ class CycleOptionsTest {
                         id = 901L,
                     )
 
-                val id = pendenz.cycles.plan(sendReminder, options)
+                val id = pendenz.cycles.plan(sendReminderType, options)
 
                 // Assert
                 val cycle = pendenz.cycles.find(id)!!
@@ -121,10 +121,10 @@ class CycleOptionsTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val invoices = pendenz.cycles.start(sendInvoice, october)
+                val invoices = pendenz.cycles.start(sendInvoiceType, october)
 
                 val id =
-                    pendenz.cycles.plan(sendReminder) {
+                    pendenz.cycles.plan(sendReminderType) {
                         startsAt = nextWeek
                         startsAfter = invoices
                         startsAfterEnd = PredecessorEnd.ANY
@@ -149,8 +149,8 @@ class CycleOptionsTest {
         Pendenz.create {
             store(store)
             clock(clock)
-            register(sendInvoice) { _, _ -> }
-            register(sendReminder) { _, _ -> }
-            cycleSource(sendReminder) { CycleTaskDefinition.of(listOf(Invoice(41))) }
+            register(sendInvoiceType) { _, _ -> }
+            register(sendReminderType) { _, _ -> }
+            cycleSource(sendReminderType) { CycleTaskDefinition.of(listOf(Invoice(41))) }
         }
 }

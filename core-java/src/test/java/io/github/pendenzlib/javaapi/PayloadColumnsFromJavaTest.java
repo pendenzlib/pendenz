@@ -15,7 +15,7 @@ class PayloadColumnsFromJavaTest {
 
     record SendInvoice(long invoiceId, String customer) {}
 
-    static final TaskType<SendInvoice> SEND_INVOICE = TaskType.columns(
+    static final TaskType<SendInvoice> SEND_INVOICE_TYPE = TaskType.columns(
             "send-invoice",
             List.of(new PayloadColumn("invoice_id", SqlType.BIGINT), new PayloadColumn("customer", SqlType.TEXT)),
             p -> Map.of("invoice_id", p.invoiceId(), "customer", p.customer()),
@@ -26,8 +26,8 @@ class PayloadColumnsFromJavaTest {
         // Arrange
         List<SendInvoice> sent = new CopyOnWriteArrayList<>();
         try (PendenzJava<Long> pendenz =
-                PendenzJava.builder().inMemory().register(SEND_INVOICE, (ctx, p) -> sent.add(p)).build()) {
-            Long id = pendenz.enqueue(SEND_INVOICE, new SendInvoice(42, "Globex"));
+                PendenzJava.builder().inMemory().register(SEND_INVOICE_TYPE, (ctx, p) -> sent.add(p)).build()) {
+            Long id = pendenz.enqueue(SEND_INVOICE_TYPE, new SendInvoice(42, "Globex"));
 
             pendenz.runPending();
 

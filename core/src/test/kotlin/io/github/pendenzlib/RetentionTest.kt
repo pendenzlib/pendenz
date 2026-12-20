@@ -161,15 +161,15 @@ class RetentionTest {
         fun `runMaintenance - refused result older than the retention period - is deleted`() =
             runBlocking<Unit> {
                 // Arrange
-                val rude =
+                val rudeType =
                     TaskType.json<Greeting>(
                         "rude",
                         retryPolicy = NoRetryPolicy,
                         retention = Retention.delete(sevenDays),
                     )
                 val refused = TaskResultConfig.json<Greeting, Greeting> { _, _ -> TaskResultVerdict.reject("rude") }
-                val pendenz = pendenz { register(rude, refused) { _, g -> g } }
-                val rejected = pendenz.enqueue(rude, Greeting("Bob"))
+                val pendenz = pendenz { register(rudeType, refused) { _, g -> g } }
+                val rejected = pendenz.enqueue(rudeType, Greeting("Bob"))
                 pendenz.runPending()
                 clock.advance(sevenDays.plusMinutes(1))
 
@@ -242,7 +242,7 @@ class RetentionTest {
         private val ninetyDays = Duration.ofDays(90)
 
         /** Successes go after a day, failures after thirty; cancellations are archived after ninety. */
-        private val invoice =
+        private val invoiceType =
             TaskType.json<Greeting>(
                 "send-invoice",
                 retryPolicy = NoRetryPolicy,
@@ -258,10 +258,10 @@ class RetentionTest {
         fun `runMaintenance - succeeded and cancelled task two days old - the success goes, the cancellation stays`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { register(invoice) { _, _ -> } }
-                val sent = pendenz.enqueue(invoice, Greeting("Ada"))
+                val pendenz = pendenz { register(invoiceType) { _, _ -> } }
+                val sent = pendenz.enqueue(invoiceType, Greeting("Ada"))
                 pendenz.runPending()
-                val cancelled = pendenz.enqueue(invoice, Greeting("Bob"))
+                val cancelled = pendenz.enqueue(invoiceType, Greeting("Bob"))
                 pendenz.cancel(cancelled, actor = "ops@example.com")
                 clock.advance(Duration.ofDays(2))
 
@@ -277,8 +277,8 @@ class RetentionTest {
         fun `runMaintenance - cancelled task past its own period - is moved to the archive`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { register(invoice) { _, _ -> } }
-                val cancelled = pendenz.enqueue(invoice, Greeting("Bob"))
+                val pendenz = pendenz { register(invoiceType) { _, _ -> } }
+                val cancelled = pendenz.enqueue(invoiceType, Greeting("Bob"))
                 pendenz.cancel(cancelled, actor = "ops@example.com")
                 clock.advance(ninetyDays.plusMinutes(1))
 
@@ -293,8 +293,8 @@ class RetentionTest {
         fun `runMaintenance - failed task two days old - stays, the part for failed rows gives it thirty`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { register(invoice) { _, _ -> error("printer offline") } }
-                val failed = pendenz.enqueue(invoice, Greeting("Ada"))
+                val pendenz = pendenz { register(invoiceType) { _, _ -> error("printer offline") } }
+                val failed = pendenz.enqueue(invoiceType, Greeting("Ada"))
                 pendenz.runPending()
                 clock.advance(Duration.ofDays(2))
 
@@ -309,8 +309,8 @@ class RetentionTest {
         fun `runMaintenance - failed task past the period for failed rows - is deleted, not archived`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { register(invoice) { _, _ -> error("printer offline") } }
-                val failed = pendenz.enqueue(invoice, Greeting("Ada"))
+                val pendenz = pendenz { register(invoiceType) { _, _ -> error("printer offline") } }
+                val failed = pendenz.enqueue(invoiceType, Greeting("Ada"))
                 pendenz.runPending()
                 clock.advance(thirtyDays.plusMinutes(1))
 
@@ -326,7 +326,7 @@ class RetentionTest {
         fun `runMaintenance - one status kept - its rows stay however old`() =
             runBlocking<Unit> {
                 // Arrange
-                val audited =
+                val auditedType =
                     TaskType.json<Greeting>(
                         "send-invoice",
                         retention =
@@ -336,8 +336,8 @@ class RetentionTest {
                                 cancelled = Retention.keep(),
                             ),
                     )
-                val pendenz = pendenz { register(audited) { _, _ -> } }
-                val cancelled = pendenz.enqueue(audited, Greeting("Bob"))
+                val pendenz = pendenz { register(auditedType) { _, _ -> } }
+                val cancelled = pendenz.enqueue(auditedType, Greeting("Bob"))
                 pendenz.cancel(cancelled, actor = "ops@example.com")
                 clock.advance(Duration.ofDays(3650))
 
@@ -369,16 +369,16 @@ class RetentionTest {
                             archiveTable: String,
                         ): Int = super.archiveFinished(transaction, type, statuses, finishedBefore, limit, archiveTable)
                     }
-                val greet = TaskType.json<Greeting>("greet", retention = Retention.delete(oneDay))
+                val greetType = TaskType.json<Greeting>("greet", retention = Retention.delete(oneDay))
                 val pendenz =
                     Pendenz.create {
                         store(oldStore)
                         clock(clock)
-                        register(invoice) { _, _ -> }
-                        register(greet) { _, _ -> }
+                        register(invoiceType) { _, _ -> }
+                        register(greetType) { _, _ -> }
                     }
-                val sent = pendenz.enqueue(invoice, Greeting("Ada"))
-                val greeted = pendenz.enqueue(greet, Greeting("Bob"))
+                val sent = pendenz.enqueue(invoiceType, Greeting("Ada"))
+                val greeted = pendenz.enqueue(greetType, Greeting("Bob"))
                 pendenz.runPending()
                 clock.advance(Duration.ofDays(2))
 
@@ -420,21 +420,25 @@ class RetentionTest {
         fun `runMaintenance - retention of one type fails - the other types are still swept`() =
             runBlocking<Unit> {
                 // Arrange: the broken type comes first in the registry
-                val broken =
+                val brokenType =
                     TaskType.json<Greeting>(
                         "broken",
                         retention = Retention.delete(retentionPeriod = sevenDays),
                     )
-                val greet = TaskType.json<Greeting>("greet", retention = Retention.delete(retentionPeriod = sevenDays))
+                val greetType =
+                    TaskType.json<Greeting>(
+                        "greet",
+                        retention = Retention.delete(retentionPeriod = sevenDays),
+                    )
                 val pendenz =
                     Pendenz.create {
                         store(failing)
                         clock(clock)
-                        register(broken) { _, _ -> }
-                        register(greet) { _, _ -> }
+                        register(brokenType) { _, _ -> }
+                        register(greetType) { _, _ -> }
                     }
-                pendenz.enqueue(broken, Greeting("Ada"))
-                val swept = pendenz.enqueue(greet, Greeting("Bob"))
+                pendenz.enqueue(brokenType, Greeting("Ada"))
+                val swept = pendenz.enqueue(greetType, Greeting("Bob"))
                 pendenz.runPending()
                 clock.advance(sevenDays.plusMinutes(1))
 

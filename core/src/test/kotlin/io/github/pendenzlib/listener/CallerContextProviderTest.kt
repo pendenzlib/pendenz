@@ -27,8 +27,8 @@ class CallerContextProviderTest {
     )
 
     private val store = InMemoryTaskStore(IdType.BIGINT)
-    private val place = TaskType.json<Order>("place-order", retryPolicy = NoRetryPolicy)
-    private val confirm = TaskType.json<Order>("confirm-order", retryPolicy = NoRetryPolicy)
+    private val placeType = TaskType.json<Order>("place-order", retryPolicy = NoRetryPolicy)
+    private val confirmType = TaskType.json<Order>("confirm-order", retryPolicy = NoRetryPolicy)
     private val moves = CopyOnWriteArrayList<String>()
 
     /** What a request filter would have put on the thread: the signed-in user and the trace id. */
@@ -46,7 +46,7 @@ class CallerContextProviderTest {
             runBlocking<Unit> {
                 val pendenz = pendenz(request)
 
-                val id = pendenz.enqueue(place, Order("A-1001"))
+                val id = pendenz.enqueue(placeType, Order("A-1001"))
 
                 // Assert
                 val task = pendenz.find(id)!!
@@ -60,7 +60,7 @@ class CallerContextProviderTest {
                 val pendenz = pendenz(request)
 
                 val id =
-                    pendenz.enqueue(place, Order("A-1001")) {
+                    pendenz.enqueue(placeType, Order("A-1001")) {
                         createdBy = "import-job"
                         correlationId = "batch-7"
                     }
@@ -76,7 +76,7 @@ class CallerContextProviderTest {
             runBlocking<Unit> {
                 val pendenz = pendenz(object : CallerContextProvider {})
 
-                val id = pendenz.enqueue(place, Order("A-1001"))
+                val id = pendenz.enqueue(placeType, Order("A-1001"))
 
                 // Assert
                 val task = pendenz.find(id)!!
@@ -94,7 +94,7 @@ class CallerContextProviderTest {
                     }
                 val pendenz = pendenz(noUser)
 
-                val attempt = ThrowingCallable { runBlocking { pendenz.enqueue(place, Order("A-1001")) } }
+                val attempt = ThrowingCallable { runBlocking { pendenz.enqueue(placeType, Order("A-1001")) } }
 
                 // Assert
                 assertThatThrownBy(
@@ -114,8 +114,8 @@ class CallerContextProviderTest {
                         override fun resolveCorrelationId() = "worker-thread-trace"
                     }
                 val pendenz =
-                    pendenz(later) { context, order -> context.enqueue(confirm, order) }
-                pendenz.enqueue(place, Order("A-1001")) {
+                    pendenz(later) { context, order -> context.enqueue(confirmType, order) }
+                pendenz.enqueue(placeType, Order("A-1001")) {
                     createdBy = "ada@example.com"
                     correlationId = "trace-4bf92f35"
                 }
@@ -138,7 +138,7 @@ class CallerContextProviderTest {
 
                 val cycle =
                     pendenz.cycles.start(
-                        place,
+                        placeType,
                         CycleTaskDefinition.of(listOf(Order("A-1001"), Order("A-1002"))),
                     )
 
@@ -158,7 +158,7 @@ class CallerContextProviderTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz(request)
-                val id = pendenz.enqueue(place, Order("A-1001")) { createdBy = "shop" }
+                val id = pendenz.enqueue(placeType, Order("A-1001")) { createdBy = "shop" }
 
                 pendenz.cancel(id)
 
@@ -170,7 +170,7 @@ class CallerContextProviderTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz(request)
-                val id = pendenz.enqueue(place, Order("A-1001")) { createdBy = "shop" }
+                val id = pendenz.enqueue(placeType, Order("A-1001")) { createdBy = "shop" }
 
                 pendenz.cancel(id, actor = "ops-oncall")
 
@@ -182,7 +182,7 @@ class CallerContextProviderTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz(request)
-                val id = pendenz.enqueue(place, Order("A-1001")) { createdBy = "shop" }
+                val id = pendenz.enqueue(placeType, Order("A-1001")) { createdBy = "shop" }
 
                 pendenz.cancel(id, "customer withdrew")
 
@@ -196,7 +196,7 @@ class CallerContextProviderTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz(request)
-                val id = pendenz.enqueue(place, Order("A-1001")) { createdBy = "shop" }
+                val id = pendenz.enqueue(placeType, Order("A-1001")) { createdBy = "shop" }
 
                 pendenz.cancel(id, "customer withdrew", "ops-oncall")
 
@@ -210,7 +210,7 @@ class CallerContextProviderTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz(request)
-                val cycle = pendenz.cycles.start(place, CycleTaskDefinition.of(listOf(Order("A-1001"))))
+                val cycle = pendenz.cycles.start(placeType, CycleTaskDefinition.of(listOf(Order("A-1001"))))
 
                 pendenz.cycles.pause(cycle)
 
@@ -235,8 +235,8 @@ class CallerContextProviderTest {
             store(store)
             callerContextProvider(defaults)
             listener(MoveRecorder())
-            register(place, handler)
-            register(confirm) { _, _ -> }
+            register(placeType, handler)
+            register(confirmType) { _, _ -> }
         }
 
     private inner class MoveRecorder : TaskListener<Long> {

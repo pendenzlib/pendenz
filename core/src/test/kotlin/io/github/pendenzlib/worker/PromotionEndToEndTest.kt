@@ -44,8 +44,8 @@ class PromotionEndToEndTest {
         val customer: String,
     )
 
-    private val closeInvoice = TaskType.json<CloseInvoice>("close-invoice", retryPolicy = NoRetryPolicy)
-    private val sendReminder = TaskType.json<Reminder>("send-reminder")
+    private val closeInvoiceType = TaskType.json<CloseInvoice>("close-invoice", retryPolicy = NoRetryPolicy)
+    private val sendReminderType = TaskType.json<Reminder>("send-reminder")
 
     private lateinit var table: TaskTable<Long>
     private lateinit var billing: Pendenz<Long>
@@ -55,16 +55,16 @@ class PromotionEndToEndTest {
 
     @BeforeEach
     fun createTable() {
-        table = db.createTable("promotion", closeInvoice, sendReminder)
+        table = db.createTable("promotion", closeInvoiceType, sendReminderType)
         billing =
             Pendenz.create(table) {
                 dataSource(db.dataSource)
-                register(closeInvoice) { _, _ -> }
+                register(closeInvoiceType) { _, _ -> }
             }
         reminders =
             Pendenz.create(table) {
                 dataSource(db.dataSource)
-                register(sendReminder) { _, _ -> }
+                register(sendReminderType) { _, _ -> }
             }
     }
 
@@ -94,7 +94,7 @@ class PromotionEndToEndTest {
         fun `worker - three batches of another type's tasks are due, poll interval of a minute - all become PENDING`() =
             runBlocking<Unit> {
                 // Arrange: the worker of the reminders claims none of them, so only full batches make it poll again
-                repeat(12) { billing.enqueue(closeInvoice, CloseInvoice(4700L + it)) { runAt = inAnHour() } }
+                repeat(12) { billing.enqueue(closeInvoiceType, CloseInvoice(4700L + it)) { runAt = inAnHour() } }
                 makeDue("task_type = 'close-invoice'")
 
                 // Act
@@ -227,7 +227,7 @@ class PromotionEndToEndTest {
         fun `worker - one row refuses its promotion, another the record of its expired lock - due invoices run`() =
             runBlocking<Unit> {
                 // Arrange: a poll interval longer than the test waits, so both passes follow the first poll
-                val dead = billing.enqueue(closeInvoice, CloseInvoice(4600))
+                val dead = billing.enqueue(closeInvoiceType, CloseInvoice(4600))
                 db.sql(
                     """UPDATE "${table.name}" SET status = 'RUNNING', attempts = 1, locked_by = 'billing-1', """ +
                         "locked_until = now() - interval '1 minute' WHERE id = $dead",
@@ -291,7 +291,7 @@ class PromotionEndToEndTest {
         invoiceId: Long,
         customer: String? = null,
     ): Long =
-        billing.enqueue(closeInvoice, CloseInvoice(invoiceId)) {
+        billing.enqueue(closeInvoiceType, CloseInvoice(invoiceId)) {
             runAt = inAnHour()
             correlationId = customer
         }
@@ -330,7 +330,7 @@ class PromotionEndToEndTest {
     private fun inAnHour(): Instant = Instant.now().plusSeconds(3600)
 
     private suspend fun scheduleReminder(customer: String): Long =
-        reminders.enqueue(sendReminder, Reminder(customer)) { runAt = inAnHour() }
+        reminders.enqueue(sendReminderType, Reminder(customer)) { runAt = inAnHour() }
 
     /** Moves the run time of the rows [where] names into the past; they stay SCHEDULED. */
     private fun makeDue(

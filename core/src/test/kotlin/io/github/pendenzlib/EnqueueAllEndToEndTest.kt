@@ -30,8 +30,8 @@ class EnqueueAllEndToEndTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()
-    private val importOrder = TaskType.json<Order>("import-order")
-    private val confirmOrder = TaskType.json<Order>("confirm-order")
+    private val importOrderType = TaskType.json<Order>("import-order")
+    private val confirmOrderType = TaskType.json<Order>("confirm-order")
 
     @AfterEach
     fun stopWorkers() =
@@ -47,7 +47,7 @@ class EnqueueAllEndToEndTest {
                 // Arrange
                 val imported = CopyOnWriteArrayList<String>()
                 val pendenz =
-                    pendenz(db.createTable()) { register(importOrder) { _, order -> imported += order.number } }
+                    pendenz(db.createTable()) { register(importOrderType) { _, order -> imported += order.number } }
                 workers +=
                     pendenz.startWorker(scope, WorkerOptions(parallelism = 1, pollInterval = Duration.ofMillis(50)))
                 val numbers = (1001..1050).map { "A-$it" }
@@ -56,7 +56,7 @@ class EnqueueAllEndToEndTest {
                 pendenz.enqueueAll(
                     numbers.map {
                         EnqueueRequest(
-                            importOrder,
+                            importOrderType,
                             Order(it),
                             EnqueueOptions(idempotencyKey = it),
                         )
@@ -73,7 +73,7 @@ class EnqueueAllEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val table = db.createTable()
-                val pendenz = pendenz(table) { register(importOrder) { _, _ -> } }
+                val pendenz = pendenz(table) { register(importOrderType) { _, _ -> } }
 
                 // Act
                 db.dataSource.connection.use { connection ->
@@ -81,8 +81,8 @@ class EnqueueAllEndToEndTest {
                     pendenz.enqueueAll(
                         connection,
                         listOf(
-                            EnqueueRequest(importOrder, Order("A-1001")),
-                            EnqueueRequest(importOrder, Order("A-1002")),
+                            EnqueueRequest(importOrderType, Order("A-1001")),
+                            EnqueueRequest(importOrderType, Order("A-1002")),
                         ),
                     )
                     connection.rollback()
@@ -97,7 +97,7 @@ class EnqueueAllEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val table = db.createTable(IdType.UUID)
-                val pendenz = pendenz(table) { register(importOrder) { _, _ -> } }
+                val pendenz = pendenz(table) { register(importOrderType) { _, _ -> } }
                 val numbers = listOf("A-1001", "A-1002", "A-1001")
 
                 // Act
@@ -105,7 +105,7 @@ class EnqueueAllEndToEndTest {
                     pendenz.enqueueAll(
                         numbers.map {
                             EnqueueRequest(
-                                importOrder,
+                                importOrderType,
                                 Order(it),
                                 EnqueueOptions(idempotencyKey = it),
                             )
@@ -131,14 +131,14 @@ class EnqueueAllEndToEndTest {
                 val table = db.createTable()
                 val pendenz =
                     pendenz(table) {
-                        register(importOrder) { ctx, _ ->
+                        register(importOrderType) { ctx, _ ->
                             listOf("A-1001", "A-1002", "A-1001").forEach {
-                                ctx.enqueue(confirmOrder, Order(it)) { idempotencyKey = it }
+                                ctx.enqueue(confirmOrderType, Order(it)) { idempotencyKey = it }
                             }
                         }
-                        register(confirmOrder) { _, _ -> }
+                        register(confirmOrderType) { _, _ -> }
                     }
-                val parent = pendenz.enqueue(importOrder, Order("batch-7"))
+                val parent = pendenz.enqueue(importOrderType, Order("batch-7"))
 
                 // Act
                 workers += pendenz.startWorker(scope, WorkerOptions(pollInterval = Duration.ofMillis(50)))

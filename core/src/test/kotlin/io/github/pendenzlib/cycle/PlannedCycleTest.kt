@@ -50,9 +50,9 @@ class PlannedCycleTest {
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val ran = CopyOnWriteArrayList<String>()
-    private val sendInvoice = TaskType.json<Invoice>("send-invoice")
-    private val sendReminder = TaskType.json<Invoice>("send-reminder")
-    private val archive = TaskType.json<Invoice>("archive")
+    private val sendInvoiceType = TaskType.json<Invoice>("send-invoice")
+    private val sendReminderType = TaskType.json<Invoice>("send-reminder")
+    private val archiveType = TaskType.json<Invoice>("archive")
     private val invoices = (1..3).map { Invoice(it) }
     private val oneHour = Duration.ofHours(1)
 
@@ -61,27 +61,27 @@ class PlannedCycleTest {
         Pendenz.create {
             store(store)
             clock(clock)
-            register(sendInvoice) { _, invoice -> ran += "invoice ${invoice.number}" }
-            register(sendReminder) { _, invoice -> ran += "reminder ${invoice.number}" }
-            register(archive) { _, invoice -> ran += "archive ${invoice.number}" }
-            cycleSource(sendInvoice) { CycleTaskDefinition.of(invoices) }
-            cycleSource(sendReminder) { CycleTaskDefinition.of(invoices) }
-            cycleSource(archive) { CycleTaskDefinition.of(invoices) }
+            register(sendInvoiceType) { _, invoice -> ran += "invoice ${invoice.number}" }
+            register(sendReminderType) { _, invoice -> ran += "reminder ${invoice.number}" }
+            register(archiveType) { _, invoice -> ran += "archive ${invoice.number}" }
+            cycleSource(sendInvoiceType) { CycleTaskDefinition.of(invoices) }
+            cycleSource(sendReminderType) { CycleTaskDefinition.of(invoices) }
+            cycleSource(archiveType) { CycleTaskDefinition.of(invoices) }
             configure()
         }
 
     /** A queue whose one task type takes the tasks of its planned cycles from [source]. */
     private fun pendenzWith(
-        type: TaskType<Invoice> = sendInvoice,
+        type: TaskType<Invoice> = sendInvoiceType,
         source: CycleSource<Long, Invoice>,
     ): Pendenz<Long> =
         Pendenz.create {
             store(store)
             clock(clock)
             register(type) { _, invoice -> ran += "invoice ${invoice.number}" }
-            register(sendReminder) { _, invoice -> ran += "reminder ${invoice.number}" }
+            register(sendReminderType) { _, invoice -> ran += "reminder ${invoice.number}" }
             cycleSource(type, source)
-            cycleSource(sendReminder) { CycleTaskDefinition.of(invoices) }
+            cycleSource(sendReminderType) { CycleTaskDefinition.of(invoices) }
         }
 
     private suspend fun Pendenz<Long>.statusOf(id: Long): CycleStatus = cycles.find(id)!!.status
@@ -93,7 +93,7 @@ class PlannedCycleTest {
     }
 
     /** A cycle of [type] that was started, ran and is FINISHED. */
-    private suspend fun Pendenz<Long>.finishedCycle(type: TaskType<Invoice> = sendInvoice): Long {
+    private suspend fun Pendenz<Long>.finishedCycle(type: TaskType<Invoice> = sendInvoiceType): Long {
         val id = cycles.start(type, CycleTaskDefinition.of(invoices))
         runAndPass()
         return id
@@ -107,7 +107,7 @@ class PlannedCycleTest {
                 val pendenz = pendenz()
 
                 val id =
-                    pendenz.cycles.plan(sendInvoice) {
+                    pendenz.cycles.plan(sendInvoiceType) {
                         description = "January invoices"
                         createdBy = "billing-run"
                     }
@@ -126,7 +126,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.cycles.plan(sendInvoice) { createdBy = "billing-run" }
+                val id = pendenz.cycles.plan(sendInvoiceType) { createdBy = "billing-run" }
 
                 pendenz.runMaintenance()
 
@@ -147,7 +147,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.cycles.plan(sendInvoice) { startsAt = clock.now.plusMillis(1) }
+                val id = pendenz.cycles.plan(sendInvoiceType) { startsAt = clock.now.plusMillis(1) }
 
                 pendenz.runMaintenance()
 
@@ -161,7 +161,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.cycles.plan(sendInvoice) { startsAt = clock.now.plus(oneHour) }
+                val id = pendenz.cycles.plan(sendInvoiceType) { startsAt = clock.now.plus(oneHour) }
                 pendenz.runMaintenance()
                 clock.advance(oneHour)
 
@@ -175,8 +175,8 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val running = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(invoices))
-                val id = pendenz.cycles.plan(sendReminder) { startsAfter = running }
+                val running = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.of(invoices))
+                val id = pendenz.cycles.plan(sendReminderType) { startsAfter = running }
 
                 pendenz.runMaintenance()
 
@@ -188,8 +188,8 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val running = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(invoices))
-                val id = pendenz.cycles.plan(sendReminder) { startsAfter = running }
+                val running = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.of(invoices))
+                val id = pendenz.cycles.plan(sendReminderType) { startsAfter = running }
                 pendenz.runPending()
 
                 pendenz.runMaintenance()
@@ -204,9 +204,9 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val running = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(invoices))
+                val running = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.of(invoices))
                 val id =
-                    pendenz.cycles.plan(sendReminder) {
+                    pendenz.cycles.plan(sendReminderType) {
                         startsAt = clock.now.plus(oneHour)
                         startsAfter = running
                     }
@@ -224,7 +224,7 @@ class PlannedCycleTest {
                 val pendenz = pendenz()
                 val finished = pendenz.finishedCycle()
                 val id =
-                    pendenz.cycles.plan(sendReminder) {
+                    pendenz.cycles.plan(sendReminderType) {
                         startsAt = clock.now.plus(oneHour)
                         startsAfter = finished
                     }
@@ -241,7 +241,7 @@ class PlannedCycleTest {
                 val pendenz = pendenz()
                 val finished = pendenz.finishedCycle()
                 val id =
-                    pendenz.cycles.plan(sendReminder) {
+                    pendenz.cycles.plan(sendReminderType) {
                         startsAt = clock.now.plus(oneHour)
                         startsAfter = finished
                     }
@@ -257,7 +257,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.cycles.plan(sendInvoice)
+                val id = pendenz.cycles.plan(sendInvoiceType)
                 pendenz.runMaintenance()
 
                 pendenz.runMaintenance()
@@ -280,7 +280,7 @@ class PlannedCycleTest {
                 val startsAt = clock.now
                 val id =
                     pendenz.cycles.plan(
-                        sendInvoice,
+                        sendInvoiceType,
                         PlanOptions(startsAt = startsAt, description = "January", createdBy = "billing-run"),
                     )
 
@@ -307,7 +307,7 @@ class PlannedCycleTest {
                         resource = CycleResource.fixed("mail-server"),
                     )
                 val pendenz = pendenzWith { plan }
-                pendenz.cycles.plan(sendInvoice)
+                pendenz.cycles.plan(sendInvoiceType)
 
                 pendenz.runMaintenance()
 
@@ -323,7 +323,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenzWith { CyclePlan(CycleTaskDefinition.of(emptyList())) }
-                val id = pendenz.cycles.plan(sendInvoice)
+                val id = pendenz.cycles.plan(sendInvoiceType)
 
                 pendenz.runMaintenance()
 
@@ -337,8 +337,8 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenzWith { CyclePlan(CycleTaskDefinition.of(emptyList())) }
-                val empty = pendenz.cycles.plan(sendInvoice)
-                val successor = pendenz.cycles.plan(sendReminder) { startsAfter = empty }
+                val empty = pendenz.cycles.plan(sendInvoiceType)
+                val successor = pendenz.cycles.plan(sendReminderType) { startsAfter = empty }
                 pendenz.runMaintenance()
 
                 pendenz.runMaintenance()
@@ -352,13 +352,13 @@ class PlannedCycleTest {
         fun `pass - type that holds its tasks - the tasks of the cycle are ON_HOLD with the rule's reason`() =
             runBlocking<Unit> {
                 // Arrange
-                val refund =
+                val refundType =
                     TaskType.json<Invoice>(
                         "refund",
                         holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
                     )
-                val pendenz = pendenzWith(refund) { CyclePlan(CycleTaskDefinition.of(invoices)) }
-                val id = pendenz.cycles.plan(refund)
+                val pendenz = pendenzWith(refundType) { CyclePlan(CycleTaskDefinition.of(invoices)) }
+                val id = pendenz.cycles.plan(refundType)
 
                 pendenz.runMaintenance()
 
@@ -375,9 +375,9 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val first = pendenz.cycles.plan(sendInvoice)
-                val second = pendenz.cycles.plan(sendReminder) { startsAfter = first }
-                pendenz.cycles.plan(archive) { startsAfter = second }
+                val first = pendenz.cycles.plan(sendInvoiceType)
+                val second = pendenz.cycles.plan(sendReminderType) { startsAfter = first }
+                pendenz.cycles.plan(archiveType) { startsAfter = second }
 
                 // One pass starts a cycle, the run ends its tasks, the next pass finishes it and starts the next
                 repeat(4) { pendenz.runAndPass() }
@@ -403,8 +403,8 @@ class PlannedCycleTest {
                 // Arrange
                 val pendenz = pendenz()
                 val finished = pendenz.finishedCycle()
-                val reminders = pendenz.cycles.plan(sendReminder) { startsAfter = finished }
-                val archived = pendenz.cycles.plan(archive) { startsAfter = finished }
+                val reminders = pendenz.cycles.plan(sendReminderType) { startsAfter = finished }
+                val archived = pendenz.cycles.plan(archiveType) { startsAfter = finished }
 
                 pendenz.runMaintenance()
 
@@ -419,7 +419,7 @@ class PlannedCycleTest {
                 // Arrange
                 val pendenz = pendenz()
                 val finished = pendenz.finishedCycle()
-                val id = pendenz.cycles.plan(sendReminder) { startsAfter = finished }
+                val id = pendenz.cycles.plan(sendReminderType) { startsAfter = finished }
 
                 pendenz.runMaintenance()
 
@@ -430,17 +430,17 @@ class PlannedCycleTest {
         fun `pass - planned after a cycle with a FAILED task - starts once that cycle is FINISHED`() =
             runBlocking<Unit> {
                 // Arrange
-                val fragile = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
+                val fragileType = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
                 val pendenz =
                     Pendenz.create {
                         store(store)
                         clock(clock)
-                        register(fragile) { _, invoice -> check(invoice.number != 2) { "printer jam" } }
-                        register(sendReminder) { _, _ -> }
-                        cycleSource(sendReminder) { CycleTaskDefinition.of(invoices) }
+                        register(fragileType) { _, invoice -> check(invoice.number != 2) { "printer jam" } }
+                        register(sendReminderType) { _, _ -> }
+                        cycleSource(sendReminderType) { CycleTaskDefinition.of(invoices) }
                     }
-                val failing = pendenz.cycles.start(fragile, CycleTaskDefinition.of(invoices))
-                val id = pendenz.cycles.plan(sendReminder) { startsAfter = failing }
+                val failing = pendenz.cycles.start(fragileType, CycleTaskDefinition.of(invoices))
+                val id = pendenz.cycles.plan(sendReminderType) { startsAfter = failing }
 
                 pendenz.runAndPass()
 
@@ -453,7 +453,7 @@ class PlannedCycleTest {
     @Nested
     inner class EndOfThePredecessor {
         private suspend fun Pendenz<Long>.cancelledCycle(): Long =
-            cycles.start(sendInvoice, CycleTaskDefinition.of(invoices)).also { cycles.cancel(it) }
+            cycles.start(sendInvoiceType, CycleTaskDefinition.of(invoices)).also { cycles.cancel(it) }
 
         /** A planned row as an `INSERT` writes it that names [after] and leaves `starts_after_end` out. */
         private suspend fun plannedWithoutAnEnd(after: Long): Long =
@@ -480,8 +480,8 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val cancelled = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(invoices))
-                val id = pendenz.cycles.plan(sendReminder) { startsAfter = cancelled }
+                val cancelled = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.of(invoices))
+                val id = pendenz.cycles.plan(sendReminderType) { startsAfter = cancelled }
                 pendenz.cycles.cancel(cancelled)
 
                 repeat(3) { pendenz.runMaintenance() }
@@ -498,7 +498,7 @@ class PlannedCycleTest {
                 val pendenz = pendenz()
                 val cancelled = pendenz.cancelledCycle()
                 val id =
-                    pendenz.cycles.plan(sendReminder) {
+                    pendenz.cycles.plan(sendReminderType) {
                         startsAfter = cancelled
                         startsAfterEnd = PredecessorEnd.ANY
                     }
@@ -513,9 +513,9 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val running = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(invoices))
+                val running = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.of(invoices))
                 val id =
-                    pendenz.cycles.plan(sendReminder) {
+                    pendenz.cycles.plan(sendReminderType) {
                         startsAfter = running
                         startsAfterEnd = PredecessorEnd.ANY
                     }
@@ -531,9 +531,9 @@ class PlannedCycleTest {
                 // Arrange
                 val pendenz = pendenz()
                 val finished = pendenz.finishedCycle()
-                val chained = pendenz.cycles.plan(sendReminder) { startsAfter = finished }
+                val chained = pendenz.cycles.plan(sendReminderType) { startsAfter = finished }
                 val apart =
-                    pendenz.cycles.plan(archive) {
+                    pendenz.cycles.plan(archiveType) {
                         startsAfter = finished
                         startsAfterEnd = PredecessorEnd.ANY
                     }
@@ -550,9 +550,9 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val running = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(invoices))
+                val running = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.of(invoices))
 
-                val id = pendenz.cycles.plan(sendReminder) { startsAfter = running }
+                val id = pendenz.cycles.plan(sendReminderType) { startsAfter = running }
 
                 // Assert
                 val cycle = pendenz.cycles.find(id)!!
@@ -598,12 +598,12 @@ class PlannedCycleTest {
             Pendenz.create {
                 store(store)
                 clock(clock)
-                register(sendInvoice) { _, _ ->
+                register(sendInvoiceType) { _, _ ->
                     running.countDown()
                     released.await(10, TimeUnit.SECONDS)
                 }
-                register(sendReminder) { _, invoice -> ran += "reminder ${invoice.number}" }
-                cycleSource(sendReminder) { CycleTaskDefinition.of(invoices) }
+                register(sendReminderType) { _, invoice -> ran += "reminder ${invoice.number}" }
+                cycleSource(sendReminderType) { CycleTaskDefinition.of(invoices) }
             }
 
         /**
@@ -611,9 +611,9 @@ class PlannedCycleTest {
          * handler, and a cycle planned behind it. Returns the id of the planned cycle.
          */
         private suspend fun Pendenz<Long>.successorOfACycleCancelledWhileItRuns(runner: AtomicReference<Thread>): Long {
-            val predecessor = cycles.start(sendInvoice, CycleTaskDefinition.of(listOf(Invoice(1))))
+            val predecessor = cycles.start(sendInvoiceType, CycleTaskDefinition.of(listOf(Invoice(1))))
             val successor =
-                cycles.plan(sendReminder) {
+                cycles.plan(sendReminderType) {
                     startsAfter = predecessor
                     startsAfterEnd = PredecessorEnd.ANY
                 }
@@ -662,7 +662,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.cycles.plan(sendInvoice)
+                val id = pendenz.cycles.plan(sendInvoiceType)
 
                 val cancelled = pendenz.cycles.cancel(id)
 
@@ -680,7 +680,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.cycles.plan(sendInvoice) { startsAt = clock.now.plus(oneHour) }
+                val id = pendenz.cycles.plan(sendInvoiceType) { startsAt = clock.now.plus(oneHour) }
 
                 val resumed = pendenz.cycles.resume(id)
 
@@ -699,9 +699,9 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val unknown = TaskType.json<Invoice>("send-statement")
+                val unknownType = TaskType.json<Invoice>("send-statement")
 
-                val thrown = planning { pendenz.cycles.plan(unknown) }
+                val thrown = planning { pendenz.cycles.plan(unknownType) }
 
                 // Assert
                 assertThat(
@@ -714,10 +714,10 @@ class PlannedCycleTest {
         fun `plan - registered type without a cycle source - throws IllegalArgumentException, no row`() =
             runBlocking<Unit> {
                 // Arrange
-                val statement = TaskType.json<Invoice>("send-statement")
-                val pendenz = pendenz { register(statement) { _, _ -> } }
+                val statementType = TaskType.json<Invoice>("send-statement")
+                val pendenz = pendenz { register(statementType) { _, _ -> } }
 
-                val thrown = planning { pendenz.cycles.plan(statement) }
+                val thrown = planning { pendenz.cycles.plan(statementType) }
 
                 // Assert
                 assertThat(
@@ -731,7 +731,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 val pendenz = pendenz()
 
-                val thrown = planning { pendenz.cycles.plan(sendReminder) { startsAfter = 99L } }
+                val thrown = planning { pendenz.cycles.plan(sendReminderType) { startsAfter = 99L } }
 
                 // Assert
                 assertThat(thrown).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("99")
@@ -743,10 +743,10 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val cancelled = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(invoices))
+                val cancelled = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.of(invoices))
                 pendenz.cycles.cancel(cancelled)
 
-                val thrown = planning { pendenz.cycles.plan(sendReminder) { startsAfter = cancelled } }
+                val thrown = planning { pendenz.cycles.plan(sendReminderType) { startsAfter = cancelled } }
 
                 // Assert
                 assertThat(thrown).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("CANCELLED")
@@ -758,11 +758,11 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val cancelled = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(invoices))
+                val cancelled = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.of(invoices))
                 pendenz.cycles.cancel(cancelled)
 
                 val id =
-                    pendenz.cycles.plan(sendReminder) {
+                    pendenz.cycles.plan(sendReminderType) {
                         startsAfter = cancelled
                         startsAfterEnd = PredecessorEnd.ANY
                     }
@@ -775,7 +775,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 val pendenz = pendenz()
 
-                val thrown = planning { pendenz.cycles.plan(sendInvoice) { startsAfterEnd = PredecessorEnd.ANY } }
+                val thrown = planning { pendenz.cycles.plan(sendInvoiceType) { startsAfterEnd = PredecessorEnd.ANY } }
 
                 // Assert
                 assertThat(
@@ -789,7 +789,8 @@ class PlannedCycleTest {
     inner class SourceRegistration {
         @Test
         fun `cycleSource - second source for a type - throws IllegalArgumentException`() {
-            val building = catchThrowable { pendenz { cycleSource(sendInvoice) { CycleTaskDefinition.of(invoices) } } }
+            val building =
+                catchThrowable { pendenz { cycleSource(sendInvoiceType) { CycleTaskDefinition.of(invoices) } } }
 
             assertThat(building).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("send-invoice")
         }
@@ -806,8 +807,8 @@ class PlannedCycleTest {
                 catchThrowable {
                     Pendenz.create {
                         store(noCycles)
-                        register(sendInvoice) { _, _ -> }
-                        cycleSource(sendInvoice) { CycleTaskDefinition.of(invoices) }
+                        register(sendInvoiceType) { _, _ -> }
+                        cycleSource(sendInvoiceType) { CycleTaskDefinition.of(invoices) }
                     }
                 }
 
@@ -820,7 +821,7 @@ class PlannedCycleTest {
                 catchThrowable {
                     Pendenz.create {
                         store(store)
-                        cycleSource(sendInvoice) { CycleTaskDefinition.of(invoices) }
+                        cycleSource(sendInvoiceType) { CycleTaskDefinition.of(invoices) }
                     }
                 }
 
@@ -838,8 +839,8 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenzWith { error("no connection to the ledger") }
-                val failing = pendenz.cycles.plan(sendInvoice)
-                val next = pendenz.cycles.plan(sendReminder)
+                val failing = pendenz.cycles.plan(sendInvoiceType)
+                val next = pendenz.cycles.plan(sendReminderType)
 
                 pendenz.runMaintenance()
 
@@ -859,7 +860,7 @@ class PlannedCycleTest {
                         check(!broken.get()) { "no connection to the ledger" }
                         CyclePlan(CycleTaskDefinition.of(invoices))
                     }
-                val id = pendenz.cycles.plan(sendInvoice)
+                val id = pendenz.cycles.plan(sendInvoiceType)
                 pendenz.runMaintenance()
                 broken.set(false)
 
@@ -881,7 +882,7 @@ class PlannedCycleTest {
                         pass.get().cancel()
                         CyclePlan(CycleTaskDefinition.of(invoices))
                     }
-                val id = pendenz.cycles.plan(sendInvoice)
+                val id = pendenz.cycles.plan(sendInvoiceType)
                 pass.set(launch(start = CoroutineStart.LAZY) { pendenz.runMaintenance() })
 
                 pass.get().join()
@@ -906,7 +907,7 @@ class PlannedCycleTest {
                         }
                         CyclePlan(CycleTaskDefinition.of(invoices))
                     }
-                val id = pendenz.cycles.plan(sendInvoice)
+                val id = pendenz.cycles.plan(sendInvoiceType)
                 val first = thread { runBlocking { pendenz.runMaintenance() } }
                 firstAnswers.await(10, TimeUnit.SECONDS)
                 val second = thread { runBlocking { pendenz.runMaintenance() } }
@@ -930,7 +931,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenzWith { CyclePlan(CycleTaskDefinition.query("SELECT number FROM invoice")) }
-                val id = pendenz.cycles.plan(sendInvoice)
+                val id = pendenz.cycles.plan(sendInvoiceType)
 
                 pendenz.runMaintenance()
 
@@ -956,7 +957,7 @@ class PlannedCycleTest {
                 }
             queue.set(pendenz)
             runBlocking {
-                pendenz.cycles.plan(sendInvoice)
+                pendenz.cycles.plan(sendInvoiceType)
                 pendenz.runMaintenance()
             }
             return thrown.get()
@@ -983,7 +984,7 @@ class PlannedCycleTest {
                     queue,
                     id,
                     ->
-                    queue.cycles.plan(sendReminder, PlanOptions(startsAfter = id))
+                    queue.cycles.plan(sendReminderType, PlanOptions(startsAfter = id))
                 }
 
             assertThat(thrown).isInstanceOf(IllegalStateException::class.java).hasMessageContaining("cycles.plan")
@@ -993,7 +994,7 @@ class PlannedCycleTest {
         fun `replan - from a source, another cycle behind the one being started - throws IllegalStateException`() {
             val thrown =
                 thrownInTheSource { queue, id ->
-                    val other = queue.cycles.plan(sendReminder) { startsAt = clock.now.plus(oneHour) }
+                    val other = queue.cycles.plan(sendReminderType) { startsAt = clock.now.plus(oneHour) }
                     queue.cycles.replan(other, startsAfter = id)
                 }
 
@@ -1008,7 +1009,7 @@ class PlannedCycleTest {
 
                 val thrown =
                     thrownInTheSource { queue, _ ->
-                        val id = queue.cycles.plan(sendReminder) { startsAt = clock.now.plus(oneHour) }
+                        val id = queue.cycles.plan(sendReminderType) { startsAt = clock.now.plus(oneHour) }
                         queue.cycles.replan(id, startsAt = clock.now.plus(Duration.ofDays(1)))
                         other.set(queue.cycles.find(id))
                     }
@@ -1031,7 +1032,7 @@ class PlannedCycleTest {
                         CyclePlan(CycleTaskDefinition.of(invoices))
                     }
                 queue.set(pendenz)
-                val id = pendenz.cycles.plan(sendInvoice)
+                val id = pendenz.cycles.plan(sendInvoiceType)
 
                 pendenz.runMaintenance()
 
@@ -1046,7 +1047,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.cycles.plan(sendInvoice)
+                val id = pendenz.cycles.plan(sendInvoiceType)
                 pendenz.runMaintenance()
 
                 val replanned = pendenz.cycles.replan(id, startsAt = clock.now.plus(oneHour))
@@ -1072,7 +1073,7 @@ class PlannedCycleTest {
                     mayAnswer.await(10, TimeUnit.SECONDS)
                     answer()
                 }
-            val id = runBlocking { pendenz.cycles.plan(sendInvoice) }
+            val id = runBlocking { pendenz.cycles.plan(sendInvoiceType) }
             val pass = thread { runBlocking { pendenz.runMaintenance() } }
             sourceAsked.await(10, TimeUnit.SECONDS)
             val tomorrow = clock.now.plus(Duration.ofDays(1))
@@ -1112,7 +1113,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.cycles.plan(sendInvoice)
+                val id = pendenz.cycles.plan(sendInvoiceType)
                 val later = clock.now.plus(oneHour)
 
                 val changed = pendenz.cycles.replan(id, startsAt = later)
@@ -1130,9 +1131,9 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val running = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(invoices))
+                val running = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.of(invoices))
                 val id =
-                    pendenz.cycles.plan(sendReminder) {
+                    pendenz.cycles.plan(sendReminderType) {
                         startsAt = clock.now.plus(oneHour)
                         startsAfter = running
                     }
@@ -1150,9 +1151,9 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val running = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(invoices))
+                val running = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.of(invoices))
                 val id =
-                    pendenz.cycles.plan(sendReminder) {
+                    pendenz.cycles.plan(sendReminderType) {
                         startsAfter = running
                         startsAfterEnd = PredecessorEnd.ANY
                     }
@@ -1172,9 +1173,9 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val first = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(invoices))
-                val second = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(invoices))
-                val id = pendenz.cycles.plan(sendReminder) { startsAfter = first }
+                val first = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.of(invoices))
+                val second = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.of(invoices))
+                val id = pendenz.cycles.plan(sendReminderType) { startsAfter = first }
 
                 pendenz.cycles.replan(id, startsAfter = second, startsAfterEnd = PredecessorEnd.ANY)
 
@@ -1189,7 +1190,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(invoices))
+                val id = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.of(invoices))
                 val before = pendenz.cycles.find(id)!!
 
                 val changed = pendenz.cycles.replan(id, startsAt = clock.now.plus(oneHour))
@@ -1207,7 +1208,7 @@ class PlannedCycleTest {
                 // Arrange
                 val pendenz = pendenz()
                 val startsAt = clock.now.plus(oneHour)
-                val id = pendenz.cycles.plan(sendInvoice, PlanOptions(startsAt = startsAt))
+                val id = pendenz.cycles.plan(sendInvoiceType, PlanOptions(startsAt = startsAt))
                 pendenz.cycles.cancel(id)
 
                 val changed = pendenz.cycles.replan(id)
@@ -1234,7 +1235,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.cycles.plan(sendInvoice) { startsAt = clock.now.plus(oneHour) }
+                val id = pendenz.cycles.plan(sendInvoiceType) { startsAt = clock.now.plus(oneHour) }
 
                 val thrown = catchThrowable { runBlocking { pendenz.cycles.replan(id, startsAfter = 99L) } }
 
@@ -1248,7 +1249,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.cycles.plan(sendInvoice) { startsAt = clock.now.plus(oneHour) }
+                val id = pendenz.cycles.plan(sendInvoiceType) { startsAt = clock.now.plus(oneHour) }
 
                 val thrown = catchThrowable { runBlocking { pendenz.cycles.replan(id, startsAfter = id) } }
 
@@ -1262,9 +1263,9 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val first = pendenz.cycles.plan(sendInvoice) { startsAt = clock.now.plus(oneHour) }
-                val second = pendenz.cycles.plan(sendReminder) { startsAfter = first }
-                val third = pendenz.cycles.plan(archive) { startsAfter = second }
+                val first = pendenz.cycles.plan(sendInvoiceType) { startsAt = clock.now.plus(oneHour) }
+                val second = pendenz.cycles.plan(sendReminderType) { startsAfter = first }
+                val third = pendenz.cycles.plan(archiveType) { startsAfter = second }
 
                 val thrown = catchThrowable { runBlocking { pendenz.cycles.replan(first, startsAfter = third) } }
 
@@ -1278,9 +1279,9 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val first = pendenz.cycles.plan(sendInvoice) { startsAt = clock.now.plus(oneHour) }
-                val second = pendenz.cycles.plan(sendReminder) { startsAfter = first }
-                val third = pendenz.cycles.plan(archive) { startsAt = clock.now.plus(oneHour) }
+                val first = pendenz.cycles.plan(sendInvoiceType) { startsAt = clock.now.plus(oneHour) }
+                val second = pendenz.cycles.plan(sendReminderType) { startsAfter = first }
+                val third = pendenz.cycles.plan(archiveType) { startsAt = clock.now.plus(oneHour) }
 
                 val changed = pendenz.cycles.replan(third, startsAfter = second)
 
@@ -1297,7 +1298,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 val pendenz = pendenz()
 
-                val id = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(invoices))
+                val id = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.of(invoices))
 
                 assertThat(pendenz.cycles.find(id)!!.startedAt).isEqualTo(clock.now)
             }
@@ -1307,7 +1308,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 val pendenz = pendenz()
 
-                val id = pendenz.cycles.plan(sendInvoice)
+                val id = pendenz.cycles.plan(sendInvoiceType)
 
                 assertThat(pendenz.cycles.find(id)!!.startedAt).isNull()
             }
@@ -1318,7 +1319,7 @@ class PlannedCycleTest {
                 // Arrange
                 val pendenz = pendenz()
                 val plannedAt: Instant = clock.now
-                val id = pendenz.cycles.plan(sendInvoice)
+                val id = pendenz.cycles.plan(sendInvoiceType)
                 clock.advance(oneHour)
 
                 pendenz.runMaintenance()
@@ -1334,7 +1335,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.cycles.plan(sendInvoice)
+                val id = pendenz.cycles.plan(sendInvoiceType)
 
                 pendenz.cycles.cancel(id)
 
@@ -1385,9 +1386,9 @@ class PlannedCycleTest {
             Pendenz.create {
                 store(sweepsAfterTheRead)
                 clock(clock)
-                register(sendInvoice) { _, _ -> }
-                register(sendReminder) { _, _ -> }
-                cycleSource(sendReminder) { CycleTaskDefinition.of(invoices) }
+                register(sendInvoiceType) { _, _ -> }
+                register(sendReminderType) { _, _ -> }
+                cycleSource(sendReminderType) { CycleTaskDefinition.of(invoices) }
             }
 
         @Test
@@ -1395,11 +1396,11 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val finished = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(emptyList()))
+                val finished = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.of(emptyList()))
                 pendenz.runMaintenance()
 
                 val planning =
-                    catchThrowable { runBlocking { pendenz.cycles.plan(sendReminder) { startsAfter = finished } } }
+                    catchThrowable { runBlocking { pendenz.cycles.plan(sendReminderType) { startsAfter = finished } } }
 
                 assertThat(planning).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("no cycle")
             }
@@ -1409,9 +1410,9 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val finished = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(emptyList()))
+                val finished = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.of(emptyList()))
                 pendenz.runMaintenance()
-                val planned = pendenz.cycles.plan(sendReminder) { startsAt = clock.now.plus(oneHour) }
+                val planned = pendenz.cycles.plan(sendReminderType) { startsAt = clock.now.plus(oneHour) }
 
                 val planning = catchThrowable { runBlocking { pendenz.cycles.replan(planned, startsAfter = finished) } }
 
@@ -1423,15 +1424,19 @@ class PlannedCycleTest {
 
     @Nested
     inner class CycleRetention {
-        private val weekly = TaskType.json<Invoice>("send-invoice", retention = Retention.delete(Duration.ofDays(7)))
+        private val weeklyType =
+            TaskType.json<Invoice>(
+                "send-invoice",
+                retention = Retention.delete(Duration.ofDays(7)),
+            )
 
         private fun pendenz(): Pendenz<Long> =
             Pendenz.create {
                 store(store)
                 clock(clock)
-                register(weekly) { _, _ -> }
-                register(sendReminder) { _, _ -> }
-                cycleSource(sendReminder) { CycleTaskDefinition.of(invoices) }
+                register(weeklyType) { _, _ -> }
+                register(sendReminderType) { _, _ -> }
+                cycleSource(sendReminderType) { CycleTaskDefinition.of(invoices) }
             }
 
         @Test
@@ -1439,9 +1444,9 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val finished = pendenz.cycles.start(weekly, CycleTaskDefinition.of(invoices))
+                val finished = pendenz.cycles.start(weeklyType, CycleTaskDefinition.of(invoices))
                 pendenz.runAndPass()
-                pendenz.cycles.plan(sendReminder) {
+                pendenz.cycles.plan(sendReminderType) {
                     startsAt = clock.now.plus(Duration.ofDays(30))
                     startsAfter = finished
                 }
@@ -1459,10 +1464,10 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val finished = pendenz.cycles.start(weekly, CycleTaskDefinition.of(invoices))
+                val finished = pendenz.cycles.start(weeklyType, CycleTaskDefinition.of(invoices))
                 pendenz.runAndPass()
                 val waiting =
-                    pendenz.cycles.plan(sendReminder) {
+                    pendenz.cycles.plan(sendReminderType) {
                         startsAt = clock.now.plus(Duration.ofDays(8))
                         startsAfter = finished
                     }
@@ -1484,10 +1489,10 @@ class PlannedCycleTest {
                     Pendenz.create {
                         store(store)
                         clock(clock)
-                        register(weekly) { _, _ -> }
-                        cycleSource(weekly) { CycleTaskDefinition.of(invoices) }
+                        register(weeklyType) { _, _ -> }
+                        cycleSource(weeklyType) { CycleTaskDefinition.of(invoices) }
                     }
-                val id = planned.cycles.plan(weekly) { startsAt = clock.now.plus(Duration.ofDays(500)) }
+                val id = planned.cycles.plan(weeklyType) { startsAt = clock.now.plus(Duration.ofDays(500)) }
                 clock.advance(Duration.ofDays(365))
 
                 planned.runMaintenance()
@@ -1521,7 +1526,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 val pendenz = pendenz()
 
-                val id = pendenz.cycles.plan(sendInvoice) { createdBy = "billing-run" }
+                val id = pendenz.cycles.plan(sendInvoiceType) { createdBy = "billing-run" }
 
                 assertThat(events).containsExactly("PLAN_CYCLE #$id null -> PLANNED by billing-run")
             }
@@ -1531,7 +1536,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.cycles.plan(sendInvoice)
+                val id = pendenz.cycles.plan(sendInvoiceType)
                 events.clear()
 
                 pendenz.cycles.replan(id, startsAt = clock.now.plus(oneHour))
@@ -1544,7 +1549,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.cycles.start(sendInvoice, CycleTaskDefinition.of(invoices))
+                val id = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.of(invoices))
                 events.clear()
 
                 pendenz.cycles.replan(id, startsAt = clock.now.plus(oneHour))
@@ -1557,7 +1562,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.cycles.plan(sendInvoice)
+                val id = pendenz.cycles.plan(sendInvoiceType)
                 events.clear()
 
                 pendenz.runMaintenance()
@@ -1574,10 +1579,10 @@ class PlannedCycleTest {
                         store(store)
                         clock(clock)
                         listener(recording)
-                        register(sendInvoice) { _, _ -> }
-                        cycleSource(sendInvoice, CycleSource { error("no connection to the ledger") })
+                        register(sendInvoiceType) { _, _ -> }
+                        cycleSource(sendInvoiceType, CycleSource { error("no connection to the ledger") })
                     }
-                pendenz.cycles.plan(sendInvoice)
+                pendenz.cycles.plan(sendInvoiceType)
                 events.clear()
 
                 pendenz.runMaintenance()

@@ -38,9 +38,9 @@ class RecurringTaskTest {
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val sentAt = CopyOnWriteArrayList<Instant>()
     private val events = CopyOnWriteArrayList<String>()
-    private val digest = TaskType.json<Digest>("send-digest", retryPolicy = NoRetryPolicy)
-    private val mail = TaskType.json<Mail>("send-mail")
-    private val heldDigest =
+    private val digestType = TaskType.json<Digest>("send-digest", retryPolicy = NoRetryPolicy)
+    private val mailType = TaskType.json<Mail>("send-mail")
+    private val heldDigestType =
         TaskType.json<Digest>(
             "send-digest",
             holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
@@ -141,12 +141,12 @@ class RecurringTaskTest {
         fun `occurrence - handler fails with retries left - SCHEDULED, and no next occurrence yet`() =
             runBlocking<Unit> {
                 // Arrange
-                val retried =
+                val retriedType =
                     TaskType.json<Digest>(
                         "send-digest",
                         retryPolicy = ExponentialBackoffRetryPolicy(jitter = 0.0),
                     )
-                val pendenz = pendenz(type = retried) { _, _ -> error("mail server down") }
+                val pendenz = pendenz(type = retriedType) { _, _ -> error("mail server down") }
                 pendenz.runPending()
                 clock.now = Instant.parse("2026-10-19T10:00:00Z")
 
@@ -159,7 +159,7 @@ class RecurringTaskTest {
         fun `occurrence - handler enqueues a follow-up of another type - the next occurrence is scheduled too`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { ctx, d -> ctx.enqueue(mail, Mail(d.audience)) }
+                val pendenz = pendenz { ctx, d -> ctx.enqueue(mailType, Mail(d.audience)) }
                 pendenz.runPending()
                 clock.now = Instant.parse("2026-10-19T10:00:00Z")
 
@@ -194,7 +194,7 @@ class RecurringTaskTest {
         fun `occurrence - type that holds - the held occurrence keeps the series waiting past its fire times`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz(type = heldDigest)
+                val pendenz = pendenz(type = heldDigestType)
                 pendenz.runPending()
                 clock.now = Instant.parse("2026-10-19T12:30:00Z")
 
@@ -211,7 +211,7 @@ class RecurringTaskTest {
         fun `occurrence - held by the rule, resumed and run - the next one is inserted, held as well`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz(type = heldDigest)
+                val pendenz = pendenz(type = heldDigestType)
                 pendenz.runPending()
                 clock.now = Instant.parse("2026-10-19T10:05:00Z")
 
@@ -230,7 +230,7 @@ class RecurringTaskTest {
         fun `occurrence - held by the rule, then cancelled - the next one is inserted, held as well`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz(type = heldDigest)
+                val pendenz = pendenz(type = heldDigestType)
                 pendenz.runPending()
                 clock.now = Instant.parse("2026-10-19T10:05:00Z")
 
@@ -423,8 +423,8 @@ class RecurringTaskTest {
         fun `readSchedules - retention removed the successful occurrence - lastSuccess null`() =
             runBlocking<Unit> {
                 // Arrange
-                val deleted = TaskType.json<Digest>("send-digest", retention = Retention.Delete(Duration.ZERO))
-                val pendenz = pendenz(type = deleted)
+                val deletedType = TaskType.json<Digest>("send-digest", retention = Retention.Delete(Duration.ZERO))
+                val pendenz = pendenz(type = deletedType)
                 pendenz.runPending()
                 clock.now = Instant.parse("2026-10-19T10:00:00Z")
                 pendenz.runPending()
@@ -443,7 +443,7 @@ class RecurringTaskTest {
                 val pendenz =
                     Pendenz.create {
                         store(store)
-                        register(digest) { _, _ -> }
+                        register(digestType) { _, _ -> }
                     }
 
                 val states = pendenz.readSchedules()
@@ -459,7 +459,7 @@ class RecurringTaskTest {
             assertThatThrownBy {
                 Pendenz.create {
                     store(store)
-                    schedule("hourly-digest", digest, Digest("team"), hourly)
+                    schedule("hourly-digest", digestType, Digest("team"), hourly)
                 }
             }.isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("not registered")
@@ -471,9 +471,9 @@ class RecurringTaskTest {
             assertThatThrownBy {
                 Pendenz.create {
                     store(store)
-                    register(digest) { _, _ -> }
-                    schedule("hourly-digest", digest, Digest("team"), hourly)
-                    schedule("hourly-digest", digest, Digest("board"), hourly)
+                    register(digestType) { _, _ -> }
+                    schedule("hourly-digest", digestType, Digest("team"), hourly)
+                    schedule("hourly-digest", digestType, Digest("board"), hourly)
                 }
             }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("twice")
         }
@@ -483,8 +483,8 @@ class RecurringTaskTest {
             assertThatThrownBy {
                 Pendenz.create {
                     store(store)
-                    register(digest) { _, _ -> }
-                    schedule("hourly digest", digest, Digest("team"), hourly)
+                    register(digestType) { _, _ -> }
+                    schedule("hourly digest", digestType, Digest("team"), hourly)
                 }
             }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("'hourly digest'")
         }
@@ -497,9 +497,9 @@ class RecurringTaskTest {
                     Pendenz.create {
                         store(store)
                         clock(clock)
-                        register(digest) { _, _ -> }
-                        schedule("team-digest", digest, Digest("team"), hourly)
-                        schedule("board-digest", digest, Digest("board"), Schedule.every(Duration.ofHours(2)))
+                        register(digestType) { _, _ -> }
+                        schedule("team-digest", digestType, Digest("team"), hourly)
+                        schedule("board-digest", digestType, Digest("board"), Schedule.every(Duration.ofHours(2)))
                     }
 
                 pendenz.runPending()
@@ -515,7 +515,7 @@ class RecurringTaskTest {
             val pendenz = pendenz()
 
             assertThatThrownBy {
-                runBlocking { pendenz.enqueue(digest, Digest("team")) { createdBy = "schedule:hourly-digest" } }
+                runBlocking { pendenz.enqueue(digestType, Digest("team")) { createdBy = "schedule:hourly-digest" } }
             }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("reserve")
         }
 
@@ -525,7 +525,7 @@ class RecurringTaskTest {
 
             assertThatThrownBy {
                 runBlocking {
-                    pendenz.enqueue(digest, Digest("team")) {
+                    pendenz.enqueue(digestType, Digest("team")) {
                         idempotencyKey = "schedule:hourly-digest@noon"
                     }
                 }
@@ -534,7 +534,7 @@ class RecurringTaskTest {
     }
 
     private fun pendenz(
-        type: TaskType<Digest> = digest,
+        type: TaskType<Digest> = digestType,
         schedule: Schedule = hourly,
         handler: TaskHandler<Long, Digest> = TaskHandler { ctx, _ -> sentAt += ctx.dueAt },
     ): Pendenz<Long> =
@@ -552,7 +552,7 @@ class RecurringTaskTest {
                 },
             )
             register(type, handler)
-            register(mail) { _, _ -> }
+            register(mailType) { _, _ -> }
             schedule("hourly-digest", type, Digest("team"), schedule)
         }
 }

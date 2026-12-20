@@ -72,7 +72,7 @@ class RepeatedRunEndToEndTest {
     }
 
     private val twoAttempts = RetryPolicy { failure -> failure.failedAt.plusMillis(20).takeIf { failure.attempt < 2 } }
-    private val sendInvoice = TaskType.json<SendInvoice>("send-invoice", retryPolicy = twoAttempts)
+    private val sendInvoiceType = TaskType.json<SendInvoice>("send-invoice", retryPolicy = twoAttempts)
 
     private lateinit var table: TaskTable<Long>
     private lateinit var invoices: String
@@ -82,7 +82,7 @@ class RepeatedRunEndToEndTest {
 
     @BeforeEach
     fun createTables() {
-        table = db.createTable("task", sendInvoice)
+        table = db.createTable("task", sendInvoiceType)
         invoices = db.uniqueName("invoice")
         db.sql("""CREATE TABLE "$invoices" (id bigint PRIMARY KEY, sent_at timestamptz)""")
         db.sql("""INSERT INTO "$invoices" (id) VALUES (4711)""")
@@ -97,7 +97,7 @@ class RepeatedRunEndToEndTest {
     private fun queue(handler: TaskHandler<Long, SendInvoice>): Pendenz<Long> =
         Pendenz.create(table) {
             dataSource(db.dataSource)
-            register(sendInvoice, handler)
+            register(sendInvoiceType, handler)
         }
 
     /** A queue with the handler of the documentation, whose mail goes through [sendMail] and is then recorded. */
@@ -154,8 +154,8 @@ class RepeatedRunEndToEndTest {
                 // Arrange
                 val bothRunning = CyclicBarrier(2)
                 val pendenz = queue { _, _ -> bothRunning.await(10, TimeUnit.SECONDS) }
-                val first = pendenz.enqueue(sendInvoice, SendInvoice(4711)) { lane = "october" }
-                val second = pendenz.enqueue(sendInvoice, SendInvoice(4712)) { lane = "october" }
+                val first = pendenz.enqueue(sendInvoiceType, SendInvoice(4711)) { lane = "october" }
+                val second = pendenz.enqueue(sendInvoiceType, SendInvoice(4712)) { lane = "october" }
 
                 // Act
                 startWorker(pendenz)
@@ -173,8 +173,8 @@ class RepeatedRunEndToEndTest {
             runBlocking<Unit> {
                 // Arrange: the run that sends goes on only when the other run waits for the invoice's row
                 val pendenz = queueThatSends { awaitAnotherRunAtTheInvoice() }
-                val first = pendenz.enqueue(sendInvoice, SendInvoice(4711))
-                val second = pendenz.enqueue(sendInvoice, SendInvoice(4711))
+                val first = pendenz.enqueue(sendInvoiceType, SendInvoice(4711))
+                val second = pendenz.enqueue(sendInvoiceType, SendInvoice(4711))
 
                 // Act
                 startWorker(pendenz)
@@ -190,7 +190,7 @@ class RepeatedRunEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = queueThatSends()
-                val id = pendenz.enqueue(sendInvoice, SendInvoice(4711))
+                val id = pendenz.enqueue(sendInvoiceType, SendInvoice(4711))
                 pendenz.runPending()
                 pendenz.restart(id)
 
@@ -209,7 +209,7 @@ class RepeatedRunEndToEndTest {
                 // Arrange
                 val attempts = AtomicInteger()
                 val pendenz = queueThatSends { check(attempts.incrementAndGet() > 1) { "mail server unreachable" } }
-                val id = pendenz.enqueue(sendInvoice, SendInvoice(4711))
+                val id = pendenz.enqueue(sendInvoiceType, SendInvoice(4711))
 
                 // Act
                 startWorker(pendenz)
@@ -226,7 +226,7 @@ class RepeatedRunEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = queueThatSends { error("mail server unreachable") }
-                val id = pendenz.enqueue(sendInvoice, SendInvoice(4711))
+                val id = pendenz.enqueue(sendInvoiceType, SendInvoice(4711))
 
                 // Act
                 startWorker(pendenz)

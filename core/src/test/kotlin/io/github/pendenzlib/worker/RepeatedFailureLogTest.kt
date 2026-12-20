@@ -60,7 +60,7 @@ class RepeatedFailureLogTest {
     }
 
     private val store = StoreThatCanFail(InMemoryTaskStore(IdType.BIGINT))
-    private val greet = TaskType.json<Greeting>("greet", retention = Retention.delete(Duration.ofDays(7)))
+    private val greetType = TaskType.json<Greeting>("greet", retention = Retention.delete(Duration.ofDays(7)))
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()
     private val appender = ListAppender<ILoggingEvent>()
@@ -84,7 +84,7 @@ class RepeatedFailureLogTest {
     private fun pendenz(configure: Pendenz.Builder<Long>.() -> Unit = {}): Pendenz<Long> =
         Pendenz.create {
             store(store)
-            register(greet) { _, _ -> }
+            register(greetType) { _, _ -> }
             configure()
         }
 
@@ -223,13 +223,13 @@ class RepeatedFailureLogTest {
                 val sourceFails = AtomicBoolean(true)
                 val pendenz =
                     pendenz {
-                        cycleSource(greet) { _ ->
+                        cycleSource(greetType) { _ ->
                             asked.incrementAndGet()
                             check(!sourceFails.get()) { "no connection to the ledger" }
                             CycleTaskDefinition.of(listOf(Greeting("Ada")))
                         }
                     }
-                pendenz.cycles.plan(greet)
+                pendenz.cycles.plan(greetType)
 
                 // Act
                 pendenz.work(failureLogInterval = longerThanTheTest, cycleInterval = Duration.ofMillis(20))

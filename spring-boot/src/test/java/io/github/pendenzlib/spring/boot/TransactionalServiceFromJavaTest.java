@@ -83,7 +83,7 @@ class TransactionalServiceFromJavaTest {
 
         @Bean
         TaskRegistration<Long> sendInvoice() {
-            return TaskRegistration.blocking(Billing.SEND_INVOICE, (ctx, invoice) -> {});
+            return TaskRegistration.blocking(Billing.SEND_INVOICE_TYPE, (ctx, invoice) -> {});
         }
 
         @Bean
@@ -105,7 +105,7 @@ class TransactionalServiceFromJavaTest {
         @Transactional
         public void bill(String number) {
             jdbc.update("INSERT INTO " + invoiceTable + " (number) VALUES (?)", number);
-            pendenz.enqueue(Billing.SEND_INVOICE, new Billing.Invoice(number));
+            pendenz.enqueue(Billing.SEND_INVOICE_TYPE, new Billing.Invoice(number));
         }
     }
 }

@@ -22,7 +22,7 @@ class HoldFromJavaTest {
     static final String UNKNOWN_SENDER = "sender not known";
 
     /** A type whose rule holds some payloads, built with the full constructor as a Java team would. */
-    static final TaskType<Greeting> VETTED = new TaskType<>(
+    static final TaskType<Greeting> VETTED_TYPE = new TaskType<>(
             "vetted",
             GreetingCodec.INSTANCE,
             new ExponentialBackoffRetryPolicy(),
@@ -34,20 +34,20 @@ class HoldFromJavaTest {
             HoldOnEnqueueRule.of((createdBy, payload) ->
                     payload == null || payload.name().startsWith("M") ? UNKNOWN_SENDER : null));
 
-    static final TaskType<Greeting> GREET = TaskType.builder("greet", GreetingCodec.INSTANCE).build();
+    static final TaskType<Greeting> GREET_TYPE = TaskType.builder("greet", GreetingCodec.INSTANCE).build();
 
     private static PendenzJava<Long> pendenz() {
         return PendenzJava.builder()
                 .inMemory()
-                .register(VETTED, (ctx, p) -> {})
-                .register(GREET, (ctx, p) -> {})
+                .register(VETTED_TYPE, (ctx, p) -> {})
+                .register(GREET_TYPE, (ctx, p) -> {})
                 .build();
     }
 
     @Test
     void enqueue_ruleFromALambdaHoldsThePayload_taskIsOnHoldWithTheReason() {
         try (PendenzJava<Long> pendenz = pendenz()) {
-            Long id = pendenz.enqueue(VETTED, new Greeting("Mallory"), EnqueueOptions.<Long>builder().createdBy("clerk").build());
+            Long id = pendenz.enqueue(VETTED_TYPE, new Greeting("Mallory"), EnqueueOptions.<Long>builder().createdBy("clerk").build());
 
             // Assert
             TaskRecord<Long> task = pendenz.find(id).orElseThrow();
@@ -59,7 +59,7 @@ class HoldFromJavaTest {
     @Test
     void enqueue_ruleFromALambdaLetsThePayloadPass_taskIsPending() {
         try (PendenzJava<Long> pendenz = pendenz()) {
-            Long id = pendenz.enqueue(VETTED, new Greeting("Ada"));
+            Long id = pendenz.enqueue(VETTED_TYPE, new Greeting("Ada"));
 
             assertThat(pendenz.find(id).orElseThrow().getStatus()).isEqualTo(TaskStatus.PENDING);
         }
@@ -69,7 +69,7 @@ class HoldFromJavaTest {
     void resume_heldTask_becomesPendingAndNamesWhoResumed() {
         // Arrange
         try (PendenzJava<Long> pendenz = pendenz()) {
-            Long id = pendenz.enqueue(VETTED, new Greeting("Mallory"), EnqueueOptions.<Long>builder().createdBy("clerk").build());
+            Long id = pendenz.enqueue(VETTED_TYPE, new Greeting("Mallory"), EnqueueOptions.<Long>builder().createdBy("clerk").build());
 
             boolean resumed = pendenz.resume(id, "manager");
 
@@ -87,7 +87,7 @@ class HoldFromJavaTest {
     void hold_pendingTaskWithAReason_isOnHoldWithTheReason() {
         // Arrange
         try (PendenzJava<Long> pendenz = pendenz()) {
-            Long id = pendenz.enqueue(GREET, new Greeting("Ada"));
+            Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Ada"));
 
             boolean held = pendenz.hold(id, "address unclear", "manager");
 
@@ -103,7 +103,7 @@ class HoldFromJavaTest {
     void cancel_heldTaskWithAReason_isCancelledWithThatReason() {
         // Arrange
         try (PendenzJava<Long> pendenz = pendenz()) {
-            Long id = pendenz.enqueue(VETTED, new Greeting("Mallory"));
+            Long id = pendenz.enqueue(VETTED_TYPE, new Greeting("Mallory"));
 
             boolean cancelled = pendenz.cancel(id, "duplicate greeting", "manager");
 
@@ -120,7 +120,7 @@ class HoldFromJavaTest {
         // Arrange
         try (PendenzJava<Long> pendenz = pendenz()) {
             Long cycle = pendenz.cycles().start(
-                    VETTED, CycleTaskDefinition.of(List.of(new Greeting("Mallory"), new Greeting("Mike"))));
+                    VETTED_TYPE, CycleTaskDefinition.of(List.of(new Greeting("Mallory"), new Greeting("Mike"))));
 
             int resumed = pendenz.cycles().resumeHeld(cycle, UNKNOWN_SENDER, "manager");
 
@@ -134,7 +134,7 @@ class HoldFromJavaTest {
     void resumeHeld_anotherReason_resumesNothing() {
         // Arrange
         try (PendenzJava<Long> pendenz = pendenz()) {
-            Long cycle = pendenz.cycles().start(VETTED, CycleTaskDefinition.of(List.of(new Greeting("Mallory"))));
+            Long cycle = pendenz.cycles().start(VETTED_TYPE, CycleTaskDefinition.of(List.of(new Greeting("Mallory"))));
 
             int resumed = pendenz.cycles().resumeHeld(cycle, "address unclear", "manager");
 

@@ -145,12 +145,12 @@ class QueueEndToEndTest {
         fun `enqueue - unregistered task type - throws IllegalArgumentException`() =
             runBlocking<Unit> {
                 // Arrange
-                val registered = TaskType.json<Greeting>("known")
-                val stranger = TaskType.json<Greeting>("unknown")
-                val pendenz = pendenz { register(registered) { _, _ -> } }
+                val registeredType = TaskType.json<Greeting>("known")
+                val strangerType = TaskType.json<Greeting>("unknown")
+                val pendenz = pendenz { register(registeredType) { _, _ -> } }
 
                 // Act
-                val attempt = ThrowingCallable { runBlocking { pendenz.enqueue(stranger, Greeting("Gus")) } }
+                val attempt = ThrowingCallable { runBlocking { pendenz.enqueue(strangerType, Greeting("Gus")) } }
 
                 // Assert
                 assertThatThrownBy(attempt)
@@ -166,11 +166,11 @@ class QueueEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val seen = CopyOnWriteArrayList<Pair<TaskContext<Long>, Greeting>>()
-                val greet = TaskType.json<Greeting>("greet")
-                val pendenz = pendenz { register(greet) { ctx, payload -> seen += ctx to payload } }
+                val greetType = TaskType.json<Greeting>("greet")
+                val pendenz = pendenz { register(greetType) { ctx, payload -> seen += ctx to payload } }
 
                 // Act
-                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                val id = pendenz.enqueue(greetType, Greeting("Ada"))
                 startWorker(pendenz)
 
                 // Assert
@@ -193,9 +193,9 @@ class QueueEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val greeted = CopyOnWriteArrayList<String>()
-                val greet = TaskType.json<Greeting>("greet")
-                val pendenz = pendenz { register(greet) { _, payload -> greeted += payload.name } }
-                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                val greetType = TaskType.json<Greeting>("greet")
+                val pendenz = pendenz { register(greetType) { _, payload -> greeted += payload.name } }
+                val id = pendenz.enqueue(greetType, Greeting("Ada"))
 
                 // Act
                 val ran = pendenz.runPending()
@@ -214,16 +214,16 @@ class QueueEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val calls = AtomicInteger()
-                val flaky = TaskType.json<Greeting>("flaky", retryPolicy = fastBackoff(maxAttempts = 5))
+                val flakyType = TaskType.json<Greeting>("flaky", retryPolicy = fastBackoff(maxAttempts = 5))
                 val pendenz =
                     pendenz {
-                        register(flaky) { _, _ ->
+                        register(flakyType) { _, _ ->
                             if (calls.incrementAndGet() < 3) error("not yet")
                         }
                     }
 
                 // Act
-                val id = pendenz.enqueue(flaky, Greeting("Bob"))
+                val id = pendenz.enqueue(flakyType, Greeting("Bob"))
                 startWorker(pendenz)
 
                 // Assert
@@ -346,16 +346,16 @@ class QueueEndToEndTest {
         fun `handler enqueues a follow-up - task cancelled by SQL meanwhile - outcome and follow-up are dropped`() =
             runBlocking<Unit> {
                 // Arrange
-                val remind = TaskType.json<Greeting>("remind")
+                val remindType = TaskType.json<Greeting>("remind")
                 val type = TaskType.json<Greeting>("slow")
                 val dropped = CompletableDeferred<Unit>()
                 val pendenz =
                     pendenz {
                         register(type) { ctx, g ->
                             delay(300)
-                            ctx.enqueue(remind, g)
+                            ctx.enqueue(remindType, g)
                         }
-                        register(remind) { _, _ -> }
+                        register(remindType) { _, _ -> }
                         listener(OutcomeDropped(dropped))
                     }
                 val id = pendenz.enqueue(type, Greeting("Eve"))
@@ -378,12 +378,12 @@ class QueueEndToEndTest {
         fun `handler enqueues a follow-up - task succeeds - the chain is one correlation in SQL`() =
             runBlocking<Unit> {
                 // Arrange
-                val remind = TaskType.json<Greeting>("remind")
+                val remindType = TaskType.json<Greeting>("remind")
                 val type = TaskType.json<Greeting>("greet")
                 val pendenz =
                     pendenz {
-                        register(type) { ctx, g -> ctx.enqueue(remind, g) }
-                        register(remind) { _, _ -> }
+                        register(type) { ctx, g -> ctx.enqueue(remindType, g) }
+                        register(remindType) { _, _ -> }
                     }
                 val parent = pendenz.enqueue(type, Greeting("Ada")) { correlationId = "welcome-ada" }
 

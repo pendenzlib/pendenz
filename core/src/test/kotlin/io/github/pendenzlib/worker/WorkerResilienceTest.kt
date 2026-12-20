@@ -167,7 +167,7 @@ class WorkerResilienceTest {
 
     private val inner = InMemoryTaskStore(IdType.BIGINT)
     private val store = Misbehaving(inner)
-    private val greet = TaskType.json<Greeting>("greet", retryPolicy = NoRetryPolicy)
+    private val greetType = TaskType.json<Greeting>("greet", retryPolicy = NoRetryPolicy)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()
 
@@ -185,7 +185,7 @@ class WorkerResilienceTest {
                 // Arrange: the handler runs until two refreshes got through after the failed one; without them it
                 // times out and the attempt FAILS
                 val pendenz = pendenz { _, _ -> withTimeout(5_000) { store.twoRefreshes.await() } }
-                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                val id = pendenz.enqueue(greetType, Greeting("Ada"))
                 store.failNextHeartbeat.set(true)
 
                 // Act
@@ -206,7 +206,7 @@ class WorkerResilienceTest {
                 val single = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
                 try {
                     val owner = pendenz(handler)
-                    val id = owner.enqueue(greet, Greeting("Ada"))
+                    val id = owner.enqueue(greetType, Greeting("Ada"))
                     val ownerOptions =
                         WorkerOptions(
                             pollInterval = Duration.ofMillis(20),
@@ -244,7 +244,7 @@ class WorkerResilienceTest {
                         delay(600)
                     }
                 val owner = pendenz(handler)
-                val id = owner.enqueue(greet, Greeting("Ada"))
+                val id = owner.enqueue(greetType, Greeting("Ada"))
                 startWorker(owner, heartbeat = Duration.ofMillis(400), lockTimeout = Duration.ofSeconds(2))
                 awaitStatus(owner, id, TaskStatus.RUNNING)
 
@@ -265,7 +265,7 @@ class WorkerResilienceTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> delay(5_000) }
-                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                val id = pendenz.enqueue(greetType, Greeting("Ada"))
 
                 startWorker(pendenz, executionTimeout = Duration.ofMillis(100))
 
@@ -278,7 +278,7 @@ class WorkerResilienceTest {
             runBlocking<Unit> {
                 // Arrange: Thread.sleep cannot be interrupted by a coroutine timeout, the work gets done
                 val pendenz = pendenz { _, _ -> Thread.sleep(300) }
-                val id = pendenz.enqueue(greet, Greeting("Bob"))
+                val id = pendenz.enqueue(greetType, Greeting("Bob"))
 
                 startWorker(pendenz, executionTimeout = Duration.ofMillis(50))
 
@@ -289,7 +289,7 @@ class WorkerResilienceTest {
         fun `worker - type's own timeout shorter than the worker's - cancelled after the type's, attempt fails`() =
             runBlocking<Unit> {
                 // Arrange
-                val quick =
+                val quickType =
                     TaskType.json<Greeting>(
                         "greet-quickly",
                         retryPolicy = NoRetryPolicy,
@@ -298,9 +298,9 @@ class WorkerResilienceTest {
                 val pendenz =
                     Pendenz.create {
                         store(store)
-                        register(quick) { _, _ -> delay(5_000) }
+                        register(quickType) { _, _ -> delay(5_000) }
                     }
-                val id = pendenz.enqueue(quick, Greeting("Cleo"))
+                val id = pendenz.enqueue(quickType, Greeting("Cleo"))
 
                 startWorker(pendenz, executionTimeout = Duration.ofMinutes(10))
 
@@ -312,14 +312,14 @@ class WorkerResilienceTest {
         fun `worker - type's own timeout longer than the worker's - the handler runs to its end, SUCCEEDED`() =
             runBlocking<Unit> {
                 // Arrange
-                val patient =
+                val patientType =
                     TaskType.json<Greeting>("greet-patiently", retryPolicy = NoRetryPolicy, executionTimeout = 5_000.ms)
                 val pendenz =
                     Pendenz.create {
                         store(store)
-                        register(patient) { _, _ -> delay(300) }
+                        register(patientType) { _, _ -> delay(300) }
                     }
-                val id = pendenz.enqueue(patient, Greeting("Dan"))
+                val id = pendenz.enqueue(patientType, Greeting("Dan"))
 
                 startWorker(pendenz, executionTimeout = 50.ms)
 
@@ -335,7 +335,7 @@ class WorkerResilienceTest {
                 // Arrange
                 val runs = AtomicInteger()
                 val pendenz = pendenz { _, _ -> runs.incrementAndGet() }
-                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                val id = pendenz.enqueue(greetType, Greeting("Ada"))
                 store.failNextFinish.set(true)
 
                 pendenz.runPending()
@@ -356,7 +356,7 @@ class WorkerResilienceTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> TODO("greeting in Klingon") }
-                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                val id = pendenz.enqueue(greetType, Greeting("Ada"))
 
                 pendenz.runPending()
 
@@ -371,7 +371,7 @@ class WorkerResilienceTest {
         fun `runPending - handler overflows its stack - the retry policy schedules the next attempt`() =
             runBlocking<Unit> {
                 // Arrange
-                val retried =
+                val retriedType =
                     TaskType.json<Greeting>(
                         "retried",
                         retryPolicy = ExponentialBackoffRetryPolicy(jitter = 0.0),
@@ -379,9 +379,9 @@ class WorkerResilienceTest {
                 val pendenz =
                     Pendenz.create {
                         store(store)
-                        register(retried) { _, _ -> throw StackOverflowError() }
+                        register(retriedType) { _, _ -> throw StackOverflowError() }
                     }
-                val id = pendenz.enqueue(retried, Greeting("Bob"))
+                val id = pendenz.enqueue(retriedType, Greeting("Bob"))
 
                 pendenz.runPending()
 
@@ -396,7 +396,7 @@ class WorkerResilienceTest {
         fun `runPending - result that is not JSON - the attempt fails instead of the write`() =
             runBlocking<Unit> {
                 // Arrange: a result codec that writes plain text
-                val text = TaskType.json<Greeting>("text", retryPolicy = NoRetryPolicy)
+                val textType = TaskType.json<Greeting>("text", retryPolicy = NoRetryPolicy)
                 val plain =
                     TaskResultConfig<Greeting, Greeting>(
                         object : PayloadCodec<Greeting> {
@@ -408,9 +408,9 @@ class WorkerResilienceTest {
                 val pendenz =
                     Pendenz.create {
                         store(store)
-                        register(text, plain) { _, g -> g }
+                        register(textType, plain) { _, g -> g }
                     }
-                val id = pendenz.enqueue(text, Greeting("Ada"))
+                val id = pendenz.enqueue(textType, Greeting("Ada"))
 
                 pendenz.runPending()
 
@@ -425,8 +425,8 @@ class WorkerResilienceTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, payload -> if (payload.name == "Cleo") throw AssertionError("not Cleo") }
-                val broken = pendenz.enqueue(greet, Greeting("Cleo"))
-                val fine = pendenz.enqueue(greet, Greeting("Dan"))
+                val broken = pendenz.enqueue(greetType, Greeting("Cleo"))
+                val fine = pendenz.enqueue(greetType, Greeting("Dan"))
 
                 startWorker(pendenz)
 
@@ -443,7 +443,7 @@ class WorkerResilienceTest {
             runBlocking<Unit> {
                 // Arrange: Thread.sleep on the worker thread never checks for cancellation, as blocking code does
                 val pendenz = pendenz { _, _ -> Thread.sleep(400) }
-                val id = pendenz.enqueue(greet, Greeting("Bob"))
+                val id = pendenz.enqueue(greetType, Greeting("Bob"))
                 val worker = startWorker(pendenz, shutdownTimeout = Duration.ofMillis(50))
                 awaitStatus(pendenz, id, TaskStatus.RUNNING)
 
@@ -458,7 +458,7 @@ class WorkerResilienceTest {
             runBlocking<Unit> {
                 // Arrange: withContext checks for cancellation on the way out, so this handler cooperates
                 val pendenz = pendenz { _, _ -> withContext(Dispatchers.IO) { Thread.sleep(400) } }
-                val id = pendenz.enqueue(greet, Greeting("Bob"))
+                val id = pendenz.enqueue(greetType, Greeting("Bob"))
                 val worker = startWorker(pendenz, shutdownTimeout = Duration.ofMillis(50))
                 awaitStatus(pendenz, id, TaskStatus.RUNNING)
 
@@ -472,7 +472,7 @@ class WorkerResilienceTest {
             runBlocking<Unit> {
                 // Arrange: the heartbeat is too far away to see the cancel before the worker stops
                 val pendenz = pendenz { _, _ -> delay(10_000) }
-                val id = pendenz.enqueue(greet, Greeting("Bob"))
+                val id = pendenz.enqueue(greetType, Greeting("Bob"))
                 val worker =
                     startWorker(
                         pendenz,
@@ -496,7 +496,7 @@ class WorkerResilienceTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> throw CancellationException("someone else's scope") }
-                val id = pendenz.enqueue(greet, Greeting("Cleo"))
+                val id = pendenz.enqueue(greetType, Greeting("Cleo"))
 
                 pendenz.runPending()
 
@@ -514,7 +514,7 @@ class WorkerResilienceTest {
                 val pendenz =
                     Pendenz.create {
                         store(store)
-                        register(greet) { _, _ -> }
+                        register(greetType) { _, _ -> }
                         listener(
                             object : TaskListener<Long> {
                                 override fun onReleased(task: TaskContext<Long>) {
@@ -523,7 +523,7 @@ class WorkerResilienceTest {
                             },
                         )
                     }
-                val id = pendenz.enqueue(greet, Greeting("Dan"))
+                val id = pendenz.enqueue(greetType, Greeting("Dan"))
                 store.stallClaims = true
                 val worker = startWorker(pendenz)
                 // The poll under the default FairClaimStrategy starts with dueGroups, where the store stalls it
@@ -546,7 +546,7 @@ class WorkerResilienceTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> }
-                val id = pendenz.enqueue(greet, Greeting("Finn"))
+                val id = pendenz.enqueue(greetType, Greeting("Finn"))
                 store.beforeNextRelease = { runBlocking { pendenz.cancel(id) } }
                 store.stallClaims = true
                 val worker = startWorker(pendenz)
@@ -573,7 +573,7 @@ class WorkerResilienceTest {
                         pendenz.cancel(ctx.id)
                         delay(300)
                     }
-                val id = pendenz.enqueue(greet, Greeting("Eve"))
+                val id = pendenz.enqueue(greetType, Greeting("Eve"))
 
                 val ran = pendenz.runPending(WorkerOptions(heartbeatInterval = Duration.ofMillis(20)))
 
@@ -595,7 +595,7 @@ class WorkerResilienceTest {
                         val running = inner.getTasks().count { it.status == TaskStatus.RUNNING }
                         mostRunning.accumulateAndGet(running, ::maxOf)
                     }
-                repeat(4) { pendenz.enqueue(greet, Greeting(guest(it))) }
+                repeat(4) { pendenz.enqueue(greetType, Greeting(guest(it))) }
 
                 val ran = pendenz.runPending(WorkerOptions(parallelism = 4))
 
@@ -607,7 +607,7 @@ class WorkerResilienceTest {
 
     @Nested
     inner class Maintenance {
-        private val fleeting =
+        private val fleetingType =
             TaskType.json<Greeting>(
                 "greet",
                 retryPolicy = NoRetryPolicy,
@@ -625,7 +625,7 @@ class WorkerResilienceTest {
                     assertThat(store.sweepStarted.await(10, TimeUnit.SECONDS)).isTrue()
 
                     // Act
-                    val id = pendenz.enqueue(fleeting, Greeting("Ada"))
+                    val id = pendenz.enqueue(fleetingType, Greeting("Ada"))
 
                     // Assert: the sweep still blocks, the task ran anyway
                     awaitStatus(pendenz, id, TaskStatus.SUCCEEDED)
@@ -639,7 +639,7 @@ class WorkerResilienceTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = retaining()
-                val id = pendenz.enqueue(fleeting, Greeting("Bob"))
+                val id = pendenz.enqueue(fleetingType, Greeting("Bob"))
 
                 // Act
                 startWorker(pendenz, maintenanceInterval = Duration.ZERO)
@@ -654,7 +654,7 @@ class WorkerResilienceTest {
         private fun retaining(): Pendenz<Long> =
             Pendenz.create {
                 store(store)
-                register(fleeting) { _, _ -> }
+                register(fleetingType) { _, _ -> }
             }
     }
 
@@ -675,7 +675,7 @@ class WorkerResilienceTest {
                 await atMost Duration.ofSeconds(10) untilAsserted { assertThat(calls.get()).isPositive() }
 
                 // Act
-                val id = pendenz.enqueue(greet, Greeting("Fay"))
+                val id = pendenz.enqueue(greetType, Greeting("Fay"))
 
                 // Assert
                 awaitStatus(pendenz, id, TaskStatus.SUCCEEDED)
@@ -703,7 +703,7 @@ class WorkerResilienceTest {
                 await atMost Duration.ofSeconds(10) untilAsserted { assertThat(timeouts.get()).isGreaterThan(2) }
 
                 // Act
-                val id = pendenz.enqueue(greet, Greeting("Gil"))
+                val id = pendenz.enqueue(greetType, Greeting("Gil"))
 
                 // Assert
                 awaitStatus(pendenz, id, TaskStatus.SUCCEEDED)
@@ -717,10 +717,10 @@ class WorkerResilienceTest {
                 val pendenz =
                     Pendenz.create {
                         store(store)
-                        register(greet) { _, _ -> }
-                        schedule("morning-greeting", greet, Greeting("Hal"), Schedule.every(Duration.ofHours(1)))
+                        register(greetType) { _, _ -> }
+                        schedule("morning-greeting", greetType, Greeting("Hal"), Schedule.every(Duration.ofHours(1)))
                     }
-                val id = pendenz.enqueue(greet, Greeting("Ida"))
+                val id = pendenz.enqueue(greetType, Greeting("Ida"))
 
                 startWorker(pendenz)
 
@@ -732,11 +732,11 @@ class WorkerResilienceTest {
             runBlocking<Unit> {
                 // Arrange
                 store.timeOutNextSweep.set(true)
-                val fleeting = TaskType.json<Greeting>("greet", retention = Retention.delete(Duration.ZERO))
+                val fleetingType = TaskType.json<Greeting>("greet", retention = Retention.delete(Duration.ZERO))
                 val pendenz =
                     Pendenz.create {
                         store(store)
-                        register(fleeting) { _, _ -> }
+                        register(fleetingType) { _, _ -> }
                     }
 
                 startWorker(pendenz, maintenanceInterval = Duration.ofMillis(50))
@@ -748,7 +748,7 @@ class WorkerResilienceTest {
     private fun pendenz(handler: TaskHandler<Long, Greeting>): Pendenz<Long> =
         Pendenz.create {
             store(store)
-            register(greet, handler)
+            register(greetType, handler)
         }
 
     @Suppress("LongParameterList") // one parameter per worker option a test varies, the rest stay at short defaults

@@ -48,18 +48,18 @@ class TaskTypeTest {
 
         @Test
         fun `toBuilder - type with a refusedWriteRetryPeriod, name changed - the variant keeps the value`() {
-            val patient = TaskType.builder("greet", codec).refusedWriteRetryPeriod(Duration.ofSeconds(20)).build()
+            val patientType = TaskType.builder("greet", codec).refusedWriteRetryPeriod(Duration.ofSeconds(20)).build()
 
-            val variant = patient.toBuilder().name("greet-again").build()
+            val variant = patientType.toBuilder().name("greet-again").build()
 
             assertThat(variant.refusedWriteRetryPeriod).isEqualTo(Duration.ofSeconds(20))
         }
 
         @Test
         fun `build - claim batch size of zero - throws IllegalArgumentException as the constructor does`() {
-            val builder = TaskType.builder("greet", codec).claimBatchSize(0)
+            val builderType = TaskType.builder("greet", codec).claimBatchSize(0)
 
-            assertThatThrownBy { builder.build() }
+            assertThatThrownBy { builderType.build() }
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("claimBatchSize")
         }
@@ -68,8 +68,8 @@ class TaskTypeTest {
         fun `toBuilder - variant under another name - fails without retry like the original with NoRetryPolicy`() =
             runBlocking<Unit> {
                 // Arrange
-                val greet = TaskType.builder("greet", codec).retryPolicy(NoRetryPolicy).build()
-                val remind = greet.toBuilder().name("remind").build()
+                val greetType = TaskType.builder("greet", codec).retryPolicy(NoRetryPolicy).build()
+                val remind = greetType.toBuilder().name("remind").build()
                 val pendenz =
                     Pendenz.create {
                         inMemory()

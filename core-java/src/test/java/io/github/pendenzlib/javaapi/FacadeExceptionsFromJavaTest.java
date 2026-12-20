@@ -41,7 +41,7 @@ class FacadeExceptionsFromJavaTest {
     @RegisterExtension
     static final PostgresDatabase db = new PostgresDatabase();
 
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> GREET_TYPE = new TaskType<>("greet", GreetingCodec.INSTANCE);
 
     static final String UNDEFINED_TABLE = "42P01";
 
@@ -51,7 +51,7 @@ class FacadeExceptionsFromJavaTest {
                 .dataSource(db.getDataSource())
                 .enableCycles()
                 .enableResourceLimits()
-                .register(GREET, (ctx, greeting) -> {})
+                .register(GREET_TYPE, (ctx, greeting) -> {})
                 .build();
     }
 
@@ -64,7 +64,7 @@ class FacadeExceptionsFromJavaTest {
                         throw failure;
                     }
                 })
-                .register(GREET, (ctx, greeting) -> {})
+                .register(GREET_TYPE, (ctx, greeting) -> {})
                 .build();
     }
 
@@ -82,7 +82,7 @@ class FacadeExceptionsFromJavaTest {
                 RuntimeException caught = null;
 
                 try {
-                    pendenz.enqueue(GREET, new Greeting("Ada"));
+                    pendenz.enqueue(GREET_TYPE, new Greeting("Ada"));
                 } catch (RuntimeException e) {
                     caught = e;
                 }
@@ -120,7 +120,7 @@ class FacadeExceptionsFromJavaTest {
             IOException unreachable = new IOException("the vault for the database password is unreachable");
             try (PendenzJava<Long> pendenz = queueWhoseProviderThrows(unreachable)) {
 
-                Throwable thrown = catchThrowable(() -> pendenz.enqueue(GREET, new Greeting("Ada")));
+                Throwable thrown = catchThrowable(() -> pendenz.enqueue(GREET_TYPE, new Greeting("Ada")));
 
                 // Assert
                 assertThat(thrown).isInstanceOf(UndeclaredThrowableException.class).hasCause(unreachable);
@@ -133,7 +133,7 @@ class FacadeExceptionsFromJavaTest {
             SQLTransientException busy = new SQLTransientException("the pool has no connection left");
             try (PendenzJava<Long> pendenz = queueWhoseProviderThrows(busy)) {
 
-                Throwable thrown = catchThrowable(() -> pendenz.enqueue(GREET, new Greeting("Ada")));
+                Throwable thrown = catchThrowable(() -> pendenz.enqueue(GREET_TYPE, new Greeting("Ada")));
 
                 // Assert
                 assertThat(thrown).isInstanceOf(PendenzSqlException.class).hasCause(busy);
@@ -147,7 +147,7 @@ class FacadeExceptionsFromJavaTest {
                     new IllegalStateException("could not open a transaction", new SQLException("connection refused", "08001"));
             try (PendenzJava<Long> pendenz = queueWhoseProviderThrows(wrapped)) {
 
-                Throwable thrown = catchThrowable(() -> pendenz.enqueue(GREET, new Greeting("Ada")));
+                Throwable thrown = catchThrowable(() -> pendenz.enqueue(GREET_TYPE, new Greeting("Ada")));
 
                 assertThat(thrown).isSameAs(wrapped);
             }
@@ -175,7 +175,7 @@ class FacadeExceptionsFromJavaTest {
                 SQLException caught = null;
 
                 try {
-                    pendenz.enqueue(closed, GREET, new Greeting("Ada"));
+                    pendenz.enqueue(closed, GREET_TYPE, new Greeting("Ada"));
                 } catch (SQLException e) {
                     caught = e;
                 }
@@ -188,7 +188,7 @@ class FacadeExceptionsFromJavaTest {
         void enqueueAll_connectionIsClosed_sqlExceptionCaughtByItsType() throws SQLException {
             try (PendenzJava<Long> pendenz = queueWithoutTables()) {
                 Connection closed = closedConnection();
-                List<EnqueueRequest<Long, ?>> requests = List.of(new EnqueueRequest<>(GREET, new Greeting("Ada")));
+                List<EnqueueRequest<Long, ?>> requests = List.of(new EnqueueRequest<>(GREET_TYPE, new Greeting("Ada")));
                 SQLException caught = null;
 
                 try {
@@ -208,7 +208,7 @@ class FacadeExceptionsFromJavaTest {
                 SQLException caught = null;
 
                 try {
-                    pendenz.cycles().start(closed, GREET, CycleTaskDefinition.of(List.of(new Greeting("Ada"))));
+                    pendenz.cycles().start(closed, GREET_TYPE, CycleTaskDefinition.of(List.of(new Greeting("Ada"))));
                 } catch (SQLException e) {
                     caught = e;
                 }
@@ -320,14 +320,14 @@ class FacadeExceptionsFromJavaTest {
             AtomicReference<PendenzJava<Long>> queue = new AtomicReference<>();
             try (PendenzJava<Long> pendenz = PendenzJava.builder(db.createTable("handler_calls_facade"))
                     .dataSource(db.getDataSource())
-                    .register(GREET, (ctx, greeting) -> {
+                    .register(GREET_TYPE, (ctx, greeting) -> {
                         while (true) {
                             queue.get().find(4711L);
                         }
                     })
                     .build()) {
                 queue.set(pendenz);
-                Long id = pendenz.enqueue(GREET, new Greeting("Ada"));
+                Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Ada"));
 
                 // Act
                 pendenz.runPending(WorkerOptions.builder().executionTimeout(Duration.ofMillis(300)).build());
@@ -346,7 +346,7 @@ class FacadeExceptionsFromJavaTest {
                     PendenzJava<Long> pendenz = PendenzJava.builder(db.createTable("handler_interrupted_elsewhere"))
                     .dataSource(db.getDataSource())
                     .handlerExecutor(oneThread)
-                    .register(GREET, (ctx, greeting) -> {
+                    .register(GREET_TYPE, (ctx, greeting) -> {
                         if (greeting.name().equals("Ada")) {
                             // Not the cancellation of the handler: an interrupt the worker knows nothing of
                             Thread.currentThread().interrupt();
@@ -357,9 +357,9 @@ class FacadeExceptionsFromJavaTest {
                     })
                     .build()) {
                 queue.set(pendenz);
-                pendenz.enqueue(GREET, new Greeting("Ada"));
+                pendenz.enqueue(GREET_TYPE, new Greeting("Ada"));
                 pendenz.runPending();
-                Long next = pendenz.enqueue(GREET, new Greeting("Grace"));
+                Long next = pendenz.enqueue(GREET_TYPE, new Greeting("Grace"));
 
                 // Act
                 pendenz.runPending();
@@ -376,7 +376,7 @@ class FacadeExceptionsFromJavaTest {
         @Test
         void enqueueAsync_tableDoesNotExist_joinAndGetCarryTheSqlExceptionAsBefore() {
             try (PendenzJava<Long> pendenz = queueWithoutTables()) {
-                CompletableFuture<Long> future = pendenz.enqueueAsync(GREET, new Greeting("Ada"));
+                CompletableFuture<Long> future = pendenz.enqueueAsync(GREET_TYPE, new Greeting("Ada"));
 
                 // Act
                 Throwable joined = catchThrowable(future::join);

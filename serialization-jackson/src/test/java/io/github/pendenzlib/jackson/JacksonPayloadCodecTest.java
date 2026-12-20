@@ -165,12 +165,12 @@ class JacksonPayloadCodecTest {
         @Test
         void runPending_recordPayloadThroughTheJavaFacade_reachesTheHandlerDecoded() {
             // Arrange
-            TaskType<SendInvoice> sendInvoice = new TaskType<>("send-invoice", JacksonPayloadCodec.of(SendInvoice.class));
+            TaskType<SendInvoice> sendInvoiceType = new TaskType<>("send-invoice", JacksonPayloadCodec.of(SendInvoice.class));
             List<SendInvoice> sent = new CopyOnWriteArrayList<>();
             try (PendenzJava<Long> pendenz =
-                    PendenzJava.builder().inMemory().register(sendInvoice, (ctx, p) -> sent.add(p)).build()) {
+                    PendenzJava.builder().inMemory().register(sendInvoiceType, (ctx, p) -> sent.add(p)).build()) {
                 SendInvoice invoice = new SendInvoice(42, "EUR", LocalDate.of(2026, 11, 30));
-                Long id = pendenz.enqueue(sendInvoice, invoice);
+                Long id = pendenz.enqueue(sendInvoiceType, invoice);
 
                 pendenz.runPending();
 

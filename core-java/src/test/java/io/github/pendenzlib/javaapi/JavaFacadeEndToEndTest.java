@@ -27,7 +27,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 /** The facade against a real PostgreSQL: the caller's transaction and a worker, from Java. */
 class JavaFacadeEndToEndTest {
 
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> GREET_TYPE = new TaskType<>("greet", GreetingCodec.INSTANCE);
 
     @RegisterExtension
     static final PostgresDatabase db = new PostgresDatabase();
@@ -50,7 +50,7 @@ class JavaFacadeEndToEndTest {
                 // Act
                 try (Connection connection = db.getDataSource().getConnection()) {
                     connection.setAutoCommit(false);
-                    id = pendenz.enqueue(connection, GREET, new Greeting("Ada"));
+                    id = pendenz.enqueue(connection, GREET_TYPE, new Greeting("Ada"));
                     connection.rollback();
                 }
 
@@ -68,7 +68,7 @@ class JavaFacadeEndToEndTest {
                 // Act
                 try (Connection connection = db.getDataSource().getConnection()) {
                     connection.setAutoCommit(false);
-                    id = pendenz.enqueue(connection, GREET, new Greeting("Bob"));
+                    id = pendenz.enqueue(connection, GREET_TYPE, new Greeting("Bob"));
                     connection.commit();
                 }
 
@@ -85,7 +85,7 @@ class JavaFacadeEndToEndTest {
             // Arrange
             List<String> greeted = new CopyOnWriteArrayList<>();
             try (PendenzJava<Long> pendenz = pendenz((ctx, p) -> greeted.add(p.name()))) {
-                Long id = pendenz.enqueue(GREET, new Greeting("Cleo"));
+                Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Cleo"));
 
                 // Act
                 WorkerHandle worker =
@@ -113,7 +113,7 @@ class JavaFacadeEndToEndTest {
             try (PendenzJava<Long> pendenz = PendenzJava.builder(table)
                     .dataSource(db.getDataSource())
                     .enableCycles(cycles)
-                    .register(GREET, (ctx, p) -> {})
+                    .register(GREET_TYPE, (ctx, p) -> {})
                     .build()) {
                 Long id;
 
@@ -121,7 +121,7 @@ class JavaFacadeEndToEndTest {
                 try (Connection connection = db.getDataSource().getConnection()) {
                     connection.setAutoCommit(false);
                     id = pendenz.cycles()
-                            .start(connection, GREET, CycleTaskDefinition.of(List.of(new Greeting("Ada"))));
+                            .start(connection, GREET_TYPE, CycleTaskDefinition.of(List.of(new Greeting("Ada"))));
                     connection.rollback();
                 }
 
@@ -156,11 +156,11 @@ class JavaFacadeEndToEndTest {
             CountingProvider provider = new CountingProvider();
             try (PendenzJava<Long> pendenz = PendenzJava.builder(table)
                     .connectionProvider(provider)
-                    .register(GREET, (ctx, p) -> {})
+                    .register(GREET_TYPE, (ctx, p) -> {})
                     .build()) {
 
                 // Act
-                Long id = pendenz.enqueue(GREET, new Greeting("Bob"));
+                Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Bob"));
 
                 // Assert
                 assertThat(pendenz.find(id).orElseThrow().getStatus()).isEqualTo(TaskStatus.PENDING);
@@ -170,6 +170,6 @@ class JavaFacadeEndToEndTest {
     }
 
     private PendenzJava<Long> pendenz(JavaTaskHandler<Long, Greeting> handler) {
-        return PendenzJava.builder(table).dataSource(db.getDataSource()).register(GREET, handler).build();
+        return PendenzJava.builder(table).dataSource(db.getDataSource()).register(GREET_TYPE, handler).build();
     }
 }

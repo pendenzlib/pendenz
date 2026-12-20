@@ -23,7 +23,7 @@ class PayloadMappingTest {
             PayloadColumn("due_at", SqlType.TIMESTAMPTZ),
         )
 
-    private val sendInvoice =
+    private val sendInvoiceType =
         TaskType.columns<SendInvoice>(
             "send-invoice",
             columns,
@@ -41,7 +41,7 @@ class PayloadMappingTest {
     inner class Encode {
         @Test
         fun `encode - optional field null - writes null into the column`() {
-            val values = sendInvoice.encode(SendInvoice(42, "EUR", null))
+            val values = sendInvoiceType.encode(SendInvoice(42, "EUR", null))
 
             assertThat(values)
                 .containsEntry("invoice_id", 42L)
@@ -52,7 +52,7 @@ class PayloadMappingTest {
         @Test
         fun `encode - mapping writes an undeclared column - throws IllegalArgumentException`() {
             // Arrange
-            val sloppy =
+            val sloppyType =
                 TaskType.columns<SendInvoice>(
                     "sloppy",
                     columns,
@@ -60,7 +60,7 @@ class PayloadMappingTest {
                     toPayload = { SendInvoice(it.getLong("invoice_id"), "EUR", null) },
                 )
 
-            assertThatThrownBy { sloppy.encode(SendInvoice(1, "EUR", null)) }
+            assertThatThrownBy { sloppyType.encode(SendInvoice(1, "EUR", null)) }
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("customer")
                 .hasMessageContaining("name them in the columns of its payload mapping")
@@ -73,21 +73,21 @@ class PayloadMappingTest {
         fun `decode - all columns present - builds the payload`() {
             val due = Instant.parse("2026-11-30T00:00:00Z")
 
-            val payload = sendInvoice.decode(mapOf("invoice_id" to 42L, "currency" to "CHF", "due_at" to due), 1)
+            val payload = sendInvoiceType.decode(mapOf("invoice_id" to 42L, "currency" to "CHF", "due_at" to due), 1)
 
             assertThat(payload).isEqualTo(SendInvoice(42, "CHF", due))
         }
 
         @Test
         fun `decode - required column absent - throws NoSuchElementException naming the column`() {
-            assertThatThrownBy { sendInvoice.decode(mapOf("currency" to "EUR"), 1) }
+            assertThatThrownBy { sendInvoiceType.decode(mapOf("currency" to "EUR"), 1) }
                 .isInstanceOf(NoSuchElementException::class.java)
                 .hasMessageContaining("invoice_id")
         }
 
         @Test
         fun `decode - column holds another type - throws ClassCastException naming both types`() {
-            assertThatThrownBy { sendInvoice.decode(mapOf("invoice_id" to "forty-two", "currency" to "EUR"), 1) }
+            assertThatThrownBy { sendInvoiceType.decode(mapOf("invoice_id" to "forty-two", "currency" to "EUR"), 1) }
                 .isInstanceOf(ClassCastException::class.java)
                 .hasMessageContaining("String")
                 .hasMessageContaining("Long")
@@ -97,7 +97,7 @@ class PayloadMappingTest {
         fun `decode - older version with a column upgrade - applies it before reading`() {
             // Arrange
             val addCurrency = PayloadMigrator { it + ("currency" to "EUR") }
-            val v2 =
+            val v2Type =
                 TaskType.columns<SendInvoice>(
                     "send-invoice",
                     columns,
@@ -107,7 +107,7 @@ class PayloadMappingTest {
                     payloadMigrators = mapOf(1 to addCurrency),
                 )
 
-            val payload = v2.decode(mapOf("invoice_id" to 7L), storedVersion = 1)
+            val payload = v2Type.decode(mapOf("invoice_id" to 7L), storedVersion = 1)
 
             assertThat(payload.currency).isEqualTo("EUR")
         }
@@ -118,16 +118,16 @@ class PayloadMappingTest {
         @Test
         fun `payloadColumnsOf - types sharing a column of the same type - lists it once`() {
             // Arrange
-            val mail =
+            val mailType =
                 TaskType.columns<Long>("mail", listOf(PayloadColumn("ticket_id", SqlType.BIGINT)), {
                     mapOf("ticket_id" to it)
                 }, { it.getLong("ticket_id") })
-            val credit =
+            val creditType =
                 TaskType.columns<Long>("credit", listOf(PayloadColumn("ticket_id", SqlType.BIGINT)), {
                     mapOf("ticket_id" to it)
                 }, { it.getLong("ticket_id") })
 
-            val union = payloadColumnsOf(listOf(mail, credit, sendInvoice))
+            val union = payloadColumnsOf(listOf(mailType, creditType, sendInvoiceType))
 
             assertThat(union.map { it.name }).containsExactly("ticket_id", "invoice_id", "currency", "due_at")
         }
@@ -135,16 +135,16 @@ class PayloadMappingTest {
         @Test
         fun `payloadColumnsOf - two types disagree on a column's type - throws IllegalArgumentException`() {
             // Arrange
-            val asText =
+            val asTextType =
                 TaskType.columns<String>("a", listOf(PayloadColumn("ticket_id", SqlType.TEXT)), {
                     mapOf("ticket_id" to it)
                 }, { it.getString("ticket_id") })
-            val asNumber =
+            val asNumberType =
                 TaskType.columns<Long>("b", listOf(PayloadColumn("ticket_id", SqlType.BIGINT)), {
                     mapOf("ticket_id" to it)
                 }, { it.getLong("ticket_id") })
 
-            assertThatThrownBy { payloadColumnsOf(listOf(asText, asNumber)) }
+            assertThatThrownBy { payloadColumnsOf(listOf(asTextType, asNumberType)) }
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("ticket_id")
                 .hasMessageContaining("with one type")

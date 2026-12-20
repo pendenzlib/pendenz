@@ -17,7 +17,7 @@ import kotlin.system.exitProcess
 /**
  * A worker in a JVM of its own, for tests that need a second process on
  * the same table: one that can be killed without warning. Its handler
- * for [HANDOVER] never finishes on its own, so whatever completes the
+ * for [HANDOVER_TYPE] never finishes on its own, so whatever completes the
  * task did so in another process; a completion writes the worker's id
  * into the log table, so the test can see who did.
  */
@@ -28,7 +28,7 @@ object WorkerProcess {
     )
 
     /** A killed worker's attempt counts as failed (ADR 0026); the retry follows one second later, no jitter. */
-    val HANDOVER: TaskType<Handover> =
+    val HANDOVER_TYPE: TaskType<Handover> =
         TaskType.json<Handover>("handover", retryPolicy = ExponentialBackoffRetryPolicy(jitter = 0.0))
 
     /**
@@ -95,7 +95,7 @@ object WorkerProcess {
             Pendenz.create(TaskTable(name = tableName)) {
                 dataSource(dataSource)
                 workerId(workerId)
-                register(HANDOVER) { _, _ ->
+                register(HANDOVER_TYPE) { _, _ ->
                     delay(HANDLER_MILLIS) // never ends within a test: only a kill ends this handler
                     logCompletion(dataSource, logTable, workerId)
                 }

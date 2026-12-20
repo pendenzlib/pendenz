@@ -31,16 +31,16 @@ import org.junit.jupiter.api.Test;
  */
 class PendenzJavaTest {
 
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> GREET_TYPE = new TaskType<>("greet", GreetingCodec.INSTANCE);
 
     @Nested
     class Enqueue {
         @Test
         void enqueue_defaultTable_returnsALongIdAndFindReadsItBack() {
             // Arrange
-            try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build()) {
+            try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, p) -> {}).build()) {
 
-                Long id = pendenz.enqueue(GREET, new Greeting("Ada"));
+                Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Ada"));
 
                 // Assert
                 Optional<TaskRecord<Long>> record = pendenz.find(id);
@@ -55,11 +55,11 @@ class PendenzJavaTest {
             // Arrange
             TaskTable<UUID> table = new TaskTable<>(IdType.UUID, "greeting_task");
             UUID chosen = UUID.fromString("7d3f0a5e-2c1b-4e8a-9f6d-0b1c2d3e4f50");
-            try (PendenzJava<UUID> pendenz = PendenzJava.builder(table).inMemory().register(GREET, (ctx, p) -> {}).build()) {
+            try (PendenzJava<UUID> pendenz = PendenzJava.builder(table).inMemory().register(GREET_TYPE, (ctx, p) -> {}).build()) {
                 EnqueueOptions<UUID> options =
                         EnqueueOptions.<UUID>builder().id(chosen).idempotencyKey("ticket-4711").createdBy("ada").build();
 
-                UUID id = pendenz.enqueue(GREET, new Greeting("Bob"), options);
+                UUID id = pendenz.enqueue(GREET_TYPE, new Greeting("Bob"), options);
 
                 // Assert
                 assertThat(id).isEqualTo(chosen);
@@ -71,11 +71,11 @@ class PendenzJavaTest {
 
         @Test
         void enqueue_optionsWithResourceAndCorrelation_storesBoth() {
-            try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build()) {
+            try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, p) -> {}).build()) {
                 EnqueueOptions<Long> options =
                         EnqueueOptions.<Long>builder().resource("mail-server").correlationId("order-77").build();
 
-                Long id = pendenz.enqueue(GREET, new Greeting("Dan"), options);
+                Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Dan"), options);
 
                 // Assert
                 TaskRecord<Long> record = pendenz.find(id).orElseThrow();
@@ -86,9 +86,9 @@ class PendenzJavaTest {
 
         @Test
         void enqueueAsync_defaultTable_completesWithTheId() throws Exception {
-            try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build()) {
+            try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, p) -> {}).build()) {
 
-                Long id = pendenz.enqueueAsync(GREET, new Greeting("Cleo")).get();
+                Long id = pendenz.enqueueAsync(GREET_TYPE, new Greeting("Cleo")).get();
 
                 assertThat(pendenz.findAsync(id).get()).isPresent();
             }
@@ -102,8 +102,8 @@ class PendenzJavaTest {
             // Arrange
             List<String> greeted = new CopyOnWriteArrayList<>();
             try (PendenzJava<Long> pendenz =
-                    PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> greeted.add(p.name())).build()) {
-                Long id = pendenz.enqueue(GREET, new Greeting("Dan"));
+                    PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, p) -> greeted.add(p.name())).build()) {
+                Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Dan"));
 
                 int ran = pendenz.runPending();
 
@@ -117,15 +117,15 @@ class PendenzJavaTest {
         @Test
         void startWorker_blockingHandlerThatThrows_recordsRetryPendingWithTheMessage() {
             // Arrange
-            TaskType<Greeting> flaky =
+            TaskType<Greeting> flakyType =
                     new TaskType<>("flaky", GreetingCodec.INSTANCE, new ExponentialBackoffRetryPolicy(3, Duration.ofMinutes(1)));
             try (PendenzJava<Long> pendenz = PendenzJava.builder()
                     .inMemory()
-                    .register(flaky, (ctx, p) -> {
+                    .register(flakyType, (ctx, p) -> {
                         throw new IllegalStateException("mail server down");
                     })
                     .build()) {
-                Long id = pendenz.enqueue(flaky, new Greeting("Eve"));
+                Long id = pendenz.enqueue(flakyType, new Greeting("Eve"));
 
                 // Act
                 try (WorkerHandle worker = pendenz.startWorker(WorkerOptions.builder().pollInterval(Duration.ofMillis(20)).build())) {
@@ -146,7 +146,7 @@ class PendenzJavaTest {
             // Arrange: a handler that sleeps through the interrupt, as blocking code that ignores interrupts does
             PendenzJava<Long> pendenz = PendenzJava.builder()
                     .inMemory()
-                    .register(GREET, (ctx, p) -> {
+                    .register(GREET_TYPE, (ctx, p) -> {
                         long until = System.currentTimeMillis() + 400;
                         while (System.currentTimeMillis() < until) {
                             try {
@@ -157,7 +157,7 @@ class PendenzJavaTest {
                         }
                     })
                     .build();
-            Long id = pendenz.enqueue(GREET, new Greeting("Gus"));
+            Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Gus"));
             pendenz.startWorker(WorkerOptions.builder()
                     .pollInterval(Duration.ofMillis(20))
                     .shutdownTimeout(Duration.ofMillis(50))
@@ -175,7 +175,7 @@ class PendenzJavaTest {
         @Test
         void close_workerRunning_stopsItAndReturns() {
             // Arrange
-            PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build();
+            PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, p) -> {}).build();
             WorkerHandle worker = pendenz.startWorker();
 
             pendenz.close();
@@ -201,8 +201,8 @@ class PendenzJavaTest {
             // Arrange
             CountingListener listener = new CountingListener();
             try (PendenzJava<Long> pendenz =
-                    PendenzJava.builder().inMemory().listener(listener).register(GREET, (ctx, p) -> {}).build()) {
-                Long id = pendenz.enqueue(GREET, new Greeting("Fay"));
+                    PendenzJava.builder().inMemory().listener(listener).register(GREET_TYPE, (ctx, p) -> {}).build()) {
+                Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Fay"));
 
                 pendenz.runPending();
 
@@ -226,10 +226,10 @@ class PendenzJavaTest {
                     .store(store)
                     .clock(clock)
                     .listener(listener)
-                    .register(GREET, (ctx, p) -> {})
+                    .register(GREET_TYPE, (ctx, p) -> {})
                     .build()) {
-                Long id = pendenz.enqueue(GREET, new Greeting("Hal"));
-                store.claimAndDie(GREET.getName(), clock.instant());
+                Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Hal"));
+                store.claimAndDie(GREET_TYPE.getName(), clock.instant());
                 clock.advance(Duration.ofSeconds(1));
 
                 // Act

@@ -15,7 +15,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 /** The comparison of the queue's clock with the database's time from Java (ADR 0058). */
 class ClockDifferenceFromJavaTest {
 
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> GREET_TYPE = new TaskType<>("greet", GreetingCodec.INSTANCE);
 
     @RegisterExtension
     static final PostgresDatabase db = new PostgresDatabase();
@@ -28,7 +28,7 @@ class ClockDifferenceFromJavaTest {
         try (PendenzJava<Long> pendenz = PendenzJava.builder(table)
                 .dataSource(db.getDataSource())
                 .clock(ahead)
-                .register(GREET, (ctx, p) -> {})
+                .register(GREET_TYPE, (ctx, p) -> {})
                 .build()) {
 
             // Act
@@ -43,7 +43,7 @@ class ClockDifferenceFromJavaTest {
     @Test
     void measureClockDifference_inMemoryStore_empty() {
         try (PendenzJava<Long> pendenz =
-                PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build()) {
+                PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, p) -> {}).build()) {
 
             Optional<Duration> difference = pendenz.measureClockDifference();
 

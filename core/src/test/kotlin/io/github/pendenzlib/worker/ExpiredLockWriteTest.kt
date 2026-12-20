@@ -94,7 +94,7 @@ class ExpiredLockWriteTest {
     private val clock = MutableClock()
     private val inner = InMemoryTaskStore(IdType.BIGINT)
     private val store = Refusing(inner)
-    private val closeInvoice = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
+    private val closeInvoiceType = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
     private val events = CopyOnWriteArrayList<String>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()
@@ -208,7 +208,7 @@ class ExpiredLockWriteTest {
                 store.failure = { _, _ -> SQLException("deadlock detected", "40P01") }
                 val pendenz = pendenz()
                 expiredLockOf("2026-0122")
-                val due = pendenz.enqueue(closeInvoice, Invoice("2026-0123"))
+                val due = pendenz.enqueue(closeInvoiceType, Invoice("2026-0123"))
 
                 // Act
                 val ran = pendenz.runPending()
@@ -225,7 +225,7 @@ class ExpiredLockWriteTest {
                 val pendenz = pendenz()
                 expiredLockOf("2026-0132")
                 expiredLockOf("2026-0133")
-                pendenz.enqueue(closeInvoice, Invoice("2026-0134"))
+                pendenz.enqueue(closeInvoiceType, Invoice("2026-0134"))
                 store.failure = { _, _ ->
                     clock.advance(Duration.ofSeconds(40))
                     SQLException("deadlock detected", "40P01")
@@ -372,8 +372,17 @@ class ExpiredLockWriteTest {
 
     /** Enqueues an invoice, lets a worker claim it and die, and moves the clock past its lock; returns the id. */
     private suspend fun expiredLockOf(number: String): Long {
-        val id = pendenz().enqueue(closeInvoice, Invoice(number))
-        val claimed = store.runInTransaction { store.claim(it, "dead-worker", setOf(closeInvoice.name), 1, clock.now) }
+        val id = pendenz().enqueue(closeInvoiceType, Invoice(number))
+        val claimed =
+            store.runInTransaction {
+                store.claim(
+                    it,
+                    "dead-worker",
+                    setOf(closeInvoiceType.name),
+                    1,
+                    clock.now,
+                )
+            }
         assertThat(claimed.map { it.id }).describedAs("the claim of the dead worker").containsExactly(id)
         clock.advance(Duration.ofMinutes(2))
         return id
@@ -384,7 +393,7 @@ class ExpiredLockWriteTest {
             store(store)
             clock(clock)
             listener(Recording())
-            register(closeInvoice) { _, _ -> }
+            register(closeInvoiceType) { _, _ -> }
         }
 
     private fun startWorker(pendenz: Pendenz<Long>): Job {
