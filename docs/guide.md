@@ -72,13 +72,13 @@ and the parts an application replaces have a package each below it
 
 | Package | Holds |
 |---|---|
-| root | `Pendenz`, `WorkerOptions`, `TaskType`, the handler and its context, results, `Hold`, `Retention`, the retry policy, the exceptions a handler throws, `EnqueueOptions`, `EnqueueRequest`, the status model and the read model |
+| root | `Pendenz`, `WorkerOptions`, `TaskType`, the handler and its context, results, `HoldOnEnqueueRule`, `Retention`, the retry policy, the exceptions a handler throws, `EnqueueOptions`, `EnqueueRequest`, the status model and the read model |
 | `payload` | `PayloadCodec`, `PayloadMapping` and its columns, `PayloadMigrator` |
 | `schedule` | `Schedule`, `ScheduleState` |
 | `cycle` | `Cycles`, `CycleOptions`, `PlanOptions`, `CycleTaskDefinition`, `CycleSource`, `CycleRecurrence`, `CycleRecord`, `CycleStatus` and the other types of cycles |
 | `resource` | `Resources`, `TaskResourceAssignment`, `ResourceLimit`, `ResourceRate`, `ResourceBlock` |
 | `claim` | `ClaimStrategy`, `FairClaimStrategy`, `FifoClaimStrategy` |
-| `listener` | `TaskListener`, `TaskInterceptor`, `LastErrorFormatter`, `CallerContextProvider`, `OperatorMove`, `Action` |
+| `listener` | `TaskListener`, `TaskInterceptor`, `LastErrorFormatter`, `CallerContextProvider`, `OperatorMove`, `QueueOperation` |
 | `connection` | `ConnectionProvider` |
 | `schema` | the table mappings, the DDL generators, the schema check |
 | `store` | the store SPI: `TaskStore`, `CycleStore` and the types they exchange |
@@ -485,7 +485,7 @@ current definitions. A `CHECK` constraint that still lists `REJECTED` or
 writes, and a `_due_idx` whose predicate still names both `SCHEDULED`
 and `RETRY_PENDING` keeps serving the promotion; it may be dropped and
 generated anew. A row left as `RETRY_PENDING` is not promoted, and
-`find` and `tasks` cannot read it. Before the first
+`find` and `readTasks` cannot read it. Before the first
 sweep, look at the retention rules: `Retention.delete` and
 `Retention.archive` now remove failed rows as well, see
 [Retention](#retention).
@@ -719,15 +719,15 @@ without the follow-ups and cycles
 
 How long it repeats depends on the failure. A write the database
 refuses, SQL state class 22, 23 or 42, does not change by waiting and
-is repeated for `refusedWriteRetry`, 300 ms by default. Any other
+is repeated for `refusedWriteRetryPeriod`, 300 ms by default. Any other
 failure, such as a lost connection, is repeated for half the lock
 timeout.
 
 | The attempt | The write | Repeated for | Recorded then | `last_error` |
 |---|---|---|---|---|
-| had failed already | refused | `refusedWriteRetry` | the status the retry policy had chosen | class name of the exception |
+| had failed already | refused | `refusedWriteRetryPeriod` | the status the retry policy had chosen | class name of the exception |
 | had failed already | failed otherwise | half the lock timeout | the status the retry policy had chosen | the handler's error |
-| succeeded, was rejected, deferred or handed over | refused | `refusedWriteRetry` | a failed attempt; `FAILED` under `ExponentialBackoffRetryPolicy` | `outcome SUCCEEDED could not be recorded: ...` |
+| succeeded, was rejected, deferred or handed over | refused | `refusedWriteRetryPeriod` | a failed attempt; `FAILED` under `ExponentialBackoffRetryPolicy` | `outcome SUCCEEDED could not be recorded: ...` |
 | succeeded, was rejected, deferred or handed over | failed otherwise | half the lock timeout | a failed attempt; the next attempt under `ExponentialBackoffRetryPolicy` | `outcome SUCCEEDED could not be recorded: ...` |
 
 When this second write fails as well, the row stays `RUNNING` until its
@@ -770,7 +770,7 @@ A `LastErrorFormatter` receives the exception and decides otherwise.
 
 While the write is repeated, the worker keeps the handler's result and
 the task keeps its place among the worker's `parallelism`. A task type
-whose handler is costly to run again sets a longer `refusedWriteRetry`,
+whose handler is costly to run again sets a longer `refusedWriteRetryPeriod`,
 up to half the worker's lock timeout: when the cause is removed within
 it, by a migration or by correcting a row, the same write succeeds and
 the handler does not run again.
@@ -969,9 +969,9 @@ pendenz.startWorker(applicationScope, WorkerOptions(parallelism = 8, executionTi
 | `failureLogInterval` | 1 min | how often a step the worker repeats writes its log entry while it keeps failing; zero logs every failure, the most is a day ([ADR 0065](adr/0065-the-log-of-a-step-that-keeps-failing.md)) |
 | `retentionBatchSize` | 1000 | rows one retention statement removes at most |
 | `promotionBatchSize` | 10 000 | due tasks one poll moves to `PENDING` at most, the longest due first; a full batch is followed by the next poll at once ([ADR 0050](adr/0050-a-promotion-that-fails.md)) |
-| `wakeUp` | `WorkerWakeUpStrategy.POLLING` | how the worker waits; `PostgresNotifyWorkerWakeUpStrategy` wakes it on commit ([ADR 0014](adr/0014-wait-instead-of-poll.md)) |
+| `wakeUpStrategy` | `WorkerWakeUpStrategy.POLLING` | how the worker waits; `PostgresNotifyWorkerWakeUpStrategy` wakes it on commit ([ADR 0014](adr/0014-wait-instead-of-poll.md)) |
 | `claimStrategy` | `FairClaimStrategy()` | which due tasks a poll takes; `FifoClaimStrategy` for arrival order ([ADR 0015](adr/0015-claim-strategy.md)) |
-| `refusedWriteRetry` | 300 ms | how long the write of an outcome is repeated when the database refuses it, at most half `lockTimeout`; a task type can set its own ([ADR 0048](adr/0048-an-outcome-that-cannot-be-written.md)) |
+| `refusedWriteRetryPeriod` | 300 ms | how long the write of an outcome is repeated when the database refuses it, at most half `lockTimeout`; a task type can set its own ([ADR 0048](adr/0048-an-outcome-that-cannot-be-written.md)) |
 
 Values that cannot work, such as a `lockTimeout` shorter than two
 heartbeats, are refused when the options are built. From Java,
@@ -1396,7 +1396,7 @@ val sendInvoice = TaskType.json<SendInvoice>(
 ## Read and steer from code
 
 What the SQL recipes do, the queue also does from code, with listener
-events. `find` reads one task, `tasks` lists them
+events. `find` reads one task, `readTasks` lists them
 newest first:
 
 ```kotlin
@@ -1409,8 +1409,9 @@ val nextPage = pendenz.readTasks(query.continueAfter(page.last()))
 
 `TaskQuery` filters by `createdBy`, `types`, `statuses`,
 `correlationId`, `lane` and `parentId`, all optional; `limit` is 50 by
-default and at most 1000. Pages continue with `after`, and neither skip
-nor repeat a task while new ones arrive. `TaskQuery.builder()` sets the
+default and at most 1000. `query.continueAfter(lastTask)` asks for the
+next page; pages neither skip nor repeat a task while new ones arrive.
+`TaskQuery.builder()` sets the
 same filters one at a time, and its `cycle(id)` asks for the tasks of
 one cycle: `TaskQuery.builder().cycle(october).build()`. A `TaskRecord` has every mapped
 column: status, attempts, `lastError`, `statusReason`, run and creation
@@ -1539,7 +1540,7 @@ There is no switch for a whole queue. What stops which work:
 | `cycles.pause(id)` | the waiting tasks of one cycle: they are `ON_HOLD` until `cycles.resume` | running tasks of the cycle; tasks that are held already keep their own reason |
 | `cycles.pause(id)` on a planned cycle | its start, and with it the start of every cycle planned behind it, until `cycles.resume` ([ADR 0064](adr/0064-pausing-a-planned-cycle.md)) | a start that is running: the pause waits for it and pauses the started cycle |
 | `hold(id, reason)` | one task that waits | a running task |
-| `Hold.always(reason)` on the task type | every task of the type from its enqueue on, until someone resumes it | tasks enqueued before the type had the rule |
+| `HoldOnEnqueueRule.always(reason)` on the task type | every task of the type from its enqueue on, until it is resumed | tasks enqueued before the type had the rule |
 | stopping the workers | everything on that queue | nothing; tasks stay as they are and run when a worker starts |
 
 Of several limit rows that match a resource the longest name wins:
