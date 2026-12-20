@@ -64,5 +64,6 @@ file and line:
 4. What the review did not read.
 
 A public name is marked as such; its rename breaks applications and
-needs a line in `CHANGELOG.md`. Names in strings, resources and
-Markdown that would have to follow a rename are listed with it.
+needs a line in `CHANGELOG.md`. Names in strings, resources, Markdown,
+KDoc, test names and build descriptions that would have to follow a
+rename are listed with it.
