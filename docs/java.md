@@ -134,8 +134,8 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   with the task's outcome; description, priority, id and resource are
   set in a lambda:
   `ctx.startCycle(SEND_INVOICE, tasks, o -> o.description("October"))`.
-- A handler defers its task, blocks its resource or hands the task to a
-  person by throwing `RetryLaterException`, `ResourceUnavailableException`
+- A handler defers its task, blocks its resource or hands the task
+  over to an operator by throwing `RetryLaterException`, `ResourceUnavailableException`
   or `HandOverException`, unchecked like any other exception; see
   [`concepts.md`](concepts.md#decisions-a-handler-reports).
 - The blocking methods of the facade throw no checked exception

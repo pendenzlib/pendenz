@@ -59,7 +59,7 @@ lay ahead, as for a scheduled task that was cancelled, becomes now, so
 instead (see below). `attempts` keeps counting, so the row tells the
 whole story. Reset it to 0 if you want the retry policy to start over.
 
-`status_reason` holds what somebody said about the status the task
+`status_reason` holds the reason given for the status the task
 leaves, the reason of a cancel or of a refused result, and is cleared;
 `last_error` holds what the last failed attempt left and stays until the
 next outcome
@@ -112,7 +112,7 @@ the handler may still be running.
 ## Hold a task and resume it
 
 A task that waits to run is held with a reason. It stays `ON_HOLD`,
-with the reason in `status_reason`, until somebody resumes, completes or
+with the reason in `status_reason`, until an operator resumes, completes or
 cancels it ([ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)).
 The error of an earlier attempt stays in `last_error`.
 
@@ -124,7 +124,7 @@ WHERE id = 42 AND status IN ('PENDING', 'SCHEDULED');
 ```
 
 A failed task is finished and stays where it is; nothing runs it unless
-somebody restarts it.
+an operator restarts it.
 
 Resuming gives the task back to the queue with the run time it has:
 `PENDING` when it is due, `SCHEDULED` when the run time lies ahead. The

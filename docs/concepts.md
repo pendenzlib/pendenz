@@ -16,7 +16,7 @@ enforces the legal transitions, and so do the generated SQL functions
 | `PENDING` | Pendenz | Due, waiting to be claimed |
 | `SCHEDULED` | Pendenz | Run time in the future: planned for later, waiting for its next attempt after a failure, or deferred by its handler |
 | `RUNNING` | Pendenz | Claimed, heartbeat running |
-| `ON_HOLD` | a person | Held with a reason, by the rule of its type, an operator, its handler or the pause of its cycle; runs when it is resumed |
+| `ON_HOLD` | an operator | Held with a reason, by the rule of its type, an operator, its handler or the pause of its cycle; runs when it is resumed |
 | `SUCCEEDED` | nobody | Finished: done |
 | `FAILED` | nobody | Finished: attempts exhausted, or the result refused by validation |
 | `CANCELLED` | nobody | Finished: stopped before it ran, or while it ran |
@@ -37,8 +37,8 @@ Two columns hold text about a task, and neither is written for the
 other. `last_error` holds what the last failed attempt left. The next
 failed attempt replaces it, a success or a refused result clears it,
 and a hand-over or a deferral keeps it: on a task that is `ON_HOLD` or
-`SCHEDULED` it can be the error of an attempt before the latest run. `status_reason` holds what somebody
-said about the status: why the task is held, why it was cancelled when
+`SCHEDULED` it can be the error of an attempt before the latest run. `status_reason` holds the reason
+given for the status: why the task is held, why it was cancelled when
 a reason was given, why its handler deferred it, and why a validator
 refused its result. It is null in every other case
 ([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)).
@@ -734,7 +734,7 @@ how to validate it; the worker validates before it writes, and a refused
 result makes the task `FAILED`, with the result and the validator's
 reason, in `status_reason`, in the row and without a retry. Handlers attach provenance, the code or model version that
 produced the result, and a task type may compute a preview of what a
-task would do, stored at enqueue for the person who resumes it:
+task would do, stored at enqueue for the operator who resumes it:
 
 ```kotlin
 val scoreTicket = TaskType.json<Ticket>("score-ticket", preview = { "Score ticket ${it.id}" })
@@ -749,7 +749,7 @@ register(scoreTicket, TaskResultConfig.json<Ticket, Score> { _, s -> if (s.value
 Some tasks need a second pair of eyes. A hold rule on the task type
 returns a reason for the tasks it holds and null for the others. A held
 task is stored as `ON_HOLD` with that reason and does not run until
-someone resumes it; `complete` and `cancel`, with a reason of its own,
+it is resumed; `complete` and `cancel`, with a reason of its own,
 are the other two ways out:
 
 ```kotlin
@@ -864,7 +864,7 @@ without asking the retry policy
 |---|---|
 | `RetryLaterException(at, reason)` | `SCHEDULED` until `at`, with the reason in `status_reason` until the task is due; the attempt does not count |
 | `ResourceUnavailableException(until, reason, resource)` | as above, and no task of the resource is claimed before `until` |
-| `HandOverException(reason)` | `ON_HOLD` with the reason in `status_reason`, until a person resumes, completes or cancels it |
+| `HandOverException(reason)` | `ON_HOLD` with the reason in `status_reason`, until an operator resumes, completes or cancels it |
 
 ```kotlin
 register(syncCustomer) { _, sync ->

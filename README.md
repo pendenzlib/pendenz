@@ -160,7 +160,7 @@ functions:
 | `PENDING` | Pendenz | Due, waiting to be claimed |
 | `SCHEDULED` | Pendenz | Run time in the future: planned for later, waiting for its next attempt after a failure, or deferred by its handler |
 | `RUNNING` | Pendenz | Claimed, heartbeat running |
-| `ON_HOLD` | a person | Held with a reason, by the rule of its type, an operator, its handler or the pause of its cycle; runs when it is resumed |
+| `ON_HOLD` | an operator | Held with a reason, by the rule of its type, an operator, its handler or the pause of its cycle; runs when it is resumed |
 | `SUCCEEDED` | nobody | Finished: done |
 | `FAILED` | nobody | Finished: attempts exhausted, or the result refused by validation |
 | `CANCELLED` | nobody | Finished: stopped before it ran, or while it ran |
@@ -194,8 +194,8 @@ Around that:
 - **Reliable workers.** Claim with `SKIP LOCKED`, heartbeats, lock
   timeouts, retry with backoff, execution timeouts, graceful shutdown,
   optimistic versions so an operator's SQL always wins. A handler defers
-  its task, blocks a resource until a given time or hands the task to a
-  person by throwing. [Concepts](docs/concepts.md#workers-and-claiming)
+  its task, blocks a resource until a given time or hands the task over
+  to an operator by throwing. [Concepts](docs/concepts.md#workers-and-claiming)
 - **Operating with SQL.** Generated views for failures, stuck tasks and
   everything on hold; functions to restart, complete, hold, resume
   and cancel. [SQL recipes](docs/sql-recipes.md)
@@ -205,13 +205,14 @@ Around that:
   paused, resumed and cancelled as one; fair turns across lanes, priorities, batch claims,
   concurrency and rate limits per resource. [Concepts](docs/concepts.md#cycles)
 - **Control.** Chained follow-ups in the outcome's transaction, validated
-  results with provenance, previews, tasks held for a person.
+  results with provenance, previews, tasks held until an operator
+  resumes them.
   [Concepts](docs/concepts.md#held-tasks-and-permissions)
 - **Recurring tasks.** Schedules with intervals, daily times or cron, one
   occurrence ahead as an ordinary row, without a leader among instances.
   [Concepts](docs/concepts.md#recurring-tasks)
 - **Agents.** Registered task types as MCP tools; what an agent creates
-  can wait for a person. [Agents](docs/agents.md)
+  can wait on hold for an operator. [Agents](docs/agents.md)
 - **Observable and testable.** A listener for metrics and logs, a
   Micrometer module, interceptors around every handler run for logging
   context and spans, an in-memory mode that runs handlers in the test.
