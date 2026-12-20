@@ -253,10 +253,16 @@ examples, the build and the architecture decision records.
 
 - You need replay of arbitrary program flow with branching: look at
   [DBOS](https://dbos.dev) or [Temporal](https://temporal.io).
-- You start on a green field, and a fixed schema with a ready-made
-  dashboard suits you: JobRunr or db-scheduler will get you going faster.
+- Your tasks need not be part of your data model: nothing joins them to
+  business tables and no screen of your own shows them. A table the
+  library owns then serves as well.
+  [JobRunr](https://www.jobrunr.io) comes with a dashboard;
+  [db-scheduler](https://github.com/kagkarlsson/db-scheduler) keeps one
+  table, and its dashboard is a separate project,
+  [db-scheduler-ui](https://github.com/bekk/db-scheduler-ui).
 - Your database is not PostgreSQL. Other databases fit behind the dialect
-  seam, but none is shipped yet.
+  seam, but none is shipped yet. JobRunr and db-scheduler both support
+  several, among them MySQL, MariaDB, Oracle and SQL Server.
 
 ## Roadmap
 
