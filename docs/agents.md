@@ -9,7 +9,7 @@ val mcp = PendenzMcp.create(pendenz, IdType.BIGINT, actor = "ticket-agent") {
     tool(escalateTicket, "Escalates a ticket to second level.", JsonSchemaGenerator.generate<Escalation>())
 }
 mcp.serveStdio()                         // an agent host starts this application
-servletContext.addServlet("mcp", mcp.createServlet("/mcp")).addMapping("/mcp")   // or Streamable HTTP
+servletContext.addServlet("mcp", mcp.createServlet()).addMapping("/mcp")         // or Streamable HTTP
 ```
 
 - Every call acts as one actor. A hold rule on the task type can hold

@@ -30,8 +30,8 @@ binary blob between you and your data.
 
 ## Try it
 
-The billing demo needs nothing but a JDK 17; it starts an embedded
-PostgreSQL:
+The billing demo needs nothing but a JDK 17 or 21; it starts an
+embedded PostgreSQL:
 
 ```bash
 git clone https://github.com/pendenzlib/pendenz.git
@@ -61,7 +61,7 @@ val pendenz = Pendenz.create(table) {
     register(sendInvoice) { _, invoice -> mail.send(invoice) }
 }
 val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-pendenz.startWorker(applicationScope)                     // cancel the scope to stop the worker
+val worker = pendenz.startWorker(applicationScope)        // worker.cancel() stops it
 
 connection.autoCommit = false                             // the task commits with the business change
 invoices.markBilled(connection, 42)
@@ -241,8 +241,8 @@ Around that:
 | [Helpdesk](docs/examples.md#helpdesk) | An AI agent acting through MCP tools, held escalations and refused results | `./gradlew :examples:helpdesk:run` |
 | [Catalogue cycle](docs/examples.md#catalogue-cycle) | A cycle against a local model, a resource limit, operator SQL | `./gradlew :examples:catalog:run` |
 
-The helpdesk and the catalogue need a local model, see
-[`docs/examples.md`](docs/examples.md).
+The helpdesk and the catalogue need a model behind an OpenAI-compatible
+API, a local Ollama by default, see [`docs/examples.md`](docs/examples.md).
 
 ## Documentation
 

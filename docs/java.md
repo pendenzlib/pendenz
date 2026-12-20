@@ -59,20 +59,32 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   `cycle(id)` filters by the lane the cycle's tasks share, so no caller
   puts `cycle:` and the id together. `toBuilder()` starts from an
   existing query.
+- A payload spread over typed columns needs no serialization library;
+  two lambdas map it to the columns and back
+  ([`guide.md`](guide.md)):
+
+  ```java
+  TaskType<SendInvoice> sendInvoice = TaskType.columns(
+          "send-invoice",
+          List.of(new PayloadColumn("invoice_id", SqlType.BIGINT), new PayloadColumn("customer", SqlType.TEXT)),
+          p -> Map.of("invoice_id", p.invoiceId(), "customer", p.customer()),
+          v -> new SendInvoice(v.getLong("invoice_id"), v.getString("customer")));
+  ```
 - `JacksonPayloadCodec` comes from `pendenz-serialization-jackson`, for teams
   without kotlinx-serialization; payload upgrades work through it too,
   with `JacksonPayloadMigratorFactory.json` for objects and `.node` for any
   document. It refuses an `ObjectMapper` with default typing, and payload
   classes should not use `@JsonTypeInfo(use = CLASS)`: other writers of
   the table could name any class to instantiate.
-- Handlers run on `Dispatchers.IO`, so blocking inside them is expected.
+- By default handlers run on `Dispatchers.IO`, so blocking inside them
+  is expected; `handlerExecutor(...)` on the builder replaces it.
   A cancelled task interrupts the handler's thread.
 - `enqueue(connection, type, payload)` enqueues inside the caller's
   transaction; `connectionProvider(...)` on the builder hands the queue
   connections from a transaction manager, such as Spring's, see
   [`spring.md`](spring.md).
-- `enqueueAll(requests, createdBy)` enqueues a list in one transaction
-  and returns the ids in order. A request is a type, a payload and
+- `enqueueAll(requests)` enqueues a list in one transaction and returns
+  the ids in order; an optional second argument names the creator. A request is a type, a payload and
   optionally the options of a single enqueue:
   `new EnqueueRequest<>(sendInvoice, invoice, options)`. A creator in
   the options of a request comes before the one of the call.
@@ -150,8 +162,9 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   without waiting for them. Inside a handler, an interrupt that meets
   a call of the facade ends the handler as any interrupt does: a
   timeout is recorded as a timeout.
-- The methods that take the caller's `Connection`, `enqueue`,
-  `enqueueAll` and those of `cycles()`, declare `throws SQLException`
+- The overloads that take the caller's `Connection`, of `enqueue`,
+  `enqueueAll` and of `start`, `plan` and `replan` in `cycles()`,
+  declare `throws SQLException`
   and throw it as it is, like the JDBC calls around them.
 - The future of an `*Async` method fails with the exception as the
   core threw it: `join()` throws `CompletionException` and `get()`

@@ -207,9 +207,10 @@ WHERE status = 'RUNNING' AND locked_until < now();
 ## How far is a cycle?
 
 The generated view, named after the cycle table with `_progress`, has
-one row per cycle and a column per task status, and at its end the plan
-and the start of the cycle: `starts_at`, `starts_after`,
-`starts_after_end` and `started_at`. A planned cycle is a row with zero
+one row per cycle, a column per task status, `oldest_pending` and
+`newest_finished`, and at its end the plan and the start of the cycle:
+`starts_at`, `starts_after`, `starts_after_end`, `started_at` and
+`paused`. A planned cycle is a row with zero
 tasks.
 
 ```sql
@@ -748,9 +749,10 @@ key is free again and the occurrence comes back.
 ## Refuse a row by a trigger
 
 A trigger that enforces a rule of the application on the task table
-names an error code of class 23. A worker whose write it refuses then
-records the failure after a few hundred milliseconds
-([ADR 0048](adr/0048-an-outcome-that-cannot-be-written.md)):
+names an error code of class 23; classes 22 and 42 count the same. A
+worker whose write it refuses then records the failure after
+`refusedWriteRetryPeriod`, 300 ms by default, set per worker or per
+task type ([ADR 0048](adr/0048-an-outcome-that-cannot-be-written.md)):
 
 ```plpgsql
 RAISE EXCEPTION 'the invoice of this task is closed' USING ERRCODE = 'check_violation';

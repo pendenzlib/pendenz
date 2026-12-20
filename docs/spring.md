@@ -156,8 +156,9 @@ missing or lacks columns, a column is too narrow for a value the queue
 will write, the transaction manager does not manage the
 data source, beans are declared for another id type, or a handler named
 by its bean type has no bean or more than one. The tables checked are
-the task table and the cycle, resource limit, resource block, resource
-rate and resource start tables a customizer turned on; the message
+the task table and the cycle, cycle recurrence, execution timeout,
+resource limit, resource block, resource rate and resource start tables
+a customizer turned on; the message
 names the `PostgresDdlGenerator` function that creates a missing one
 ([ADR 0037](adr/0037-schema-check-of-the-optional-tables.md),
 [ADR 0040](adr/0040-rate-limits-per-resource.md)).

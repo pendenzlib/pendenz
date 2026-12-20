@@ -801,7 +801,7 @@ Enable it with `enableResourceLimits()` on the builder and
 A limit row names an exact resource or a `LIKE` pattern such as
 `customer:%`; when several match, the longest name wins, and a resource
 without a matching row is unlimited. A limit a task type declares is
-inserted when a worker starts, and only where no row exists, so an
+inserted when a worker starts or `runPending` runs, and only where no row exists, so an
 operator's change survives a restart. From code, `resources.setLimit(name, maxRunning)`,
 `resources.removeLimit(name)` and `resources.readLimits()` do what the SQL does.
 

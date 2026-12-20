@@ -1314,8 +1314,9 @@ minute by default), the first time one interval after the worker starts.
 An interval of zero turns it off on that worker, for applications that
 leave retention to one worker or call `pendenz.runMaintenance()` on a
 schedule of their own. The same sweep checks the schedules of recurring
-tasks ([ADR 0033](adr/0033-recurring-tasks.md)); with schedules, keep it on in at least one worker, or a
-series an operator broke is repaired only when a worker starts.
+tasks ([ADR 0033](adr/0033-recurring-tasks.md)); with schedules, keep it on in at least one worker or call
+`runMaintenance()` regularly; otherwise a series an operator broke is
+repaired only when a worker starts or `runPending()` runs.
 
 Cycles are not finished by the sweep but by the pass for cycles, which
 has an interval of its own, `cycleInterval`, and runs at the pace of
@@ -1364,8 +1365,8 @@ val sendInvoice = TaskType.json<SendInvoice>(
   turns version 1 into version 2. Every step up to `version` needs one.
 - An upgrade works on the stored values, not on the old class, which
   may no longer exist. `PayloadMigrator.json` hands over the parsed JSON
-  document; a `PayloadMigrator` of your own gets the map of column values
-  of a type with payload columns.
+  document; a `PayloadMigrator` of your own gets the map of column values,
+  for a JSON type the document text under `payload`.
 - A row with a version newer than the handler, or older without a path
   up, fails at once with `UnsupportedPayloadVersionException`; no retry
   can fix it. Deploy the handler that reads a new version before
@@ -1389,8 +1390,10 @@ val sendInvoice = TaskType.json<SendInvoice>(
   only the exception: a handler that throws the same class itself, when
   it decodes the answer of a partner for example, is ended as well.
 - [`sql-recipes.md`](sql-recipes.md#which-payload-versions-are-still-in-the-table)
-  shows which versions are still in the table; Java uses
-  `JacksonPayloadMigratorFactory`, see [`java.md`](java.md).
+  shows which versions are still in the table. From Java a
+  `PayloadMigrator` is a lambda over the same map; with Jackson,
+  `JacksonPayloadMigratorFactory` hands over the parsed document, see
+  [`java.md`](java.md).
   ([ADR 0010](adr/0010-payload-versioning.md))
 
 ## Read and steer from code
@@ -1417,7 +1420,8 @@ one cycle: `TaskQuery.builder().cycle(october).build()`. A `TaskRecord` has ever
 column: status, attempts, `lastError`, `statusReason`, run and creation
 times, lock, creator, who resumed it, lane, resource, correlation and
 result. Its `payload`
-is the map of stored column values, not the decoded class.
+is the map of stored column values; `sendInvoice.decode(task.payload, task.payloadVersion)`
+turns it into the payload class and upgrades an older version on the way.
 
 The operator actions move a task the way the status model allows and
 return whether it moved; a task in another status is left alone:
