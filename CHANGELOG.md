@@ -80,7 +80,7 @@ Before 1.0, a minor version may break the API; every break is named here.
 - Decisions a handler reports by throwing (ADR 0035):
   `RetryLaterException` defers the task without counting the attempt,
   `ResourceUnavailableException` also blocks the resource until a given
-  time, `HandOverException` quarantines the task for a person. Resource
+  time, `HandOverException` holds the task, `ON_HOLD`, for an operator. Resource
   blocks live in an optional table (`enableResourceBlocks()`,
   `PostgresDdlGenerator.createResourceBlockTable`) and are operated with SQL or
   `resources.block`, `resources.unblock` and `resources.readBlocks`. The
@@ -230,7 +230,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   `reason`, and `AgentErrorTextFilter.REASONS` shows the reason of a held task
   (ADR 0054).
 - The concept `statusReason` of the task table, by default the column
-  `status_reason`: what somebody said about the status of a task, why
+  `status_reason`: the reason given for the status of a task, why
   it is held, cancelled or deferred, or why its result was refused.
   `TaskColumnMapping.statusReason`, `TaskRecord.statusReason` and, from
   Java, `getStatusReason()` (ADR 0056).
