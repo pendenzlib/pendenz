@@ -13,7 +13,9 @@ import io.github.pendenzlib.schedule.Schedule
  * ```kotlin
  * @Bean
  * fun nightlyReport(): ScheduleRegistration =
- *     ScheduleRegistration.of("nightly-report", NIGHTLY_REPORT, ReportRequest("all"), Schedule.daily(THREE_AM, BERLIN))
+ *     ScheduleRegistration.of(
+ *         "nightly-report", NIGHTLY_REPORT_TYPE, ReportRequest("all"), Schedule.daily(THREE_AM, BERLIN),
+ *     )
  * ```
  *
  * The properties `pendenz.schedules.<name>.enabled`, `.cron` and `.zone`

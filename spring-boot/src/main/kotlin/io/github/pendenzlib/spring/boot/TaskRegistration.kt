@@ -20,8 +20,8 @@ import org.springframework.beans.factory.BeanFactory
  *
  * ```kotlin
  * @Bean
- * fun sendInvoice(mail: MailService): TaskRegistration<Long> =
- *     TaskRegistration.of(SEND_INVOICE) { _, invoice -> mail.send(invoice) }
+ * fun sendInvoiceHandler(mail: MailService): TaskRegistration<Long> =
+ *     TaskRegistration.of(SEND_INVOICE_TYPE) { _, invoice -> mail.send(invoice) }
  * ```
  *
  * [of] takes Kotlin handlers, which suspend; [blocking] takes handlers
@@ -37,7 +37,8 @@ import org.springframework.beans.factory.BeanFactory
  *
  * ```kotlin
  * @Bean
- * fun sendInvoice(): TaskRegistration<Long> = TaskRegistration.of(SEND_INVOICE, SendInvoiceHandler::class.java)
+ * fun sendInvoiceHandler(): TaskRegistration<Long> =
+ *     TaskRegistration.of(SEND_INVOICE_TYPE, SendInvoiceHandler::class.java)
  * ```
  */
 public class TaskRegistration<ID : Any> private constructor(
