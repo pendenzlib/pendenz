@@ -16,9 +16,12 @@ screens on top. There is no server to run, no built-in dashboard, and no
 binary blob between you and your data.
 
 > [!NOTE]
-> 0.5.0 is the first release: everything on the roadmap through 0.5,
-> tested against PostgreSQL. Before 1.0 a minor version may change the
-> API; the [changelog](CHANGELOG.md) names every break.
+> This README describes the code on `main`, 0.6 before its release. The
+> latest release is 0.5.0, everything on the roadmap through 0.5; its
+> README is at the tag
+> [`v0.5.0`](https://github.com/pendenzlib/pendenz/tree/v0.5.0). Before
+> 1.0 a minor version may change the API; the [changelog](CHANGELOG.md)
+> names every break.
 
 ## At a glance
 
@@ -74,23 +77,34 @@ pages of their own.
 
 ## Installation
 
-From Maven Central. The core is one dependency, and every module in the
-[table below](#modules) is another next to it, in the same version:
+The core is one dependency, and every module in the
+[table below](#modules) is another next to it, in the same version.
+Until 0.6 is on Maven Central, it comes from a checkout of this
+repository. A Gradle build that names the checkout with
+`includeBuild("../pendenz")` in its `settings.gradle.kts` gets the
+modules of the checkout in place of the dependency, without a
+substitution rule:
 
 ```kotlin
 dependencies {
-    implementation("io.github.pendenzlib:pendenz-core:0.5.0")
-    // implementation("io.github.pendenzlib:pendenz-spring-boot-starter:0.5.0")
+    implementation("io.github.pendenzlib:pendenz-core:0.6.0-SNAPSHOT")
+    // implementation("io.github.pendenzlib:pendenz-spring-boot-starter:0.6.0-SNAPSHOT")
 }
 ```
+
+A Maven build takes the modules from the local repository, after
+`./gradlew publishToMavenLocal` in the checkout:
 
 ```xml
 <dependency>
     <groupId>io.github.pendenzlib</groupId>
     <artifactId>pendenz-core</artifactId>
-    <version>0.5.0</version>
+    <version>0.6.0-SNAPSHOT</version>
 </dependency>
 ```
+
+The release 0.5.0 is on Maven Central under the same coordinates; its
+names differ in places, see the [changelog](CHANGELOG.md).
 
 Requires Java 17 or later and PostgreSQL; the tests run on Java 17, 21
 and 25 against PostgreSQL 17. Kotlin applications need Kotlin 2.2, kotlinx-coroutines
@@ -268,13 +282,9 @@ examples, the build and the architecture decision records.
 ## Roadmap
 
 The milestones 0.1 to 0.5 were built without separate releases; 0.5.0
-contains them all. 0.6 is not released yet: what it adds is described
-above but available only in a build from source until then: a Gradle
-build that names a checkout with `includeBuild("../pendenz")` in its
-`settings.gradle.kts` and depends on
-`io.github.pendenzlib:pendenz-core:0.6.0-SNAPSHOT` gets the modules of
-the checkout in place of the dependency, without a substitution rule. What
-changes from release to release is in the [changelog](CHANGELOG.md).
+contains them all. 0.6 is not released yet; [Installation](#installation)
+says how to build against it. What changes from release to release is in
+the [changelog](CHANGELOG.md).
 
 | Milestone | Scope |
 |---|---|
