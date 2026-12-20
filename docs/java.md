@@ -113,7 +113,7 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   lambda on the builder:
   `cycleSource(SEND_INVOICE_TYPE, cycle -> CyclePlan.of(CycleTaskDefinition.query(UNSENT)))`
   ([ADR 0057](adr/0057-planned-cycles.md)).
-- Cycles of a type recur with `cycles().setRecurrence(IMPORT_ORDERS,
+- Cycles of a type recur with `cycles().setRecurrence(IMPORT_ORDERS_TYPE,
   CycleRecurrence.afterEnd(Duration.ofHours(2)))` or
   `CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin"))` or
   `CycleRecurrence.atInterval(Duration.ofDays(14), firstMonday)`; a
@@ -125,12 +125,12 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   ([ADR 0059](adr/0059-recurring-cycles.md),
   [ADR 0069](adr/0069-recurring-cycles-at-a-fixed-interval.md)).
 - A cycle of one type follows every cycle of another with
-  `cycleAfter(SCAN, TRENDS)` on the builder; a third argument
+  `cycleAfter(SCAN_TYPE, TRENDS_TYPE)` on the builder; a third argument
   `PredecessorEnd.ANY` starts the successor behind a cancelled
   predecessor as well, where the rule without it has the pass call the
   successor off ([ADR 0067](adr/0067-successor-cycles.md)).
 - The execution timeout of a type changes at runtime with
-  `setExecutionTimeout(IMPORT_ORDERS, Duration.ofMinutes(45))`;
+  `setExecutionTimeout(IMPORT_ORDERS_TYPE, Duration.ofMinutes(45))`;
   `removeExecutionTimeout("import-orders")` returns to the value from
   code, `readExecutionTimeouts()` lists the rows. The builder has
   `enableExecutionTimeouts()`
@@ -138,7 +138,7 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
 - A handler enqueues follow-ups with `ctx.enqueue(type, payload)`; the
   follow-up inherits the handler's lane, priority, creator and
   correlation. A lambda on the builder of the options sets what
-  differs: `ctx.enqueue(REMIND, reminder, o -> o.runAt(inAWeek))`. The
+  differs: `ctx.enqueue(REMIND_TYPE, reminder, o -> o.runAt(inAWeek))`. The
   builder starts with the inherited lane and priority; `o.lane(null)`
   leaves the lane. Setting `id`, `createdBy` or `correlationId` there
   throws an `IllegalArgumentException`.

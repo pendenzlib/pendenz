@@ -255,16 +255,16 @@ val pendenz = Pendenz.create(table) {
     dataSource(dataSource)
     enableCycles()
     register(sendInvoiceType, SendInvoiceHandler(invoices))
-    register(sendReminder, SendReminderHandler(invoices))
+    register(sendReminderType, SendReminderHandler(invoices))
     cycleSource(sendInvoiceType) { CycleTaskDefinition.query("SELECT i.id FROM invoice i WHERE i.sent_at IS NULL") }
-    cycleSource(sendReminder) { cycle -> CycleTaskDefinition.query("SELECT i.id FROM invoice i WHERE i.paid_at IS NULL") }
+    cycleSource(sendReminderType) { cycle -> CycleTaskDefinition.query("SELECT i.id FROM invoice i WHERE i.paid_at IS NULL") }
 }
 
 val invoices = pendenz.cycles.plan(sendInvoiceType) {
     startsAt = firstOfJanuary
     description = "January invoices"
 }
-val reminders = pendenz.cycles.plan(sendReminder) { startsAfter = invoices }
+val reminders = pendenz.cycles.plan(sendReminderType) { startsAfter = invoices }
 pendenz.cycles.replan(invoices, startsAt = secondOfJanuary)   // the whole plan: what is left out is removed
 pendenz.cycles.cancel(reminders)                              // calls a planned cycle off
 ```
@@ -351,9 +351,9 @@ before any of it runs is planned with its first cycle paused, since a
 cycle behind a planned cycle waits for it:
 
 ```kotlin
-val first = pendenz.cycles.plan(importOrders) { paused = true; startsAt = monday }
+val first = pendenz.cycles.plan(importOrdersType) { paused = true; startsAt = monday }
 val second = pendenz.cycles.plan(sendInvoiceType) { startsAfter = first }
-val third = pendenz.cycles.plan(sendReminder) { startsAfter = second }
+val third = pendenz.cycles.plan(sendReminderType) { startsAfter = second }
 pendenz.cycles.resume(first)    // due when Monday has come
 ```
 
@@ -420,11 +420,11 @@ of another ([ADR 0067](adr/0067-successor-cycles.md)):
 val pendenz = Pendenz.create(table) {
     dataSource(dataSource)
     enableCycles()
-    register(scanRepositories, ScanHandler(repositories))
-    register(computeTrends, TrendHandler(repositories))
-    cycleSource(computeTrends) { CycleTaskDefinition.query("SELECT r.id FROM repository r WHERE r.scanned_at IS NOT NULL") }
-    cycleAfter(scanRepositories, computeTrends)                       // called off behind a cancelled scan
-    // cycleAfter(scanRepositories, computeTrends, PredecessorEnd.ANY)   starts behind a cancelled scan as well
+    register(scanRepositoriesType, ScanHandler(repositories))
+    register(computeTrendsType, TrendHandler(repositories))
+    cycleSource(computeTrendsType) { CycleTaskDefinition.query("SELECT r.id FROM repository r WHERE r.scanned_at IS NOT NULL") }
+    cycleAfter(scanRepositoriesType, computeTrendsType)                       // called off behind a cancelled scan
+    // cycleAfter(scanRepositoriesType, computeTrendsType, PredecessorEnd.ANY)   starts behind a cancelled scan as well
 }
 ```
 
@@ -479,17 +479,17 @@ val pendenz = Pendenz.create(table) {
     dataSource(dataSource)
     enableCycles()
     enableRecurringCycles()
-    register(importOrders, ImportOrdersHandler(shop))
-    cycleSource(importOrders) { CycleTaskDefinition.query("SELECT s.id FROM shop s WHERE s.active") }
-    cycleRecurrence(importOrders, CycleRecurrence.afterEnd(Duration.ofHours(2)))   // inserted where no row exists
+    register(importOrdersType, ImportOrdersHandler(shop))
+    cycleSource(importOrdersType) { CycleTaskDefinition.query("SELECT s.id FROM shop s WHERE s.active") }
+    cycleRecurrence(importOrdersType, CycleRecurrence.afterEnd(Duration.ofHours(2)))   // inserted where no row exists
 }
 
-pendenz.cycles.setRecurrence(importOrders, CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin")))
+pendenz.cycles.setRecurrence(importOrdersType, CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin")))
 pendenz.cycles.setRecurrence(
-    importOrders,
+    importOrdersType,
     CycleRecurrence.atInterval(Duration.ofDays(14), anchor = Instant.parse("2027-01-04T03:00:00Z")),
 )
-pendenz.cycles.setRecurrence(importOrders, CycleRecurrence.afterEnd(Duration.ofHours(4)), enabled = false)
+pendenz.cycles.setRecurrence(importOrdersType, CycleRecurrence.afterEnd(Duration.ofHours(4)), enabled = false)
 pendenz.cycles.readRecurrences()                      // the rows as they stand
 pendenz.cycles.removeRecurrence("import-orders")
 ```
@@ -623,12 +623,12 @@ Pendenz.create(table) {
     dataSource(dataSource)
     enableCycles()
     register(sendInvoiceType, SendInvoiceHandler(invoices))
-    register(startInvoiceRun) { ctx, run ->
+    register(startInvoiceRunType) { ctx, run ->
         ctx.startCycle(sendInvoiceType, CycleTaskDefinition.query(UNSENT_INVOICES)) { description = run.description }
     }
     schedule(
         "weekly-invoices",
-        startInvoiceRun,
+        startInvoiceRunType,
         StartInvoiceRun("Weekly invoices"),
         Schedule.cron("0 13 * * 1", ZoneId.of("Europe/Berlin")),
     )
@@ -671,7 +671,7 @@ correlation id, so a crash can neither lose them nor double them:
 ```kotlin
 register(sendInvoiceType) { ctx, invoice ->
     mail.send(invoice)
-    ctx.enqueue(remind, Reminder(invoice.id)) { runAt = Instant.now().plus(Duration.ofDays(14)) }
+    ctx.enqueue(remindType, Reminder(invoice.id)) { runAt = Instant.now().plus(Duration.ofDays(14)) }
 }
 ```
 
@@ -693,10 +693,10 @@ and in `runPending` starts a series and repairs one an operator broke.
 ```kotlin
 Pendenz.create(table) {
     dataSource(dataSource)
-    register(nightlyReport, ReportHandler(reports))
+    register(nightlyReportType, ReportHandler(reports))
     schedule(
         "nightly-report",
-        nightlyReport,
+        nightlyReportType,
         ReportRequest("all"),
         Schedule.cron("0 3 * * *", ZoneId.of("Europe/Berlin")),
     )

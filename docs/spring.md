@@ -82,7 +82,7 @@ pendenz.worker.parallelism=8
   ```
 
   A rule for successor cycles is registered the same way, with
-  `builder.cycleAfter(scanRepositories, computeTrends)`
+  `builder.cycleAfter(scanRepositoriesType, computeTrendsType)`
   ([concepts](concepts.md#successor-cycles)); the starter has no
   property for it, and every instance needs the rule: the queue that
   starts a cycle plans its successor.
@@ -204,7 +204,7 @@ no id type; the starter registers every such bean after the
 ```kotlin
 @Bean
 fun nightlyReport(): ScheduleRegistration =
-    ScheduleRegistration.of("nightly-report", nightlyReport, ReportRequest("all"), Schedule.daily(LocalTime.of(3, 0), berlin))
+    ScheduleRegistration.of("nightly-report", nightlyReportType, ReportRequest("all"), Schedule.daily(LocalTime.of(3, 0), berlin))
 ```
 
 Per environment, properties switch a schedule off or move it:

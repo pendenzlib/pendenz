@@ -597,10 +597,10 @@ becomes `FAILED` with the handler's error. The context in a
 
   ```kotlin
   // inside a suspending handler
-  register(countStars) { _, repository -> runInterruptible(Dispatchers.IO) { github.countStars(repository) } }
+  register(countStarsType) { _, repository -> runInterruptible(Dispatchers.IO) { github.countStars(repository) } }
 
   // or a blocking handler as a whole, with pendenz-core-java
-  register(countStars, JavaTaskHandler<Long, Repository> { _, repository -> github.countStars(repository) }.asTaskHandler())
+  register(countStarsType, JavaTaskHandler<Long, Repository> { _, repository -> github.countStars(repository) }.asTaskHandler())
   ```
 
   The second form is what `PendenzJava` and `TaskRegistration.blocking`
