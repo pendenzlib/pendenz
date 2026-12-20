@@ -1,16 +1,20 @@
 # SQL recipes
 
-Pendenz treats SQL as a supported interface. These statements are safe to run
-against a task table while workers are active, because every one of them
-guards on the current status and bumps the version column. A worker that
-finishes a task after you changed it finds a different version and drops its
-outcome instead of overwriting yours.
+Pendenz treats SQL as a supported interface. The statements below that
+change a task or a cycle are safe to run while workers are active,
+because each of them guards on the current status and bumps the version
+column. A worker that finishes a task after you changed it finds a
+different version and drops its outcome instead of overwriting yours.
+The tables of limits, rates, blocks, recurrences and execution timeouts
+have no version column; their statements change the row directly.
 
 Replace `pendenz_task` and the column names with your mapping.
 
-Every recipe below also exists as a generated function with a version
-check, see [Generated functions](#generated-functions) at the end, and the
-questions have generated views, see [Generated views](#generated-views).
+Restart, complete, hold, resume and cancel of a task, and the cancel of
+a cycle, also exist as generated functions with a version check, see
+[Generated functions](#generated-functions) at the end. What failed,
+what is stuck and what is on hold have generated views, see
+[Generated views](#generated-views).
 
 ## Enqueue a task
 
