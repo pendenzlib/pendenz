@@ -91,6 +91,11 @@ a checklist.
 - A change that breaks a store, a dialect or a caller of an application
   is named in `CHANGELOG.md` under "Changed"; additions go under
   "Added", each with its ADR number.
+- The entries under "Unreleased" describe the final state against the
+  last release. When the ADR renames or changes something an earlier
+  entry of this version names, that entry is rewritten to the new names
+  and behaviour, rather than followed by a note that it describes a
+  step on the way.
 
 ## 7. Documentation
 
@@ -100,6 +105,8 @@ Checked for every ADR, changed where the behaviour shows:
 - `docs/concepts.md`: the model, the replaceable parts, the stores;
 - `docs/java.md`, `docs/spring.md`, `docs/metrics.md`,
   `docs/agents.md`, `docs/sql-recipes.md`;
+- the examples in `examples/` and their description in
+  `docs/examples.md`;
 - the index `docs/README.md`, and the README where it lists features or
   the roadmap;
 - other ADRs that describe what has changed: a dated note, not a

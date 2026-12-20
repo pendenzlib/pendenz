@@ -72,7 +72,7 @@ Each criterion is answered, also when the answer is "nothing found".
 - `runPending` returns or throws; it does not hide a failure behind a
   normal return.
 - A `CancellationException` of the worker's own scope is rethrown;
-  someone else's is a failure.
+  another scope's is a failure.
 
 **Performance**
 - Statements and round trips per poll on the path without a fault,
