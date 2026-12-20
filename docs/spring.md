@@ -76,7 +76,7 @@ pendenz.worker.parallelism=8
   fun invoiceCycles(): PendenzCustomizer<Long> =
       PendenzCustomizer { builder ->
           builder.cycleSource(sendInvoiceType) {
-              CycleTaskDefinition.query("SELECT id AS invoice_id FROM invoice WHERE sent_at IS NULL")
+              CycleTaskDefinition.query("SELECT id, customer FROM invoice WHERE sent_at IS NULL")
           }
       }
   ```

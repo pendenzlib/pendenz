@@ -887,7 +887,7 @@ CREATE INDEX billing_task_attempt_task_idx ON billing_task_attempt (task_id, fai
 
 ```kotlin
 class AttemptHistory(private val dataSource: DataSource) : TaskListener<Long> {
-    override fun onRetryScheduled(task: TaskContext<Long>, error: Throwable, nextRunAt: Instant) = record(task, error)
+    override fun onRetryScheduled(task: TaskContext<Long>, error: Throwable, nextAttemptTime: Instant) = record(task, error)
 
     override fun onFailed(task: TaskContext<Long>, error: Throwable) = record(task, error)
 
@@ -1540,7 +1540,7 @@ There is no switch for a whole queue. What stops which work:
 | Means | Stops | Does not stop |
 |---|---|---|
 | `resources.setLimit(name, 0)` | the claim of every task whose resource matches, until the limit is raised | running tasks; tasks without a resource; a resource for which a longer limit row matches, whose own value counts |
-| `resources.block(name, until)` | the same, until the time has passed | running tasks; tasks without a resource |
+| `resources.block(name, until, reason)` | the same, until the time has passed | running tasks; tasks without a resource |
 | `cycles.pause(id)` | the waiting tasks of one cycle: they are `ON_HOLD` until `cycles.resume` | running tasks of the cycle; tasks that are held already keep their own reason |
 | `cycles.pause(id)` on a planned cycle | its start, and with it the start of every cycle planned behind it, until `cycles.resume` ([ADR 0064](adr/0064-pausing-a-planned-cycle.md)) | a start that is running: the pause waits for it and pauses the started cycle |
 | `hold(id, reason)` | one task that waits | a running task |
@@ -1648,7 +1648,7 @@ A failed task comes back with one statement, a new one is a plain insert;
 [`sql-recipes.md`](sql-recipes.md) has the rest:
 
 ```sql
-UPDATE billing_task SET status = 'PENDING', finished_at = NULL, version = version + 1
+UPDATE billing_task SET status = 'PENDING', finished_at = NULL, status_reason = NULL, version = version + 1
 WHERE id = 42 AND status = 'FAILED';
 
 INSERT INTO billing_task (task_type, status, run_at, invoice_id, customer)

@@ -123,9 +123,9 @@ class SendInvoiceHandler(
                             }
                     if (marked == 1) sendMail(payload.invoiceId)
                     connection.commit()
-                } catch (e: Exception) {
+                } catch (exception: Exception) {
                     connection.rollback()
-                    throw e
+                    throw exception
                 }
             }
         }
@@ -254,18 +254,20 @@ A cycle can be stored before it has tasks, as a row with the status
 val pendenz = Pendenz.create(table) {
     dataSource(dataSource)
     enableCycles()
-    register(sendInvoiceType, SendInvoiceHandler(invoices))
+    register(sendInvoiceType, SendInvoiceHandler(dataSource, mail::sendInvoice))
     register(sendReminderType, SendReminderHandler(invoices))
-    cycleSource(sendInvoiceType) { CycleTaskDefinition.query("SELECT i.id FROM invoice i WHERE i.sent_at IS NULL") }
+    cycleSource(sendInvoiceType) {
+        CycleTaskDefinition.query("SELECT i.id, c.name FROM invoice i JOIN customer c ON c.id = i.customer_id WHERE i.sent_at IS NULL")
+    }
     cycleSource(sendReminderType) { cycle -> CycleTaskDefinition.query("SELECT i.id FROM invoice i WHERE i.paid_at IS NULL") }
 }
 
-val invoices = pendenz.cycles.plan(sendInvoiceType) {
+val january = pendenz.cycles.plan(sendInvoiceType) {
     startsAt = firstOfJanuary
     description = "January invoices"
 }
-val reminders = pendenz.cycles.plan(sendReminderType) { startsAfter = invoices }
-pendenz.cycles.replan(invoices, startsAt = secondOfJanuary)   // the whole plan: what is left out is removed
+val reminders = pendenz.cycles.plan(sendReminderType) { startsAfter = january }
+pendenz.cycles.replan(january, startsAt = secondOfJanuary)    // the whole plan: what is left out is removed
 pendenz.cycles.cancel(reminders)                              // calls a planned cycle off
 ```
 
@@ -622,7 +624,7 @@ weekly invoice run:
 Pendenz.create(table) {
     dataSource(dataSource)
     enableCycles()
-    register(sendInvoiceType, SendInvoiceHandler(invoices))
+    register(sendInvoiceType, SendInvoiceHandler(dataSource, mail::sendInvoice))
     register(startInvoiceRunType) { ctx, run ->
         ctx.startCycle(sendInvoiceType, CycleTaskDefinition.query(UNSENT_INVOICES)) { description = run.description }
     }
@@ -671,7 +673,7 @@ correlation id, so a crash can neither lose them nor double them:
 ```kotlin
 register(sendInvoiceType) { ctx, invoice ->
     mail.send(invoice)
-    ctx.enqueue(remindType, Reminder(invoice.id)) { runAt = Instant.now().plus(Duration.ofDays(14)) }
+    ctx.enqueue(remindType, Reminder(invoice.invoiceId)) { runAt = Instant.now().plus(Duration.ofDays(14)) }
 }
 ```
 
@@ -756,7 +758,8 @@ are the other two ways out:
 ```kotlin
 val refundType = TaskType.json<Refund>("refund", holdOnEnqueueRule = HoldOnEnqueueRule.of { createdBy, p -> "more than 1000".takeIf { p == null || p.amount > 1000 } })
 
-Pendenz.create {
+val pendenz = Pendenz.create {
+    dataSource(dataSource)
     register(refundType) { _, r -> payments.refund(r) }
 }
 pendenz.resume(id, actor = "manager")
