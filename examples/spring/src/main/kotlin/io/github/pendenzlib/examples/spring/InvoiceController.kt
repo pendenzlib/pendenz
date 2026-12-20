@@ -39,6 +39,6 @@ class InvoiceController(
         invoices.find(id)?.let { ResponseEntity.ok(it) } ?: ResponseEntity.notFound().build()
 
     @ExceptionHandler(InvalidInvoiceException::class)
-    fun invalid(e: InvalidInvoiceException): ResponseEntity<Map<String, String?>> =
-        ResponseEntity.badRequest().body(mapOf("error" to e.message))
+    fun invalid(exception: InvalidInvoiceException): ResponseEntity<Map<String, String?>> =
+        ResponseEntity.badRequest().body(mapOf("error" to exception.message))
 }

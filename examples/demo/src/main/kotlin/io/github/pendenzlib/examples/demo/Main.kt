@@ -109,13 +109,13 @@ fun runDemo(dataSource: DataSource) =
 /** Polls [reached] until it holds; the demo waits for states, not for a fixed time. */
 private suspend fun waitFor(
     dataSource: DataSource,
-    what: String,
+    awaitedState: String,
     reached: (DataSource) -> Boolean,
 ) {
-    log.info("waiting for {}", what)
+    log.info("waiting for {}", awaitedState)
     val deadline = Instant.now().plusSeconds(ROUND_SECONDS)
     while (!reached(dataSource)) {
-        check(Instant.now().isBefore(deadline)) { "gave up waiting for $what after $ROUND_SECONDS s" }
+        check(Instant.now().isBefore(deadline)) { "gave up waiting for $awaitedState after $ROUND_SECONDS s" }
         delay(POLL_MILLIS)
     }
 }
