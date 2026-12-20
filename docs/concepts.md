@@ -1076,11 +1076,11 @@ what the sections above describe.
 | cycle | a group of tasks started together; a circular reference is a "circular dependency" |
 | decision | what a handler reports by throwing: later, unavailable, hand over |
 | follow-up | a task a handler enqueues with its outcome |
-| hold | a task kept in `ON_HOLD` until someone resumes it; not a lock that is kept |
+| hold | a task kept in `ON_HOLD` until it is resumed; not a lock that is kept |
 | lane | the group of tasks a fair claim takes turns between |
 | move | a change of status by an operator, through the API or SQL |
 | occurrence | a task a schedule created |
-| operator | whoever acts on a task or a cycle from outside a handler: a person, a user interface, an agent |
+| operator | any caller that acts on a task or a cycle from outside a handler, through the API or SQL: a process of the application, a script, a user interface, an agent |
 | outcome | how a run ended, as it is written to the row |
 | pass | one run of a component over the rows it is due to look at |
 | poll | one round of a worker: promote, record expired locks, claim |

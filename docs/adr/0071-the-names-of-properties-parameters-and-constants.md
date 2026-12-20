@@ -140,7 +140,7 @@ becomes `nextRunTime`.
 | `type` | a `TaskType`, or its name in a record, an event or a statement; another type says which (`sqlType`, `idType`) |
 | `createdBy` | who created the task or the cycle, as stored |
 | `actor` | who runs the operation at hand |
-| `reason` | the text somebody gave for a hold, a cancellation, a deferral |
+| `reason` | the text given for a hold, a cancellation, a deferral |
 | `resource` | the name of a resource; on a task type, on the options and on the plan of a cycle, the attribute that says which resource its tasks run against (ADR 0063) |
 | `transaction` | a `StoreTransaction` |
 | `connection` | a JDBC connection |
