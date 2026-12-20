@@ -54,8 +54,8 @@ public object NoRetryPolicy : RetryPolicy {
  * and four retries, after about 1, 2, 4 and 8 seconds.
  *
  * An outcome the database refused to store ends the attempts at once,
- * whatever their number: an [OutcomeNotRecordedException] that is
- * `refused` gets no next attempt, since the handler would run again for a
+ * whatever their number: an [OutcomeNotRecordedException] whose `isRefused`
+ * is true gets no next attempt, since the handler would run again for a
  * write that is refused again (ADR 0048). Wrap the policy to decide otherwise.
  *
  * @property maxAttempts total attempts including the first one.
