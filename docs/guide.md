@@ -412,7 +412,7 @@ CREATE TABLE pendenz_execution_timeout (
 );
 ```
 
-The table is empty until somebody sets a timeout; nothing is inserted
+The table is empty until an operator sets a timeout; nothing is inserted
 from code. The user of the queue needs `SELECT` on it, and `INSERT`,
 `UPDATE` and `DELETE` when the application calls `setExecutionTimeout`
 or `removeExecutionTimeout`. The schema check reports a missing table
@@ -665,7 +665,7 @@ becomes `FAILED` with the handler's error. The context in a
 No operator action writes it: a task that is held, resumed, cancelled or
 deferred keeps the error of the attempt before. The next failed attempt
 replaces it, and a success or a refused result clears it; a run that
-ends in a hand-over or a deferral keeps it. What somebody said about the status of a
+ends in a hand-over or a deferral keeps it. The reason given for the status of a
 task is in `status_reason`: the reason of a hold, of a cancel, of a
 deferral, and the validator's reason of a refused result, which has no
 error ([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)).
@@ -1121,7 +1121,7 @@ val pendenz = Pendenz.create(TaskTable(name = "billing_task")) {
   thread-local state of the request is visible. What they throw reaches
   the caller, and nothing is written.
 - `resume` and `cycles.resumeHeld` always take their actor explicitly, because
-  it is recorded: `resumed_by` of a resumed task always names someone.
+  it is recorded: `resumed_by` of a resumed task always names an actor.
 - `cycles.replan` takes no actor and writes none: the row of a planned
   cycle keeps the `created_by` of `cycles.plan`, and the event a listener
   gets for the change carries the actor of the defaults, null without
@@ -1283,7 +1283,7 @@ val archiveOrderType = TaskType.json<ArchiveOrder>("archive-order", retention = 
 ```
 
 `Retention.byStatus` gives each of the three statuses a rule of its
-own, for example to drop successes soon, keep failures until somebody
+own, for example to drop successes soon, keep failures until an operator
 has looked at them, and keep cancellations, with who cancelled, for a
 year ([ADR 0045](adr/0045-retention-per-final-status.md),
 [ADR 0053](adr/0053-a-finished-task-can-run-again.md)). Every part is

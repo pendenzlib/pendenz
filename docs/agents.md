@@ -22,7 +22,7 @@ servletContext.addServlet("mcp", mcp.createServlet()).addMapping("/mcp")        
   `mcp:<actor>:<key>`, so they never meet the keys of the application.
 - `get_task` shows two texts of a task, each through a rule of its own
   ([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)):
-  - `reason` is the status reason, what somebody said about the task:
+  - `reason` is the status reason, the reason given for the status:
     why it is held, why it was cancelled when a reason was given, why
     its handler deferred it, and the validator's reason for a `FAILED`
     task whose result it refused. The default,

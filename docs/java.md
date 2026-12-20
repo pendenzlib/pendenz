@@ -204,8 +204,8 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   write on. See
   [`guide.md`](guide.md#who-calls).
 - `find(id)` and `readTasks(query)` return `TaskRecord`s. `getLastError()`
-  is what the last failed attempt left; `getStatusReason()` is what
-  somebody said about the status: why the task is held, cancelled or
+  is what the last failed attempt left; `getStatusReason()` is the
+  reason given for the status: why the task is held, cancelled or
   deferred, or why a validator refused its result
   ([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)).
 - `lastErrorFormatter(LastErrorFormatter)` on the builder decides what a

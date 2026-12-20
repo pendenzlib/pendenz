@@ -782,7 +782,7 @@ SELECT * FROM pendenz_task_on_hold ORDER BY created_at;
 
 `PostgresOperatorDdlGenerator.createFunctions(table, cycleTable)` creates functions that
 take the id and the version the caller saw, apply the legal transition
-and return whether the row changed. A `false` means someone else got
+and return whether the row changed. A `false` means another caller got
 there first, or the task was not in a state the operation applies to.
 
 ```sql
