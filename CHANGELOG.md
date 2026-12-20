@@ -417,6 +417,9 @@ Before 1.0, a minor version may break the API; every break is named here.
   | `OperatorMove.action`, `from`, `to` | `operation`, `fromStatus`, `toStatus` |
   | `CycleEvent.action`, `from`, `to`, `tasks` | `operation`, `fromStatus`, `toStatus`, `taskCount` |
   | `TaskTable.columns`, `CycleTable.columns`, `ResourceLimitTable.columns` | `columnMapping` |
+  | `TaskColumns.all`, `CycleColumns.all` | `columnNames` |
+  | `TaskRegistration.typeName` (Spring Boot starter) | `type` |
+  | `UnsupportedPayloadVersionException.taskType` | `type` |
   | `WorkerOptions.wakeUp`, `WorkerOptions.DEFAULT_WAKE_UP` | `wakeUpStrategy`, `DEFAULT_WAKE_UP_STRATEGY` |
   | `TaskType.upgrades`, `TaskType.payload` | `payloadMigrators`, `payloadMapping` |
   | `Backlog.counts`, `Backlog.oldestDue` | `countByStatus`, `oldestDueAt` |
@@ -445,8 +448,9 @@ Before 1.0, a minor version may break the API; every break is named here.
   | `TaskStore.transaction`, `readTransaction`, `afterCommit` | `runInTransaction`, `runInReadTransaction`, `runAfterCommit` |
   | `TaskStore.heartbeat`, `holdCancelled` | `extendLock`, `extendCancelledTaskLock` |
   | `TaskStore.expiredLocks`, `dueGroups`, `backlog`, `runningPerResource` | `lockTasksWithExpiredLock`, `readDueGroups`, `readBacklog`, `countRunningPerResource` |
-  | `ResourceLimitStore.limits` | `readLimits` |
-  | `SqlDialect.statements`, `cycleStatements` | `createTaskSql`, `createCycleSql` |
+  | `ResourceLimitStore.limits`, `ResourceLimitSql.limits` | `readLimits` |
+  | `SqlDialect.statements`, `cycleStatements`, `resourceLimitStatements` | `createTaskSql`, `createCycleSql`, `createResourceLimitSql` |
+  | `TaskSql.expiredLocks`, `heartbeat`, `holdCancelled`, `backlog`, `dueGroups`, `runningPerResource` | `lockTasksWithExpiredLock`, `extendLock`, `extendCancelledTaskLock`, `readBacklog`, `readDueGroups`, `countRunningPerResource` |
   | `Claims.dueGroups()`, `fromGroup(group, limit)`, `oldest(limit)` | `ClaimContext.readDueGroups`, `claimFromGroup`, `claimOldest` |
   | `ClaimRequest.batchSizes`, `batchSizeOf(type)` | `batchSizeByType`, `getBatchSizeOf` |
   | `ClaimTerms.resources`, `ResourceFilter.full` | `StoreClaimRequest.resourceExclusion`, `ResourceExclusion.fullResources` |
