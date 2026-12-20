@@ -746,7 +746,7 @@ lock timeout covers a longer failover, and the tasks of a worker that
 died wait as much longer before another worker takes them.
 
 The retry policy and the listener receive an
-`OutcomeNotRecordedException`. Its `refused` tells a refusal from any
+`OutcomeNotRecordedException`. Its `isRefused` tells a refusal from any
 other failure, and its `cause` is the exception of the write.
 `ExponentialBackoffRetryPolicy` gives up on a refused write, whatever its number of
 attempts, because the handler would run again for a write that is
@@ -1527,7 +1527,7 @@ val canCancel = task.status in TaskStatusTransitionUtils.cancellableStatuses
 val canPause = cycle != null && CycleStatusTransitionUtils.isAllowed(cycle.status, CycleStatus.PAUSED)
 ```
 
-`restartable` contains `CANCELLED`. Two conditions the set does not
+`restartableStatuses` contains `CANCELLED`. Two conditions the set does not
 carry: the lock of a handler that has not returned, and the cycle of
 the task, which must not be `CANCELLED`. A task of a cycle has the lane
 `cycle:` followed by the cycle's id. The answer holds for the moment
