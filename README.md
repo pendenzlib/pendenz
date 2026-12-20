@@ -52,6 +52,9 @@ import io.github.pendenzlib.schema.TaskTable
 import kotlinx.coroutines.*
 import kotlinx.serialization.Serializable
 
+// From the application: dataSource (a javax.sql.DataSource), connection (a java.sql.Connection
+// in the transaction of the business change), mail and invoices (its own services)
+
 @Serializable
 data class SendInvoice(val invoiceId: Long, val customer: String)
 
