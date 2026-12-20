@@ -9,10 +9,10 @@ import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.testing.StoreContract
 import io.github.pendenzlib.testing.claim
 import io.github.pendenzlib.testing.claimFromGroup
-import io.github.pendenzlib.testing.dueGroups
-import io.github.pendenzlib.testing.expiredLocks
 import io.github.pendenzlib.testing.guest
-import io.github.pendenzlib.testing.promoteDue
+import io.github.pendenzlib.testing.lockDueIdsAndPromote
+import io.github.pendenzlib.testing.lockTasksWithExpiredLock
+import io.github.pendenzlib.testing.readDueGroups
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -513,7 +513,7 @@ abstract class TaskStoreContractTest : StoreContract() {
                 store.runInTransaction { store.insert(it, pending("other", "Eve")).id }
                 store.runInTransaction { store.insert(it, pending("greet", "Fay", runAt = t0.plusSeconds(60))).id }
 
-                val groups = store.runInTransaction { store.dueGroups(it, setOf("greet"), t0) }
+                val groups = store.runInTransaction { store.readDueGroups(it, setOf("greet"), t0) }
 
                 // Assert
                 assertThat(groups).containsExactly(
@@ -759,7 +759,10 @@ abstract class TaskStoreContractTest : StoreContract() {
                 val id = store.runInTransaction { store.insert(it, pending("greet", "Ada")).id }
                 store.runInTransaction { store.claim(it, "dead-worker", setOf("greet"), 1, t0, t0.plusSeconds(60)) }
 
-                val expired = store.runInTransaction { store.expiredLocks(it, setOf("greet"), t0.plusSeconds(61), 10) }
+                val expired =
+                    store.runInTransaction {
+                        store.lockTasksWithExpiredLock(it, setOf("greet"), t0.plusSeconds(61), 10)
+                    }
 
                 // Assert
                 val lock = expired.single()
@@ -777,7 +780,10 @@ abstract class TaskStoreContractTest : StoreContract() {
                 store.runInTransaction { store.insert(it, pending("greet", "Ada")).id }
                 store.runInTransaction { store.claim(it, "w1", setOf("greet"), 1, t0, t0.plusSeconds(60)) }
 
-                val expired = store.runInTransaction { store.expiredLocks(it, setOf("greet"), t0.plusSeconds(59), 10) }
+                val expired =
+                    store.runInTransaction {
+                        store.lockTasksWithExpiredLock(it, setOf("greet"), t0.plusSeconds(59), 10)
+                    }
 
                 assertThat(expired).isEmpty()
             }
@@ -789,7 +795,10 @@ abstract class TaskStoreContractTest : StoreContract() {
                 store.runInTransaction { store.insert(it, pending("invoice", "Ada")).id }
                 store.runInTransaction { store.claim(it, "dead-worker", setOf("invoice"), 1, t0, t0.plusSeconds(60)) }
 
-                val expired = store.runInTransaction { store.expiredLocks(it, setOf("greet"), t0.plusSeconds(61), 10) }
+                val expired =
+                    store.runInTransaction {
+                        store.lockTasksWithExpiredLock(it, setOf("greet"), t0.plusSeconds(61), 10)
+                    }
 
                 assertThat(expired).isEmpty()
             }
@@ -814,7 +823,8 @@ abstract class TaskStoreContractTest : StoreContract() {
                     }
                 }
 
-                val expired = store.runInTransaction { store.expiredLocks(it, setOf("greet"), t0.plusSeconds(61), 2) }
+                val expired =
+                    store.runInTransaction { store.lockTasksWithExpiredLock(it, setOf("greet"), t0.plusSeconds(61), 2) }
 
                 // Assert
                 assertThat(expired.map { it.lockedUntil }).containsExactly(t0.plusSeconds(10), t0.plusSeconds(20))
@@ -1790,7 +1800,7 @@ abstract class TaskStoreContractTest : StoreContract() {
                         t0,
                     )
                 }
-                store.runInTransaction { store.promoteDue(it, t0) }
+                store.runInTransaction { store.lockDueIdsAndPromote(it, t0) }
                 val again = store.runInTransaction { store.claim(it, "w1", setOf("greet"), 1, t0) }.single()
 
                 store.runInTransaction { store.move(it, id, setOf(TaskStatus.RUNNING), TaskStatus.PENDING, null, t1) }
@@ -2065,7 +2075,7 @@ abstract class TaskStoreContractTest : StoreContract() {
                 store.insert(transaction, pending("greet", "Ada"))
                 val first = store.claim(transaction, "w1", setOf("greet"), 1, t0).single()
                 store.finish(transaction, first.id, first.version, TaskRunOutcome.Retry(t0, DOWN), t0)
-                store.promoteDue(transaction, t0)
+                store.lockDueIdsAndPromote(transaction, t0)
                 store.claim(transaction, "w1", setOf("greet"), 1, t0).single()
             }
 
@@ -2168,7 +2178,7 @@ abstract class TaskStoreContractTest : StoreContract() {
                     outcomes.map {
                         deferredAfterAFailure(t0)
                         store.runInTransaction { transaction ->
-                            store.promoteDue(transaction, t0)
+                            store.lockDueIdsAndPromote(transaction, t0)
                             store.claim(transaction, "w1", setOf("greet"), 1, t0).single()
                         }
                     }
@@ -2194,7 +2204,7 @@ abstract class TaskStoreContractTest : StoreContract() {
                 val id = deferredAfterAFailure(t0)
                 val claimed =
                     store.runInTransaction { transaction ->
-                        store.promoteDue(transaction, t0)
+                        store.lockDueIdsAndPromote(transaction, t0)
                         store.claim(transaction, "w1", setOf("greet"), 1, t0).single()
                     }
 
@@ -2208,12 +2218,12 @@ abstract class TaskStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `promoteDue - deferred task that is due - PENDING without a reason, the error stays`() =
+        fun `promote - deferred task that is due - PENDING without a reason, the error stays`() =
             runBlocking<Unit> {
                 // Arrange
                 val id = deferredAfterAFailure(t1)
 
-                store.runInTransaction { store.promoteDue(it, t1) }
+                store.runInTransaction { store.lockDueIdsAndPromote(it, t1) }
 
                 // Assert
                 val record = find(id)
@@ -2223,12 +2233,12 @@ abstract class TaskStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `promoteDue - deferred task that is not due - SCHEDULED with its reason`() =
+        fun `promote - deferred task that is not due - SCHEDULED with its reason`() =
             runBlocking<Unit> {
                 // Arrange
                 val id = deferredAfterAFailure(t1)
 
-                store.runInTransaction { store.promoteDue(it, t1.minusMillis(1)) }
+                store.runInTransaction { store.lockDueIdsAndPromote(it, t1.minusMillis(1)) }
 
                 // Assert
                 val record = find(id)
@@ -2363,7 +2373,7 @@ abstract class TaskStoreContractTest : StoreContract() {
                             store.insert(transaction, pending("greet", "Ada").withKey(key))
                             val first = store.claim(transaction, "w1", setOf("greet"), 1, t0).single()
                             store.finish(transaction, first.id, first.version, TaskRunOutcome.Retry(t0, DOWN), t0)
-                            store.promoteDue(transaction, t0)
+                            store.lockDueIdsAndPromote(transaction, t0)
                             val again = store.claim(transaction, "w1", setOf("greet"), 1, t0).single()
                             store.finish(transaction, again.id, again.version, TaskRunOutcome.Deferred(t1, QUOTA), t0)
                             again.id

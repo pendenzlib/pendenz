@@ -115,7 +115,7 @@ class JacksonPayloadCodecTest {
         }
 
         @Test
-        void upgrade_arrayPayload_throwsIllegalArgumentException() {
+        void createJsonMigrator_arrayPayload_throwsIllegalArgumentException() {
             PayloadMigrator addCurrency = JacksonPayloadMigratorFactory.createJsonMigrator(node -> node.put("currency", "EUR"));
 
             assertThatThrownBy(() -> addCurrency.migrate(Map.of("payload", "[1, 2]")))
@@ -124,7 +124,7 @@ class JacksonPayloadCodecTest {
         }
 
         @Test
-        void node_arrayPayload_rewritesTheList() {
+        void createNodeMigrator_arrayPayload_rewritesTheList() {
             // Arrange
             PayloadMigrator addInvoice = JacksonPayloadMigratorFactory.createNodeMigrator(node -> {
                 ((ArrayNode) node).addObject().put("invoiceId", 43);

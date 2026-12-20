@@ -103,7 +103,7 @@ class PendenzMcpFromJavaTest {
     }
 
     @Test
-    void getTask_reasonTextFromALambdaAndErrorTextEverything_showsTheReasonTheRuleLetsThrough() {
+    void getTask_reasonTextFilterFromALambdaAndErrorTextFilterEverything_showsTheReasonTheRuleLetsThrough() {
         // Arrange
         TaskType<Greeting> vettedType = GREET_TYPE.toBuilder().holdOnEnqueueRule(HoldOnEnqueueRule.always("second pair of eyes")).build();
         try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(vettedType, (ctx, p) -> {}).build();

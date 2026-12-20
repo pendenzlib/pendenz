@@ -526,7 +526,7 @@ class WorkerResilienceTest {
                 val id = pendenz.enqueue(greetType, Greeting("Dan"))
                 store.stallClaims = true
                 val worker = startWorker(pendenz)
-                // The poll under the default FairClaimStrategy starts with dueGroups, where the store stalls it
+                // The poll under the default FairClaimStrategy starts with readDueGroups, where the store stalls it
                 assertThat(store.claimStarted.await(10, TimeUnit.SECONDS)).describedAs("claim started").isTrue()
 
                 // Act: cancelled while the claim is in flight, then the claim is let through

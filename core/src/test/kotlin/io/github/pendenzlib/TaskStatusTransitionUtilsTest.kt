@@ -86,7 +86,7 @@ class TaskStatusTransitionUtilsTest {
         }
 
         @Test
-        fun `cancellable and holdable - every status - contain no finished one`() {
+        fun `cancellableStatuses and holdableStatuses - every status - contain no finished one`() {
             val finished = TaskStatus.entries.filter { it.isFinished }
 
             // Assert
@@ -95,7 +95,7 @@ class TaskStatusTransitionUtilsTest {
         }
 
         @Test
-        fun `holdable - every status - the ones that wait to run, not RUNNING and not ON_HOLD`() {
+        fun `holdableStatuses - every status - the ones that wait to run, not RUNNING and not ON_HOLD`() {
             assertThat(TaskStatusTransitionUtils.holdableStatuses).containsExactlyInAnyOrder(
                 TaskStatus.SCHEDULED,
                 TaskStatus.PENDING,
@@ -121,7 +121,7 @@ class TaskStatusTransitionUtilsTest {
         }
 
         @Test
-        fun `completable - every status - exactly FAILED and ON_HOLD`() {
+        fun `completableStatuses - every status - exactly FAILED and ON_HOLD`() {
             assertThat(TaskStatusTransitionUtils.completableStatuses)
                 .containsExactlyInAnyOrder(TaskStatus.FAILED, TaskStatus.ON_HOLD)
         }

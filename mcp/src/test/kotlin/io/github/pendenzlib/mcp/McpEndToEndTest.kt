@@ -597,7 +597,7 @@ class McpEndToEndTest {
             }
 
         @Test
-        fun `get_task - errorText EVERYTHING - the exception text reaches the agent`() =
+        fun `get_task - errorTextFilter EVERYTHING - the exception text reaches the agent`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
@@ -682,7 +682,7 @@ class McpEndToEndTest {
         }
 
         @Test
-        fun `get_task - reasonText NOTHING, task held by the rule - no reason`() {
+        fun `get_task - reasonTextFilter NOTHING, task held by the rule - no reason`() {
             // Arrange
             val client = client(mcp(pendenz()) { reasonTextFilter(AgentReasonTextFilter.NOTHING) })
             val held =
@@ -700,7 +700,7 @@ class McpEndToEndTest {
         }
 
         @Test
-        fun `enqueue tool - reasonText NOTHING, task held by the rule - ON_HOLD with the note and no reason`() {
+        fun `enqueue tool - reasonTextFilter NOTHING, task held by the rule - ON_HOLD with the note and no reason`() {
             // Arrange
             val client = client(mcp(pendenz()) { reasonTextFilter(AgentReasonTextFilter.NOTHING) })
 

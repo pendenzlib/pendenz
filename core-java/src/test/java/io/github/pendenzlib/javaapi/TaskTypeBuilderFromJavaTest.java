@@ -58,7 +58,7 @@ class TaskTypeBuilderFromJavaTest {
     }
 
     @Test
-    void builders_refusedWriteRetrySetOnTypeAndWorker_bothCarryTheirValue() {
+    void builders_refusedWriteRetryPeriodSetOnTypeAndWorker_bothCarryTheirValue() {
         TaskType<Greeting> patientType = TaskType.builder("greet-patiently", GreetingCodec.INSTANCE)
                 .refusedWriteRetryPeriod(Duration.ofSeconds(20))
                 .build();

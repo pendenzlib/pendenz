@@ -35,20 +35,20 @@ fun <ID : Any> TaskStore<ID>.claimFromGroup(
     )
 
 /** The due groups as a worker would see them without resource limits. */
-fun <ID : Any> TaskStore<ID>.dueGroups(
+fun <ID : Any> TaskStore<ID>.readDueGroups(
     transaction: StoreTransaction,
     types: Collection<String>,
     now: Instant,
 ): List<ClaimGroup> = readDueGroups(transaction, types, StoreClaimRequest("test", now, now))
 
 /** Promotes everything that is due, as the poll of a worker does batch by batch. */
-fun <ID : Any> TaskStore<ID>.promoteDue(
+fun <ID : Any> TaskStore<ID>.lockDueIdsAndPromote(
     transaction: StoreTransaction,
     now: Instant,
 ): Int = promote(transaction, lockDueIds(transaction, now, Int.MAX_VALUE, emptyList()), now)
 
 /** The expired locks as a worker reads them that has set no row aside. */
-fun <ID : Any> TaskStore<ID>.expiredLocks(
+fun <ID : Any> TaskStore<ID>.lockTasksWithExpiredLock(
     transaction: StoreTransaction,
     types: Collection<String>,
     now: Instant,

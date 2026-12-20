@@ -12,7 +12,7 @@ import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
 import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.claim
-import io.github.pendenzlib.testing.promoteDue
+import io.github.pendenzlib.testing.lockDueIdsAndPromote
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
@@ -84,7 +84,7 @@ class ExpiredLockTest {
                 clock.advance(Duration.ofMinutes(2))
                 pendenz.runPending()
                 clock.advance(Duration.ofMinutes(10))
-                store.runInTransaction { store.promoteDue(it, clock.now) }
+                store.runInTransaction { store.lockDueIdsAndPromote(it, clock.now) }
             }
             claimByDeadWorker()
             clock.advance(Duration.ofMinutes(2))
