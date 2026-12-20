@@ -163,7 +163,7 @@ cycle's id:
 
 ```kotlin
 val cycle = pendenz.cycles.start(
-    sendInvoice,
+    sendInvoiceType,
     CycleTaskDefinition.query("SELECT i.id, c.name FROM invoice i JOIN customer c ON c.id = i.customer_id WHERE i.sent_at IS NULL"),
 ) {
     description = "October invoices"
@@ -254,13 +254,13 @@ A cycle can be stored before it has tasks, as a row with the status
 val pendenz = Pendenz.create(table) {
     dataSource(dataSource)
     enableCycles()
-    register(sendInvoice, SendInvoiceHandler(invoices))
+    register(sendInvoiceType, SendInvoiceHandler(invoices))
     register(sendReminder, SendReminderHandler(invoices))
-    cycleSource(sendInvoice) { CycleTaskDefinition.query("SELECT i.id FROM invoice i WHERE i.sent_at IS NULL") }
+    cycleSource(sendInvoiceType) { CycleTaskDefinition.query("SELECT i.id FROM invoice i WHERE i.sent_at IS NULL") }
     cycleSource(sendReminder) { cycle -> CycleTaskDefinition.query("SELECT i.id FROM invoice i WHERE i.paid_at IS NULL") }
 }
 
-val invoices = pendenz.cycles.plan(sendInvoice) {
+val invoices = pendenz.cycles.plan(sendInvoiceType) {
     startsAt = firstOfJanuary
     description = "January invoices"
 }
@@ -319,13 +319,13 @@ query.
 
 ```kotlin
 // invoice_run (cycle_id bigint primary key, period date): one row per planned run
-val january = pendenz.cycles.plan(sendInvoice) {
+val january = pendenz.cycles.plan(sendInvoiceType) {
     startsAt = firstOfFebruary
     description = "January invoices"
 }
 jdbc.update("INSERT INTO invoice_run (cycle_id, period) VALUES (?, ?)", january, LocalDate.of(2027, 1, 1))
 
-cycleSource(sendInvoice) { cycle ->
+cycleSource(sendInvoiceType) { cycle ->
     CycleTaskDefinition.query(
         "SELECT i.id, c.name FROM invoice i JOIN customer c ON c.id = i.customer_id " +
             "WHERE i.period = (SELECT r.period FROM invoice_run r WHERE r.cycle_id = ${cycle.id})",
@@ -352,7 +352,7 @@ cycle behind a planned cycle waits for it:
 
 ```kotlin
 val first = pendenz.cycles.plan(importOrders) { paused = true; startsAt = monday }
-val second = pendenz.cycles.plan(sendInvoice) { startsAfter = first }
+val second = pendenz.cycles.plan(sendInvoiceType) { startsAfter = first }
 val third = pendenz.cycles.plan(sendReminder) { startsAfter = second }
 pendenz.cycles.resume(first)    // due when Monday has come
 ```
@@ -622,9 +622,9 @@ weekly invoice run:
 Pendenz.create(table) {
     dataSource(dataSource)
     enableCycles()
-    register(sendInvoice, SendInvoiceHandler(invoices))
+    register(sendInvoiceType, SendInvoiceHandler(invoices))
     register(startInvoiceRun) { ctx, run ->
-        ctx.startCycle(sendInvoice, CycleTaskDefinition.query(UNSENT_INVOICES)) { description = run.description }
+        ctx.startCycle(sendInvoiceType, CycleTaskDefinition.query(UNSENT_INVOICES)) { description = run.description }
     }
     schedule(
         "weekly-invoices",
@@ -669,7 +669,7 @@ the same transaction, with the task as their parent and the chain's
 correlation id, so a crash can neither lose them nor double them:
 
 ```kotlin
-register(sendInvoice) { ctx, invoice ->
+register(sendInvoiceType) { ctx, invoice ->
     mail.send(invoice)
     ctx.enqueue(remind, Reminder(invoice.id)) { runAt = Instant.now().plus(Duration.ofDays(14)) }
 }
@@ -738,8 +738,8 @@ produced the result, and a task type may compute a preview of what a
 task would do, stored at enqueue for the operator who resumes it:
 
 ```kotlin
-val scoreTicket = TaskType.json<Ticket>("score-ticket", preview = { "Score ticket ${it.id}" })
-register(scoreTicket, TaskResultConfig.json<Ticket, Score> { _, s -> if (s.value in 0..100) TaskResultVerdict.accept() else TaskResultVerdict.reject("out of range") }) { ctx, ticket ->
+val scoreTicketType = TaskType.json<Ticket>("score-ticket", preview = { "Score ticket ${it.id}" })
+register(scoreTicketType, TaskResultConfig.json<Ticket, Score> { _, s -> if (s.value in 0..100) TaskResultVerdict.accept() else TaskResultVerdict.reject("out of range") }) { ctx, ticket ->
     ctx.addProvenance("model", "claude-sonnet-5-5")
     model.score(ticket)
 }
@@ -754,10 +754,10 @@ it is resumed; `complete` and `cancel`, with a reason of its own,
 are the other two ways out:
 
 ```kotlin
-val refund = TaskType.json<Refund>("refund", holdOnEnqueueRule = HoldOnEnqueueRule.of { createdBy, p -> "more than 1000".takeIf { p == null || p.amount > 1000 } })
+val refundType = TaskType.json<Refund>("refund", holdOnEnqueueRule = HoldOnEnqueueRule.of { createdBy, p -> "more than 1000".takeIf { p == null || p.amount > 1000 } })
 
 Pendenz.create {
-    register(refund) { _, r -> payments.refund(r) }
+    register(refundType) { _, r -> payments.refund(r) }
 }
 pendenz.resume(id, actor = "manager")
 ```
@@ -792,8 +792,8 @@ skips tasks whose resource is full; an operator changes the limit with
 SQL, effective at the next poll:
 
 ```kotlin
-val sendInvoice = TaskType.columns<SendInvoice>(..., resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 4))
-val notify = TaskType.json<Notify>("notify", resource = TaskResourceAssignment.fromPayload({ "customer:${it.customerId}" }, "customer:%", 2))
+val sendInvoiceType = TaskType.columns<SendInvoice>(..., resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 4))
+val notifyType = TaskType.json<Notify>("notify", resource = TaskResourceAssignment.fromPayload({ "customer:${it.customerId}" }, "customer:%", 2))
 ```
 
 Enable it with `enableResourceLimits()` on the builder and
@@ -822,7 +822,7 @@ length, across all workers
 ([ADR 0040](adr/0040-rate-limits-per-resource.md)):
 
 ```kotlin
-val syncCustomer = TaskType.json<SyncCustomer>(
+val syncCustomerType = TaskType.json<SyncCustomer>(
     "sync-customer",
     resource = TaskResourceAssignment.fromPayload({ "partner:${it.partner}" }, "partner:%", maxStarts = 100, per = Duration.ofMinutes(1)),
 )
@@ -868,7 +868,7 @@ without asking the retry policy
 | `HandOverException(reason)` | `ON_HOLD` with the reason in `status_reason`, until an operator resumes, completes or cancels it |
 
 ```kotlin
-register(syncCustomer) { _, sync ->
+register(syncCustomerType) { _, sync ->
     val response = partnerApi.push(sync)
     if (response.status == 429) {
         throw ResourceUnavailableException(Instant.now().plus(response.retryAfter), "partner quota used up")
@@ -890,7 +890,7 @@ register(syncCustomer) { _, sync ->
   deferral moves.
 
   ```kotlin
-  register(syncCustomer) { ctx, sync ->
+  register(syncCustomerType) { ctx, sync ->
       val response = partnerApi.push(sync)
       if (response.status == 429) {
           val waitedFor = Duration.between(ctx.createdAt, Instant.now())
@@ -1041,7 +1041,7 @@ agent can never resume it, and the agent sees only its own tasks:
 
 ```kotlin
 val mcp = PendenzMcp.create(pendenz, IdType.BIGINT, actor = "ticket-agent") {
-    tool(escalateTicket, "Escalates a ticket to second level.", JsonSchemaGenerator.generate<Escalation>())
+    tool(escalateTicketType, "Escalates a ticket to second level.", JsonSchemaGenerator.generate<Escalation>())
 }
 mcp.serveStdio()                         // an agent host starts this application
 servletContext.addServlet("mcp", mcp.createServlet("/mcp")).addMapping("/mcp")   // or Streamable HTTP

@@ -58,20 +58,20 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class SendInvoice(val invoiceId: Long, val customer: String)
 
-val sendInvoice = TaskType.json<SendInvoice>("send-invoice")
+val sendInvoiceType = TaskType.json<SendInvoice>("send-invoice")
 val table = TaskTable(name = "billing_task")
-println(PostgresDdlGenerator.createTable(table, sendInvoice))     // into your migration
+println(PostgresDdlGenerator.createTable(table, sendInvoiceType)) // into your migration
 
 val pendenz = Pendenz.create(table) {
     dataSource(dataSource)
-    register(sendInvoice) { _, invoice -> mail.send(invoice) }
+    register(sendInvoiceType) { _, invoice -> mail.send(invoice) }
 }
 val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 val worker = pendenz.startWorker(applicationScope)        // worker.cancel() stops it
 
 connection.autoCommit = false                             // the task commits with the business change
 invoices.markBilled(connection, 42)
-pendenz.enqueue(connection, sendInvoice, SendInvoice(42, "Globex"))
+pendenz.enqueue(connection, sendInvoiceType, SendInvoice(42, "Globex"))
 connection.commit()
 ```
 

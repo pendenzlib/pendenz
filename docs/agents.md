@@ -6,7 +6,7 @@ that enqueues, beside `preview_<type>`, `get_task` and `list_tasks`.
 
 ```kotlin
 val mcp = PendenzMcp.create(pendenz, IdType.BIGINT, actor = "ticket-agent") {
-    tool(escalateTicket, "Escalates a ticket to second level.", JsonSchemaGenerator.generate<Escalation>())
+    tool(escalateTicketType, "Escalates a ticket to second level.", JsonSchemaGenerator.generate<Escalation>())
 }
 mcp.serveStdio()                         // an agent host starts this application
 servletContext.addServlet("mcp", mcp.createServlet()).addMapping("/mcp")         // or Streamable HTTP
@@ -81,7 +81,7 @@ itself. The application decides at four points:
 
   ```kotlin
   val mcp = PendenzMcp.create(pendenz, IdType.BIGINT, actor = "ticket-agent") {
-      tool(escalateTicket, description = "...", inputSchema = schema)
+      tool(escalateTicketType, description = "...", inputSchema = schema)
       enqueueGate { type -> agentSwitch.isOn(type) }
   }
   ```

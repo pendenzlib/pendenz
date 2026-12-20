@@ -14,7 +14,7 @@ join the fields:
 ```kotlin
 data class SendInvoice(val invoiceId: Long, val customer: String)
 
-val sendInvoice = TaskType.columns<SendInvoice>(
+val sendInvoiceType = TaskType.columns<SendInvoice>(
     "send-invoice",
     columns = listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),
     toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
@@ -38,7 +38,7 @@ migration tool runs it. Pass the task types that live in the table, so
 their payload columns are included:
 
 ```kotlin
-println(PostgresDdlGenerator.createTable(TaskTable(name = "billing_task"), sendInvoice))
+println(PostgresDdlGenerator.createTable(TaskTable(name = "billing_task"), sendInvoiceType))
 ```
 
 The id column is `bigint` by default; `TaskTable(IdType.UUID, "billing_task")`
@@ -495,7 +495,7 @@ sweep, look at the retention rules: `Retention.delete` and
 ```kotlin
 val pendenz = Pendenz.create(TaskTable(name = "billing_task")) {
     dataSource(dataSource)
-    register(sendInvoice) { context, payload ->
+    register(sendInvoiceType) { context, payload ->
         invoiceService.send(payload.invoiceId)
     }
 }
@@ -534,11 +534,11 @@ WHERE status = 'SCHEDULED' AND attempts > 0;
 ```
 
 ```kotlin
-val sendInvoice = TaskType.json<SendInvoice>(
+val sendInvoiceType = TaskType.json<SendInvoice>(
     "send-invoice",
     retryPolicy = ExponentialBackoffRetryPolicy(maxAttempts = 8, initialDelay = Duration.ofSeconds(30), maxDelay = Duration.ofHours(2)),
 )
-val importFile = TaskType.json<ImportFile>("import-file", retryPolicy = NoRetryPolicy)
+val importFileType = TaskType.json<ImportFile>("import-file", retryPolicy = NoRetryPolicy)
 ```
 
 | `ExponentialBackoffRetryPolicy` parameter | Default | Meaning |
@@ -556,13 +556,13 @@ its resource, lane, priority and creator. It returns the next run time
 or `null` to give up:
 
 ```kotlin
-val charge = TaskType.json<Charge>("charge", retryPolicy = RetryPolicy { failure ->
+val chargeType = TaskType.json<Charge>("charge", retryPolicy = RetryPolicy { failure ->
     if (failure.cause is CardDeclinedException || failure.attempt >= 3) null
     else failure.failedAt.plus(Duration.ofMinutes(5))
 })
 
 // One type for every partner; the slow partner gets more time between attempts
-val callPartner = TaskType.json<PartnerCall>("call-partner", retryPolicy = RetryPolicy { failure ->
+val callPartnerType = TaskType.json<PartnerCall>("call-partner", retryPolicy = RetryPolicy { failure ->
     val delay = if (failure.task.resource == "partner-api:slow") Duration.ofMinutes(30) else Duration.ofMinutes(1)
     if (failure.attempt >= 5) null else failure.failedAt.plus(delay)
 })
@@ -572,7 +572,7 @@ The context also carries `createdAt`, the time the task was enqueued, so
 a policy can give up by age instead of by attempts:
 
 ```kotlin
-val syncLedger = TaskType.json<SyncLedger>("sync-ledger", retryPolicy = RetryPolicy { failure ->
+val syncLedgerType = TaskType.json<SyncLedger>("sync-ledger", retryPolicy = RetryPolicy { failure ->
     val age = Duration.between(failure.task.createdAt, failure.failedAt)
     if (age > Duration.ofDays(1)) null else failure.failedAt.plus(Duration.ofHours(1))
 })
@@ -613,8 +613,8 @@ becomes `FAILED` with the handler's error. The context in a
   one, shorter or longer, and the worker's otherwise:
 
   ```kotlin
-  val sendMail = TaskType.json<Mail>("send-mail", executionTimeout = Duration.ofSeconds(30))
-  val monthlyReport = TaskType.json<Report>("monthly-report", executionTimeout = Duration.ofHours(1))
+  val sendMailType = TaskType.json<Mail>("send-mail", executionTimeout = Duration.ofSeconds(30))
+  val monthlyReportType = TaskType.json<Report>("monthly-report", executionTimeout = Duration.ofHours(1))
   ```
 
   With `enableExecutionTimeouts()` a row of the timeout table goes
@@ -623,7 +623,7 @@ becomes `FAILED` with the handler's error. The context in a
   ([ADR 0060](adr/0060-the-execution-timeout-of-a-task-type-at-runtime.md)):
 
   ```kotlin
-  pendenz.setExecutionTimeout(monthlyReport, Duration.ofHours(3))
+  pendenz.setExecutionTimeout(monthlyReportType, Duration.ofHours(3))
   pendenz.removeExecutionTimeout("monthly-report") // back to the value from code
   ```
 
@@ -756,7 +756,7 @@ for itself:
 
 ```kotlin
 val backoff = ExponentialBackoffRetryPolicy()
-val closeInvoice = TaskType.json<CloseInvoice>("close-invoice", retryPolicy = RetryPolicy { failure ->
+val closeInvoiceType = TaskType.json<CloseInvoice>("close-invoice", retryPolicy = RetryPolicy { failure ->
     val cause = failure.cause
     if (cause is OutcomeNotRecordedException && cause.isRefused) failure.failedAt.plus(Duration.ofMinutes(5))
     else backoff.calculateNextAttemptTime(failure)
@@ -776,7 +776,7 @@ it, by a migration or by correcting a row, the same write succeeds and
 the handler does not run again.
 
 ```kotlin
-val monthlyReport = TaskType.json<Report>("monthly-report", refusedWriteRetryPeriod = Duration.ofSeconds(30))
+val monthlyReportType = TaskType.json<Report>("monthly-report", refusedWriteRetryPeriod = Duration.ofSeconds(30))
 ```
 
 An exception a trigger raises without an error code has SQL state
@@ -1083,7 +1083,7 @@ val pendenz = Pendenz.create(TaskTable(name = "billing_task")) {
             listOfNotNull(context.correlationId?.let { "correlation.id" to it })
         withContext(MDCContext(MDC.getCopyOfContextMap().orEmpty() + mdc)) { proceed() }
     }
-    register(sendInvoice) { _, payload -> invoiceService.send(payload.invoiceId) }
+    register(sendInvoiceType) { _, payload -> invoiceService.send(payload.invoiceId) }
 }
 ```
 
@@ -1109,7 +1109,7 @@ val pendenz = Pendenz.create(TaskTable(name = "billing_task")) {
         override fun resolveActor() = currentUser.get()?.email
         override fun resolveCorrelationId() = MDC.get("traceId")
     })
-    register(sendInvoice) { _, payload -> invoiceService.send(payload.invoiceId) }
+    register(sendInvoiceType) { _, payload -> invoiceService.send(payload.invoiceId) }
 }
 ```
 
@@ -1139,7 +1139,7 @@ business change commits, and disappears with it on rollback:
 ```kotlin
 connection.autoCommit = false
 invoiceRepository.markSent(connection, invoiceId)
-pendenz.enqueue(connection, sendInvoice, SendInvoice(invoiceId, customer))
+pendenz.enqueue(connection, sendInvoiceType, SendInvoice(invoiceId, customer))
 connection.commit()
 ```
 
@@ -1155,13 +1155,13 @@ attributes. A Kotlin caller sets them in a block, or passes an
 ([ADR 0063](adr/0063-the-operations-of-a-queue.md)):
 
 ```kotlin
-pendenz.enqueue(sendInvoice, invoice)
-pendenz.enqueue(sendInvoice, invoice) { runAt = tomorrow; idempotencyKey = "invoice-42" }
-pendenz.enqueue(connection, sendInvoice, invoice) { lane = "tenant-7" }
+pendenz.enqueue(sendInvoiceType, invoice)
+pendenz.enqueue(sendInvoiceType, invoice) { runAt = tomorrow; idempotencyKey = "invoice-42" }
+pendenz.enqueue(connection, sendInvoiceType, invoice) { lane = "tenant-7" }
 
 val nightly = EnqueueOptions<Long>(lane = "nightly", priority = -1)
-pendenz.enqueue(sendInvoice, invoice, nightly)
-pendenz.enqueue(sendInvoice, invoice, nightly.toBuilder().apply { priority = 9 }.build())
+pendenz.enqueue(sendInvoiceType, invoice, nightly)
+pendenz.enqueue(sendInvoiceType, invoice, nightly.toBuilder().apply { priority = 9 }.build())
 ```
 
 | Attribute | Default | Meaning |
@@ -1229,7 +1229,7 @@ Callers that retry pass an idempotency key. A repeat with the same key for
 the same task type inserts nothing and returns the existing task's id:
 
 ```kotlin
-pendenz.enqueue(sendInvoice, SendInvoice(invoiceId, customer)) { idempotencyKey = "invoice-$invoiceId" }
+pendenz.enqueue(sendInvoiceType, SendInvoice(invoiceId, customer)) { idempotencyKey = "invoice-$invoiceId" }
 ```
 
 The key stays taken as long as the row exists, also after the task
@@ -1252,9 +1252,9 @@ or finished stays as it is ([ADR 0044](adr/0044-repeat-enqueue-replaces-a-waitin
 ```kotlin
 // Every change to a product enqueues a reindex; one task per product waits, with the latest fields,
 // and runs 30 seconds after the last change
-val reindex = TaskType.json<Reindex>("reindex-product", duplicateKeyAction = DuplicateKeyAction.REPLACE)
+val reindexType = TaskType.json<Reindex>("reindex-product", duplicateKeyAction = DuplicateKeyAction.REPLACE)
 
-pendenz.enqueue(reindex, Reindex(product.id, changedFields)) {
+pendenz.enqueue(reindexType, Reindex(product.id, changedFields)) {
     runAt = Instant.now().plusSeconds(30)
     idempotencyKey = "product-${product.id}"
 }
@@ -1278,8 +1278,8 @@ A task type says what happens to its finished rows, those in
 their maintenance sweep:
 
 ```kotlin
-val sendInvoice = TaskType.json<SendInvoice>("send-invoice", retention = Retention.delete(retentionPeriod = Duration.ofDays(30)))
-val archiveOrder = TaskType.json<ArchiveOrder>("archive-order", retention = Retention.archive(Duration.ofDays(7), "order_task_archive"))
+val sendInvoiceType = TaskType.json<SendInvoice>("send-invoice", retention = Retention.delete(retentionPeriod = Duration.ofDays(30)))
+val archiveOrderType = TaskType.json<ArchiveOrder>("archive-order", retention = Retention.archive(Duration.ofDays(7), "order_task_archive"))
 ```
 
 `Retention.byStatus` gives each of the three statuses a rule of its
@@ -1290,7 +1290,7 @@ year ([ADR 0045](adr/0045-retention-per-final-status.md),
 required:
 
 ```kotlin
-val sendInvoice = TaskType.json<SendInvoice>(
+val sendInvoiceType = TaskType.json<SendInvoice>(
     "send-invoice",
     retention = Retention.byStatus(
         succeeded = Retention.delete(Duration.ofDays(1)),
@@ -1352,7 +1352,7 @@ handler reads them:
 @Serializable
 data class SendInvoice(val invoiceId: Long, val customer: String, val currency: String)
 
-val sendInvoice = TaskType.json<SendInvoice>(
+val sendInvoiceType = TaskType.json<SendInvoice>(
     "send-invoice",
     version = 2,
     payloadMigrators = mapOf(
@@ -1420,7 +1420,7 @@ one cycle: `TaskQuery.builder().cycle(october).build()`. A `TaskRecord` has ever
 column: status, attempts, `lastError`, `statusReason`, run and creation
 times, lock, creator, who resumed it, lane, resource, correlation and
 result. Its `payload`
-is the map of stored column values; `sendInvoice.decode(task.payload, task.payloadVersion)`
+is the map of stored column values; `sendInvoiceType.decode(task.payload, task.payloadVersion)`
 turns it into the payload class and upgrades an older version on the way.
 
 The operator actions move a task the way the status model allows and
@@ -1634,10 +1634,10 @@ is due right there in the test:
 ```kotlin
 val pendenz = Pendenz.create {
     inMemory()
-    register(sendInvoice) { _, payload -> sent += payload.invoiceId }
+    register(sendInvoiceType) { _, payload -> sent += payload.invoiceId }
 }
 
-pendenz.enqueue(sendInvoice, SendInvoice(42, "Globex"))
+pendenz.enqueue(sendInvoiceType, SendInvoice(42, "Globex"))
 pendenz.runPending()
 assertThat(sent).containsExactly(42L)
 ```

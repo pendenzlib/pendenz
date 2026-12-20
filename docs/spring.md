@@ -20,14 +20,14 @@ their dependencies are injected as usual:
 ```kotlin
 @Bean
 fun sendInvoiceHandler(mail: MailService): TaskRegistration<Long> =
-    TaskRegistration.of(sendInvoice) { _, payload -> mail.send(payload.invoiceId) }
+    TaskRegistration.of(sendInvoiceType) { _, payload -> mail.send(payload.invoiceId) }
 
 @Service
 class Billing(private val invoices: InvoiceRepository, private val pendenz: PendenzJava<Long>) {
     @Transactional
     fun bill(invoice: Invoice) {
         invoices.save(invoice)
-        pendenz.enqueue(sendInvoice, SendInvoice(invoice.id, invoice.customer))
+        pendenz.enqueue(sendInvoiceType, SendInvoice(invoice.id, invoice.customer))
     }
 }
 ```
@@ -42,7 +42,7 @@ pendenz.worker.parallelism=8
   blocking methods throw unchecked exceptions only, a failure of the
   database as `PendenzSqlException`, so the method rolls back by
   Spring's default rule ([Java](java.md)).
-- From Java, `TaskRegistration.blocking(sendInvoice, (ctx, payload) -> ...)`
+- From Java, `TaskRegistration.blocking(sendInvoiceType, (ctx, payload) -> ...)`
   registers a blocking handler. A Kotlin handler that blocks its
   thread, in JDBC, in `Mono.block()` or in a blocking HTTP client, is
   registered the same way, as a `JavaTaskHandler`: the execution
@@ -75,7 +75,7 @@ pendenz.worker.parallelism=8
   @Bean
   fun invoiceCycles(): PendenzCustomizer<Long> =
       PendenzCustomizer { builder ->
-          builder.cycleSource(sendInvoice) {
+          builder.cycleSource(sendInvoiceType) {
               CycleTaskDefinition.query("SELECT id AS invoice_id FROM invoice WHERE sent_at IS NULL")
           }
       }
@@ -183,7 +183,7 @@ when it first runs; take the dependency as an `ObjectProvider`; or mark it
 
 ```kotlin
 @Bean
-fun sendInvoiceHandler(): TaskRegistration<Long> = TaskRegistration.of(sendInvoice, SendInvoiceHandler::class.java)
+fun sendInvoiceHandler(): TaskRegistration<Long> = TaskRegistration.of(sendInvoiceType, SendInvoiceHandler::class.java)
 
 @Component
 class SendInvoiceHandler(private val billing: Billing) : TaskHandler<Long, SendInvoice> {
@@ -191,7 +191,7 @@ class SendInvoiceHandler(private val billing: Billing) : TaskHandler<Long, SendI
 }
 ```
 
-From Java, `TaskRegistration.blocking(sendInvoice, SendInvoiceHandler.class)`
+From Java, `TaskRegistration.blocking(sendInvoiceType, SendInvoiceHandler.class)`
 names a handler that implements `JavaTaskHandler`.
 
 ## Schedules

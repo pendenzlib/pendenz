@@ -8,13 +8,13 @@ API reads well from there.
 ```java
 record SendInvoice(long invoiceId, String customer) {}
 
-TaskType<SendInvoice> sendInvoice = new TaskType<>("send-invoice", JacksonPayloadCodec.of(SendInvoice.class));
+TaskType<SendInvoice> sendInvoiceType = new TaskType<>("send-invoice", JacksonPayloadCodec.of(SendInvoice.class));
 
 try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGINT, "billing_task"))
         .dataSource(dataSource)
-        .register(sendInvoice, (ctx, payload) -> invoiceService.send(payload.invoiceId()))
+        .register(sendInvoiceType, (ctx, payload) -> invoiceService.send(payload.invoiceId()))
         .build()) {
-    pendenz.enqueue(sendInvoice, new SendInvoice(42L, "Globex"));
+    pendenz.enqueue(sendInvoiceType, new SendInvoice(42L, "Globex"));
     try (WorkerHandle worker = pendenz.startWorker()) {
         // ...
     }
@@ -27,7 +27,7 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   ([ADR 0041](adr/0041-task-type-builder.md)):
 
   ```java
-  TaskType<SendInvoice> sendInvoice = TaskType.builder("send-invoice", JacksonPayloadCodec.of(SendInvoice.class))
+  TaskType<SendInvoice> sendInvoiceType = TaskType.builder("send-invoice", JacksonPayloadCodec.of(SendInvoice.class))
           .retryPolicy(new ExponentialBackoffRetryPolicy(8, Duration.ofSeconds(30)))
           .resource(TaskResourceAssignment.fixed("mail-server", 4))
           .executionTimeout(Duration.ofMinutes(2))
@@ -64,7 +64,7 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   ([`guide.md`](guide.md)):
 
   ```java
-  TaskType<SendInvoice> sendInvoice = TaskType.columns(
+  TaskType<SendInvoice> sendInvoiceType = TaskType.columns(
           "send-invoice",
           List.of(new PayloadColumn("invoice_id", SqlType.BIGINT), new PayloadColumn("customer", SqlType.TEXT)),
           p -> Map.of("invoice_id", p.invoiceId(), "customer", p.customer()),
@@ -86,7 +86,7 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
 - `enqueueAll(requests)` enqueues a list in one transaction and returns
   the ids in order; an optional second argument names the creator. A request is a type, a payload and
   optionally the options of a single enqueue:
-  `new EnqueueRequest<>(sendInvoice, invoice, options)`. A creator in
+  `new EnqueueRequest<>(sendInvoiceType, invoice, options)`. A creator in
   the options of a request comes before the one of the call.
 - `PendenzJava.wrap(pendenz)` puts the facade in front of a queue built
   with the Kotlin builder; `asKotlin()` goes the other way.
@@ -111,7 +111,7 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   `cycles().pause(id)` does the same for a cycle that is planned already
   ([ADR 0064](adr/0064-pausing-a-planned-cycle.md)). The tasks of planned cycles come from a
   lambda on the builder:
-  `cycleSource(SEND_INVOICE, cycle -> CyclePlan.of(CycleTaskDefinition.query(UNSENT)))`
+  `cycleSource(SEND_INVOICE_TYPE, cycle -> CyclePlan.of(CycleTaskDefinition.query(UNSENT)))`
   ([ADR 0057](adr/0057-planned-cycles.md)).
 - Cycles of a type recur with `cycles().setRecurrence(IMPORT_ORDERS,
   CycleRecurrence.afterEnd(Duration.ofHours(2)))` or
@@ -145,7 +145,7 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
 - A handler starts a cycle with `ctx.startCycle(type, tasks)`, written
   with the task's outcome; description, priority, id and resource are
   set in a lambda:
-  `ctx.startCycle(SEND_INVOICE, tasks, o -> o.description("October"))`.
+  `ctx.startCycle(SEND_INVOICE_TYPE, tasks, o -> o.description("October"))`.
 - A handler defers its task, blocks its resource or hands the task
   over to an operator by throwing `RetryLaterException`, `ResourceUnavailableException`
   or `HandOverException`, unchecked like any other exception; see
