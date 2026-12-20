@@ -108,7 +108,7 @@ class TicketAgent(
             - Escalate outages to NETWORK, money matters to BILLING, breaches to SECURITY with escalate-ticket,
               and set the priority of an outage to URGENT with set-ticket-priority.
             - Leave spam alone: no tool at all.
-            Act on the ticket you were given only. A task that is ON_HOLD waits for a person and is fine; do not try again.
+            Act on the ticket you were given only. A task that is ON_HOLD waits for an operator and is fine; do not try again.
             End with one sentence that says what you did.
             """.trimIndent()
     }

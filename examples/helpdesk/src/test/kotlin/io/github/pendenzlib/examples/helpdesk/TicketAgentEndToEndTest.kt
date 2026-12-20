@@ -86,7 +86,7 @@ class TicketAgentEndToEndTest {
         }
 
         @Test
-        fun `resume - a person resumes the agent's escalation with SQL - the worker escalates the ticket`() {
+        fun `resume - an operator resumes the agent's escalation with SQL - the worker escalates the ticket`() {
             // Arrange
             run()
             Helpdesk
@@ -296,7 +296,7 @@ class TicketAgentEndToEndTest {
             }
         }
 
-    /** What a screen for held tasks does: the generated function, with the version the person saw. */
+    /** What a screen for held tasks does: the generated function, with the version the operator saw. */
     private fun resumeAs(
         actor: String,
         id: Long,

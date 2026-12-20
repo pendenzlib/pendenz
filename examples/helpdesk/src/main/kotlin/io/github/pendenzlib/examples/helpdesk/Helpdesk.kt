@@ -23,7 +23,7 @@ object Helpdesk {
     /** The identity the agent acts as; every task it creates carries it in `created_by`. */
     const val AGENT = "ticket-agent"
 
-    /** The reason an escalation of the agent is held with; a person reads it in `helpdesk_task_on_hold`. */
+    /** The reason an escalation of the agent is held with; an operator reads it in `helpdesk_task_on_hold`. */
     const val AGENT_ESCALATION = "escalated by the agent"
 
     val TABLE = TaskTable(name = "helpdesk_task")
@@ -68,7 +68,7 @@ object Helpdesk {
             preview = { "Reply to ticket #${it.ticketId}: ${it.text.take(PREVIEW_LENGTH)}" },
         )
 
-    /** Whatever an agent escalates is held for a person: a second level's time is not the agent's to spend. */
+    /** Whatever an agent escalates is held for an operator: a second level's time is not the agent's to spend. */
     val ESCALATE_TYPE =
         TaskType.json<Escalation>(
             "escalate-ticket",
@@ -88,10 +88,10 @@ object Helpdesk {
     val SEND_REPLY_TYPE = TaskType.json<Reply>("send-reply")
 
     /**
-     * A reply that mentions a refund is refused: refunds are a person's
+     * A reply that mentions a refund is refused: refunds are an operator's
      * decision. A keyword is a crude check and an example of validation,
-     * not a guarantee; a real helpdesk would route money matters to a
-     * person with a hold rule.
+     * not a guarantee; a real helpdesk would route money matters to an
+     * operator with a hold rule.
      */
     private val NO_PROMISES =
         TaskResultConfig.json<Reply, Draft> { reply, _ ->
@@ -134,7 +134,7 @@ object Helpdesk {
             tool(
                 ESCALATE_TYPE,
                 "Hands a ticket to a second-level team: NETWORK for outages, BILLING for money, " +
-                    "SECURITY for breaches. A person releases every escalation before it happens.",
+                    "SECURITY for breaches. An operator releases every escalation before it happens.",
                 JsonSchemaGenerator.generate<Escalation>(),
             )
             tool(PRIORITISE_TYPE, "Sets the priority of a ticket.", JsonSchemaGenerator.generate<Prioritisation>())

@@ -23,7 +23,7 @@ class V1__catalog : BaseJavaMigration() {
                     name text NOT NULL,
                     description text,
                     recalled boolean NOT NULL DEFAULT false,
-                    -- What a person would say; the handler never reads it, the report compares against it.
+                    -- The category to expect; the handler never reads it, the report compares against it.
                     expected_category text NOT NULL
                 );
                 """.trimIndent(),

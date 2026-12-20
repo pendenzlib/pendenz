@@ -54,7 +54,7 @@ data class CatalogReport(
     val restartedByOperator: Int,
     /** Runs that ended in a retry, from the execution timer. */
     val retries: Long,
-    /** Classified products whose category matches what a person would say. */
+    /** Classified products whose category matches the expected category. */
     val correct: Int,
     val classified: Int,
 )
@@ -136,7 +136,7 @@ private class Run(
         waitUntil(cycle, "after the operator's restart") { active(it) == 0 }
         logProgress(cycle, "final")
         val (correct, classified) = operator.accuracy()
-        log.info("{} of {} classified products got the category a person would give", correct, classified)
+        log.info("{} of {} classified products got the expected category", correct, classified)
         return CatalogReport(
             tasks = tasks,
             statuses = progress(cycle),
@@ -189,7 +189,7 @@ private class Run(
     }
 }
 
-/** What a person does with SQL once the model is through; every statement is logged as it runs. */
+/** What an operator does with SQL once the model is through; every statement is logged as it runs. */
 private class Operator(
     private val dataSource: DataSource,
 ) {

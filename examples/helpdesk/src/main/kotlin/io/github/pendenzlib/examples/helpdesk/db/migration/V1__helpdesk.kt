@@ -8,7 +8,7 @@ import org.flywaydb.core.api.migration.Context
 
 /**
  * The ticket tables, the task table with the payload columns of the three
- * task types, and the operator views and functions, so that a person can
+ * task types, and the operator views and functions, so that an operator can
  * release an escalation with `SELECT helpdesk_task_resume(id, version, 'name')`.
  */
 @Suppress("ClassName") // Flyway derives version and description from the name
