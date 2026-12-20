@@ -41,7 +41,7 @@
         "index": 0,
         "message": {
           "role": "assistant",
-          "content": "Escalated ticket 1 to NETWORK, waiting for approval, and set it to URGENT."
+          "content": "Escalated ticket 1 to NETWORK, on hold for an operator, and set it to URGENT."
         },
         "finish_reason": "stop"
       }
