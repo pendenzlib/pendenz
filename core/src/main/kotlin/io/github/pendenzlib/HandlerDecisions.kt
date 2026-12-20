@@ -54,7 +54,7 @@ public class ResourceUnavailableException
     ) : HandlerDecisionException(reason, cause)
 
 /**
- * A person must look at this task: it is put `ON_HOLD` with [reason],
+ * An operator must decide on this task: it is put `ON_HOLD` with [reason],
  * without a retry, as an operator's hold would (ADR 0054).
  */
 public class HandOverException
@@ -88,7 +88,7 @@ internal class HandlerDecisionMapper<ID : Any>(
         val provenance = context.provenance
         return when (decision) {
             is HandOverException -> {
-                log.info("task {} handed over to a person: {}", task.id, decision.reason)
+                log.info("task {} handed over to an operator: {}", task.id, decision.reason)
                 HandlerDecisionResult(TaskRunOutcome.HandedOver(decision.reason, provenance))
             }
 

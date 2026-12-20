@@ -35,7 +35,7 @@ import java.time.Duration
  * @property claimBatchSize how many tasks of this type a worker takes from one lane per visit; 1 by default.
  *   Larger batches save polls for cheap tasks; lanes still take turns, see ADR 0015.
  * @property holdOnEnqueueRule whether a task is held when it is enqueued, and why; never by default. See ADR 0054.
- * @property preview what running a task would do, as text for the person who resumes it, computed at
+ * @property preview what running a task would do, as text for the operator who resumes it, computed at
  *   enqueue without side effects; none by default. See ADR 0020.
  * @property executionTimeout how long one run of this type's handler may take; null, the default, leaves it to
  *   [WorkerOptions.executionTimeout]. Either way the timeout ends the attempt as a failure. See ADR 0039. On a
@@ -234,7 +234,7 @@ public class TaskType<P : Any>
 
             public fun holdOnEnqueueRule(value: HoldOnEnqueueRule<P>): Builder<P> = apply { holdOnEnqueueRule = value }
 
-            /** What running a task would do, as text for the person who resumes it; null for none. */
+            /** What running a task would do, as text for the operator who resumes it; null for none. */
             public fun preview(value: ((P) -> String)?): Builder<P> = apply { preview = value }
 
             /** How long one run of the handler may take; null leaves it to the worker. */

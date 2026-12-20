@@ -614,7 +614,7 @@ public sealed interface TaskRunOutcome {
             override val provenance: Map<String, String> = emptyMap(),
         ) : TaskRunOutcome
 
-    /** The handler handed the task over to a person: ON_HOLD with [reason] (ADR 0035, ADR 0054). */
+    /** The handler handed the task over to an operator: ON_HOLD with [reason] (ADR 0035, ADR 0054). */
     public class HandedOver
         @JvmOverloads
         constructor(

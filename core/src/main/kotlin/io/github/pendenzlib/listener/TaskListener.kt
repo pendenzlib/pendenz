@@ -174,7 +174,7 @@ public interface TaskListener<ID : Any> {
     ) {
     }
 
-    /** The handler handed [task] over to a person: it is `ON_HOLD` with [reason] (ADR 0035, ADR 0054). */
+    /** The handler handed [task] over to an operator: it is `ON_HOLD` with [reason] (ADR 0035, ADR 0054). */
     public fun onHandedOver(
         task: TaskContext<ID>,
         reason: String,

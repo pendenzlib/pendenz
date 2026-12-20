@@ -4,7 +4,7 @@ import java.time.Duration
 
 /**
  * What happens to a task type's rows once they are finished: SUCCEEDED,
- * FAILED or CANCELLED. Rows that wait for a person are never touched.
+ * FAILED or CANCELLED. Rows that wait for an operator are never touched.
  * See ADR 0011 and ADR 0053.
  */
 public sealed class Retention {
