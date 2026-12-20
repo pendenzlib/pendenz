@@ -12,6 +12,7 @@ import io.github.pendenzlib.schema.ResourceStartTable
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.PostgresDatabase
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
@@ -22,7 +23,9 @@ import java.sql.Connection
  * Runs the statements of `docs/sql-recipes.md` as they are written, against
  * the tables, views and functions the generators create under their default
  * names. It shows that the database accepts each statement, not what the
- * statement returns or changes: the tables are empty.
+ * statement returns or changes: the tables are empty. Where a recipe moves
+ * tasks of many statuses at once, a test of its own checks the moves
+ * against the status model.
  */
 class SqlRecipesEndToEndTest {
     /** One block of the page marked as `sql`, with the line it starts at and the section it is in. */
@@ -87,6 +90,44 @@ class SqlRecipesEndToEndTest {
 
             // Assert
             assertThat(refusal).describedAs("%s:%d\n%s", page.name, recipe.line, recipe.sql).isNull()
+        }
+    }
+
+    @Test
+    fun `cancel a cycle recipe - a task of the cycle in each status - cancels exactly the cancellable ones`() {
+        db.dataSource.connection.use { connection ->
+            // Arrange
+            connection.useAFreshDefaultSchema()
+            val finishedAt = "2026-10-01T12:00:00Z"
+            connection.createStatement().use { statement ->
+                statement.execute(
+                    "INSERT INTO pendenz_cycle (id, task_type, status) VALUES (7, 'send-invoice', 'ACTIVE')",
+                )
+                TaskStatus.entries.forEach { status ->
+                    statement.execute(
+                        "INSERT INTO pendenz_task (task_type, status, run_at, lane, finished_at) " +
+                            "VALUES ('${status.name}', '${status.name}', now(), 'cycle:7', '$finishedAt')",
+                    )
+                }
+            }
+            val recipe = recipes().single { it.section == "Cancel a cycle" }
+
+            // Act
+            connection.createStatement().use { it.execute(recipe.sql) }
+
+            // Assert
+            val query = "SELECT task_type, status, finished_at = '$finishedAt' AS kept FROM pendenz_task"
+            val statusByOriginal =
+                connection.createStatement().use { statement ->
+                    statement.executeQuery(query).use { rows ->
+                        buildMap { while (rows.next()) put(rows.getString(1), rows.getString(2) to rows.getBoolean(3)) }
+                    }
+                }
+            TaskStatus.entries.forEach { status ->
+                val isCancellable = status in TaskStatusTransitionUtils.cancellableStatuses
+                val expected = if (isCancellable) "CANCELLED" to false else status.name to true
+                assertThat(statusByOriginal[status.name]).describedAs("a task that was %s", status).isEqualTo(expected)
+            }
         }
     }
 

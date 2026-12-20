@@ -535,7 +535,7 @@ WHERE id = 7 AND status IN ('PLANNED', 'ACTIVE', 'PAUSED');
 
 UPDATE pendenz_task
 SET status = 'CANCELLED', finished_at = now(), version = version + 1
-WHERE lane = 'cycle:7' AND status NOT IN ('SUCCEEDED', 'CANCELLED');
+WHERE lane = 'cycle:7' AND status IN ('SCHEDULED', 'PENDING', 'RUNNING', 'ON_HOLD');
 
 COMMIT;
 ```
