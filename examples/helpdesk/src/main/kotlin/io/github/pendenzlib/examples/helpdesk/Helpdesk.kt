@@ -61,7 +61,7 @@ object Helpdesk {
 
     private const val PREVIEW_LENGTH = 60
 
-    val REPLY =
+    val REPLY_TYPE =
         TaskType.json<Reply>(
             "reply-to-ticket",
             retryPolicy = NoRetryPolicy,
@@ -69,7 +69,7 @@ object Helpdesk {
         )
 
     /** Whatever an agent escalates is held for a person: a second level's time is not the agent's to spend. */
-    val ESCALATE =
+    val ESCALATE_TYPE =
         TaskType.json<Escalation>(
             "escalate-ticket",
             retryPolicy = NoRetryPolicy,
@@ -77,7 +77,7 @@ object Helpdesk {
             preview = { "Escalate ticket #${it.ticketId} to ${it.team}: ${it.reason}" },
         )
 
-    val PRIORITISE = TaskType.json<Prioritisation>("set-ticket-priority", retryPolicy = NoRetryPolicy)
+    val PRIORITISE_TYPE = TaskType.json<Prioritisation>("set-ticket-priority", retryPolicy = NoRetryPolicy)
 
     /**
      * Sends a reply that passed the check. Not a tool: only reply-to-ticket
@@ -85,7 +85,7 @@ object Helpdesk {
      * draft was accepted (ADR 0019, 0020). Validation looks at a result
      * after the handler ran, so the handler must not have sent anything yet.
      */
-    val SEND_REPLY = TaskType.json<Reply>("send-reply")
+    val SEND_REPLY_TYPE = TaskType.json<Reply>("send-reply")
 
     /**
      * A reply that mentions a refund is refused: refunds are a person's
@@ -109,16 +109,16 @@ object Helpdesk {
     ): Pendenz<Long> =
         Pendenz.create(TABLE) {
             dataSource(dataSource)
-            register(REPLY, NO_PROMISES) { ctx, reply ->
+            register(REPLY_TYPE, NO_PROMISES) { ctx, reply ->
                 // An agent can be talked into anything by a ticket's text; the helpdesk replies to open tickets only
                 check(desk.find(reply.ticketId)?.status == "OPEN") { "ticket #${reply.ticketId} is not open" }
                 ctx.addProvenance("rules", "helpdesk-2026-10")
-                ctx.enqueue(SEND_REPLY, reply)
+                ctx.enqueue(SEND_REPLY_TYPE, reply)
                 Draft(reply.text.length)
             }
-            register(SEND_REPLY) { _, reply -> desk.reply(reply.ticketId, reply.text) }
-            register(ESCALATE) { _, escalation -> desk.escalate(escalation.ticketId, escalation.team) }
-            register(PRIORITISE) { _, p -> desk.prioritise(p.ticketId, p.priority) }
+            register(SEND_REPLY_TYPE) { _, reply -> desk.reply(reply.ticketId, reply.text) }
+            register(ESCALATE_TYPE) { _, escalation -> desk.escalate(escalation.ticketId, escalation.team) }
+            register(PRIORITISE_TYPE) { _, p -> desk.prioritise(p.ticketId, p.priority) }
         }
 
     /** What the agent sees: the three task types as tools, acting as [AGENT]. */
@@ -126,17 +126,17 @@ object Helpdesk {
         PendenzMcp.create(pendenz, IdType.BIGINT, AGENT) {
             serverName("helpdesk")
             tool(
-                REPLY,
+                REPLY_TYPE,
                 "Sends a reply to the customer of a ticket and marks the ticket answered. " +
                     "For questions you can answer from the ticket alone. Never promise refunds.",
                 JsonSchemaGenerator.generate<Reply>(),
             )
             tool(
-                ESCALATE,
+                ESCALATE_TYPE,
                 "Hands a ticket to a second-level team: NETWORK for outages, BILLING for money, " +
                     "SECURITY for breaches. A person releases every escalation before it happens.",
                 JsonSchemaGenerator.generate<Escalation>(),
             )
-            tool(PRIORITISE, "Sets the priority of a ticket.", JsonSchemaGenerator.generate<Prioritisation>())
+            tool(PRIORITISE_TYPE, "Sets the priority of a ticket.", JsonSchemaGenerator.generate<Prioritisation>())
         }
 }

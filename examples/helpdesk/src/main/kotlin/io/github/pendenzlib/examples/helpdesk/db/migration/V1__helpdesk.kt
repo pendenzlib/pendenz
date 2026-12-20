@@ -37,10 +37,10 @@ class V1__helpdesk : BaseJavaMigration() {
             statement.execute(
                 PostgresDdlGenerator.createTable(
                     Helpdesk.TABLE,
-                    Helpdesk.REPLY,
-                    Helpdesk.SEND_REPLY,
-                    Helpdesk.ESCALATE,
-                    Helpdesk.PRIORITISE,
+                    Helpdesk.REPLY_TYPE,
+                    Helpdesk.SEND_REPLY_TYPE,
+                    Helpdesk.ESCALATE_TYPE,
+                    Helpdesk.PRIORITISE_TYPE,
                 ),
             )
             statement.execute(PostgresOperatorDdlGenerator.createViews(Helpdesk.TABLE))

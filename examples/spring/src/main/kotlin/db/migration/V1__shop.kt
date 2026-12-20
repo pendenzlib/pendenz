@@ -26,7 +26,7 @@ class V1__shop : BaseJavaMigration() {
                 );
                 """.trimIndent(),
             )
-            statement.execute(PostgresDdlGenerator.createTable(Billing.TABLE, Billing.SEND_INVOICE))
+            statement.execute(PostgresDdlGenerator.createTable(Billing.TABLE, Billing.SEND_INVOICE_TYPE))
             statement.execute(PostgresOperatorDdlGenerator.createViews(Billing.TABLE))
             statement.execute(PostgresOperatorDdlGenerator.createFunctions(Billing.TABLE))
         }

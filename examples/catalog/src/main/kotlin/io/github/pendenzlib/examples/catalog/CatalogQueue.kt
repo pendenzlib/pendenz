@@ -24,7 +24,7 @@ fun catalogQueue(
         enableCycles(Catalog.CYCLES)
         enableResourceLimits(Catalog.LIMITS)
         listener(listener)
-        register(Catalog.CLASSIFY, Catalog.KNOWN_CATEGORY) { ctx, task ->
+        register(Catalog.CLASSIFY_TYPE, Catalog.KNOWN_CATEGORY) { ctx, task ->
             val product = checkNotNull(products.find(task.productId)) { "product ${task.productId} does not exist" }
             check(!product.recalled) { "product ${product.id} is recalled and must not be listed" }
             checkNotNull(product.description) { "product ${product.id} has no description to classify" }

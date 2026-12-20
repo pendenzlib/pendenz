@@ -2,7 +2,7 @@ package io.github.pendenzlib.examples.spring
 
 import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskHandler
-import io.github.pendenzlib.examples.spring.Billing.SEND_INVOICE
+import io.github.pendenzlib.examples.spring.Billing.SEND_INVOICE_TYPE
 import io.github.pendenzlib.examples.spring.Billing.SendInvoice
 import io.github.pendenzlib.spring.boot.TaskRegistration
 import org.slf4j.LoggerFactory
@@ -65,5 +65,5 @@ class MailConfiguration {
     fun mailServer(): MailServer = MailServer()
 
     @Bean
-    fun sendInvoice(): TaskRegistration<Long> = TaskRegistration.of(SEND_INVOICE, SendInvoiceHandler::class.java)
+    fun sendInvoice(): TaskRegistration<Long> = TaskRegistration.of(SEND_INVOICE_TYPE, SendInvoiceHandler::class.java)
 }

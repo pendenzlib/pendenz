@@ -47,7 +47,7 @@ object Catalog {
         val category: String,
     )
 
-    val CLASSIFY =
+    val CLASSIFY_TYPE =
         TaskType.columns<ClassifyProduct>(
             "classify-product",
             columns = listOf(PayloadColumn("product_id", SqlType.BIGINT)),

@@ -21,7 +21,7 @@ object Billing {
     private val RETRY_DELAY = Duration.ofSeconds(1)
 
     /** Stored as the column `invoice_id`, so SQL joins the tasks to their invoices. */
-    val SEND_INVOICE =
+    val SEND_INVOICE_TYPE =
         TaskType.columns<SendInvoice>(
             "send-invoice",
             columns = listOf(PayloadColumn("invoice_id", SqlType.BIGINT)),

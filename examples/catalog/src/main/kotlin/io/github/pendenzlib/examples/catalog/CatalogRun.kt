@@ -102,7 +102,10 @@ private class Run(
 
     suspend fun play(): CatalogReport {
         val cycle =
-            pendenz.cycles.start(Catalog.CLASSIFY, CycleTaskDefinition.query("SELECT id FROM product ORDER BY id")) {
+            pendenz.cycles.start(
+                Catalog.CLASSIFY_TYPE,
+                CycleTaskDefinition.query("SELECT id FROM product ORDER BY id"),
+            ) {
                 description = "Categorise the catalogue"
                 createdBy = "catalog-run"
             }

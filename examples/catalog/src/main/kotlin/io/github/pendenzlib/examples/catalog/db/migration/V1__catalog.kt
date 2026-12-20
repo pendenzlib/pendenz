@@ -28,7 +28,7 @@ class V1__catalog : BaseJavaMigration() {
                 );
                 """.trimIndent(),
             )
-            statement.execute(PostgresDdlGenerator.createTable(Catalog.TABLE, Catalog.CLASSIFY))
+            statement.execute(PostgresDdlGenerator.createTable(Catalog.TABLE, Catalog.CLASSIFY_TYPE))
             statement.execute(PostgresDdlGenerator.createCycleTable(Catalog.CYCLES))
             statement.execute(PostgresDdlGenerator.createCycleProgressView(Catalog.TABLE, Catalog.CYCLES))
             statement.execute(PostgresDdlGenerator.createResourceLimitTable(Catalog.LIMITS))
