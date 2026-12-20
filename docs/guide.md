@@ -61,7 +61,7 @@ types are those of the generated one. The
 [schema check](#check-the-schema-against-the-queue) then finds a column
 that is missing or too narrow. It does not compare indexes or
 constraints: the [indexes](#indexes-the-queries-expect) are copied from
-`PostgresDdlGenerator.createIndexes(table)`, and one that is missing or misspelt shows
+`PostgresDdlGenerator.createIndexes(taskTable)`, and one that is missing or misspelt shows
 only as a slow query.
 The table and its DDL, `TaskTable`, `IdType`, `PostgresDdlGenerator` and
 `PostgresOperatorDdlGenerator`, are in the package `io.github.pendenzlib.schema`.
@@ -172,7 +172,7 @@ as the sections on a refused
 ### Indexes the queries expect
 
 `createTable` ends with the indexes the library's own queries rely on;
-`PostgresDdlGenerator.createIndexes(table)` prints them alone, for a table you write
+`PostgresDdlGenerator.createIndexes(taskTable)` prints them alone, for a table you write
 yourself or one you add Pendenz to. Names are the table name plus the
 suffix, shortened with a hash when they would exceed 63 bytes
 ([ADR 0028](adr/0028-indexes-on-the-task-table.md)).
@@ -476,10 +476,10 @@ Without the column every statement that names it fails: the insert of
 pass for cycles, which logs it at `ERROR` once per interval. The
 schema check reports the missing column as an error.
 
-`PostgresDdlGenerator.createIndexes(table)`,
-`PostgresDdlGenerator.createCycleProgressView(table, cycleTable)`,
-`PostgresOperatorDdlGenerator.createViews(table)` and
-`PostgresOperatorDdlGenerator.createFunctions(table, cycleTable)` print the
+`PostgresDdlGenerator.createIndexes(taskTable)`,
+`PostgresDdlGenerator.createCycleProgressView(taskTable, cycleTable)`,
+`PostgresOperatorDdlGenerator.createViews(taskTable)` and
+`PostgresOperatorDdlGenerator.createFunctions(taskTable, cycleTable)` print the
 current definitions. A `CHECK` constraint that still lists `REJECTED` or
 `RETRY_PENDING` beside the current names takes everything this version
 writes, and a `_due_idx` whose predicate still names both `SCHEDULED`
@@ -1540,7 +1540,7 @@ There is no switch for a whole queue. What stops which work:
 | Means | Stops | Does not stop |
 |---|---|---|
 | `resources.setLimit(name, 0)` | the claim of every task whose resource matches, until the limit is raised | running tasks; tasks without a resource; a resource for which a longer limit row matches, whose own value counts |
-| `resources.block(name, until, reason)` | the same, until the time has passed | running tasks; tasks without a resource |
+| `resources.block(name, blockedUntil, reason)` | the same, until the time has passed | running tasks; tasks without a resource |
 | `cycles.pause(id)` | the waiting tasks of one cycle: they are `ON_HOLD` until `cycles.resume` | running tasks of the cycle; tasks that are held already keep their own reason |
 | `cycles.pause(id)` on a planned cycle | its start, and with it the start of every cycle planned behind it, until `cycles.resume` ([ADR 0064](adr/0064-pausing-a-planned-cycle.md)) | a start that is running: the pause waits for it and pauses the started cycle |
 | `hold(id, reason)` | one task that waits | a running task |
@@ -1621,7 +1621,7 @@ Resource limits, rates and blocks have their calls too, beside the SQL:
 `resources.setLimit(name, maxRunning)`, `resources.removeLimit(name)` and
 `resources.readLimits()`; `resources.setRate(name, maxStarts, per)`,
 `resources.removeRate(name)` and `resources.readRates()`;
-`resources.block(name, until, reason)`, `resources.unblock(name)` and
+`resources.block(name, blockedUntil, reason)`, `resources.unblock(name)` and
 `resources.readBlocks()`. `readBacklog()` counts what
 waits per type and status, `readSchedules()` says where every schedule
 stands.

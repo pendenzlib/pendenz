@@ -61,7 +61,7 @@ pendenz.worker.parallelism=8
   ```
 
   Recurring cycles are turned on the same way, with
-  `it.enableRecurringCycles()` and `it.cycleRecurrence(type, rule)`
+  `it.enableRecurringCycles()` and `it.cycleRecurrence(type, recurrence)`
   ([concepts](concepts.md#recurring-cycles)); the starter has no
   property for them. The same holds for the timeout table, with
   `it.enableExecutionTimeouts()`

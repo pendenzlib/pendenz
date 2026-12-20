@@ -764,7 +764,7 @@ The first line of the message goes into `last_error`.
 
 ## Generated views
 
-`PostgresOperatorDdlGenerator.createViews(table)` creates three views named after the
+`PostgresOperatorDdlGenerator.createViews(taskTable)` creates three views named after the
 table. `pendenz_task_failures` groups failed tasks by type, error and
 status reason, so results a validator refused for one reason are one row;
 `pendenz_task_stuck` lists running tasks whose lock expired more than five
@@ -780,7 +780,7 @@ SELECT * FROM pendenz_task_on_hold ORDER BY created_at;
 
 ## Generated functions
 
-`PostgresOperatorDdlGenerator.createFunctions(table, cycleTable)` creates functions that
+`PostgresOperatorDdlGenerator.createFunctions(taskTable, cycleTable)` creates functions that
 take the id and the version the caller saw, apply the legal transition
 and return whether the row changed. A `false` means another caller got
 there first, or the task was not in a state the operation applies to.
