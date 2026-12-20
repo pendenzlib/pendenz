@@ -113,7 +113,7 @@ class OutcomeNotRecordedExceptionTest {
             val until = Instant.parse("2026-11-17T12:00:00Z")
 
             val deferral = OutcomeNotRecordedException.of(TaskRunOutcome.Deferred(until, "partner is down"), failure)
-            val handOver = OutcomeNotRecordedException.of(TaskRunOutcome.HandedOver("needs a person"), failure)
+            val handOver = OutcomeNotRecordedException.of(TaskRunOutcome.HandedOver("needs a decision"), failure)
 
             // Assert
             assertThat(deferral.message).startsWith("outcome deferral could not be recorded: ")

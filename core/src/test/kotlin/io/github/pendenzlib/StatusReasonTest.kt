@@ -14,7 +14,7 @@ import java.time.Duration
 
 /**
  * The reason for the status of a task beside the error of its last attempt (ADR 0056), through the in-memory
- * mode: what somebody said about the task never overwrites what an attempt left, and the other way round.
+ * mode: the reason given for the status never overwrites what an attempt left, and the other way round.
  */
 class StatusReasonTest {
     @Serializable

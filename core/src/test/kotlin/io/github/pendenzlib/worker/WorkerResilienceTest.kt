@@ -495,7 +495,7 @@ class WorkerResilienceTest {
         fun `runPending - handler throws a foreign CancellationException - FAILED with the lock cleared`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { _, _ -> throw CancellationException("someone else's scope") }
+                val pendenz = pendenz { _, _ -> throw CancellationException("another scope") }
                 val id = pendenz.enqueue(greetType, Greeting("Cleo"))
 
                 pendenz.runPending()

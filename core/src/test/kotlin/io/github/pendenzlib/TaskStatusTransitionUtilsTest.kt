@@ -68,7 +68,7 @@ class TaskStatusTransitionUtilsTest {
                     // waits for its next attempt, after a failure or a deferral (ADR 0055)
                     TaskStatus.SCHEDULED,
                     TaskStatus.FAILED,
-                    // the handler handed the task over to a person (ADR 0035)
+                    // the handler handed the task over to an operator (ADR 0035)
                     TaskStatus.ON_HOLD,
                     // lock expired, worker presumed dead
                     TaskStatus.PENDING,

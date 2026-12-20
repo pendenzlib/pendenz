@@ -220,7 +220,7 @@ class McpEndToEndTest {
             }
 
         @Test
-        fun `enqueue tool - key of a task someone else enqueued - a task of its own, nothing of the other revealed`() =
+        fun `enqueue tool - key of another creator's task - a task of its own, nothing of the other revealed`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
