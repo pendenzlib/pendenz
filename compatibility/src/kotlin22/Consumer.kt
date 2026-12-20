@@ -25,32 +25,32 @@ import javax.sql.DataSource
 
 val greetType = TaskType.json<String>("greet")
 
-fun queue(): Pendenz<Long> =
+fun createQueue(): Pendenz<Long> =
     Pendenz.create {
         inMemory()
         listener(PendenzMetrics(SimpleMeterRegistry()))
         register(greetType) { context, name -> println("${context.id}: hello $name") }
     }
 
-fun registration(): TaskRegistration<Long> = TaskRegistration.of(greetType) { _, name -> println(name) }
+fun createRegistration(): TaskRegistration<Long> = TaskRegistration.of(greetType) { _, name -> println(name) }
 
 val invoiceType = TaskType("send-invoice", JacksonPayloadCodec.of(String::class.java))
 
-fun listener(dataSource: DataSource): PostgresNotifyWorkerWakeUpStrategy =
+fun startWakeUpStrategy(dataSource: DataSource): PostgresNotifyWorkerWakeUpStrategy =
     PostgresNotifyWorkerWakeUpStrategy.start(dataSource, TaskTable(name = "greeting_task"))
 
-fun server(pendenz: Pendenz<Long>): PendenzMcp<Long> =
+fun createServer(pendenz: Pendenz<Long>): PendenzMcp<Long> =
     PendenzMcp.create(pendenz, IdType.BIGINT, "agent") {
         tool(greetType, "Greets.", JsonSchemaGenerator.generate<String>())
     }
 
-fun provider(
+fun createConnectionProvider(
     dataSource: DataSource,
-    transactions: PlatformTransactionManager,
-): SpringConnectionProvider = SpringConnectionProvider(dataSource, transactions)
+    transactionManager: PlatformTransactionManager,
+): SpringConnectionProvider = SpringConnectionProvider(dataSource, transactionManager)
 
 fun main() {
-    val pendenz = queue()
+    val pendenz = createQueue()
     runBlocking {
         pendenz.enqueue(greetType, "Ada")
         pendenz.runPending(WorkerOptions(pollInterval = Duration.ofMillis(10)))
