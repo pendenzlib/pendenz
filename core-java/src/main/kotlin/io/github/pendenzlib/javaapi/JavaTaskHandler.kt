@@ -65,11 +65,11 @@ public fun <ID : Any, P : Any> JavaTaskHandler<ID, P>.asTaskHandler(executor: Ex
  * is recorded rather than thrown away (ADR 0005). An interrupt that a call of
  * the blocking facade inside the block has wrapped counts as the interrupt.
  */
-internal suspend fun <R> runBlockingHandler(
+internal suspend fun <T> runBlockingHandler(
     dispatcher: CoroutineDispatcher,
-    block: () -> R,
-): R {
-    val completed = AtomicReference<CompletedCallResult<R>?>(null)
+    block: () -> T,
+): T {
+    val completed = AtomicReference<CompletedCallResult<T>?>(null)
     try {
         return runInterruptible(
             dispatcher,
@@ -87,7 +87,7 @@ internal suspend fun <R> runBlockingHandler(
  * clears it only for an interrupt of its own, so after one from elsewhere the thread would go back to its
  * pool interrupted and fail the next handler at its first wait.
  */
-private fun <R> runWithInterruptUnwrapped(block: () -> R): R =
+private fun <T> runWithInterruptUnwrapped(block: () -> T): T =
     try {
         block()
     } catch (exception: UndeclaredThrowableException) {
@@ -97,6 +97,6 @@ private fun <R> runWithInterruptUnwrapped(block: () -> R): R =
     }
 
 /** Holds a value so that a completed block returning `Unit` is told apart from one that never completed. */
-internal class CompletedCallResult<R>(
-    val value: R,
+internal class CompletedCallResult<T>(
+    val value: T,
 )
