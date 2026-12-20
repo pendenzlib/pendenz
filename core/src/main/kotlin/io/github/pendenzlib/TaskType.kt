@@ -44,7 +44,7 @@ import java.time.Duration
  *   default, or replace it while it waits. See [DuplicateKeyAction] and ADR 0044.
  * @property refusedWriteRetryPeriod how long the worker repeats the write of an outcome the database refuses, before
  *   it records the attempt as failed; null, the default, leaves it to [WorkerOptions.refusedWriteRetryPeriod]. A long
- *   value keeps the handler's result while someone removes the cause, and the task's place in the worker with
+ *   value keeps the handler's result while an operator removes the cause, and the task's place in the worker with
  *   it. See ADR 0048.
  */
 @Suppress("LongParameterList") // one parameter per aspect of a task type, by design

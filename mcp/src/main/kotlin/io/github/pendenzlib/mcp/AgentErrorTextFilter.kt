@@ -6,7 +6,7 @@ import io.github.pendenzlib.TaskRecord
  * What `get_task` tells the agent of a task's `lastError` (ADR 0021): the
  * column holds what a failed attempt left, by default the handler's
  * exception text, which may name hosts, queries or data the agent should
- * not see. What somebody said about a task, such as the reason of a hold
+ * not see. The reason given for the status of a task, such as of a hold
  * or of a refused result, is not in this column; see [AgentReasonTextFilter]
  * (ADR 0056).
  */

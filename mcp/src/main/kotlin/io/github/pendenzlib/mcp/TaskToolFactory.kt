@@ -103,7 +103,7 @@ internal class TaskToolFactory<ID : Any>(
                             }
                         }
                     }
-                // A key someone else used under the agent's prefix still names a task the agent may not see
+                // A key another creator used under the agent's prefix still names a task the agent may not see
                 val task =
                     runBlocking { pendenz.find(id) }?.takeIf { it.createdBy == actor }
                         ?: throw ToolInputException("idempotency key already used")
@@ -121,7 +121,7 @@ internal class TaskToolFactory<ID : Any>(
 
     /**
      * The agent's idempotency key in a namespace of its own, so it can neither
-     * reach a task someone else enqueued under the same key nor take a key the
+     * reach a task another creator enqueued under the same key nor take a key the
      * business process will use (ADR 0021, corrected on review).
      */
     private fun toOwnKey(key: String): String = "mcp:$actor:$key"
@@ -273,6 +273,6 @@ internal class TaskToolFactory<ID : Any>(
         /** The length of the queue's text columns in the generated DDL, `varchar(200)`. */
         const val MAX_COLUMN_LENGTH = 200
         const val ENQUEUE_NOTE = " Enqueues a task and returns its id and status; it runs later, see get_task."
-        const val ON_HOLD_NOTE = "The task is on hold: it does not run until somebody resumes it."
+        const val ON_HOLD_NOTE = "The task is on hold: it does not run until an operator resumes it."
     }
 }

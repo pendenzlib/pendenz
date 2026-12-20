@@ -52,7 +52,7 @@ public enum class TaskStatus(
         /** The library moves the task on by itself: scheduling, claiming, retrying. */
         ACTIVE,
 
-        /** Nothing happens until somebody resumes, completes or cancels the task (ADR 0054). */
+        /** Nothing happens until an operator resumes, completes or cancels the task (ADR 0054). */
         HELD,
 
         /** The run has ended; retention applies (ADR 0053). */
