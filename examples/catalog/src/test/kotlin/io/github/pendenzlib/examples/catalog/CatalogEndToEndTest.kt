@@ -40,7 +40,7 @@ class CatalogEndToEndTest {
         }
 
         @Test
-        fun `catalog run - keyword model - every classification matches what a person would say`() {
+        fun `catalog run - keyword model - every classification matches the expected category`() {
             // Act
             val report = run()
 

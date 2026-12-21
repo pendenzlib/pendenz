@@ -80,7 +80,7 @@ Before 1.0, a minor version may break the API; every break is named here.
 - Decisions a handler reports by throwing (ADR 0035):
   `RetryLaterException` defers the task without counting the attempt,
   `ResourceUnavailableException` also blocks the resource until a given
-  time, `HandOverException` quarantines the task for a person. Resource
+  time, `HandOverException` holds the task, `ON_HOLD`, for an operator. Resource
   blocks live in an optional table (`enableResourceBlocks()`,
   `PostgresDdlGenerator.createResourceBlockTable`) and are operated with SQL or
   `resources.block`, `resources.unblock` and `resources.readBlocks`. The
@@ -100,7 +100,7 @@ Before 1.0, a minor version may break the API; every break is named here.
 - `Pendenz.schema` reports the task table and the optional cycle,
   resource limit and resource block tables a queue on the database
   store uses; `ResourceLimitColumnMapping` and `ResourceBlockColumnMapping` gain
-  `all` (ADR 0037).
+  `columnNames` (ADR 0037).
 - `pendenz-micrometer`: the execution timer records the outcomes
   `deferred` and `handed_over`, and the counter
   `pendenz.resources.blocked` counts resource blocks (ADR 0022, amended
@@ -123,7 +123,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   check covers them. `TaskStore.resourceRates` and
   `SqlDialect.createResourceRateSql` have defaults, so custom stores
   and dialects keep compiling.
-- `TaskType.builder(name, codec)` and `TaskType.builder(name, mapping)`
+- `TaskType.builder(name, codec)` and `TaskType.builder(name, payloadMapping)`
   build a task type one aspect at a time, for Java callers without
   named arguments; `toBuilder()` starts from an existing type
   (ADR 0041).
@@ -151,7 +151,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   whose default serves all three statuses together, so custom stores
   keep compiling (ADR 0045, ADR 0053).
 - `restart` takes every finished task, `SUCCEEDED`, `FAILED` or
-  `CANCELLED`, as well as a quarantined one. A restart in a `FINISHED`
+  `CANCELLED`; a held task is resumed, not restarted (ADR 0054). A restart in a `FINISHED`
   cycle makes the cycle `ACTIVE` again in the same transaction; in a
   `CANCELLED` cycle it returns false. The generated `_restart` does the
   same when it is generated with a cycle table (ADR 0053).
@@ -185,7 +185,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   until its lock expires: a follow-up that violates a constraint, a
   cycle query that fails, a text the table refuses. The retry policy
   and the listener receive the new `OutcomeNotRecordedException`, whose
-  `refused` tells a refusal by the database from any other failure.
+  `isRefused` tells a refusal by the database from any other failure.
   `WorkerOptions.refusedWriteRetryPeriod`, `TaskType.refusedWriteRetryPeriod` and
   `pendenz.worker.refused-write-retry` set how long a refused write is
   repeated, 300 ms by default (ADR 0048).
@@ -219,7 +219,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   `cycles.resumeHeld(id, reason, actor)`, and a `reason` for `cancel`;
   the same on `PendenzJava` (ADR 0054).
 - `TaskListener.onHeld(id, type, reason)`, `QueueOperation.HOLD`, `RESUME` and
-  `RESUME_HELD`, `CycleEvent.held`, `TaskRecord.resumedBy` and
+  `RESUME_HELD`, `CycleEvent.heldTaskCount`, `TaskRecord.resumedBy` and
   `resumedAt` (ADR 0054).
 - Generated SQL: the functions `_hold(id, version, reason)` and
   `_resume(id, version, actor)`, the view `_on_hold`, and the column
@@ -227,10 +227,9 @@ Before 1.0, a minor version may break the API; every break is named here.
 - `pendenz-micrometer`: the counter `pendenz.tasks.held` counts the
   tasks the rule of their type put on hold (ADR 0054).
 - `pendenz-mcp`: the answer of an enqueue that was held carries the
-  `reason`, and `AgentErrorTextFilter.REASONS` shows the reason of a held task
-  (ADR 0054).
+  `reason` (ADR 0054).
 - The concept `statusReason` of the task table, by default the column
-  `status_reason`: what somebody said about the status of a task, why
+  `status_reason`: the reason given for the status of a task, why
   it is held, cancelled or deferred, or why its result was refused.
   `TaskColumnMapping.statusReason`, `TaskRecord.statusReason` and, from
   Java, `getStatusReason()` (ADR 0056).
@@ -295,7 +294,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   intervals of `afterEnd` and `atInterval` are kept in whole
   milliseconds and the anchor in whole microseconds.
   `Pendenz.cycles.setRecurrence`, `removeRecurrence` and
-  `recurrences` write and read the rows, as SQL does;
+  `readRecurrences` write and read the rows, as SQL does;
   `Builder.cycleRecurrence` declares a row that is inserted where the
   type has none. The cycles carry `recurrence:<type>` as creator and
   wait for the last one with `PredecessorEnd.ANY`; the listener hears
@@ -316,13 +315,13 @@ Before 1.0, a minor version may break the API; every break is named here.
   `runPending`.
 - `TaskStore.cycleRecurrences` with the interface
   `CycleRecurrenceStore`, `CycleStore.findNewestCycle` and
-  `findLatestCycleEnd`, `SqlDialect.createCycleRecurrenceSql` with
-  `CycleRecurrenceSql`, and `CycleSql.findNewestCycle` and
-  `findLatestCycleEnd`, all with defaults: a store or a dialect of an
-  application compiles unchanged and refuses recurring cycles until it
-  has them (ADR 0059).
+  `findLatestCycleEnd`, and `SqlDialect.createCycleRecurrenceSql` with
+  `CycleRecurrenceSql`, all with defaults: a store or a dialect of an
+  application refuses recurring cycles until it has them. `CycleSql`
+  takes the statements `findNewestCycle` and `findLatestCycleEnd`, which
+  a dialect without recurring cycles gives as null (ADR 0059).
 - `pendenz-core-java`: `cycles().setRecurrence`,
-  `removeRecurrence`, `recurrences`, and
+  `removeRecurrence`, `readRecurrences`, and
   `PendenzJava.Builder.enableRecurringCycles` and `cycleRecurrence`
   (ADR 0059).
 - The execution timeout of a task type at runtime (ADR 0060): a queue
@@ -332,7 +331,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   `TaskType.executionTimeout` and `WorkerOptions.executionTimeout`,
   shorter or longer; a type without a row keeps the timeout from code.
   `Pendenz.setExecutionTimeout`, `removeExecutionTimeout` and
-  `executionTimeouts` write and read the table, which operators change
+  `readExecutionTimeouts` write and read the table, which operators change
   with SQL as well. `ExecutionTimeoutTable` with
   `ExecutionTimeoutColumnMapping` maps it,
   `PostgresDdlGenerator.createExecutionTimeoutTable` generates it,
@@ -345,7 +344,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   unchanged and cannot enable the timeout table until it has them
   (ADR 0060).
 - `pendenz-core-java`: `PendenzJava.setExecutionTimeout`,
-  `removeExecutionTimeout`, `executionTimeouts`, and
+  `removeExecutionTimeout`, `readExecutionTimeouts`, and
   `PendenzJava.Builder.enableExecutionTimeouts` (ADR 0060).
 
 ### Changed
@@ -418,6 +417,9 @@ Before 1.0, a minor version may break the API; every break is named here.
   | `OperatorMove.action`, `from`, `to` | `operation`, `fromStatus`, `toStatus` |
   | `CycleEvent.action`, `from`, `to`, `tasks` | `operation`, `fromStatus`, `toStatus`, `taskCount` |
   | `TaskTable.columns`, `CycleTable.columns`, `ResourceLimitTable.columns` | `columnMapping` |
+  | `TaskColumns.all`, `CycleColumns.all` | `columnNames` |
+  | `TaskRegistration.typeName` (Spring Boot starter) | `type` |
+  | `UnsupportedPayloadVersionException.taskType` | `type` |
   | `WorkerOptions.wakeUp`, `WorkerOptions.DEFAULT_WAKE_UP` | `wakeUpStrategy`, `DEFAULT_WAKE_UP_STRATEGY` |
   | `TaskType.upgrades`, `TaskType.payload` | `payloadMigrators`, `payloadMapping` |
   | `Backlog.counts`, `Backlog.oldestDue` | `countByStatus`, `oldestDueAt` |
@@ -446,8 +448,9 @@ Before 1.0, a minor version may break the API; every break is named here.
   | `TaskStore.transaction`, `readTransaction`, `afterCommit` | `runInTransaction`, `runInReadTransaction`, `runAfterCommit` |
   | `TaskStore.heartbeat`, `holdCancelled` | `extendLock`, `extendCancelledTaskLock` |
   | `TaskStore.expiredLocks`, `dueGroups`, `backlog`, `runningPerResource` | `lockTasksWithExpiredLock`, `readDueGroups`, `readBacklog`, `countRunningPerResource` |
-  | `ResourceLimitStore.limits` | `readLimits` |
-  | `SqlDialect.statements`, `cycleStatements` | `createTaskSql`, `createCycleSql` |
+  | `ResourceLimitStore.limits`, `ResourceLimitSql.limits` | `readLimits` |
+  | `SqlDialect.statements`, `cycleStatements`, `resourceLimitStatements` | `createTaskSql`, `createCycleSql`, `createResourceLimitSql` |
+  | `TaskSql.expiredLocks`, `heartbeat`, `holdCancelled`, `backlog`, `dueGroups`, `runningPerResource` | `lockTasksWithExpiredLock`, `extendLock`, `extendCancelledTaskLock`, `readBacklog`, `readDueGroups`, `countRunningPerResource` |
   | `Claims.dueGroups()`, `fromGroup(group, limit)`, `oldest(limit)` | `ClaimContext.readDueGroups`, `claimFromGroup`, `claimOldest` |
   | `ClaimRequest.batchSizes`, `batchSizeOf(type)` | `batchSizeByType`, `getBatchSizeOf` |
   | `ClaimTerms.resources`, `ResourceFilter.full` | `StoreClaimRequest.resourceExclusion`, `ResourceExclusion.fullResources` |
@@ -484,8 +487,8 @@ Before 1.0, a minor version may break the API; every break is named here.
 - **Breaking for a store or a dialect of an application** (ADR 0067):
   `CycleStore` has the new method `callOffSuccessors` without a
   default, which returns a `CalledOffCycle` for every planned cycle it
-  cancelled, and `CycleSql` takes the statement `callOffSuccessors` in
-  both constructors, after `deleteFinishedCycles`. A store that is not
+  cancelled, and `CycleSql` takes the statement `callOffSuccessors`,
+  after `deleteFinishedCycles`. A store that is not
   compiled again fails in the pass of a queue with a rule with an
   `AbstractMethodError`.
 - **`successor:` is a reserved prefix for creators** (ADR 0067), as
@@ -532,8 +535,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   `ERROR` entries per time sees at most one per step and interval,
   where a failing poll gave 120 a minute;
   `WorkerOptions(failureLogInterval = Duration.ZERO)` restores the old
-  log. The constructor of `WorkerOptions` has a parameter more, at its
-  end.
+  log.
 - **The cycle table needs the column `paused`** (ADR 0064), also in an
   application that pauses nothing: `ALTER TABLE billing_cycle ADD COLUMN
   paused boolean NOT NULL DEFAULT false`, and the progress view is
@@ -664,9 +666,6 @@ Before 1.0, a minor version may break the API; every break is named here.
   before. A queue on a fixed or shifted clock against PostgreSQL, as
   tests may run it, logs the warning once per worker; a large
   `clockTolerance` keeps it out of the log.
-- Breaking for code that calls the constructor of `WorkerOptions`: it
-  takes `clockTolerance` as its last parameter, after `cycleInterval`.
-  `WorkerOptions.builder()` is unchanged (ADR 0058).
 
 - **A cycle table needs four columns, `PLANNED` in its status check
   and an index** (ADR 0057), also in an application that plans no
@@ -698,14 +697,14 @@ Before 1.0, a minor version may break the API; every break is named here.
   `startPlannedCycle`, `replanCycle` and `lockPredecessor`, with the
   new class `DueCycle`, and `CycleSql` their five statements and `lockExpiredCycles`, whose
   ids `deleteFinishedCycles` now binds;
-  `startOfPlannedCycle` is new too and has a default for a store with
+  `CycleStore.runPlannedCycleStart` is new too and has a default for a store with
   transactions; `insertCycle` binds the status
   and the four values. A store or a dialect of an application follows.
 
 - **The status model: a failed task is finished** (ADR 0053). `FAILED`
   joins `SUCCEEDED` and `CANCELLED`: retention removes it, a cycle is
-  `FINISHED` with it, the backlog and the view `_needs_human` no longer
-  list it, and `cancel` and `quarantine` return false for it. `restart`
+  `FINISHED` with it, the backlog no longer lists it, and `cancel` and
+  `hold` return false for it. `restart`
   and `complete` take it as before.
 - **`Retention.delete` and `Retention.archive` remove failed rows.** An
   application that reads its failed rows later than the period names a
@@ -713,7 +712,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   earlier behaviour (ADR 0053).
 - **`TaskStatus.REJECTED` is removed.** A result the validator refuses
   makes the task `FAILED`, with the result in the result column and the
-  reason in `last_error`; `onRejected` and the outcome `rejected` of
+  reason in `status_reason`; `onRejected` and the outcome `rejected` of
   `pendenz-micrometer` stay (ADR 0053).
 - **An existing table** needs, before workers of this version start and
   after workers of the earlier version have stopped: its `REJECTED`
@@ -721,9 +720,10 @@ Before 1.0, a minor version may break the API; every break is named here.
   three finished statuses, and the generated views and functions
   dropped and generated again. The guide has the statements under
   "A table created by an earlier version" (ADR 0053).
-- A task that was declined, or cancelled while it awaited approval, can
-  be restarted and then runs without an approval. An application that
-  offers `restart` to its users checks who may call it (ADR 0053).
+- A cancelled task, also one cancelled while it was held, can be
+  restarted and then runs without being held again. An application that
+  offers `restart` to its users checks who may call it (ADR 0053,
+  ADR 0054).
 - A `CANCELLED` task whose handler has not returned is not moved by an
   operator: `restart` returns false while the row has its lock
   (ADR 0053).
@@ -754,14 +754,10 @@ Before 1.0, a minor version may break the API; every break is named here.
   that are due longer until its batch comes; the polls follow each
   other without waiting (ADR 0050).
 - Breaking for custom stores and dialects: `TaskStore.promoteDue` is
-  replaced by `dueIds` and `promote`, and `TaskSql.promoteDue` by the
-  statements `dueIds` and `promote`. `TaskStore.lockTasksWithExpiredLock` takes the
-  ids to leave out as a fifth parameter, and `TaskSql.expiredLocks`
+  replaced by `lockDueIds` and `promote`, and `TaskSql.promoteDue` by the
+  statements `lockDueIds` and `promote`. `TaskStore.lockTasksWithExpiredLock` takes the
+  ids to leave out as a fifth parameter, and `TaskSql.lockTasksWithExpiredLock`
   binds them as an array before the limit (ADR 0050).
-- Breaking for code that calls the constructor of `WorkerOptions`: it
-  takes `promotionBatchSize` as its last parameter, after
-  `refusedWriteRetryPeriod`. `WorkerOptions.builder()` is unchanged
-  (ADR 0050).
 
 - `ExponentialBackoffRetryPolicy` gives no next attempt for an outcome the
   database refused to store, whatever its number of attempts; wrap it
@@ -769,14 +765,17 @@ Before 1.0, a minor version may break the API; every break is named here.
   error instead of an expired lock, and listeners receive an
   `OutcomeNotRecordedException` instead of a `LockExpiredException`
   (ADR 0048).
-- Breaking for code that calls the constructor of `WorkerOptions`: it
-  takes `refusedWriteRetryPeriod` as its last parameter. Java code that
-  passes every parameter changes its call; Kotlin code with named
-  arguments compiles unchanged and is recompiled against this version.
-  `WorkerOptions.builder()` is unchanged (ADR 0048).
-- The status model allows `RUNNING` to `QUARANTINED`, for a hand-over by
-  the handler; an operator still cannot quarantine a running task
-  (ADR 0035).
+- Breaking for code that calls the constructor of `WorkerOptions`:
+  after `claimStrategy` it takes `refusedWriteRetryPeriod`,
+  `promotionBatchSize`, `cycleInterval`, `clockTolerance` and
+  `failureLogInterval`, in this order. Java code that passes every
+  parameter changes its call; Kotlin code with named arguments compiles
+  unchanged and is recompiled against this version.
+  `WorkerOptions.builder()` is unchanged (ADR 0048, ADR 0050, ADR 0057,
+  ADR 0058, ADR 0065).
+- The status model allows `RUNNING` to `ON_HOLD`, for a hand-over by
+  the handler; an operator cannot hold a running task (ADR 0035,
+  ADR 0054).
 - Breaking for custom dialects and stores: `SqlDialect.createTaskSql`
   takes the block table, and dialects implement `createResourceBlockSql`
   and `TaskSql.defer`; with limits or blocks, the claim statements bind
@@ -805,9 +804,9 @@ Before 1.0, a minor version may break the API; every break is named here.
   for custom dialects and stores: both take a `createdAt`, and the claim
   statements return the creation column (ADR 0042).
 - Breaking for custom stores and dialects: `NewTask` carries
-  `replaceWaiting`, which a store honours by replacing a waiting row
+  `isReplacingWaiting`, which a store honours by replacing a waiting row
   that holds the key, and its full constructor takes it; `InsertedTask`
-  reports `replaced`. `TaskSql.replaceWaiting` is optional; a dialect
+  reports `isReplacement`. `TaskSql.replaceWaiting` is optional; a dialect
   without it fails an enqueue of a replacing type whose key is taken
   (ADR 0044).
 - Breaking for custom dialects: `TaskSql.insert` and `insertWithId`
@@ -831,22 +830,19 @@ Before 1.0, a minor version may break the API; every break is named here.
   `ENQUEUE`, `APPROVE` and `DECLINE` of `Action`. Code that uses them
   stops compiling; the check moves in front of the call, see "Who may
   do what" in the guide.
-- **The creator of a task or a cycle may approve it** (ADR 0052).
-  `approve` and `approveCycle` called with the creator's name release
-  the tasks, where they threw `NotPermittedException`; this change
-  shows in no compile error. An application that relies on the
-  four-eyes rule compares `createdBy` with the approver before it
-  calls. The generated `_approve` function loses the same condition
-  once it is generated anew.
+- **The creator of a task or a cycle may release it** (ADR 0052,
+  ADR 0054). `resume` and `cycles.resumeHeld` called with the creator's
+  name release the tasks, where `approve` and `approveCycle` threw
+  `NotPermittedException`. An application that relies on the four-eyes
+  rule compares `createdBy` with the actor before it calls. The
+  generated `_resume` has no such condition.
 - `pendenz-mcp`: an agent's enqueues are refused through
   `enqueueGate`, no longer through `Permissions` (ADR 0052).
 - **The status model: a held task has one status, `ON_HOLD`**
   (ADR 0054). `TaskStatus.AWAITING_APPROVAL` and `QUARANTINED` are
-  removed; the error column of a held task holds the reason.
-  `TaskStatus.Kind.WAITING_FOR_HUMAN` is `HELD`. The entries above that
-  name approval and quarantine describe steps on the way; the names of
-  this release are those of this entry. Code that uses the removed
-  names stops compiling:
+  removed; the column `status_reason` of a held task holds the reason
+  (ADR 0056). `TaskStatus.Kind.WAITING_FOR_HUMAN` is `HELD`. Code that
+  uses the removed names stops compiling:
   - `Approval` is replaced by `HoldOnEnqueueRule`, whose rule returns a reason in
     place of `true`; `TaskType.approval` is `TaskType.holdOnEnqueueRule`.
   - `approve` is `resume`, `quarantine` is `hold`, `decline` is
@@ -867,8 +863,8 @@ Before 1.0, a minor version may break the API; every break is named here.
 - Without a compile error (ADR 0054): `restart` returns false for a
   held task, which is resumed; a task its handler handed over and a
   task an operator held keep the series of their schedule waiting,
-  where the next occurrence ran before; `resume` clears the reason in
-  the error column; `HandOverException` writes `ON_HOLD`.
+  where the next occurrence ran before; `HandOverException` writes
+  `ON_HOLD`.
 - A hold rule that returns a blank reason or `cycle paused` fails the
   enqueue with an `IllegalStateException`; `cancel` refuses a blank
   reason with an `IllegalArgumentException`, as `hold` does (ADR 0054).
@@ -879,7 +875,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   `ON_HOLD`, its `CHECK` on the status replaced, and its columns
   `approved_by` and `approved_at` renamed or mapped; see the guide,
   "A table created by an earlier version".
-- Stores and dialects (ADR 0054): `NewTask` gains `reason`, required
+- Stores and dialects (ADR 0054): `NewTask` gains `statusReason`, required
   exactly when the status is `ON_HOLD`; `TaskStore.approve` and
   `approveLane` are replaced by `resume` and
   `resumeLane(lane, reason, actor)`; `CycleStore.quarantineLane` is
@@ -912,20 +908,18 @@ Before 1.0, a minor version may break the API; every break is named here.
   `SCHEDULED` before workers of this version start; see the guide,
   "A table created by an earlier version".
 - Stores and dialects (ADR 0055): a `TaskStore` writes
-  `TaskRunOutcome.Retry` and `TaskRunOutcome.Deferred` as `SCHEDULED`; `dueIds` and
-  `promote` of `TaskSql` bind one status where they bound two.
+  `TaskRunOutcome.Retry` and `TaskRunOutcome.Deferred` as `SCHEDULED`; `lockDueIds` and
+  `promote` of `TaskSql` bind one status, `SCHEDULED`, where `promoteDue` bound two.
 - The schema check asks for a status column of 9 characters, the
   length of `SCHEDULED` (ADR 0055).
 - **The reason for a status has a column of its own, and `last_error`
-  holds only what an attempt left** (ADR 0056). The entries above that
-  place a reason in `last_error` or in the error column describe steps
-  on the way; this entry says where it is in this release.
+  holds only what an attempt left** (ADR 0056).
   - The reason of a hold, by the rule of a type, by an operator, by a
     handler or by the pause of a cycle, the reason of a cancel, the
     reason of a deferral and the validator's reason of a refused result
     are written to `status_reason`. No operator action writes
     `last_error`: a task that is held keeps the error of the attempt
-    before, and `resume` no longer clears it.
+    before, and `resume` keeps it.
   - A refused result is `FAILED` with the reason in `status_reason`
     and no error.
   - A deferral stores the handler's reason alone; the text
@@ -952,21 +946,20 @@ Before 1.0, a minor version may break the API; every break is named here.
   The views are created without `OR REPLACE`: an existing one is
   dropped first.
 - Stores and dialects (ADR 0056): the constructors of `TaskColumnMapping` and
-  `TaskRecord` take `statusReason` as their last parameter;
-  `NewTask.reason` is `NewTask.statusReason`. The insert statements,
+  `TaskRecord` take `statusReason` as their last parameter. The insert statements,
   `insertTasksFromQuery`, `replaceWaiting` and `move` write the reason
   to the status reason column; `resume`, `resumeLane` and
   `releaseLane` clear it and leave the error column, and the two lane
   statements compare it; `promote` clears it; `defer` writes it and
   leaves the error column; `finish` binds two parameters more, whether
   the error column keeps its text and the status reason.
-- `pendenz-mcp` (ADR 0056): `AgentErrorTextFilter.REASONS` is replaced by
-  `AgentErrorTextFilter.NOTHING`, the default, and code that names it stops
-  compiling. `get_task` shows the validator's reason of a refused
+- `pendenz-mcp` (ADR 0056): `ErrorText.REASONS`, the default of 0.5.0, is
+  replaced by `AgentErrorTextFilter.NOTHING`, the new default, and code that
+  names it stops compiling. `get_task` shows the validator's reason of a refused
   result, the reason of a hold and of a cancel as `reason`, where they
   were in `lastError`, and no longer the error column of a cancelled
   task. The reason of a deferral is shown as well. An application that
-  hid the reason of a hold with an `AgentErrorTextFilter` of its own sets an
+  hid the reason of a hold with an `ErrorText` of its own sets an
   `AgentReasonTextFilter`.
 - **`enqueue`, `cycles.start` and `cycles.plan` refuse a `createdBy`
   that starts with `recurrence:`** with an `IllegalArgumentException`, as

@@ -1,7 +1,7 @@
 package io.github.pendenzlib.examples.spring
 
 import io.github.pendenzlib.EnqueueOptions
-import io.github.pendenzlib.examples.spring.Billing.SEND_INVOICE
+import io.github.pendenzlib.examples.spring.Billing.SEND_INVOICE_TYPE
 import io.github.pendenzlib.examples.spring.Billing.SendInvoice
 import io.github.pendenzlib.javaapi.PendenzJava
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -44,7 +44,7 @@ class Invoices(
         amount: BigDecimal,
     ): Long {
         val id = repository.insert(customer, amount)
-        pendenz.enqueue(SEND_INVOICE, SendInvoice(id), EnqueueOptions(createdBy = "shop"))
+        pendenz.enqueue(SEND_INVOICE_TYPE, SendInvoice(id), EnqueueOptions(createdBy = "shop"))
         // Checked after both writes on purpose: the rollback takes the task with the invoice.
         if (amount.signum() <= 0) throw InvalidInvoiceException("an invoice needs a positive amount, got $amount")
         return id

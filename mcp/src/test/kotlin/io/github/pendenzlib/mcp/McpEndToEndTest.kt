@@ -55,7 +55,7 @@ class McpEndToEndTest {
         val sentences: Int,
     )
 
-    private val escalate =
+    private val escalateType =
         TaskType.json<Escalation>(
             "escalate-ticket",
             retryPolicy = NoRetryPolicy,
@@ -65,8 +65,8 @@ class McpEndToEndTest {
                 "Escalate ticket ${it.ticketId}: ${it.reason}"
             },
         )
-    private val reply = TaskType.json<Reply>("reply-to-ticket", retryPolicy = NoRetryPolicy)
-    private val notify = TaskType.json<Reply>("notify-customer", retryPolicy = NoRetryPolicy)
+    private val replyType = TaskType.json<Reply>("reply-to-ticket", retryPolicy = NoRetryPolicy)
+    private val notifyType = TaskType.json<Reply>("notify-customer", retryPolicy = NoRetryPolicy)
     private val counted =
         TaskResultConfig.json<Reply, Answer> { _, answer ->
             if (answer.sentences >
@@ -144,7 +144,7 @@ class McpEndToEndTest {
                         pendenz,
                         IdType.BIGINT,
                         AGENT,
-                    ) { tool(reply, "Replies.", JsonSchemaGenerator.generate<Reply>()) }
+                    ) { tool(replyType, "Replies.", JsonSchemaGenerator.generate<Reply>()) }
                     .also {
                         closeables +=
                             it
@@ -220,13 +220,13 @@ class McpEndToEndTest {
             }
 
         @Test
-        fun `enqueue tool - key of a task someone else enqueued - a task of its own, nothing of the other revealed`() =
+        fun `enqueue tool - key of another creator's task - a task of its own, nothing of the other revealed`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
                 val client = client(pendenz)
                 val clerks =
-                    pendenz.enqueue(reply, Reply(4711, "Refund of 950 EUR")) {
+                    pendenz.enqueue(replyType, Reply(4711, "Refund of 950 EUR")) {
                         idempotencyKey = "reply-4711"
                     }
                 val payload = """{"ticketId": 4711, "text": "We are on it."}"""
@@ -252,7 +252,11 @@ class McpEndToEndTest {
                 val agents = client.call("reply-to-ticket", call).text("id")
 
                 // Act
-                val business = pendenz.enqueue(reply, Reply(4711, "We are on it.")) { idempotencyKey = "reply-4711" }
+                val business =
+                    pendenz.enqueue(
+                        replyType,
+                        Reply(4711, "We are on it."),
+                    ) { idempotencyKey = "reply-4711" }
 
                 // Assert
                 assertThat(business.toString()).isNotEqualTo(agents)
@@ -345,7 +349,7 @@ class McpEndToEndTest {
                         pendenz,
                         IdType.BIGINT,
                         AGENT,
-                    ) { tool(reply, "Replies.", """{"type": "object"}""") }
+                    ) { tool(replyType, "Replies.", """{"type": "object"}""") }
                 closeables += lax
                 val client = client(lax)
 
@@ -378,7 +382,7 @@ class McpEndToEndTest {
         fun `enqueue tool - hold rule returns a blank reason - the general error, not a refused input`() =
             runBlocking<Unit> {
                 // Arrange
-                val vetted =
+                val vettedType =
                     TaskType.json<Reply>(
                         "vetted-reply",
                         holdOnEnqueueRule =
@@ -392,12 +396,12 @@ class McpEndToEndTest {
                 val pendenz =
                     Pendenz.create(table) {
                         dataSource(db.dataSource)
-                        register(vetted) { _, _ -> }
+                        register(vettedType) { _, _ -> }
                     }
                 val mcp =
                     PendenzMcp
                         .create(pendenz, IdType.BIGINT, AGENT) {
-                            tool(vetted, "Sends a vetted reply.", JsonSchemaGenerator.generate<Reply>())
+                            tool(vettedType, "Sends a vetted reply.", JsonSchemaGenerator.generate<Reply>())
                         }.also { closeables += it }
 
                 // Act
@@ -463,7 +467,7 @@ class McpEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(reply, Reply(1, "Hi")) { createdBy = AGENT }
+                val id = pendenz.enqueue(replyType, Reply(1, "Hi")) { createdBy = AGENT }
                 val client = client(pendenz) { false }
 
                 // Act
@@ -564,7 +568,7 @@ class McpEndToEndTest {
                 // Arrange
                 val pendenz = pendenz()
                 val client = client(pendenz)
-                val clerks = pendenz.enqueue(reply, Reply(1, "Hi")) { createdBy = "billing-clerk" }
+                val clerks = pendenz.enqueue(replyType, Reply(1, "Hi")) { createdBy = "billing-clerk" }
 
                 // Act
                 val answer = client.call("get_task", """{"id": "$clerks"}""")
@@ -593,7 +597,7 @@ class McpEndToEndTest {
             }
 
         @Test
-        fun `get_task - errorText EVERYTHING - the exception text reaches the agent`() =
+        fun `get_task - errorTextFilter EVERYTHING - the exception text reaches the agent`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
@@ -678,7 +682,7 @@ class McpEndToEndTest {
         }
 
         @Test
-        fun `get_task - reasonText NOTHING, task held by the rule - no reason`() {
+        fun `get_task - reasonTextFilter NOTHING, task held by the rule - no reason`() {
             // Arrange
             val client = client(mcp(pendenz()) { reasonTextFilter(AgentReasonTextFilter.NOTHING) })
             val held =
@@ -696,7 +700,7 @@ class McpEndToEndTest {
         }
 
         @Test
-        fun `enqueue tool - reasonText NOTHING, task held by the rule - ON_HOLD with the note and no reason`() {
+        fun `enqueue tool - reasonTextFilter NOTHING, task held by the rule - ON_HOLD with the note and no reason`() {
             // Arrange
             val client = client(mcp(pendenz()) { reasonTextFilter(AgentReasonTextFilter.NOTHING) })
 
@@ -780,7 +784,7 @@ class McpEndToEndTest {
         reason: String? = null,
         result: String? = null,
     ): Long {
-        val id = pendenz.enqueue(reply, Reply(9, "Hi")) { createdBy = AGENT }
+        val id = pendenz.enqueue(replyType, Reply(9, "Hi")) { createdBy = AGENT }
         val text = { value: String? -> value?.let { "'$it'" } ?: "NULL" }
         val stored = result?.let { "'$it'::jsonb" } ?: "NULL"
         val row = "status = '$status', last_error = ${text(error)}, status_reason = ${text(reason)}, result = $stored"
@@ -795,8 +799,8 @@ class McpEndToEndTest {
     ): PendenzMcp<Long> =
         PendenzMcp
             .create(pendenz, IdType.BIGINT, AGENT) {
-                tool(escalate, "Escalates a ticket to second level.", JsonSchemaGenerator.generate<Escalation>())
-                tool(reply, "Sends a reply to the customer of a ticket.", JsonSchemaGenerator.generate<Reply>())
+                tool(escalateType, "Escalates a ticket to second level.", JsonSchemaGenerator.generate<Escalation>())
+                tool(replyType, "Sends a reply to the customer of a ticket.", JsonSchemaGenerator.generate<Reply>())
                 configure()
             }.also { closeables += it }
 
@@ -809,7 +813,7 @@ class McpEndToEndTest {
                 val pendenz = pendenz()
                 startWorker(pendenz)
                 val client = client(pendenz)
-                pendenz.enqueue(reply, Reply(2, "Not mine.")) { createdBy = "billing-clerk" }
+                pendenz.enqueue(replyType, Reply(2, "Not mine.")) { createdBy = "billing-clerk" }
                 val own =
                     client
                         .call(
@@ -936,7 +940,7 @@ class McpEndToEndTest {
                         pendenz(),
                         IdType.BIGINT,
                         AGENT,
-                    ) { tool(reply, "Sends a reply.", JsonSchemaGenerator.generate<Reply>()) }
+                    ) { tool(replyType, "Sends a reply.", JsonSchemaGenerator.generate<Reply>()) }
                     .also { closeables += it }
             val client =
                 McpHttpClient(mcp.createServlet(McpHttpClient.ENDPOINT, listOf("https://ops.example.com")))
@@ -976,7 +980,7 @@ class McpEndToEndTest {
                         pendenz(),
                         IdType.BIGINT,
                         AGENT,
-                    ) { tool(reply, "Sends a reply.", JsonSchemaGenerator.generate<Reply>()) }
+                    ) { tool(replyType, "Sends a reply.", JsonSchemaGenerator.generate<Reply>()) }
                     .also { closeables += it }
             val client = client(mcp)
 
@@ -998,7 +1002,7 @@ class McpEndToEndTest {
                             pendenz,
                             IdType.BIGINT,
                             AGENT,
-                        ) { tool(reply, "Sends a reply.", JsonSchemaGenerator.generate<Reply>()) }
+                        ) { tool(replyType, "Sends a reply.", JsonSchemaGenerator.generate<Reply>()) }
                         .also { closeables += it }
                 val client = client(mcp)
 
@@ -1017,13 +1021,13 @@ class McpEndToEndTest {
     private fun pendenz(): Pendenz<Long> =
         Pendenz.create(table) {
             dataSource(db.dataSource)
-            register(escalate) { _, _ -> }
-            register(reply, counted) { ctx, r ->
+            register(escalateType) { _, _ -> }
+            register(replyType, counted) { ctx, r ->
                 ctx.addProvenance("rules", "2026-10")
-                ctx.enqueue(notify, r)
+                ctx.enqueue(notifyType, r)
                 Answer(r.text.split(". ").size)
             }
-            register(notify) { _, _ -> }
+            register(notifyType) { _, _ -> }
         }
 
     private fun client(
@@ -1033,8 +1037,12 @@ class McpEndToEndTest {
         client(
             PendenzMcp
                 .create(pendenz, IdType.BIGINT, AGENT) {
-                    tool(escalate, "Escalates a ticket to second level.", JsonSchemaGenerator.generate<Escalation>())
-                    tool(reply, "Sends a reply to the customer of a ticket.", JsonSchemaGenerator.generate<Reply>())
+                    tool(
+                        escalateType,
+                        "Escalates a ticket to second level.",
+                        JsonSchemaGenerator.generate<Escalation>(),
+                    )
+                    tool(replyType, "Sends a reply to the customer of a ticket.", JsonSchemaGenerator.generate<Reply>())
                     enqueueGate(gate)
                 }.also { closeables += it },
         )

@@ -7,7 +7,7 @@ import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.spring.testing.Billing.Invoice
-import io.github.pendenzlib.spring.testing.Billing.SEND_INVOICE
+import io.github.pendenzlib.spring.testing.Billing.SEND_INVOICE_TYPE
 import io.github.pendenzlib.spring.testing.Invoices
 import io.github.pendenzlib.spring.testing.Jpa
 import io.github.pendenzlib.testing.PostgresDatabase
@@ -57,7 +57,7 @@ class SpringConnectionProviderTest {
             .builder(table)
             .connectionProvider(provider)
             .listener(listener)
-            .register(SEND_INVOICE) { _, _ -> }
+            .register(SEND_INVOICE_TYPE) { _, _ -> }
             .build()
 
     /** Records the ids of enqueued tasks. */
@@ -91,7 +91,7 @@ class SpringConnectionProviderTest {
             // Act
             val (id, heardBeforeCommit) =
                 inTransaction {
-                    val id = runBlocking { pendenz.enqueue(SEND_INVOICE, Invoice("2026-0101")) }
+                    val id = runBlocking { pendenz.enqueue(SEND_INVOICE_TYPE, Invoice("2026-0101")) }
                     id to enqueued.ids.toList()
                 }!!
 
@@ -108,7 +108,7 @@ class SpringConnectionProviderTest {
 
             // Act
             inTransaction { status ->
-                runBlocking { pendenz.enqueue(SEND_INVOICE, Invoice("2026-0102")) }
+                runBlocking { pendenz.enqueue(SEND_INVOICE_TYPE, Invoice("2026-0102")) }
                 status.setRollbackOnly()
             }
 
@@ -124,7 +124,7 @@ class SpringConnectionProviderTest {
                 val enqueued = Enqueued()
                 val pendenz = pendenz(listener = enqueued)
 
-                val id = pendenz.enqueue(SEND_INVOICE, Invoice("2026-0103"))
+                val id = pendenz.enqueue(SEND_INVOICE_TYPE, Invoice("2026-0103"))
 
                 assertThat(enqueued.ids).containsExactly(id)
             }
@@ -140,7 +140,7 @@ class SpringConnectionProviderTest {
             // Act
             inTransaction { status ->
                 invoices.store(dataSource, "2026-0001")
-                runBlocking { pendenz.enqueue(SEND_INVOICE, Invoice("2026-0001")) }
+                runBlocking { pendenz.enqueue(SEND_INVOICE_TYPE, Invoice("2026-0001")) }
                 status.setRollbackOnly()
             }
 
@@ -157,7 +157,7 @@ class SpringConnectionProviderTest {
             // Act
             inTransaction {
                 invoices.store(dataSource, "2026-0002")
-                runBlocking { pendenz.enqueue(SEND_INVOICE, Invoice("2026-0002")) }
+                runBlocking { pendenz.enqueue(SEND_INVOICE_TYPE, Invoice("2026-0002")) }
             }
 
             // Assert
@@ -169,14 +169,14 @@ class SpringConnectionProviderTest {
         fun `enqueue - unregistered type refused, caught by the caller - the invoice commits, without a task`() {
             // Arrange
             val pendenz = pendenz()
-            val archiveInvoice = TaskType.json<Invoice>("archive-invoice")
+            val archiveInvoiceType = TaskType.json<Invoice>("archive-invoice")
 
             // Act
             val refused =
                 inTransaction {
                     invoices.store(dataSource, "2026-0003")
                     runCatching {
-                        runBlocking { pendenz.enqueue(archiveInvoice, Invoice("2026-0003")) }
+                        runBlocking { pendenz.enqueue(archiveInvoiceType, Invoice("2026-0003")) }
                     }.exceptionOrNull()
                 }
 
@@ -195,7 +195,7 @@ class SpringConnectionProviderTest {
             // Act
             inTransaction(jpaManager) { status ->
                 invoices.storeWithJpa(jpa, "2026-0004")
-                runBlocking { pendenz.enqueue(SEND_INVOICE, Invoice("2026-0004")) }
+                runBlocking { pendenz.enqueue(SEND_INVOICE_TYPE, Invoice("2026-0004")) }
                 status.setRollbackOnly()
             }
 
@@ -213,7 +213,7 @@ class SpringConnectionProviderTest {
             // Act
             inTransaction(jpaManager) {
                 invoices.storeWithJpa(jpa, "2026-0005")
-                runBlocking { pendenz.enqueue(SEND_INVOICE, Invoice("2026-0005")) }
+                runBlocking { pendenz.enqueue(SEND_INVOICE_TYPE, Invoice("2026-0005")) }
             }
 
             // Assert
@@ -229,7 +229,7 @@ class SpringConnectionProviderTest {
 
             // Act
             inTransaction { status ->
-                runBlocking { pendenz.enqueue(SEND_INVOICE, Invoice("2026-0006")) }
+                runBlocking { pendenz.enqueue(SEND_INVOICE_TYPE, Invoice("2026-0006")) }
                 status.setRollbackOnly()
             }
 
@@ -252,7 +252,7 @@ class SpringConnectionProviderTest {
                 val pendenz = pendenz()
 
                 // Act
-                pendenz.enqueue(SEND_INVOICE, Invoice("2026-0007"))
+                pendenz.enqueue(SEND_INVOICE_TYPE, Invoice("2026-0007"))
 
                 // Assert
                 assertThat(tasks()).isOne()
@@ -262,7 +262,7 @@ class SpringConnectionProviderTest {
         fun `worker - task enqueued in a committed transaction - runs it in transactions of its own`() {
             // Arrange
             val pendenz = pendenz()
-            val id = inTransaction { runBlocking { pendenz.enqueue(SEND_INVOICE, Invoice("2026-0008")) } }!!
+            val id = inTransaction { runBlocking { pendenz.enqueue(SEND_INVOICE_TYPE, Invoice("2026-0008")) } }!!
 
             // Act
             pendenz.startWorker(scope, WorkerOptions(pollInterval = Duration.ofMillis(50)))
@@ -281,7 +281,7 @@ class SpringConnectionProviderTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(SEND_INVOICE, Invoice("2026-0010"))
+                val id = pendenz.enqueue(SEND_INVOICE_TYPE, Invoice("2026-0010"))
 
                 val found = inTransaction(configure = { isReadOnly = true }) { runBlocking { pendenz.find(id) } }
 
@@ -300,7 +300,7 @@ class SpringConnectionProviderTest {
             val thrown =
                 runCatching {
                     inTransaction(configure = { isReadOnly = true }) {
-                        runBlocking { pendenz.enqueue(SEND_INVOICE, Invoice("2026-0009")) }
+                        runBlocking { pendenz.enqueue(SEND_INVOICE_TYPE, Invoice("2026-0009")) }
                     }
                 }.exceptionOrNull()
 
@@ -320,7 +320,9 @@ class SpringConnectionProviderTest {
             // Act
             val thrown =
                 runCatching {
-                    inTransaction(otherManager) { runBlocking { pendenz.enqueue(SEND_INVOICE, Invoice("2026-0010")) } }
+                    inTransaction(
+                        otherManager,
+                    ) { runBlocking { pendenz.enqueue(SEND_INVOICE_TYPE, Invoice("2026-0010")) } }
                 }.exceptionOrNull()
 
             // Assert

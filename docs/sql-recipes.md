@@ -1,16 +1,20 @@
 # SQL recipes
 
-Pendenz treats SQL as a supported interface. These statements are safe to run
-against a task table while workers are active, because every one of them
-guards on the current status and bumps the version column. A worker that
-finishes a task after you changed it finds a different version and drops its
-outcome instead of overwriting yours.
+Pendenz treats SQL as a supported interface. The statements below that
+change a task or a cycle are safe to run while workers are active,
+because each of them guards on the current status and bumps the version
+column. A worker that finishes a task after you changed it finds a
+different version and drops its outcome instead of overwriting yours.
+The tables of limits, rates, blocks, recurrences and execution timeouts
+have no version column; their statements change the row directly.
 
 Replace `pendenz_task` and the column names with your mapping.
 
-Every recipe below also exists as a generated function with a version
-check, see [Generated functions](#generated-functions) at the end, and the
-questions have generated views, see [Generated views](#generated-views).
+Restart, complete, hold, resume and cancel of a task, and the cancel of
+a cycle, also exist as generated functions with a version check, see
+[Generated functions](#generated-functions) at the end. What failed,
+what is stuck and what is on hold have generated views, see
+[Generated views](#generated-views).
 
 ## Enqueue a task
 
@@ -59,7 +63,7 @@ lay ahead, as for a scheduled task that was cancelled, becomes now, so
 instead (see below). `attempts` keeps counting, so the row tells the
 whole story. Reset it to 0 if you want the retry policy to start over.
 
-`status_reason` holds what somebody said about the status the task
+`status_reason` holds the reason given for the status the task
 leaves, the reason of a cancel or of a refused result, and is cleared;
 `last_error` holds what the last failed attempt left and stays until the
 next outcome
@@ -112,7 +116,7 @@ the handler may still be running.
 ## Hold a task and resume it
 
 A task that waits to run is held with a reason. It stays `ON_HOLD`,
-with the reason in `status_reason`, until somebody resumes, completes or
+with the reason in `status_reason`, until an operator resumes, completes or
 cancels it ([ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)).
 The error of an earlier attempt stays in `last_error`.
 
@@ -124,7 +128,7 @@ WHERE id = 42 AND status IN ('PENDING', 'SCHEDULED');
 ```
 
 A failed task is finished and stays where it is; nothing runs it unless
-somebody restarts it.
+an operator restarts it.
 
 Resuming gives the task back to the queue with the run time it has:
 `PENDING` when it is due, `SCHEDULED` when the run time lies ahead. The
@@ -203,9 +207,10 @@ WHERE status = 'RUNNING' AND locked_until < now();
 ## How far is a cycle?
 
 The generated view, named after the cycle table with `_progress`, has
-one row per cycle and a column per task status, and at its end the plan
-and the start of the cycle: `starts_at`, `starts_after`,
-`starts_after_end` and `started_at`. A planned cycle is a row with zero
+one row per cycle, a column per task status, `oldest_pending` and
+`newest_finished`, and at its end the plan and the start of the cycle:
+`starts_at`, `starts_after`, `starts_after_end`, `started_at` and
+`paused`. A planned cycle is a row with zero
 tasks.
 
 ```sql
@@ -530,7 +535,7 @@ WHERE id = 7 AND status IN ('PLANNED', 'ACTIVE', 'PAUSED');
 
 UPDATE pendenz_task
 SET status = 'CANCELLED', finished_at = now(), version = version + 1
-WHERE lane = 'cycle:7' AND status NOT IN ('SUCCEEDED', 'CANCELLED');
+WHERE lane = 'cycle:7' AND status IN ('SCHEDULED', 'PENDING', 'RUNNING', 'ON_HOLD');
 
 COMMIT;
 ```
@@ -744,9 +749,10 @@ key is free again and the occurrence comes back.
 ## Refuse a row by a trigger
 
 A trigger that enforces a rule of the application on the task table
-names an error code of class 23. A worker whose write it refuses then
-records the failure after a few hundred milliseconds
-([ADR 0048](adr/0048-an-outcome-that-cannot-be-written.md)):
+names an error code of class 23; classes 22 and 42 count the same. A
+worker whose write it refuses then records the failure after
+`refusedWriteRetryPeriod`, 300 ms by default, set per worker or per
+task type ([ADR 0048](adr/0048-an-outcome-that-cannot-be-written.md)):
 
 ```plpgsql
 RAISE EXCEPTION 'the invoice of this task is closed' USING ERRCODE = 'check_violation';
@@ -758,7 +764,7 @@ The first line of the message goes into `last_error`.
 
 ## Generated views
 
-`PostgresOperatorDdlGenerator.createViews(table)` creates three views named after the
+`PostgresOperatorDdlGenerator.createViews(taskTable)` creates three views named after the
 table. `pendenz_task_failures` groups failed tasks by type, error and
 status reason, so results a validator refused for one reason are one row;
 `pendenz_task_stuck` lists running tasks whose lock expired more than five
@@ -774,9 +780,9 @@ SELECT * FROM pendenz_task_on_hold ORDER BY created_at;
 
 ## Generated functions
 
-`PostgresOperatorDdlGenerator.createFunctions(table, cycleTable)` creates functions that
+`PostgresOperatorDdlGenerator.createFunctions(taskTable, cycleTable)` creates functions that
 take the id and the version the caller saw, apply the legal transition
-and return whether the row changed. A `false` means someone else got
+and return whether the row changed. A `false` means another caller got
 there first, or the task was not in a state the operation applies to.
 
 ```sql

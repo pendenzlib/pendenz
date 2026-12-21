@@ -32,7 +32,7 @@ class RecurringCycleAtIntervalTest {
 
     private val clock = MutableClock(Instant.parse("2026-12-19T10:00:00Z"))
     private val store = InMemoryTaskStore(IdType.BIGINT)
-    private val scanRepositories = TaskType.json<Repository>("scan-repositories")
+    private val scanRepositoriesType = TaskType.json<Repository>("scan-repositories")
     private val repositories = listOf(Repository("pendenz"), Repository("radar"))
     private val fourteenDays = Duration.ofDays(14)
     private val firstMonday = Instant.parse("2027-01-04T03:00:00Z")
@@ -47,8 +47,8 @@ class RecurringCycleAtIntervalTest {
         Pendenz.create {
             store(store)
             clock(clock)
-            register(scanRepositories) { _, _ -> }
-            cycleSource(scanRepositories) { CycleTaskDefinition.of(repositories) }
+            register(scanRepositoriesType) { _, _ -> }
+            cycleSource(scanRepositoriesType) { CycleTaskDefinition.of(repositories) }
             configure()
         }
 
@@ -68,7 +68,7 @@ class RecurringCycleAtIntervalTest {
     /** A queue whose recurrence every second Monday has planned its first cycle, for the anchor. */
     private suspend fun plannedForTheAnchor(): Pendenz<Long> {
         val pendenz = pendenz()
-        pendenz.cycles.setRecurrence(scanRepositories, everySecondMonday)
+        pendenz.cycles.setRecurrence(scanRepositoriesType, everySecondMonday)
         pendenz.runMaintenance()
         return pendenz
     }
@@ -160,7 +160,7 @@ class RecurringCycleAtIntervalTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.cycles.setRecurrence(scanRepositories, everySecondMonday)
+                pendenz.cycles.setRecurrence(scanRepositoriesType, everySecondMonday)
 
                 pendenz.runMaintenance()
 
@@ -201,7 +201,7 @@ class RecurringCycleAtIntervalTest {
                 // Arrange
                 at("2027-01-04T02:59:59.999999Z")
                 val pendenz = pendenz()
-                pendenz.cycles.setRecurrence(scanRepositories, everySecondMonday)
+                pendenz.cycles.setRecurrence(scanRepositoriesType, everySecondMonday)
 
                 pendenz.runMaintenance()
 
@@ -214,7 +214,7 @@ class RecurringCycleAtIntervalTest {
                 // Arrange
                 at("2027-01-04T03:00:00Z")
                 val pendenz = pendenz()
-                pendenz.cycles.setRecurrence(scanRepositories, everySecondMonday)
+                pendenz.cycles.setRecurrence(scanRepositoriesType, everySecondMonday)
 
                 pendenz.runMaintenance()
 
@@ -227,7 +227,7 @@ class RecurringCycleAtIntervalTest {
                 // Arrange
                 at("2027-01-10T09:00:00Z")
                 val pendenz = pendenz()
-                pendenz.cycles.setRecurrence(scanRepositories, everySecondMonday)
+                pendenz.cycles.setRecurrence(scanRepositoriesType, everySecondMonday)
 
                 pendenz.runMaintenance()
 
@@ -240,7 +240,7 @@ class RecurringCycleAtIntervalTest {
         @Test
         fun `builder - recurrence at an interval declared - the first pass inserts it and plans for the anchor`() =
             runBlocking<Unit> {
-                val pendenz = pendenz { cycleRecurrence(scanRepositories, everySecondMonday) }
+                val pendenz = pendenz { cycleRecurrence(scanRepositoriesType, everySecondMonday) }
 
                 pendenz.runMaintenance()
 
@@ -351,7 +351,7 @@ class RecurringCycleAtIntervalTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.cycles.setRecurrence(scanRepositories, hourly)
+                pendenz.cycles.setRecurrence(scanRepositoriesType, hourly)
                 pendenz.runMaintenance()
                 at("2026-12-19T11:00:00Z")
                 pendenz.runMaintenance()
@@ -388,7 +388,7 @@ class RecurringCycleAtIntervalTest {
                 // Arrange
                 val pendenz = pendenz()
                 val everyMillisecond = CycleRecurrence.atInterval(Duration.ofMillis(1), clock.now.minusSeconds(3600))
-                pendenz.cycles.setRecurrence(scanRepositories, everyMillisecond)
+                pendenz.cycles.setRecurrence(scanRepositoriesType, everyMillisecond)
 
                 // Act
                 repeat(6) {
@@ -430,7 +430,7 @@ class RecurringCycleAtIntervalTest {
                 val behindClock = MutableClock(clock.now.minusSeconds(10))
                 val ahead = pendenz()
                 val behind = pendenz(behindClock)
-                ahead.cycles.setRecurrence(scanRepositories, hourly)
+                ahead.cycles.setRecurrence(scanRepositoriesType, hourly)
 
                 // Act
                 (11L..14L).forEach { hour ->
@@ -452,7 +452,7 @@ class RecurringCycleAtIntervalTest {
                 at("2026-12-19T10:30:05Z")
                 val ahead = pendenz()
                 val behind = pendenz(MutableClock(Instant.parse("2026-12-19T10:59:55Z")))
-                ahead.cycles.setRecurrence(scanRepositories, hourlyFromNine)
+                ahead.cycles.setRecurrence(scanRepositoriesType, hourlyFromNine)
                 ahead.runMaintenance()
                 at("2026-12-19T11:00:05Z")
                 ahead.runMaintenance()
@@ -473,7 +473,7 @@ class RecurringCycleAtIntervalTest {
             runBlocking<Unit> {
                 // Arrange
                 val behind = pendenz(MutableClock(Instant.parse("2026-12-19T10:59:55Z")))
-                behind.cycles.setRecurrence(scanRepositories, hourlyFromNine)
+                behind.cycles.setRecurrence(scanRepositoriesType, hourlyFromNine)
 
                 behind.runMaintenance()
 
@@ -485,7 +485,7 @@ class RecurringCycleAtIntervalTest {
             runBlocking<Unit> {
                 // Arrange
                 val ahead = pendenz(MutableClock(Instant.parse("2026-12-19T11:00:05Z")))
-                ahead.cycles.setRecurrence(scanRepositories, hourlyFromNine)
+                ahead.cycles.setRecurrence(scanRepositoriesType, hourlyFromNine)
 
                 ahead.runMaintenance()
 
@@ -500,7 +500,7 @@ class RecurringCycleAtIntervalTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.cycles.setRecurrence(scanRepositories, everySecondMonday)
+                pendenz.cycles.setRecurrence(scanRepositoriesType, everySecondMonday)
 
                 val listed = pendenz.cycles.readRecurrences().single()
 
@@ -515,7 +515,7 @@ class RecurringCycleAtIntervalTest {
                 // Arrange
                 val march = Instant.parse("2027-03-01T03:00:00Z")
                 val pendenz = plannedForTheAnchor()
-                pendenz.cycles.setRecurrence(scanRepositories, CycleRecurrence.atInterval(fourteenDays, march))
+                pendenz.cycles.setRecurrence(scanRepositoriesType, CycleRecurrence.atInterval(fourteenDays, march))
                 at("2027-01-04T03:00:00Z")
                 pendenz.runMaintenance()
 
@@ -532,7 +532,7 @@ class RecurringCycleAtIntervalTest {
                 val pendenz = afterTheFirstCycle()
                 at("2027-01-10T09:00:00Z")
                 val anHourLater = CycleRecurrence.atInterval(fourteenDays, firstMonday.plus(Duration.ofHours(1)))
-                pendenz.cycles.setRecurrence(scanRepositories, anHourLater)
+                pendenz.cycles.setRecurrence(scanRepositoriesType, anHourLater)
                 pendenz.cycles.cancel(2)
 
                 pendenz.runMaintenance()
@@ -545,7 +545,7 @@ class RecurringCycleAtIntervalTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = plannedForTheAnchor()
-                pendenz.cycles.setRecurrence(scanRepositories, CycleRecurrence.afterEnd(fourteenDays))
+                pendenz.cycles.setRecurrence(scanRepositoriesType, CycleRecurrence.afterEnd(fourteenDays))
                 at("2027-01-04T03:00:00Z")
                 pendenz.runMaintenance()
                 at("2027-01-04T06:00:00Z")
@@ -560,9 +560,9 @@ class RecurringCycleAtIntervalTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.cycles.setRecurrence(scanRepositories, CycleRecurrence.afterEnd(fourteenDays))
+                pendenz.cycles.setRecurrence(scanRepositoriesType, CycleRecurrence.afterEnd(fourteenDays))
                 pendenz.runMaintenance()
-                pendenz.cycles.setRecurrence(scanRepositories, everySecondMonday)
+                pendenz.cycles.setRecurrence(scanRepositoriesType, everySecondMonday)
                 at("2026-12-19T10:30:00Z")
 
                 pendenz.runAndPass()
@@ -577,21 +577,25 @@ class RecurringCycleAtIntervalTest {
         fun `pass - called-off cycle removed by retention before the next pass - its time is planned again`() =
             runBlocking<Unit> {
                 // Arrange
-                val weekly = TaskType.json<Repository>("scan-weekly", retention = Retention.delete(Duration.ofDays(7)))
+                val weeklyType =
+                    TaskType.json<Repository>(
+                        "scan-weekly",
+                        retention = Retention.delete(Duration.ofDays(7)),
+                    )
                 val pendenz =
                     pendenz {
-                        register(weekly) { _, _ -> }
-                        cycleSource(weekly) { CycleTaskDefinition.of(repositories) }
+                        register(weeklyType) { _, _ -> }
+                        cycleSource(weeklyType) { CycleTaskDefinition.of(repositories) }
                     }
                 val rule = CycleRecurrence.atInterval(fourteenDays, Instant.parse("2027-02-01T03:00:00Z"))
-                pendenz.cycles.setRecurrence(weekly, rule)
+                pendenz.cycles.setRecurrence(weeklyType, rule)
                 pendenz.runMaintenance()
                 pendenz.cycles.cancel(1)
-                pendenz.cycles.setRecurrence(weekly, rule, enabled = false)
+                pendenz.cycles.setRecurrence(weeklyType, rule, enabled = false)
                 clock.advance(Duration.ofDays(8))
                 pendenz.runMaintenance()
                 pendenz.runMaintenance()
-                pendenz.cycles.setRecurrence(weekly, rule)
+                pendenz.cycles.setRecurrence(weeklyType, rule)
 
                 pendenz.runMaintenance()
 
@@ -606,7 +610,7 @@ class RecurringCycleAtIntervalTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                pendenz.cycles.setRecurrence(scanRepositories, everySecondMonday, enabled = false)
+                pendenz.cycles.setRecurrence(scanRepositoriesType, everySecondMonday, enabled = false)
 
                 pendenz.runMaintenance()
 

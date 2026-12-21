@@ -59,7 +59,7 @@ fun runDemo(dataSource: DataSource) =
             Pendenz.create(Billing.TABLE) {
                 dataSource(dataSource)
                 listener(LogEvents)
-                register(Billing.SEND_INVOICE) { ctx, invoice -> mailServer.send(invoice, attempt = ctx.attempt) }
+                register(Billing.SEND_INVOICE_TYPE) { ctx, invoice -> mailServer.send(invoice, attempt = ctx.attempt) }
             }
         val options =
             WorkerOptions(
@@ -70,11 +70,11 @@ fun runDemo(dataSource: DataSource) =
         val worker = pendenz.startWorker(this + Dispatchers.IO, options)
 
         log.info("enqueuing three invoices, one of them for the customer whose mail server is down")
-        pendenz.enqueue(Billing.SEND_INVOICE, SendInvoice(GLOBEX_INVOICE, "Globex")) { createdBy = "billing-run" }
-        pendenz.enqueue(Billing.SEND_INVOICE, SendInvoice(ACME_INVOICE, "ACME")) { createdBy = "billing-run" }
+        pendenz.enqueue(Billing.SEND_INVOICE_TYPE, SendInvoice(GLOBEX_INVOICE, "Globex")) { createdBy = "billing-run" }
+        pendenz.enqueue(Billing.SEND_INVOICE_TYPE, SendInvoice(ACME_INVOICE, "ACME")) { createdBy = "billing-run" }
         val initech = SendInvoice(INITECH_INVOICE, "Initech")
-        pendenz.enqueue(Billing.SEND_INVOICE, initech) { idempotencyKey = "invoice-$INITECH_INVOICE" }
-        pendenz.enqueue(Billing.SEND_INVOICE, initech) { idempotencyKey = "invoice-$INITECH_INVOICE" }
+        pendenz.enqueue(Billing.SEND_INVOICE_TYPE, initech) { idempotencyKey = "invoice-$INITECH_INVOICE" }
+        pendenz.enqueue(Billing.SEND_INVOICE_TYPE, initech) { idempotencyKey = "invoice-$INITECH_INVOICE" }
         log.info("the fourth enqueue repeated the third one's key, so only three tasks exist")
 
         waitFor(dataSource, "ACME to fail three times while the others are sent") {
@@ -89,7 +89,7 @@ fun runDemo(dataSource: DataSource) =
             c.createStatement().use { statement ->
                 val restart = "SELECT id, billing_task_restart(id, version) FROM billing_task WHERE status = 'FAILED'"
                 statement.executeQuery(restart).use { rs ->
-                    // false would mean someone else changed the row since its version was read
+                    // false would mean another operator or a worker changed the row since its version was read
                     while (rs.next()) log.info("billing_task_restart({}) returned {}", rs.getLong(1), rs.getBoolean(2))
                 }
             }
@@ -109,13 +109,13 @@ fun runDemo(dataSource: DataSource) =
 /** Polls [reached] until it holds; the demo waits for states, not for a fixed time. */
 private suspend fun waitFor(
     dataSource: DataSource,
-    what: String,
+    awaitedState: String,
     reached: (DataSource) -> Boolean,
 ) {
-    log.info("waiting for {}", what)
+    log.info("waiting for {}", awaitedState)
     val deadline = Instant.now().plusSeconds(ROUND_SECONDS)
     while (!reached(dataSource)) {
-        check(Instant.now().isBefore(deadline)) { "gave up waiting for $what after $ROUND_SECONDS s" }
+        check(Instant.now().isBefore(deadline)) { "gave up waiting for $awaitedState after $ROUND_SECONDS s" }
         delay(POLL_MILLIS)
     }
 }

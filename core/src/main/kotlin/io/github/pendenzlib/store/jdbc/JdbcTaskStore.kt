@@ -404,7 +404,7 @@ public class JdbcTaskStore<ID : Any>
             now: Instant,
         ): Boolean {
             if (outcome is TaskRunOutcome.Deferred) return defer(transaction, id, expectedVersion, outcome)
-            // The error is what a failed attempt left; what somebody said about the outcome is the status
+            // The error is what a failed attempt left; the reason given for the outcome is the status
             // reason (ADR 0056)
             val (status, runAt, error) =
                 when (outcome) {

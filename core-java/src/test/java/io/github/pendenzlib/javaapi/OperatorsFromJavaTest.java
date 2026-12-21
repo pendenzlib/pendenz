@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 /** What an operator does to tasks and resources, from Java (ADR 0018). */
 class OperatorsFromJavaTest {
 
-    static final TaskType<Greeting> GREET =
+    static final TaskType<Greeting> GREET_TYPE =
             new TaskType<>("greet", GreetingCodec.INSTANCE, NoRetryPolicy.INSTANCE);
 
     @Test
@@ -44,13 +44,13 @@ class OperatorsFromJavaTest {
     void restart_failedTask_runsAgainAndSucceeds() {
         // Arrange: Mallory fails the first time only
         boolean[] failed = {false};
-        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, p) -> {
                     if (!failed[0]) {
                         failed[0] = true;
                         throw new IllegalStateException("mail server down");
                     }
                 }).build()) {
-            Long id = pendenz.enqueue(GREET, new Greeting("Mallory"));
+            Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Mallory"));
             pendenz.runPending();
 
             // Act
@@ -65,10 +65,10 @@ class OperatorsFromJavaTest {
 
     @Test
     void holdThenComplete_pendingTask_endsSucceededWithoutRunning() {
-        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, p) -> {
                     throw new AssertionError("must not run");
                 }).build()) {
-            Long id = pendenz.enqueue(GREET, new Greeting("Ada"));
+            Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Ada"));
             pendenz.hold(id, "ticket #123");
 
             // Act
@@ -82,10 +82,10 @@ class OperatorsFromJavaTest {
 
     @Test
     void cancel_pendingTask_isCancelledAndNeverRuns() {
-        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, p) -> {
                     throw new AssertionError("must not run");
                 }).build()) {
-            Long id = pendenz.enqueue(GREET, new Greeting("Bob"));
+            Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Bob"));
 
             // Act
             boolean cancelled = pendenz.cancel(id);
@@ -99,7 +99,7 @@ class OperatorsFromJavaTest {
 
     @Test
     void setLimit_setThenRemoved_limitsListTheChange() {
-        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build()) {
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, p) -> {}).build()) {
             pendenz.resources().setLimit("mail-server", 2);
 
             // Act

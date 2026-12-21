@@ -14,10 +14,10 @@ object Billing {
     )
 
     @JvmField
-    val SEND_INVOICE: TaskType<Invoice> = TaskType.json<Invoice>("send-invoice")
+    val SEND_INVOICE_TYPE: TaskType<Invoice> = TaskType.json<Invoice>("send-invoice")
 
     @JvmField
-    val SEND_REMINDER: TaskType<Invoice> = TaskType.json<Invoice>("send-reminder")
+    val SEND_REMINDER_TYPE: TaskType<Invoice> = TaskType.json<Invoice>("send-reminder")
 
     /** What sending produced: the invoice's number, as a result to store (ADR 0020). */
     @Serializable
@@ -26,7 +26,7 @@ object Billing {
     )
 
     @JvmField
-    val SEND_WITH_RECEIPT: TaskType<Invoice> = TaskType.json<Invoice>("send-with-receipt")
+    val SEND_WITH_RECEIPT_TYPE: TaskType<Invoice> = TaskType.json<Invoice>("send-with-receipt")
 
     @JvmField
     val RECEIPT: TaskResultConfig<Invoice, Receipt> =

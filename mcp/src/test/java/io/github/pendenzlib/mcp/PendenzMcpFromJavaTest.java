@@ -41,7 +41,7 @@ class PendenzMcpFromJavaTest {
         }
     };
 
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", CODEC);
+    static final TaskType<Greeting> GREET_TYPE = new TaskType<>("greet", CODEC);
 
     static final String SCHEMA = """
             {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}
@@ -49,9 +49,9 @@ class PendenzMcpFromJavaTest {
 
     @Test
     void enqueueTool_builtFromJava_storesTheTaskAsTheAgent() {
-        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build();
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, p) -> {}).build();
                 PendenzMcp<Long> mcp = PendenzMcp.builder(pendenz.asKotlin(), IdType.BIGINT, "ticket-agent")
-                        .tool(GREET, "Greets a customer by name.", SCHEMA)
+                        .tool(GREET_TYPE, "Greets a customer by name.", SCHEMA)
                         .build();
                 McpHttpClient client = new McpHttpClient(mcp)) {
 
@@ -68,9 +68,9 @@ class PendenzMcpFromJavaTest {
 
     @Test
     void enqueueTool_gateFromALambdaAnswersFalse_isAToolErrorAndStoresNothing() {
-        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build();
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, p) -> {}).build();
                 PendenzMcp<Long> mcp = PendenzMcp.builder(pendenz.asKotlin(), IdType.BIGINT, "ticket-agent")
-                        .tool(GREET, "Greets a customer by name.", SCHEMA)
+                        .tool(GREET_TYPE, "Greets a customer by name.", SCHEMA)
                         .enqueueGate(type -> !type.equals("greet"))
                         .build();
                 McpHttpClient client = new McpHttpClient(mcp)) {
@@ -87,9 +87,9 @@ class PendenzMcpFromJavaTest {
 
     @Test
     void createServlet_originNotAllowed_isRefusedWith403() {
-        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build();
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, p) -> {}).build();
                 PendenzMcp<Long> mcp = PendenzMcp.builder(pendenz.asKotlin(), IdType.BIGINT, "ticket-agent")
-                        .tool(GREET, "Greets a customer by name.", SCHEMA)
+                        .tool(GREET_TYPE, "Greets a customer by name.", SCHEMA)
                         .build();
                 McpHttpClient client =
                         new McpHttpClient(mcp.createServlet(McpHttpClient.ENDPOINT, List.of("https://ops.example.com")))) {
@@ -103,12 +103,12 @@ class PendenzMcpFromJavaTest {
     }
 
     @Test
-    void getTask_reasonTextFromALambdaAndErrorTextEverything_showsTheReasonTheRuleLetsThrough() {
+    void getTask_reasonTextFilterFromALambdaAndErrorTextFilterEverything_showsTheReasonTheRuleLetsThrough() {
         // Arrange
-        TaskType<Greeting> vetted = GREET.toBuilder().holdOnEnqueueRule(HoldOnEnqueueRule.always("second pair of eyes")).build();
-        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(vetted, (ctx, p) -> {}).build();
+        TaskType<Greeting> vettedType = GREET_TYPE.toBuilder().holdOnEnqueueRule(HoldOnEnqueueRule.always("second pair of eyes")).build();
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(vettedType, (ctx, p) -> {}).build();
                 PendenzMcp<Long> mcp = PendenzMcp.builder(pendenz.asKotlin(), IdType.BIGINT, "ticket-agent")
-                        .tool(vetted, "Greets a customer by name.", SCHEMA)
+                        .tool(vettedType, "Greets a customer by name.", SCHEMA)
                         .errorTextFilter(AgentErrorTextFilter.EVERYTHING)
                         .reasonTextFilter(task -> "held: " + task.getStatusReason())
                         .build();

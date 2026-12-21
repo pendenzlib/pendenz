@@ -420,7 +420,7 @@ public class PendenzJava<ID : Any> private constructor(
 
         /**
          * Takes the tasks of every planned cycle of [type] from [source], asked when the cycle starts:
-         * `cycleSource(SEND_INVOICE, cycle -> CyclePlan.of(CycleTaskDefinition.query(UNSENT)))`. See
+         * `cycleSource(SEND_INVOICE_TYPE, cycle -> CyclePlan.of(CycleTaskDefinition.query(UNSENT)))`. See
          * `Pendenz.Builder.cycleSource`.
          */
         public fun <P : Any> cycleSource(
@@ -430,7 +430,7 @@ public class PendenzJava<ID : Any> private constructor(
 
         /**
          * After every cycle of [predecessor], plan a cycle of [type] behind it, in the transaction of the
-         * start (ADR 0067): `cycleAfter(SCAN, TRENDS)`. Without [end] the successor is called off behind a
+         * start (ADR 0067): `cycleAfter(SCAN_TYPE, TRENDS_TYPE)`. Without [end] the successor is called off behind a
          * cancelled predecessor; with `PredecessorEnd.ANY` it starts there. See `Pendenz.Builder.cycleAfter`.
          */
         @JvmOverloads

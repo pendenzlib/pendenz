@@ -40,8 +40,8 @@ class ChainingTest {
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val reminded = CopyOnWriteArrayList<Reminder>()
     private val events = CopyOnWriteArrayList<String>()
-    private val sendInvoice = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
-    private val remind = TaskType.json<Reminder>("remind")
+    private val sendInvoiceType = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
+    private val remindType = TaskType.json<Reminder>("remind")
 
     @Nested
     inner class FollowUps {
@@ -51,10 +51,13 @@ class ChainingTest {
                 // Arrange
                 val pendenz =
                     pendenz { ctx, invoice ->
-                        ctx.enqueue(remind, Reminder(invoice.number)) { runAt = clock.now.plus(Duration.ofDays(14)) }
+                        ctx.enqueue(
+                            remindType,
+                            Reminder(invoice.number),
+                        ) { runAt = clock.now.plus(Duration.ofDays(14)) }
                     }
                 val parent =
-                    pendenz.enqueue(sendInvoice, Invoice(42)) {
+                    pendenz.enqueue(sendInvoiceType, Invoice(42)) {
                         createdBy = "billing"
                         lane = "october"
                         priority = 3
@@ -80,13 +83,13 @@ class ChainingTest {
                 // Arrange
                 val pendenz =
                     pendenz { ctx, invoice ->
-                        ctx.enqueue(remind, Reminder(invoice.number)) {
+                        ctx.enqueue(remindType, Reminder(invoice.number)) {
                             lane = "reminders"
                             priority = 7
                             resource = "mail-server"
                         }
                     }
-                pendenz.enqueue(sendInvoice, Invoice(43)) {
+                pendenz.enqueue(sendInvoiceType, Invoice(43)) {
                     lane = "october"
                     priority = 3
                 }
@@ -109,12 +112,12 @@ class ChainingTest {
                         repeat(
                             2,
                         ) {
-                            ctx.enqueue(remind, Reminder(invoice.number)) {
+                            ctx.enqueue(remindType, Reminder(invoice.number)) {
                                 idempotencyKey = "remind-${invoice.number}"
                             }
                         }
                     }
-                pendenz.enqueue(sendInvoice, Invoice(44))
+                pendenz.enqueue(sendInvoiceType, Invoice(44))
 
                 pendenz.runPending()
 
@@ -125,7 +128,7 @@ class ChainingTest {
         fun `result handler - result rejected by the validator - the follow-ups it enqueued are dropped`() =
             runBlocking<Unit> {
                 // Arrange
-                val draft = TaskType.json<Invoice>("draft", retryPolicy = NoRetryPolicy)
+                val draftType = TaskType.json<Invoice>("draft", retryPolicy = NoRetryPolicy)
                 val refused =
                     TaskResultConfig.json<Invoice, Reminder> {
                         _,
@@ -137,13 +140,13 @@ class ChainingTest {
                     Pendenz.create {
                         store(store)
                         clock(clock)
-                        register(draft, refused) { ctx, invoice ->
-                            ctx.enqueue(remind, Reminder(invoice.number))
+                        register(draftType, refused) { ctx, invoice ->
+                            ctx.enqueue(remindType, Reminder(invoice.number))
                             Reminder(invoice.number)
                         }
-                        register(remind) { _, _ -> }
+                        register(remindType) { _, _ -> }
                     }
-                val id = pendenz.enqueue(draft, Invoice(45))
+                val id = pendenz.enqueue(draftType, Invoice(45))
 
                 pendenz.runPending()
 
@@ -158,10 +161,10 @@ class ChainingTest {
                 // Arrange
                 val pendenz =
                     pendenz { ctx, invoice ->
-                        ctx.enqueue(remind, Reminder(invoice.number))
+                        ctx.enqueue(remindType, Reminder(invoice.number))
                         error("printer jam")
                     }
-                val parent = pendenz.enqueue(sendInvoice, Invoice(42))
+                val parent = pendenz.enqueue(sendInvoiceType, Invoice(42))
 
                 pendenz.runPending()
 
@@ -179,13 +182,13 @@ class ChainingTest {
                     Pendenz.create {
                         store(store)
                         clock(clock)
-                        register(sendInvoice) { ctx, invoice -> ctx.enqueue(remind, Reminder(invoice.number)) }
-                        register(remind) { ctx, r ->
+                        register(sendInvoiceType) { ctx, invoice -> ctx.enqueue(remindType, Reminder(invoice.number)) }
+                        register(remindType) { ctx, r ->
                             reminded += r
                             parents += ctx.parentId
                         }
                     }
-                val parent = pendenz.enqueue(sendInvoice, Invoice(7))
+                val parent = pendenz.enqueue(sendInvoiceType, Invoice(7))
 
                 val ran = pendenz.runPending()
 
@@ -199,7 +202,7 @@ class ChainingTest {
         fun `context enqueue - type that holds - the follow-up is ON_HOLD with the reason`() =
             runBlocking<Unit> {
                 // Arrange
-                val vetted =
+                val vettedType =
                     TaskType.json<Reminder>(
                         "vetted-remind",
                         holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
@@ -208,10 +211,10 @@ class ChainingTest {
                     Pendenz.create {
                         store(store)
                         clock(clock)
-                        register(sendInvoice) { ctx, invoice -> ctx.enqueue(vetted, Reminder(invoice.number)) }
-                        register(vetted) { _, _ -> }
+                        register(sendInvoiceType) { ctx, invoice -> ctx.enqueue(vettedType, Reminder(invoice.number)) }
+                        register(vettedType) { _, _ -> }
                     }
-                pendenz.enqueue(sendInvoice, Invoice(7)) { createdBy = "billing" }
+                pendenz.enqueue(sendInvoiceType, Invoice(7)) { createdBy = "billing" }
 
                 pendenz.runPending()
 
@@ -225,9 +228,9 @@ class ChainingTest {
         fun `context enqueue - unregistered type - the handler fails and nothing is enqueued`() =
             runBlocking<Unit> {
                 // Arrange
-                val stranger = TaskType.json<Reminder>("stranger")
-                val pendenz = pendenz { ctx, invoice -> ctx.enqueue(stranger, Reminder(invoice.number)) }
-                val parent = pendenz.enqueue(sendInvoice, Invoice(1))
+                val strangerType = TaskType.json<Reminder>("stranger")
+                val pendenz = pendenz { ctx, invoice -> ctx.enqueue(strangerType, Reminder(invoice.number)) }
+                val parent = pendenz.enqueue(sendInvoiceType, Invoice(1))
 
                 pendenz.runPending()
 
@@ -235,7 +238,7 @@ class ChainingTest {
                 val record = pendenz.find(parent)!!
                 assertThat(record.status).isEqualTo(TaskStatus.FAILED)
                 assertThat(record.lastError).contains("stranger")
-                assertThat(store.getTasks().map { it.type }).containsExactly(sendInvoice.name)
+                assertThat(store.getTasks().map { it.type }).containsExactly(sendInvoiceType.name)
             }
 
         @Test
@@ -247,38 +250,38 @@ class ChainingTest {
                         ctx,
                         invoice,
                         ->
-                        ctx.enqueue(remind, Reminder(invoice.number)) { lane = "cycle:99" }
+                        ctx.enqueue(remindType, Reminder(invoice.number)) { lane = "cycle:99" }
                     }
-                val parent = pendenz.enqueue(sendInvoice, Invoice(3))
+                val parent = pendenz.enqueue(sendInvoiceType, Invoice(3))
 
                 pendenz.runPending()
 
                 // Assert
                 assertThat(pendenz.find(parent)!!.status).isEqualTo(TaskStatus.FAILED)
-                assertThat(store.getTasks().map { it.type }).containsExactly(sendInvoice.name)
+                assertThat(store.getTasks().map { it.type }).containsExactly(sendInvoiceType.name)
             }
 
         @Test
         fun `context enqueue - another instance of a registered name - the handler fails and nothing is enqueued`() =
             runBlocking<Unit> {
                 // Arrange
-                val lookalike = TaskType.json<Reminder>("remind")
-                val pendenz = pendenz { ctx, invoice -> ctx.enqueue(lookalike, Reminder(invoice.number)) }
-                val parent = pendenz.enqueue(sendInvoice, Invoice(2))
+                val lookalikeType = TaskType.json<Reminder>("remind")
+                val pendenz = pendenz { ctx, invoice -> ctx.enqueue(lookalikeType, Reminder(invoice.number)) }
+                val parent = pendenz.enqueue(sendInvoiceType, Invoice(2))
 
                 pendenz.runPending()
 
                 // Assert
                 assertThat(pendenz.find(parent)!!.status).isEqualTo(TaskStatus.FAILED)
-                assertThat(store.getTasks().map { it.type }).containsExactly(sendInvoice.name)
+                assertThat(store.getTasks().map { it.type }).containsExactly(sendInvoiceType.name)
             }
 
         @Test
         fun `context enqueue - no block - the follow-up has the lane and the priority of its parent`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { ctx, invoice -> ctx.enqueue(remind, Reminder(invoice.number)) }
-                pendenz.enqueue(sendInvoice, Invoice(42)) {
+                val pendenz = pendenz { ctx, invoice -> ctx.enqueue(remindType, Reminder(invoice.number)) }
+                pendenz.enqueue(sendInvoiceType, Invoice(42)) {
                     lane = "october"
                     priority = 3
                 }
@@ -295,8 +298,14 @@ class ChainingTest {
         fun `context enqueue - block sets the lane to null - the follow-up has no lane and keeps the priority`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { ctx, invoice -> ctx.enqueue(remind, Reminder(invoice.number)) { lane = null } }
-                pendenz.enqueue(sendInvoice, Invoice(42)) {
+                val pendenz =
+                    pendenz {
+                        ctx,
+                        invoice,
+                        ->
+                        ctx.enqueue(remindType, Reminder(invoice.number)) { lane = null }
+                    }
+                pendenz.enqueue(sendInvoiceType, Invoice(42)) {
                     lane = "october"
                     priority = 3
                 }
@@ -315,8 +324,8 @@ class ChainingTest {
             case: NotForAFollowUp,
         ) = runBlocking<Unit> {
             // Arrange
-            val pendenz = pendenz { ctx, invoice -> ctx.enqueue(remind, Reminder(invoice.number), case.set) }
-            val parent = pendenz.enqueue(sendInvoice, Invoice(5))
+            val pendenz = pendenz { ctx, invoice -> ctx.enqueue(remindType, Reminder(invoice.number), case.set) }
+            val parent = pendenz.enqueue(sendInvoiceType, Invoice(5))
 
             pendenz.runPending()
 
@@ -324,7 +333,7 @@ class ChainingTest {
             val record = pendenz.find(parent)!!
             assertThat(record.status).isEqualTo(TaskStatus.FAILED)
             assertThat(record.lastError).contains("a follow-up cannot set ${case.attribute}")
-            assertThat(store.getTasks().map { it.type }).containsExactly(sendInvoice.name)
+            assertThat(store.getTasks().map { it.type }).containsExactly(sendInvoiceType.name)
         }
     }
 
@@ -342,7 +351,7 @@ class ChainingTest {
                     }
                 },
             )
-            register(sendInvoice, handler)
-            register(remind) { _, r -> reminded += r }
+            register(sendInvoiceType, handler)
+            register(remindType) { _, r -> reminded += r }
         }
 }

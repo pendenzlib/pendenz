@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 /** The end of a cycle from Java (ADR 0068): a listener that overrides the event, and the value built by a test. */
 class CycleEndFromJavaTest {
 
-    static final TaskType<Greeting> INVITE = new TaskType<>("invite", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> INVITE_TYPE = new TaskType<>("invite", GreetingCodec.INSTANCE);
     static final List<Greeting> GUESTS = List.of(new Greeting("Ada"), new Greeting("Bob"));
 
     /** Writes one line per finished cycle, the way a listener of an application reports the end of a run. */
@@ -33,11 +33,11 @@ class CycleEndFromJavaTest {
         EndReport report = new EndReport();
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(INVITE, (ctx, p) -> {})
+                .register(INVITE_TYPE, (ctx, p) -> {})
                 .listener(report)
                 .build()) {
             // Arrange
-            Long invitations = pendenz.cycles().start(INVITE, CycleTaskDefinition.of(GUESTS));
+            Long invitations = pendenz.cycles().start(INVITE_TYPE, CycleTaskDefinition.of(GUESTS));
             pendenz.runPending();
 
             // Act

@@ -64,13 +64,14 @@ class TicketDesk(
         }
 
     private fun tickets(
-        where: String,
+        whereClause: String,
         id: Long? = null,
     ): List<Ticket> =
         dataSource.connection.use { c ->
             c
                 .prepareStatement(
-                    "SELECT id, customer, subject, body, status, priority, escalated_to FROM ticket $where ORDER BY id",
+                    "SELECT id, customer, subject, body, status, priority, escalated_to FROM ticket " +
+                        "$whereClause ORDER BY id",
                 ).use { s ->
                     id?.let { s.setLong(1, it) }
                     s.executeQuery().use { rs ->

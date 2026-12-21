@@ -106,7 +106,7 @@ class SpringBootFromJavaTest {
     @Test
     void runPending_resultHandlerWrittenInJava_storesItsResult() {
         // Arrange
-        long id = pendenz.enqueue(Billing.SEND_WITH_RECEIPT, new Billing.Invoice("2026-0204"));
+        long id = pendenz.enqueue(Billing.SEND_WITH_RECEIPT_TYPE, new Billing.Invoice("2026-0204"));
 
         // Act
         pendenz.runPending();
@@ -133,7 +133,7 @@ class SpringBootFromJavaTest {
         // No id type: a schedule does not depend on it (ADR 0034).
         @Bean
         ScheduleRegistration monthlyStatement() {
-            return ScheduleRegistration.of("monthly-statement", Billing.SEND_INVOICE, new Billing.Invoice("statement"),
+            return ScheduleRegistration.of("monthly-statement", Billing.SEND_INVOICE_TYPE, new Billing.Invoice("statement"),
                     Schedule.cron("0 6 1 * *", ZoneOffset.UTC));
         }
 
@@ -144,13 +144,13 @@ class SpringBootFromJavaTest {
 
         @Bean
         TaskRegistration<Long> sendInvoice(MailService mail) {
-            return TaskRegistration.blocking(Billing.SEND_INVOICE, (ctx, invoice) -> mail.send(invoice));
+            return TaskRegistration.blocking(Billing.SEND_INVOICE_TYPE, (ctx, invoice) -> mail.send(invoice));
         }
 
         @Bean
         TaskRegistration<Long> sendWithReceipt() {
             return TaskRegistration.blocking(
-                    Billing.SEND_WITH_RECEIPT, Billing.RECEIPT, (ctx, invoice) -> new Billing.Receipt(invoice.getNumber()));
+                    Billing.SEND_WITH_RECEIPT_TYPE, Billing.RECEIPT, (ctx, invoice) -> new Billing.Receipt(invoice.getNumber()));
         }
 
         @Bean
@@ -161,7 +161,7 @@ class SpringBootFromJavaTest {
         // The handler needs the service that enqueues; named by type, it is looked up on its first run.
         @Bean
         TaskRegistration<Long> sendReminder() {
-            return TaskRegistration.blocking(Billing.SEND_REMINDER, ReminderHandler.class);
+            return TaskRegistration.blocking(Billing.SEND_REMINDER_TYPE, ReminderHandler.class);
         }
 
         @Bean
@@ -196,7 +196,7 @@ class SpringBootFromJavaTest {
         }
 
         void remind(String number) {
-            pendenz.enqueue(Billing.SEND_REMINDER, new Billing.Invoice(number));
+            pendenz.enqueue(Billing.SEND_REMINDER_TYPE, new Billing.Invoice(number));
         }
 
         void sendReminder(String number) {
@@ -206,7 +206,7 @@ class SpringBootFromJavaTest {
         @Transactional
         public void bill(String number, boolean failAfterwards) {
             jdbc.update("INSERT INTO " + invoiceTable + " (number) VALUES (?)", number);
-            pendenz.enqueue(Billing.SEND_INVOICE, new Billing.Invoice(number));
+            pendenz.enqueue(Billing.SEND_INVOICE_TYPE, new Billing.Invoice(number));
             if (failAfterwards) {
                 throw new IllegalStateException("the payment provider refused invoice " + number);
             }

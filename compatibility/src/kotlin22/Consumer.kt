@@ -23,38 +23,38 @@ import javax.sql.DataSource
 // What a Kotlin application on an older compiler writes: the builder DSL, a reified inline
 // function, suspend calls, the Java facade, and a type of every other module.
 
-val greet = TaskType.json<String>("greet")
+val greetType = TaskType.json<String>("greet")
 
-fun queue(): Pendenz<Long> =
+fun createQueue(): Pendenz<Long> =
     Pendenz.create {
         inMemory()
         listener(PendenzMetrics(SimpleMeterRegistry()))
-        register(greet) { context, name -> println("${context.id}: hello $name") }
+        register(greetType) { context, name -> println("${context.id}: hello $name") }
     }
 
-fun registration(): TaskRegistration<Long> = TaskRegistration.of(greet) { _, name -> println(name) }
+fun createRegistration(): TaskRegistration<Long> = TaskRegistration.of(greetType) { _, name -> println(name) }
 
-val invoice = TaskType("send-invoice", JacksonPayloadCodec.of(String::class.java))
+val invoiceType = TaskType("send-invoice", JacksonPayloadCodec.of(String::class.java))
 
-fun listener(dataSource: DataSource): PostgresNotifyWorkerWakeUpStrategy =
+fun startWakeUpStrategy(dataSource: DataSource): PostgresNotifyWorkerWakeUpStrategy =
     PostgresNotifyWorkerWakeUpStrategy.start(dataSource, TaskTable(name = "greeting_task"))
 
-fun server(pendenz: Pendenz<Long>): PendenzMcp<Long> =
+fun createServer(pendenz: Pendenz<Long>): PendenzMcp<Long> =
     PendenzMcp.create(pendenz, IdType.BIGINT, "agent") {
-        tool(greet, "Greets.", JsonSchemaGenerator.generate<String>())
+        tool(greetType, "Greets.", JsonSchemaGenerator.generate<String>())
     }
 
-fun provider(
+fun createConnectionProvider(
     dataSource: DataSource,
-    transactions: PlatformTransactionManager,
-): SpringConnectionProvider = SpringConnectionProvider(dataSource, transactions)
+    transactionManager: PlatformTransactionManager,
+): SpringConnectionProvider = SpringConnectionProvider(dataSource, transactionManager)
 
 fun main() {
-    val pendenz = queue()
+    val pendenz = createQueue()
     runBlocking {
-        pendenz.enqueue(greet, "Ada")
+        pendenz.enqueue(greetType, "Ada")
         pendenz.runPending(WorkerOptions(pollInterval = Duration.ofMillis(10)))
     }
     PendenzJava.wrap(pendenz).use { println(it.readBacklog()) }
-    println(PostgresDdlGenerator.createTable(TaskTable(name = "greeting_task"), greet))
+    println(PostgresDdlGenerator.createTable(TaskTable(name = "greeting_task"), greetType))
 }

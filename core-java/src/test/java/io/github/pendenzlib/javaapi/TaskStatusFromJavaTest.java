@@ -30,7 +30,7 @@ class TaskStatusFromJavaTest {
     }
 
     @Test
-    void restartable_changedFromJava_throwsUnsupportedOperationException() {
+    void restartableStatuses_changedFromJava_throwsUnsupportedOperationException() {
         Throwable thrown = catchThrowable(() -> TaskStatusTransitionUtils.restartableStatuses.add(TaskStatus.RUNNING));
 
         assertThat(thrown).isInstanceOf(UnsupportedOperationException.class);

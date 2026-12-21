@@ -75,7 +75,7 @@ class SuccessorCycleEndToEndTest {
     private val sendInvoice = type("send-invoice")
     private val sendReminder = type("send-reminder")
     private val archive = type("archive-invoice")
-    private val startRun = TaskType.json<InvoiceRun>("start-invoice-run", retryPolicy = NoRetryPolicy)
+    private val startRunType = TaskType.json<InvoiceRun>("start-invoice-run", retryPolicy = NoRetryPolicy)
     private val bySuccessor = "successor:send-invoice"
 
     private lateinit var suffix: String
@@ -100,7 +100,7 @@ class SuccessorCycleEndToEndTest {
         table = TaskTable(name = "task_$suffix")
         cycleTable = CycleTable(name = "cycle_$suffix")
         invoices = "invoice_$suffix"
-        db.sql(PostgresDdlGenerator.createTable(table, sendInvoice, startRun))
+        db.sql(PostgresDdlGenerator.createTable(table, sendInvoice, startRunType))
         db.sql(PostgresDdlGenerator.createCycleTable(cycleTable))
         db.sql(PostgresOperatorDdlGenerator.createFunctions(table, cycleTable))
         db.sql("""CREATE TABLE "$invoices" (id bigint PRIMARY KEY, customer text NOT NULL)""")
@@ -272,12 +272,12 @@ class SuccessorCycleEndToEndTest {
                 val pendenz =
                     queue {
                         register(
-                            startRun,
+                            startRunType,
                         ) { ctx, _ -> ctx.startCycle(sendInvoice, CycleTaskDefinition.query(openInvoices)) }
                         cycleAfter(sendInvoice, sendReminder)
                     }
                 db.sql("""ALTER TABLE "${cycleTable.name}" ADD CHECK (task_type <> 'send-reminder')""")
-                val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
+                val starting = pendenz.enqueue(startRunType, InvoiceRun("October"))
 
                 // Act
                 pendenz.runPending()
@@ -462,10 +462,10 @@ class SuccessorCycleEndToEndTest {
                         dataSource(db.dataSource)
                         enableCycles(cycleTable)
                         register(archive) { _, _ -> }
-                        register(startRun) { _, _ -> }
+                        register(startRunType) { _, _ -> }
                         cycleSource(archive) { CycleTaskDefinition.query(openInvoices) }
                         listener(recording)
-                        cycleAfter(startRun, archive)
+                        cycleAfter(startRunType, archive)
                     }
                 events.clear()
 

@@ -42,14 +42,14 @@ class PayloadColumnsEndToEndTest {
         val name: String,
     )
 
-    private val sendInvoice =
+    private val sendInvoiceType =
         TaskType.columns<SendInvoice>(
             "send-invoice",
             listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),
             toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
             toPayload = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
         )
-    private val greet = TaskType.json<Greeting>("greet")
+    private val greetType = TaskType.json<Greeting>("greet")
 
     private lateinit var table: TaskTable<Long>
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -57,7 +57,7 @@ class PayloadColumnsEndToEndTest {
 
     @BeforeEach
     fun createTable() {
-        table = db.createTable("task", sendInvoice, greet, everyType)
+        table = db.createTable("task", sendInvoiceType, greetType, everyType)
     }
 
     @AfterEach
@@ -73,10 +73,10 @@ class PayloadColumnsEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val seen = CopyOnWriteArrayList<SendInvoice>()
-                val pendenz = pendenz { register(sendInvoice) { _, p -> seen += p } }
+                val pendenz = pendenz { register(sendInvoiceType) { _, p -> seen += p } }
 
                 // Act
-                val id = pendenz.enqueue(sendInvoice, SendInvoice(4711, "Globex"))
+                val id = pendenz.enqueue(sendInvoiceType, SendInvoice(4711, "Globex"))
                 startWorker(pendenz)
 
                 // Assert
@@ -92,7 +92,7 @@ class PayloadColumnsEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val seen = CopyOnWriteArrayList<SendInvoice>()
-                val pendenz = pendenz { register(sendInvoice) { _, p -> seen += p } }
+                val pendenz = pendenz { register(sendInvoiceType) { _, p -> seen += p } }
 
                 // Act
                 db.sql(
@@ -113,13 +113,13 @@ class PayloadColumnsEndToEndTest {
                 val greetings = CopyOnWriteArrayList<Greeting>()
                 val pendenz =
                     pendenz {
-                        register(sendInvoice) { _, p -> invoices += p }
-                        register(greet) { _, p -> greetings += p }
+                        register(sendInvoiceType) { _, p -> invoices += p }
+                        register(greetType) { _, p -> greetings += p }
                     }
 
                 // Act
-                val invoice = pendenz.enqueue(sendInvoice, SendInvoice(1, "Globex"))
-                val greeting = pendenz.enqueue(greet, Greeting("Ada"))
+                val invoice = pendenz.enqueue(sendInvoiceType, SendInvoice(1, "Globex"))
+                val greeting = pendenz.enqueue(greetType, Greeting("Ada"))
                 startWorker(pendenz)
 
                 // Assert

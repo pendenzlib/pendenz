@@ -122,7 +122,7 @@ public interface TaskListener<ID : Any> {
 
     /**
      * The rule of the type held the task with [reason] when it was enqueued, or when a repeat enqueue replaced
-     * it; it is ON_HOLD until somebody resumes it (ADR 0054). Not for a repeat that changed nothing, and not for
+     * it; it is ON_HOLD until an operator resumes it (ADR 0054). Not for a repeat that changed nothing, and not for
      * tasks of a cycle, which [onCycleStarted] counts. A hold by an operator arrives as [onOperatorMove], one by
      * the handler as [onHandedOver].
      */
@@ -174,7 +174,7 @@ public interface TaskListener<ID : Any> {
     ) {
     }
 
-    /** The handler handed [task] over to a person: it is `ON_HOLD` with [reason] (ADR 0035, ADR 0054). */
+    /** The handler handed [task] over to an operator: it is `ON_HOLD` with [reason] (ADR 0035, ADR 0054). */
     public fun onHandedOver(
         task: TaskContext<ID>,
         reason: String,

@@ -48,10 +48,10 @@ private class UntilEnd(
     override fun read(): Int = super.read().also { if (it < 0) ended() }
 
     override fun read(
-        b: ByteArray,
-        off: Int,
-        len: Int,
-    ): Int = super.read(b, off, len).also { if (it < 0) ended() }
+        buffer: ByteArray,
+        offset: Int,
+        length: Int,
+    ): Int = super.read(buffer, offset, length).also { if (it < 0) ended() }
 }
 
 /** The helpdesk's tables and this morning's tickets. */

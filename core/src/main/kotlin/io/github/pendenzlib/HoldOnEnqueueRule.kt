@@ -5,7 +5,7 @@ import io.github.pendenzlib.store.CycleStore
 /**
  * Whether a task of a type is held when it is enqueued, and why
  * (ADR 0054). A task the rule holds is stored as [TaskStatus.ON_HOLD] with
- * the reason in the status reason column and is not claimed until someone resumes
+ * the reason in the status reason column and is not claimed until an operator resumes
  * it. What a held task waits for, and who may resume it, is decided by the
  * application (ADR 0052).
  */
@@ -38,7 +38,7 @@ public fun interface HoldOnEnqueueRule<in P : Any> {
         @JvmStatic
         public fun <P : Any> of(rule: HoldOnEnqueueRule<P>): HoldOnEnqueueRule<P> = rule
 
-        /** A reason is text somebody reads, and never the one the resume of a cycle gives tasks back by. */
+        /** A reason is text for operators, and never the one the resume of a cycle gives tasks back by. */
         internal fun requireUsable(reason: String) {
             require(reason.isNotBlank()) { "the reason to hold a task must not be blank" }
             require(reason != CycleStore.PAUSED_REASON) {

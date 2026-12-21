@@ -188,11 +188,11 @@ class WorkerOptionsTest {
         @Test
         fun `startWorker - type's refusedWriteRetryPeriod above half the lock timeout - throws, naming the type`() {
             // Arrange
-            val patient = TaskType.json<Report>("monthly-report", refusedWriteRetryPeriod = Duration.ofMinutes(5))
+            val patientType = TaskType.json<Report>("monthly-report", refusedWriteRetryPeriod = Duration.ofMinutes(5))
             val pendenz =
                 Pendenz.create {
                     inMemory()
-                    register(patient) { _, _ -> }
+                    register(patientType) { _, _ -> }
                 }
             val scope = CoroutineScope(Dispatchers.Default)
 

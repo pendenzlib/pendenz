@@ -23,7 +23,7 @@ public object TaskStatusTransitionUtils {
             PENDING to setOf(RUNNING, SCHEDULED, CANCELLED, ON_HOLD),
             // Resumed, to run now or at its run time; marked done; or cancelled (ADR 0054).
             ON_HOLD to setOf(PENDING, SCHEDULED, SUCCEEDED, CANCELLED),
-            // ON_HOLD when the handler hands the task over to a person (ADR 0035).
+            // ON_HOLD when the handler hands the task over to an operator (ADR 0035).
             // SCHEDULED when the task waits for its next attempt, after a failure or a deferral (ADR 0055).
             RUNNING to setOf(SUCCEEDED, SCHEDULED, FAILED, PENDING, CANCELLED, ON_HOLD),
             // Finished: an operator restarts it or marks it done (ADR 0053).

@@ -58,7 +58,7 @@ class WorkerProcessEndToEndTest {
         runBlocking<Unit> {
             // Arrange
             val pendenz = pendenz()
-            val id = pendenz.enqueue(WorkerProcess.HANDOVER, Handover("Ada"))
+            val id = pendenz.enqueue(WorkerProcess.HANDOVER_TYPE, Handover("Ada"))
             other = WorkerProcess.start(db, table, logTable, workerId = OTHER)
             awaitLockedBy(pendenz, id, OTHER)
 
@@ -79,7 +79,7 @@ class WorkerProcessEndToEndTest {
         runBlocking<Unit> {
             // Arrange
             val pendenz = pendenz()
-            val id = pendenz.enqueue(WorkerProcess.HANDOVER, Handover("Bob"))
+            val id = pendenz.enqueue(WorkerProcess.HANDOVER_TYPE, Handover("Bob"))
             val victim = WorkerProcess.start(db, table, logTable, workerId = OTHER).also { other = it }
             awaitLockedBy(pendenz, id, OTHER)
             victim.destroyForcibly().waitFor()
@@ -99,7 +99,7 @@ class WorkerProcessEndToEndTest {
         Pendenz.create(table) {
             dataSource(db.dataSource)
             workerId(THIS)
-            register(WorkerProcess.HANDOVER) { _, _ -> WorkerProcess.logCompletion(db.dataSource, logTable, THIS) }
+            register(WorkerProcess.HANDOVER_TYPE) { _, _ -> WorkerProcess.logCompletion(db.dataSource, logTable, THIS) }
         }
 
     private fun startWorker(pendenz: Pendenz<Long>): Job {

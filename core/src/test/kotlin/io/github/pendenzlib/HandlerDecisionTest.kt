@@ -31,8 +31,8 @@ class HandlerDecisionTest {
             policyAsked += failure.attempt
             failure.failedAt.plusSeconds(10)
         }
-    private val sync = TaskType.json<Sync>("sync-customer", retryPolicy = countingPolicy)
-    private val notify = TaskType.json<Sync>("notify-customer")
+    private val syncType = TaskType.json<Sync>("sync-customer", retryPolicy = countingPolicy)
+    private val notifyType = TaskType.json<Sync>("notify-customer")
     private val inAnHour = Instant.parse("2026-11-04T10:00:00Z")
 
     @Nested
@@ -42,7 +42,7 @@ class HandlerDecisionTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> throw RetryLaterException(inAnHour, "export not ready before 10:00") }
-                val id = pendenz.enqueue(sync, Sync("acme"))
+                val id = pendenz.enqueue(syncType, Sync("acme"))
 
                 pendenz.runPending()
 
@@ -67,7 +67,7 @@ class HandlerDecisionTest {
                             throw RetryLaterException(inAnHour, "export not ready")
                         }
                     }
-                val id = pendenz.enqueue(sync, Sync("acme"))
+                val id = pendenz.enqueue(syncType, Sync("acme"))
                 pendenz.runPending()
                 clock.now = inAnHour
 
@@ -84,7 +84,7 @@ class HandlerDecisionTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> throw RetryLaterException(clock.now, "Retry-After: 0") }
-                val id = pendenz.enqueue(sync, Sync("acme"))
+                val id = pendenz.enqueue(syncType, Sync("acme"))
 
                 pendenz.runPending()
 
@@ -103,7 +103,7 @@ class HandlerDecisionTest {
                     pendenz { _, _ ->
                         throw IOException("partner call failed", RetryLaterException(inAnHour, "429 Too Many Requests"))
                     }
-                val id = pendenz.enqueue(sync, Sync("acme"))
+                val id = pendenz.enqueue(syncType, Sync("acme"))
 
                 pendenz.runPending()
 
@@ -132,9 +132,9 @@ class HandlerDecisionTest {
                                 throw e
                             }
                         }
-                        register(sync) { _, _ -> throw RetryLaterException(inAnHour, "export not ready", refused) }
+                        register(syncType) { _, _ -> throw RetryLaterException(inAnHour, "export not ready", refused) }
                     }
-                val id = pendenz.enqueue(sync, Sync("acme"))
+                val id = pendenz.enqueue(syncType, Sync("acme"))
 
                 pendenz.runPending()
 
@@ -151,7 +151,7 @@ class HandlerDecisionTest {
                     pendenz { _, _ ->
                         throw RetryLaterException(inAnHour, "export not ready", HandOverException("address unknown"))
                     }
-                val id = pendenz.enqueue(sync, Sync("acme"))
+                val id = pendenz.enqueue(syncType, Sync("acme"))
 
                 pendenz.runPending()
 
@@ -164,10 +164,10 @@ class HandlerDecisionTest {
                 // Arrange
                 val pendenz =
                     pendenz { ctx, sync ->
-                        ctx.enqueue(notify, Sync(sync.customer))
+                        ctx.enqueue(notifyType, Sync(sync.customer))
                         throw RetryLaterException(inAnHour, "export not ready")
                     }
-                pendenz.enqueue(sync, Sync("acme"))
+                pendenz.enqueue(syncType, Sync("acme"))
 
                 pendenz.runPending()
 
@@ -179,7 +179,7 @@ class HandlerDecisionTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> throw RetryLaterException(inAnHour, "export not ready") }
-                pendenz.enqueue(sync, Sync("acme"))
+                pendenz.enqueue(syncType, Sync("acme"))
 
                 pendenz.runPending()
 
@@ -211,7 +211,7 @@ class HandlerDecisionTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> throw HandOverException("total 120.00 does not match lines 112.00") }
-                val id = pendenz.enqueue(sync, Sync("acme"))
+                val id = pendenz.enqueue(syncType, Sync("acme"))
 
                 pendenz.runPending()
 
@@ -228,7 +228,7 @@ class HandlerDecisionTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> throw HandOverException("lines do not add up") }
-                pendenz.enqueue(sync, Sync("acme"))
+                pendenz.enqueue(syncType, Sync("acme"))
 
                 pendenz.runPending()
 
@@ -247,7 +247,7 @@ class HandlerDecisionTest {
                             throw HandOverException("lines do not add up")
                         }
                     }
-                val id = pendenz.enqueue(sync, Sync("acme"))
+                val id = pendenz.enqueue(syncType, Sync("acme"))
                 pendenz.runPending()
                 pendenz.resume(id, actor = "ops")
 
@@ -345,8 +345,8 @@ class HandlerDecisionTest {
                         ran += sync.customer
                         if (clock.now.isBefore(inAnHour)) throw ResourceUnavailableException(inAnHour, "quota used up")
                     }
-                pendenz.enqueue(sync, Sync("acme")) { resource = "partner-api" }
-                pendenz.enqueue(sync, Sync("globex")) { resource = "partner-api" }
+                pendenz.enqueue(syncType, Sync("acme")) { resource = "partner-api" }
+                pendenz.enqueue(syncType, Sync("globex")) { resource = "partner-api" }
                 pendenz.runPending()
                 assertThat(ran).containsExactly("acme")
                 clock.now = inAnHour
@@ -370,10 +370,10 @@ class HandlerDecisionTest {
                             throw ResourceUnavailableException(inAnHour, "quota", "partner-api")
                         }
                     }
-                pendenz.enqueue(sync, Sync("acme")) { resource = "customer:acme" }
+                pendenz.enqueue(syncType, Sync("acme")) { resource = "customer:acme" }
                 pendenz.runPending()
-                val other = pendenz.enqueue(sync, Sync("globex")) { resource = "customer:acme" }
-                val partner = pendenz.enqueue(sync, Sync("initech")) { resource = "partner-api" }
+                val other = pendenz.enqueue(syncType, Sync("globex")) { resource = "customer:acme" }
+                val partner = pendenz.enqueue(syncType, Sync("initech")) { resource = "partner-api" }
 
                 pendenz.runPending()
 
@@ -388,7 +388,7 @@ class HandlerDecisionTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> throw ResourceUnavailableException(inAnHour, "quota used up") }
-                val id = pendenz.enqueue(sync, Sync("acme"))
+                val id = pendenz.enqueue(syncType, Sync("acme"))
 
                 pendenz.runPending()
 
@@ -402,7 +402,7 @@ class HandlerDecisionTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> throw ResourceUnavailableException(inAnHour, "quota used up") }
-                pendenz.enqueue(sync, Sync("acme")) { resource = "partner-api" }
+                pendenz.enqueue(syncType, Sync("acme")) { resource = "partner-api" }
 
                 pendenz.runPending()
 
@@ -418,8 +418,8 @@ class HandlerDecisionTest {
                 // Arrange
                 val pendenz = pendenz { _, _ -> }
                 pendenz.resources.block("customer:%", inAnHour, "maintenance window")
-                val blocked = pendenz.enqueue(sync, Sync("acme")) { resource = "customer:acme" }
-                val free = pendenz.enqueue(sync, Sync("ledger")) { resource = "ledger" }
+                val blocked = pendenz.enqueue(syncType, Sync("acme")) { resource = "customer:acme" }
+                val free = pendenz.enqueue(syncType, Sync("ledger")) { resource = "ledger" }
 
                 pendenz.runPending()
 
@@ -449,7 +449,7 @@ class HandlerDecisionTest {
                 // Arrange
                 val pendenz = pendenz { _, _ -> }
                 pendenz.resources.block("partner-api", inAnHour, "quota used up")
-                val id = pendenz.enqueue(sync, Sync("acme")) { resource = "partner-api" }
+                val id = pendenz.enqueue(syncType, Sync("acme")) { resource = "partner-api" }
                 pendenz.runPending()
                 pendenz.resources.unblock("partner-api")
 
@@ -481,9 +481,9 @@ class HandlerDecisionTest {
             store(store)
             clock(clock)
             listener(Recorder())
-            register(sync, handler)
-            register(notify) { _, _ -> }
-            if (schedule != null) schedule("hourly-sync", sync, Sync("all"), schedule)
+            register(syncType, handler)
+            register(notifyType) { _, _ -> }
+            if (schedule != null) schedule("hourly-sync", syncType, Sync("all"), schedule)
         }
 
     private inner class Recorder : TaskListener<Long> {

@@ -19,7 +19,7 @@ class EnqueueOptionsTest {
 
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
-    private val sendInvoice = TaskType.json<Invoice>("send-invoice")
+    private val sendInvoiceType = TaskType.json<Invoice>("send-invoice")
     private val tomorrow = clock.now.plus(Duration.ofDays(1))
 
     @Nested
@@ -41,7 +41,7 @@ class EnqueueOptionsTest {
                         correlationId = "run-october",
                     )
 
-                val id = pendenz.enqueue(sendInvoice, Invoice(42), options)
+                val id = pendenz.enqueue(sendInvoiceType, Invoice(42), options)
 
                 // Assert
                 val task = pendenz.find(id)!!
@@ -61,7 +61,7 @@ class EnqueueOptionsTest {
                 val pendenz = pendenz()
 
                 val id =
-                    pendenz.enqueue(sendInvoice, Invoice(42)) {
+                    pendenz.enqueue(sendInvoiceType, Invoice(42)) {
                         runAt = tomorrow
                         id = 4711L
                         idempotencyKey = "invoice-42"
@@ -89,7 +89,7 @@ class EnqueueOptionsTest {
             runBlocking<Unit> {
                 val pendenz = pendenz()
 
-                val id = pendenz.enqueue(sendInvoice, Invoice(42))
+                val id = pendenz.enqueue(sendInvoiceType, Invoice(42))
 
                 // Assert
                 val task = pendenz.find(id)!!
@@ -120,6 +120,6 @@ class EnqueueOptionsTest {
         Pendenz.create {
             store(store)
             clock(clock)
-            register(sendInvoice) { _, _ -> }
+            register(sendInvoiceType) { _, _ -> }
         }
 }

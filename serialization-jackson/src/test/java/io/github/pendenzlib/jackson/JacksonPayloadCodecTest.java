@@ -115,7 +115,7 @@ class JacksonPayloadCodecTest {
         }
 
         @Test
-        void upgrade_arrayPayload_throwsIllegalArgumentException() {
+        void createJsonMigrator_arrayPayload_throwsIllegalArgumentException() {
             PayloadMigrator addCurrency = JacksonPayloadMigratorFactory.createJsonMigrator(node -> node.put("currency", "EUR"));
 
             assertThatThrownBy(() -> addCurrency.migrate(Map.of("payload", "[1, 2]")))
@@ -124,7 +124,7 @@ class JacksonPayloadCodecTest {
         }
 
         @Test
-        void node_arrayPayload_rewritesTheList() {
+        void createNodeMigrator_arrayPayload_rewritesTheList() {
             // Arrange
             PayloadMigrator addInvoice = JacksonPayloadMigratorFactory.createNodeMigrator(node -> {
                 ((ArrayNode) node).addObject().put("invoiceId", 43);
@@ -165,12 +165,12 @@ class JacksonPayloadCodecTest {
         @Test
         void runPending_recordPayloadThroughTheJavaFacade_reachesTheHandlerDecoded() {
             // Arrange
-            TaskType<SendInvoice> sendInvoice = new TaskType<>("send-invoice", JacksonPayloadCodec.of(SendInvoice.class));
+            TaskType<SendInvoice> sendInvoiceType = new TaskType<>("send-invoice", JacksonPayloadCodec.of(SendInvoice.class));
             List<SendInvoice> sent = new CopyOnWriteArrayList<>();
             try (PendenzJava<Long> pendenz =
-                    PendenzJava.builder().inMemory().register(sendInvoice, (ctx, p) -> sent.add(p)).build()) {
+                    PendenzJava.builder().inMemory().register(sendInvoiceType, (ctx, p) -> sent.add(p)).build()) {
                 SendInvoice invoice = new SendInvoice(42, "EUR", LocalDate.of(2026, 11, 30));
-                Long id = pendenz.enqueue(sendInvoice, invoice);
+                Long id = pendenz.enqueue(sendInvoiceType, invoice);
 
                 pendenz.runPending();
 

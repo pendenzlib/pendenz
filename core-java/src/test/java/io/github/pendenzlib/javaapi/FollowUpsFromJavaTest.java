@@ -14,17 +14,17 @@ import org.junit.jupiter.api.Test;
 /** A follow-up enqueued from a blocking handler, with the short call Java has (ADR 0019). */
 class FollowUpsFromJavaTest {
 
-    static final TaskType<Greeting> WELCOME = new TaskType<>("welcome", GreetingCodec.INSTANCE);
-    static final TaskType<Greeting> REMIND = new TaskType<>("remind", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> WELCOME_TYPE = new TaskType<>("welcome", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> REMIND_TYPE = new TaskType<>("remind", GreetingCodec.INSTANCE);
 
     @Test
     void enqueue_onTheContextWithTypeAndPayloadOnly_followUpInheritsTheParentsLane() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(WELCOME, (ctx, p) -> ctx.enqueue(REMIND, new Greeting(p.name())))
-                .register(REMIND, (ctx, p) -> {})
+                .register(WELCOME_TYPE, (ctx, p) -> ctx.enqueue(REMIND_TYPE, new Greeting(p.name())))
+                .register(REMIND_TYPE, (ctx, p) -> {})
                 .build()) {
-            pendenz.enqueue(WELCOME, new Greeting("Ada"), EnqueueOptions.<Long>builder().lane("tenant-a").build());
+            pendenz.enqueue(WELCOME_TYPE, new Greeting("Ada"), EnqueueOptions.<Long>builder().lane("tenant-a").build());
 
             // Act
             pendenz.runPending();
@@ -39,10 +39,10 @@ class FollowUpsFromJavaTest {
     void enqueue_onTheContextWithALambda_followUpHasWhatTheLambdaSetsAndInheritsTheRest() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(WELCOME, (ctx, p) -> ctx.enqueue(REMIND, new Greeting(p.name()), o -> o.priority(4)))
-                .register(REMIND, (ctx, p) -> {})
+                .register(WELCOME_TYPE, (ctx, p) -> ctx.enqueue(REMIND_TYPE, new Greeting(p.name()), o -> o.priority(4)))
+                .register(REMIND_TYPE, (ctx, p) -> {})
                 .build()) {
-            pendenz.enqueue(WELCOME, new Greeting("Ada"), EnqueueOptions.<Long>builder().lane("tenant-a").build());
+            pendenz.enqueue(WELCOME_TYPE, new Greeting("Ada"), EnqueueOptions.<Long>builder().lane("tenant-a").build());
 
             // Act
             pendenz.runPending();

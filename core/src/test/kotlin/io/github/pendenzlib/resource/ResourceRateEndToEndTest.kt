@@ -41,7 +41,7 @@ class ResourceRateEndToEndTest {
         val partner: String,
     )
 
-    private val callPartner =
+    private val callPartnerType =
         TaskType.json<Call>(
             "call-partner",
             retryPolicy = NoRetryPolicy,
@@ -65,7 +65,7 @@ class ResourceRateEndToEndTest {
         limitTable = ResourceLimitTable(name = "limit_$suffix")
         rateTable = ResourceRateTable(name = "rate_$suffix")
         startTable = ResourceStartTable(name = "start_$suffix")
-        db.sql(PostgresDdlGenerator.createTable(table, callPartner))
+        db.sql(PostgresDdlGenerator.createTable(table, callPartnerType))
         db.sql(PostgresDdlGenerator.createResourceLimitTable(limitTable))
         db.sql(PostgresDdlGenerator.createResourceRateTable(rateTable))
         db.sql(PostgresDdlGenerator.createResourceStartTable(startTable))
@@ -85,7 +85,7 @@ class ResourceRateEndToEndTest {
                 // Arrange
                 val pendenz = pendenz()
                 pendenz.resources.setRate("partner-api", 3, Duration.ofHours(1))
-                repeat(10) { pendenz.enqueue(callPartner, Call("partner-api")) }
+                repeat(10) { pendenz.enqueue(callPartnerType, Call("partner-api")) }
 
                 // Act
                 startWorker(pendenz)
@@ -106,7 +106,7 @@ class ResourceRateEndToEndTest {
                 val pendenz = pendenz()
                 db.sql("""INSERT INTO "${rateTable.name}" (name, max_starts, per) VALUES ('partner:%', 2, '1 hour')""")
                 listOf("partner:acme", "partner:globex").forEach { partner ->
-                    repeat(4) { pendenz.enqueue(callPartner, Call(partner)) }
+                    repeat(4) { pendenz.enqueue(callPartnerType, Call(partner)) }
                 }
 
                 // Act
@@ -199,7 +199,7 @@ class ResourceRateEndToEndTest {
             clock(clock)
             enableResourceLimits(limitTable)
             enableResourceRates(rateTable, startTable)
-            register(callPartner) { _, _ -> }
+            register(callPartnerType) { _, _ -> }
         }
 
     private fun startWorker(pendenz: Pendenz<Long>) {

@@ -76,8 +76,8 @@ public class TaskTable<ID : Any>
  * @property result what the handler produced, as JSON, null when none. See ADR 0020.
  * @property provenance what produced the result, key-value pairs as JSON.
  * @property preview what running the task would do, computed at enqueue for the screen that resumes held tasks.
- * @property statusReason what somebody said about the status of the task: why it is held, cancelled or
- *   deferred, or why its result was refused; null when nobody did. See ADR 0056.
+ * @property statusReason the reason given for the status of the task: why it is held, cancelled or
+ *   deferred, or why its result was refused; null when none was given. See ADR 0056.
  */
 @Suppress("LongParameterList") // one parameter per mapped concept, by design
 public class TaskColumnMapping(

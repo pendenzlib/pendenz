@@ -127,7 +127,7 @@ internal class TaskRunner<ID : Any>(
                         evaluateResult(task, done, context)
                     }
 
-                    // The handler threw someone else's CancellationException: a failure of its own, not ours.
+                    // The handler threw a CancellationException of another scope: a failure of its own, not ours.
                     currentCoroutineContext().isActive -> {
                         evaluateFailure(task, context, exception)
                     }

@@ -8,13 +8,13 @@ API reads well from there.
 ```java
 record SendInvoice(long invoiceId, String customer) {}
 
-TaskType<SendInvoice> sendInvoice = new TaskType<>("send-invoice", JacksonPayloadCodec.of(SendInvoice.class));
+TaskType<SendInvoice> sendInvoiceType = new TaskType<>("send-invoice", JacksonPayloadCodec.of(SendInvoice.class));
 
 try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGINT, "billing_task"))
         .dataSource(dataSource)
-        .register(sendInvoice, (ctx, payload) -> invoiceService.send(payload.invoiceId()))
+        .register(sendInvoiceType, (ctx, payload) -> invoiceService.send(payload.invoiceId()))
         .build()) {
-    pendenz.enqueue(sendInvoice, new SendInvoice(42L, "Globex"));
+    pendenz.enqueue(sendInvoiceType, new SendInvoice(42L, "Globex"));
     try (WorkerHandle worker = pendenz.startWorker()) {
         // ...
     }
@@ -27,7 +27,7 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   ([ADR 0041](adr/0041-task-type-builder.md)):
 
   ```java
-  TaskType<SendInvoice> sendInvoice = TaskType.builder("send-invoice", JacksonPayloadCodec.of(SendInvoice.class))
+  TaskType<SendInvoice> sendInvoiceType = TaskType.builder("send-invoice", JacksonPayloadCodec.of(SendInvoice.class))
           .retryPolicy(new ExponentialBackoffRetryPolicy(8, Duration.ofSeconds(30)))
           .resource(TaskResourceAssignment.fixed("mail-server", 4))
           .executionTimeout(Duration.ofMinutes(2))
@@ -59,22 +59,34 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   `cycle(id)` filters by the lane the cycle's tasks share, so no caller
   puts `cycle:` and the id together. `toBuilder()` starts from an
   existing query.
+- A payload spread over typed columns needs no serialization library;
+  two lambdas map it to the columns and back
+  ([`guide.md`](guide.md)):
+
+  ```java
+  TaskType<SendInvoice> sendInvoiceType = TaskType.columns(
+          "send-invoice",
+          List.of(new PayloadColumn("invoice_id", SqlType.BIGINT), new PayloadColumn("customer", SqlType.TEXT)),
+          p -> Map.of("invoice_id", p.invoiceId(), "customer", p.customer()),
+          v -> new SendInvoice(v.getLong("invoice_id"), v.getString("customer")));
+  ```
 - `JacksonPayloadCodec` comes from `pendenz-serialization-jackson`, for teams
   without kotlinx-serialization; payload upgrades work through it too,
   with `JacksonPayloadMigratorFactory.json` for objects and `.node` for any
   document. It refuses an `ObjectMapper` with default typing, and payload
   classes should not use `@JsonTypeInfo(use = CLASS)`: other writers of
   the table could name any class to instantiate.
-- Handlers run on `Dispatchers.IO`, so blocking inside them is expected.
+- By default handlers run on `Dispatchers.IO`, so blocking inside them
+  is expected; `handlerExecutor(...)` on the builder replaces it.
   A cancelled task interrupts the handler's thread.
 - `enqueue(connection, type, payload)` enqueues inside the caller's
   transaction; `connectionProvider(...)` on the builder hands the queue
   connections from a transaction manager, such as Spring's, see
   [`spring.md`](spring.md).
-- `enqueueAll(requests, createdBy)` enqueues a list in one transaction
-  and returns the ids in order. A request is a type, a payload and
+- `enqueueAll(requests)` enqueues a list in one transaction and returns
+  the ids in order; an optional second argument names the creator. A request is a type, a payload and
   optionally the options of a single enqueue:
-  `new EnqueueRequest<>(sendInvoice, invoice, options)`. A creator in
+  `new EnqueueRequest<>(sendInvoiceType, invoice, options)`. A creator in
   the options of a request comes before the one of the call.
 - `PendenzJava.wrap(pendenz)` puts the facade in front of a queue built
   with the Kotlin builder; `asKotlin()` goes the other way.
@@ -99,9 +111,9 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   `cycles().pause(id)` does the same for a cycle that is planned already
   ([ADR 0064](adr/0064-pausing-a-planned-cycle.md)). The tasks of planned cycles come from a
   lambda on the builder:
-  `cycleSource(SEND_INVOICE, cycle -> CyclePlan.of(CycleTaskDefinition.query(UNSENT)))`
+  `cycleSource(SEND_INVOICE_TYPE, cycle -> CyclePlan.of(CycleTaskDefinition.query(UNSENT)))`
   ([ADR 0057](adr/0057-planned-cycles.md)).
-- Cycles of a type recur with `cycles().setRecurrence(IMPORT_ORDERS,
+- Cycles of a type recur with `cycles().setRecurrence(IMPORT_ORDERS_TYPE,
   CycleRecurrence.afterEnd(Duration.ofHours(2)))` or
   `CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin"))` or
   `CycleRecurrence.atInterval(Duration.ofDays(14), firstMonday)`; a
@@ -113,12 +125,12 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   ([ADR 0059](adr/0059-recurring-cycles.md),
   [ADR 0069](adr/0069-recurring-cycles-at-a-fixed-interval.md)).
 - A cycle of one type follows every cycle of another with
-  `cycleAfter(SCAN, TRENDS)` on the builder; a third argument
+  `cycleAfter(SCAN_TYPE, TRENDS_TYPE)` on the builder; a third argument
   `PredecessorEnd.ANY` starts the successor behind a cancelled
   predecessor as well, where the rule without it has the pass call the
   successor off ([ADR 0067](adr/0067-successor-cycles.md)).
 - The execution timeout of a type changes at runtime with
-  `setExecutionTimeout(IMPORT_ORDERS, Duration.ofMinutes(45))`;
+  `setExecutionTimeout(IMPORT_ORDERS_TYPE, Duration.ofMinutes(45))`;
   `removeExecutionTimeout("import-orders")` returns to the value from
   code, `readExecutionTimeouts()` lists the rows. The builder has
   `enableExecutionTimeouts()`
@@ -126,16 +138,16 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
 - A handler enqueues follow-ups with `ctx.enqueue(type, payload)`; the
   follow-up inherits the handler's lane, priority, creator and
   correlation. A lambda on the builder of the options sets what
-  differs: `ctx.enqueue(REMIND, reminder, o -> o.runAt(inAWeek))`. The
+  differs: `ctx.enqueue(REMIND_TYPE, reminder, o -> o.runAt(inAWeek))`. The
   builder starts with the inherited lane and priority; `o.lane(null)`
   leaves the lane. Setting `id`, `createdBy` or `correlationId` there
   throws an `IllegalArgumentException`.
 - A handler starts a cycle with `ctx.startCycle(type, tasks)`, written
   with the task's outcome; description, priority, id and resource are
   set in a lambda:
-  `ctx.startCycle(SEND_INVOICE, tasks, o -> o.description("October"))`.
-- A handler defers its task, blocks its resource or hands the task to a
-  person by throwing `RetryLaterException`, `ResourceUnavailableException`
+  `ctx.startCycle(SEND_INVOICE_TYPE, tasks, o -> o.description("October"))`.
+- A handler defers its task, blocks its resource or hands the task
+  over to an operator by throwing `RetryLaterException`, `ResourceUnavailableException`
   or `HandOverException`, unchecked like any other exception; see
   [`concepts.md`](concepts.md#decisions-a-handler-reports).
 - The blocking methods of the facade throw no checked exception
@@ -150,8 +162,9 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   without waiting for them. Inside a handler, an interrupt that meets
   a call of the facade ends the handler as any interrupt does: a
   timeout is recorded as a timeout.
-- The methods that take the caller's `Connection`, `enqueue`,
-  `enqueueAll` and those of `cycles()`, declare `throws SQLException`
+- The overloads that take the caller's `Connection`, of `enqueue`,
+  `enqueueAll` and of `start`, `plan` and `replan` in `cycles()`,
+  declare `throws SQLException`
   and throw it as it is, like the JDBC calls around them.
 - The future of an `*Async` method fails with the exception as the
   core threw it: `join()` throws `CompletionException` and `get()`
@@ -191,8 +204,8 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   write on. See
   [`guide.md`](guide.md#who-calls).
 - `find(id)` and `readTasks(query)` return `TaskRecord`s. `getLastError()`
-  is what the last failed attempt left; `getStatusReason()` is what
-  somebody said about the status: why the task is held, cancelled or
+  is what the last failed attempt left; `getStatusReason()` is the
+  reason given for the status: why the task is held, cancelled or
   deferred, or why a validator refused its result
   ([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)).
 - `lastErrorFormatter(LastErrorFormatter)` on the builder decides what a

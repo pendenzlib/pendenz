@@ -11,5 +11,5 @@ object Billing {
     )
 
     @JvmField
-    val SEND_INVOICE: TaskType<Invoice> = TaskType.json<Invoice>("send-invoice")
+    val SEND_INVOICE_TYPE: TaskType<Invoice> = TaskType.json<Invoice>("send-invoice")
 }

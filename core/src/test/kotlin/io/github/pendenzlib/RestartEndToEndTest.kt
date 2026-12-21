@@ -46,11 +46,11 @@ class RestartEndToEndTest {
     )
 
     /** Invoice 3 cannot be printed: its task fails on the first attempt. */
-    private val send = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
+    private val sendType = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
 
     /** Finished rows of this type are due for retention at once. */
-    private val fleeting = TaskType.json<Invoice>("fleeting-invoice", retention = Retention.delete(Duration.ZERO))
-    private val vetted =
+    private val fleetingType = TaskType.json<Invoice>("fleeting-invoice", retention = Retention.delete(Duration.ZERO))
+    private val vettedType =
         TaskType.json<Invoice>(
             "vetted-invoice",
             holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
@@ -69,7 +69,7 @@ class RestartEndToEndTest {
         suffix = db.uniqueSuffix()
         table = TaskTable(name = "task_$suffix")
         cycleTable = CycleTable(name = "cycle_$suffix")
-        db.sql(PostgresDdlGenerator.createTable(table, send, fleeting, vetted))
+        db.sql(PostgresDdlGenerator.createTable(table, sendType, fleetingType, vettedType))
         db.sql(PostgresDdlGenerator.createCycleTable(cycleTable))
         db.sql(PostgresOperatorDdlGenerator.createFunctions(table, cycleTable))
         pendenz = queue(table) { _, invoice -> check(invoice.number != 3) { "printer jam" } }
@@ -88,7 +88,7 @@ class RestartEndToEndTest {
         fun `restart - row that retention has removed in an open transaction - waits, then returns false`() =
             runBlocking<Unit> {
                 // Arrange
-                val id = pendenz.enqueue(fleeting, Invoice(1))
+                val id = pendenz.enqueue(fleetingType, Invoice(1))
                 pendenz.runPending()
                 val retention = holding("""DELETE FROM "${table.name}" WHERE id = $id""")
                 val restart = async(Dispatchers.IO) { pendenz.restart(id) }
@@ -106,7 +106,7 @@ class RestartEndToEndTest {
         fun `runMaintenance - expired row a restart holds in an open transaction - skips it, the task is PENDING`() =
             runBlocking<Unit> {
                 // Arrange
-                val id = pendenz.enqueue(fleeting, Invoice(1))
+                val id = pendenz.enqueue(fleetingType, Invoice(1))
                 pendenz.runPending()
                 val restart = holding(restartBySql(table, id))
 
@@ -273,7 +273,7 @@ class RestartEndToEndTest {
             }
 
         private suspend fun cancelledWhileItRuns(blocking: Pendenz<Long>): Long {
-            val id = blocking.enqueue(send, Invoice(1))
+            val id = blocking.enqueue(sendType, Invoice(1))
             startWorker(blocking)
             entered.await()
             check(blocking.cancel(id, actor = "ops@example.com"))
@@ -326,7 +326,7 @@ class RestartEndToEndTest {
         fun `restart - held task that was cancelled - returns true and the task runs without a resume`() =
             runBlocking<Unit> {
                 // Arrange
-                val id = pendenz.enqueue(vetted, Invoice(1)) { createdBy = "ada" }
+                val id = pendenz.enqueue(vettedType, Invoice(1)) { createdBy = "ada" }
                 pendenz.cancel(id, actor = "bob", reason = "not this month")
 
                 // Act
@@ -442,7 +442,7 @@ class RestartEndToEndTest {
         fun `restart function - cancelled task that still has its lock - returns false and the row is unchanged`() =
             runBlocking<Unit> {
                 // Arrange: claimed by a worker that vanished, then cancelled
-                val id = pendenz.enqueue(send, Invoice(1))
+                val id = pendenz.enqueue(sendType, Invoice(1))
                 db.sql(
                     """
                     UPDATE "${table.name}" SET status = 'RUNNING', locked_by = 'w1', locked_until = now() + interval '1 hour'
@@ -466,7 +466,7 @@ class RestartEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val plain = TaskTable(name = "plain_$suffix")
-                db.sql(PostgresDdlGenerator.createTable(plain, send))
+                db.sql(PostgresDdlGenerator.createTable(plain, sendType))
                 db.sql(PostgresOperatorDdlGenerator.createFunctions(plain))
                 val queue = queue(plain, cycles = false) { _, invoice -> check(invoice.number != 3) { "printer jam" } }
                 val reference = taskIn(queue, status)
@@ -487,7 +487,7 @@ class RestartEndToEndTest {
             cycleStatus: CycleStatus,
         ): Pair<Long, Long> {
             val invoice = Invoice(if (status == TaskStatus.FAILED) 3 else 1)
-            val cycle = pendenz.cycles.start(send, CycleTaskDefinition.of(listOf(invoice)))
+            val cycle = pendenz.cycles.start(sendType, CycleTaskDefinition.of(listOf(invoice)))
             val id = pendenz.readTasks(TaskQuery(lane = "cycle:$cycle")).single().id
             if (status == TaskStatus.CANCELLED) pendenz.cancel(id) else pendenz.runPending()
             when (cycleStatus) {
@@ -505,7 +505,7 @@ class RestartEndToEndTest {
         queue: Pendenz<Long>,
         status: TaskStatus,
     ): Long {
-        val id = queue.enqueue(send, Invoice(if (status == TaskStatus.FAILED) 3 else 1))
+        val id = queue.enqueue(sendType, Invoice(if (status == TaskStatus.FAILED) 3 else 1))
         if (status == TaskStatus.CANCELLED) queue.cancel(id) else queue.runPending()
         check(queue.find(id)!!.status == status)
         return id
@@ -513,7 +513,7 @@ class RestartEndToEndTest {
 
     /** A cycle of three invoices that ran: two SUCCEEDED, the third FAILED, the cycle not yet swept. */
     private suspend fun cycleWithAFailure(): Long {
-        val cycle = pendenz.cycles.start(send, CycleTaskDefinition.of((1..3).map { Invoice(it) }))
+        val cycle = pendenz.cycles.start(sendType, CycleTaskDefinition.of((1..3).map { Invoice(it) }))
         pendenz.runPending()
         return cycle
     }
@@ -560,9 +560,9 @@ class RestartEndToEndTest {
         Pendenz.create(of) {
             dataSource(db.dataSource)
             if (cycles) enableCycles(cycleTable)
-            register(send, handler)
-            register(fleeting, handler)
-            register(vetted, handler)
+            register(sendType, handler)
+            register(fleetingType, handler)
+            register(vettedType, handler)
         }
 
     private fun startWorker(queue: Pendenz<Long>) {

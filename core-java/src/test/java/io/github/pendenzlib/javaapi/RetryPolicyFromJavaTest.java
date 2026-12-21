@@ -26,18 +26,18 @@ class RetryPolicyFromJavaTest {
 
     @Test
     void retryPolicy_lambdaReadingTheResource_retriesOnlyTasksOfThatResource() {
-        TaskType<Greeting> greet = new TaskType<>("greet", GreetingCodec.INSTANCE, BY_RESOURCE);
+        TaskType<Greeting> greetType = new TaskType<>("greet", GreetingCodec.INSTANCE, BY_RESOURCE);
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
                 .clock(clock)
-                .register(greet, (ctx, p) -> {
+                .register(greetType, (ctx, p) -> {
                     throw new IllegalStateException("mail server down");
                 })
                 .build()) {
             // Arrange
             Long mailed = pendenz.enqueue(
-                    greet, new Greeting("Ada"), EnqueueOptions.<Long>builder().resource("mail-server").build());
-            Long other = pendenz.enqueue(greet, new Greeting("Bob"));
+                    greetType, new Greeting("Ada"), EnqueueOptions.<Long>builder().resource("mail-server").build());
+            Long other = pendenz.enqueue(greetType, new Greeting("Bob"));
 
             // Act
             pendenz.runPending();

@@ -53,15 +53,15 @@ class HandlerCycleEndToEndTest {
         val description: String,
     )
 
-    private val sendInvoice =
+    private val sendInvoiceType =
         TaskType.columns<SendInvoice>(
             "send-invoice",
             listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),
             toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
             toPayload = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
         )
-    private val startRun = TaskType.json<InvoiceRun>("start-invoice-run", retryPolicy = NoRetryPolicy)
-    private val audit = TaskType.json<InvoiceRun>("audit-invoice-run", retryPolicy = NoRetryPolicy)
+    private val startRunType = TaskType.json<InvoiceRun>("start-invoice-run", retryPolicy = NoRetryPolicy)
+    private val auditType = TaskType.json<InvoiceRun>("audit-invoice-run", retryPolicy = NoRetryPolicy)
 
     private lateinit var table: TaskTable<Long>
     private lateinit var cycleTable: CycleTable<Long>
@@ -76,7 +76,7 @@ class HandlerCycleEndToEndTest {
         table = TaskTable(name = "task_$suffix")
         cycleTable = CycleTable(name = "cycle_$suffix")
         invoices = "invoice_$suffix"
-        db.sql(PostgresDdlGenerator.createTable(table, sendInvoice, startRun, audit))
+        db.sql(PostgresDdlGenerator.createTable(table, sendInvoiceType, startRunType, auditType))
         db.sql(PostgresDdlGenerator.createCycleTable(cycleTable))
         db.sql("""CREATE TABLE "$invoices" (id bigint PRIMARY KEY, customer text NOT NULL, sent boolean NOT NULL)""")
         (1..20).forEach { db.sql("""INSERT INTO "$invoices" VALUES ($it, 'customer-$it', ${it > 15})""") }
@@ -101,11 +101,11 @@ class HandlerCycleEndToEndTest {
                         ctx,
                         run,
                         ->
-                        ctx.startCycle(sendInvoice, CycleTaskDefinition.query(unsentInvoices)) {
+                        ctx.startCycle(sendInvoiceType, CycleTaskDefinition.query(unsentInvoices)) {
                             description = run.description
                         }
                     }
-                pendenz.enqueue(startRun, InvoiceRun("October"))
+                pendenz.enqueue(startRunType, InvoiceRun("October"))
 
                 pendenz.runPending()
 
@@ -125,10 +125,10 @@ class HandlerCycleEndToEndTest {
                         ctx,
                         _,
                         ->
-                        ctx.startCycle(sendInvoice, CycleTaskDefinition.query(unsentInvoices))
+                        ctx.startCycle(sendInvoiceType, CycleTaskDefinition.query(unsentInvoices))
                     }
                 val starting =
-                    pendenz.enqueue(startRun, InvoiceRun("October")) {
+                    pendenz.enqueue(startRunType, InvoiceRun("October")) {
                         createdBy = "billing"
                         priority = 3
                         correlationId = "run-october"
@@ -153,13 +153,18 @@ class HandlerCycleEndToEndTest {
                         dataSource(db.dataSource)
                         clock(clock)
                         enableCycles(cycleTable)
-                        register(sendInvoice) { _, _ -> }
-                        register(startRun) { ctx, run ->
-                            ctx.startCycle(sendInvoice, CycleTaskDefinition.query(unsentInvoices)) {
+                        register(sendInvoiceType) { _, _ -> }
+                        register(startRunType) { ctx, run ->
+                            ctx.startCycle(sendInvoiceType, CycleTaskDefinition.query(unsentInvoices)) {
                                 description = run.description
                             }
                         }
-                        schedule("weekly-invoices", startRun, InvoiceRun("weekly"), Schedule.every(Duration.ofHours(1)))
+                        schedule(
+                            "weekly-invoices",
+                            startRunType,
+                            InvoiceRun("weekly"),
+                            Schedule.every(Duration.ofHours(1)),
+                        )
                     }
                 pendenz.runPending()
                 clock.now = Instant.parse("2026-10-19T10:00:00Z")
@@ -182,12 +187,12 @@ class HandlerCycleEndToEndTest {
                 val pendenz =
                     Pendenz.create(table) {
                         dataSource(db.dataSource)
-                        register(sendInvoice) { _, _ -> }
+                        register(sendInvoiceType) { _, _ -> }
                         register(
-                            startRun,
-                        ) { ctx, _ -> ctx.startCycle(sendInvoice, CycleTaskDefinition.query(unsentInvoices)) }
+                            startRunType,
+                        ) { ctx, _ -> ctx.startCycle(sendInvoiceType, CycleTaskDefinition.query(unsentInvoices)) }
                     }
-                val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
+                val starting = pendenz.enqueue(startRunType, InvoiceRun("October"))
 
                 pendenz.runPending()
 
@@ -207,10 +212,10 @@ class HandlerCycleEndToEndTest {
                 lateinit var pendenz: Pendenz<Long>
                 pendenz =
                     pendenz { ctx, _ ->
-                        ctx.startCycle(sendInvoice, CycleTaskDefinition.query(unsentInvoices))
+                        ctx.startCycle(sendInvoiceType, CycleTaskDefinition.query(unsentInvoices))
                         pendenz.cancel(ctx.id, actor = "operator")
                     }
-                val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
+                val starting = pendenz.enqueue(startRunType, InvoiceRun("October"))
 
                 // Act
                 startWorker(pendenz)
@@ -227,8 +232,8 @@ class HandlerCycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val broken = """SELECT id, customer FROM "${invoices}_missing""""
-                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoice, CycleTaskDefinition.query(broken)) }
-                val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
+                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoiceType, CycleTaskDefinition.query(broken)) }
+                val starting = pendenz.enqueue(startRunType, InvoiceRun("October"))
 
                 // Act
                 startWorker(pendenz)
@@ -247,8 +252,8 @@ class HandlerCycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val slow = """SELECT id, customer FROM "$invoices", pg_sleep(2.5) WHERE sent = false"""
-                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoice, CycleTaskDefinition.query(slow)) }
-                val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
+                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoiceType, CycleTaskDefinition.query(slow)) }
+                val starting = pendenz.enqueue(startRunType, InvoiceRun("October"))
 
                 // Act
                 startWorker(pendenz)
@@ -276,13 +281,18 @@ class HandlerCycleEndToEndTest {
                     Pendenz.create(table) {
                         dataSource(db.dataSource)
                         clock(clock)
-                        register(sendInvoice) { _, _ -> }
-                        register(startRun) { ctx, run -> ctx.enqueue(audit, run) }
-                        register(audit) { _, _ ->
+                        register(sendInvoiceType) { _, _ -> }
+                        register(startRunType) { ctx, run -> ctx.enqueue(auditType, run) }
+                        register(auditType) { _, _ ->
                             auditRunning.complete(Unit)
                             auditMayEnd.await()
                         }
-                        schedule("weekly-invoices", startRun, InvoiceRun("weekly"), Schedule.every(Duration.ofHours(1)))
+                        schedule(
+                            "weekly-invoices",
+                            startRunType,
+                            InvoiceRun("weekly"),
+                            Schedule.every(Duration.ofHours(1)),
+                        )
                     }
                 pendenz.runMaintenance()
                 clock.now = Instant.parse("2026-10-19T10:00:00Z")
@@ -324,8 +334,8 @@ class HandlerCycleEndToEndTest {
                     }
                 },
             )
-            register(sendInvoice) { _, _ -> }
-            register(startRun, handler)
+            register(sendInvoiceType) { _, _ -> }
+            register(startRunType, handler)
         }
 
     /** A worker whose lock times out after a second, so that a test sees an expired lock without waiting long. */

@@ -12,7 +12,7 @@ import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
 import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.claim
-import io.github.pendenzlib.testing.promoteDue
+import io.github.pendenzlib.testing.lockDueIdsAndPromote
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
@@ -40,9 +40,9 @@ class ExpiredLockTest {
     fun `expired lock - attempts left - task waits SCHEDULED for the backoff, naming the dead worker`() =
         runBlocking<Unit> {
             // Arrange
-            val greet = TaskType.json<Greeting>("greet", retryPolicy = noJitter)
-            val pendenz = pendenz { register(greet) { _, _ -> } }
-            val id = pendenz.enqueue(greet, Greeting("Ada"))
+            val greetType = TaskType.json<Greeting>("greet", retryPolicy = noJitter)
+            val pendenz = pendenz { register(greetType) { _, _ -> } }
+            val id = pendenz.enqueue(greetType, Greeting("Ada"))
             claimByDeadWorker()
             clock.advance(Duration.ofMinutes(2))
 
@@ -61,9 +61,9 @@ class ExpiredLockTest {
     fun `expired lock - last attempt - task ends FAILED`() =
         runBlocking<Unit> {
             // Arrange
-            val greet = TaskType.json<Greeting>("greet", retryPolicy = NoRetryPolicy)
-            val pendenz = pendenz { register(greet) { _, _ -> } }
-            val id = pendenz.enqueue(greet, Greeting("Bob"))
+            val greetType = TaskType.json<Greeting>("greet", retryPolicy = NoRetryPolicy)
+            val pendenz = pendenz { register(greetType) { _, _ -> } }
+            val id = pendenz.enqueue(greetType, Greeting("Bob"))
             claimByDeadWorker()
             clock.advance(Duration.ofMinutes(2))
 
@@ -76,15 +76,15 @@ class ExpiredLockTest {
     fun `expired lock - poison task that kills every worker - reaches FAILED after maxAttempts`() =
         runBlocking<Unit> {
             // Arrange: each round a worker claims the task and dies; the next poll finds the lock expired
-            val greet = TaskType.json<Greeting>("greet", retryPolicy = noJitter)
-            val pendenz = pendenz { register(greet) { _, _ -> } }
-            val id = pendenz.enqueue(greet, Greeting("Cleo"))
+            val greetType = TaskType.json<Greeting>("greet", retryPolicy = noJitter)
+            val pendenz = pendenz { register(greetType) { _, _ -> } }
+            val id = pendenz.enqueue(greetType, Greeting("Cleo"))
             repeat(2) {
                 claimByDeadWorker()
                 clock.advance(Duration.ofMinutes(2))
                 pendenz.runPending()
                 clock.advance(Duration.ofMinutes(10))
-                store.runInTransaction { store.promoteDue(it, clock.now) }
+                store.runInTransaction { store.lockDueIdsAndPromote(it, clock.now) }
             }
             claimByDeadWorker()
             clock.advance(Duration.ofMinutes(2))
@@ -108,9 +108,9 @@ class ExpiredLockTest {
                     seen += failure.attempt to failure.cause
                     null
                 }
-            val greet = TaskType.json<Greeting>("greet", retryPolicy = watching)
-            val pendenz = pendenz { register(greet) { _, _ -> } }
-            pendenz.enqueue(greet, Greeting("Dan"))
+            val greetType = TaskType.json<Greeting>("greet", retryPolicy = watching)
+            val pendenz = pendenz { register(greetType) { _, _ -> } }
+            pendenz.enqueue(greetType, Greeting("Dan"))
             val deadline = claimByDeadWorker()
             clock.advance(Duration.ofMinutes(2))
 
@@ -128,13 +128,13 @@ class ExpiredLockTest {
     fun `expired lock - type not registered on this queue - stays RUNNING for a worker that knows it`() =
         runBlocking<Unit> {
             // Arrange
-            val invoice = TaskType.json<Greeting>("invoice")
-            val greet = TaskType.json<Greeting>("greet")
-            val writer = pendenz { register(invoice) { _, _ -> } }
-            val id = writer.enqueue(invoice, Greeting("Eve"))
+            val invoiceType = TaskType.json<Greeting>("invoice")
+            val greetType = TaskType.json<Greeting>("greet")
+            val writer = pendenz { register(invoiceType) { _, _ -> } }
+            val id = writer.enqueue(invoiceType, Greeting("Eve"))
             claimByDeadWorker(type = "invoice")
             clock.advance(Duration.ofMinutes(2))
-            val greeter = pendenz { register(greet) { _, _ -> } }
+            val greeter = pendenz { register(greetType) { _, _ -> } }
 
             greeter.runPending()
 

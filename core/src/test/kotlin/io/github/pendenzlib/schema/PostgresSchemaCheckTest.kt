@@ -37,7 +37,7 @@ class PostgresSchemaCheckTest {
     )
 
     /** Its resource seeds a limit and a rate under its name when a worker starts. */
-    private val closeInvoice =
+    private val closeInvoiceType =
         TaskType.json<Invoice>(
             "close-invoice",
             resource =
@@ -50,7 +50,7 @@ class PostgresSchemaCheckTest {
         )
 
     /** A type without a resource, for the queues of a test that have the task table alone. */
-    private val archiveInvoice = TaskType.json<Invoice>("archive-invoice")
+    private val archiveInvoiceType = TaskType.json<Invoice>("archive-invoice")
 
     private lateinit var task: TaskTable<Long>
     private lateinit var cycles: CycleTable<Long>
@@ -61,7 +61,7 @@ class PostgresSchemaCheckTest {
 
     @BeforeEach
     fun createTables() {
-        task = db.createTable("checked", closeInvoice)
+        task = db.createTable("checked", closeInvoiceType)
         cycles = CycleTable(IdType.BIGINT, db.uniqueName("checked_cycle"))
         limits = ResourceLimitTable(db.uniqueName("checked_limit"))
         blocks = ResourceBlockTable(db.uniqueName("checked_block"))
@@ -210,7 +210,7 @@ class PostgresSchemaCheckTest {
         @Test
         fun `check - fixed resource without a limit or a rate, narrow limit and rate tables - no finding`() {
             // Arrange: nothing seeds the name into these tables
-            val unlimited =
+            val unlimitedType =
                 TaskType.json<Invoice>(
                     "send-statement",
                     resource = TaskResourceAssignment.fixed("statement-printer"),
@@ -219,7 +219,7 @@ class PostgresSchemaCheckTest {
             db.sql("""ALTER TABLE "${rates.name}" ALTER COLUMN name TYPE varchar(8)""")
 
             // Act
-            val findings = PostgresSchemaCheck.check(db.dataSource, queue(type = unlimited, scheduled = false))
+            val findings = PostgresSchemaCheck.check(db.dataSource, queue(type = unlimitedType, scheduled = false))
 
             // Assert
             assertThat(findings).isEmpty()
@@ -228,7 +228,7 @@ class PostgresSchemaCheckTest {
         @Test
         fun `check - resource per payload seeds a limit under a pattern, limit table too narrow for it - an error`() {
             // Arrange
-            val perCustomer =
+            val perCustomerType =
                 TaskType.json<Invoice>(
                     "mail-invoice",
                     resource =
@@ -241,7 +241,7 @@ class PostgresSchemaCheckTest {
             db.sql("""ALTER TABLE "${limits.name}" ALTER COLUMN name TYPE varchar(14)""")
 
             // Act
-            val findings = PostgresSchemaCheck.check(db.dataSource, queue(type = perCustomer, scheduled = false))
+            val findings = PostgresSchemaCheck.check(db.dataSource, queue(type = perCustomerType, scheduled = false))
 
             // Assert
             assertThat(findings.map { Triple(it.severity, it.table, it.column) })
@@ -422,7 +422,7 @@ class PostgresSchemaCheckTest {
             val pendenz =
                 Pendenz.create(missing) {
                     dataSource(db.dataSource)
-                    register(archiveInvoice) { _, _ -> }
+                    register(archiveInvoiceType) { _, _ -> }
                 }
 
             // Act
@@ -535,7 +535,7 @@ class PostgresSchemaCheckTest {
             val pendenz =
                 Pendenz.create(task) {
                     dataSource(db.dataSource)
-                    register(archiveInvoice) { _, _ -> }
+                    register(archiveInvoiceType) { _, _ -> }
                 }
 
             // Act
@@ -551,7 +551,7 @@ class PostgresSchemaCheckTest {
             val inMemory =
                 Pendenz.create {
                     inMemory()
-                    register(archiveInvoice) { _, _ -> }
+                    register(archiveInvoiceType) { _, _ -> }
                 }
 
             // Act
@@ -577,7 +577,7 @@ class PostgresSchemaCheckTest {
             val schema = db.uniqueName("billing")
             db.sql("CREATE SCHEMA $schema")
             val qualified = TaskTable(name = "$schema.Invoice_Task")
-            db.sql(PostgresDdlGenerator.createTable(qualified, archiveInvoice))
+            db.sql(PostgresDdlGenerator.createTable(qualified, archiveInvoiceType))
             db.sql("""ALTER TABLE $schema."Invoice_Task" ALTER COLUMN locked_by TYPE varchar(8)""")
             val pendenz = single(qualified)
 
@@ -602,7 +602,10 @@ class PostgresSchemaCheckTest {
             listOf(first, second).forEach { schema ->
                 db.sql("CREATE SCHEMA $schema")
                 db.sql(
-                    PostgresDdlGenerator.createTable(TaskTable(name = "$schema.${unqualified.name}"), archiveInvoice),
+                    PostgresDdlGenerator.createTable(
+                        TaskTable(name = "$schema.${unqualified.name}"),
+                        archiveInvoiceType,
+                    ),
                 )
             }
             val schemaOfNarrow = if (narrowed == "first") first else second
@@ -716,9 +719,9 @@ class PostgresSchemaCheckTest {
         /** The queue of the test with the rule that a cycle of archiving follows every cycle of closing. */
         private fun withARule(): Pendenz<Long> =
             queue {
-                register(archiveInvoice) { _, _ -> }
-                cycleSource(archiveInvoice) { CycleTaskDefinition.of(listOf(Invoice("2026-10"))) }
-                cycleAfter(closeInvoice, archiveInvoice)
+                register(archiveInvoiceType) { _, _ -> }
+                cycleSource(archiveInvoiceType) { CycleTaskDefinition.of(listOf(Invoice("2026-10"))) }
+                cycleAfter(closeInvoiceType, archiveInvoiceType)
             }
 
         @ParameterizedTest
@@ -764,8 +767,8 @@ class PostgresSchemaCheckTest {
         private fun recurring(): Pendenz<Long> =
             queue {
                 enableRecurringCycles(recurrences)
-                cycleSource(closeInvoice) { CycleTaskDefinition.of(listOf(Invoice("2026-10"))) }
-                cycleRecurrence(closeInvoice, CycleRecurrence.afterEnd(Duration.ofHours(2)))
+                cycleSource(closeInvoiceType) { CycleTaskDefinition.of(listOf(Invoice("2026-10"))) }
+                cycleRecurrence(closeInvoiceType, CycleRecurrence.afterEnd(Duration.ofHours(2)))
             }
 
         @Test
@@ -864,7 +867,7 @@ class PostgresSchemaCheckTest {
             val pendenz =
                 queue {
                     enableRecurringCycles(recurrences)
-                    cycleSource(closeInvoice) { CycleTaskDefinition.of(listOf(Invoice("2026-10"))) }
+                    cycleSource(closeInvoiceType) { CycleTaskDefinition.of(listOf(Invoice("2026-10"))) }
                 }
 
             // Act
@@ -911,7 +914,7 @@ class PostgresSchemaCheckTest {
     /** The queue on every table of the test; [type] has a schedule at this interval unless [scheduled] is false. */
     private fun queue(
         scheduled: Boolean = true,
-        type: TaskType<Invoice> = closeInvoice,
+        type: TaskType<Invoice> = closeInvoiceType,
         every: Duration = Duration.ofDays(1),
         configure: Pendenz.Builder<Long>.() -> Unit = {},
     ): Pendenz<Long> =
@@ -932,7 +935,7 @@ class PostgresSchemaCheckTest {
         Pendenz.create(table) {
             dataSource(db.dataSource)
             workerId("billing-1")
-            register(archiveInvoice) { _, _ -> }
+            register(archiveInvoiceType) { _, _ -> }
         }
 
     /** A data source whose database does not answer. */

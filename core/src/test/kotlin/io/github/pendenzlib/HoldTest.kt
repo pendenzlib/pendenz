@@ -34,12 +34,12 @@ class HoldTest {
     private val events = CopyOnWriteArrayList<String>()
     private val moves = CopyOnWriteArrayList<OperatorMove<Long>>()
     private val cycleMoves = CopyOnWriteArrayList<CycleEvent<Long>>()
-    private val refund =
+    private val refundType =
         TaskType.json<Refund>(
             "refund",
             holdOnEnqueueRule = HoldOnEnqueueRule.always(SECOND_PAIR_OF_EYES),
         )
-    private val bigRefund =
+    private val bigRefundType =
         TaskType.json<Refund>(
             "big-refund",
             holdOnEnqueueRule =
@@ -50,7 +50,7 @@ class HoldTest {
                     }
                 },
         )
-    private val payout = TaskType.json<Refund>("payout")
+    private val payoutType = TaskType.json<Refund>("payout")
 
     @Nested
     inner class Enqueue {
@@ -61,7 +61,7 @@ class HoldTest {
                 val pendenz = pendenz()
 
                 // Act
-                val id = pendenz.enqueue(refund, Refund("acme", 50)) { createdBy = "ada" }
+                val id = pendenz.enqueue(refundType, Refund("acme", 50)) { createdBy = "ada" }
                 pendenz.runPending()
 
                 // Assert
@@ -79,8 +79,8 @@ class HoldTest {
                 val pendenz = pendenz()
 
                 // Act
-                val small = pendenz.enqueue(bigRefund, Refund("acme", 10))
-                val large = pendenz.enqueue(bigRefund, Refund("acme", 5000))
+                val small = pendenz.enqueue(bigRefundType, Refund("acme", 10))
+                val large = pendenz.enqueue(bigRefundType, Refund("acme", 5000))
 
                 // Assert
                 assertThat(pendenz.find(small)!!.status).isEqualTo(TaskStatus.PENDING)
@@ -93,7 +93,7 @@ class HoldTest {
         fun `enqueue - rule returns a blank reason - IllegalStateException, nothing stored`() =
             runBlocking<Unit> {
                 // Arrange
-                val blank =
+                val blankType =
                     TaskType.json<Refund>(
                         "blank-reason",
                         holdOnEnqueueRule =
@@ -104,9 +104,9 @@ class HoldTest {
                                 "  "
                             },
                     )
-                val pendenz = pendenz { register(blank) { _, _ -> } }
+                val pendenz = pendenz { register(blankType) { _, _ -> } }
 
-                val attempt = ThrowingCallable { runBlocking { pendenz.enqueue(blank, Refund("acme", 50)) } }
+                val attempt = ThrowingCallable { runBlocking { pendenz.enqueue(blankType, Refund("acme", 50)) } }
 
                 // Assert
                 assertThatThrownBy(attempt).isInstanceOf(IllegalStateException::class.java)
@@ -117,7 +117,7 @@ class HoldTest {
         fun `enqueue - rule returns the reason of a paused cycle - IllegalStateException, nothing stored`() =
             runBlocking<Unit> {
                 // Arrange
-                val paused =
+                val pausedType =
                     TaskType.json<Refund>(
                         "paused-reason",
                         holdOnEnqueueRule =
@@ -128,9 +128,9 @@ class HoldTest {
                                 CycleStore.PAUSED_REASON
                             },
                     )
-                val pendenz = pendenz { register(paused) { _, _ -> } }
+                val pendenz = pendenz { register(pausedType) { _, _ -> } }
 
-                val attempt = ThrowingCallable { runBlocking { pendenz.enqueue(paused, Refund("acme", 50)) } }
+                val attempt = ThrowingCallable { runBlocking { pendenz.enqueue(pausedType, Refund("acme", 50)) } }
 
                 // Assert
                 assertThatThrownBy(attempt)
@@ -151,9 +151,9 @@ class HoldTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val lookalike = TaskType.json<Refund>("refund")
+                val lookalikeType = TaskType.json<Refund>("refund")
 
-                val attempt = ThrowingCallable { runBlocking { pendenz.enqueue(lookalike, Refund("acme", 9000)) } }
+                val attempt = ThrowingCallable { runBlocking { pendenz.enqueue(lookalikeType, Refund("acme", 9000)) } }
 
                 // Assert
                 assertThatThrownBy(
@@ -167,13 +167,13 @@ class HoldTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val lookalike = TaskType.json<Refund>("refund")
+                val lookalikeType = TaskType.json<Refund>("refund")
 
                 val attempt =
                     ThrowingCallable {
                         runBlocking {
                             pendenz.cycles.start(
-                                lookalike,
+                                lookalikeType,
                                 CycleTaskDefinition.of(listOf(Refund("acme", 9000))),
                             )
                         }
@@ -192,7 +192,7 @@ class HoldTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(refund, Refund("acme", 50)) { createdBy = "ada" }
+                val id = pendenz.enqueue(refundType, Refund("acme", 50)) { createdBy = "ada" }
 
                 val resumed = pendenz.resume(id, actor = "bob")
 
@@ -210,7 +210,7 @@ class HoldTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(refund, Refund("acme", 50)) { createdBy = "ada" }
+                val id = pendenz.enqueue(refundType, Refund("acme", 50)) { createdBy = "ada" }
 
                 // Act
                 pendenz.resume(id, actor = "bob")
@@ -226,7 +226,7 @@ class HoldTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(refund, Refund("acme", 50)) { createdBy = "ada" }
+                val id = pendenz.enqueue(refundType, Refund("acme", 50)) { createdBy = "ada" }
 
                 pendenz.resume(id, actor = "bob")
 
@@ -243,7 +243,7 @@ class HoldTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(refund, Refund("acme", 50)) { createdBy = "ada" }
+                val id = pendenz.enqueue(refundType, Refund("acme", 50)) { createdBy = "ada" }
 
                 val resumed = pendenz.resume(id, actor = "ada")
 
@@ -258,7 +258,7 @@ class HoldTest {
                 // Arrange
                 val pendenz = pendenz()
                 val runAt = clock.now.plus(Duration.ofHours(1))
-                val id = pendenz.enqueue(refund, Refund("acme", 50), EnqueueOptions(runAt = runAt))
+                val id = pendenz.enqueue(refundType, Refund("acme", 50), EnqueueOptions(runAt = runAt))
 
                 pendenz.resume(id, actor = "bob")
 
@@ -274,7 +274,7 @@ class HoldTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(bigRefund, Refund("acme", 10))
+                val id = pendenz.enqueue(bigRefundType, Refund("acme", 10))
 
                 val resumed = pendenz.resume(id, actor = "bob")
 
@@ -292,7 +292,7 @@ class HoldTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(payout, Refund("acme", 50))
+                val id = pendenz.enqueue(payoutType, Refund("acme", 50))
 
                 // Act
                 val held = pendenz.hold(id, reason = "address unclear", actor = "bob")
@@ -312,7 +312,7 @@ class HoldTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(payout, Refund("acme", 50))
+                val id = pendenz.enqueue(payoutType, Refund("acme", 50))
 
                 pendenz.hold(id, reason = "address unclear", actor = "bob")
 
@@ -331,7 +331,7 @@ class HoldTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(payout, Refund("acme", 50)) { runAt = clock.now.plus(Duration.ofHours(1)) }
+                val id = pendenz.enqueue(payoutType, Refund("acme", 50)) { runAt = clock.now.plus(Duration.ofHours(1)) }
                 pendenz.hold(id, reason = "address unclear")
 
                 pendenz.resume(id, actor = "bob")
@@ -344,7 +344,7 @@ class HoldTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(payout, Refund("acme", 50))
+                val id = pendenz.enqueue(payoutType, Refund("acme", 50))
                 pendenz.hold(id, reason = "address unclear")
 
                 val again = pendenz.hold(id, reason = "amount unclear")
@@ -359,7 +359,7 @@ class HoldTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(payout, Refund("acme", 50))
+                val id = pendenz.enqueue(payoutType, Refund("acme", 50))
                 pendenz.runPending()
 
                 val held = pendenz.hold(id, reason = "address unclear")
@@ -374,7 +374,7 @@ class HoldTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(payout, Refund("acme", 50))
+                val id = pendenz.enqueue(payoutType, Refund("acme", 50))
 
                 val attempt = ThrowingCallable { runBlocking { pendenz.hold(id, reason = " ") } }
 
@@ -391,7 +391,7 @@ class HoldTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(refund, Refund("acme", 50))
+                val id = pendenz.enqueue(refundType, Refund("acme", 50))
 
                 val completed = pendenz.complete(id, actor = "bob")
 
@@ -411,7 +411,7 @@ class HoldTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(refund, Refund("acme", 50)) { createdBy = "ada" }
+                val id = pendenz.enqueue(refundType, Refund("acme", 50)) { createdBy = "ada" }
 
                 val cancelled = pendenz.cancel(id, actor = "bob", reason = "duplicate claim")
 
@@ -429,7 +429,7 @@ class HoldTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(refund, Refund("acme", 50))
+                val id = pendenz.enqueue(refundType, Refund("acme", 50))
 
                 pendenz.cancel(id, actor = "bob")
 
@@ -444,7 +444,7 @@ class HoldTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(refund, Refund("acme", 50))
+                val id = pendenz.enqueue(refundType, Refund("acme", 50))
 
                 val attempt = ThrowingCallable { runBlocking { pendenz.cancel(id, actor = "bob", reason = " ") } }
 
@@ -460,7 +460,7 @@ class HoldTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(payout, Refund("acme", 50))
+                val id = pendenz.enqueue(payoutType, Refund("acme", 50))
 
                 pendenz.cancel(id, reason = "customer withdrew")
 
@@ -478,7 +478,7 @@ class HoldTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(refund, Refund("acme", 50)) { createdBy = "ada" }
+                val id = pendenz.enqueue(refundType, Refund("acme", 50)) { createdBy = "ada" }
 
                 val restarted = pendenz.restart(id, actor = "ada")
 
@@ -492,7 +492,7 @@ class HoldTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(refund, Refund("acme", 50))
+                val id = pendenz.enqueue(refundType, Refund("acme", 50))
                 pendenz.cancel(id, reason = "duplicate claim")
 
                 // Act
@@ -512,9 +512,9 @@ class HoldTest {
         fun `handler - throws HandOverException - ON_HOLD with its reason, no finish time`() =
             runBlocking<Unit> {
                 // Arrange
-                val manual = TaskType.json<Refund>("manual-refund")
-                val pendenz = pendenz { register(manual) { _, _ -> throw HandOverException("IBAN looks wrong") } }
-                val id = pendenz.enqueue(manual, Refund("acme", 50))
+                val manualType = TaskType.json<Refund>("manual-refund")
+                val pendenz = pendenz { register(manualType) { _, _ -> throw HandOverException("IBAN looks wrong") } }
+                val id = pendenz.enqueue(manualType, Refund("acme", 50))
 
                 pendenz.runPending()
 
@@ -529,16 +529,16 @@ class HoldTest {
         fun `resume - task its handler handed over - runs again`() =
             runBlocking<Unit> {
                 // Arrange
-                val manual = TaskType.json<Refund>("manual-refund")
+                val manualType = TaskType.json<Refund>("manual-refund")
                 val runs = CopyOnWriteArrayList<Refund>()
                 val pendenz =
                     pendenz {
-                        register(manual) { _, r ->
+                        register(manualType) { _, r ->
                             runs += r
                             if (runs.size == 1) throw HandOverException("IBAN looks wrong")
                         }
                     }
-                val id = pendenz.enqueue(manual, Refund("acme", 50))
+                val id = pendenz.enqueue(manualType, Refund("acme", 50))
                 pendenz.runPending()
 
                 // Act
@@ -559,7 +559,7 @@ class HoldTest {
                 val pendenz = pendenz()
 
                 val cycle =
-                    pendenz.cycles.start(refund, CycleTaskDefinition.of(List(3) { Refund("c$it", 10) })) {
+                    pendenz.cycles.start(refundType, CycleTaskDefinition.of(List(3) { Refund("c$it", 10) })) {
                         createdBy =
                             "ada"
                     }
@@ -575,7 +575,7 @@ class HoldTest {
                 // Arrange
                 val pendenz = pendenz()
                 val cycle =
-                    pendenz.cycles.start(refund, CycleTaskDefinition.of(List(3) { Refund("c$it", 10) })) {
+                    pendenz.cycles.start(refundType, CycleTaskDefinition.of(List(3) { Refund("c$it", 10) })) {
                         createdBy =
                             "ada"
                     }
@@ -594,7 +594,7 @@ class HoldTest {
                 // Arrange
                 val pendenz = pendenz()
                 val cycle =
-                    pendenz.cycles.start(refund, CycleTaskDefinition.of(List(2) { Refund("c$it", 10) })) {
+                    pendenz.cycles.start(refundType, CycleTaskDefinition.of(List(2) { Refund("c$it", 10) })) {
                         createdBy =
                             "ada"
                     }
@@ -614,7 +614,7 @@ class HoldTest {
                 // Arrange
                 val pendenz = pendenz()
                 val cycle =
-                    pendenz.cycles.start(refund, CycleTaskDefinition.of(List(2) { Refund("c$it", 10) })) {
+                    pendenz.cycles.start(refundType, CycleTaskDefinition.of(List(2) { Refund("c$it", 10) })) {
                         createdBy =
                             "ada"
                     }
@@ -632,7 +632,7 @@ class HoldTest {
                 // Arrange: one task is held by the rule, the other by an operator
                 val pendenz = pendenz()
                 val payloads = listOf(Refund("small", 10), Refund("large", 5000))
-                val cycle = pendenz.cycles.start(bigRefund, CycleTaskDefinition.of(payloads)) { createdBy = "ada" }
+                val cycle = pendenz.cycles.start(bigRefundType, CycleTaskDefinition.of(payloads)) { createdBy = "ada" }
                 val small = store.getTasks().single { it.status == TaskStatus.PENDING }.id
                 pendenz.hold(small, reason = "address unclear")
 
@@ -649,7 +649,7 @@ class HoldTest {
                 // Arrange
                 val pendenz = pendenz()
                 val cycle =
-                    pendenz.cycles.start(refund, CycleTaskDefinition.of(List(2) { Refund("c$it", 10) })) {
+                    pendenz.cycles.start(refundType, CycleTaskDefinition.of(List(2) { Refund("c$it", 10) })) {
                         createdBy =
                             "ada"
                     }
@@ -668,7 +668,7 @@ class HoldTest {
                 // Arrange
                 val pendenz = pendenz()
                 val cycle =
-                    pendenz.cycles.start(refund, CycleTaskDefinition.of(List(2) { Refund("c$it", 10) })) {
+                    pendenz.cycles.start(refundType, CycleTaskDefinition.of(List(2) { Refund("c$it", 10) })) {
                         createdBy =
                             "ada"
                     }
@@ -687,7 +687,7 @@ class HoldTest {
                 // Arrange
                 val pendenz = pendenz()
                 val payloads = listOf(Refund("small", 10), Refund("large", 5000))
-                val cycle = pendenz.cycles.start(bigRefund, CycleTaskDefinition.of(payloads)) { createdBy = "ada" }
+                val cycle = pendenz.cycles.start(bigRefundType, CycleTaskDefinition.of(payloads)) { createdBy = "ada" }
                 pendenz.cycles.pause(cycle)
 
                 pendenz.cycles.resume(cycle)
@@ -704,7 +704,7 @@ class HoldTest {
                 // Arrange
                 val pendenz = pendenz()
                 val cycle =
-                    pendenz.cycles.start(payout, CycleTaskDefinition.of(List(2) { Refund("c$it", 10) })) {
+                    pendenz.cycles.start(payoutType, CycleTaskDefinition.of(List(2) { Refund("c$it", 10) })) {
                         createdBy =
                             "ada"
                     }
@@ -728,7 +728,7 @@ class HoldTest {
                 // Arrange: ada started the cycle; bob would resume it and wants his own refund to ride along
                 val pendenz = pendenz()
                 val cycle =
-                    pendenz.cycles.start(refund, CycleTaskDefinition.of(listOf(Refund("c", 10)))) {
+                    pendenz.cycles.start(refundType, CycleTaskDefinition.of(listOf(Refund("c", 10)))) {
                         createdBy =
                             "ada"
                     }
@@ -736,7 +736,7 @@ class HoldTest {
                 val attempt =
                     ThrowingCallable {
                         runBlocking {
-                            pendenz.enqueue(refund, Refund("bob", 50_000)) {
+                            pendenz.enqueue(refundType, Refund("bob", 50_000)) {
                                 createdBy = "bob"
                                 lane = CycleLaneCodec.encode(cycle)
                             }
@@ -772,9 +772,9 @@ class HoldTest {
                     }
                 },
             )
-            register(refund) { _, r -> refunded += r }
-            register(bigRefund) { _, r -> refunded += r }
-            register(payout) { _, r -> refunded += r }
+            register(refundType) { _, r -> refunded += r }
+            register(bigRefundType) { _, r -> refunded += r }
+            register(payoutType) { _, r -> refunded += r }
             configure()
         }
 

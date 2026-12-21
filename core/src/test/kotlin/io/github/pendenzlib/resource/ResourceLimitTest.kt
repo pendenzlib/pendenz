@@ -31,12 +31,12 @@ class ResourceLimitTest {
 
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
-    private val mail =
+    private val mailType =
         TaskType.json<Mail>(
             "mail",
             resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 2),
         )
-    private val perCustomer =
+    private val perCustomerType =
         TaskType.json<Mail>(
             "notify",
             resource =
@@ -54,10 +54,10 @@ class ResourceLimitTest {
             runBlocking<Unit> {
                 // Arrange
                 val seen = mutableListOf<String?>()
-                val pendenz = pendenz { register(mail) { ctx, _ -> seen += ctx.resource } }
+                val pendenz = pendenz { register(mailType) { ctx, _ -> seen += ctx.resource } }
 
                 // Act
-                val id = pendenz.enqueue(mail, Mail("acme"))
+                val id = pendenz.enqueue(mailType, Mail("acme"))
                 pendenz.runPending()
 
                 // Assert
@@ -68,10 +68,10 @@ class ResourceLimitTest {
         @Test
         fun `enqueue - resource derived from the payload, overridden by the caller - the caller wins`() =
             runBlocking<Unit> {
-                val pendenz = pendenz { register(perCustomer) { _, _ -> } }
+                val pendenz = pendenz { register(perCustomerType) { _, _ -> } }
 
-                val derived = pendenz.enqueue(perCustomer, Mail("acme"))
-                val overridden = pendenz.enqueue(perCustomer, Mail("acme")) { resource = "customer:globex" }
+                val derived = pendenz.enqueue(perCustomerType, Mail("acme"))
+                val overridden = pendenz.enqueue(perCustomerType, Mail("acme")) { resource = "customer:globex" }
 
                 // Assert
                 assertThat(pendenz.find(derived)!!.resource).isEqualTo("customer:acme")
@@ -84,7 +84,7 @@ class ResourceLimitTest {
         @Test
         fun `runPending - type declares a default limit - it is seeded on the first run`() =
             runBlocking<Unit> {
-                val pendenz = pendenz { register(mail) { _, _ -> } }
+                val pendenz = pendenz { register(mailType) { _, _ -> } }
 
                 pendenz.runPending()
 
@@ -110,7 +110,7 @@ class ResourceLimitTest {
                                 }
                             }
                     }
-                val pendenz = Pendenz.create { store(flaky).register(mail) { _, _ -> } }
+                val pendenz = Pendenz.create { store(flaky).register(mailType) { _, _ -> } }
                 runCatching { pendenz.runPending() }
 
                 pendenz.runPending()
@@ -125,7 +125,7 @@ class ResourceLimitTest {
                     override val resourceLimits = null
                 }
 
-            val attempt = ThrowingCallable { Pendenz.create { store(unlimited).register(mail) { _, _ -> } } }
+            val attempt = ThrowingCallable { Pendenz.create { store(unlimited).register(mailType) { _, _ -> } } }
 
             assertThatThrownBy(attempt).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("mail")
         }
@@ -154,7 +154,7 @@ class ResourceLimitTest {
         fun `setLimit - an operator's value set before the seed - survives the seed`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { register(mail) { _, _ -> } }
+                val pendenz = pendenz { register(mailType) { _, _ -> } }
                 pendenz.resources.setLimit("mail-server", 5)
 
                 pendenz.runPending()
@@ -166,8 +166,8 @@ class ResourceLimitTest {
         fun `claim - four tasks of a resource limited to two - two are claimed, the rest wait`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { register(mail) { _, _ -> } }
-                repeat(4) { pendenz.enqueue(mail, Mail(guest(it))) }
+                val pendenz = pendenz { register(mailType) { _, _ -> } }
+                repeat(4) { pendenz.enqueue(mailType, Mail(guest(it))) }
                 pendenz.resources.setLimit("mail-server", 2)
 
                 val claimed = store.runInTransaction { store.claim(it, "w1", setOf("mail"), 10, clock.now) }
@@ -181,8 +181,8 @@ class ResourceLimitTest {
         fun `claimFromGroup - a lane whose resource is full - returns nothing and the lane waits`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { register(mail) { _, _ -> } }
-                repeat(3) { pendenz.enqueue(mail, Mail(guest(it))) { lane = "batch" } }
+                val pendenz = pendenz { register(mailType) { _, _ -> } }
+                repeat(3) { pendenz.enqueue(mailType, Mail(guest(it))) { lane = "batch" } }
                 pendenz.resources.setLimit("mail-server", 1)
                 store.runInTransaction { store.claimFromGroup(it, "w1", ClaimGroup(0, "mail", "batch"), 1, clock.now) }
 
@@ -204,9 +204,9 @@ class ResourceLimitTest {
         fun `claim - LIKE pattern per customer - one task per customer at a time, the longest match wins`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { register(perCustomer) { _, _ -> } }
-                repeat(2) { pendenz.enqueue(perCustomer, Mail("acme")) }
-                repeat(2) { pendenz.enqueue(perCustomer, Mail("globex")) }
+                val pendenz = pendenz { register(perCustomerType) { _, _ -> } }
+                repeat(2) { pendenz.enqueue(perCustomerType, Mail("acme")) }
+                repeat(2) { pendenz.enqueue(perCustomerType, Mail("globex")) }
                 pendenz.resources.setLimit("customer:%", 1)
                 pendenz.resources.setLimit("customer:globex", 2)
 
@@ -222,9 +222,9 @@ class ResourceLimitTest {
         fun `claim - LIKE pattern with an escaped underscore - matches the underscore only, not any character`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { register(perCustomer) { _, _ -> } }
-                repeat(2) { pendenz.enqueue(perCustomer, Mail("a_b")) }
-                repeat(2) { pendenz.enqueue(perCustomer, Mail("axb")) }
+                val pendenz = pendenz { register(perCustomerType) { _, _ -> } }
+                repeat(2) { pendenz.enqueue(perCustomerType, Mail("a_b")) }
+                repeat(2) { pendenz.enqueue(perCustomerType, Mail("axb")) }
                 pendenz.resources.setLimit("customer:%", 2)
                 pendenz.resources.setLimit("""customer:a\_b""", 1)
 
@@ -240,8 +240,8 @@ class ResourceLimitTest {
         fun `claim - resource without a limit row - is unlimited`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { register(mail) { _, _ -> } }
-                repeat(3) { pendenz.enqueue(mail, Mail(guest(it))) }
+                val pendenz = pendenz { register(mailType) { _, _ -> } }
+                repeat(3) { pendenz.enqueue(mailType, Mail(guest(it))) }
 
                 val claimed = store.runInTransaction { store.claim(it, "w1", setOf("mail"), 10, clock.now) }
 
@@ -252,8 +252,8 @@ class ResourceLimitTest {
         fun `removeLimit - resource limited to one - returns true and the next claim takes all three`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { register(mail) { _, _ -> } }
-                repeat(3) { pendenz.enqueue(mail, Mail(guest(it))) }
+                val pendenz = pendenz { register(mailType) { _, _ -> } }
+                repeat(3) { pendenz.enqueue(mailType, Mail(guest(it))) }
                 pendenz.resources.setLimit("mail-server", 1)
 
                 val removed = pendenz.resources.removeLimit("mail-server")
@@ -268,8 +268,8 @@ class ResourceLimitTest {
         fun `claim - a limited task finished - frees its slot for the next`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { register(mail) { _, _ -> } }
-                repeat(2) { pendenz.enqueue(mail, Mail(guest(it))) }
+                val pendenz = pendenz { register(mailType) { _, _ -> } }
+                repeat(2) { pendenz.enqueue(mailType, Mail(guest(it))) }
                 pendenz.resources.setLimit("mail-server", 1)
                 val first = store.runInTransaction { store.claim(it, "w1", setOf("mail"), 10, clock.now) }.single()
                 store.runInTransaction {

@@ -32,7 +32,7 @@ class ResourceRateTest {
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val oneMinute = Duration.ofMinutes(1)
     private val called = CopyOnWriteArrayList<Call>()
-    private val callPartner =
+    private val callPartnerType =
         TaskType.json<Call>(
             "call-partner",
             retryPolicy = NoRetryPolicy,
@@ -50,7 +50,7 @@ class ResourceRateTest {
                 // Arrange
                 val pendenz = pendenz()
                 pendenz.resources.setRate("partner-api", 2, oneMinute)
-                val ids = (1..5).map { pendenz.enqueue(callPartner, Call("partner-api", it)) }
+                val ids = (1..5).map { pendenz.enqueue(callPartnerType, Call("partner-api", it)) }
 
                 val ran = pendenz.runPending()
 
@@ -72,7 +72,7 @@ class ResourceRateTest {
                 // Arrange
                 val pendenz = pendenz()
                 pendenz.resources.setRate("partner-api", 2, oneMinute)
-                (1..5).forEach { pendenz.enqueue(callPartner, Call("partner-api", it)) }
+                (1..5).forEach { pendenz.enqueue(callPartnerType, Call("partner-api", it)) }
                 pendenz.runPending()
                 clock.advance(Duration.ofSeconds(61))
 
@@ -89,12 +89,12 @@ class ResourceRateTest {
                 // Arrange: one start at 09:00, one at 09:00:40; at 09:01:10 the first left the window
                 val pendenz = pendenz()
                 pendenz.resources.setRate("partner-api", 2, oneMinute)
-                pendenz.enqueue(callPartner, Call("partner-api", 1))
+                pendenz.enqueue(callPartnerType, Call("partner-api", 1))
                 pendenz.runPending()
                 clock.advance(Duration.ofSeconds(40))
-                pendenz.enqueue(callPartner, Call("partner-api", 2))
+                pendenz.enqueue(callPartnerType, Call("partner-api", 2))
                 pendenz.runPending()
-                (3..4).forEach { pendenz.enqueue(callPartner, Call("partner-api", it)) }
+                (3..4).forEach { pendenz.enqueue(callPartnerType, Call("partner-api", it)) }
                 clock.advance(Duration.ofSeconds(30))
 
                 val ran = pendenz.runPending()
@@ -111,7 +111,7 @@ class ResourceRateTest {
                 val pendenz = pendenz()
                 pendenz.resources.setRate("partner:%", 1, oneMinute)
                 listOf("partner:acme", "partner:acme", "partner:globex", "partner:globex")
-                    .forEach { pendenz.enqueue(callPartner, Call(it)) }
+                    .forEach { pendenz.enqueue(callPartnerType, Call(it)) }
 
                 pendenz.runPending()
 
@@ -125,7 +125,7 @@ class ResourceRateTest {
                 val pendenz = pendenz()
                 pendenz.resources.setRate("partner:%", 1, oneMinute)
                 pendenz.resources.setRate("partner:acme", 3, oneMinute)
-                repeat(4) { pendenz.enqueue(callPartner, Call("partner:acme", it)) }
+                repeat(4) { pendenz.enqueue(callPartnerType, Call("partner:acme", it)) }
 
                 val ran = pendenz.runPending()
 
@@ -138,7 +138,7 @@ class ResourceRateTest {
                 // Arrange
                 val pendenz = pendenz()
                 pendenz.resources.setRate("partner-api", 1, oneMinute)
-                repeat(3) { pendenz.enqueue(callPartner, Call("mail-server", it)) }
+                repeat(3) { pendenz.enqueue(callPartnerType, Call("mail-server", it)) }
 
                 val ran = pendenz.runPending()
 
@@ -150,7 +150,7 @@ class ResourceRateTest {
             runBlocking<Unit> {
                 // Arrange
                 val retryAtOnce = RetryPolicy { failure -> if (failure.attempt < 2) failure.failedAt else null }
-                val flaky =
+                val flakyType =
                     TaskType.json<Call>(
                         "flaky",
                         retryPolicy = retryAtOnce,
@@ -161,7 +161,7 @@ class ResourceRateTest {
                     Pendenz.create {
                         store(store)
                         clock(clock)
-                        register(flaky) { _, payload ->
+                        register(flakyType) { _, payload ->
                             called += payload
                             if (failNext) {
                                 failNext = false
@@ -170,9 +170,9 @@ class ResourceRateTest {
                         }
                     }
                 pendenz.resources.setRate("partner-api", 2, oneMinute)
-                pendenz.enqueue(flaky, Call("partner-api", 1))
+                pendenz.enqueue(flakyType, Call("partner-api", 1))
                 pendenz.runPending()
-                val later = pendenz.enqueue(flaky, Call("partner-api", 2))
+                val later = pendenz.enqueue(flakyType, Call("partner-api", 2))
 
                 val ran = pendenz.runPending()
 
@@ -189,7 +189,7 @@ class ResourceRateTest {
                 val pendenz = pendenz()
                 pendenz.resources.setLimit("partner-api", 1)
                 pendenz.resources.setRate("partner-api", 5, oneMinute)
-                repeat(7) { pendenz.enqueue(callPartner, Call("partner-api", it)) }
+                repeat(7) { pendenz.enqueue(callPartnerType, Call("partner-api", it)) }
 
                 val ran = pendenz.runPending()
 
@@ -222,7 +222,7 @@ class ResourceRateTest {
                 // Arrange
                 val pendenz = pendenz()
                 pendenz.resources.setRate("partner-api", 1, oneMinute)
-                repeat(3) { pendenz.enqueue(callPartner, Call("partner-api", it)) }
+                repeat(3) { pendenz.enqueue(callPartnerType, Call("partner-api", it)) }
                 pendenz.runPending()
                 pendenz.resources.removeRate("partner-api")
 
@@ -235,12 +235,12 @@ class ResourceRateTest {
         fun `runPending - type declares a rate - seeded on the first run, an operator's row kept`() =
             runBlocking<Unit> {
                 // Arrange
-                val seeded =
+                val seededType =
                     TaskType.json<Call>(
                         "seeded",
                         resource = TaskResourceAssignment.fixed("partner-api", maxStarts = 10, per = oneMinute),
                     )
-                val other =
+                val otherType =
                     TaskType.json<Call>(
                         "other",
                         resource = TaskResourceAssignment.fixed("mail-server", maxStarts = 3, per = oneMinute),
@@ -249,8 +249,8 @@ class ResourceRateTest {
                     Pendenz.create {
                         store(store)
                         clock(clock)
-                        register(seeded) { _, _ -> }
-                        register(other) { _, _ -> }
+                        register(seededType) { _, _ -> }
+                        register(otherType) { _, _ -> }
                     }
                 pendenz.resources.setRate("mail-server", 30, oneMinute)
 
@@ -273,9 +273,9 @@ class ResourceRateTest {
                     override val resourceRates = null
                 }
             val quota = TaskResourceAssignment.fixed("partner-api", maxStarts = 1, per = oneMinute)
-            val rated = TaskType.json<Call>("rated", resource = quota)
+            val ratedType = TaskType.json<Call>("rated", resource = quota)
 
-            val attempt = ThrowingCallable { Pendenz.create { store(withoutRates).register(rated) { _, _ -> } } }
+            val attempt = ThrowingCallable { Pendenz.create { store(withoutRates).register(ratedType) { _, _ -> } } }
 
             assertThatThrownBy(attempt).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("rated")
         }
@@ -319,6 +319,6 @@ class ResourceRateTest {
         Pendenz.create {
             store(store)
             clock(clock)
-            register(callPartner) { _, payload -> called += payload }
+            register(callPartnerType) { _, payload -> called += payload }
         }
 }

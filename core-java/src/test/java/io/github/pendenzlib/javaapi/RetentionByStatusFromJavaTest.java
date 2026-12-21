@@ -17,19 +17,19 @@ class RetentionByStatusFromJavaTest {
 
     @Test
     void retention_byStatusWithItsThreeParts_removesOnlyTheSuccess() {
-        TaskType<Greeting> greet = TaskType.builder("greet", GreetingCodec.INSTANCE)
+        TaskType<Greeting> greetType = TaskType.builder("greet", GreetingCodec.INSTANCE)
                 .retention(Retention.byStatus(
                         Retention.delete(Duration.ofDays(1)), Retention.delete(Duration.ofDays(30)), Retention.keep()))
                 .build();
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
                 .clock(clock)
-                .register(greet, (ctx, p) -> {})
+                .register(greetType, (ctx, p) -> {})
                 .build()) {
             // Arrange
-            Long greeted = pendenz.enqueue(greet, new Greeting("Ada"));
+            Long greeted = pendenz.enqueue(greetType, new Greeting("Ada"));
             pendenz.runPending();
-            Long cancelled = pendenz.enqueue(greet, new Greeting("Bob"));
+            Long cancelled = pendenz.enqueue(greetType, new Greeting("Bob"));
             pendenz.cancel(cancelled, null, "ops@example.com");
             clock.advance(Duration.ofDays(2));
 

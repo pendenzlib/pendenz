@@ -6,10 +6,10 @@ that enqueues, beside `preview_<type>`, `get_task` and `list_tasks`.
 
 ```kotlin
 val mcp = PendenzMcp.create(pendenz, IdType.BIGINT, actor = "ticket-agent") {
-    tool(escalateTicket, "Escalates a ticket to second level.", JsonSchemaGenerator.generate<Escalation>())
+    tool(escalateTicketType, "Escalates a ticket to second level.", JsonSchemaGenerator.generate<Escalation>())
 }
 mcp.serveStdio()                         // an agent host starts this application
-servletContext.addServlet("mcp", mcp.createServlet("/mcp")).addMapping("/mcp")   // or Streamable HTTP
+servletContext.addServlet("mcp", mcp.createServlet()).addMapping("/mcp")         // or Streamable HTTP
 ```
 
 - Every call acts as one actor. A hold rule on the task type can hold
@@ -22,7 +22,7 @@ servletContext.addServlet("mcp", mcp.createServlet("/mcp")).addMapping("/mcp")  
   `mcp:<actor>:<key>`, so they never meet the keys of the application.
 - `get_task` shows two texts of a task, each through a rule of its own
   ([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)):
-  - `reason` is the status reason, what somebody said about the task:
+  - `reason` is the status reason, the reason given for the status:
     why it is held, why it was cancelled when a reason was given, why
     its handler deferred it, and the validator's reason for a `FAILED`
     task whose result it refused. The default,
@@ -81,7 +81,7 @@ itself. The application decides at four points:
 
   ```kotlin
   val mcp = PendenzMcp.create(pendenz, IdType.BIGINT, actor = "ticket-agent") {
-      tool(escalateTicket, description = "...", inputSchema = schema)
+      tool(escalateTicketType, description = "...", inputSchema = schema)
       enqueueGate { type -> agentSwitch.isOn(type) }
   }
   ```

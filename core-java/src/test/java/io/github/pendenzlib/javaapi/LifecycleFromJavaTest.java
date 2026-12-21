@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 /** How the facade is configured and closed: the handler dispatcher, and what close leaves standing. */
 class LifecycleFromJavaTest {
 
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> GREET_TYPE = new TaskType<>("greet", GreetingCodec.INSTANCE);
 
     @Test
     void handlerExecutor_setAfterTheHandlerWasRegistered_runsThatHandlerToo() {
@@ -24,10 +24,10 @@ class LifecycleFromJavaTest {
         List<String> threads = new CopyOnWriteArrayList<>();
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(GREET, (ctx, p) -> threads.add(Thread.currentThread().getName()))
+                .register(GREET_TYPE, (ctx, p) -> threads.add(Thread.currentThread().getName()))
                 .handlerExecutor(billing)
                 .build()) {
-            pendenz.enqueue(GREET, new Greeting("Ada"));
+            pendenz.enqueue(GREET_TYPE, new Greeting("Ada"));
 
             // Act
             pendenz.runPending();
@@ -42,11 +42,11 @@ class LifecycleFromJavaTest {
     @Test
     void enqueueAsync_afterClose_throwsIllegalStateException() {
         // Arrange
-        PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build();
+        PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, p) -> {}).build();
         pendenz.close();
 
         // Act
-        Throwable thrown = catchThrowable(() -> pendenz.enqueueAsync(GREET, new Greeting("Bob")));
+        Throwable thrown = catchThrowable(() -> pendenz.enqueueAsync(GREET_TYPE, new Greeting("Bob")));
 
         // Assert
         assertThat(thrown).isInstanceOf(IllegalStateException.class).hasMessageContaining("closed");
@@ -55,8 +55,8 @@ class LifecycleFromJavaTest {
     @Test
     void close_whileAnAsyncEnqueueIsUnderWay_theEnqueueStillCompletes() throws Exception {
         // Arrange
-        PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build();
-        CompletableFuture<Long> enqueued = pendenz.enqueueAsync(GREET, new Greeting("Cleo"));
+        PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, p) -> {}).build();
+        CompletableFuture<Long> enqueued = pendenz.enqueueAsync(GREET_TYPE, new Greeting("Cleo"));
 
         // Act
         pendenz.close();

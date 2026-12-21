@@ -43,7 +43,7 @@ class ResourceLimitEndToEndTest {
         val customer: String,
     )
 
-    private val mail =
+    private val mailType =
         TaskType.columns<Mail>(
             "mail",
             listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),
@@ -64,7 +64,7 @@ class ResourceLimitEndToEndTest {
         table = TaskTable(name = "task_$suffix")
         cycleTable = CycleTable(name = "cycle_$suffix")
         limitTable = ResourceLimitTable(name = "limit_$suffix")
-        db.sql(PostgresDdlGenerator.createTable(table, mail))
+        db.sql(PostgresDdlGenerator.createTable(table, mailType))
         db.sql(PostgresDdlGenerator.createCycleTable(cycleTable))
         db.sql(PostgresDdlGenerator.createResourceLimitTable(limitTable))
     }
@@ -93,7 +93,7 @@ class ResourceLimitEndToEndTest {
                         delay(100)
                         running.decrementAndGet()
                     }
-                (1..12).forEach { pendenz.enqueue(mail, Mail(it.toLong(), "customer-$it")) }
+                (1..12).forEach { pendenz.enqueue(mailType, Mail(it.toLong(), "customer-$it")) }
 
                 // Act
                 startWorker(pendenz, parallelism = 4)
@@ -114,7 +114,7 @@ class ResourceLimitEndToEndTest {
                 // Arrange
                 val pendenz = pendenz { _, _ -> delay(100) }
                 pendenz.resources.setLimit("mail-server", 1)
-                (1..2).forEach { pendenz.enqueue(mail, Mail(it.toLong(), "c")) }
+                (1..2).forEach { pendenz.enqueue(mailType, Mail(it.toLong(), "c")) }
 
                 // Act
                 workers +=
@@ -141,7 +141,7 @@ class ResourceLimitEndToEndTest {
                         running.decrementAndGet()
                     }
                 pendenz.resources.setLimit("mail-server", 1)
-                (1..8).forEach { pendenz.enqueue(mail, Mail(it.toLong(), "c")) }
+                (1..8).forEach { pendenz.enqueue(mailType, Mail(it.toLong(), "c")) }
                 startWorker(pendenz, parallelism = 4)
                 // The limit of one holds until the operator acts, as the test above shows
                 await atMost Duration.ofSeconds(10) untilAsserted {
@@ -198,10 +198,10 @@ class ResourceLimitEndToEndTest {
                 // Arrange
                 val pendenz = blockingPendenz()
                 pendenz.resources.setLimit("mail-server", 1)
-                val first = pendenz.enqueue(mail, Mail(1, "acme"))
+                val first = pendenz.enqueue(mailType, Mail(1, "acme"))
                 startQuickWorker(pendenz)
                 started.await()
-                val second = pendenz.enqueue(mail, Mail(2, "acme"))
+                val second = pendenz.enqueue(mailType, Mail(2, "acme"))
 
                 // Act
                 pendenz.cancel(first)
@@ -220,10 +220,10 @@ class ResourceLimitEndToEndTest {
                 // Arrange
                 val pendenz = blockingPendenz()
                 pendenz.resources.setLimit("mail-server", 1)
-                val first = pendenz.enqueue(mail, Mail(1, "acme"))
+                val first = pendenz.enqueue(mailType, Mail(1, "acme"))
                 startQuickWorker(pendenz)
                 started.await()
-                val second = pendenz.enqueue(mail, Mail(2, "acme"))
+                val second = pendenz.enqueue(mailType, Mail(2, "acme"))
                 pendenz.cancel(first)
 
                 // Act
@@ -261,7 +261,7 @@ class ResourceLimitEndToEndTest {
                 // Act
                 val cycle =
                     pendenz.cycles.start(
-                        mail,
+                        mailType,
                         CycleTaskDefinition.query(
                             """SELECT id, customer FROM "$invoices" ORDER BY id""",
                             resource = "'customer:' || q.customer",
@@ -322,7 +322,7 @@ class ResourceLimitEndToEndTest {
             dataSource(db.dataSource)
             enableCycles(cycleTable)
             enableResourceLimits(limitTable)
-            register(mail, handler)
+            register(mailType, handler)
         }
 
     private fun startWorker(

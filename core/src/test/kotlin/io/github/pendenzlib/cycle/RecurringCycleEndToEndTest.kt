@@ -52,8 +52,8 @@ class RecurringCycleEndToEndTest {
         val number: Int,
     )
 
-    private val sendInvoice = TaskType.json<Invoice>("send-invoice")
-    private val sendReminder = TaskType.json<Invoice>("send-reminder")
+    private val sendInvoiceType = TaskType.json<Invoice>("send-invoice")
+    private val sendReminderType = TaskType.json<Invoice>("send-reminder")
     private val invoices = (1..3).map { Invoice(it) }
     private val clock = MutableClock(Instant.parse("2026-10-19T12:00:00Z"))
     private val atThree = CycleRecurrence.cron("0 3 * * *")
@@ -89,10 +89,10 @@ class RecurringCycleEndToEndTest {
             enableCycles(cycleTable)
             enableRecurringCycles(recurrenceTable)
             clock(clock)
-            register(sendInvoice) { _, _ -> }
-            register(sendReminder) { _, _ -> }
-            cycleSource(sendInvoice) { CycleTaskDefinition.of(invoices) }
-            cycleSource(sendReminder) { CycleTaskDefinition.of(invoices) }
+            register(sendInvoiceType) { _, _ -> }
+            register(sendReminderType) { _, _ -> }
+            cycleSource(sendInvoiceType) { CycleTaskDefinition.of(invoices) }
+            cycleSource(sendReminderType) { CycleTaskDefinition.of(invoices) }
         }
 
     private fun cycles(where: String = "true"): Long =
@@ -122,7 +122,7 @@ class RecurringCycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val queues = List(4) { queue() }
-                queues.first().cycles.setRecurrence(sendInvoice, atThree)
+                queues.first().cycles.setRecurrence(sendInvoiceType, atThree)
                 val together = CountDownLatch(1)
 
                 // Act
@@ -144,8 +144,8 @@ class RecurringCycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = queue()
-                pendenz.cycles.setRecurrence(sendInvoice, atThree)
-                pendenz.cycles.setRecurrence(sendReminder, atThree)
+                pendenz.cycles.setRecurrence(sendInvoiceType, atThree)
+                pendenz.cycles.setRecurrence(sendReminderType, atThree)
                 val other = db.dataSource.connection.also { held += it }
                 other.autoCommit = false
                 val lockRow = """SELECT 1 FROM "${recurrenceTable.name}" WHERE task_type = 'send-invoice' FOR UPDATE"""
@@ -155,8 +155,8 @@ class RecurringCycleEndToEndTest {
                 pendenz.runMaintenance()
 
                 // Assert
-                assertThat(cyclesOf(sendInvoice)).isZero()
-                assertThat(cyclesOf(sendReminder)).isEqualTo(1)
+                assertThat(cyclesOf(sendInvoiceType)).isZero()
+                assertThat(cyclesOf(sendReminderType)).isEqualTo(1)
             }
 
         @Test
@@ -164,7 +164,7 @@ class RecurringCycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = queue()
-                pendenz.cycles.setRecurrence(sendInvoice, atThree)
+                pendenz.cycles.setRecurrence(sendInvoiceType, atThree)
                 val other = db.dataSource.connection.also { held += it }
                 other.autoCommit = false
                 val lockRow = """SELECT 1 FROM "${recurrenceTable.name}" WHERE task_type = 'send-invoice' FOR UPDATE"""
@@ -175,7 +175,7 @@ class RecurringCycleEndToEndTest {
                 // Act
                 pendenz.runMaintenance()
 
-                assertThat(cyclesOf(sendInvoice)).isEqualTo(1)
+                assertThat(cyclesOf(sendInvoiceType)).isEqualTo(1)
             }
     }
 
@@ -186,7 +186,7 @@ class RecurringCycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = queue(Clock.systemUTC())
-                pendenz.cycles.setRecurrence(sendInvoice, CycleRecurrence.afterEnd(Duration.ofMillis(100)))
+                pendenz.cycles.setRecurrence(sendInvoiceType, CycleRecurrence.afterEnd(Duration.ofMillis(100)))
                 val options =
                     WorkerOptions(
                         pollInterval = Duration.ofMillis(20),
@@ -215,9 +215,9 @@ class RecurringCycleEndToEndTest {
                         dataSource(db.dataSource)
                         enableCycles(cycleTable)
                         enableRecurringCycles(recurrenceTable)
-                        register(sendInvoice) { _, _ -> }
-                        cycleSource(sendInvoice) { CycleTaskDefinition.of(invoices) }
-                        cycleRecurrence(sendInvoice, atThree)
+                        register(sendInvoiceType) { _, _ -> }
+                        cycleSource(sendInvoiceType) { CycleTaskDefinition.of(invoices) }
+                        cycleRecurrence(sendInvoiceType, atThree)
                     }
 
                 // Act
@@ -240,10 +240,10 @@ class RecurringCycleEndToEndTest {
                 enableCycles(cycleTable)
                 enableRecurringCycles(recurrenceTable)
                 clock(clock)
-                register(sendInvoice) { _, _ -> }
-                register(sendReminder) { _, _ -> }
-                cycleSource(sendInvoice) { CycleTaskDefinition.of(invoices) }
-                cycleSource(sendReminder) { CycleTaskDefinition.of(invoices) }
+                register(sendInvoiceType) { _, _ -> }
+                register(sendReminderType) { _, _ -> }
+                cycleSource(sendInvoiceType) { CycleTaskDefinition.of(invoices) }
+                cycleSource(sendReminderType) { CycleTaskDefinition.of(invoices) }
                 listener(
                     object : TaskListener<Long> {
                         override fun onCycleMoved(event: CycleEvent<Long>) {
@@ -258,7 +258,7 @@ class RecurringCycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = listening()
-                pendenz.cycles.setRecurrence(sendInvoice, atThree)
+                pendenz.cycles.setRecurrence(sendInvoiceType, atThree)
 
                 // Act
                 pendenz.runMaintenance()
@@ -271,8 +271,8 @@ class RecurringCycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = listening()
-                pendenz.cycles.setRecurrence(sendInvoice, atThree)
-                pendenz.cycles.setRecurrence(sendReminder, atThree)
+                pendenz.cycles.setRecurrence(sendInvoiceType, atThree)
+                pendenz.cycles.setRecurrence(sendReminderType, atThree)
                 val inserts = db.dataSource.connection.also { held += it }
                 inserts.autoCommit = false
                 inserts.createStatement().use { it.execute("""LOCK TABLE "${cycleTable.name}" IN SHARE MODE""") }
@@ -287,8 +287,8 @@ class RecurringCycleEndToEndTest {
                 pass.join()
 
                 // Assert
-                assertThat(cyclesOf(sendInvoice)).isEqualTo(1)
-                assertThat(cyclesOf(sendReminder)).isZero()
+                assertThat(cyclesOf(sendInvoiceType)).isEqualTo(1)
+                assertThat(cyclesOf(sendReminderType)).isZero()
                 assertThat(events).containsExactly("PLAN_CYCLE send-invoice PLANNED by recurrence:send-invoice")
             }
 
@@ -298,11 +298,11 @@ class RecurringCycleEndToEndTest {
                 dataSource(db.dataSource)
                 enableCycles(cycleTable)
                 enableRecurringCycles(recurrenceTable)
-                register(sendInvoice) { _, _ -> }
-                register(sendReminder) { _, _ -> }
-                cycleSource(sendInvoice) { CycleTaskDefinition.of(invoices) }
-                cycleSource(sendReminder) { CycleTaskDefinition.of(invoices) }
-                cycleRecurrence(sendInvoice, atThree)
+                register(sendInvoiceType) { _, _ -> }
+                register(sendReminderType) { _, _ -> }
+                cycleSource(sendInvoiceType) { CycleTaskDefinition.of(invoices) }
+                cycleSource(sendReminderType) { CycleTaskDefinition.of(invoices) }
+                cycleRecurrence(sendInvoiceType, atThree)
             }
 
         @Test
@@ -311,7 +311,7 @@ class RecurringCycleEndToEndTest {
                 // Arrange
                 db.sql("""DROP TABLE "${recurrenceTable.name}"""")
                 val pendenz = declaring()
-                val reminders = pendenz.cycles.plan(sendReminder)
+                val reminders = pendenz.cycles.plan(sendReminderType)
 
                 // Act
                 pendenz.runMaintenance()
@@ -342,11 +342,11 @@ class RecurringCycleEndToEndTest {
                     Pendenz.create(table) {
                         dataSource(db.dataSource)
                         enableCycles(cycleTable)
-                        register(sendInvoice) { _, _ -> }
-                        cycleSource(sendInvoice) { CycleTaskDefinition.of(invoices) }
+                        register(sendInvoiceType) { _, _ -> }
+                        cycleSource(sendInvoiceType) { CycleTaskDefinition.of(invoices) }
                     }
 
-                val refused = runCatching { pendenz.cycles.setRecurrence(sendInvoice, twoHours) }
+                val refused = runCatching { pendenz.cycles.setRecurrence(sendInvoiceType, twoHours) }
 
                 assertThat(refused.exceptionOrNull())
                     .isInstanceOf(IllegalStateException::class.java)
@@ -379,7 +379,7 @@ class RecurringCycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = queue()
-                pendenz.cycles.setRecurrence(sendInvoice, twoHours)
+                pendenz.cycles.setRecurrence(sendInvoiceType, twoHours)
                 pendenz.runMaintenance()
                 pendenz.runPending()
                 pendenz.runMaintenance()
@@ -416,14 +416,14 @@ class RecurringCycleEndToEndTest {
                 withoutChecks()
                 val pendenz = queue()
                 insertRow(row)
-                pendenz.cycles.setRecurrence(sendReminder, atThree)
+                pendenz.cycles.setRecurrence(sendReminderType, atThree)
 
                 // Act
                 pendenz.runMaintenance()
 
                 // Assert
-                assertThat(cyclesOf(sendInvoice)).describedAs(row).isZero()
-                assertThat(cyclesOf(sendReminder)).describedAs(row).isEqualTo(1)
+                assertThat(cyclesOf(sendInvoiceType)).describedAs(row).isZero()
+                assertThat(cyclesOf(sendReminderType)).describedAs(row).isEqualTo(1)
             }
 
         @Test
@@ -494,11 +494,11 @@ class RecurringCycleEndToEndTest {
                 enableCycles(cycleTable)
                 enableRecurringCycles(recurrenceTable)
                 clock(clock)
-                register(sendInvoice) { _, _ -> }
-                register(sendReminder) { _, _ -> }
-                cycleSource(sendInvoice) { CycleTaskDefinition.of(invoices) }
-                cycleSource(sendReminder) { CycleTaskDefinition.of(invoices) }
-                cycleRecurrence(sendInvoice, atThree)
+                register(sendInvoiceType) { _, _ -> }
+                register(sendReminderType) { _, _ -> }
+                cycleSource(sendInvoiceType) { CycleTaskDefinition.of(invoices) }
+                cycleSource(sendReminderType) { CycleTaskDefinition.of(invoices) }
+                cycleRecurrence(sendInvoiceType, atThree)
             }
 
         @Test
@@ -507,7 +507,10 @@ class RecurringCycleEndToEndTest {
                 // Arrange
                 val anchor = Instant.ofEpochMilli(Instant.now().toEpochMilli())
                 val pendenz = queue(Clock.systemUTC())
-                pendenz.cycles.setRecurrence(sendInvoice, CycleRecurrence.atInterval(Duration.ofMillis(300), anchor))
+                pendenz.cycles.setRecurrence(
+                    sendInvoiceType,
+                    CycleRecurrence.atInterval(Duration.ofMillis(300), anchor),
+                )
                 val options =
                     WorkerOptions(
                         pollInterval = Duration.ofMillis(20),
@@ -534,7 +537,7 @@ class RecurringCycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = queue()
-                pendenz.cycles.setRecurrence(sendInvoice, twoHours)
+                pendenz.cycles.setRecurrence(sendInvoiceType, twoHours)
                 pendenz.runMaintenance()
                 db.sql("""UPDATE "$name" SET anchor = '2026-10-20 03:00+00'""")
                 pendenz.runPending()
@@ -555,14 +558,14 @@ class RecurringCycleEndToEndTest {
                 withoutChecks()
                 val pendenz = queue()
                 insertRow("'send-invoice', true, interval '2 hours', NULL, NULL, 'infinity'")
-                pendenz.cycles.setRecurrence(sendReminder, atThree)
+                pendenz.cycles.setRecurrence(sendReminderType, atThree)
 
                 // Act
                 pendenz.runMaintenance()
 
                 // Assert
-                assertThat(cyclesOf(sendInvoice)).isZero()
-                assertThat(cyclesOf(sendReminder)).isEqualTo(1)
+                assertThat(cyclesOf(sendInvoiceType)).isZero()
+                assertThat(cyclesOf(sendReminderType)).isEqualTo(1)
             }
 
         @ParameterizedTest
@@ -585,7 +588,7 @@ class RecurringCycleEndToEndTest {
         fun `update - generated table, row with an anchor changed to a cron, anchor left - refused`() =
             runBlocking<Unit> {
                 // Arrange
-                queue().cycles.setRecurrence(sendInvoice, everySecondMonday)
+                queue().cycles.setRecurrence(sendInvoiceType, everySecondMonday)
 
                 // Act
                 val refused = runCatching { db.sql("""UPDATE "$name" SET every = NULL, cron = '0 3 * * *'""") }
@@ -601,7 +604,7 @@ class RecurringCycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = queue()
-                pendenz.cycles.setRecurrence(sendInvoice, everySecondMonday)
+                pendenz.cycles.setRecurrence(sendInvoiceType, everySecondMonday)
 
                 // Act
                 db.sql("""UPDATE "$name" SET every = NULL, anchor = NULL, cron = '0 3 * * *'""")
@@ -620,10 +623,10 @@ class RecurringCycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = queue()
-                pendenz.cycles.setRecurrence(sendInvoice, everySecondMonday)
+                pendenz.cycles.setRecurrence(sendInvoiceType, everySecondMonday)
 
                 // Act
-                pendenz.cycles.setRecurrence(sendInvoice, atThree)
+                pendenz.cycles.setRecurrence(sendInvoiceType, atThree)
 
                 // Assert
                 assertThat(anchorOfTheRow()).isNull()
@@ -667,7 +670,7 @@ class RecurringCycleEndToEndTest {
                 // Arrange
                 withoutTheAnchor()
                 val pendenz = declaring()
-                val reminders = pendenz.cycles.plan(sendReminder)
+                val reminders = pendenz.cycles.plan(sendReminderType)
 
                 // Act
                 pendenz.runMaintenance()
@@ -682,7 +685,7 @@ class RecurringCycleEndToEndTest {
                 // Arrange
                 withoutTheAnchor()
                 val pendenz = queue()
-                pendenz.enqueue(sendInvoice, Invoice(7))
+                pendenz.enqueue(sendInvoiceType, Invoice(7))
 
                 // Act
                 pendenz.runPending()
@@ -704,7 +707,7 @@ class RecurringCycleEndToEndTest {
                     """ALTER TABLE "$name" ADD COLUMN anchor timestamptz, """ +
                         "ADD CHECK (anchor IS NULL OR (every IS NOT NULL AND isfinite(anchor)))",
                 )
-                pendenz.cycles.setRecurrence(sendInvoice, everySecondMonday)
+                pendenz.cycles.setRecurrence(sendInvoiceType, everySecondMonday)
 
                 assertThat(
                     pendenz.cycles
@@ -730,7 +733,7 @@ class RecurringCycleEndToEndTest {
          * come. Returns the id of that next cycle.
          */
         private suspend fun nextCycleBehindACancelledOneWithARunningHandler(pendenz: Pendenz<Long>): Long {
-            pendenz.cycles.setRecurrence(sendInvoice, CycleRecurrence.afterEnd(Duration.ofMillis(1)))
+            pendenz.cycles.setRecurrence(sendInvoiceType, CycleRecurrence.afterEnd(Duration.ofMillis(1)))
             val options =
                 WorkerOptions(
                     pollInterval = Duration.ofMillis(20),
@@ -753,11 +756,11 @@ class RecurringCycleEndToEndTest {
                 dataSource(db.dataSource)
                 enableCycles(cycleTable)
                 enableRecurringCycles(recurrenceTable)
-                register(sendInvoice) { _, _ ->
+                register(sendInvoiceType) { _, _ ->
                     running.countDown()
                     released.await(10, TimeUnit.SECONDS)
                 }
-                cycleSource(sendInvoice) { CycleTaskDefinition.of(listOf(Invoice(1))) }
+                cycleSource(sendInvoiceType) { CycleTaskDefinition.of(listOf(Invoice(1))) }
             }
 
         @Test

@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 /** The facade in front of a queue built with the Kotlin builder, as a framework integration builds it. */
 class WrapFromJavaTest {
 
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> GREET_TYPE = new TaskType<>("greet", GreetingCodec.INSTANCE);
 
     @Test
     void wrap_queueFromTheKotlinBuilder_facadeRunsTheJavaHandlerRegisteredThere() {
@@ -25,11 +25,11 @@ class WrapFromJavaTest {
         List<String> greeted = new CopyOnWriteArrayList<>();
         Pendenz<Long> queue = Pendenz.builder(new TaskTable<>(IdType.BIGINT))
                 .inMemory()
-                .register(GREET, JavaHandlers.<Long, Greeting>asTaskHandler((ctx, g) -> greeted.add(g.name())))
+                .register(GREET_TYPE, JavaHandlers.<Long, Greeting>asTaskHandler((ctx, g) -> greeted.add(g.name())))
                 .build();
 
         try (PendenzJava<Long> pendenz = PendenzJava.wrap(queue)) {
-            Long id = pendenz.enqueue(GREET, new Greeting("Ada"));
+            Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Ada"));
 
             // Act
             pendenz.runPending();
@@ -48,11 +48,11 @@ class WrapFromJavaTest {
         List<String> threads = new CopyOnWriteArrayList<>();
         Pendenz<Long> queue = Pendenz.builder(new TaskTable<>(IdType.BIGINT))
                 .inMemory()
-                .register(GREET, JavaHandlers.<Long, Greeting>asTaskHandler(
+                .register(GREET_TYPE, JavaHandlers.<Long, Greeting>asTaskHandler(
                         (ctx, g) -> threads.add(Thread.currentThread().getName()), mail))
                 .build();
         try (PendenzJava<Long> pendenz = PendenzJava.wrap(queue)) {
-            pendenz.enqueue(GREET, new Greeting("Bob"));
+            pendenz.enqueue(GREET_TYPE, new Greeting("Bob"));
 
             // Act
             pendenz.runPending();

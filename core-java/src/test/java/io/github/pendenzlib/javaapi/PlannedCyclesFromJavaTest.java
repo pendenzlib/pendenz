@@ -22,14 +22,14 @@ import java.time.temporal.ChronoUnit;
 /** Planned cycles from Java (ADR 0057): a source as a lambda, a plan, its change, the pass of a worker. */
 class PlannedCyclesFromJavaTest {
 
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> GREET_TYPE = new TaskType<>("greet", GreetingCodec.INSTANCE);
     static final List<Greeting> GUESTS = List.of(new Greeting("Ada"), new Greeting("Bob"));
 
     private static PendenzJava<Long> queue() {
         return PendenzJava.builder()
                 .inMemory()
-                .register(GREET, (ctx, p) -> {})
-                .cycleSource(GREET, cycle -> CyclePlan.of(CycleTaskDefinition.of(GUESTS)))
+                .register(GREET_TYPE, (ctx, p) -> {})
+                .cycleSource(GREET_TYPE, cycle -> CyclePlan.of(CycleTaskDefinition.of(GUESTS)))
                 .build();
     }
 
@@ -37,7 +37,7 @@ class PlannedCyclesFromJavaTest {
     void plan_noConditions_thePassStartsItWithTheTasksOfTheLambda() {
         try (PendenzJava<Long> pendenz = queue()) {
             // Arrange
-            Long id = pendenz.cycles().plan(GREET, PlanOptions.<Long>builder().description("welcome mails").build());
+            Long id = pendenz.cycles().plan(GREET_TYPE, PlanOptions.<Long>builder().description("welcome mails").build());
             CycleRecord<Long> planned = pendenz.cycles().find(id).orElseThrow();
 
             // Act
@@ -57,9 +57,9 @@ class PlannedCyclesFromJavaTest {
     void plan_afterACancelledCycleWithFinished_staysPlanned() {
         try (PendenzJava<Long> pendenz = queue()) {
             // Arrange
-            Long first = pendenz.cycles().start(GREET, CycleTaskDefinition.of(GUESTS));
+            Long first = pendenz.cycles().start(GREET_TYPE, CycleTaskDefinition.of(GUESTS));
             Long second = pendenz.cycles().plan(
-                    GREET, PlanOptions.<Long>builder().startsAfter(first).startsAfterEnd(PredecessorEnd.FINISHED).build());
+                    GREET_TYPE, PlanOptions.<Long>builder().startsAfter(first).startsAfterEnd(PredecessorEnd.FINISHED).build());
             pendenz.cycles().cancel(first);
 
             // Act
@@ -77,9 +77,9 @@ class PlannedCyclesFromJavaTest {
     void plan_afterACancelledCycleWithAny_starts() {
         try (PendenzJava<Long> pendenz = queue()) {
             // Arrange
-            Long first = pendenz.cycles().start(GREET, CycleTaskDefinition.of(GUESTS));
+            Long first = pendenz.cycles().start(GREET_TYPE, CycleTaskDefinition.of(GUESTS));
             Long second =
-                    pendenz.cycles().plan(GREET, PlanOptions.<Long>builder().startsAfter(first).startsAfterEnd(PredecessorEnd.ANY).build());
+                    pendenz.cycles().plan(GREET_TYPE, PlanOptions.<Long>builder().startsAfter(first).startsAfterEnd(PredecessorEnd.ANY).build());
             pendenz.cycles().cancel(first);
 
             // Act
@@ -94,7 +94,7 @@ class PlannedCyclesFromJavaTest {
     void plan_pausedThroughTheBuilder_thePassLeavesItUntilItIsResumed() {
         try (PendenzJava<Long> pendenz = queue()) {
             // Arrange
-            Long id = pendenz.cycles().plan(GREET, PlanOptions.<Long>builder().paused(true).build());
+            Long id = pendenz.cycles().plan(GREET_TYPE, PlanOptions.<Long>builder().paused(true).build());
             pendenz.runMaintenance();
             CycleRecord<Long> paused = pendenz.cycles().find(id).orElseThrow();
 
@@ -115,7 +115,7 @@ class PlannedCyclesFromJavaTest {
         try (PendenzJava<Long> pendenz = queue()) {
             // Arrange
             Instant later = Instant.now().plus(1, ChronoUnit.HOURS);
-            Long id = pendenz.cycles().plan(GREET, PlanOptions.<Long>builder().startsAt(later).build());
+            Long id = pendenz.cycles().plan(GREET_TYPE, PlanOptions.<Long>builder().startsAt(later).build());
 
             boolean paused = pendenz.cycles().pause(id, "ada");
 
@@ -131,7 +131,7 @@ class PlannedCyclesFromJavaTest {
     void replan_startTimeAnHourAhead_theCycleStaysPlannedWithThatTime() {
         try (PendenzJava<Long> pendenz = queue()) {
             // Arrange
-            Long id = pendenz.cycles().plan(GREET);
+            Long id = pendenz.cycles().plan(GREET_TYPE);
             Instant later = Instant.now().plus(Duration.ofHours(1));
 
             // Act
@@ -151,7 +151,7 @@ class PlannedCyclesFromJavaTest {
         try (PendenzJava<Long> pendenz = queue()) {
             // Arrange
             Instant later = Instant.now().plus(Duration.ofHours(1));
-            Long id = pendenz.cycles().plan(GREET, PlanOptions.<Long>builder().startsAt(later).build());
+            Long id = pendenz.cycles().plan(GREET_TYPE, PlanOptions.<Long>builder().startsAt(later).build());
 
             // Act
             pendenz.cycles().replan(id, null, null, null);
@@ -166,7 +166,7 @@ class PlannedCyclesFromJavaTest {
     void startWorker_cycleIntervalOf50MsAndNoMaintenance_startsAPlannedCycle() {
         try (PendenzJava<Long> pendenz = queue()) {
             // Arrange
-            Long id = pendenz.cycles().plan(GREET);
+            Long id = pendenz.cycles().plan(GREET_TYPE);
             WorkerOptions options = WorkerOptions.builder()
                     .pollInterval(Duration.ofMillis(20))
                     .maintenanceInterval(Duration.ZERO)
@@ -186,7 +186,7 @@ class PlannedCyclesFromJavaTest {
     void plan_everyAttributeThroughTheBuilder_theCycleRecordHasEachOfThem() {
         try (PendenzJava<Long> pendenz = queue()) {
             // Arrange
-            Long first = pendenz.cycles().start(GREET, CycleTaskDefinition.of(GUESTS));
+            Long first = pendenz.cycles().start(GREET_TYPE, CycleTaskDefinition.of(GUESTS));
             Instant nextWeek = Instant.now().plus(Duration.ofDays(7)).truncatedTo(ChronoUnit.MILLIS);
             PlanOptions<Long> options = PlanOptions.<Long>builder()
                     .startsAt(nextWeek)
@@ -198,7 +198,7 @@ class PlannedCyclesFromJavaTest {
                     .build();
 
             // Act
-            Long id = pendenz.cycles().plan(GREET, options);
+            Long id = pendenz.cycles().plan(GREET_TYPE, options);
 
             // Assert
             CycleRecord<Long> cycle = pendenz.cycles().find(id).orElseThrow();

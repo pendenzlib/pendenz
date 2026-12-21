@@ -79,12 +79,12 @@ class ClockComparisonTest {
 
     private val clock = MutableClock()
     private val store = WithDatabaseTime(InMemoryTaskStore(IdType.BIGINT)).also { it.clock = clock }
-    private val closeInvoice = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
+    private val closeInvoiceType = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
     private val pendenz =
         Pendenz.create {
             store(store)
             clock(clock)
-            register(closeInvoice) { _, _ -> }
+            register(closeInvoiceType) { _, _ -> }
         }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()
@@ -201,7 +201,7 @@ class ClockComparisonTest {
                 val inMemory =
                     Pendenz.create {
                         inMemory()
-                        register(closeInvoice) { _, _ -> }
+                        register(closeInvoiceType) { _, _ -> }
                     }
 
                 val difference = inMemory.measureClockDifference()
@@ -217,7 +217,7 @@ class ClockComparisonTest {
             runBlocking<Unit> {
                 // Arrange
                 store.answer = { clock.now.minus(Duration.ofHours(1)) }
-                val id = pendenz.enqueue(closeInvoice, Invoice("2026-0117"))
+                val id = pendenz.enqueue(closeInvoiceType, Invoice("2026-0117"))
 
                 startWorker()
 
@@ -229,7 +229,7 @@ class ClockComparisonTest {
             runBlocking<Unit> {
                 // Arrange
                 store.answer = { throw SQLException("permission denied for function clock_timestamp", "42501") }
-                val id = pendenz.enqueue(closeInvoice, Invoice("2026-0117"))
+                val id = pendenz.enqueue(closeInvoiceType, Invoice("2026-0117"))
 
                 startWorker()
 
@@ -241,7 +241,7 @@ class ClockComparisonTest {
             runBlocking<Unit> {
                 // Arrange: a CancellationException that is not the worker's stop, as a withTimeout of a store throws
                 store.answer = { throw CancellationException("the lookup of a connection timed out") }
-                val id = pendenz.enqueue(closeInvoice, Invoice("2026-0117"))
+                val id = pendenz.enqueue(closeInvoiceType, Invoice("2026-0117"))
 
                 startWorker()
 
@@ -270,7 +270,7 @@ class ClockComparisonTest {
             runBlocking<Unit> {
                 // Arrange
                 store.answer = { clock.now }
-                val id = pendenz.enqueue(closeInvoice, Invoice("2026-0117"))
+                val id = pendenz.enqueue(closeInvoiceType, Invoice("2026-0117"))
                 store.calls.clear()
 
                 startWorker()
@@ -297,7 +297,7 @@ class ClockComparisonTest {
             runBlocking<Unit> {
                 // Arrange
                 store.answer = { clock.now }
-                val id = pendenz.enqueue(closeInvoice, Invoice("2026-0117"))
+                val id = pendenz.enqueue(closeInvoiceType, Invoice("2026-0117"))
 
                 startWorker(maintenanceInterval = Duration.ZERO)
 
@@ -323,7 +323,7 @@ class ClockComparisonTest {
             runBlocking<Unit> {
                 // Arrange
                 store.answer = { clock.now }
-                pendenz.enqueue(closeInvoice, Invoice("2026-0117"))
+                pendenz.enqueue(closeInvoiceType, Invoice("2026-0117"))
 
                 val ran = pendenz.runPending()
 

@@ -20,7 +20,7 @@ class OperatorInterventionsTest {
         val name: String,
     )
 
-    private val greet = TaskType.json<Greeting>("greet", retryPolicy = NoRetryPolicy)
+    private val greetType = TaskType.json<Greeting>("greet", retryPolicy = NoRetryPolicy)
 
     @Nested
     inner class Restart {
@@ -29,7 +29,7 @@ class OperatorInterventionsTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                val id = pendenz.enqueue(greetType, Greeting("Ada"))
 
                 val restarted = pendenz.restart(id)
 
@@ -42,7 +42,7 @@ class OperatorInterventionsTest {
                 // Arrange
                 val clock = MutableClock()
                 val pendenz = pendenz(clock)
-                val id = pendenz.enqueue(greet, Greeting("Ada")) { runAt = clock.now.plus(Duration.ofDays(21)) }
+                val id = pendenz.enqueue(greetType, Greeting("Ada")) { runAt = clock.now.plus(Duration.ofDays(21)) }
                 pendenz.cancel(id, reason = "wrong address")
 
                 pendenz.restart(id)
@@ -63,7 +63,7 @@ class OperatorInterventionsTest {
                 // Arrange
                 val greeted = CopyOnWriteArrayList<String>()
                 val pendenz = pendenz { _, greeting -> greeted += greeting.name }
-                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                val id = pendenz.enqueue(greetType, Greeting("Ada"))
                 pendenz.runPending()
 
                 val restarted = pendenz.restart(id)
@@ -83,7 +83,7 @@ class OperatorInterventionsTest {
                 // Arrange
                 val printerJammed = AtomicBoolean(true)
                 val pendenz = pendenz { _, _ -> check(!printerJammed.get()) { "printer jam" } }
-                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                val id = pendenz.enqueue(greetType, Greeting("Ada"))
                 pendenz.runPending()
                 printerJammed.set(false)
 
@@ -103,7 +103,7 @@ class OperatorInterventionsTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                val id = pendenz.enqueue(greetType, Greeting("Ada"))
                 pendenz.cancel(id, actor = "ops@example.com")
 
                 val restarted = pendenz.restart(id)
@@ -125,9 +125,9 @@ class OperatorInterventionsTest {
                     Pendenz.create {
                         store(store)
                         clock(clock)
-                        register(greet) { _, _ -> }
+                        register(greetType) { _, _ -> }
                     }
-                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                val id = pendenz.enqueue(greetType, Greeting("Ada"))
                 store.runInTransaction { store.claim(it, "w1", setOf("greet"), 1, clock.now) }
                 pendenz.cancel(id)
 
@@ -147,7 +147,7 @@ class OperatorInterventionsTest {
         fun `restart - held task that was cancelled - PENDING and run without a resume`() =
             runBlocking<Unit> {
                 // Arrange
-                val vetted =
+                val vettedType =
                     TaskType.json<Greeting>(
                         "vetted",
                         holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
@@ -156,9 +156,9 @@ class OperatorInterventionsTest {
                 val pendenz =
                     Pendenz.create {
                         inMemory()
-                        register(vetted) { _, greeting -> greeted += greeting.name }
+                        register(vettedType) { _, greeting -> greeted += greeting.name }
                     }
-                val id = pendenz.enqueue(vetted, Greeting("Ada")) { createdBy = "ada" }
+                val id = pendenz.enqueue(vettedType, Greeting("Ada")) { createdBy = "ada" }
                 pendenz.cancel(id, actor = "bob", reason = "not this month")
 
                 val restarted = pendenz.restart(id, actor = "ops@example.com")
@@ -176,17 +176,17 @@ class OperatorInterventionsTest {
         fun `restart - succeeded task whose handler enqueues follow-ups - the keyed one once, the other twice`() =
             runBlocking<Unit> {
                 // Arrange
-                val remind = TaskType.json<Greeting>("remind")
+                val remindType = TaskType.json<Greeting>("remind")
                 val pendenz =
                     Pendenz.create {
                         inMemory()
-                        register(remind) { _, _ -> }
-                        register(greet) { context, greeting ->
-                            context.enqueue(remind, greeting) { idempotencyKey = "remind-${greeting.name}" }
-                            context.enqueue(remind, greeting)
+                        register(remindType) { _, _ -> }
+                        register(greetType) { context, greeting ->
+                            context.enqueue(remindType, greeting) { idempotencyKey = "remind-${greeting.name}" }
+                            context.enqueue(remindType, greeting)
                         }
                     }
-                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                val id = pendenz.enqueue(greetType, Greeting("Ada"))
                 pendenz.runPending()
 
                 // Act
@@ -207,7 +207,7 @@ class OperatorInterventionsTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> error("printer jam") }
-                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                val id = pendenz.enqueue(greetType, Greeting("Ada"))
                 pendenz.runPending()
 
                 val completed = pendenz.complete(id)
@@ -225,7 +225,7 @@ class OperatorInterventionsTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                val id = pendenz.enqueue(greetType, Greeting("Ada"))
 
                 val held = pendenz.hold(id, reason = "ticket #123")
 
@@ -244,7 +244,7 @@ class OperatorInterventionsTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> error("printer jam") }
-                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                val id = pendenz.enqueue(greetType, Greeting("Ada"))
                 pendenz.runPending()
                 val failed = pendenz.find(id)!!
 
@@ -260,7 +260,7 @@ class OperatorInterventionsTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> error("printer jam") }
-                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                val id = pendenz.enqueue(greetType, Greeting("Ada"))
                 pendenz.runPending()
                 val failed = pendenz.find(id)!!
 
@@ -284,9 +284,9 @@ class OperatorInterventionsTest {
                     Pendenz.create {
                         store(store)
                         clock(clock)
-                        register(greet) { _, _ -> }
+                        register(greetType) { _, _ -> }
                     }
-                val id = pendenz.enqueue(greet, Greeting("Ada"))
+                val id = pendenz.enqueue(greetType, Greeting("Ada"))
                 store.runInTransaction { store.claim(it, "w1", setOf("greet"), 1, clock.now) }
                 pendenz.cancel(id)
                 clock.advance(WorkerOptions.DEFAULT_LOCK_TIMEOUT.plusSeconds(1))
@@ -305,13 +305,13 @@ class OperatorInterventionsTest {
     private fun pendenz(handler: TaskHandler<Long, Greeting> = TaskHandler { _, _ -> }): Pendenz<Long> =
         Pendenz.create {
             inMemory()
-            register(greet, handler)
+            register(greetType, handler)
         }
 
     private fun pendenz(clock: MutableClock): Pendenz<Long> =
         Pendenz.create {
             inMemory()
             clock(clock)
-            register(greet) { _, _ -> }
+            register(greetType) { _, _ -> }
         }
 }

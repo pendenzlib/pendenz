@@ -23,12 +23,12 @@ class V1__catalog : BaseJavaMigration() {
                     name text NOT NULL,
                     description text,
                     recalled boolean NOT NULL DEFAULT false,
-                    -- What a person would say; the handler never reads it, the report compares against it.
+                    -- The category to expect; the handler never reads it, the report compares against it.
                     expected_category text NOT NULL
                 );
                 """.trimIndent(),
             )
-            statement.execute(PostgresDdlGenerator.createTable(Catalog.TABLE, Catalog.CLASSIFY))
+            statement.execute(PostgresDdlGenerator.createTable(Catalog.TABLE, Catalog.CLASSIFY_TYPE))
             statement.execute(PostgresDdlGenerator.createCycleTable(Catalog.CYCLES))
             statement.execute(PostgresDdlGenerator.createCycleProgressView(Catalog.TABLE, Catalog.CYCLES))
             statement.execute(PostgresDdlGenerator.createResourceLimitTable(Catalog.LIMITS))

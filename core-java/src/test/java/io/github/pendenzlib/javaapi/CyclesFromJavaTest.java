@@ -23,7 +23,7 @@ import io.github.pendenzlib.cycle.CycleRecord;
 /** A cycle from Java: start from a list, run, pause, resume, finish. */
 class CyclesFromJavaTest {
 
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> GREET_TYPE = new TaskType<>("greet", GreetingCodec.INSTANCE);
 
     @Test
     void start_listOfPayloads_runsThemAndMaintenanceFinishesTheCycle() {
@@ -31,10 +31,10 @@ class CyclesFromJavaTest {
         List<String> greeted = new CopyOnWriteArrayList<>();
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(GREET, (ctx, p) -> greeted.add(p.name()))
+                .register(GREET_TYPE, (ctx, p) -> greeted.add(p.name()))
                 .build()) {
             List<Greeting> guests = List.of(new Greeting("Ada"), new Greeting("Bob"));
-            Long id = pendenz.cycles().start(GREET, CycleTaskDefinition.of(guests), CycleOptions.<Long>builder().description("welcome mails").build());
+            Long id = pendenz.cycles().start(GREET_TYPE, CycleTaskDefinition.of(guests), CycleOptions.<Long>builder().description("welcome mails").build());
 
             // Act
             pendenz.runPending();
@@ -53,9 +53,9 @@ class CyclesFromJavaTest {
         List<Long> seen = new CopyOnWriteArrayList<>();
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(GREET, (ctx, p) -> seen.add(ctx.getCycleId()))
+                .register(GREET_TYPE, (ctx, p) -> seen.add(ctx.getCycleId()))
                 .build()) {
-            Long id = pendenz.cycles().start(GREET, CycleTaskDefinition.of(List.of(new Greeting("Ada"))));
+            Long id = pendenz.cycles().start(GREET_TYPE, CycleTaskDefinition.of(List.of(new Greeting("Ada"))));
 
             // Act
             pendenz.runPending();
@@ -87,14 +87,14 @@ class CyclesFromJavaTest {
 
     @Test
     void start_withIdResourceAndCorrelation_cycleAndTasksCarryThem() {
-        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build()) {
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, p) -> {}).build()) {
             CycleOptions<Long> options = CycleOptions.<Long>builder()
                     .id(4711L)
                     .resource(CycleResource.fixed("mail-server"))
                     .correlationId("autumn-mailing").build();
 
             // Act
-            Long id = pendenz.cycles().start(GREET, CycleTaskDefinition.of(List.of(new Greeting("Dan"))), options);
+            Long id = pendenz.cycles().start(GREET_TYPE, CycleTaskDefinition.of(List.of(new Greeting("Dan"))), options);
 
             // Assert
             assertThat(id).isEqualTo(4711L);
@@ -105,8 +105,8 @@ class CyclesFromJavaTest {
 
     @Test
     void cancel_activeCycle_cancelsItsWaitingTasks() {
-        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build()) {
-            Long id = pendenz.cycles().start(GREET, CycleTaskDefinition.of(List.of(new Greeting("Eve"))));
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, p) -> {}).build()) {
+            Long id = pendenz.cycles().start(GREET_TYPE, CycleTaskDefinition.of(List.of(new Greeting("Eve"))));
 
             // Act
             boolean cancelled = pendenz.cycles().cancel(id);
@@ -119,8 +119,8 @@ class CyclesFromJavaTest {
 
     @Test
     void pause_activeCycle_setsItsWaitingTasksAside() {
-        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build()) {
-            Long id = pendenz.cycles().start(GREET, CycleTaskDefinition.of(List.of(new Greeting("Cleo"))));
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, p) -> {}).build()) {
+            Long id = pendenz.cycles().start(GREET_TYPE, CycleTaskDefinition.of(List.of(new Greeting("Cleo"))));
 
             boolean paused = pendenz.cycles().pause(id);
 
@@ -133,8 +133,8 @@ class CyclesFromJavaTest {
     @Test
     void resume_pausedCycle_itsTasksAreDueAgain() {
         // Arrange
-        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build()) {
-            Long id = pendenz.cycles().start(GREET, CycleTaskDefinition.of(List.of(new Greeting("Cleo"))));
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, p) -> {}).build()) {
+            Long id = pendenz.cycles().start(GREET_TYPE, CycleTaskDefinition.of(List.of(new Greeting("Cleo"))));
             pendenz.cycles().pause(id);
 
             boolean resumed = pendenz.cycles().resume(id);
@@ -147,7 +147,7 @@ class CyclesFromJavaTest {
 
     @Test
     void start_everyAttributeThroughTheBuilder_cycleAndTasksHaveEachOfThem() {
-        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET, (ctx, p) -> {}).build()) {
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, p) -> {}).build()) {
             // Arrange
             CycleOptions<Long> options = CycleOptions.<Long>builder()
                     .description("autumn mailing")
@@ -159,7 +159,7 @@ class CyclesFromJavaTest {
                     .build();
 
             // Act
-            Long id = pendenz.cycles().start(GREET, CycleTaskDefinition.of(List.of(new Greeting("Eve"))), options);
+            Long id = pendenz.cycles().start(GREET_TYPE, CycleTaskDefinition.of(List.of(new Greeting("Eve"))), options);
 
             // Assert
             CycleRecord<Long> cycle = pendenz.cycles().find(id).orElseThrow();

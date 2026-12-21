@@ -395,7 +395,7 @@ public class Pendenz<ID : Any> private constructor(
         )
 
     /**
-     * Holds a task that waits to run: ON_HOLD with [reason] until somebody
+     * Holds a task that waits to run: ON_HOLD with [reason] until an operator
      * resumes, completes or cancels it. Returns whether it changed: false
      * for a task in another status and for an id that does not exist; a
      * task that is held already keeps its reason (ADR 0054).

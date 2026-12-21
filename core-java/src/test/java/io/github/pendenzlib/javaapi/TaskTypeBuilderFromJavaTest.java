@@ -18,14 +18,14 @@ class TaskTypeBuilderFromJavaTest {
 
     @Test
     void builder_holdAndPreviewOnly_taskIsOnHoldWithItsPreview() {
-        TaskType<Greeting> vetted = TaskType.builder("vetted", GreetingCodec.INSTANCE)
+        TaskType<Greeting> vettedType = TaskType.builder("vetted", GreetingCodec.INSTANCE)
                 .holdOnEnqueueRule(HoldOnEnqueueRule.always("second pair of eyes"))
                 .preview(greeting -> "greets " + greeting.name())
                 .build();
         try (PendenzJava<Long> pendenz =
-                PendenzJava.builder().inMemory().register(vetted, (ctx, p) -> {}).build()) {
+                PendenzJava.builder().inMemory().register(vettedType, (ctx, p) -> {}).build()) {
             // Act
-            Long id = pendenz.enqueue(vetted, new Greeting("Ada"));
+            Long id = pendenz.enqueue(vettedType, new Greeting("Ada"));
 
             // Assert
             TaskRecord<Long> task = pendenz.find(id).orElseThrow();
@@ -36,16 +36,16 @@ class TaskTypeBuilderFromJavaTest {
 
     @Test
     void builder_executionTimeoutAndNoRetry_blockingHandlerFailsAfterTheTypesTimeout() {
-        TaskType<Greeting> quick = TaskType.builder("greet-quickly", GreetingCodec.INSTANCE)
+        TaskType<Greeting> quickType = TaskType.builder("greet-quickly", GreetingCodec.INSTANCE)
                 .retryPolicy(NoRetryPolicy.INSTANCE)
                 .resource(TaskResourceAssignment.fixed("mail-server"))
                 .executionTimeout(Duration.ofMillis(100))
                 .build();
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(quick, (ctx, p) -> Thread.sleep(5_000))
+                .register(quickType, (ctx, p) -> Thread.sleep(5_000))
                 .build()) {
-            Long id = pendenz.enqueue(quick, new Greeting("Bob"));
+            Long id = pendenz.enqueue(quickType, new Greeting("Bob"));
 
             // Act
             pendenz.runPending();
@@ -58,15 +58,15 @@ class TaskTypeBuilderFromJavaTest {
     }
 
     @Test
-    void builders_refusedWriteRetrySetOnTypeAndWorker_bothCarryTheirValue() {
-        TaskType<Greeting> patient = TaskType.builder("greet-patiently", GreetingCodec.INSTANCE)
+    void builders_refusedWriteRetryPeriodSetOnTypeAndWorker_bothCarryTheirValue() {
+        TaskType<Greeting> patientType = TaskType.builder("greet-patiently", GreetingCodec.INSTANCE)
                 .refusedWriteRetryPeriod(Duration.ofSeconds(20))
                 .build();
 
         WorkerOptions options = WorkerOptions.builder().refusedWriteRetryPeriod(Duration.ofSeconds(1)).build();
 
         // Assert
-        assertThat(patient.getRefusedWriteRetryPeriod()).isEqualTo(Duration.ofSeconds(20));
+        assertThat(patientType.getRefusedWriteRetryPeriod()).isEqualTo(Duration.ofSeconds(20));
         assertThat(options.getRefusedWriteRetryPeriod()).isEqualTo(Duration.ofSeconds(1));
     }
 

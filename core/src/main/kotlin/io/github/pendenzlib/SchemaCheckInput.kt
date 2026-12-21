@@ -39,10 +39,10 @@ internal class SchemaCheckInput(
      * the other worker. Its deadline is read from a `timestamptz` column,
      * which keeps microseconds.
      */
-    val expiredLockText: Int = LockExpiredException(workerId, SAMPLE).toString().length
+    val expiredLockText: Int = LockExpiredException(workerId, SAMPLE_TIMESTAMP).toString().length
 
     companion object {
-        private val SAMPLE: Instant = Instant.parse("2026-12-31T23:59:59.123456Z")
+        private val SAMPLE_TIMESTAMP: Instant = Instant.parse("2026-12-31T23:59:59.123456Z")
 
         /** What ADR 0049 writes for an expired lock when the table refuses the text. */
         val EXPIRED_LOCK_CLASS_NAME: String = LockExpiredException::class.java.name

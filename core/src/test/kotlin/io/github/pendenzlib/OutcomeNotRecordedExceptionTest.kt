@@ -22,7 +22,7 @@ class OutcomeNotRecordedExceptionTest {
     inner class Refused {
         @ParameterizedTest
         @ValueSource(strings = ["23503", "23514", "23502", "23505", "22001", "22P02", "42P01", "42501"])
-        fun `refused - SQL state of class 22, 23 or 42 - true`(state: String) {
+        fun `isRefused - SQL state of class 22, 23 or 42 - true`(state: String) {
             val notRecorded = OutcomeNotRecordedException.of(TaskRunOutcome.Succeeded(), SQLException("refused", state))
 
             assertThat(notRecorded.isRefused).describedAs(state).isTrue()
@@ -30,14 +30,14 @@ class OutcomeNotRecordedExceptionTest {
 
         @ParameterizedTest
         @ValueSource(strings = ["P0001", "40001", "40P01", "08006", "53300", "57014"])
-        fun `refused - SQL state of another class - false`(state: String) {
+        fun `isRefused - SQL state of another class - false`(state: String) {
             val notRecorded = OutcomeNotRecordedException.of(TaskRunOutcome.Succeeded(), SQLException("failed", state))
 
             assertThat(notRecorded.isRefused).describedAs(state).isFalse()
         }
 
         @Test
-        fun `refused - no SQL exception in the chain, or one without a state - false`() {
+        fun `isRefused - no SQL exception in the chain, or one without a state - false`() {
             val poolExhausted =
                 OutcomeNotRecordedException.of(
                     TaskRunOutcome.Succeeded(),
@@ -55,7 +55,7 @@ class OutcomeNotRecordedExceptionTest {
         }
 
         @Test
-        fun `refused - violation wrapped by the store's own exception - true`() {
+        fun `isRefused - violation wrapped by the store's own exception - true`() {
             val wrapped = IllegalStateException("could not write", foreignKey)
 
             val notRecorded = OutcomeNotRecordedException.of(TaskRunOutcome.Succeeded(), wrapped)
@@ -113,7 +113,7 @@ class OutcomeNotRecordedExceptionTest {
             val until = Instant.parse("2026-11-17T12:00:00Z")
 
             val deferral = OutcomeNotRecordedException.of(TaskRunOutcome.Deferred(until, "partner is down"), failure)
-            val handOver = OutcomeNotRecordedException.of(TaskRunOutcome.HandedOver("needs a person"), failure)
+            val handOver = OutcomeNotRecordedException.of(TaskRunOutcome.HandedOver("needs a decision"), failure)
 
             // Assert
             assertThat(deferral.message).startsWith("outcome deferral could not be recorded: ")

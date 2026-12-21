@@ -24,7 +24,7 @@ object Billing {
     private const val ARCHIVE_AFTER_SECONDS = 2L
     private const val MAX_ATTEMPTS = 3
 
-    val SEND_INVOICE =
+    val SEND_INVOICE_TYPE =
         TaskType.columns<SendInvoice>(
             "send-invoice",
             columns = listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),

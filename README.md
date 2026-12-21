@@ -16,9 +16,12 @@ screens on top. There is no server to run, no built-in dashboard, and no
 binary blob between you and your data.
 
 > [!NOTE]
-> 0.5.0 is the first release: everything on the roadmap through 0.5,
-> tested against PostgreSQL. Before 1.0 a minor version may change the
-> API; the [changelog](CHANGELOG.md) names every break.
+> This README describes the code on `main`, 0.6 before its release. The
+> latest release is 0.5.0, everything on the roadmap through 0.5; its
+> README is at the tag
+> [`v0.5.0`](https://github.com/pendenzlib/pendenz/tree/v0.5.0). Before
+> 1.0 a minor version may change the API; the [changelog](CHANGELOG.md)
+> names every break.
 
 ## At a glance
 
@@ -30,8 +33,8 @@ binary blob between you and your data.
 
 ## Try it
 
-The billing demo needs nothing but a JDK 17; it starts an embedded
-PostgreSQL:
+The billing demo needs nothing but a JDK 17 or 21; it starts an
+embedded PostgreSQL:
 
 ```bash
 git clone https://github.com/pendenzlib/pendenz.git
@@ -49,23 +52,26 @@ import io.github.pendenzlib.schema.TaskTable
 import kotlinx.coroutines.*
 import kotlinx.serialization.Serializable
 
+// From the application: dataSource (a javax.sql.DataSource), connection (a java.sql.Connection
+// in the transaction of the business change), mail and invoices (its own services)
+
 @Serializable
 data class SendInvoice(val invoiceId: Long, val customer: String)
 
-val sendInvoice = TaskType.json<SendInvoice>("send-invoice")
-val table = TaskTable(name = "billing_task")
-println(PostgresDdlGenerator.createTable(table, sendInvoice))     // into your migration
+val sendInvoiceType = TaskType.json<SendInvoice>("send-invoice")
+val taskTable = TaskTable(name = "billing_task")
+println(PostgresDdlGenerator.createTable(taskTable, sendInvoiceType)) // into your migration
 
-val pendenz = Pendenz.create(table) {
+val pendenz = Pendenz.create(taskTable) {
     dataSource(dataSource)
-    register(sendInvoice) { _, invoice -> mail.send(invoice) }
+    register(sendInvoiceType) { _, invoice -> mail.send(invoice) }
 }
 val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-pendenz.startWorker(applicationScope)                     // cancel the scope to stop the worker
+val worker = pendenz.startWorker(applicationScope)        // worker.cancel() stops it
 
 connection.autoCommit = false                             // the task commits with the business change
 invoices.markBilled(connection, 42)
-pendenz.enqueue(connection, sendInvoice, SendInvoice(42, "Globex"))
+pendenz.enqueue(connection, sendInvoiceType, SendInvoice(42, "Globex"))
 connection.commit()
 ```
 
@@ -74,26 +80,37 @@ pages of their own.
 
 ## Installation
 
-From Maven Central. The core is one dependency, and every module in the
-[table below](#modules) is another next to it, in the same version:
+The core is one dependency, and every module in the
+[table below](#modules) is another next to it, in the same version.
+Until 0.6 is on Maven Central, it comes from a checkout of this
+repository. A Gradle build that names the checkout with
+`includeBuild("../pendenz")` in its `settings.gradle.kts` gets the
+modules of the checkout in place of the dependency, without a
+substitution rule:
 
 ```kotlin
 dependencies {
-    implementation("io.github.pendenzlib:pendenz-core:0.5.0")
-    // implementation("io.github.pendenzlib:pendenz-spring-boot-starter:0.5.0")
+    implementation("io.github.pendenzlib:pendenz-core:0.6.0-SNAPSHOT")
+    // implementation("io.github.pendenzlib:pendenz-spring-boot-starter:0.6.0-SNAPSHOT")
 }
 ```
+
+A Maven build takes the modules from the local repository, after
+`./gradlew publishToMavenLocal` in the checkout:
 
 ```xml
 <dependency>
     <groupId>io.github.pendenzlib</groupId>
     <artifactId>pendenz-core</artifactId>
-    <version>0.5.0</version>
+    <version>0.6.0-SNAPSHOT</version>
 </dependency>
 ```
 
-Requires Java 17 or later and PostgreSQL; the tests run against
-PostgreSQL 17. Kotlin applications need Kotlin 2.2, kotlinx-coroutines
+The release 0.5.0 is on Maven Central under the same coordinates; its
+names differ in places, see the [changelog](CHANGELOG.md).
+
+Requires Java 17 or later and PostgreSQL; the tests run on Java 17, 21
+and 25 against PostgreSQL 17. Kotlin applications need Kotlin 2.2, kotlinx-coroutines
 1.10.2 and kotlinx-serialization 1.9.0 or later; Spring Boot 4 brings
 all three.
 
@@ -160,7 +177,7 @@ functions:
 | `PENDING` | Pendenz | Due, waiting to be claimed |
 | `SCHEDULED` | Pendenz | Run time in the future: planned for later, waiting for its next attempt after a failure, or deferred by its handler |
 | `RUNNING` | Pendenz | Claimed, heartbeat running |
-| `ON_HOLD` | a person | Held with a reason, by the rule of its type, an operator, its handler or the pause of its cycle; runs when it is resumed |
+| `ON_HOLD` | an operator | Held with a reason, by the rule of its type, an operator, its handler or the pause of its cycle; runs when it is resumed |
 | `SUCCEEDED` | nobody | Finished: done |
 | `FAILED` | nobody | Finished: attempts exhausted, or the result refused by validation |
 | `CANCELLED` | nobody | Finished: stopped before it ran, or while it ran |
@@ -194,8 +211,8 @@ Around that:
 - **Reliable workers.** Claim with `SKIP LOCKED`, heartbeats, lock
   timeouts, retry with backoff, execution timeouts, graceful shutdown,
   optimistic versions so an operator's SQL always wins. A handler defers
-  its task, blocks a resource until a given time or hands the task to a
-  person by throwing. [Concepts](docs/concepts.md#workers-and-claiming)
+  its task, blocks a resource until a given time or hands the task over
+  to an operator by throwing. [Concepts](docs/concepts.md#workers-and-claiming)
 - **Operating with SQL.** Generated views for failures, stuck tasks and
   everything on hold; functions to restart, complete, hold, resume
   and cancel. [SQL recipes](docs/sql-recipes.md)
@@ -205,13 +222,14 @@ Around that:
   paused, resumed and cancelled as one; fair turns across lanes, priorities, batch claims,
   concurrency and rate limits per resource. [Concepts](docs/concepts.md#cycles)
 - **Control.** Chained follow-ups in the outcome's transaction, validated
-  results with provenance, previews, tasks held for a person.
+  results with provenance, previews, tasks held until an operator
+  resumes them.
   [Concepts](docs/concepts.md#held-tasks-and-permissions)
 - **Recurring tasks.** Schedules with intervals, daily times or cron, one
   occurrence ahead as an ordinary row, without a leader among instances.
   [Concepts](docs/concepts.md#recurring-tasks)
 - **Agents.** Registered task types as MCP tools; what an agent creates
-  can wait for a person. [Agents](docs/agents.md)
+  can wait on hold for an operator. [Agents](docs/agents.md)
 - **Observable and testable.** A listener for metrics and logs, a
   Micrometer module, interceptors around every handler run for logging
   context and spans, an in-memory mode that runs handlers in the test.
@@ -240,8 +258,8 @@ Around that:
 | [Helpdesk](docs/examples.md#helpdesk) | An AI agent acting through MCP tools, held escalations and refused results | `./gradlew :examples:helpdesk:run` |
 | [Catalogue cycle](docs/examples.md#catalogue-cycle) | A cycle against a local model, a resource limit, operator SQL | `./gradlew :examples:catalog:run` |
 
-The helpdesk and the catalogue need a local model, see
-[`docs/examples.md`](docs/examples.md).
+The helpdesk and the catalogue need a model behind an OpenAI-compatible
+API, a local Ollama by default, see [`docs/examples.md`](docs/examples.md).
 
 ## Documentation
 
@@ -253,21 +271,23 @@ examples, the build and the architecture decision records.
 
 - You need replay of arbitrary program flow with branching: look at
   [DBOS](https://dbos.dev) or [Temporal](https://temporal.io).
-- You start on a green field, and a fixed schema with a ready-made
-  dashboard suits you: JobRunr or db-scheduler will get you going faster.
+- Your tasks need not be part of your data model: nothing joins them to
+  business tables and no screen of your own shows them. A table the
+  library owns then serves as well.
+  [JobRunr](https://www.jobrunr.io) comes with a dashboard;
+  [db-scheduler](https://github.com/kagkarlsson/db-scheduler) keeps one
+  table, and its dashboard is a separate project,
+  [db-scheduler-ui](https://github.com/bekk/db-scheduler-ui).
 - Your database is not PostgreSQL. Other databases fit behind the dialect
-  seam, but none is shipped yet.
+  seam, but none is shipped yet. JobRunr and db-scheduler both support
+  several, among them MySQL, MariaDB, Oracle and SQL Server.
 
 ## Roadmap
 
 The milestones 0.1 to 0.5 were built without separate releases; 0.5.0
-contains them all. 0.6 is not released yet: what it adds is described
-above but available only in a build from source until then: a Gradle
-build that names a checkout with `includeBuild("../pendenz")` in its
-`settings.gradle.kts` and depends on
-`io.github.pendenzlib:pendenz-core:0.6.0-SNAPSHOT` gets the modules of
-the checkout in place of the dependency, without a substitution rule. What
-changes from release to release is in the [changelog](CHANGELOG.md).
+contains them all. 0.6 is not released yet; [Installation](#installation)
+says how to build against it. What changes from release to release is in
+the [changelog](CHANGELOG.md).
 
 | Milestone | Scope |
 |---|---|
@@ -276,7 +296,7 @@ changes from release to release is in the [changelog](CHANGELOG.md).
 | 0.3 | Control: human approval, permissions, chaining, result validation, provenance metadata, preview |
 | 0.4 | Agents: MCP server exposing registered task types as tools |
 | 0.5 | Examples and evidence: a demo service, an example agent, a catalogue cycle against a local model, Micrometer metrics, Spring Boot starter, recurring tasks |
-| 0.6 (unreleased) | Extension points: decisions a handler reports by throwing (defer, block a resource, hand over), rate limits per resource, interceptors and caller defaults, retry policies that see the task, execution timeout and repeat-enqueue replacement per task type, retention per finished status, the stored error text, an outcome that cannot be written recorded with its cause, a promotion or an expired lock that the table refuses set aside without stopping the workers, a check of the schema against what the queue writes, many tasks enqueued in one call (`enqueueAll`), a cycle started by a handler (`startCycle`), cycles planned for a time or behind another cycle (`cycles.plan`), cycles that recur by a rule in a table, a cycle of one type planned behind every cycle of another (`cycleAfter`), the execution timeout of a task type in a table that the poll reads, a warning when the clock of a worker and the time of the database differ, schedules in Spring and Micrometer |
+| 0.6 (unreleased) | Extension points: decisions a handler reports by throwing (defer, block a resource, hand over), rate limits per resource, interceptors and caller defaults, retry policies that see the task, execution timeout and repeat-enqueue replacement per task type, retention per finished status, the stored error text, an outcome that cannot be written recorded with its cause, a promotion or an expired lock that the table refuses set aside without stopping the workers, a check of the schema against what the queue writes, many tasks enqueued in one call (`enqueueAll`), a cycle started by a handler (`startCycle`), cycles planned for a time or behind another cycle (`cycles.plan`), cycles that recur by a rule in a table, a cycle of one type planned behind every cycle of another (`cycleAfter`), the execution timeout of a task type in a table that the poll reads, a warning when the clock of a worker and the time of the database differ, schedules in Spring and Micrometer, a planned cycle that waits paused (`paused = true`), the end of a cycle as a listener event (`onCycleFinished`), the cycle of a task in its handler (`context.cycleId`), hold rules with `hold` and `resume` and their generated functions, a restart of every finished task, `SUCCEEDED` included |
 
 Next, when there is a need for them: adapters for Quarkus and Ktor,
 further databases through the dialect seam.

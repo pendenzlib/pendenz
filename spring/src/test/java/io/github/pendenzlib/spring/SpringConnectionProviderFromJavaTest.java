@@ -24,12 +24,12 @@ class SpringConnectionProviderFromJavaTest {
         DataSourceTransactionManager manager = new DataSourceTransactionManager(db.getDataSource());
         PendenzJava<Long> pendenz = PendenzJava.builder(table)
                 .connectionProvider(new SpringConnectionProvider(db.getDataSource(), manager))
-                .register(Billing.SEND_INVOICE, (ctx, invoice) -> {})
+                .register(Billing.SEND_INVOICE_TYPE, (ctx, invoice) -> {})
                 .build();
 
         // Act
         new TransactionTemplate(manager).executeWithoutResult(status -> {
-            pendenz.enqueue(Billing.SEND_INVOICE, new Billing.Invoice("2026-0011"));
+            pendenz.enqueue(Billing.SEND_INVOICE_TYPE, new Billing.Invoice("2026-0011"));
             status.setRollbackOnly();
         });
 

@@ -8,7 +8,7 @@ builder. Exceptions thrown by a listener are logged and swallowed.
 
 ```kotlin
 object InvoiceMetrics : TaskListener<Long> {
-    override fun onSucceeded(task: TaskContext<Long>, duration: Duration) = timer.record(duration)
+    override fun onSucceeded(task: TaskContext<Long>, runDuration: Duration) = timer.record(runDuration)
     override fun onFailed(task: TaskContext<Long>, error: Throwable) = failures.increment()
 }
 ```

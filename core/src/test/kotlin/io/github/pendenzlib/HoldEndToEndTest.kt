@@ -35,12 +35,12 @@ class HoldEndToEndTest {
         val amount: Int,
     )
 
-    private val refund =
+    private val refundType =
         TaskType.json<Refund>(
             "refund",
             holdOnEnqueueRule = HoldOnEnqueueRule.always(SECOND_PAIR_OF_EYES),
         )
-    private val bigRefund =
+    private val bigRefundType =
         TaskType.json<Refund>(
             "big-refund",
             holdOnEnqueueRule =
@@ -51,7 +51,7 @@ class HoldEndToEndTest {
                     }
                 },
         )
-    private val payout = TaskType.json<Refund>("payout")
+    private val payoutType = TaskType.json<Refund>("payout")
 
     private lateinit var table: TaskTable<Long>
     private lateinit var cycleTable: CycleTable<Long>
@@ -83,7 +83,7 @@ class HoldEndToEndTest {
                 startWorker(pendenz)
 
                 // Act
-                val id = pendenz.enqueue(refund, Refund("acme", 50)) { createdBy = "ada" }
+                val id = pendenz.enqueue(refundType, Refund("acme", 50)) { createdBy = "ada" }
 
                 // Assert
                 delay(500) // fixed wait on purpose: the worker polls meanwhile and must leave the task alone
@@ -100,7 +100,7 @@ class HoldEndToEndTest {
                 // Arrange
                 val pendenz = pendenz()
                 startWorker(pendenz)
-                val id = pendenz.enqueue(refund, Refund("acme", 50)) { createdBy = "ada" }
+                val id = pendenz.enqueue(refundType, Refund("acme", 50)) { createdBy = "ada" }
 
                 // Act
                 val resumed = pendenz.resume(id, actor = "bob")
@@ -123,7 +123,7 @@ class HoldEndToEndTest {
                 // Arrange
                 val pendenz = pendenz()
                 val id =
-                    pendenz.enqueue(refund, Refund("acme", 50)) {
+                    pendenz.enqueue(refundType, Refund("acme", 50)) {
                         runAt = Instant.now().plus(Duration.ofHours(1))
                     }
                 val runAt = pendenz.find(id)!!.runAt
@@ -143,7 +143,7 @@ class HoldEndToEndTest {
                 // Arrange
                 val pendenz = pendenz()
                 startWorker(pendenz)
-                val id = pendenz.enqueue(refund, Refund("acme", 50)) { createdBy = "ada" }
+                val id = pendenz.enqueue(refundType, Refund("acme", 50)) { createdBy = "ada" }
 
                 // Act
                 val cancelled = pendenz.cancel(id, actor = "bob", reason = "duplicate claim")
@@ -165,8 +165,8 @@ class HoldEndToEndTest {
                 startWorker(pendenz)
 
                 // Act
-                val small = pendenz.enqueue(bigRefund, Refund("acme", 10))
-                val large = pendenz.enqueue(bigRefund, Refund("acme", 5000))
+                val small = pendenz.enqueue(bigRefundType, Refund("acme", 10))
+                val large = pendenz.enqueue(bigRefundType, Refund("acme", 5000))
 
                 // Assert
                 awaitStatus(pendenz, small, TaskStatus.SUCCEEDED)
@@ -184,8 +184,8 @@ class HoldEndToEndTest {
                 val ids =
                     pendenz.enqueueAll(
                         listOf(
-                            EnqueueRequest(refund, Refund("acme", 50)),
-                            EnqueueRequest(refund, Refund("initech", 70)),
+                            EnqueueRequest(refundType, Refund("acme", 50)),
+                            EnqueueRequest(refundType, Refund("initech", 70)),
                         ),
                     )
 
@@ -204,7 +204,7 @@ class HoldEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val id = pendenz.enqueue(payout, Refund("acme", 50))
+                val id = pendenz.enqueue(payoutType, Refund("acme", 50))
 
                 // Act
                 val held = pendenz.hold(id, reason = "address unclear", actor = "bob")
@@ -223,12 +223,12 @@ class HoldEndToEndTest {
         fun `handler - throws HandOverException - the row is ON_HOLD with its reason and no finish time`() =
             runBlocking<Unit> {
                 // Arrange
-                val manual = TaskType.json<Refund>("manual-refund")
-                val pendenz = pendenz { register(manual) { _, _ -> throw HandOverException("IBAN looks wrong") } }
+                val manualType = TaskType.json<Refund>("manual-refund")
+                val pendenz = pendenz { register(manualType) { _, _ -> throw HandOverException("IBAN looks wrong") } }
                 startWorker(pendenz)
 
                 // Act
-                val id = pendenz.enqueue(manual, Refund("acme", 50))
+                val id = pendenz.enqueue(manualType, Refund("acme", 50))
 
                 // Assert
                 val record = awaitStatus(pendenz, id, TaskStatus.ON_HOLD)
@@ -247,7 +247,7 @@ class HoldEndToEndTest {
                 val pendenz = pendenz()
                 startWorker(pendenz)
                 val payloads = List(5) { Refund("customer-$it", 10) }
-                val cycle = pendenz.cycles.start(refund, CycleTaskDefinition.of(payloads)) { createdBy = "ada" }
+                val cycle = pendenz.cycles.start(refundType, CycleTaskDefinition.of(payloads)) { createdBy = "ada" }
 
                 // Act
                 val resumed = pendenz.cycles.resumeHeld(cycle, SECOND_PAIR_OF_EYES, actor = "bob")
@@ -268,7 +268,11 @@ class HoldEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val cycle = pendenz.cycles.start(refund, CycleTaskDefinition.of(List(3) { Refund("customer-$it", 10) }))
+                val cycle =
+                    pendenz.cycles.start(
+                        refundType,
+                        CycleTaskDefinition.of(List(3) { Refund("customer-$it", 10) }),
+                    )
 
                 // Act
                 val resumed = pendenz.cycles.resumeHeld(cycle, "address unclear", actor = "bob")
@@ -283,7 +287,11 @@ class HoldEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val cycle = pendenz.cycles.start(refund, CycleTaskDefinition.of(List(3) { Refund("customer-$it", 10) }))
+                val cycle =
+                    pendenz.cycles.start(
+                        refundType,
+                        CycleTaskDefinition.of(List(3) { Refund("customer-$it", 10) }),
+                    )
                 pendenz.cycles.pause(cycle)
 
                 // Act
@@ -305,7 +313,11 @@ class HoldEndToEndTest {
                 val pendenz = pendenz()
 
                 // Act
-                val cycle = pendenz.cycles.start(refund, CycleTaskDefinition.of(List(3) { Refund("customer-$it", 10) }))
+                val cycle =
+                    pendenz.cycles.start(
+                        refundType,
+                        CycleTaskDefinition.of(List(3) { Refund("customer-$it", 10) }),
+                    )
 
                 // Assert
                 assertThat(
@@ -318,9 +330,9 @@ class HoldEndToEndTest {
         Pendenz.create(table) {
             dataSource(db.dataSource)
             enableCycles(cycleTable)
-            register(refund) { _, r -> refunded += r }
-            register(bigRefund) { _, r -> refunded += r }
-            register(payout) { _, r -> refunded += r }
+            register(refundType) { _, r -> refunded += r }
+            register(bigRefundType) { _, r -> refunded += r }
+            register(payoutType) { _, r -> refunded += r }
             configure()
         }
 

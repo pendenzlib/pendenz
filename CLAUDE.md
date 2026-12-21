@@ -68,8 +68,9 @@ reasons; `NameRulesTest` checks what the source text shows exactly.
   (`transaction`, not `tx`; `exception`, not `e`).
 - A field that holds something that does something has the name of its
   type: `failureLogLimiter`, `operationRunner`.
-- A rename reaches strings, resources and Markdown only by hand: search
-  for the old name in all three.
+- A rename reaches strings, resources, Markdown, KDoc, test names and
+  build descriptions only by hand: search for the old name in all of
+  them.
 
 ## Tests
 
@@ -181,6 +182,10 @@ text, no test checks a getter.
 - Changes to `*/api/*.api` are intentional and explained in the commit.
 - Warnings are errors (`allWarningsAsErrors`). No suppression without a
   justification in the code.
+- The entries under "Unreleased" in `CHANGELOG.md` describe the final
+  state against the last release. A change that renames or alters
+  something an earlier entry of this version names rewrites that entry
+  as well.
 
 ## Commits
 

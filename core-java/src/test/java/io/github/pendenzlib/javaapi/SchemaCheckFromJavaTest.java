@@ -18,7 +18,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 /** The check of a queue's schema (ADR 0051), called from Java on a queue built with the facade. */
 class SchemaCheckFromJavaTest {
 
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> GREET_TYPE = new TaskType<>("greet", GreetingCodec.INSTANCE);
 
     @RegisterExtension
     static final PostgresDatabase db = new PostgresDatabase();
@@ -31,7 +31,7 @@ class SchemaCheckFromJavaTest {
         try (PendenzJava<Long> pendenz = PendenzJava.builder(table)
                 .dataSource(db.getDataSource())
                 .workerId("billing-1")
-                .register(GREET, (context, greeting) -> {})
+                .register(GREET_TYPE, (context, greeting) -> {})
                 .build()) {
 
             // Act
@@ -54,7 +54,7 @@ class SchemaCheckFromJavaTest {
         SQLException caught = null;
         try (PendenzJava<Long> pendenz = PendenzJava.builder(db.createTable())
                 .dataSource(db.getDataSource())
-                .register(GREET, (context, greeting) -> {})
+                .register(GREET_TYPE, (context, greeting) -> {})
                 .build()) {
 
             // Act

@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 /** Recurring cycles from Java (ADR 0059, ADR 0069): the rules, the three calls of the facade and the builder. */
 class RecurringCyclesFromJavaTest {
 
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> GREET_TYPE = new TaskType<>("greet", GreetingCodec.INSTANCE);
     static final List<Greeting> GUESTS = List.of(new Greeting("Ada"), new Greeting("Bob"));
     static final CycleRecurrence EVERY_TWO_HOURS = CycleRecurrence.afterEnd(Duration.ofHours(2));
 
@@ -31,15 +31,15 @@ class RecurringCyclesFromJavaTest {
     private static PendenzJava.Builder<Long> builder() {
         return PendenzJava.builder()
                 .inMemory()
-                .register(GREET, (ctx, p) -> {})
-                .cycleSource(GREET, cycle -> CyclePlan.of(CycleTaskDefinition.of(GUESTS)));
+                .register(GREET_TYPE, (ctx, p) -> {})
+                .cycleSource(GREET_TYPE, cycle -> CyclePlan.of(CycleTaskDefinition.of(GUESTS)));
     }
 
     @Test
     void setRecurrence_afterEndOfTwoHours_thePassPlansAndStartsACycleOfTheRecurrence() {
         try (PendenzJava<Long> pendenz = builder().build()) {
             // Arrange
-            pendenz.cycles().setRecurrence(GREET, EVERY_TWO_HOURS);
+            pendenz.cycles().setRecurrence(GREET_TYPE, EVERY_TWO_HOURS);
 
             // Act
             pendenz.runMaintenance();
@@ -55,7 +55,7 @@ class RecurringCyclesFromJavaTest {
     void setRecurrence_cronWithAZoneSwitchedOff_thePassPlansNothing() {
         try (PendenzJava<Long> pendenz = builder().build()) {
             // Arrange
-            pendenz.cycles().setRecurrence(GREET, CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin")), false);
+            pendenz.cycles().setRecurrence(GREET_TYPE, CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin")), false);
 
             // Act
             pendenz.runMaintenance();
@@ -70,7 +70,7 @@ class RecurringCyclesFromJavaTest {
         Clock december = Clock.fixed(Instant.parse("2026-12-19T10:00:00Z"), ZoneOffset.UTC);
         try (PendenzJava<Long> pendenz = builder().clock(december).build()) {
             // Arrange
-            pendenz.cycles().setRecurrence(GREET, EVERY_SECOND_MONDAY);
+            pendenz.cycles().setRecurrence(GREET_TYPE, EVERY_SECOND_MONDAY);
 
             // Act
             pendenz.runMaintenance();
@@ -86,7 +86,7 @@ class RecurringCyclesFromJavaTest {
     void readRecurrences_atInterval_listsTheRowWithItsIntervalAndAnchor() {
         try (PendenzJava<Long> pendenz = builder().build()) {
             // Arrange
-            pendenz.cycles().setRecurrence(GREET, EVERY_SECOND_MONDAY);
+            pendenz.cycles().setRecurrence(GREET_TYPE, EVERY_SECOND_MONDAY);
 
             // Act
             List<CycleRecurrenceSetting> listed = pendenz.cycles().readRecurrences();
@@ -102,7 +102,7 @@ class RecurringCyclesFromJavaTest {
     void readRecurrences_cronWithoutAZone_listsTheRowWithItsRuleInUtc() {
         try (PendenzJava<Long> pendenz = builder().build()) {
             // Arrange
-            pendenz.cycles().setRecurrence(GREET, CycleRecurrence.cron("0 3 * * *"));
+            pendenz.cycles().setRecurrence(GREET_TYPE, CycleRecurrence.cron("0 3 * * *"));
 
             // Act
             List<CycleRecurrenceSetting> listed = pendenz.cycles().readRecurrences();
@@ -118,7 +118,7 @@ class RecurringCyclesFromJavaTest {
     void removeRecurrence_typeWithARow_trueAndTheRowIsGone() {
         try (PendenzJava<Long> pendenz = builder().build()) {
             // Arrange
-            pendenz.cycles().setRecurrence(GREET, EVERY_TWO_HOURS);
+            pendenz.cycles().setRecurrence(GREET_TYPE, EVERY_TWO_HOURS);
 
             // Act
             boolean removed = pendenz.cycles().removeRecurrence("greet");
@@ -132,7 +132,7 @@ class RecurringCyclesFromJavaTest {
     @Test
     void builder_recurrenceDeclared_theFirstPassInsertsItsRowAndPlans() {
         try (PendenzJava<Long> pendenz =
-                builder().cycleRecurrence(GREET, EVERY_TWO_HOURS).build()) {
+                builder().cycleRecurrence(GREET_TYPE, EVERY_TWO_HOURS).build()) {
             // Act
             pendenz.runMaintenance();
 
@@ -145,7 +145,7 @@ class RecurringCyclesFromJavaTest {
     @Test
     void builder_recurrenceDeclaredSwitchedOff_theFirstPassInsertsItsRowAndPlansNothing() {
         try (PendenzJava<Long> pendenz =
-                builder().cycleRecurrence(GREET, EVERY_TWO_HOURS, false).build()) {
+                builder().cycleRecurrence(GREET_TYPE, EVERY_TWO_HOURS, false).build()) {
             // Act
             pendenz.runMaintenance();
 

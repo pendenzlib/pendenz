@@ -12,17 +12,17 @@ import org.junit.jupiter.api.Test;
 /** Reading the backlog from Java. */
 class BacklogFromJavaTest {
 
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> GREET_TYPE = new TaskType<>("greet", GreetingCodec.INSTANCE);
 
     @Test
     void readBacklog_twoPendingTasks_countsTwoPendingForTheType() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
-                .register(GREET, (ctx, p) -> {})
+                .register(GREET_TYPE, (ctx, p) -> {})
                 .build()) {
             // Arrange
-            pendenz.enqueue(GREET, new Greeting("Ada"));
-            pendenz.enqueue(GREET, new Greeting("Grace"));
+            pendenz.enqueue(GREET_TYPE, new Greeting("Ada"));
+            pendenz.enqueue(GREET_TYPE, new Greeting("Grace"));
 
             // Act
             List<Backlog> backlog = pendenz.readBacklog();

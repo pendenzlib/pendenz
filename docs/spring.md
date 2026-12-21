@@ -20,14 +20,14 @@ their dependencies are injected as usual:
 ```kotlin
 @Bean
 fun sendInvoiceHandler(mail: MailService): TaskRegistration<Long> =
-    TaskRegistration.of(sendInvoice) { _, payload -> mail.send(payload.invoiceId) }
+    TaskRegistration.of(sendInvoiceType) { _, payload -> mail.send(payload.invoiceId) }
 
 @Service
 class Billing(private val invoices: InvoiceRepository, private val pendenz: PendenzJava<Long>) {
     @Transactional
     fun bill(invoice: Invoice) {
         invoices.save(invoice)
-        pendenz.enqueue(sendInvoice, SendInvoice(invoice.id, invoice.customer))
+        pendenz.enqueue(sendInvoiceType, SendInvoice(invoice.id, invoice.customer))
     }
 }
 ```
@@ -42,7 +42,7 @@ pendenz.worker.parallelism=8
   blocking methods throw unchecked exceptions only, a failure of the
   database as `PendenzSqlException`, so the method rolls back by
   Spring's default rule ([Java](java.md)).
-- From Java, `TaskRegistration.blocking(sendInvoice, (ctx, payload) -> ...)`
+- From Java, `TaskRegistration.blocking(sendInvoiceType, (ctx, payload) -> ...)`
   registers a blocking handler. A Kotlin handler that blocks its
   thread, in JDBC, in `Mono.block()` or in a blocking HTTP client, is
   registered the same way, as a `JavaTaskHandler`: the execution
@@ -61,7 +61,7 @@ pendenz.worker.parallelism=8
   ```
 
   Recurring cycles are turned on the same way, with
-  `it.enableRecurringCycles()` and `it.cycleRecurrence(type, rule)`
+  `it.enableRecurringCycles()` and `it.cycleRecurrence(type, recurrence)`
   ([concepts](concepts.md#recurring-cycles)); the starter has no
   property for them. The same holds for the timeout table, with
   `it.enableExecutionTimeouts()`
@@ -75,14 +75,14 @@ pendenz.worker.parallelism=8
   @Bean
   fun invoiceCycles(): PendenzCustomizer<Long> =
       PendenzCustomizer { builder ->
-          builder.cycleSource(sendInvoice) {
-              CycleTaskDefinition.query("SELECT id AS invoice_id FROM invoice WHERE sent_at IS NULL")
+          builder.cycleSource(sendInvoiceType) {
+              CycleTaskDefinition.query("SELECT id, customer FROM invoice WHERE sent_at IS NULL")
           }
       }
   ```
 
   A rule for successor cycles is registered the same way, with
-  `builder.cycleAfter(scanRepositories, computeTrends)`
+  `builder.cycleAfter(scanRepositoriesType, computeTrendsType)`
   ([concepts](concepts.md#successor-cycles)); the starter has no
   property for it, and every instance needs the rule: the queue that
   starts a cycle plans its successor.
@@ -156,8 +156,9 @@ missing or lacks columns, a column is too narrow for a value the queue
 will write, the transaction manager does not manage the
 data source, beans are declared for another id type, or a handler named
 by its bean type has no bean or more than one. The tables checked are
-the task table and the cycle, resource limit, resource block, resource
-rate and resource start tables a customizer turned on; the message
+the task table and the cycle, cycle recurrence, execution timeout,
+resource limit, resource block, resource rate and resource start tables
+a customizer turned on; the message
 names the `PostgresDdlGenerator` function that creates a missing one
 ([ADR 0037](adr/0037-schema-check-of-the-optional-tables.md),
 [ADR 0040](adr/0040-rate-limits-per-resource.md)).
@@ -182,7 +183,7 @@ when it first runs; take the dependency as an `ObjectProvider`; or mark it
 
 ```kotlin
 @Bean
-fun sendInvoiceHandler(): TaskRegistration<Long> = TaskRegistration.of(sendInvoice, SendInvoiceHandler::class.java)
+fun sendInvoiceHandler(): TaskRegistration<Long> = TaskRegistration.of(sendInvoiceType, SendInvoiceHandler::class.java)
 
 @Component
 class SendInvoiceHandler(private val billing: Billing) : TaskHandler<Long, SendInvoice> {
@@ -190,7 +191,7 @@ class SendInvoiceHandler(private val billing: Billing) : TaskHandler<Long, SendI
 }
 ```
 
-From Java, `TaskRegistration.blocking(sendInvoice, SendInvoiceHandler.class)`
+From Java, `TaskRegistration.blocking(sendInvoiceType, SendInvoiceHandler.class)`
 names a handler that implements `JavaTaskHandler`.
 
 ## Schedules
@@ -203,7 +204,7 @@ no id type; the starter registers every such bean after the
 ```kotlin
 @Bean
 fun nightlyReport(): ScheduleRegistration =
-    ScheduleRegistration.of("nightly-report", nightlyReport, ReportRequest("all"), Schedule.daily(LocalTime.of(3, 0), berlin))
+    ScheduleRegistration.of("nightly-report", nightlyReportType, ReportRequest("all"), Schedule.daily(LocalTime.of(3, 0), berlin))
 ```
 
 Per environment, properties switch a schedule off or move it:

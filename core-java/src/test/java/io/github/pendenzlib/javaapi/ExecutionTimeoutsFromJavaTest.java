@@ -20,7 +20,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 /** The execution timeout of a task type as data (ADR 0060) from Java: the three calls and the builder. */
 class ExecutionTimeoutsFromJavaTest {
 
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> GREET_TYPE = new TaskType<>("greet", GreetingCodec.INSTANCE);
     static final Duration HALF_AN_HOUR = Duration.ofMinutes(30);
 
     @RegisterExtension
@@ -34,10 +34,10 @@ class ExecutionTimeoutsFromJavaTest {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
                 .clock(new MutableClock(start))
-                .register(GREET, (ctx, greeting) -> deadline.set(ctx.getDeadline()))
+                .register(GREET_TYPE, (ctx, greeting) -> deadline.set(ctx.getDeadline()))
                 .build()) {
-            pendenz.setExecutionTimeout(GREET, HALF_AN_HOUR);
-            pendenz.enqueue(GREET, new Greeting("Ada"));
+            pendenz.setExecutionTimeout(GREET_TYPE, HALF_AN_HOUR);
+            pendenz.enqueue(GREET_TYPE, new Greeting("Ada"));
 
             // Act
             pendenz.runPending();
@@ -51,7 +51,7 @@ class ExecutionTimeoutsFromJavaTest {
     void readExecutionTimeouts_typeWithATimeout_listsTheRowAsUsable() {
         try (PendenzJava<Long> pendenz = inMemory()) {
             // Arrange
-            pendenz.setExecutionTimeout(GREET, HALF_AN_HOUR);
+            pendenz.setExecutionTimeout(GREET_TYPE, HALF_AN_HOUR);
 
             // Act
             List<ExecutionTimeoutSetting> listed = pendenz.readExecutionTimeouts();
@@ -68,7 +68,7 @@ class ExecutionTimeoutsFromJavaTest {
     void removeExecutionTimeout_typeWithARow_trueAndTheRowIsGone() {
         try (PendenzJava<Long> pendenz = inMemory()) {
             // Arrange
-            pendenz.setExecutionTimeout(GREET, HALF_AN_HOUR);
+            pendenz.setExecutionTimeout(GREET_TYPE, HALF_AN_HOUR);
 
             // Act
             boolean removed = pendenz.removeExecutionTimeout("greet");
@@ -88,11 +88,11 @@ class ExecutionTimeoutsFromJavaTest {
         try (PendenzJava<Long> pendenz = PendenzJava.builder(table)
                 .dataSource(db.getDataSource())
                 .enableExecutionTimeouts(timeouts)
-                .register(GREET, (ctx, greeting) -> {})
+                .register(GREET_TYPE, (ctx, greeting) -> {})
                 .build()) {
 
             // Act
-            pendenz.setExecutionTimeout(GREET, HALF_AN_HOUR);
+            pendenz.setExecutionTimeout(GREET_TYPE, HALF_AN_HOUR);
 
             // Assert
             String halfAnHour = "execution_timeout = interval '30 minutes'";
@@ -106,7 +106,7 @@ class ExecutionTimeoutsFromJavaTest {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .dataSource(db.getDataSource())
                 .enableExecutionTimeouts()
-                .register(GREET, (ctx, greeting) -> {})
+                .register(GREET_TYPE, (ctx, greeting) -> {})
                 .build()) {
 
             ExecutionTimeoutTable table = pendenz.asKotlin().getSchema().getExecutionTimeouts();
@@ -116,6 +116,6 @@ class ExecutionTimeoutsFromJavaTest {
     }
 
     private static PendenzJava<Long> inMemory() {
-        return PendenzJava.builder().inMemory().register(GREET, (ctx, greeting) -> {}).build();
+        return PendenzJava.builder().inMemory().register(GREET_TYPE, (ctx, greeting) -> {}).build();
     }
 }

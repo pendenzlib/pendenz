@@ -39,7 +39,7 @@ class RecurringTaskEndToEndTest {
         val target: String,
     )
 
-    private val healthCheck = TaskType.json<Probe>("health-check", retryPolicy = NoRetryPolicy)
+    private val healthCheckType = TaskType.json<Probe>("health-check", retryPolicy = NoRetryPolicy)
     private val checked = CopyOnWriteArrayList<Instant>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()
@@ -116,8 +116,8 @@ class RecurringTaskEndToEndTest {
         Pendenz.create(table) {
             dataSource(db.dataSource)
             clock(clock)
-            register(healthCheck) { ctx, _ -> checked += ctx.dueAt }
-            schedule("health", healthCheck, Probe("billing-api"), schedule)
+            register(healthCheckType) { ctx, _ -> checked += ctx.dueAt }
+            schedule("health", healthCheckType, Probe("billing-api"), schedule)
         }
 
     companion object {

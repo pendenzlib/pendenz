@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 /** Decisions a blocking Java handler reports by throwing, and the resource blocks of the facade (ADR 0035). */
 class DecisionsFromJavaTest {
 
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE, NoRetryPolicy.INSTANCE);
+    static final TaskType<Greeting> GREET_TYPE = new TaskType<>("greet", GreetingCodec.INSTANCE, NoRetryPolicy.INSTANCE);
 
     final MutableClock clock = new MutableClock(Instant.parse("2026-11-04T09:00:00Z"));
 
@@ -29,10 +29,10 @@ class DecisionsFromJavaTest {
 
     @Test
     void retryLater_thrownByAJavaHandler_deferredWithoutCountingTheAttempt() {
-        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().clock(clock).register(GREET, (ctx, p) -> {
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().clock(clock).register(GREET_TYPE, (ctx, p) -> {
                     throw new RetryLaterException(inAnHour, "mail server in maintenance");
                 }).build()) {
-            Long id = pendenz.enqueue(GREET, new Greeting("Ada"));
+            Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Ada"));
 
             // Act
             pendenz.runPending();
@@ -61,11 +61,11 @@ class DecisionsFromJavaTest {
                 .inMemory()
                 .clock(clock)
                 .interceptor(atMostAnHour)
-                .register(GREET, (ctx, p) -> {
+                .register(GREET_TYPE, (ctx, p) -> {
                     throw new RetryLaterException(inADay, "mail server in maintenance");
                 })
                 .build()) {
-            Long id = pendenz.enqueue(GREET, new Greeting("Ada"));
+            Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Ada"));
 
             // Act
             pendenz.runPending();
@@ -81,16 +81,16 @@ class DecisionsFromJavaTest {
     void decision_thrownWithTheExceptionOfAClientAsCause_recordedAsWithoutOne() {
         // Arrange
         IOException refused = new IOException("503 from the mail server");
-        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().clock(clock).register(GREET, (ctx, p) -> {
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().clock(clock).register(GREET_TYPE, (ctx, p) -> {
                     switch (p.name()) {
                         case "Ada" -> throw new RetryLaterException(inAnHour, "mail server in maintenance", refused);
                         case "Grace" -> throw new ResourceUnavailableException(inAnHour, "quota used up", null, refused);
                         default -> throw new HandOverException("address unknown", refused);
                     }
                 }).build()) {
-            Long deferred = pendenz.enqueue(GREET, new Greeting("Ada"));
-            Long blocked = pendenz.enqueue(GREET, new Greeting("Grace"));
-            Long handedOver = pendenz.enqueue(GREET, new Greeting("Linus"));
+            Long deferred = pendenz.enqueue(GREET_TYPE, new Greeting("Ada"));
+            Long blocked = pendenz.enqueue(GREET_TYPE, new Greeting("Grace"));
+            Long handedOver = pendenz.enqueue(GREET_TYPE, new Greeting("Linus"));
 
             // Act
             pendenz.runPending();
@@ -104,10 +104,10 @@ class DecisionsFromJavaTest {
 
     @Test
     void resourceUnavailable_namingAResource_blocksThatResource() {
-        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().clock(clock).register(GREET, (ctx, p) -> {
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().clock(clock).register(GREET_TYPE, (ctx, p) -> {
                     throw new ResourceUnavailableException(inAnHour, "quota used up", "mail-server");
                 }).build()) {
-            pendenz.enqueue(GREET, new Greeting("Ada"));
+            pendenz.enqueue(GREET_TYPE, new Greeting("Ada"));
 
             // Act
             pendenz.runPending();
@@ -121,10 +121,10 @@ class DecisionsFromJavaTest {
 
     @Test
     void handOver_thrownByAJavaHandler_onHoldWithTheReason() {
-        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().clock(clock).register(GREET, (ctx, p) -> {
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().clock(clock).register(GREET_TYPE, (ctx, p) -> {
                     throw new HandOverException("no such recipient");
                 }).build()) {
-            Long id = pendenz.enqueue(GREET, new Greeting("Ada"));
+            Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Ada"));
 
             // Act
             pendenz.runPending();
@@ -138,10 +138,10 @@ class DecisionsFromJavaTest {
 
     @Test
     void block_thenUnblock_theResourcesTaskRunsAtTheNextPoll() {
-        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().clock(clock).register(GREET, (ctx, p) -> {
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().clock(clock).register(GREET_TYPE, (ctx, p) -> {
                 }).build()) {
             pendenz.resources().block("mail-server", inAnHour, "maintenance window");
-            Long id = pendenz.enqueue(GREET, new Greeting("Ada"), EnqueueOptions.<Long>builder().resource("mail-server").build());
+            Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Ada"), EnqueueOptions.<Long>builder().resource("mail-server").build());
             pendenz.runPending();
             pendenz.resources().unblock("mail-server");
 

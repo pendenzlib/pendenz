@@ -34,7 +34,7 @@ class TaskInterceptorTest {
     private val clock = MutableClock(Instant.parse("2026-11-06T09:00:00Z"))
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val calls = CopyOnWriteArrayList<String>()
-    private val send = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
+    private val sendType = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
     private val inAnHour = Instant.parse("2026-11-06T10:00:00Z")
 
     @Nested
@@ -49,7 +49,7 @@ class TaskInterceptorTest {
                         recording("tracing"),
                         recording("logging"),
                     )
-                pendenz.enqueue(send, Invoice("2026-0042"))
+                pendenz.enqueue(sendType, Invoice("2026-0042"))
 
                 pendenz.runPending()
 
@@ -75,7 +75,7 @@ class TaskInterceptorTest {
                     }
                 val pendenz =
                     pendenz(handler = { _, _ -> calls += currentCoroutineContext()[CoroutineName]!!.name }, naming)
-                val id = pendenz.enqueue(send, Invoice("2026-0042"))
+                val id = pendenz.enqueue(sendType, Invoice("2026-0042"))
 
                 pendenz.runPending()
 
@@ -92,7 +92,7 @@ class TaskInterceptorTest {
                         proceed()
                     }
                 val pendenz = pendenz(handler = { _, _ -> }, reading)
-                pendenz.enqueue(send, Invoice("2026-0042")) { createdBy = "billing-run" }
+                pendenz.enqueue(sendType, Invoice("2026-0042")) { createdBy = "billing-run" }
 
                 pendenz.runPending()
 
@@ -107,7 +107,7 @@ class TaskInterceptorTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz(handler = { _, _ -> }, recording("logging"))
-                val id = pendenz.enqueue(send, Invoice("2026-0042"))
+                val id = pendenz.enqueue(sendType, Invoice("2026-0042"))
 
                 pendenz.runPending()
 
@@ -127,7 +127,7 @@ class TaskInterceptorTest {
                         }
                     }
                 val pendenz = pendenz(handler = { _, _ -> throw IOException("421 try again later") }, translating)
-                val id = pendenz.enqueue(send, Invoice("2026-0042"))
+                val id = pendenz.enqueue(sendType, Invoice("2026-0042"))
 
                 pendenz.runPending()
 
@@ -144,7 +144,7 @@ class TaskInterceptorTest {
                 // Arrange
                 val refusing = TaskInterceptor<Long> { _, _ -> throw IllegalStateException("no tenant for the task") }
                 val pendenz = pendenz(handler = { _, _ -> calls += "handler" }, refusing)
-                val id = pendenz.enqueue(send, Invoice("2026-0042"))
+                val id = pendenz.enqueue(sendType, Invoice("2026-0042"))
 
                 pendenz.runPending()
 
@@ -161,7 +161,7 @@ class TaskInterceptorTest {
                 // Arrange
                 val swallowing = TaskInterceptor<Long> { _, proceed -> runCatching { proceed() } }
                 val pendenz = pendenz(handler = { _, _ -> throw IOException("mailbox full") }, swallowing)
-                val id = pendenz.enqueue(send, Invoice("2026-0042"))
+                val id = pendenz.enqueue(sendType, Invoice("2026-0042"))
 
                 pendenz.runPending()
 
@@ -177,7 +177,7 @@ class TaskInterceptorTest {
                 // Arrange
                 val skipping = TaskInterceptor<Long> { _, _ -> }
                 val pendenz = pendenz(handler = { _, _ -> calls += "handler" }, skipping)
-                val id = pendenz.enqueue(send, Invoice("2026-0042"))
+                val id = pendenz.enqueue(sendType, Invoice("2026-0042"))
 
                 pendenz.runPending()
 
@@ -198,7 +198,7 @@ class TaskInterceptorTest {
                         runCatching { proceed() }
                     }
                 val pendenz = pendenz(handler = { _, _ -> calls += "handler" }, repeating)
-                val id = pendenz.enqueue(send, Invoice("2026-0042"))
+                val id = pendenz.enqueue(sendType, Invoice("2026-0042"))
 
                 pendenz.runPending()
 
@@ -219,7 +219,7 @@ class TaskInterceptorTest {
                         proceed()
                     }
                 val pendenz = pendenz(handler = { _, _ -> calls += "handler" }, slow)
-                val id = pendenz.enqueue(send, Invoice("2026-0042"))
+                val id = pendenz.enqueue(sendType, Invoice("2026-0042"))
 
                 pendenz.runPending(WorkerOptions(executionTimeout = Duration.ofMillis(50)))
 
@@ -245,7 +245,7 @@ class TaskInterceptorTest {
         Pendenz.create {
             store(store)
             clock(clock)
-            register(send, handler)
+            register(sendType, handler)
             interceptors.forEach { interceptor(it) }
         }
 }

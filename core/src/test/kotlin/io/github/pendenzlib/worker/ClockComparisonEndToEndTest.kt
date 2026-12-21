@@ -35,14 +35,14 @@ class ClockComparisonEndToEndTest {
         val number: String,
     )
 
-    private val closeInvoice = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
+    private val closeInvoiceType = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
     private lateinit var table: TaskTable<Long>
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()
 
     @BeforeEach
     fun createTable() {
-        table = db.createTable("clock", closeInvoice)
+        table = db.createTable("clock", closeInvoiceType)
     }
 
     @AfterEach
@@ -96,7 +96,7 @@ class ClockComparisonEndToEndTest {
         runBlocking<Unit> {
             // Arrange
             val pendenz = queueOn(Clock.offset(Clock.systemUTC(), Duration.ofHours(1)))
-            val id = pendenz.enqueue(closeInvoice, Invoice("2026-0117"))
+            val id = pendenz.enqueue(closeInvoiceType, Invoice("2026-0117"))
 
             // Act
             workers += pendenz.startWorker(scope, WorkerOptions(pollInterval = Duration.ofMillis(20)))
@@ -109,7 +109,7 @@ class ClockComparisonEndToEndTest {
         Pendenz.create(table) {
             dataSource(db.dataSource)
             clock(clock)
-            register(closeInvoice) { _, _ -> }
+            register(closeInvoiceType) { _, _ -> }
         }
 
     companion object {

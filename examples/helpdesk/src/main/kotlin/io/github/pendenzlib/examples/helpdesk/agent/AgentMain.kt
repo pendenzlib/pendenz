@@ -15,7 +15,7 @@ private val log = LoggerFactory.getLogger("agent")
 /**
  * The ticket agent: starts the helpdesk, reads this morning's open tickets
  * with SQL, triages each one through MCP and reports what became of its
- * tasks. Escalations stay on hold for a person; resume one with
+ * tasks. Escalations stay on hold for an operator; resume one with
  * `SELECT helpdesk_task_resume(id, version, 'your name')`. That needs a
  * database that outlives the run, named by `PENDENZ_JDBC_URL`, and the
  * resumed escalation runs when the helpdesk next runs a worker.

@@ -13,17 +13,17 @@ class DuplicateKeyFromJavaTest {
 
     @Test
     void enqueue_keyTakenByWaitingTaskOfReplacingType_returnsItsIdWithTheNewPayload() {
-        TaskType<Greeting> greet = TaskType.builder("greet", GreetingCodec.INSTANCE)
+        TaskType<Greeting> greetType = TaskType.builder("greet", GreetingCodec.INSTANCE)
                 .duplicateKeyAction(DuplicateKeyAction.REPLACE)
                 .build();
         try (PendenzJava<Long> pendenz =
-                PendenzJava.builder().inMemory().register(greet, (ctx, p) -> {}).build()) {
+                PendenzJava.builder().inMemory().register(greetType, (ctx, p) -> {}).build()) {
             // Arrange
             EnqueueOptions<Long> keyed = EnqueueOptions.<Long>builder().idempotencyKey("welcome-42").build();
-            Long first = pendenz.enqueue(greet, new Greeting("Ada"), keyed);
+            Long first = pendenz.enqueue(greetType, new Greeting("Ada"), keyed);
 
             // Act
-            Long repeat = pendenz.enqueue(greet, new Greeting("Ada Lovelace"), keyed);
+            Long repeat = pendenz.enqueue(greetType, new Greeting("Ada Lovelace"), keyed);
 
             // Assert
             assertThat(repeat).isEqualTo(first);

@@ -53,9 +53,9 @@ class HandlerCycleTest {
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val events = CopyOnWriteArrayList<String>()
     private val contexts = CopyOnWriteArrayList<TaskContext<Long>>()
-    private val startRun = TaskType.json<InvoiceRun>("start-invoice-run", retryPolicy = NoRetryPolicy)
-    private val sendInvoice = TaskType.json<Invoice>("send-invoice")
-    private val heldWithoutReason =
+    private val startRunType = TaskType.json<InvoiceRun>("start-invoice-run", retryPolicy = NoRetryPolicy)
+    private val sendInvoiceType = TaskType.json<Invoice>("send-invoice")
+    private val heldWithoutReasonType =
         TaskType.json<Invoice>(
             "vet-invoice",
             holdOnEnqueueRule =
@@ -76,12 +76,12 @@ class HandlerCycleTest {
                 // Arrange
                 val pendenz =
                     pendenz { ctx, run ->
-                        ctx.startCycle(sendInvoice, october) {
+                        ctx.startCycle(sendInvoiceType, october) {
                             description = run.month
                             id = 900L
                         }
                     }
-                pendenz.enqueue(startRun, InvoiceRun("October"))
+                pendenz.enqueue(startRunType, InvoiceRun("October"))
 
                 pendenz.runPending()
 
@@ -97,8 +97,8 @@ class HandlerCycleTest {
         fun `context startCycle - handler succeeds - the listener hears one cycle start and no enqueue per task`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoice, october) { id = 901L } }
-                pendenz.enqueue(startRun, InvoiceRun("October"))
+                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoiceType, october) { id = 901L } }
+                pendenz.enqueue(startRunType, InvoiceRun("October"))
                 events.clear()
 
                 pendenz.runPending()
@@ -114,10 +114,10 @@ class HandlerCycleTest {
                 // Arrange
                 val pendenz =
                     pendenz { ctx, _ ->
-                        ctx.startCycle(sendInvoice, CycleTaskDefinition.of(listOf(Invoice(41)))) { id = 902L }
-                        ctx.startCycle(sendInvoice, CycleTaskDefinition.of(listOf(Invoice(42)))) { id = 903L }
+                        ctx.startCycle(sendInvoiceType, CycleTaskDefinition.of(listOf(Invoice(41)))) { id = 902L }
+                        ctx.startCycle(sendInvoiceType, CycleTaskDefinition.of(listOf(Invoice(42)))) { id = 903L }
                     }
-                pendenz.enqueue(startRun, InvoiceRun("October"))
+                pendenz.enqueue(startRunType, InvoiceRun("October"))
 
                 pendenz.runPending()
 
@@ -128,8 +128,8 @@ class HandlerCycleTest {
         fun `context startCycle - the starting task is itself in a cycle - the new cycle has a lane of its own`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoice, october) { id = 904L } }
-                val outer = pendenz.cycles.start(startRun, CycleTaskDefinition.of(listOf(InvoiceRun("October"))))
+                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoiceType, october) { id = 904L } }
+                val outer = pendenz.cycles.start(startRunType, CycleTaskDefinition.of(listOf(InvoiceRun("October"))))
 
                 pendenz.runPending()
 
@@ -147,8 +147,8 @@ class HandlerCycleTest {
         fun `context startCycle - task with creator, correlation and priority - cycle and tasks inherit them`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoice, october) { id = 910L } }
-                pendenz.enqueue(startRun, InvoiceRun("October")) {
+                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoiceType, october) { id = 910L } }
+                pendenz.enqueue(startRunType, InvoiceRun("October")) {
                     createdBy = "billing"
                     priority = 3
                     correlationId = "run-october"
@@ -169,8 +169,8 @@ class HandlerCycleTest {
         fun `context startCycle - handler succeeds - the cycle's tasks name the starting task as their parent`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoice, october) }
-                val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
+                val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoiceType, october) }
+                val starting = pendenz.enqueue(startRunType, InvoiceRun("October"))
 
                 pendenz.runPending()
 
@@ -183,12 +183,12 @@ class HandlerCycleTest {
                 // Arrange
                 val pendenz =
                     pendenz { ctx, _ ->
-                        ctx.startCycle(sendInvoice, october) {
+                        ctx.startCycle(sendInvoiceType, october) {
                             priority = 7
                             resource = CycleResource.fixed("mail-server")
                         }
                     }
-                pendenz.enqueue(startRun, InvoiceRun("October")) { priority = 3 }
+                pendenz.enqueue(startRunType, InvoiceRun("October")) { priority = 3 }
 
                 pendenz.runPending()
 
@@ -206,9 +206,14 @@ class HandlerCycleTest {
                     Pendenz.create {
                         store(store)
                         clock(clock)
-                        register(startRun) { ctx, _ -> ctx.startCycle(sendInvoice, october) { id = 911L } }
-                        register(sendInvoice) { _, _ -> }
-                        schedule("weekly-invoices", startRun, InvoiceRun("weekly"), Schedule.every(Duration.ofHours(1)))
+                        register(startRunType) { ctx, _ -> ctx.startCycle(sendInvoiceType, october) { id = 911L } }
+                        register(sendInvoiceType) { _, _ -> }
+                        schedule(
+                            "weekly-invoices",
+                            startRunType,
+                            InvoiceRun("weekly"),
+                            Schedule.every(Duration.ofHours(1)),
+                        )
                     }
                 pendenz.runPending()
                 clock.now = Instant.parse("2026-10-19T10:00:00Z")
@@ -224,7 +229,7 @@ class HandlerCycleTest {
         fun `context startCycle - type whose hold rule asks for the creator - the tasks are ON_HOLD`() =
             runBlocking<Unit> {
                 // Arrange
-                val payOut =
+                val payOutType =
                     TaskType.json<Invoice>(
                         "pay-out",
                         holdOnEnqueueRule =
@@ -239,10 +244,10 @@ class HandlerCycleTest {
                     Pendenz.create {
                         store(store)
                         clock(clock)
-                        register(startRun) { ctx, _ -> ctx.startCycle(payOut, october) }
-                        register(payOut) { _, _ -> }
+                        register(startRunType) { ctx, _ -> ctx.startCycle(payOutType, october) }
+                        register(payOutType) { _, _ -> }
                     }
-                pendenz.enqueue(startRun, InvoiceRun("October")) { createdBy = "billing" }
+                pendenz.enqueue(startRunType, InvoiceRun("October")) { createdBy = "billing" }
 
                 pendenz.runPending()
 
@@ -260,10 +265,10 @@ class HandlerCycleTest {
                 // Arrange
                 val pendenz =
                     pendenz { ctx, _ ->
-                        ctx.startCycle(sendInvoice, october) { id = 920L }
+                        ctx.startCycle(sendInvoiceType, october) { id = 920L }
                         error("ledger closed")
                     }
-                val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
+                val starting = pendenz.enqueue(startRunType, InvoiceRun("October"))
 
                 pendenz.runPending()
 
@@ -277,18 +282,22 @@ class HandlerCycleTest {
         fun `context startCycle - first attempt throws, the retry succeeds - one cycle`() =
             runBlocking<Unit> {
                 // Arrange
-                val retried = TaskType.json<InvoiceRun>("start-with-retry", retryPolicy = RetryPolicy { it.failedAt })
+                val retriedType =
+                    TaskType.json<InvoiceRun>(
+                        "start-with-retry",
+                        retryPolicy = RetryPolicy { it.failedAt },
+                    )
                 val pendenz =
                     Pendenz.create {
                         store(store)
                         clock(clock)
-                        register(retried) { ctx, _ ->
-                            ctx.startCycle(sendInvoice, october)
+                        register(retriedType) { ctx, _ ->
+                            ctx.startCycle(sendInvoiceType, october)
                             check(ctx.attempt > 1) { "ledger busy" }
                         }
-                        register(sendInvoice) { _, _ -> }
+                        register(sendInvoiceType) { _, _ -> }
                     }
-                pendenz.enqueue(retried, InvoiceRun("October"))
+                pendenz.enqueue(retriedType, InvoiceRun("October"))
 
                 pendenz.runPending()
 
@@ -311,13 +320,13 @@ class HandlerCycleTest {
                     Pendenz.create {
                         store(store)
                         clock(clock)
-                        register(startRun, refused) { ctx, _ ->
-                            ctx.startCycle(sendInvoice, october)
+                        register(startRunType, refused) { ctx, _ ->
+                            ctx.startCycle(sendInvoiceType, october)
                             Invoice(0)
                         }
-                        register(sendInvoice) { _, _ -> }
+                        register(sendInvoiceType) { _, _ -> }
                     }
-                val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
+                val starting = pendenz.enqueue(startRunType, InvoiceRun("October"))
 
                 pendenz.runPending()
 
@@ -338,9 +347,9 @@ class HandlerCycleTest {
                         ctx,
                         _,
                         ->
-                        ctx.startCycle(sendInvoice, CycleTaskDefinition.query("SELECT number FROM invoice"))
+                        ctx.startCycle(sendInvoiceType, CycleTaskDefinition.query("SELECT number FROM invoice"))
                     }
-                val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
+                val starting = pendenz.enqueue(startRunType, InvoiceRun("October"))
 
                 pendenz.runPending()
 
@@ -354,8 +363,8 @@ class HandlerCycleTest {
         fun `context startCycle - hold rule of the type returns a blank reason - the attempt fails naming the rule`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { ctx, _ -> ctx.startCycle(heldWithoutReason, october) }
-                val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
+                val pendenz = pendenz { ctx, _ -> ctx.startCycle(heldWithoutReasonType, october) }
+                val starting = pendenz.enqueue(startRunType, InvoiceRun("October"))
 
                 pendenz.runPending()
 
@@ -371,9 +380,9 @@ class HandlerCycleTest {
         fun `context startCycle - type that is not registered - the attempt fails naming the type`() =
             runBlocking<Unit> {
                 // Arrange
-                val unknown = TaskType.json<Invoice>("archive-invoice")
-                val pendenz = pendenz { ctx, _ -> ctx.startCycle(unknown, october) }
-                val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
+                val unknownType = TaskType.json<Invoice>("archive-invoice")
+                val pendenz = pendenz { ctx, _ -> ctx.startCycle(unknownType, october) }
+                val starting = pendenz.enqueue(startRunType, InvoiceRun("October"))
 
                 pendenz.runPending()
 
@@ -396,9 +405,9 @@ class HandlerCycleTest {
                         ctx,
                         _,
                         ->
-                        ctx.startCycle(sendInvoice, perRow) { resource = CycleResource.fixed("mail-server") }
+                        ctx.startCycle(sendInvoiceType, perRow) { resource = CycleResource.fixed("mail-server") }
                     }
-                val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
+                val starting = pendenz.enqueue(startRunType, InvoiceRun("October"))
 
                 pendenz.runPending()
 
@@ -410,11 +419,11 @@ class HandlerCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz { _, _ -> }
-                pendenz.enqueue(startRun, InvoiceRun("October"))
+                pendenz.enqueue(startRunType, InvoiceRun("October"))
                 pendenz.runPending()
                 val atTheClaim = contexts.single()
 
-                assertThatThrownBy { atTheClaim.startCycle(sendInvoice, october) }
+                assertThatThrownBy { atTheClaim.startCycle(sendInvoiceType, october) }
                     .isInstanceOf(IllegalStateException::class.java)
                     .hasMessageContaining("running handler")
                     .hasMessageContaining("call cycles.start on the queue")
@@ -426,8 +435,8 @@ class HandlerCycleTest {
             case: NotForAHandlersCycle,
         ) = runBlocking<Unit> {
             // Arrange
-            val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoice, october, case.set) }
-            val starting = pendenz.enqueue(startRun, InvoiceRun("October"))
+            val pendenz = pendenz { ctx, _ -> ctx.startCycle(sendInvoiceType, october, case.set) }
+            val starting = pendenz.enqueue(startRunType, InvoiceRun("October"))
 
             pendenz.runPending()
 
@@ -466,12 +475,12 @@ class HandlerCycleTest {
                     }
 
                     override fun onClaimed(task: TaskContext<Long>) {
-                        if (task.type == startRun.name) contexts += task
+                        if (task.type == startRunType.name) contexts += task
                     }
                 },
             )
-            register(startRun, handler)
-            register(sendInvoice) { _, _ -> }
-            register(heldWithoutReason) { _, _ -> }
+            register(startRunType, handler)
+            register(sendInvoiceType) { _, _ -> }
+            register(heldWithoutReasonType) { _, _ -> }
         }
 }

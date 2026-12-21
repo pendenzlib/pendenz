@@ -22,7 +22,7 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 /** Column mappings built from Java with the builders, naming only the columns that differ. */
 class ColumnBuildersFromJavaTest {
 
-    static final TaskType<Greeting> GREET = new TaskType<>("greet", GreetingCodec.INSTANCE);
+    static final TaskType<Greeting> GREET_TYPE = new TaskType<>("greet", GreetingCodec.INSTANCE);
 
     @RegisterExtension
     static final PostgresDatabase db = new PostgresDatabase();
@@ -41,10 +41,10 @@ class ColumnBuildersFromJavaTest {
         try (PendenzJava<Long> pendenz = PendenzJava.builder(tasks)
                 .dataSource(db.getDataSource())
                 .enableCycles(cycles)
-                .register(GREET, (context, greeting) -> {})
+                .register(GREET_TYPE, (context, greeting) -> {})
                 .build()) {
             Long cycle = pendenz.cycles().start(
-                    GREET, CycleTaskDefinition.of(List.of(new Greeting("Ada"))), new CycleOptions<>());
+                    GREET_TYPE, CycleTaskDefinition.of(List.of(new Greeting("Ada"))), new CycleOptions<>());
 
             // Act
             pendenz.runPending();

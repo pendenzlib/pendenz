@@ -28,7 +28,7 @@ class ResultTest {
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val events = CopyOnWriteArrayList<String>()
-    private val scoreTicket = TaskType.json<Ticket>("score-ticket", retryPolicy = fastRetry)
+    private val scoreTicketType = TaskType.json<Ticket>("score-ticket", retryPolicy = fastRetry)
     private val inRange =
         TaskResultConfig.json<Ticket, Score> { _, score ->
             if (score.value in
@@ -47,7 +47,7 @@ class ResultTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz(inRange) { _, ticket -> Score(ticket.text.length) }
-                val id = pendenz.enqueue(scoreTicket, Ticket(1, "hello"))
+                val id = pendenz.enqueue(scoreTicketType, Ticket(1, "hello"))
 
                 pendenz.runPending()
 
@@ -62,7 +62,7 @@ class ResultTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz(inRange) { _, _ -> Score(500) }
-                val id = pendenz.enqueue(scoreTicket, Ticket(1, "x"))
+                val id = pendenz.enqueue(scoreTicketType, Ticket(1, "x"))
 
                 pendenz.runPending()
 
@@ -83,7 +83,7 @@ class ResultTest {
                 // Arrange
                 val broken = TaskResultConfig.json<Ticket, Score> { _, _ -> error("validator down") }
                 val pendenz = pendenz(broken) { _, _ -> Score(1) }
-                val id = pendenz.enqueue(scoreTicket, Ticket(1, "x"))
+                val id = pendenz.enqueue(scoreTicketType, Ticket(1, "x"))
 
                 pendenz.runPending()
 
@@ -99,7 +99,7 @@ class ResultTest {
                 // Arrange
                 var value = 500
                 val pendenz = pendenz(inRange) { _, _ -> Score(value) }
-                val id = pendenz.enqueue(scoreTicket, Ticket(1, "x"))
+                val id = pendenz.enqueue(scoreTicketType, Ticket(1, "x"))
                 pendenz.runPending()
                 value = 42
 
@@ -122,9 +122,9 @@ class ResultTest {
                     Pendenz.create {
                         store(store)
                         clock(clock)
-                        register(scoreTicket) { _, _ -> }
+                        register(scoreTicketType) { _, _ -> }
                     }
-                val id = pendenz.enqueue(scoreTicket, Ticket(1, "x"))
+                val id = pendenz.enqueue(scoreTicketType, Ticket(1, "x"))
 
                 pendenz.runPending()
 
@@ -144,7 +144,7 @@ class ResultTest {
                         ctx.addProvenance("rules", "2026-10")
                         Score(1)
                     }
-                val id = pendenz.enqueue(scoreTicket, Ticket(1, "x"))
+                val id = pendenz.enqueue(scoreTicketType, Ticket(1, "x"))
 
                 pendenz.runPending()
 
@@ -161,7 +161,7 @@ class ResultTest {
                         ctx.addProvenance("model", "claude-sonnet-5-5")
                         error("model timed out")
                     }
-                val id = pendenz.enqueue(scoreTicket, Ticket(1, "x"))
+                val id = pendenz.enqueue(scoreTicketType, Ticket(1, "x"))
 
                 pendenz.runPending()
 
@@ -178,15 +178,15 @@ class ResultTest {
         fun `enqueue - type with a preview - the preview is computed and stored at enqueue`() =
             runBlocking<Unit> {
                 // Arrange
-                val refund = TaskType.json<Score>("refund", preview = { "Refund ${it.value}.00 EUR" })
+                val refundType = TaskType.json<Score>("refund", preview = { "Refund ${it.value}.00 EUR" })
                 val pendenz =
                     Pendenz.create {
                         store(store)
                         clock(clock)
-                        register(refund) { _, _ -> }
+                        register(refundType) { _, _ -> }
                     }
 
-                val id = pendenz.enqueue(refund, Score(120))
+                val id = pendenz.enqueue(refundType, Score(120))
 
                 assertThat(pendenz.find(id)!!.preview).isEqualTo("Refund 120.00 EUR")
             }
@@ -198,10 +198,10 @@ class ResultTest {
                     Pendenz.create {
                         store(store)
                         clock(clock)
-                        register(scoreTicket) { _, _ -> }
+                        register(scoreTicketType) { _, _ -> }
                     }
 
-                val id = pendenz.enqueue(scoreTicket, Ticket(1, "x"))
+                val id = pendenz.enqueue(scoreTicketType, Ticket(1, "x"))
 
                 assertThat(pendenz.find(id)!!.preview).isNull()
             }
@@ -224,7 +224,7 @@ class ResultTest {
                     }
                 },
             )
-            register(scoreTicket, result, handler)
+            register(scoreTicketType, result, handler)
         }
 
     private companion object {
