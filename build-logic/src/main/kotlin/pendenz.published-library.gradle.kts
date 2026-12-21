@@ -10,6 +10,14 @@ plugins {
 
 val libs = the<LibrariesForLibs>()
 
+// A KDoc link Dokka cannot resolve fails the generation of the API docs, which CI runs; the local
+// build does not run Dokka.
+dokka {
+    dokkaPublications.html {
+        failOnWarning.set(true)
+    }
+}
+
 kotlin {
     // Every public signature must be declared public explicitly: no accidental API.
     explicitApi()
