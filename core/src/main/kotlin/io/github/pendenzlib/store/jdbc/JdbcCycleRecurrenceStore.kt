@@ -32,7 +32,7 @@ internal class JdbcCycleRecurrenceStore(
     ) {
         bind.setString(setting.type)
         bind.setBoolean(setting.enabled)
-        bind.setLong(setting.every?.toMillis())
+        bind.setLong(setting.interval?.toMillis())
         bind.setString(setting.cron)
         bind.setString(setting.zone)
         bind.setInstant(setting.anchor)
@@ -70,15 +70,15 @@ internal class JdbcCycleRecurrenceStore(
         ) { resultSet -> if (resultSet.next()) resultSet.readSetting() else null }
 
     private fun ResultSet.readSetting(): CycleRecurrenceSetting {
-        val millis = getLong(CycleRecurrenceSql.EVERY_MILLIS_ALIAS)
-        val every = if (wasNull()) null else Duration.ofMillis(millis)
+        val millis = getLong(CycleRecurrenceSql.INTERVAL_MILLIS_ALIAS)
+        val interval = if (wasNull()) null else Duration.ofMillis(millis)
         return CycleRecurrenceSetting(
             type = getString(columns.type),
             enabled = getBoolean(columns.enabled),
-            every = every,
+            interval = interval,
             cron = getString(columns.cron),
             zone = getString(columns.zone),
-            isEveryCalendarBased = getInt(CycleRecurrenceSql.EVERY_MONTHS_ALIAS) != 0,
+            isIntervalCalendarBased = getInt(CycleRecurrenceSql.INTERVAL_MONTHS_ALIAS) != 0,
             anchor = getInstant(columns.anchor),
         )
     }

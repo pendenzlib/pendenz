@@ -280,8 +280,8 @@ class RecurringCycleAtIntervalTest {
 
                 // Assert
                 val second = pendenz.cycles.find(2)!!
-                assertThat(second.startsAfter).isEqualTo(1L)
-                assertThat(second.startsAfterEnd).isEqualTo(PredecessorEnd.ANY)
+                assertThat(second.predecessorId).isEqualTo(1L)
+                assertThat(second.awaitedPredecessorEnd).isEqualTo(AwaitedPredecessorEnd.ANY)
             }
 
         @Test
@@ -505,7 +505,7 @@ class RecurringCycleAtIntervalTest {
                 val listed = pendenz.cycles.readRecurrences().single()
 
                 // Assert
-                assertThat(listed.every).isEqualTo(fourteenDays)
+                assertThat(listed.interval).isEqualTo(fourteenDays)
                 assertThat(listed.anchor).isEqualTo(firstMonday)
             }
 

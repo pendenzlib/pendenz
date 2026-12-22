@@ -25,18 +25,18 @@ public class ResourceRateTable
 
 /**
  * @property name the resource name or pattern, the primary key.
- * @property maxStarts how many tasks of a matching resource may be claimed within [per].
- * @property per the length of the window, an `interval`.
+ * @property maxStarts how many tasks of a matching resource may be claimed within [period].
+ * @property period the length of the window, an `interval`.
  */
 public class ResourceRateColumnMapping
     @JvmOverloads
     constructor(
         public val name: String = "name",
         public val maxStarts: String = "max_starts",
-        public val per: String = "per",
+        public val period: String = "period",
     ) {
         /** All column names, for a check that the table has them. */
-        public val columnNames: List<String> = listOf(name, maxStarts, per)
+        public val columnNames: List<String> = listOf(name, maxStarts, period)
 
         init {
             require(columnNames.all { it.isNotBlank() }) { "column names must not be blank" }

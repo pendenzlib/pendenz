@@ -45,9 +45,9 @@ public class CycleTable<ID : Any>
  * @property finishedAt when it was finished or cancelled.
  * @property version optimistic lock, incremented on every write.
  * @property startsAt the time before which a planned cycle does not start (ADR 0057).
- * @property startsAfter the id of the cycle a planned cycle waits for.
- * @property startsAfterEnd one of the [io.github.pendenzlib.cycle.PredecessorEnd] names: how that cycle has to have
- *   ended.
+ * @property predecessorId the id of the cycle a planned cycle waits for.
+ * @property awaitedPredecessorEnd one of the [io.github.pendenzlib.cycle.AwaitedPredecessorEnd] names: how that
+ *   cycle has to have ended.
  * @property startedAt when the cycle got its tasks.
  * @property paused whether a planned cycle is kept from starting (ADR 0064); NULL reads as false.
  */
@@ -62,8 +62,8 @@ public class CycleColumnMapping(
     public val finishedAt: String = "finished_at",
     public val version: String = "version",
     public val startsAt: String = "starts_at",
-    public val startsAfter: String = "starts_after",
-    public val startsAfterEnd: String = "starts_after_end",
+    public val predecessorId: String = "predecessor_id",
+    public val awaitedPredecessorEnd: String = "awaited_predecessor_end",
     public val startedAt: String = "started_at",
     public val paused: String = "paused",
 ) {
@@ -78,8 +78,8 @@ public class CycleColumnMapping(
             finishedAt,
             version,
             startsAt,
-            startsAfter,
-            startsAfterEnd,
+            predecessorId,
+            awaitedPredecessorEnd,
             startedAt,
             paused,
         )
@@ -111,8 +111,8 @@ public class CycleColumnMapping(
         private var finishedAt = columnMapping.finishedAt
         private var version = columnMapping.version
         private var startsAt = columnMapping.startsAt
-        private var startsAfter = columnMapping.startsAfter
-        private var startsAfterEnd = columnMapping.startsAfterEnd
+        private var predecessorId = columnMapping.predecessorId
+        private var awaitedPredecessorEnd = columnMapping.awaitedPredecessorEnd
         private var startedAt = columnMapping.startedAt
         private var paused = columnMapping.paused
 
@@ -134,9 +134,9 @@ public class CycleColumnMapping(
 
         public fun startsAt(column: String): Builder = apply { startsAt = column }
 
-        public fun startsAfter(column: String): Builder = apply { startsAfter = column }
+        public fun predecessorId(column: String): Builder = apply { predecessorId = column }
 
-        public fun startsAfterEnd(column: String): Builder = apply { startsAfterEnd = column }
+        public fun awaitedPredecessorEnd(column: String): Builder = apply { awaitedPredecessorEnd = column }
 
         public fun startedAt(column: String): Builder = apply { startedAt = column }
 
@@ -153,8 +153,8 @@ public class CycleColumnMapping(
                 finishedAt = finishedAt,
                 version = version,
                 startsAt = startsAt,
-                startsAfter = startsAfter,
-                startsAfterEnd = startsAfterEnd,
+                predecessorId = predecessorId,
+                awaitedPredecessorEnd = awaitedPredecessorEnd,
                 startedAt = startedAt,
                 paused = paused,
             )

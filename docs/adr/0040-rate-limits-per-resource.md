@@ -182,3 +182,7 @@ was given (principle 9).
    come with defaults, so custom stores and dialects keep compiling.
 8. No wake-up when a window frees a slot, and no Micrometer meter for
    claims a rate held back.
+
+Note of 2026-12-22: [ADR 0073](0073-the-default-names-of-the-schema.md) renames the
+column `per` of the rate table to `period`, and the parameters and
+properties that carry it.

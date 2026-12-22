@@ -8,8 +8,8 @@ import io.github.pendenzlib.store.CycleStore
  * listed per statement. Task ids and cycle ids bind as the id type's Java
  * object; a lane binds as text.
  *
- * @property insertCycle binds type, status, description, createdAt, createdBy, startsAt, startsAfter as the id
- *   type's Java object or null, startsAfterEnd, startedAt, then whether the cycle is paused as a boolean;
+ * @property insertCycle binds type, status, description, createdAt, createdBy, startsAt, predecessorId as the id
+ *   type's Java object or null, awaitedPredecessorEnd, startedAt, then whether the cycle is paused as a boolean;
  *   returns the id column.
  * @property insertCycleWithId binds id, then the same as [insertCycle].
  * @property insertTasksFromQuery takes the application's query, the payload columns of the task type and an
@@ -33,7 +33,7 @@ import io.github.pendenzlib.store.CycleStore
  *   is PLANNED and due by the same condition as [readDueCycles], skipping a row another transaction holds, and
  *   returns all mapped cycle columns.
  * @property startPlannedCycle binds startedAt, then the id; moves a PLANNED cycle to ACTIVE.
- * @property replanCycle binds startsAt, startsAfter as the id type's Java object or null, startsAfterEnd, then
+ * @property replanCycle binds startsAt, predecessorId as the id type's Java object or null, awaitedPredecessorEnd, then
  *   the id; changes a cycle that is PLANNED.
  * @property pausePlannedCycle binds the mark as a boolean, the id, then the mark again; writes the mark of a
  *   cycle that is PLANNED and has the other value, a NULL counting as false, and increments the version. It

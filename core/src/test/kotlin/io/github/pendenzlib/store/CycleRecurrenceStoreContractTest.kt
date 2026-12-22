@@ -32,7 +32,7 @@ abstract class CycleRecurrenceStoreContractTest : StoreContract() {
 
         private suspend fun anchors(): List<String> =
             store.runInTransaction { transaction ->
-                recurrences.readRecurrences(transaction).map { "${it.type} ${it.every} ${it.anchor}" }
+                recurrences.readRecurrences(transaction).map { "${it.type} ${it.interval} ${it.anchor}" }
             }
 
         private suspend fun set(vararg settings: CycleRecurrenceSetting) =
@@ -43,7 +43,7 @@ abstract class CycleRecurrenceStoreContractTest : StoreContract() {
                 recurrences
                     .readRecurrences(
                         transaction,
-                    ).map { "${it.type} ${it.enabled} ${it.every} ${it.cron} ${it.zone}" }
+                    ).map { "${it.type} ${it.enabled} ${it.interval} ${it.cron} ${it.zone}" }
             }
 
         private suspend fun cycle(
@@ -180,7 +180,7 @@ abstract class CycleRecurrenceStoreContractTest : StoreContract() {
 
                 val listed = store.runInTransaction { recurrences.readRecurrences(it) }
 
-                assertThat(listed.single().isEveryCalendarBased).isFalse()
+                assertThat(listed.single().isIntervalCalendarBased).isFalse()
             }
 
         @Test
@@ -301,7 +301,7 @@ abstract class CycleRecurrenceStoreContractTest : StoreContract() {
 
                 // Assert
                 assertThat(locked?.type).isEqualTo("invoice-run")
-                assertThat(locked?.every).isEqualTo(twoHours)
+                assertThat(locked?.interval).isEqualTo(twoHours)
             }
 
         @ParameterizedTest

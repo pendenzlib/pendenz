@@ -52,7 +52,7 @@ class SpringBootFromJavaTest {
         registry.add("spring.datasource.url", db::getJdbcUrl);
         registry.add("spring.datasource.username", db::getUsername);
         registry.add("spring.datasource.password", db::getPassword);
-        registry.add("pendenz.table", table::getName);
+        registry.add("pendenz.task-table", table::getName);
     }
 
     @Autowired

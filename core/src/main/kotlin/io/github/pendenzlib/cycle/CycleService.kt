@@ -135,7 +135,7 @@ public class CycleService<ID : Any> internal constructor(
      * Plans a cycle (ADR 0057): inserts a cycle row as `PLANNED`, without
      * tasks, in a transaction of its own. The pass for cycles of a worker
      * starts it once [PlanOptions.startsAt] has come and the cycle
-     * [PlanOptions.startsAfter] has ended, with the tasks of the source
+     * [PlanOptions.predecessorId] has ended, with the tasks of the source
      * registered for [type] with
      * [io.github.pendenzlib.Pendenz.Builder.cycleSource]. Without either
      * condition it starts with the next pass.
@@ -147,8 +147,8 @@ public class CycleService<ID : Any> internal constructor(
      * @param options the optional attributes of the plan; see [PlanOptions].
      * @return the cycle's id.
      * @throws IllegalArgumentException for a type that is not registered or has no cycle source on this queue,
-     *   a predecessor that names no cycle or names a cancelled one while [PredecessorEnd.FINISHED] is asked
-     *   for, and a [PlanOptions.startsAfterEnd] without a [PlanOptions.startsAfter].
+     *   a predecessor that names no cycle or names a cancelled one while [AwaitedPredecessorEnd.FINISHED] is asked
+     *   for, and a [PlanOptions.awaitedPredecessorEnd] without a [PlanOptions.predecessorId].
      */
     public suspend fun plan(
         type: TaskType<*>,
@@ -205,12 +205,12 @@ public class CycleService<ID : Any> internal constructor(
         type: TaskType<*>,
         options: PlanOptions<ID>,
     ): NewCycle<ID> {
-        CycleStartReentryGuard.requireNotStarting(store, options.startsAfter, "cycles.plan behind it")
+        CycleStartReentryGuard.requireNotStarting(store, options.predecessorId, "cycles.plan behind it")
         return planner.plan(
             type,
             options.startsAt,
-            options.startsAfter,
-            options.startsAfterEnd,
+            options.predecessorId,
+            options.awaitedPredecessorEnd,
             options.description,
             operationRunner.resolveActor(options.createdBy),
             options.id,
@@ -230,22 +230,22 @@ public class CycleService<ID : Any> internal constructor(
      * with [CallerContextProvider.resolveActor] as the actor.
      *
      * @throws IllegalArgumentException for what [plan] refuses about a predecessor, and for a
-     *   [startsAfter] that is the cycle itself or a cycle that waits for it.
+     *   [predecessorId] that is the cycle itself or a cycle that waits for it.
      */
     public suspend fun replan(
         id: ID,
         startsAt: Instant? = null,
-        startsAfter: ID? = null,
-        startsAfterEnd: PredecessorEnd? = null,
+        predecessorId: ID? = null,
+        awaitedPredecessorEnd: AwaitedPredecessorEnd? = null,
     ): Boolean {
         CycleStartReentryGuard.requireNotStarting(store, id, "cycles.replan")
-        CycleStartReentryGuard.requireNotStarting(store, startsAfter, "cycles.replan of a cycle behind it")
+        CycleStartReentryGuard.requireNotStarting(store, predecessorId, "cycles.replan of a cycle behind it")
         val change =
             planner.change(
                 id,
                 startsAt,
-                startsAfter,
-                startsAfterEnd,
+                predecessorId,
+                awaitedPredecessorEnd,
                 operationRunner.callerContextProvider.resolveActor(),
             )
         return operationRunner.runReported { transaction, events ->
@@ -263,17 +263,17 @@ public class CycleService<ID : Any> internal constructor(
         connection: Connection,
         id: ID,
         startsAt: Instant? = null,
-        startsAfter: ID? = null,
-        startsAfterEnd: PredecessorEnd? = null,
+        predecessorId: ID? = null,
+        awaitedPredecessorEnd: AwaitedPredecessorEnd? = null,
     ): Boolean {
         CycleStartReentryGuard.requireNotStarting(store, id, "cycles.replan")
-        CycleStartReentryGuard.requireNotStarting(store, startsAfter, "cycles.replan of a cycle behind it")
+        CycleStartReentryGuard.requireNotStarting(store, predecessorId, "cycles.replan of a cycle behind it")
         val change =
             planner.change(
                 id,
                 startsAt,
-                startsAfter,
-                startsAfterEnd,
+                predecessorId,
+                awaitedPredecessorEnd,
                 operationRunner.callerContextProvider.resolveActor(),
             )
         return operationRunner.runReportedIn(connection) { transaction, events ->
@@ -392,12 +392,12 @@ public class CycleService<ID : Any> internal constructor(
      *
      * The cycle is CANCELLED at once, and so are the rows of its running tasks. Their handlers go on until the
      * next heartbeat cancels them, or until they return when they do not react to the cancellation (see
-     * [io.github.pendenzlib.Pendenz.cancel]). A cycle planned behind this one with [PredecessorEnd.ANY] waits
+     * [io.github.pendenzlib.Pendenz.cancel]). A cycle planned behind this one with [AwaitedPredecessorEnd.ANY] waits
      * until they have returned (ADR 0061); one whose handler never returns keeps it PLANNED until its worker
      * is stopped or [replan] takes the predecessor out of the plan.
      *
      * A cycle a rule of `cycleAfter` planned behind this one is not cancelled by this call. The next pass for
-     * cycles of a queue with a rule calls it off, unless the rule says [PredecessorEnd.ANY] or the successor
+     * cycles of a queue with a rule calls it off, unless the rule says [AwaitedPredecessorEnd.ANY] or the successor
      * is paused (ADR 0067).
      */
     public suspend fun cancel(

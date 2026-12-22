@@ -107,7 +107,7 @@ class RecurringCycleEndToEndTest {
             """
             CREATE TABLE "${recurrenceTable.name}" (
                 task_type varchar(200) PRIMARY KEY, enabled boolean NOT NULL DEFAULT true,
-                every interval, cron varchar(200), zone varchar(64), anchor timestamptz
+                interval interval, cron varchar(200), zone varchar(64), anchor timestamptz
             )
             """.trimIndent(),
         )
@@ -357,11 +357,24 @@ class RecurringCycleEndToEndTest {
     @Nested
     inner class RowsWrittenWithSql {
         @Test
+        fun `setRecurrence - two hours after the end - stored in the interval column`() =
+            runBlocking<Unit> {
+                val pendenz = queue()
+
+                pendenz.cycles.setRecurrence(sendInvoiceType, CycleRecurrence.afterEnd(Duration.ofHours(2)))
+
+                val stored = db.string("""SELECT interval::text FROM "${recurrenceTable.name}"""")
+                assertThat(stored).isEqualTo("02:00:00")
+            }
+
+        @Test
         fun `pass - row inserted with a type and an interval of one day - the next cycle is 24 hours after the end`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = queue()
-                db.sql("""INSERT INTO "${recurrenceTable.name}" (task_type, every) VALUES ('send-invoice', '1 day')""")
+                db.sql(
+                    """INSERT INTO "${recurrenceTable.name}" (task_type, interval) VALUES ('send-invoice', '1 day')""",
+                )
                 pendenz.runMaintenance()
                 pendenz.runPending()
 
@@ -435,7 +448,7 @@ class RecurringCycleEndToEndTest {
 
                 val listed = queue().cycles.readRecurrences()
 
-                assertThat(listed.single().isEveryCalendarBased).isTrue()
+                assertThat(listed.single().isIntervalCalendarBased).isTrue()
             }
 
         @ParameterizedTest
@@ -591,7 +604,7 @@ class RecurringCycleEndToEndTest {
                 queue().cycles.setRecurrence(sendInvoiceType, everySecondMonday)
 
                 // Act
-                val refused = runCatching { db.sql("""UPDATE "$name" SET every = NULL, cron = '0 3 * * *'""") }
+                val refused = runCatching { db.sql("""UPDATE "$name" SET interval = NULL, cron = '0 3 * * *'""") }
 
                 // Assert
                 assertThat(refused.exceptionOrNull())
@@ -607,7 +620,7 @@ class RecurringCycleEndToEndTest {
                 pendenz.cycles.setRecurrence(sendInvoiceType, everySecondMonday)
 
                 // Act
-                db.sql("""UPDATE "$name" SET every = NULL, anchor = NULL, cron = '0 3 * * *'""")
+                db.sql("""UPDATE "$name" SET interval = NULL, anchor = NULL, cron = '0 3 * * *'""")
 
                 // Assert
                 assertThat(
@@ -696,16 +709,18 @@ class RecurringCycleEndToEndTest {
             }
 
         @Test
-        fun `alter table - table without the anchor column, statement of the changelog - keeps an anchor`() =
+        fun `alter table - table with every and no anchor, statements of the guide - keeps an anchor`() =
             runBlocking<Unit> {
                 // Arrange
                 withoutTheAnchor()
+                db.sql("""ALTER TABLE "$name" RENAME COLUMN interval TO every""")
                 val pendenz = queue()
 
                 // Act
+                db.sql("""ALTER TABLE "$name" RENAME COLUMN every TO interval""")
                 db.sql(
                     """ALTER TABLE "$name" ADD COLUMN anchor timestamptz, """ +
-                        "ADD CHECK (anchor IS NULL OR (every IS NOT NULL AND isfinite(anchor)))",
+                        "ADD CHECK (anchor IS NULL OR (interval IS NOT NULL AND isfinite(anchor)))",
                 )
                 pendenz.cycles.setRecurrence(sendInvoiceType, everySecondMonday)
 
@@ -744,7 +759,7 @@ class RecurringCycleEndToEndTest {
             check(running.await(10, TimeUnit.SECONDS)) { "the handler did not start" }
             val first = db.long("""SELECT id FROM "${cycleTable.name}" WHERE status = 'ACTIVE'""")
             pendenz.cycles.cancel(first)
-            val next = """FROM "${cycleTable.name}" WHERE status = 'PLANNED' AND starts_after = $first"""
+            val next = """FROM "${cycleTable.name}" WHERE status = 'PLANNED' AND predecessor_id = $first"""
             await atMost Duration.ofSeconds(10) untilAsserted {
                 assertThat(db.count("SELECT count(*) $next AND starts_at <= now()")).isEqualTo(1)
             }

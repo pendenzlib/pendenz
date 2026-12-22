@@ -238,12 +238,12 @@ class ResourceRateTest {
                 val seededType =
                     TaskType.json<Call>(
                         "seeded",
-                        resource = TaskResourceAssignment.fixed("partner-api", maxStarts = 10, per = oneMinute),
+                        resource = TaskResourceAssignment.fixed("partner-api", maxStarts = 10, period = oneMinute),
                     )
                 val otherType =
                     TaskType.json<Call>(
                         "other",
-                        resource = TaskResourceAssignment.fixed("mail-server", maxStarts = 3, per = oneMinute),
+                        resource = TaskResourceAssignment.fixed("mail-server", maxStarts = 3, period = oneMinute),
                     )
                 val pendenz =
                     Pendenz.create {
@@ -272,7 +272,7 @@ class ResourceRateTest {
                 object : TaskStore<Long> by store {
                     override val resourceRates = null
                 }
-            val quota = TaskResourceAssignment.fixed("partner-api", maxStarts = 1, per = oneMinute)
+            val quota = TaskResourceAssignment.fixed("partner-api", maxStarts = 1, period = oneMinute)
             val ratedType = TaskType.json<Call>("rated", resource = quota)
 
             val attempt = ThrowingCallable { Pendenz.create { store(withoutRates).register(ratedType) { _, _ -> } } }
@@ -281,13 +281,13 @@ class ResourceRateTest {
         }
 
         @Test
-        fun `fixed - maxStarts without per - throws IllegalArgumentException naming both`() {
+        fun `fixed - maxStarts without period - throws IllegalArgumentException naming both`() {
             val attempt = ThrowingCallable { TaskResourceAssignment.fixed("partner-api", maxStarts = 1) }
 
             assertThatThrownBy(attempt)
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("maxStarts")
-                .hasMessageContaining("per")
+                .hasMessageContaining("period")
         }
 
         @Test
@@ -297,7 +297,7 @@ class ResourceRateTest {
                     TaskResourceAssignment.fromPayload<Call>(
                         { it.partner },
                         maxStarts = 1,
-                        per = oneMinute,
+                        period = oneMinute,
                     )
                 }
 

@@ -35,15 +35,15 @@ public object PostgresOperatorDdlGenerator {
         fun view(suffix: String) = SqlIdentifierQuoter.quoteDerivedName(taskTable.name, suffix)
         return """
             |CREATE VIEW ${view("_failures")} AS
-            |SELECT ${columns.type}, ${columns.lastError}, ${columns.statusReason}, count(*) AS tasks,
-            |    min(${columns.finishedAt}) AS first_failed, max(${columns.finishedAt}) AS last_failed
+            |SELECT ${columns.type}, ${columns.lastError}, ${columns.statusReason}, count(*) AS task_count,
+            |    min(${columns.finishedAt}) AS first_failed_at, max(${columns.finishedAt}) AS last_failed_at
             |FROM $quotedTable
             |WHERE ${columns.status} = '${TaskStatus.FAILED.name}'
             |GROUP BY ${columns.type}, ${columns.lastError}, ${columns.statusReason};
             |
             |CREATE VIEW ${view("_stuck")} AS
             |SELECT ${columns.id}, ${columns.type}, ${columns.lane}, ${columns.lockedBy}, ${columns.lockedUntil},
-            |    now() - ${columns.lockedUntil} AS expired_for, ${columns.attempts}
+            |    now() - ${columns.lockedUntil} AS lock_overdue_duration, ${columns.attempts}
             |FROM $quotedTable
             |WHERE ${columns.status} = '${TaskStatus.RUNNING.name}'
             |  AND ${columns.lockedUntil} < now() - interval '${stuckTolerance.seconds} seconds';

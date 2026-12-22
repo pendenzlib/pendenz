@@ -384,7 +384,7 @@ class PendenzMetricsTest {
                 // Assert
                 assertThat(count(PendenzMetrics.ENQUEUED, PendenzMetrics.TYPE, "refund")).isEqualTo(3.0)
                 assertThat(count(PendenzMetrics.HELD, PendenzMetrics.TYPE, "refund")).isEqualTo(3.0)
-                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.ACTION, "start")).isEqualTo(1.0)
+                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.OPERATION, "start")).isEqualTo(1.0)
             }
 
         @Test
@@ -402,7 +402,7 @@ class PendenzMetricsTest {
 
                 pendenz.cycles.resumeHeld(cycle, "second pair of eyes", actor = "bob")
 
-                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.ACTION, "resume_held")).isEqualTo(1.0)
+                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.OPERATION, "resume_held")).isEqualTo(1.0)
             }
 
         @Test
@@ -420,8 +420,8 @@ class PendenzMetricsTest {
                 pendenz.cycles.replan(cycle, startsAt = clock.instant().plusSeconds(3600))
 
                 // Assert
-                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.ACTION, "plan")).isEqualTo(1.0)
-                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.ACTION, "replan")).isEqualTo(1.0)
+                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.OPERATION, "plan")).isEqualTo(1.0)
+                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.OPERATION, "replan")).isEqualTo(1.0)
             }
 
         @Test
@@ -441,8 +441,8 @@ class PendenzMetricsTest {
                 pendenz.cycles.resume(cycle)
 
                 // Assert
-                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.ACTION, "pause")).isEqualTo(1.0)
-                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.ACTION, "resume")).isEqualTo(1.0)
+                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.OPERATION, "pause")).isEqualTo(1.0)
+                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.OPERATION, "resume")).isEqualTo(1.0)
             }
 
         @Test
@@ -460,7 +460,7 @@ class PendenzMetricsTest {
                 pendenz.runMaintenance()
 
                 // Assert
-                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.ACTION, "start")).isEqualTo(1.0)
+                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.OPERATION, "start")).isEqualTo(1.0)
                 assertThat(count(PendenzMetrics.ENQUEUED, PendenzMetrics.TYPE, "greet")).isEqualTo(2.0)
             }
 
@@ -501,7 +501,7 @@ class PendenzMetricsTest {
 
                 // Assert
                 assertThat(registry.find(PendenzMetrics.CYCLES_FINISHED).counters()).isEmpty()
-                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.ACTION, "cancel")).isEqualTo(1.0)
+                assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.OPERATION, "cancel")).isEqualTo(1.0)
             }
 
         @Test
@@ -516,10 +516,10 @@ class PendenzMetricsTest {
                 pendenz.complete(id, actor = "ops")
 
                 // Assert
-                val cancels = registry.find(PendenzMetrics.OPERATOR).tags(PendenzMetrics.ACTION, "cancel").counter()
-                assertThat(cancels?.count()).isEqualTo(1.0)
-                assertThat(registry.find(PendenzMetrics.OPERATOR).tags(PendenzMetrics.ACTION, "complete").counter())
-                    .isNull()
+                val operations = registry.find(PendenzMetrics.TASK_OPERATIONS)
+                assertThat(operations.tags(PendenzMetrics.OPERATION, "cancel").counter()?.count()).isEqualTo(1.0)
+                val completes = registry.find(PendenzMetrics.TASK_OPERATIONS).tags(PendenzMetrics.OPERATION, "complete")
+                assertThat(completes.counter()).isNull()
             }
 
         @Test
@@ -548,7 +548,23 @@ class PendenzMetricsTest {
             }
 
         @Test
-        fun `operator counter - held task resumed, another cancelled, a third held - counts each action once`() =
+        fun `operator counter - pending task held - is pendenz tasks operations with the tag operation`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz { register(greetType) { _, _ -> } }
+                val id = pendenz.enqueue(greetType, Greeting("Ada"))
+
+                // Act
+                pendenz.hold(id, "address unclear", actor = "ops")
+
+                // Assert: written as a dashboard writes it, not by the constants
+                val counter = registry.find("pendenz.tasks.operations").tags("operation", "hold").counter()
+                assertThat(counter?.count()).isEqualTo(1.0)
+                assertThat(registry.find("pendenz.tasks.operator").meters()).isEmpty()
+            }
+
+        @Test
+        fun `operator counter - held task resumed, another cancelled, a third held - counts each operation once`() =
             runBlocking<Unit> {
                 // Arrange
                 val refundType =
@@ -571,9 +587,9 @@ class PendenzMetricsTest {
                 pendenz.hold(third, "address unclear", actor = "bob")
 
                 // Assert
-                listOf("resume", "cancel", "hold").forEach { action ->
-                    assertThat(count(PendenzMetrics.OPERATOR, PendenzMetrics.ACTION, action))
-                        .describedAs(action)
+                listOf("resume", "cancel", "hold").forEach { operation ->
+                    assertThat(count(PendenzMetrics.TASK_OPERATIONS, PendenzMetrics.OPERATION, operation))
+                        .describedAs(operation)
                         .isEqualTo(1.0)
                 }
             }
@@ -765,7 +781,7 @@ class PendenzMetricsTest {
                 metrics.refreshBacklog(pendenz)
 
                 // Assert
-                val next = scheduleGauge(PendenzMetrics.SCHEDULE_NEXT)
+                val next = scheduleGauge(PendenzMetrics.SCHEDULE_NEXT_RUN)
                 assertThat(next.value(TimeUnit.MINUTES)).isEqualTo(40.0)
                 clock.advance(Duration.ofMinutes(10))
                 assertThat(next.value(TimeUnit.MINUTES)).isEqualTo(30.0)
@@ -782,7 +798,20 @@ class PendenzMetricsTest {
 
                 clock.now = Instant.parse("2026-10-19T10:15:00Z")
 
-                assertThat(scheduleGauge(PendenzMetrics.SCHEDULE_NEXT).value(TimeUnit.MINUTES)).isEqualTo(-15.0)
+                assertThat(scheduleGauge(PendenzMetrics.SCHEDULE_NEXT_RUN).value(TimeUnit.MINUTES)).isEqualTo(-15.0)
+            }
+
+        @Test
+        fun `next gauge - schedule refreshed - is named pendenz schedules next run and nothing else`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = scheduled()
+                pendenz.runPending()
+
+                metrics.refreshBacklog(pendenz)
+
+                assertThat(registry.meters.map { it.id.name }.filter { it.startsWith("pendenz.schedules") })
+                    .containsExactlyInAnyOrder("pendenz.schedules.next.run", "pendenz.schedules.last.success")
             }
 
         @Test
@@ -795,7 +824,7 @@ class PendenzMetricsTest {
 
                 metrics.refreshBacklog(pendenz)
 
-                assertThat(scheduleGauge(PendenzMetrics.SCHEDULE_NEXT).value(TimeUnit.SECONDS)).isNaN()
+                assertThat(scheduleGauge(PendenzMetrics.SCHEDULE_NEXT_RUN).value(TimeUnit.SECONDS)).isNaN()
             }
 
         @Test
@@ -833,7 +862,7 @@ class PendenzMetricsTest {
 
                 metrics.refreshBacklog(pendenz)
 
-                assertThat(registry.find(PendenzMetrics.SCHEDULE_NEXT).meters()).isEmpty()
+                assertThat(registry.find(PendenzMetrics.SCHEDULE_NEXT_RUN).meters()).isEmpty()
             }
 
         private fun scheduled(): Pendenz<Long> =

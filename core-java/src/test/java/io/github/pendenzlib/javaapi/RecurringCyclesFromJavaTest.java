@@ -92,7 +92,7 @@ class RecurringCyclesFromJavaTest {
             List<CycleRecurrenceSetting> listed = pendenz.cycles().readRecurrences();
 
             // Assert
-            assertThat(listed.get(0).getEvery()).isEqualTo(Duration.ofDays(14));
+            assertThat(listed.get(0).getInterval()).isEqualTo(Duration.ofDays(14));
             assertThat(listed.get(0).getAnchor()).isEqualTo(FIRST_MONDAY);
             assertThat(listed.get(0).toRecurrence()).isEqualTo(EVERY_SECOND_MONDAY);
         }

@@ -5,19 +5,20 @@ import io.github.pendenzlib.schedule.ScheduleCreatorUtils
 
 /**
  * A rule of `Builder.cycleAfter` (ADR 0067): after every cycle of the task type [predecessor] a cycle of
- * [type] is planned, which waits until its predecessor has ended as [end] asks.
+ * [type] is planned, which waits until its predecessor has ended as
+ * [awaitedPredecessorEnd] asks.
  */
 internal class CycleSuccessorRule(
     val predecessor: String,
     val type: String,
-    val end: PredecessorEnd,
+    val awaitedPredecessorEnd: AwaitedPredecessorEnd,
 )
 
 /** A rule as the builder took it, before the queue is built: the two types as instances. */
 internal class DeclaredCycleSuccessorRule(
     val predecessor: TaskType<*>,
     val type: TaskType<*>,
-    val end: PredecessorEnd,
+    val awaitedPredecessorEnd: AwaitedPredecessorEnd,
 )
 
 /**
@@ -85,7 +86,7 @@ internal object CycleSuccessorRuleCheck {
         }
         val rules =
             declared
-                .map { CycleSuccessorRule(it.predecessor.name, it.type.name, it.end) }
+                .map { CycleSuccessorRule(it.predecessor.name, it.type.name, it.awaitedPredecessorEnd) }
                 .groupBy { it.predecessor }
         requireNoCircle(rules)
         return rules

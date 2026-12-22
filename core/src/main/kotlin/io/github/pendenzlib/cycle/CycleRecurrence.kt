@@ -17,24 +17,24 @@ import java.time.temporal.ChronoUnit
  */
 public sealed interface CycleRecurrence {
     /**
-     * The next cycle starts [every] after the end of the last one.
+     * The next cycle starts [interval] after the end of the last one.
      *
-     * @property every the time between an end and the next start, in whole milliseconds.
+     * @property interval the time between an end and the next start, in whole milliseconds.
      */
     public class AfterEnd internal constructor(
-        every: Duration,
+        interval: Duration,
     ) : CycleRecurrence {
-        public val every: Duration = every.truncateToMillis()
+        public val interval: Duration = interval.truncateToMillis()
 
         init {
-            require(this.every.toMillis() >= 1) { "every must be at least 1 ms, was $every" }
+            require(this.interval.toMillis() >= 1) { "interval must be at least 1 ms, was $interval" }
         }
 
-        override fun equals(other: Any?): Boolean = other is AfterEnd && other.every == every
+        override fun equals(other: Any?): Boolean = other is AfterEnd && other.interval == interval
 
-        override fun hashCode(): Int = every.hashCode()
+        override fun hashCode(): Int = interval.hashCode()
 
-        override fun toString(): String = "CycleRecurrence.afterEnd($every)"
+        override fun toString(): String = "CycleRecurrence.afterEnd($interval)"
     }
 
     /**
@@ -87,13 +87,13 @@ public sealed interface CycleRecurrence {
 
     public companion object {
         /**
-         * The next cycle starts [every] after the end of the last one. The interval is cut to whole
+         * The next cycle starts [interval] after the end of the last one. The interval is cut to whole
          * milliseconds, which is what a row holds.
          *
-         * @throws IllegalArgumentException when [every] is shorter than a millisecond.
+         * @throws IllegalArgumentException when [interval] is shorter than a millisecond.
          */
         @JvmStatic
-        public fun afterEnd(every: Duration): CycleRecurrence = AfterEnd(every)
+        public fun afterEnd(interval: Duration): CycleRecurrence = AfterEnd(interval)
 
         /**
          * Cycles start at [anchor] and every [interval] after it. The next start does not move with the
@@ -130,23 +130,23 @@ public sealed interface CycleRecurrence {
  *
  * @property type the name of the task type.
  * @property enabled whether the recurrence plans cycles.
- * @property every the interval of the row, or null.
+ * @property interval the interval of the row, or null.
  * @property cron the cron expression of the row, or null.
  * @property zone the time zone of the row, or null.
- * @property isEveryCalendarBased whether the interval of the row has months or years, whose length depends on a
- *   date; [every] is then not what the row means.
- * @property anchor the anchor of the row, or null. Beside an [every] it makes the rule "at the anchor and
- *   every interval after it" (ADR 0069); an [every] without it is "so long after the end".
+ * @property isIntervalCalendarBased whether the interval of the row has months or years, whose length depends on a
+ *   date; [interval] is then not what the row means.
+ * @property anchor the anchor of the row, or null. Beside an [interval] it makes the rule "at the anchor and
+ *   every interval after it" (ADR 0069); an [interval] without it is "so long after the end".
  */
 public class CycleRecurrenceSetting
     @JvmOverloads
     constructor(
         public val type: String,
         public val enabled: Boolean,
-        public val every: Duration?,
+        public val interval: Duration?,
         public val cron: String?,
         public val zone: String?,
-        public val isEveryCalendarBased: Boolean = false,
+        public val isIntervalCalendarBased: Boolean = false,
         public val anchor: Instant? = null,
     ) {
         /**
@@ -157,18 +157,18 @@ public class CycleRecurrenceSetting
          *   expression, a cron expression that [Schedule.cron] refuses or a zone that is none.
          */
         public fun toRecurrence(): CycleRecurrence {
-            require(!isEveryCalendarBased) {
+            require(!isIntervalCalendarBased) {
                 "the recurrence of '$type' has an interval with months or years, which has no fixed length; " +
                     "use a cron expression"
             }
-            require((every == null) != (cron == null)) {
+            require((interval == null) != (cron == null)) {
                 "the recurrence of '$type' needs either an interval or a cron expression, and not both"
             }
-            require(anchor == null || every != null) {
+            require(anchor == null || interval != null) {
                 "the recurrence of '$type' has an anchor beside a cron expression; an anchor belongs to an interval"
             }
-            if (every != null) {
-                return anchor?.let { CycleRecurrence.atInterval(every, it) } ?: CycleRecurrence.afterEnd(every)
+            if (interval != null) {
+                return anchor?.let { CycleRecurrence.atInterval(interval, it) } ?: CycleRecurrence.afterEnd(interval)
             }
             val zoneId =
                 try {
@@ -184,7 +184,8 @@ public class CycleRecurrenceSetting
         }
 
         override fun toString(): String =
-            "CycleRecurrenceSetting(type=$type, enabled=$enabled, every=$every, anchor=$anchor, cron=$cron, zone=$zone)"
+            "CycleRecurrenceSetting(type=$type, enabled=$enabled, interval=$interval, anchor=$anchor, " +
+                "cron=$cron, zone=$zone)"
 
         internal companion object {
             fun of(
@@ -194,7 +195,7 @@ public class CycleRecurrenceSetting
             ): CycleRecurrenceSetting =
                 when (recurrence) {
                     is CycleRecurrence.AfterEnd -> {
-                        CycleRecurrenceSetting(type, enabled, recurrence.every, null, null)
+                        CycleRecurrenceSetting(type, enabled, recurrence.interval, null, null)
                     }
 
                     is CycleRecurrence.AtInterval -> {
@@ -253,7 +254,7 @@ internal fun CycleRecurrence.calculateNextStart(
     val referenceTime = last?.startsAt?.takeIf { it.isAfter(now) } ?: now
     return when (this) {
         is CycleRecurrence.AfterEnd -> {
-            lastEnd?.plus(every) ?: now
+            lastEnd?.plus(interval) ?: now
         }
 
         is CycleRecurrence.AtInterval -> {

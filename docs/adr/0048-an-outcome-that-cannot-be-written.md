@@ -516,3 +516,7 @@ the option.
 Changed with [ADR 0049](0049-an-expired-lock-that-cannot-be-recorded.md)
 (2026-11-26): a row that refuses every write no longer fails the polls
 that find its expired lock; the worker sets it aside and reports it.
+
+Note of 2026-12-22: [ADR 0072](0072-the-names-of-configuration-keys-metrics-and-tools.md)
+renames the property `pendenz.worker.refused-write-retry` to
+`pendenz.worker.refused-write-retry-period`.

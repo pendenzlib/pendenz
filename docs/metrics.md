@@ -55,24 +55,24 @@ Held tasks are part of the backlog, in the series `status=ON_HOLD`: what
 is held right now. The counter `pendenz.tasks.held`, tagged with the
 task type, counts the tasks the rule of their type put on hold, at an
 enqueue, a replacement or the start of a cycle. Holds, resumes and
-cancels by an operator are in `pendenz.tasks.operator` with
-`action=hold`, `resume` and `cancel`, and `cycles.resumeHeld` of a cycle in
-`pendenz.cycles.operations` with `action=resume_held`
+cancels by an operator are in `pendenz.tasks.operations` with
+`operation=hold`, `resume` and `cancel`, and `cycles.resumeHeld` of a cycle in
+`pendenz.cycles.operations` with `operation=resume_held`
 ([ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)). The
 reason of a hold is no tag: a rule may compute it from the payload.
 
 `pendenz.cycles.operations` also counts `cycles.plan` and `cycles.replan`,
-with `action=plan` and `replan`, and a planned cycle that the pass for
-cycles starts with `action=start`, as it counts `cycles.start`
+with `operation=plan` and `replan`, and a planned cycle that the pass for
+cycles starts with `operation=start`, as it counts `cycles.start`
 ([ADR 0057](adr/0057-planned-cycles.md)). A start that fails is not
 counted; it is in the log of the worker. A cycle that a recurrence
-plans is counted with `action=plan` like one of `cycles.plan`
+plans is counted with `operation=plan` like one of `cycles.plan`
 ([ADR 0059](adr/0059-recurring-cycles.md)). So is the successor a rule
 of `cycleAfter` plans with the start of its predecessor, and a
 successor the pass calls off behind a cancelled cycle is counted with
-`action=cancel` like one of `cycles.cancel`
+`operation=cancel` like one of `cycles.cancel`
 ([ADR 0067](adr/0067-successor-cycles.md)). A pause and a resume of a
-planned cycle are counted with `action=pause` and `resume`, together
+planned cycle are counted with `operation=pause` and `resume`, together
 with those of a cycle that runs
 ([ADR 0064](adr/0064-pausing-a-planned-cycle.md)).
 
@@ -81,7 +81,7 @@ tagged with the task type and with `failures`: `none` when no task of
 the cycle was `FAILED` at that moment, `some` otherwise. It counts
 ends: a cycle that a restart reopened and that finished again is
 counted twice. A cancelled cycle is not in it but in
-`pendenz.cycles.operations` with `action=cancel`
+`pendenz.cycles.operations` with `operation=cancel`
 ([ADR 0068](adr/0068-the-end-of-a-cycle.md)).
 
 The same refresh reads the state of every schedule ([ADR 0033](adr/0033-recurring-tasks.md)) and keeps
@@ -89,12 +89,12 @@ two time gauges per schedule, tagged with `schedule` and `type`:
 
 | Name | Value |
 |---|---|
-| `pendenz.schedules.next` | time until the open occurrence is due; negative when it is overdue, NaN when none is open |
+| `pendenz.schedules.next.run` | time until the open occurrence is due; negative when it is overdue, NaN when none is open |
 | `pendenz.schedules.last.success` | time since an occurrence last succeeded; NaN when none did or retention removed it |
 
 Both are computed from the queue's clock at every scrape, so an overdue
 occurrence keeps growing between refreshes. Typical alerts are
-`pendenz_schedules_next_seconds < -600`, an occurrence ten minutes
+`pendenz_schedules_next_run_seconds < -600`, an occurrence ten minutes
 overdue, and `pendenz_schedules_last_success_seconds > 90000`, no success
 in 25 hours for a nightly job. A queue without schedules issues no query
 for them.

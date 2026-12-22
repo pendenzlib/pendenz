@@ -7,7 +7,7 @@ import io.github.pendenzlib.cycle.CyclePlan;
 import io.github.pendenzlib.cycle.CycleRecord;
 import io.github.pendenzlib.cycle.CycleStatus;
 import io.github.pendenzlib.cycle.CycleTaskDefinition;
-import io.github.pendenzlib.cycle.PredecessorEnd;
+import io.github.pendenzlib.cycle.AwaitedPredecessorEnd;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -41,8 +41,8 @@ class SuccessorCyclesFromJavaTest {
             // Assert
             assertThat(planned.getStatus()).isEqualTo(CycleStatus.PLANNED);
             assertThat(planned.getType()).isEqualTo("remind");
-            assertThat(planned.getStartsAfter()).isEqualTo(invitations);
-            assertThat(planned.getStartsAfterEnd()).isEqualTo(PredecessorEnd.FINISHED);
+            assertThat(planned.getPredecessorId()).isEqualTo(invitations);
+            assertThat(planned.getAwaitedPredecessorEnd()).isEqualTo(AwaitedPredecessorEnd.FINISHED);
             assertThat(planned.getCreatedBy()).isEqualTo("successor:invite");
             assertThat(pendenz.cycles().find(invitations + 1).orElseThrow().getStatus()).isEqualTo(CycleStatus.ACTIVE);
         }
@@ -64,7 +64,7 @@ class SuccessorCyclesFromJavaTest {
 
     @Test
     void cycleAfter_withAnyAndPredecessorCancelled_thePassStartsTheSuccessor() {
-        try (PendenzJava<Long> pendenz = builder().cycleAfter(INVITE_TYPE, REMIND_TYPE, PredecessorEnd.ANY).build()) {
+        try (PendenzJava<Long> pendenz = builder().cycleAfter(INVITE_TYPE, REMIND_TYPE, AwaitedPredecessorEnd.ANY).build()) {
             // Arrange
             Long invitations = pendenz.cycles().start(INVITE_TYPE, CycleTaskDefinition.of(GUESTS));
             pendenz.cycles().cancel(invitations);

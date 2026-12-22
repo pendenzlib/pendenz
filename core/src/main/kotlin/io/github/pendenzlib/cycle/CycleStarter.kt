@@ -143,8 +143,8 @@ internal class CycleStarter<ID : Any>(
                     createdBy = creator,
                     status = CycleStatus.PLANNED,
                     startsAt = null,
-                    startsAfter = id,
-                    startsAfterEnd = rule.end,
+                    predecessorId = id,
+                    awaitedPredecessorEnd = rule.awaitedPredecessorEnd,
                     startedAt = null,
                     paused = false,
                 )

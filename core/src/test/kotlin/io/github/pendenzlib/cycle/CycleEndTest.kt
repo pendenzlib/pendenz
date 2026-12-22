@@ -330,7 +330,7 @@ class CycleEndTest {
                 // Arrange
                 val pendenz = pendenz()
                 val first = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.of(listOf(Invoice("Ada"))))
-                val second = pendenz.cycles.plan(sendReminderType) { startsAfter = first }
+                val second = pendenz.cycles.plan(sendReminderType) { predecessorId = first }
                 pendenz.runPending()
                 events.clear()
 

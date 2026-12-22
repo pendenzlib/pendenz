@@ -9,7 +9,7 @@ import java.time.Duration
 
 /** The shop's one task: mail an invoice once it is stored. */
 object Billing {
-    /** The task table; `pendenz.table` in `application.properties` names the same. */
+    /** The task table; `pendenz.task-table` in `application.properties` names the same. */
     val TABLE = TaskTable(name = "billing_task")
 
     data class SendInvoice(

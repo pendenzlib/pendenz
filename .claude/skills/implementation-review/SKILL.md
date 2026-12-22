@@ -113,7 +113,7 @@ Each criterion is answered, also when the answer is "nothing found".
 - KDoc states the contract, comments state the reason; neither
   repeats the code.
 
-**Names** (ADR 0070 and ADR 0071)
+**Names** (ADR 0070 to ADR 0073)
 - For every type and function the change adds or renames: does the
   name say of what and whose to a reader who sees it alone? Which word
   could be left out? Is the last word of a type true of it, and is it
@@ -123,6 +123,9 @@ Each criterion is answered, also when the answer is "nothing found".
   value (`is...`, `...At`, `...Time`, `...Count`), no preposition or
   question word alone, no abbreviation, the fixed words (`type`,
   `create`, `resolve`, `run`) with their one meaning.
+- Configuration keys, meters, tag keys, MCP tools (ADR 0072), columns,
+  views and generated functions (ADR 0073): the same questions, in the
+  form of the medium.
 - A renamed name is searched in strings, resources, Markdown, KDoc,
   test names and build descriptions, and in
   `compatibility/src/kotlin22/Consumer.kt`, which no IDE indexes.

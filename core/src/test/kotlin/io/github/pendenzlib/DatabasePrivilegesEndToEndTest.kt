@@ -181,7 +181,8 @@ class DatabasePrivilegesEndToEndTest {
             runBlocking<Unit> {
                 // Arrange: the recurrence is a row an operator wrote, the role may only read and lock it
                 db.sql(
-                    """INSERT INTO "${recurrenceTable.name}" (task_type, every) VALUES ('send-invoice', '2 hours')""",
+                    """INSERT INTO "${recurrenceTable.name}" (task_type, interval) """ +
+                        "VALUES ('send-invoice', '2 hours')",
                 )
                 val asRole =
                     roleWith(

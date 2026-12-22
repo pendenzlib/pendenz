@@ -1,6 +1,6 @@
 ---
 name: name-review
-description: Review the names of a package or a module of this repository against ADR 0070 (types and functions) and ADR 0071 (properties, parameters and constants). Lists every name with its kind, the names that break a rule, and a proposal for each; renames nothing. Use when asked to check, review or look through the names, the naming or the API names of a package, a module or a change.
+description: Review the names of a package or a module of this repository against ADR 0070 (types and functions) and ADR 0071 (properties, parameters and constants), and the names outside the code against ADR 0072 (configuration keys, metrics, MCP tools) and ADR 0073 (the schema). Lists every name with its kind, the names that break a rule, and a proposal for each; renames nothing. Use when asked to check, review or look through the names, the naming or the API names of a package, a module or a change.
 ---
 
 # Reviewing names
@@ -14,7 +14,8 @@ change of the API and is the maintainer's decision.
 1. ADR 0070 and ADR 0071 as a whole, including "Noted during
    implementation": the two lists of last words, the table of verbs,
    the forms by kind of value, the words with a fixed meaning, and
-   what stays as it is.
+   what stays as it is. ADR 0072 and ADR 0073 where the module has
+   configuration keys, meters, tools or a schema.
 2. The sources of the package or the module, main code only. Tests
    are read only for the names of test classes that follow a class.
 3. For each name, the KDoc and the callers, so that the proposal says
@@ -30,7 +31,10 @@ file and line:
   it, or the form without a verb they use;
 - properties and parameters of public and internal functions, with
   their kind of value;
-- constants, with their suffix or prefix.
+- constants, with their suffix or prefix;
+- names outside the code: configuration keys, meters with their tag
+  keys, MCP tools with their fields, tables, columns, views and
+  generated functions.
 
 ## 3. Questions for every name
 

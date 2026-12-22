@@ -55,14 +55,14 @@ public class ResourceService internal constructor(
 
     /**
      * Sets how many tasks of [name], an exact resource or a `LIKE` pattern, may be claimed within any window of
-     * length [per]. See ADR 0040.
+     * length [period]. See ADR 0040.
      */
     public suspend fun setRate(
         name: String,
         maxStarts: Int,
-        per: Duration,
+        period: Duration,
     ) {
-        val rate = ResourceRate(name, maxStarts, per)
+        val rate = ResourceRate(name, maxStarts, period)
         store.runInTransaction { rateStore.setRate(it, rate) }
     }
 

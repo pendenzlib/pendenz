@@ -12,6 +12,7 @@ import org.springframework.boot.transaction.autoconfigure.TransactionAutoConfigu
 fun application(
     db: PostgresDatabase,
     table: String,
+    tableKey: String = "pendenz.task-table",
 ): ApplicationContextRunner =
     ApplicationContextRunner()
         .withConfiguration(
@@ -25,6 +26,6 @@ fun application(
             "spring.datasource.url=${db.jdbcUrl}",
             "spring.datasource.username=${db.username}",
             "spring.datasource.password=${db.password}",
-            "pendenz.table=$table",
+            "$tableKey=$table",
             "pendenz.worker.poll-interval=50ms",
         )

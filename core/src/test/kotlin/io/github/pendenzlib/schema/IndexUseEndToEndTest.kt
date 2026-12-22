@@ -143,7 +143,7 @@ class IndexUseEndToEndTest {
         db.sql(PostgresDdlGenerator.createCycleTable(cycles))
         db.sql(
             """
-            INSERT INTO "${cycles.name}" (task_type, status, starts_at, starts_after, starts_after_end, finished_at)
+            INSERT INTO "${cycles.name}" (task_type, status, starts_at, predecessor_id, awaited_predecessor_end, finished_at)
             SELECT 'greet', CASE WHEN i % 250 = 0 THEN 'PLANNED' ELSE 'FINISHED' END,
                    CASE WHEN i % 500 = 0 THEN now() - interval '1 hour' END,
                    CASE WHEN i % 250 = 0 AND i % 500 <> 0 THEN i - 1 END,
@@ -168,7 +168,7 @@ class IndexUseEndToEndTest {
         db.sql(PostgresDdlGenerator.createCycleTable(cycles))
         db.sql(
             """
-            INSERT INTO "${cycles.name}" (task_type, status, created_by, starts_after, starts_after_end, finished_at)
+            INSERT INTO "${cycles.name}" (task_type, status, created_by, predecessor_id, awaited_predecessor_end, finished_at)
             SELECT 'greet', CASE WHEN i % 250 = 0 THEN 'PLANNED' WHEN i % 250 = 249 THEN 'CANCELLED' ELSE 'FINISHED' END,
                    CASE WHEN i % 250 = 0 THEN 'successor:greet' END,
                    CASE WHEN i % 250 = 0 THEN i - 1 END,
@@ -195,7 +195,7 @@ class IndexUseEndToEndTest {
         db.sql(PostgresDdlGenerator.createCycleTable(cycles))
         db.sql(
             """
-            INSERT INTO "${cycles.name}" (id, task_type, status, starts_after, starts_after_end, finished_at)
+            INSERT INTO "${cycles.name}" (id, task_type, status, predecessor_id, awaited_predecessor_end, finished_at)
             SELECT 1000 + i, 'greet', CASE WHEN i <= 20 THEN 'CANCELLED' ELSE 'PLANNED' END,
                    CASE WHEN i > 20 THEN 1000 + i - 20 END, CASE WHEN i > 20 THEN 'ANY' END,
                    CASE WHEN i <= 20 THEN now() END

@@ -30,16 +30,16 @@ public sealed class TaskResourceAssignment<in P : Any> {
             public val name: String,
             maxRunning: Int? = null,
             maxStarts: Int? = null,
-            per: Duration? = null,
+            period: Duration? = null,
         ) : TaskResourceAssignment<Any>() {
             init {
                 require(name.isNotBlank()) { "resource name must not be blank" }
-                requireRatePair(maxStarts, per)
+                requireRatePair(maxStarts, period)
             }
 
             override val defaultLimit: ResourceLimit? = maxRunning?.let { ResourceLimit(name, it) }
 
-            override val defaultRate: ResourceRate? = createRate(name, maxStarts, per)
+            override val defaultRate: ResourceRate? = createRate(name, maxStarts, period)
 
             override fun resolveResource(payload: Any): String = name
         }
@@ -52,12 +52,12 @@ public sealed class TaskResourceAssignment<in P : Any> {
             pattern: String? = null,
             maxRunning: Int? = null,
             maxStarts: Int? = null,
-            per: Duration? = null,
+            period: Duration? = null,
         ) : TaskResourceAssignment<P>() {
             private val deriveResource: (P) -> String? = resolveResource
 
             init {
-                requireRatePair(maxStarts, per)
+                requireRatePair(maxStarts, period)
                 require((pattern == null) == (maxRunning == null && maxStarts == null)) {
                     "a pattern goes with a limit or a rate to seed: either needs the pattern, the pattern needs one"
                 }
@@ -66,7 +66,7 @@ public sealed class TaskResourceAssignment<in P : Any> {
             override val defaultLimit: ResourceLimit? =
                 if (pattern != null && maxRunning != null) ResourceLimit(pattern, maxRunning) else null
 
-            override val defaultRate: ResourceRate? = pattern?.let { createRate(it, maxStarts, per) }
+            override val defaultRate: ResourceRate? = pattern?.let { createRate(it, maxStarts, period) }
 
             override fun resolveResource(payload: P): String? = deriveResource(payload)
         }
@@ -77,7 +77,7 @@ public sealed class TaskResourceAssignment<in P : Any> {
 
         /**
          * A shared resource such as `"mail-server"`, with an optional limit and an optional rate to seed;
-         * [maxStarts] and [per] go together.
+         * [maxStarts] and [period] go together.
          */
         @JvmStatic
         @JvmOverloads
@@ -85,12 +85,12 @@ public sealed class TaskResourceAssignment<in P : Any> {
             name: String,
             maxRunning: Int? = null,
             maxStarts: Int? = null,
-            per: Duration? = null,
-        ): TaskResourceAssignment<Any> = Fixed(name, maxRunning, maxStarts, per)
+            period: Duration? = null,
+        ): TaskResourceAssignment<Any> = Fixed(name, maxRunning, maxStarts, period)
 
         /**
          * A resource per payload, with an optional [pattern] and a limit or a rate to seed for it,
-         * for example `fromPayload({ "customer:${it.id}" }, "customer:%", 2)`; [maxStarts] and [per] go together.
+         * for example `fromPayload({ "customer:${it.id}" }, "customer:%", 2)`; [maxStarts] and [period] go together.
          */
         @JvmStatic
         @JvmOverloads
@@ -99,23 +99,23 @@ public sealed class TaskResourceAssignment<in P : Any> {
             pattern: String? = null,
             maxRunning: Int? = null,
             maxStarts: Int? = null,
-            per: Duration? = null,
-        ): TaskResourceAssignment<P> = FromPayload(resolveResource, pattern, maxRunning, maxStarts, per)
+            period: Duration? = null,
+        ): TaskResourceAssignment<P> = FromPayload(resolveResource, pattern, maxRunning, maxStarts, period)
     }
 }
 
 private fun requireRatePair(
     maxStarts: Int?,
-    per: Duration?,
-) = require((maxStarts == null) == (per == null)) {
-    "maxStarts and per go together: a rate to seed needs both, none needs neither"
+    period: Duration?,
+) = require((maxStarts == null) == (period == null)) {
+    "maxStarts and period go together: a rate to seed needs both, none needs neither"
 }
 
 private fun createRate(
     name: String,
     maxStarts: Int?,
-    per: Duration?,
-): ResourceRate? = if (maxStarts != null && per != null) ResourceRate(name, maxStarts, per) else null
+    period: Duration?,
+): ResourceRate? = if (maxStarts != null && period != null) ResourceRate(name, maxStarts, period) else null
 
 private const val NANOS_PER_MILLI = 1_000_000
 
@@ -140,25 +140,25 @@ public class ResourceLimit(
 
 /**
  * A row of the resource rate table: at most [maxStarts] tasks of resources
- * matching [name] are claimed within any window of length [per] (ADR 0040).
+ * matching [name] are claimed within any window of length [period] (ADR 0040).
  */
 public class ResourceRate(
     /** An exact resource name or a `LIKE` pattern such as `partner-api:%`. */
     public val name: String,
     public val maxStarts: Int,
-    public val per: Duration,
+    public val period: Duration,
 ) {
     init {
         require(name.isNotBlank()) { "resource name must not be blank" }
         require(maxStarts >= 1) { "maxStarts must be at least 1; a limit of 0 or a block pauses a resource" }
-        require(per.toMillis() >= 1) { "per must be at least 1 ms, was $per" }
-        require(per.nano % NANOS_PER_MILLI == 0) { "per must be whole milliseconds, was $per" }
+        require(period.toMillis() >= 1) { "period must be at least 1 ms, was $period" }
+        require(period.nano % NANOS_PER_MILLI == 0) { "period must be whole milliseconds, was $period" }
     }
 
     override fun equals(other: Any?): Boolean =
-        other is ResourceRate && other.name == name && other.maxStarts == maxStarts && other.per == per
+        other is ResourceRate && other.name == name && other.maxStarts == maxStarts && other.period == period
 
-    override fun hashCode(): Int = (name.hashCode() * 31 + maxStarts) * 31 + per.hashCode()
+    override fun hashCode(): Int = (name.hashCode() * 31 + maxStarts) * 31 + period.hashCode()
 
-    override fun toString(): String = "ResourceRate($name <= $maxStarts per $per)"
+    override fun toString(): String = "ResourceRate($name <= $maxStarts per $period)"
 }

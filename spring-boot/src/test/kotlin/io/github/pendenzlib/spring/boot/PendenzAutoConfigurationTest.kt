@@ -7,6 +7,7 @@ import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskHandler
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.WorkerWakeUpStrategy
 import io.github.pendenzlib.claim.ClaimContext
 import io.github.pendenzlib.claim.ClaimRequest
 import io.github.pendenzlib.claim.ClaimStrategy
@@ -51,6 +52,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.context.SmartLifecycle
@@ -605,7 +607,7 @@ class PendenzAutoConfigurationTest {
         @Test
         fun `worker - refused write retry above half the lock timeout - startup fails naming the bound value`() {
             // Arrange
-            val app = app.withPropertyValues("pendenz.worker.refused-write-retry=31s")
+            val app = app.withPropertyValues("pendenz.worker.refused-write-retry-period=31s")
 
             // Act
             app.run { context ->
@@ -694,6 +696,19 @@ class PendenzAutoConfigurationTest {
                 // Assert
                 assertThat(context).hasFailed()
                 assertThat(context.failure()).contains("invoice_task_missing")
+            }
+        }
+
+        @Test
+        fun `schema check - table under the key of an earlier version - startup fails naming the default table`() {
+            // Arrange
+            val app = application(db, table.name, tableKey = "pendenz.table")
+
+            // Act
+            app.run { context ->
+                // Assert
+                assertThat(context).hasFailed()
+                assertThat(context.failure()).contains("pendenz_task")
             }
         }
 
@@ -936,21 +951,65 @@ class PendenzAutoConfigurationTest {
                 .count()
     }
 
-    @Test
-    fun `notify - switched on but the worker off - no listener takes a connection`() {
-        // Act
-        app.withPropertyValues("pendenz.worker.notify=true", "pendenz.worker.enabled=false").run { context ->
-            // Assert
-            assertThat(context).doesNotHaveBean(PostgresNotifyWorkerWakeUpStrategy::class.java)
-        }
-    }
+    @Nested
+    inner class WakeUpStrategy {
+        @Test
+        fun `wake-up strategy - notify but the worker off - no listener takes a connection`() {
+            // Arrange
+            val app = app.withPropertyValues("pendenz.worker.enabled=false")
 
-    @Test
-    fun `notify - switched on with the module present - listens on the table's channel`() {
-        // Act
-        app.withPropertyValues("pendenz.worker.notify=true").run { context ->
-            // Assert
-            assertThat(context).hasSingleBean(PostgresNotifyWorkerWakeUpStrategy::class.java)
+            // Act
+            app.withPropertyValues("pendenz.worker.wake-up-strategy=notify").run { context ->
+                // Assert
+                assertThat(context).doesNotHaveBean(PostgresNotifyWorkerWakeUpStrategy::class.java)
+            }
+        }
+
+        @Test
+        fun `wake-up strategy - notify with the module present - one notify strategy bean`() {
+            // Act
+            app.withPropertyValues("pendenz.worker.wake-up-strategy=notify").run { context ->
+                // Assert
+                assertThat(context).hasSingleBean(PostgresNotifyWorkerWakeUpStrategy::class.java)
+            }
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = ["pendenz.worker.wake-up-strategy=poll", "pendenz.worker.notify=true"])
+        fun `wake-up strategy - poll, or only the key of an earlier version - starts without a listener`(
+            property: String,
+        ) {
+            // Act
+            app.withPropertyValues(property).run { context ->
+                // Assert
+                assertThat(context).hasNotFailed().doesNotHaveBean(PostgresNotifyWorkerWakeUpStrategy::class.java)
+            }
+        }
+
+        @Test
+        fun `wake-up strategy - poll and a bean of the application - the worker waits through the bean`() {
+            // Arrange
+            val app = app.withUserConfiguration(ApplicationStrategy::class.java)
+
+            // Act
+            app.withPropertyValues("pendenz.worker.wake-up-strategy=poll").run { context ->
+                // Assert
+                val waits = context.getBean(AtomicInteger::class.java)
+                await atMost Duration.ofSeconds(10) untilAsserted { assertThat(waits.get()).isPositive() }
+            }
+        }
+
+        @Test
+        fun `wake-up strategy - notify and a bean of the application - startup fails naming both beans`() {
+            // Arrange
+            val app = app.withUserConfiguration(ApplicationStrategy::class.java)
+
+            // Act
+            app.withPropertyValues("pendenz.worker.wake-up-strategy=notify").run { context ->
+                // Assert
+                assertThat(context).hasFailed()
+                assertThat(context.failureChain()).contains("countingStrategy", "pendenzNotify")
+            }
         }
     }
 
@@ -961,6 +1020,19 @@ class PendenzAutoConfigurationTest {
 
         // Assert
         assertThatThrownBy(check).isInstanceOf(IllegalStateException::class.java).hasMessageContaining("ADR 0024")
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    class ApplicationStrategy {
+        @Bean
+        fun waits(): AtomicInteger = AtomicInteger()
+
+        @Bean
+        fun countingStrategy(waits: AtomicInteger): WorkerWakeUpStrategy =
+            WorkerWakeUpStrategy { types, atMost ->
+                waits.incrementAndGet()
+                WorkerWakeUpStrategy.POLLING.await(types, atMost)
+            }
     }
 
     @Configuration(proxyBeanMethods = false)

@@ -69,7 +69,7 @@ public object CycleStatusTransitionUtils {
 /**
  * How the cycle a planned cycle waits for has to have ended before the
  * planned one starts (ADR 0057). Stored verbatim in the cycle table's
- * `starts_after_end` column; a row without a value reads as [FINISHED].
+ * `awaited_predecessor_end` column; a row without a value reads as [FINISHED].
  *
  * For both values the predecessor has ended only when none of its tasks
  * is CANCELLED with a handler that has not returned: a task cancelled
@@ -78,7 +78,7 @@ public object CycleStatusTransitionUtils {
  * behind a planned cycle that was called off, which has no tasks, a
  * cycle with [ANY] is due whatever still runs in the cycles before it.
  */
-public enum class PredecessorEnd {
+public enum class AwaitedPredecessorEnd {
     /**
      * The predecessor is FINISHED, with or without failed tasks. Behind a cancelled one the cycle waits; a
      * cycle a rule of `cycleAfter` planned is called off there by the next pass for cycles (ADR 0067).

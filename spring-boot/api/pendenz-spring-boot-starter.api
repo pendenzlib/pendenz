@@ -20,12 +20,12 @@ public final class io/github/pendenzlib/spring/boot/PendenzProperties {
 	public final fun getMetrics ()Lio/github/pendenzlib/spring/boot/PendenzProperties$Metrics;
 	public final fun getSchedules ()Ljava/util/Map;
 	public final fun getSchemaCheck ()Z
-	public final fun getTable ()Ljava/lang/String;
+	public final fun getTaskTable ()Ljava/lang/String;
 	public final fun getTransactionManager ()Ljava/lang/String;
 	public final fun getWorker ()Lio/github/pendenzlib/spring/boot/PendenzProperties$Worker;
 	public final fun setIdType (Lio/github/pendenzlib/spring/boot/PendenzProperties$IdType;)V
 	public final fun setSchemaCheck (Z)V
-	public final fun setTable (Ljava/lang/String;)V
+	public final fun setTaskTable (Ljava/lang/String;)V
 	public final fun setTransactionManager (Ljava/lang/String;)V
 }
 
@@ -53,6 +53,14 @@ public final class io/github/pendenzlib/spring/boot/PendenzProperties$ScheduleSe
 	public final fun setZone (Ljava/lang/String;)V
 }
 
+public final class io/github/pendenzlib/spring/boot/PendenzProperties$WakeUpStrategyType : java/lang/Enum {
+	public static final field NOTIFY Lio/github/pendenzlib/spring/boot/PendenzProperties$WakeUpStrategyType;
+	public static final field POLL Lio/github/pendenzlib/spring/boot/PendenzProperties$WakeUpStrategyType;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/pendenzlib/spring/boot/PendenzProperties$WakeUpStrategyType;
+	public static fun values ()[Lio/github/pendenzlib/spring/boot/PendenzProperties$WakeUpStrategyType;
+}
+
 public final class io/github/pendenzlib/spring/boot/PendenzProperties$Worker {
 	public fun <init> ()V
 	public final fun getClockTolerance ()Ljava/time/Duration;
@@ -63,13 +71,13 @@ public final class io/github/pendenzlib/spring/boot/PendenzProperties$Worker {
 	public final fun getHeartbeatInterval ()Ljava/time/Duration;
 	public final fun getLockTimeout ()Ljava/time/Duration;
 	public final fun getMaintenanceInterval ()Ljava/time/Duration;
-	public final fun getNotify ()Z
 	public final fun getParallelism ()I
 	public final fun getPollInterval ()Ljava/time/Duration;
 	public final fun getPromotionBatchSize ()I
-	public final fun getRefusedWriteRetry ()Ljava/time/Duration;
+	public final fun getRefusedWriteRetryPeriod ()Ljava/time/Duration;
 	public final fun getRetentionBatchSize ()I
 	public final fun getShutdownTimeout ()Ljava/time/Duration;
+	public final fun getWakeUpStrategy ()Lio/github/pendenzlib/spring/boot/PendenzProperties$WakeUpStrategyType;
 	public final fun setClockTolerance (Ljava/time/Duration;)V
 	public final fun setCycleInterval (Ljava/time/Duration;)V
 	public final fun setEnabled (Z)V
@@ -78,13 +86,13 @@ public final class io/github/pendenzlib/spring/boot/PendenzProperties$Worker {
 	public final fun setHeartbeatInterval (Ljava/time/Duration;)V
 	public final fun setLockTimeout (Ljava/time/Duration;)V
 	public final fun setMaintenanceInterval (Ljava/time/Duration;)V
-	public final fun setNotify (Z)V
 	public final fun setParallelism (I)V
 	public final fun setPollInterval (Ljava/time/Duration;)V
 	public final fun setPromotionBatchSize (I)V
-	public final fun setRefusedWriteRetry (Ljava/time/Duration;)V
+	public final fun setRefusedWriteRetryPeriod (Ljava/time/Duration;)V
 	public final fun setRetentionBatchSize (I)V
 	public final fun setShutdownTimeout (Ljava/time/Duration;)V
+	public final fun setWakeUpStrategy (Lio/github/pendenzlib/spring/boot/PendenzProperties$WakeUpStrategyType;)V
 }
 
 public final class io/github/pendenzlib/spring/boot/ScheduleRegistration {

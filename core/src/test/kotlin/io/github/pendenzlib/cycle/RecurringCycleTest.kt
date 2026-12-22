@@ -193,11 +193,11 @@ class RecurringCycleTest {
 
                 // Assert
                 val (first, second) = pendenz.allCycles()
-                assertThat(first.startsAfter).isNull()
+                assertThat(first.predecessorId).isNull()
                 assertThat(second.status).isEqualTo(CycleStatus.PLANNED)
                 assertThat(second.startsAt).isEqualTo(Instant.parse("2026-10-19T14:10:00Z"))
-                assertThat(second.startsAfter).isEqualTo(first.id)
-                assertThat(second.startsAfterEnd).isEqualTo(PredecessorEnd.ANY)
+                assertThat(second.predecessorId).isEqualTo(first.id)
+                assertThat(second.awaitedPredecessorEnd).isEqualTo(AwaitedPredecessorEnd.ANY)
             }
 
         @Test
@@ -238,11 +238,11 @@ class RecurringCycleTest {
                 val third = pendenz.cycles.find(3)!!
                 assertThat(third.status).isEqualTo(CycleStatus.PLANNED)
                 assertThat(third.startsAt).isEqualTo(Instant.parse("2026-10-19T15:00:00Z"))
-                assertThat(third.startsAfter).isEqualTo(2L)
+                assertThat(third.predecessorId).isEqualTo(2L)
             }
 
         @Test
-        fun `pass - every changed to one hour - the planned cycle keeps 14 10, the next follows the new rule`() =
+        fun `pass - interval changed to one hour - the planned cycle keeps 14 10, the next follows the new rule`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = afterTheFirstCycle()
@@ -352,7 +352,7 @@ class RecurringCycleTest {
                 val next = pendenz.cycles.find(3)!!
                 assertThat(next.status).isEqualTo(CycleStatus.PLANNED)
                 assertThat(next.startsAt).isEqualTo(Instant.parse("2026-10-19T18:00:00Z"))
-                assertThat(next.startsAfter).isEqualTo(2L)
+                assertThat(next.predecessorId).isEqualTo(2L)
             }
 
         @Test
@@ -579,7 +579,7 @@ class RecurringCycleTest {
                 // Assert
                 val planned = pendenz.cycles.find(3)!!
                 assertThat(planned.startsAt).isEqualTo(Instant.parse("2026-10-19T14:10:00Z"))
-                assertThat(planned.startsAfter).isEqualTo(1L)
+                assertThat(planned.predecessorId).isEqualTo(1L)
             }
 
         @Test
@@ -657,7 +657,7 @@ class RecurringCycleTest {
                 val cycle = pendenz.allCycles().single()
                 assertThat(cycle.status).isEqualTo(CycleStatus.ACTIVE)
                 assertThat(cycle.startsAt).isEqualTo(clock.now)
-                assertThat(cycle.startsAfter).isNull()
+                assertThat(cycle.predecessorId).isNull()
             }
     }
 

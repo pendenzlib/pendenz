@@ -105,8 +105,8 @@ class SuccessorCycleTest {
                 // Assert
                 val successor = pendenz.cyclesOf(trendsType).single()
                 assertThat(successor.status).isEqualTo(CycleStatus.PLANNED)
-                assertThat(successor.startsAfter).isEqualTo(started)
-                assertThat(successor.startsAfterEnd).isEqualTo(PredecessorEnd.FINISHED)
+                assertThat(successor.predecessorId).isEqualTo(started)
+                assertThat(successor.awaitedPredecessorEnd).isEqualTo(AwaitedPredecessorEnd.FINISHED)
                 assertThat(successor.createdBy).isEqualTo(bySuccessor)
                 assertThat(successor.startsAt).isNull()
                 assertThat(successor.paused).isFalse()
@@ -126,11 +126,13 @@ class SuccessorCycleTest {
         @Test
         fun `start - rule with ANY - the successor asks for ANY`() =
             runBlocking<Unit> {
-                val pendenz = pendenz { cycleAfter(scanType, trendsType, PredecessorEnd.ANY) }
+                val pendenz = pendenz { cycleAfter(scanType, trendsType, AwaitedPredecessorEnd.ANY) }
 
                 pendenz.startScan()
 
-                assertThat(pendenz.cyclesOf(trendsType).single().startsAfterEnd).isEqualTo(PredecessorEnd.ANY)
+                assertThat(
+                    pendenz.cyclesOf(trendsType).single().awaitedPredecessorEnd,
+                ).isEqualTo(AwaitedPredecessorEnd.ANY)
             }
 
         @Test
@@ -146,7 +148,7 @@ class SuccessorCycleTest {
                 val started = pendenz.startScan()
 
                 // Assert
-                val successors = pendenz.allCycles().filter { it.startsAfter == started }
+                val successors = pendenz.allCycles().filter { it.predecessorId == started }
                 assertThat(successors.map { it.type }).containsExactly("compute-trends", "publish-report")
                 assertThat(successors).allSatisfy { assertThat(it.createdBy).isEqualTo(bySuccessor) }
             }
@@ -178,7 +180,7 @@ class SuccessorCycleTest {
                 // Assert
                 assertThat(before).isEmpty()
                 assertThat(pendenz.statusOf(planned)).isEqualTo(CycleStatus.ACTIVE)
-                assertThat(pendenz.cyclesOf(trendsType).single().startsAfter).isEqualTo(planned)
+                assertThat(pendenz.cyclesOf(trendsType).single().predecessorId).isEqualTo(planned)
             }
 
         @Test
@@ -238,7 +240,7 @@ class SuccessorCycleTest {
                 // Assert
                 val scans = pendenz.cyclesOf(scanType).map { it.id }
                 assertThat(scans).hasSize(2)
-                assertThat(pendenz.cyclesOf(trendsType).map { it.startsAfter }).containsExactlyElementsOf(scans)
+                assertThat(pendenz.cyclesOf(trendsType).map { it.predecessorId }).containsExactlyElementsOf(scans)
             }
     }
 
@@ -265,7 +267,7 @@ class SuccessorCycleTest {
                 // Assert
                 assertThat(pendenz.find(starting)!!.status).isEqualTo(TaskStatus.SUCCEEDED)
                 val started = pendenz.cyclesOf(scanType).single()
-                assertThat(pendenz.cyclesOf(trendsType).single().startsAfter).isEqualTo(started.id)
+                assertThat(pendenz.cyclesOf(trendsType).single().predecessorId).isEqualTo(started.id)
             }
 
         @Test
@@ -382,7 +384,7 @@ class SuccessorCycleTest {
         fun `pass - rule with ANY, predecessor CANCELLED - the successor starts`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = pendenz { cycleAfter(scanType, trendsType, PredecessorEnd.ANY) }
+                val pendenz = pendenz { cycleAfter(scanType, trendsType, AwaitedPredecessorEnd.ANY) }
                 val cancelled = pendenz.startScan()
                 pendenz.cycles.cancel(cancelled)
 
@@ -399,7 +401,7 @@ class SuccessorCycleTest {
                 val started = pendenz.startScan()
                 val successor = pendenz.cyclesOf(trendsType).single().id
                 val inAnHour = clock.now.plus(Duration.ofHours(1))
-                pendenz.cycles.replan(successor, startsAt = inAnHour, startsAfter = started)
+                pendenz.cycles.replan(successor, startsAt = inAnHour, predecessorId = started)
                 pendenz.runAndPass()
                 val finished = pendenz.statusOf(started)
                 pendenz.restart(store.getTasks().first().id)
@@ -481,7 +483,11 @@ class SuccessorCycleTest {
                 val pendenz = pendenz()
                 val started = pendenz.startScan()
                 val successor = pendenz.cyclesOf(trendsType).single().id
-                pendenz.cycles.replan(successor, startsAfter = started, startsAfterEnd = PredecessorEnd.ANY)
+                pendenz.cycles.replan(
+                    successor,
+                    predecessorId = started,
+                    awaitedPredecessorEnd = AwaitedPredecessorEnd.ANY,
+                )
                 pendenz.cycles.cancel(started)
 
                 pendenz.runMaintenance()
@@ -497,7 +503,7 @@ class SuccessorCycleTest {
                 val started = pendenz.startScan()
                 val byHand =
                     pendenz.cycles.plan(reportType) {
-                        startsAfter = started
+                        predecessorId = started
                         createdBy = "release-manager"
                     }
                 pendenz.cycles.cancel(started)
@@ -515,7 +521,7 @@ class SuccessorCycleTest {
                 pendenz.startScan()
                 val successor = pendenz.cyclesOf(trendsType).single().id
                 val other = pendenz.cycles.start(reportType, CycleTaskDefinition.of(repositories))
-                pendenz.cycles.replan(successor, startsAfter = other)
+                pendenz.cycles.replan(successor, predecessorId = other)
                 pendenz.cycles.cancel(other)
 
                 pendenz.runMaintenance()
@@ -687,7 +693,7 @@ class SuccessorCycleTest {
             val building =
                 building {
                     cycleAfter(scanType, trendsType)
-                    cycleAfter(scanType, trendsType, PredecessorEnd.ANY)
+                    cycleAfter(scanType, trendsType, AwaitedPredecessorEnd.ANY)
                 }
 
             assertThat(building).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("twice")

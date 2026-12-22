@@ -11,7 +11,7 @@ import java.time.Duration
 @ConfigurationProperties("pendenz")
 public class PendenzProperties {
     /** The task table, used when the application defines no `TaskTable` bean. */
-    public var table: String = TaskTable.DEFAULT_NAME
+    public var taskTable: String = TaskTable.DEFAULT_NAME
 
     /** The type of the table's id column; fixes the type argument of the `Pendenz` and `PendenzJava` beans. */
     public var idType: IdType = IdType.BIGINT
@@ -36,6 +36,15 @@ public class PendenzProperties {
     public enum class IdType {
         BIGINT,
         UUID,
+    }
+
+    /** The values of `pendenz.worker.wake-up-strategy`. */
+    public enum class WakeUpStrategyType {
+        /** Nothing but the poll interval. */
+        POLL,
+
+        /** LISTEN/NOTIFY; needs `pendenz-postgres-notify` and the trigger. */
+        NOTIFY,
     }
 
     /** `pendenz.worker.*`: whether this node runs a worker, and how; see [WorkerOptions]. */
@@ -63,16 +72,19 @@ public class PendenzProperties {
         public var failureLogInterval: Duration = WorkerOptions.DEFAULT_FAILURE_LOG_INTERVAL
 
         /** Unset, the default, is 300 ms or half the lock timeout where that is shorter. See ADR 0048. */
-        public var refusedWriteRetry: Duration? = null
+        public var refusedWriteRetryPeriod: Duration? = null
 
         /** How many due tasks one poll moves to `PENDING` at most. See ADR 0050. */
         public var promotionBatchSize: Int = WorkerOptions.DEFAULT_PROMOTION_BATCH_SIZE
 
-        /** Wake the worker through LISTEN/NOTIFY; needs `pendenz-postgres-notify` and the trigger. See ADR 0014. */
-        public var notify: Boolean = false
+        /**
+         * What wakes the worker before its poll interval has passed. A `WorkerWakeUpStrategy` bean of the
+         * application is used beside [WakeUpStrategyType.POLL]. See ADR 0014.
+         */
+        public var wakeUpStrategy: WakeUpStrategyType = WakeUpStrategyType.POLL
 
         internal fun toOptions(
-            wakeUp: WorkerWakeUpStrategy,
+            startedStrategy: WorkerWakeUpStrategy,
             claimStrategy: ClaimStrategy,
         ): WorkerOptions =
             WorkerOptions(
@@ -84,9 +96,9 @@ public class PendenzProperties {
                 shutdownTimeout = shutdownTimeout,
                 maintenanceInterval = maintenanceInterval,
                 retentionBatchSize = retentionBatchSize,
-                wakeUpStrategy = wakeUp,
+                wakeUpStrategy = startedStrategy,
                 claimStrategy = claimStrategy,
-                refusedWriteRetryPeriod = refusedWriteRetry,
+                refusedWriteRetryPeriod = refusedWriteRetryPeriod,
                 promotionBatchSize = promotionBatchSize,
                 cycleInterval = cycleInterval,
                 clockTolerance = clockTolerance,

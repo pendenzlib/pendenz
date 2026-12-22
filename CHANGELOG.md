@@ -20,7 +20,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   `onCycleMoved` after the start. Behind a cancelled predecessor the
   next pass for cycles calls the successor off and reports
   `CANCEL_CYCLE` with the creator as actor; the optional third
-  argument `PredecessorEnd.ANY` starts it there instead. The schema
+  argument `AwaitedPredecessorEnd.ANY` starts it there instead. The schema
   check reports a `created_by` column that is too narrow for the
   creator of a rule as an error, on the task table and on the cycle
   table. The builder of the Java facade has the same method, with
@@ -71,7 +71,7 @@ Before 1.0, a minor version may break the API; every break is named here.
 - `Pendenz.readSchedules()` and `PendenzJava.readSchedules()` read where every
   schedule stands: its newest occurrence, its last success and its next
   run (ADR 0034).
-- `pendenz-micrometer`: the gauges `pendenz.schedules.next` and
+- `pendenz-micrometer`: the gauges `pendenz.schedules.next.run` and
   `pendenz.schedules.last.success` per schedule, refreshed with the
   backlog gauges (ADR 0034).
 - `pendenz-spring-boot-starter`: `ScheduleRegistration` beans, and the
@@ -118,7 +118,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   `PostgresDdlGenerator.createResourceRateTable` and `createResourceStartTable`,
   operated with SQL or `resources.setRate`, `resources.removeRate` and
   `resources.readRates` on both facades; `TaskResourceAssignment.fixed` and
-  `fromPayload` seed a rate with `maxStarts` and `per`.
+  `fromPayload` seed a rate with `maxStarts` and `period`.
   `Pendenz.schema` reports both tables, and the Spring starter's schema
   check covers them. `TaskStore.resourceRates` and
   `SqlDialect.createResourceRateSql` have defaults, so custom stores
@@ -187,7 +187,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   and the listener receive the new `OutcomeNotRecordedException`, whose
   `isRefused` tells a refusal by the database from any other failure.
   `WorkerOptions.refusedWriteRetryPeriod`, `TaskType.refusedWriteRetryPeriod` and
-  `pendenz.worker.refused-write-retry` set how long a refused write is
+  `pendenz.worker.refused-write-retry-period` set how long a refused write is
   repeated, 300 ms by default (ADR 0048).
 - `TaskListener.onExpiredLockNotRecorded` reports a task whose lock
   expired and whose failed attempt the table does not take; the task
@@ -223,7 +223,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   `resumedAt` (ADR 0054).
 - Generated SQL: the functions `_hold(id, version, reason)` and
   `_resume(id, version, actor)`, the view `_on_hold`, and the column
-  `on_hold` of the cycle progress view (ADR 0054).
+  `on_hold_count` of the cycle progress view (ADR 0054).
 - `pendenz-micrometer`: the counter `pendenz.tasks.held` counts the
   tasks the rule of their type put on hold (ADR 0054).
 - `pendenz-mcp`: the answer of an enqueue that was held carries the
@@ -242,13 +242,13 @@ Before 1.0, a minor version may break the API; every break is named here.
   take `cycle paused` as a warning (ADR 0056).
 - Planned cycles (ADR 0057): `Pendenz.cycles.plan` stores a cycle as
   `CycleStatus.PLANNED`, a row without tasks, with a start time, a
-  predecessor (`startsAfter`, with `PredecessorEnd.FINISHED` or `ANY`),
+  predecessor (`predecessorId`, with `AwaitedPredecessorEnd.FINISHED` or `ANY`),
   or both; `cycles.replan` changes the plan, `cycles.cancel` and the
   generated cancel function call it off. The tasks come from
   `Pendenz.Builder.cycleSource(type, source)`, a `CycleSource` from the
   record of the planned cycle to a `CyclePlan` or, as a lambda, to
-  `CycleTaskDefinition`. `CycleRecord` gains `startsAt`, `startsAfter`,
-  `startsAfterEnd` and `startedAt`; `cycles.start` writes `startedAt`
+  `CycleTaskDefinition`. `CycleRecord` gains `startsAt`, `predecessorId`,
+  `awaitedPredecessorEnd` and `startedAt`; `cycles.start` writes `startedAt`
   as well. The listener hears `onCycleMoved` with `QueueOperation.PLAN_CYCLE` and
   `QueueOperation.REPLAN_CYCLE` and `onCycleStarted` for the start.
 - `WorkerOptions.cycleInterval`, with its builder method: how often a
@@ -256,7 +256,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   planned ones that are due. Unset, it is `maintenanceInterval`; zero
   turns the pass off on that worker (ADR 0057).
 - `PostgresDdlGenerator.createCycleTable` generates the columns `starts_at`,
-  `starts_after`, `starts_after_end` and `started_at` and the index
+  `predecessor_id`, `awaited_predecessor_end` and `started_at` and the index
   `<table>_planned_idx`; the progress view shows the four columns at
   its end; the schema check reports a cycle table without them as
   errors (ADR 0057).
@@ -264,7 +264,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   `cycles().replan` and `PendenzJava.Builder.cycleSource`
   (ADR 0057).
 - `pendenz-micrometer`: `pendenz.cycles.operations` counts
-  `action=plan` and `action=replan` (ADR 0057).
+  `operation=plan` and `operation=replan` (ADR 0057).
 - `pendenz-spring-boot-starter`: the property
   `pendenz.worker.cycle-interval` (ADR 0057).
 - `Pendenz.measureClockDifference()` returns how far the clock of the queue is
@@ -286,7 +286,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   `Builder.enableRecurringCycles()` keeps one planned cycle ahead for
   every task type that has a cycle source and a row in the table
   `pendenz_cycle_recurrence`. The rule of a row is
-  `CycleRecurrence.afterEnd(every)`, so long after the end of the last
+  `CycleRecurrence.afterEnd(interval)`, so long after the end of the last
   cycle, or `CycleRecurrence.cron(expression, zone)`.
   `CycleRecurrence.atInterval(interval, anchor)` is the third rule
   (ADR 0069): cycles start at the anchor and every interval after it,
@@ -297,7 +297,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   `readRecurrences` write and read the rows, as SQL does;
   `Builder.cycleRecurrence` declares a row that is inserted where the
   type has none. The cycles carry `recurrence:<type>` as creator and
-  wait for the last one with `PredecessorEnd.ANY`; the listener hears
+  wait for the last one with `AwaitedPredecessorEnd.ANY`; the listener hears
   `onCycleMoved` with `QueueOperation.PLAN_CYCLE`.
 - `CycleRecurrenceTable` with `CycleRecurrenceColumnMapping`,
   `PostgresDdlGenerator.createCycleRecurrenceTable` and
@@ -309,8 +309,10 @@ Before 1.0, a minor version may break the API; every break is named here.
   an error, or without a time zone, as a warning. A table created from
   a build after 0.5.0 without the column gets it with `ALTER TABLE
   pendenz_cycle_recurrence ADD COLUMN anchor timestamptz, ADD CHECK
-  (anchor IS NULL OR (every IS NOT NULL AND isfinite(anchor)))`,
-  before the build with the column is deployed: without it a queue
+  (anchor IS NULL OR (interval IS NOT NULL AND isfinite(anchor)))`,
+  after the instances of that build are stopped and its column `every`
+  is renamed to `interval` (ADR 0073), and before the build with the
+  column is deployed: without it a queue
   with a declared recurrence throws at the start of a worker and at
   `runPending`.
 - `TaskStore.cycleRecurrences` with the interface
@@ -464,6 +466,44 @@ Before 1.0, a minor version may break the API; every break is named here.
   compiles after the rename, and its function is no longer called: the
   default of `runAfterCommit` runs the block at once. This follows
   from the rules of the language and was not tried.
+- **Two configuration keys, a counter and a tag have a new name**
+  ([ADR 0072](docs/adr/0072-the-names-of-configuration-keys-metrics-and-tools.md)):
+
+  | 0.5.0 | Now |
+  |---|---|
+  | `pendenz.table` | `pendenz.task-table` |
+  | `pendenz.worker.notify=true` | `pendenz.worker.wake-up-strategy=notify`; the default is `poll` |
+  | counter `pendenz.tasks.operator` | `pendenz.tasks.operations` |
+  | tag `action` of `pendenz.tasks.operator` and `pendenz.cycles.operations` | `operation`, with the same values |
+  | `PendenzMetrics.OPERATOR`, `ACTION` | `TASK_OPERATIONS`, `OPERATION` |
+  | `PendenzProperties.table`, `PendenzProperties.Worker.notify` | `taskTable`, `wakeUpStrategy` |
+
+  The starter does not read the old keys. With `pendenz.table` alone the
+  queue uses `pendenz_task`, and the schema check fails the startup when
+  that table is missing; with `pendenz.schema-check=false`, or where
+  the table exists, nothing reports the key. With
+  `pendenz.worker.notify=true` alone the worker polls, without a
+  message. The configuration metadata marks both keys as errors for an
+  IDE. Spring Boot's properties migrator copies `pendenz.table` to the
+  new key and logs `pendenz.worker.notify` as an error. A dashboard or
+  an alert on the old counter or tag shows no data.
+- **The computed columns of the generated views have a new name**
+  ([ADR 0073](docs/adr/0073-the-default-names-of-the-schema.md)):
+
+  | View | 0.5.0 | Now |
+  |---|---|---|
+  | `_failures`, `_progress` | `tasks` | `task_count` |
+  | `_failures` | `first_failed`, `last_failed` | `first_failed_at`, `last_failed_at` |
+  | `_stuck` | `expired_for` | `lock_overdue_duration` |
+  | `_progress` | a column per status, such as `pending` | the same with `_count`, such as `pending_count` |
+  | `_progress` | `oldest_pending`, `newest_finished` | `oldest_due_at`, `last_finished_at` |
+
+  A view that exists keeps its columns until it is dropped and generated
+  again; a query on the old names fails from then on. What the columns
+  hold is unchanged. No column of a table that 0.5.0 generates is
+  renamed by this decision. Tables generated by a build between 0.5.0
+  and 0.6.0 have four columns under earlier names; the guide has the
+  statements under "A table created by an earlier version".
 - **Four loggers have a new name**, each with the name of its class:
   `io.github.pendenzlib.LockExpiry` is
   `io.github.pendenzlib.worker.ExpiredLockRecorder`,
@@ -623,7 +663,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   |---|---|---|
   | root | `payload` | `PayloadCodec`, `KotlinxJsonPayloadCodec`, `PayloadMapping`, `JsonPayloadMapping`, `ColumnPayloadMapping`, `PayloadColumn`, `PayloadRow`, `SqlType`, `PayloadMigrator`, `UnsupportedPayloadVersionException` |
   | root | `schedule` | `Schedule`, `ScheduleState` |
-  | root | `cycle` | `CycleTaskDefinition`, `CycleResource`, `CycleSource`, `CyclePlan`, `CycleRecord`, `CycleStatus`, `CycleStatusTransitionUtils`, `PredecessorEnd`, `CycleRecurrence`, `CycleRecurrenceSetting`, `CycleEvent` |
+  | root | `cycle` | `CycleTaskDefinition`, `CycleResource`, `CycleSource`, `CyclePlan`, `CycleRecord`, `CycleStatus`, `CycleStatusTransitionUtils`, `AwaitedPredecessorEnd`, `CycleRecurrence`, `CycleRecurrenceSetting`, `CycleEvent` |
   | root | `resource` | `TaskResourceAssignment`, `ResourceLimit`, `ResourceRate`, `ResourceBlock` |
   | root | `claim` | `ClaimStrategy`, `FairClaimStrategy`, `FifoClaimStrategy`, `ClaimContext`, `ClaimRequest` |
   | root | `listener` | `TaskListener`, `OperatorMove`, `QueueOperation`, `TaskInterceptor`, `LastErrorFormatter`, `CallerContextProvider` |
@@ -691,7 +731,7 @@ Before 1.0, a minor version may break the API; every break is named here.
 - **Constructors and the store seam** (ADR 0057): the constructors of
   `CycleRecord`, `CycleColumnMapping`, `CycleSql` and `WorkerOptions` gain
   parameters, appended after the existing ones. `NewCycle` gains
-  `status`, `startsAt`, `startsAfter`, `startsAfterEnd` and
+  `status`, `startsAt`, `predecessorId`, `awaitedPredecessorEnd` and
   `startedAt`; `NewCycle.started(...)` builds what `cycles.start`
   inserts. `CycleStore` gains `readDueCycles`, `lockDueCycle`,
   `startPlannedCycle`, `replanCycle` and `lockPredecessor`, with the

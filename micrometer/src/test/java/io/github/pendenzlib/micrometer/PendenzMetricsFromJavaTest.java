@@ -131,7 +131,7 @@ class PendenzMetricsFromJavaTest {
             metrics.refreshBacklogBlocking(pendenz.asKotlin());
 
             // Assert
-            double next = registry.find(PendenzMetrics.SCHEDULE_NEXT)
+            double next = registry.find(PendenzMetrics.SCHEDULE_NEXT_RUN)
                     .tags(PendenzMetrics.SCHEDULE, "hourly-greeting")
                     .timeGauge()
                     .value(TimeUnit.MINUTES);

@@ -22,7 +22,7 @@
   ],
   "properties": [
     {
-      "name": "pendenz.table",
+      "name": "pendenz.task-table",
       "type": "java.lang.String",
       "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties",
       "description": "The task table, used when the application defines no TaskTable bean.",
@@ -131,7 +131,7 @@
       "defaultValue": 1000
     },
     {
-      "name": "pendenz.worker.refused-write-retry",
+      "name": "pendenz.worker.refused-write-retry-period",
       "type": "java.time.Duration",
       "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
       "description": "How long the write of an outcome is repeated when the database refuses it, before the attempt is recorded as failed. At most half the lock timeout. Unset, the default, is 300 ms or half the lock timeout where that is shorter."
@@ -144,11 +144,11 @@
       "defaultValue": 10000
     },
     {
-      "name": "pendenz.worker.notify",
-      "type": "java.lang.Boolean",
+      "name": "pendenz.worker.wake-up-strategy",
+      "type": "io.github.pendenzlib.spring.boot.PendenzProperties$WakeUpStrategyType",
       "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
-      "description": "Wake the worker through LISTEN/NOTIFY instead of waiting for the poll interval. Needs pendenz-postgres-notify and the trigger from PostgresDdlGenerator.createNotifyTrigger.",
-      "defaultValue": false
+      "description": "What wakes the worker before its poll interval has passed.",
+      "defaultValue": "poll"
     },
     {
       "name": "pendenz.metrics.backlog-interval",
@@ -161,9 +161,52 @@
       "type": "java.util.Map<java.lang.String,io.github.pendenzlib.spring.boot.PendenzProperties$ScheduleSettings>",
       "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties",
       "description": "Per schedule declared by a ScheduleRegistration bean, keyed by its name: enabled (default true) switches it off, cron with zone replaces when it fires. A name that matches no such bean fails startup."
+    },
+    {
+      "name": "pendenz.table",
+      "type": "java.lang.String",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties",
+      "description": "Renamed; the starter no longer reads this key. See ADR 0072.",
+      "deprecation": {
+        "level": "error",
+        "replacement": "pendenz.task-table"
+      }
+    },
+    {
+      "name": "pendenz.worker.refused-write-retry",
+      "type": "java.time.Duration",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "description": "Renamed; the starter no longer reads this key. See ADR 0072.",
+      "deprecation": {
+        "level": "error",
+        "replacement": "pendenz.worker.refused-write-retry-period"
+      }
+    },
+    {
+      "name": "pendenz.worker.notify",
+      "type": "java.lang.Boolean",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "description": "Renamed; the starter no longer reads this key. See ADR 0072.",
+      "deprecation": {
+        "level": "error",
+        "replacement": "pendenz.worker.wake-up-strategy"
+      }
     }
   ],
   "hints": [
+    {
+      "name": "pendenz.worker.wake-up-strategy",
+      "values": [
+        {
+          "value": "poll",
+          "description": "Nothing but the poll interval."
+        },
+        {
+          "value": "notify",
+          "description": "LISTEN/NOTIFY. Needs pendenz-postgres-notify and the trigger from PostgresDdlGenerator.createNotifyTrigger."
+        }
+      ]
+    },
     {
       "name": "pendenz.id-type",
       "values": [

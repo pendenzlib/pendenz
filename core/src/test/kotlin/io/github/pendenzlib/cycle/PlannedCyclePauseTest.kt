@@ -237,8 +237,8 @@ class PlannedCyclePauseTest {
                 // Arrange
                 val pendenz = pendenz()
                 val first = pendenz.cycles.plan(sendInvoiceType) { paused = true }
-                val second = pendenz.cycles.plan(sendReminderType) { startsAfter = first }
-                val third = pendenz.cycles.plan(archiveType) { startsAfter = second }
+                val second = pendenz.cycles.plan(sendReminderType) { predecessorId = first }
+                val third = pendenz.cycles.plan(archiveType) { predecessorId = second }
 
                 repeat(2) { pendenz.runAndPass() }
 
@@ -253,8 +253,8 @@ class PlannedCyclePauseTest {
                 // Arrange
                 val pendenz = pendenz()
                 val first = pendenz.cycles.plan(sendInvoiceType) { paused = true }
-                val second = pendenz.cycles.plan(sendReminderType) { startsAfter = first }
-                val third = pendenz.cycles.plan(archiveType) { startsAfter = second }
+                val second = pendenz.cycles.plan(sendReminderType) { predecessorId = first }
+                val third = pendenz.cycles.plan(archiveType) { predecessorId = second }
 
                 // Act
                 pendenz.cycles.resume(first)
@@ -348,9 +348,9 @@ class PlannedCyclePauseTest {
                 val first = pendenz.cycles.plan(sendInvoiceType) { paused = true }
                 val second =
                     pendenz.cycles.plan(sendReminderType) {
-                        startsAfter = first
-                        startsAfterEnd =
-                            PredecessorEnd.ANY
+                        predecessorId = first
+                        awaitedPredecessorEnd =
+                            AwaitedPredecessorEnd.ANY
                     }
 
                 // Act
@@ -371,9 +371,9 @@ class PlannedCyclePauseTest {
                 val pendenz = pendenz()
                 val first = pendenz.cycles.plan(sendInvoiceType) { paused = true }
 
-                val second = pendenz.cycles.plan(sendReminderType) { startsAfter = first }
+                val second = pendenz.cycles.plan(sendReminderType) { predecessorId = first }
 
-                assertThat(pendenz.cycle(second).startsAfter).isEqualTo(first)
+                assertThat(pendenz.cycle(second).predecessorId).isEqualTo(first)
             }
     }
 

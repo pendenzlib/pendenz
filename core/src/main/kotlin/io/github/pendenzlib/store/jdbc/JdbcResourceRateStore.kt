@@ -34,7 +34,7 @@ internal class JdbcResourceRateStore(
     ) {
         bind.setString(rate.name)
         bind.setInt(rate.maxStarts)
-        bind.setLong(rate.per.toMillis())
+        bind.setLong(rate.period.toMillis())
     }
 
     override fun removeRate(
@@ -46,8 +46,8 @@ internal class JdbcResourceRateStore(
         transaction.jdbc.runQuery(sql.readRates, {}) { resultSet ->
             buildList {
                 while (resultSet.next()) {
-                    val window = Duration.ofMillis(resultSet.getLong(ResourceRateSql.PER_MILLIS_ALIAS))
-                    add(ResourceRate(resultSet.getString(columns.name), resultSet.getInt(columns.maxStarts), window))
+                    val period = Duration.ofMillis(resultSet.getLong(ResourceRateSql.PERIOD_MILLIS_ALIAS))
+                    add(ResourceRate(resultSet.getString(columns.name), resultSet.getInt(columns.maxStarts), period))
                 }
             }
         }

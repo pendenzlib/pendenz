@@ -8,7 +8,7 @@ import io.github.pendenzlib.cycle.CycleRecord;
 import io.github.pendenzlib.cycle.CycleStatus;
 import io.github.pendenzlib.cycle.CycleTaskDefinition;
 import io.github.pendenzlib.cycle.PlanOptions;
-import io.github.pendenzlib.cycle.PredecessorEnd;
+import io.github.pendenzlib.cycle.AwaitedPredecessorEnd;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.WorkerOptions;
@@ -59,7 +59,7 @@ class PlannedCyclesFromJavaTest {
             // Arrange
             Long first = pendenz.cycles().start(GREET_TYPE, CycleTaskDefinition.of(GUESTS));
             Long second = pendenz.cycles().plan(
-                    GREET_TYPE, PlanOptions.<Long>builder().startsAfter(first).startsAfterEnd(PredecessorEnd.FINISHED).build());
+                    GREET_TYPE, PlanOptions.<Long>builder().predecessorId(first).awaitedPredecessorEnd(AwaitedPredecessorEnd.FINISHED).build());
             pendenz.cycles().cancel(first);
 
             // Act
@@ -68,8 +68,8 @@ class PlannedCyclesFromJavaTest {
             // Assert
             CycleRecord<Long> cycle = pendenz.cycles().find(second).orElseThrow();
             assertThat(cycle.getStatus()).isEqualTo(CycleStatus.PLANNED);
-            assertThat(cycle.getStartsAfter()).isEqualTo(first);
-            assertThat(cycle.getStartsAfterEnd()).isEqualTo(PredecessorEnd.FINISHED);
+            assertThat(cycle.getPredecessorId()).isEqualTo(first);
+            assertThat(cycle.getAwaitedPredecessorEnd()).isEqualTo(AwaitedPredecessorEnd.FINISHED);
         }
     }
 
@@ -79,7 +79,7 @@ class PlannedCyclesFromJavaTest {
             // Arrange
             Long first = pendenz.cycles().start(GREET_TYPE, CycleTaskDefinition.of(GUESTS));
             Long second =
-                    pendenz.cycles().plan(GREET_TYPE, PlanOptions.<Long>builder().startsAfter(first).startsAfterEnd(PredecessorEnd.ANY).build());
+                    pendenz.cycles().plan(GREET_TYPE, PlanOptions.<Long>builder().predecessorId(first).awaitedPredecessorEnd(AwaitedPredecessorEnd.ANY).build());
             pendenz.cycles().cancel(first);
 
             // Act
@@ -190,8 +190,8 @@ class PlannedCyclesFromJavaTest {
             Instant nextWeek = Instant.now().plus(Duration.ofDays(7)).truncatedTo(ChronoUnit.MILLIS);
             PlanOptions<Long> options = PlanOptions.<Long>builder()
                     .startsAt(nextWeek)
-                    .startsAfter(first)
-                    .startsAfterEnd(PredecessorEnd.ANY)
+                    .predecessorId(first)
+                    .awaitedPredecessorEnd(AwaitedPredecessorEnd.ANY)
                     .description("reminders")
                     .createdBy("marketing")
                     .id(901L)
@@ -204,8 +204,8 @@ class PlannedCyclesFromJavaTest {
             CycleRecord<Long> cycle = pendenz.cycles().find(id).orElseThrow();
             assertThat(cycle.getId()).isEqualTo(901L);
             assertThat(cycle.getStartsAt()).isEqualTo(nextWeek);
-            assertThat(cycle.getStartsAfter()).isEqualTo(first);
-            assertThat(cycle.getStartsAfterEnd()).isEqualTo(PredecessorEnd.ANY);
+            assertThat(cycle.getPredecessorId()).isEqualTo(first);
+            assertThat(cycle.getAwaitedPredecessorEnd()).isEqualTo(AwaitedPredecessorEnd.ANY);
             assertThat(cycle.getDescription()).isEqualTo("reminders");
             assertThat(cycle.getCreatedBy()).isEqualTo("marketing");
         }
