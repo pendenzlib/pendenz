@@ -404,3 +404,15 @@ were not taken.
 - The new tests were run against the old column names, with the
   properties under their new names: all seven failed, and with them 35 existing cases that
   name a column.
+
+## Noted in the review of the implementation (2026-12-22)
+
+- The private function `parsePredecessorEnd` of `JdbcCycleStore` had
+  kept its name; it is `parseAwaitedPredecessorEnd` now.
+- The API files of `core` and `core-java` differ from those before in
+  the names of this decision only, compared after the names were
+  replaced in the old files.
+- A cycle table that maps a column to the name of a computed column of
+  `_progress`, such as `last_finished_at`, would have that name twice,
+  and PostgreSQL would refuse the view (derived, not run). The names
+  before had the same limit.

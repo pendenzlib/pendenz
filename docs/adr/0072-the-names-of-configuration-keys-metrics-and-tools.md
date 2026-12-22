@@ -138,8 +138,8 @@ value.
   `held`, `finished`, `blocked`) or a noun (`wait`, `execution`,
   `backlog`, `operations`). Words below that are separated by dots,
   as Micrometer's own names are; a registry renders them in its own
-  form (Prometheus: `pendenz_schedules_next_run_seconds`, derived from
-  Micrometer's naming convention for a time gauge, not run).
+  form (Prometheus: `pendenz_schedules_next_run_seconds`, read from a
+  scrape).
 - **A tag key** is a word of the table of ADR 0071 where one fits
   (`type`, `operation`), otherwise a noun (`status`, `outcome`,
   `exception`, `schedule`, `failures`).
@@ -225,7 +225,7 @@ matches no property (`ignoreUnknownFields` is true by default):
 | `pendenz.worker.notify=true` | The worker waits for the poll interval instead of a notification, without a message. |
 | `pendenz.worker.refused-write-retry=...` | The default applies, without a message. No release had the key. |
 
-The changelog names the three cases.
+The changelog names the first two, whose keys were in v0.5.0.
 
 The renamed meters have no such path: a dashboard or an alert on an
 old name or on the tag `action` shows no data. The changelog lists the
@@ -423,7 +423,36 @@ were not taken.
   for this ADR and ADR 0073; the skill `adr-draft` names both too.
 - Of the three cases of a kept key, two have a test: `pendenz.table`
   and `pendenz.worker.notify`. What the properties migrator does was
-  read in its source and not run.
+  read in its source, and run in the review below.
 - The new tests were run against the old names: both of `micrometer`
   failed; in `spring-boot` the test of the kept `pendenz.table` failed,
   and with it every test that sets the table by the new key.
+
+## Noted in the review of the implementation (2026-12-22)
+
+No difference in behaviour from the decision was found. Fixed:
+
+- The text said that the changelog names all three kept keys. It names
+  the two that a release had; the text is corrected.
+- A test of `wake-up-strategy=notify` was named after the channel of
+  the table and checks that there is one bean of the notify strategy;
+  its name says that now. No test of the starter shows that a
+  notification wakes the worker.
+- The skill `adr-implement` names this ADR and ADR 0073.
+
+Run in the review, in throwaway tests:
+
+- Spring Boot's properties migrator 4.0.9 copies `pendenz.table` and
+  `pendenz.worker.refused-write-retry` to the new keys, and reports
+  `pendenz.worker.notify` as a key with an incompatible target type.
+- A Prometheus registry renders `pendenz_schedules_next_run_seconds`
+  and `pendenz_tasks_operations_total`.
+- A value of `wake-up-strategy` that is none, such as `true`, fails
+  the startup.
+- With the old condition and the old metadata seven cases of
+  `spring-boot` fail.
+
+Left as it is, by the maintainer's decision: `notify` without
+`pendenz-postgres-notify` on the classpath starts and polls, without a
+message. The code before had the same condition on the class, and
+this ADR changes no behaviour.
