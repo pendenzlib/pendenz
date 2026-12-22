@@ -321,7 +321,7 @@ class HoldEndToEndTest {
 
                 // Assert
                 assertThat(
-                    db.long("""SELECT on_hold FROM "${cycleTable.name}_progress" WHERE id = $cycle"""),
+                    db.long("""SELECT on_hold_count FROM "${cycleTable.name}_progress" WHERE id = $cycle"""),
                 ).isEqualTo(3)
             }
     }

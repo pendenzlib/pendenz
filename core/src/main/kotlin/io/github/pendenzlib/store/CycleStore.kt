@@ -1,10 +1,10 @@
 package io.github.pendenzlib.store
 
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.cycle.AwaitedPredecessorEnd
 import io.github.pendenzlib.cycle.CycleRecord
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.FinishedCycle
-import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.payload.PayloadColumn
 import java.time.Instant
 
@@ -98,7 +98,7 @@ public interface CycleStore<ID : Any> {
      * The PLANNED cycles of [types] that are due at [now], in the order of their ids (ADR 0057): the cycle
      * is not paused (ADR 0064), the start time is null or not after [now], and the cycle named as
      * predecessor is null or has ended as the row asks, FINISHED, or FINISHED or CANCELLED for
-     * [PredecessorEnd.ANY]. A predecessor one of whose tasks is
+     * [AwaitedPredecessorEnd.ANY]. A predecessor one of whose tasks is
      * CANCELLED and still has a lock has not ended: a handler of it has not returned (ADR 0061). Locks nothing.
      */
     public fun readDueCycles(
@@ -168,8 +168,8 @@ public interface CycleStore<ID : Any> {
         transaction: StoreTransaction,
         id: ID,
         startsAt: Instant?,
-        startsAfter: ID?,
-        startsAfterEnd: PredecessorEnd?,
+        predecessorId: ID?,
+        awaitedPredecessorEnd: AwaitedPredecessorEnd?,
     ): Boolean
 
     /**
@@ -261,10 +261,10 @@ public interface CycleStore<ID : Any> {
 
     /**
      * Cancels the successors of rules that wait behind a cancelled cycle and returns them (ADR 0067): every
-     * PLANNED cycle that is not paused, whose creator starts with [creatorPrefix], whose `starts_after_end`
-     * is not [PredecessorEnd.ANY], and whose predecessor is CANCELLED. A `starts_after_end` that is null or
-     * no [PredecessorEnd] counts as FINISHED, as [readDueCycles] reads it. Each becomes CANCELLED with [now] as
-     * the time it finished, and its version is incremented.
+     * PLANNED cycle that is not paused, whose creator starts with [creatorPrefix], whose `awaited_predecessor_end`
+     * is not [AwaitedPredecessorEnd.ANY], and whose predecessor is CANCELLED. An `awaited_predecessor_end` that is
+     * null or no [AwaitedPredecessorEnd] counts as FINISHED, as [readDueCycles] reads it. Each becomes CANCELLED
+     * with [now] as the time it finished, and its version is incremented.
      *
      * A store on a database skips a row another transaction holds and waits for none; the next call reads
      * the row again. The method has no default: a store that compiled unchanged would leave the successors
@@ -296,8 +296,8 @@ public class NewCycle<ID : Any>(
     public val createdBy: String?,
     public val status: CycleStatus,
     public val startsAt: Instant?,
-    public val startsAfter: ID?,
-    public val startsAfterEnd: PredecessorEnd?,
+    public val predecessorId: ID?,
+    public val awaitedPredecessorEnd: AwaitedPredecessorEnd?,
     public val startedAt: Instant?,
     public val paused: Boolean,
 ) {

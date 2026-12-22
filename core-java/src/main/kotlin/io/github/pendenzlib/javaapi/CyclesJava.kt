@@ -2,6 +2,7 @@ package io.github.pendenzlib.javaapi
 
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.cycle.AwaitedPredecessorEnd
 import io.github.pendenzlib.cycle.CycleOptions
 import io.github.pendenzlib.cycle.CycleRecord
 import io.github.pendenzlib.cycle.CycleRecurrence
@@ -9,7 +10,6 @@ import io.github.pendenzlib.cycle.CycleRecurrenceSetting
 import io.github.pendenzlib.cycle.CycleService
 import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.cycle.PlanOptions
-import io.github.pendenzlib.cycle.PredecessorEnd
 import java.sql.Connection
 import java.sql.SQLException
 import java.time.Instant
@@ -68,9 +68,9 @@ public class CyclesJava<ID : Any> internal constructor(
     public fun replan(
         id: ID,
         startsAt: Instant?,
-        startsAfter: ID?,
-        startsAfterEnd: PredecessorEnd?,
-    ): Boolean = runBlockingUnchecked { cycles.replan(id, startsAt, startsAfter, startsAfterEnd) }
+        predecessorId: ID?,
+        awaitedPredecessorEnd: AwaitedPredecessorEnd?,
+    ): Boolean = runBlockingUnchecked { cycles.replan(id, startsAt, predecessorId, awaitedPredecessorEnd) }
 
     /** Changes the plan of a cycle inside the caller's transaction; the caller commits. */
     @Throws(SQLException::class)
@@ -78,9 +78,9 @@ public class CyclesJava<ID : Any> internal constructor(
         connection: Connection,
         id: ID,
         startsAt: Instant?,
-        startsAfter: ID?,
-        startsAfterEnd: PredecessorEnd?,
-    ): Boolean = runJdbcCall { cycles.replan(connection, id, startsAt, startsAfter, startsAfterEnd) }
+        predecessorId: ID?,
+        awaitedPredecessorEnd: AwaitedPredecessorEnd?,
+    ): Boolean = runJdbcCall { cycles.replan(connection, id, startsAt, predecessorId, awaitedPredecessorEnd) }
 
     /** Reads a cycle back, empty when there is none. */
     public fun find(id: ID): Optional<CycleRecord<ID>> = Optional.ofNullable(runBlockingUnchecked { cycles.find(id) })

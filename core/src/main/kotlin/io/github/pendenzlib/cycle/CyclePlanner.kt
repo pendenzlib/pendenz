@@ -13,8 +13,8 @@ import java.time.Instant
 internal class CycleReplanRequest<ID : Any>(
     val id: ID,
     val startsAt: Instant?,
-    val startsAfter: ID?,
-    val startsAfterEnd: PredecessorEnd?,
+    val predecessorId: ID?,
+    val awaitedPredecessorEnd: AwaitedPredecessorEnd?,
     val actor: String?,
 )
 
@@ -34,8 +34,8 @@ internal class CyclePlanner<ID : Any>(
     fun plan(
         type: TaskType<*>,
         startsAt: Instant?,
-        startsAfter: ID?,
-        startsAfterEnd: PredecessorEnd?,
+        predecessorId: ID?,
+        awaitedPredecessorEnd: AwaitedPredecessorEnd?,
         description: String?,
         createdBy: String?,
         id: ID?,
@@ -54,8 +54,8 @@ internal class CyclePlanner<ID : Any>(
             createdBy = createdBy,
             status = CycleStatus.PLANNED,
             startsAt = startsAt,
-            startsAfter = startsAfter,
-            startsAfterEnd = resolveStartsAfterEnd(startsAfter, startsAfterEnd),
+            predecessorId = predecessorId,
+            awaitedPredecessorEnd = resolveAwaitedPredecessorEnd(predecessorId, awaitedPredecessorEnd),
             startedAt = null,
             paused = paused,
         )
@@ -66,7 +66,7 @@ internal class CyclePlanner<ID : Any>(
         transaction: StoreTransaction,
         plan: NewCycle<ID>,
     ): CycleEvent<ID> {
-        requirePredecessor(transaction, plan.startsAfter, plan.startsAfterEnd)
+        requirePredecessor(transaction, plan.predecessorId, plan.awaitedPredecessorEnd)
         val id = cycles().insertCycle(transaction, plan)
         return CycleEvent(id, plan.type, QueueOperation.PLAN_CYCLE, null, CycleStatus.PLANNED, plan.createdBy, 0, 0)
     }
@@ -75,11 +75,17 @@ internal class CyclePlanner<ID : Any>(
     fun change(
         id: ID,
         startsAt: Instant?,
-        startsAfter: ID?,
-        startsAfterEnd: PredecessorEnd?,
+        predecessorId: ID?,
+        awaitedPredecessorEnd: AwaitedPredecessorEnd?,
         actor: String?,
     ): CycleReplanRequest<ID> =
-        CycleReplanRequest(id, startsAt, startsAfter, resolveStartsAfterEnd(startsAfter, startsAfterEnd), actor)
+        CycleReplanRequest(
+            id,
+            startsAt,
+            predecessorId,
+            resolveAwaitedPredecessorEnd(predecessorId, awaitedPredecessorEnd),
+            actor,
+        )
 
     /**
      * Writes [change] if its cycle is still PLANNED; null, with nothing
@@ -91,25 +97,33 @@ internal class CyclePlanner<ID : Any>(
     ): CycleEvent<ID>? {
         val id = change.id
         val cycle = cycles().findCycle(transaction, id)?.takeIf { it.status == CycleStatus.PLANNED } ?: return null
-        require(change.startsAfter != id) { "cycle $id cannot start after itself" }
-        requirePredecessor(transaction, change.startsAfter, change.startsAfterEnd)?.let {
+        require(change.predecessorId != id) { "cycle $id cannot start after itself" }
+        requirePredecessor(transaction, change.predecessorId, change.awaitedPredecessorEnd)?.let {
             requireNotWaitingFor(transaction, it, id)
         }
-        val changed = cycles().replanCycle(transaction, id, change.startsAt, change.startsAfter, change.startsAfterEnd)
+        val changed =
+            cycles().replanCycle(
+                transaction,
+                id,
+                change.startsAt,
+                change.predecessorId,
+                change.awaitedPredecessorEnd,
+            )
         if (!changed) return null
         val planned = CycleStatus.PLANNED
         return CycleEvent(id, cycle.type, QueueOperation.REPLAN_CYCLE, planned, planned, change.actor, 0, 0)
     }
 
     /** What is stored as the end asked of a predecessor: FINISHED unless given, nothing without a predecessor. */
-    private fun resolveStartsAfterEnd(
-        startsAfter: ID?,
-        startsAfterEnd: PredecessorEnd?,
-    ): PredecessorEnd? {
-        require(startsAfter != null || startsAfterEnd == null) {
-            "startsAfterEnd says how the cycle named by startsAfter has to have ended; there is no startsAfter"
+    private fun resolveAwaitedPredecessorEnd(
+        predecessorId: ID?,
+        awaitedPredecessorEnd: AwaitedPredecessorEnd?,
+    ): AwaitedPredecessorEnd? {
+        require(predecessorId != null || awaitedPredecessorEnd == null) {
+            "awaitedPredecessorEnd says how the cycle named by predecessorId has to have ended; " +
+                "there is no predecessorId"
         }
-        return if (startsAfter == null) null else startsAfterEnd ?: PredecessorEnd.FINISHED
+        return if (predecessorId == null) null else awaitedPredecessorEnd ?: AwaitedPredecessorEnd.FINISHED
     }
 
     /**
@@ -119,22 +133,23 @@ internal class CyclePlanner<ID : Any>(
      */
     private fun requirePredecessor(
         transaction: StoreTransaction,
-        startsAfter: ID?,
-        startsAfterEnd: PredecessorEnd?,
+        predecessorId: ID?,
+        awaitedPredecessorEnd: AwaitedPredecessorEnd?,
     ): CycleRecord<ID>? {
-        if (startsAfter == null) return null
+        if (predecessorId == null) return null
         val predecessor =
-            requireNotNull(cycles().lockPredecessor(transaction, startsAfter)) {
-                "there is no cycle $startsAfter to start after"
+            requireNotNull(cycles().lockPredecessor(transaction, predecessorId)) {
+                "there is no cycle $predecessorId to start after"
             }
-        require(predecessor.status != CycleStatus.CANCELLED || startsAfterEnd == PredecessorEnd.ANY) {
-            "cycle $startsAfter is CANCELLED and will not be FINISHED; ask for PredecessorEnd.ANY to start after it"
+        require(predecessor.status != CycleStatus.CANCELLED || awaitedPredecessorEnd == AwaitedPredecessorEnd.ANY) {
+            "cycle $predecessorId is CANCELLED and will not be FINISHED; " +
+                "ask for AwaitedPredecessorEnd.ANY to start after it"
         }
         return predecessor
     }
 
     /**
-     * Follows `starts_after` from [predecessor] through the planned cycles
+     * Follows `predecessor_id` from [predecessor] through the planned cycles
      * and refuses a chain that arrives at the cycle [id]: the two would
      * wait for each other. A chain that ends, or runs in a circle without
      * [id], is none of this call's business.
@@ -147,7 +162,7 @@ internal class CyclePlanner<ID : Any>(
         val seen = HashSet<ID>()
         var current: CycleRecord<ID>? = predecessor
         while (current != null && current.status == CycleStatus.PLANNED && seen.add(current.id)) {
-            val next = current.startsAfter ?: return
+            val next = current.predecessorId ?: return
             require(next != id) { "cycle ${predecessor.id} waits for cycle $id; the two would wait for each other" }
             current = cycles().findCycle(transaction, next)
         }

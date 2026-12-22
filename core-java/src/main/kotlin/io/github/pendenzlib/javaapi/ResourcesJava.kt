@@ -28,13 +28,13 @@ public class ResourcesJava internal constructor(
 
     /**
      * Sets how many tasks of a resource, or of a `LIKE` pattern, may be claimed within any window of length
-     * [per]. See [ResourceService.setRate].
+     * [period]. See [ResourceService.setRate].
      */
     public fun setRate(
         name: String,
         maxStarts: Int,
-        per: Duration,
-    ): Unit = runBlockingUnchecked { resources.setRate(name, maxStarts, per) }
+        period: Duration,
+    ): Unit = runBlockingUnchecked { resources.setRate(name, maxStarts, period) }
 
     /** Removes the rate for [name]. See [ResourceService.removeRate]. */
     public fun removeRate(name: String): Boolean = runBlockingUnchecked { resources.removeRate(name) }

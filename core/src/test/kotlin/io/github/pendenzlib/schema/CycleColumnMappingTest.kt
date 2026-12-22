@@ -30,8 +30,8 @@ class CycleColumnMappingTest {
                     .finishedAt("c_finished_at")
                     .version("c_version")
                     .startsAt("c_starts_at")
-                    .startsAfter("c_starts_after")
-                    .startsAfterEnd("c_starts_after_end")
+                    .predecessorId("c_predecessor_id")
+                    .awaitedPredecessorEnd("c_awaited_predecessor_end")
                     .startedAt("c_started_at")
                     .paused("c_paused")
                     .build()
@@ -47,8 +47,8 @@ class CycleColumnMappingTest {
                     finishedAt = "c_finished_at",
                     version = "c_version",
                     startsAt = "c_starts_at",
-                    startsAfter = "c_starts_after",
-                    startsAfterEnd = "c_starts_after_end",
+                    predecessorId = "c_predecessor_id",
+                    awaitedPredecessorEnd = "c_awaited_predecessor_end",
                     startedAt = "c_started_at",
                     paused = "c_paused",
                 )

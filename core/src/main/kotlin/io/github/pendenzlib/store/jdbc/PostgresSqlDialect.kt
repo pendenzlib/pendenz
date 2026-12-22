@@ -2,9 +2,9 @@ package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.cycle.AwaitedPredecessorEnd
 import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.cycle.CycleStatus
-import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.schema.CycleRecurrenceTable
@@ -112,21 +112,21 @@ public object PostgresSqlDialect : SqlDialect {
         val quotedRateTable = SqlIdentifierQuoter.quoteTable(rateTable.name)
         val name = SqlIdentifierQuoter.quoteColumn(rateTable.columnMapping.name)
         val maxStarts = SqlIdentifierQuoter.quoteColumn(rateTable.columnMapping.maxStarts)
-        val window = SqlIdentifierQuoter.quoteColumn(rateTable.columnMapping.per)
+        val period = SqlIdentifierQuoter.quoteColumn(rateTable.columnMapping.period)
         val quotedStartTable = SqlIdentifierQuoter.quoteTable(startTable.name)
         val resource = SqlIdentifierQuoter.quoteColumn(startTable.columnMapping.resource)
         val startedAt = SqlIdentifierQuoter.quoteColumn(startTable.columnMapping.startedAt)
         val values = "VALUES (?, ?, ? * interval '1 millisecond')"
         return ResourceRateSql(
             setRate =
-                "INSERT INTO $quotedRateTable ($name, $maxStarts, $window) $values " +
-                    "ON CONFLICT ($name) DO UPDATE SET $maxStarts = EXCLUDED.$maxStarts, $window = EXCLUDED.$window",
+                "INSERT INTO $quotedRateTable ($name, $maxStarts, $period) $values " +
+                    "ON CONFLICT ($name) DO UPDATE SET $maxStarts = EXCLUDED.$maxStarts, $period = EXCLUDED.$period",
             seedRate =
-                "INSERT INTO $quotedRateTable ($name, $maxStarts, $window) $values ON CONFLICT ($name) DO NOTHING",
+                "INSERT INTO $quotedRateTable ($name, $maxStarts, $period) $values ON CONFLICT ($name) DO NOTHING",
             removeRate = "DELETE FROM $quotedRateTable WHERE $name = ?",
             readRates =
-                "SELECT $name, $maxStarts, (extract(epoch FROM $window) * 1000)::bigint " +
-                    "AS ${ResourceRateSql.PER_MILLIS_ALIAS} FROM $quotedRateTable ORDER BY $name",
+                "SELECT $name, $maxStarts, (extract(epoch FROM $period) * 1000)::bigint " +
+                    "AS ${ResourceRateSql.PERIOD_MILLIS_ALIAS} FROM $quotedRateTable ORDER BY $name",
             // The first condition reads only the longest window through the index on the start time; the
             // lateral join then finds each start's rate, the longest name first, ties by name as in the poll.
             countStartsPerResource =
@@ -134,11 +134,11 @@ public object PostgresSqlDialect : SqlDialect {
                 SELECT s.$resource, count(*) AS ${ResourceRateSql.STARTS_COUNT_ALIAS}
                 FROM $quotedStartTable s
                 CROSS JOIN LATERAL (
-                    SELECT r.$window FROM $quotedRateTable r WHERE s.$resource LIKE r.$name
+                    SELECT r.$period FROM $quotedRateTable r WHERE s.$resource LIKE r.$name
                     ORDER BY length(r.$name) DESC, r.$name LIMIT 1
                 ) m
-                WHERE s.$startedAt > CAST(? AS timestamptz) - (SELECT max($window) FROM $quotedRateTable)
-                  AND s.$startedAt > CAST(? AS timestamptz) - m.$window
+                WHERE s.$startedAt > CAST(? AS timestamptz) - (SELECT max($period) FROM $quotedRateTable)
+                  AND s.$startedAt > CAST(? AS timestamptz) - m.$period
                 GROUP BY s.$resource
                 """.trimIndent(),
             recordStarts =
@@ -248,23 +248,23 @@ public object PostgresSqlDialect : SqlDialect {
         val cycleStatus = SqlIdentifierQuoter.quoteColumn(cycleTable.columnMapping.status)
         val type = SqlIdentifierQuoter.quoteColumn(columns.type)
         val enabled = SqlIdentifierQuoter.quoteColumn(columns.enabled)
-        val every = SqlIdentifierQuoter.quoteColumn(columns.every)
+        val interval = SqlIdentifierQuoter.quoteColumn(columns.interval)
         val cron = SqlIdentifierQuoter.quoteColumn(columns.cron)
         val zone = SqlIdentifierQuoter.quoteColumn(columns.zone)
         val anchor = SqlIdentifierQuoter.quoteColumn(columns.anchor)
         val insert =
-            "INSERT INTO $quotedTable ($type, $enabled, $every, $cron, $zone, $anchor) " +
+            "INSERT INTO $quotedTable ($type, $enabled, $interval, $cron, $zone, $anchor) " +
                 "VALUES (?, ?, CAST(? AS bigint) * interval '1 millisecond', ?, ?, ?)"
         // The months tell an interval by the calendar from one of a fixed length; a year counts as twelve
         val row =
             "$type, $enabled, $cron, $zone, $anchor, " +
-                "(extract(epoch FROM $every) * 1000)::bigint AS ${CycleRecurrenceSql.EVERY_MILLIS_ALIAS}, " +
-                "coalesce(extract(year FROM $every) * 12 + extract(month FROM $every), 0)::int " +
-                "AS ${CycleRecurrenceSql.EVERY_MONTHS_ALIAS}"
+                "(extract(epoch FROM $interval) * 1000)::bigint AS ${CycleRecurrenceSql.INTERVAL_MILLIS_ALIAS}, " +
+                "coalesce(extract(year FROM $interval) * 12 + extract(month FROM $interval), 0)::int " +
+                "AS ${CycleRecurrenceSql.INTERVAL_MONTHS_ALIAS}"
         return CycleRecurrenceSql(
             setRecurrence =
                 "$insert ON CONFLICT ($type) DO UPDATE SET $enabled = EXCLUDED.$enabled, " +
-                    "$every = EXCLUDED.$every, $cron = EXCLUDED.$cron, $zone = EXCLUDED.$zone, " +
+                    "$interval = EXCLUDED.$interval, $cron = EXCLUDED.$cron, $zone = EXCLUDED.$zone, " +
                     "$anchor = EXCLUDED.$anchor",
             seedRecurrence = "$insert ON CONFLICT ($type) DO NOTHING",
             removeRecurrence = "DELETE FROM $quotedTable WHERE $type = ?",
@@ -303,8 +303,8 @@ public object PostgresSqlDialect : SqlDialect {
                 cycleColumns.createdAt,
                 cycleColumns.createdBy,
                 cycleColumns.startsAt,
-                cycleColumns.startsAfter,
-                cycleColumns.startsAfterEnd,
+                cycleColumns.predecessorId,
+                cycleColumns.awaitedPredecessorEnd,
                 cycleColumns.startedAt,
                 cycleColumns.paused,
                 cycleColumns.version,
@@ -327,12 +327,12 @@ public object PostgresSqlDialect : SqlDialect {
             cycle.${cycleColumns.status} = $planned
               AND cycle.${cycleColumns.paused} IS NOT TRUE
               AND (cycle.${cycleColumns.startsAt} IS NULL OR cycle.${cycleColumns.startsAt} <= ?)
-              AND (cycle.${cycleColumns.startsAfter} IS NULL OR EXISTS (
+              AND (cycle.${cycleColumns.predecessorId} IS NULL OR EXISTS (
                 SELECT 1 FROM $quotedCycleTable AS predecessor
-                WHERE predecessor.${cycleColumns.id} = cycle.${cycleColumns.startsAfter}
+                WHERE predecessor.${cycleColumns.id} = cycle.${cycleColumns.predecessorId}
                   AND (predecessor.${cycleColumns.status} = '${CycleStatus.FINISHED.name}'
                     OR (predecessor.${cycleColumns.status} = '${CycleStatus.CANCELLED.name}'
-                      AND cycle.${cycleColumns.startsAfterEnd} = '${PredecessorEnd.ANY.name}'))
+                      AND cycle.${cycleColumns.awaitedPredecessorEnd} = '${AwaitedPredecessorEnd.ANY.name}'))
                   AND NOT EXISTS (
                     SELECT 1 FROM $quotedTable AS task
                     WHERE task.${taskColumns.lane} = ${CycleLaneCodec.createLaneSql("predecessor.${cycleColumns.id}")}
@@ -376,9 +376,9 @@ public object PostgresSqlDialect : SqlDialect {
             SET ${cycleColumns.status} = ?, ${cycleColumns.finishedAt} = ?, ${cycleColumns.version} = cycle.${cycleColumns.version} + 1
             WHERE cycle.${cycleColumns.id} IN (
                 SELECT waiting.${cycleColumns.id} FROM $quotedCycleTable AS waiting
-                JOIN $quotedCycleTable AS predecessor ON predecessor.${cycleColumns.id} = waiting.${cycleColumns.startsAfter}
+                JOIN $quotedCycleTable AS predecessor ON predecessor.${cycleColumns.id} = waiting.${cycleColumns.predecessorId}
                 WHERE waiting.${cycleColumns.status} = $planned AND waiting.${cycleColumns.paused} IS NOT TRUE
-                  AND waiting.${cycleColumns.startsAfterEnd} IS DISTINCT FROM '${PredecessorEnd.ANY.name}'
+                  AND waiting.${cycleColumns.awaitedPredecessorEnd} IS DISTINCT FROM '${AwaitedPredecessorEnd.ANY.name}'
                   AND starts_with(waiting.${cycleColumns.createdBy}, ?)
                   AND predecessor.${cycleColumns.status} = '${CycleStatus.CANCELLED.name}'
                 FOR UPDATE OF waiting SKIP LOCKED
@@ -395,7 +395,7 @@ public object PostgresSqlDialect : SqlDialect {
 
         val replanCycle =
             """
-            UPDATE $quotedCycleTable SET ${cycleColumns.startsAt} = ?, ${cycleColumns.startsAfter} = ?, ${cycleColumns.startsAfterEnd} = ?,
+            UPDATE $quotedCycleTable SET ${cycleColumns.startsAt} = ?, ${cycleColumns.predecessorId} = ?, ${cycleColumns.awaitedPredecessorEnd} = ?,
                 ${cycleColumns.version} = ${cycleColumns.version} + 1
             WHERE ${cycleColumns.id} = ? AND ${cycleColumns.status} = $planned
             """.trimIndent()
@@ -538,7 +538,7 @@ public object PostgresSqlDialect : SqlDialect {
             )})
               AND NOT EXISTS (
                 SELECT 1 FROM $quotedCycleTable AS waiting
-                WHERE waiting.${cycleColumns.status} = $planned AND waiting.${cycleColumns.startsAfter} = cycle.${cycleColumns.id}
+                WHERE waiting.${cycleColumns.status} = $planned AND waiting.${cycleColumns.predecessorId} = cycle.${cycleColumns.id}
               )
             """.trimIndent()
 

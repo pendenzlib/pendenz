@@ -149,7 +149,7 @@ internal class MaintenancePass<ID : Any>(
         val deleted =
             store.runInTransaction { transaction ->
                 val now = clock.instant()
-                val longest = rates.readRates(transaction).maxOfOrNull { it.per }
+                val longest = rates.readRates(transaction).maxOfOrNull { it.period }
                 rates.deleteStartsBefore(transaction, if (longest == null) now else now.minus(longest))
             }
         if (deleted > 0) log.debug("{} old resource start(s) deleted", deleted)

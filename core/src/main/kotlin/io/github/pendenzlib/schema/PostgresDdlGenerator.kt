@@ -102,12 +102,12 @@ public object PostgresDdlGenerator {
         val columns = table.columnMapping
         val quotedTable = SqlIdentifierQuoter.quoteTable(table.name)
         val maxStarts = SqlIdentifierQuoter.quoteColumn(columns.maxStarts)
-        val per = SqlIdentifierQuoter.quoteColumn(columns.per)
+        val period = SqlIdentifierQuoter.quoteColumn(columns.period)
         return """
             |CREATE TABLE $quotedTable (
             |    ${SqlIdentifierQuoter.quoteColumn(columns.name)} varchar(200) PRIMARY KEY,
             |    $maxStarts integer NOT NULL CHECK ($maxStarts >= 1),
-            |    $per interval NOT NULL CHECK ($per >= interval '1 millisecond')
+            |    $period interval NOT NULL CHECK ($period >= interval '1 millisecond')
             |);
             """.trimMargin()
     }
@@ -138,22 +138,22 @@ public object PostgresDdlGenerator {
     public fun createCycleRecurrenceTable(table: CycleRecurrenceTable): String {
         val columns = table.columnMapping
         val quotedTable = SqlIdentifierQuoter.quoteTable(table.name)
-        val every = SqlIdentifierQuoter.quoteColumn(columns.every)
+        val interval = SqlIdentifierQuoter.quoteColumn(columns.interval)
         val cron = SqlIdentifierQuoter.quoteColumn(columns.cron)
         val zone = SqlIdentifierQuoter.quoteColumn(columns.zone)
         val anchor = SqlIdentifierQuoter.quoteColumn(columns.anchor)
-        val fixedLength = "extract(year FROM $every) = 0 AND extract(month FROM $every) = 0"
+        val fixedLength = "extract(year FROM $interval) = 0 AND extract(month FROM $interval) = 0"
         return """
             |CREATE TABLE $quotedTable (
             |    ${SqlIdentifierQuoter.quoteColumn(columns.type)} varchar(200) PRIMARY KEY,
             |    ${SqlIdentifierQuoter.quoteColumn(columns.enabled)} boolean NOT NULL DEFAULT true,
-            |    $every interval CHECK ($every >= interval '1 millisecond' AND $fixedLength),
+            |    $interval interval CHECK ($interval >= interval '1 millisecond' AND $fixedLength),
             |    $cron varchar(200),
             |    $zone varchar(64),
             |    $anchor timestamptz,
-            |    CHECK (($every IS NULL) <> ($cron IS NULL)),
+            |    CHECK (($interval IS NULL) <> ($cron IS NULL)),
             |    CHECK ($zone IS NULL OR $cron IS NOT NULL),
-            |    CHECK ($anchor IS NULL OR ($every IS NOT NULL AND isfinite($anchor)))
+            |    CHECK ($anchor IS NULL OR ($interval IS NOT NULL AND isfinite($anchor)))
             |);
             """.trimMargin()
     }
@@ -206,8 +206,8 @@ public object PostgresDdlGenerator {
             |    ${columns.finishedAt} timestamptz,
             |    ${columns.version} bigint NOT NULL DEFAULT 0,
             |    ${columns.startsAt} timestamptz,
-            |    ${columns.startsAfter} ${table.idType.sqlType},
-            |    ${columns.startsAfterEnd} varchar(32),
+            |    ${columns.predecessorId} ${table.idType.sqlType},
+            |    ${columns.awaitedPredecessorEnd} varchar(32),
             |    ${columns.startedAt} timestamptz,
             |    ${columns.paused} boolean NOT NULL DEFAULT false
             |);
@@ -217,11 +217,15 @@ public object PostgresDdlGenerator {
     }
 
     /**
-     * A view with one row per cycle and a count per task status, plus the
-     * oldest pending and the newest finished task, and at its end the plan
-     * and the start of the cycle (ADR 0057) and whether a planned cycle is
+     * A view with one row per cycle: `task_count`, a count per task status
+     * (`pending_count` and so on), `oldest_due_at`, `last_finished_at`,
+     * and at its end the plan and the start of the cycle (ADR 0057) and whether a planned cycle is
      * paused (ADR 0064). A planned cycle is a row with zero tasks. Named
      * after the cycle table with `_progress` appended.
+     *
+     * `oldest_due_at` is the run time of the oldest `PENDING` task of the
+     * cycle. It leaves out a `SCHEDULED` task whose run time has passed and
+     * which no worker has promoted yet; `Backlog.oldestDueAt` counts it.
      */
     @JvmStatic
     public fun createCycleProgressView(
@@ -236,18 +240,18 @@ public object PostgresDdlGenerator {
         val counts =
             TaskStatus.entries.joinToString(",\n|    ") {
                 "count(*) FILTER (WHERE task.${columns.status} = '${it.name}') AS ${SqlIdentifierQuoter.quoteColumn(
-                    it.name.lowercase(),
+                    "${it.name.lowercase()}_count",
                 )}"
             }
         return """
             |CREATE VIEW $view AS
             |SELECT cycle.${cycleColumns.id}, cycle.${cycleColumns.type}, cycle.${cycleColumns.status}, cycle.${cycleColumns.description},
             |    cycle.${cycleColumns.createdAt}, cycle.${cycleColumns.createdBy}, cycle.${cycleColumns.finishedAt},
-            |    count(task.${columns.id}) AS tasks,
+            |    count(task.${columns.id}) AS task_count,
             |    $counts,
-            |    min(task.${columns.runAt}) FILTER (WHERE task.${columns.status} = 'PENDING') AS oldest_pending,
-            |    max(task.${columns.finishedAt}) AS newest_finished,
-            |    cycle.${cycleColumns.startsAt}, cycle.${cycleColumns.startsAfter}, cycle.${cycleColumns.startsAfterEnd}, cycle.${cycleColumns.startedAt},
+            |    min(task.${columns.runAt}) FILTER (WHERE task.${columns.status} = 'PENDING') AS oldest_due_at,
+            |    max(task.${columns.finishedAt}) AS last_finished_at,
+            |    cycle.${cycleColumns.startsAt}, cycle.${cycleColumns.predecessorId}, cycle.${cycleColumns.awaitedPredecessorEnd}, cycle.${cycleColumns.startedAt},
             |    cycle.${cycleColumns.paused}
             |FROM $quotedCycleTable AS cycle
             |LEFT JOIN $quotedTable AS task ON task.${columns.lane} = ${CycleLaneCodec.createLaneSql(

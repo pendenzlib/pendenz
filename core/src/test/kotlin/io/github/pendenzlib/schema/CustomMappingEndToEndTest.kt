@@ -5,9 +5,9 @@ import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.cycle.AwaitedPredecessorEnd
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.CycleTaskDefinition
-import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.testing.PostgresDatabase
 import kotlinx.coroutines.runBlocking
@@ -120,7 +120,7 @@ class CustomMappingEndToEndTest {
             val version = db.long("""SELECT "Rev" FROM $t WHERE "Nr" = $first""")
             assertThat(pendenz.cycles.readProgress(cycle)).containsEntry(TaskStatus.FAILED, 2)
             assertThat(db.count("""SELECT count(*) FROM "$schema"."Runs_progress"""")).isEqualTo(1)
-            assertThat(db.count("""SELECT sum(tasks) FROM "$schema"."Invoice Tasks_failures"""")).isEqualTo(2)
+            assertThat(db.count("""SELECT sum(task_count) FROM "$schema"."Invoice Tasks_failures"""")).isEqualTo(2)
             assertThat(db.long("""SELECT $restart($first, $version)::int""")).isEqualTo(1)
             assertThat(db.long("""SELECT $hold($first, ${version + 1}, 'held')::int""")).isEqualTo(1)
             assertThat(db.string("""SELECT "Why" FROM "$schema"."Invoice Tasks_on_hold"""")).isEqualTo("held")
@@ -141,8 +141,8 @@ class CustomMappingEndToEndTest {
                     cycleSource(sendType) { CycleTaskDefinition.of(listOf(Invoice("2026-0101"), Invoice("2026-0102"))) }
                 }
             val first = pendenz.cycles.start(sendType, CycleTaskDefinition.of(listOf(Invoice("2026-0001"))))
-            val second = pendenz.cycles.plan(sendType) { startsAfter = first }
-            pendenz.cycles.replan(second, startsAfter = first, startsAfterEnd = PredecessorEnd.ANY)
+            val second = pendenz.cycles.plan(sendType) { predecessorId = first }
+            pendenz.cycles.replan(second, predecessorId = first, awaitedPredecessorEnd = AwaitedPredecessorEnd.ANY)
             pendenz.cycles.cancel(first)
 
             // Act
@@ -156,7 +156,7 @@ class CustomMappingEndToEndTest {
             assertThat(db.string("""SELECT "BehindEnd" FROM $runs WHERE "Nr" = $second""")).isEqualTo("ANY")
             assertThat(db.count("""SELECT count(*) FROM $runs WHERE "Begun" IS NOT NULL AND "From" IS NULL"""))
                 .isEqualTo(2)
-            assertThat(db.long("""SELECT tasks FROM $view WHERE "Nr" = $second AND "Begun" IS NOT NULL"""))
+            assertThat(db.long("""SELECT task_count FROM $view WHERE "Nr" = $second AND "Begun" IS NOT NULL"""))
                 .isEqualTo(2)
         }
 

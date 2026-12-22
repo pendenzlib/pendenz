@@ -46,8 +46,8 @@ internal class QuotedCycleColumnMapping(
     val finishedAt = SqlIdentifierQuoter.quoteColumn(cols.finishedAt)
     val version = SqlIdentifierQuoter.quoteColumn(cols.version)
     val startsAt = SqlIdentifierQuoter.quoteColumn(cols.startsAt)
-    val startsAfter = SqlIdentifierQuoter.quoteColumn(cols.startsAfter)
-    val startsAfterEnd = SqlIdentifierQuoter.quoteColumn(cols.startsAfterEnd)
+    val predecessorId = SqlIdentifierQuoter.quoteColumn(cols.predecessorId)
+    val awaitedPredecessorEnd = SqlIdentifierQuoter.quoteColumn(cols.awaitedPredecessorEnd)
     val startedAt = SqlIdentifierQuoter.quoteColumn(cols.startedAt)
     val paused = SqlIdentifierQuoter.quoteColumn(cols.paused)
 }

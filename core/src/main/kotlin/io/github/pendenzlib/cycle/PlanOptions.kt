@@ -9,9 +9,9 @@ import java.time.Instant
  * attributes in a block on the [Builder] instead; Java callers build one with [builder].
  *
  * @property startsAt the cycle starts no earlier than this; no such condition when null.
- * @property startsAfter the cycle starts after this cycle has ended; no predecessor when null.
- * @property startsAfterEnd which end of the predecessor counts; [PredecessorEnd.FINISHED] when null and
- *   [startsAfter] is set.
+ * @property predecessorId the cycle starts after this cycle has ended; no predecessor when null.
+ * @property awaitedPredecessorEnd which end of the predecessor counts; [AwaitedPredecessorEnd.FINISHED] when null and
+ *   [predecessorId] is set.
  * @property description a text for operators, stored with the cycle.
  * @property createdBy who or what plans the cycle. [CallerContextProvider.resolveActor] when null.
  * @property id the id to store the cycle under; generated when null.
@@ -21,8 +21,8 @@ import java.time.Instant
 @Suppress("LongParameterList") // one property per aspect of a plan, by design
 public class PlanOptions<ID : Any>(
     public val startsAt: Instant? = null,
-    public val startsAfter: ID? = null,
-    public val startsAfterEnd: PredecessorEnd? = null,
+    public val predecessorId: ID? = null,
+    public val awaitedPredecessorEnd: AwaitedPredecessorEnd? = null,
     public val description: String? = null,
     public val createdBy: String? = null,
     public val id: ID? = null,
@@ -32,7 +32,7 @@ public class PlanOptions<ID : Any>(
     public fun toBuilder(): Builder<ID> = Builder(this)
 
     override fun toString(): String =
-        "PlanOptions(startsAt=$startsAt, startsAfter=$startsAfter, startsAfterEnd=$startsAfterEnd, " +
+        "PlanOptions(startsAt=$startsAt, predecessorId=$predecessorId, awaitedPredecessorEnd=$awaitedPredecessorEnd, " +
             "description=$description, createdBy=$createdBy, id=$id, paused=$paused)"
 
     /**
@@ -50,12 +50,12 @@ public class PlanOptions<ID : Any>(
         /** The cycle starts after this cycle has ended; no predecessor when null. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var startsAfter: ID? = options.startsAfter
+        public var predecessorId: ID? = options.predecessorId
 
-        /** See [PlanOptions.startsAfterEnd]. */
+        /** See [PlanOptions.awaitedPredecessorEnd]. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var startsAfterEnd: PredecessorEnd? = options.startsAfterEnd
+        public var awaitedPredecessorEnd: AwaitedPredecessorEnd? = options.awaitedPredecessorEnd
 
         /** A text for operators, stored with the cycle. */
         @get:JvmSynthetic
@@ -80,14 +80,14 @@ public class PlanOptions<ID : Any>(
         /** Sets [PlanOptions.startsAt]. */
         public fun startsAt(startsAt: Instant?): Builder<ID> = apply { this.startsAt = startsAt }
 
-        /** Sets [PlanOptions.startsAfter]. */
-        public fun startsAfter(startsAfter: ID?): Builder<ID> = apply { this.startsAfter = startsAfter }
+        /** Sets [PlanOptions.predecessorId]. */
+        public fun predecessorId(predecessorId: ID?): Builder<ID> = apply { this.predecessorId = predecessorId }
 
-        /** Sets [PlanOptions.startsAfterEnd]. */
-        public fun startsAfterEnd(startsAfterEnd: PredecessorEnd?): Builder<ID> =
+        /** Sets [PlanOptions.awaitedPredecessorEnd]. */
+        public fun awaitedPredecessorEnd(awaitedPredecessorEnd: AwaitedPredecessorEnd?): Builder<ID> =
             apply {
-                this.startsAfterEnd =
-                    startsAfterEnd
+                this.awaitedPredecessorEnd =
+                    awaitedPredecessorEnd
             }
 
         /** Sets [PlanOptions.description]. */
@@ -103,7 +103,7 @@ public class PlanOptions<ID : Any>(
         public fun paused(paused: Boolean): Builder<ID> = apply { this.paused = paused }
 
         public fun build(): PlanOptions<ID> =
-            PlanOptions(startsAt, startsAfter, startsAfterEnd, description, createdBy, id, paused)
+            PlanOptions(startsAt, predecessorId, awaitedPredecessorEnd, description, createdBy, id, paused)
     }
 
     public companion object {

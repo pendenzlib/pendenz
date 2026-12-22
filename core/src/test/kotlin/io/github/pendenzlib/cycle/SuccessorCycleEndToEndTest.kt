@@ -160,7 +160,7 @@ class SuccessorCycleEndToEndTest {
 
     /** The one cycle that is planned behind the cycle [id]. */
     private fun successorOf(id: Long): Long =
-        db.long("""SELECT id FROM "${cycleTable.name}" WHERE starts_after = $id""")
+        db.long("""SELECT id FROM "${cycleTable.name}" WHERE predecessor_id = $id""")
 
     private fun tasksOf(cycle: Long): Long =
         db.count("""SELECT count(*) FROM "${table.name}" WHERE lane = 'cycle:$cycle'""")
@@ -228,7 +228,7 @@ class SuccessorCycleEndToEndTest {
             // Assert
             assertThat(cyclesOf(sendInvoice)).isEqualTo(1)
             assertThat(cyclesOf(sendReminder)).isEqualTo(1)
-            val creator = db.string("""SELECT created_by FROM "${cycleTable.name}" WHERE starts_after = $started""")
+            val creator = db.string("""SELECT created_by FROM "${cycleTable.name}" WHERE predecessor_id = $started""")
             assertThat(creator).isEqualTo(bySuccessor)
         }
 
@@ -365,13 +365,13 @@ class SuccessorCycleEndToEndTest {
 
         @ParameterizedTest
         @ValueSource(strings = ["NULL", "'later'", "'any'"])
-        fun `pass - starts_after_end set with SQL to what is no PredecessorEnd - called off as for FINISHED`(
+        fun `pass - awaited_predecessor_end set with SQL to a value that is none - called off as for FINISHED`(
             end: String,
         ) = runBlocking<Unit> {
             // Arrange
             val pendenz = queue()
             val (_, successor) = pendenz.cancelledCycle()
-            db.sql("""UPDATE "${cycleTable.name}" SET starts_after_end = $end WHERE id = $successor""")
+            db.sql("""UPDATE "${cycleTable.name}" SET awaited_predecessor_end = $end WHERE id = $successor""")
 
             // Act
             pendenz.runMaintenance()
@@ -383,7 +383,7 @@ class SuccessorCycleEndToEndTest {
         fun `pass - rule with ANY, predecessor CANCELLED - the successor starts with its tasks`() =
             runBlocking<Unit> {
                 // Arrange
-                val pendenz = queue { cycleAfter(sendInvoice, sendReminder, PredecessorEnd.ANY) }
+                val pendenz = queue { cycleAfter(sendInvoice, sendReminder, AwaitedPredecessorEnd.ANY) }
                 val (_, successor) = pendenz.cancelledCycle()
 
                 // Act
@@ -424,7 +424,7 @@ class SuccessorCycleEndToEndTest {
                     holding(
                         """
                         UPDATE "${cycleTable.name}"
-                        SET starts_after_end = 'ANY', starts_at = now() + interval '1 hour' WHERE id = $successor
+                        SET awaited_predecessor_end = 'ANY', starts_at = now() + interval '1 hour' WHERE id = $successor
                         """.trimIndent(),
                     )
 

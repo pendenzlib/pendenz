@@ -8,8 +8,8 @@ import io.github.pendenzlib.store.CycleRecurrenceStore
  * or null.
  *
  * The statements that return rows return the type, enabled, cron, zone and
- * anchor columns, the interval in milliseconds as [EVERY_MILLIS_ALIAS] and the months
- * of the interval, years counted as twelve, as [EVERY_MONTHS_ALIAS].
+ * anchor columns, the interval in milliseconds as [INTERVAL_MILLIS_ALIAS] and the months
+ * of the interval, years counted as twelve, as [INTERVAL_MONTHS_ALIAS].
  *
  * @property setRecurrence binds type, enabled, the interval, cron, zone, anchor; inserts, or updates every one
  *   of them, so that a rule without an anchor clears the anchor of the row (ADR 0069).
@@ -32,9 +32,9 @@ public class CycleRecurrenceSql(
 ) {
     public companion object {
         /** The column alias the interval is returned under, in milliseconds. */
-        public const val EVERY_MILLIS_ALIAS: String = "every_millis"
+        public const val INTERVAL_MILLIS_ALIAS: String = "interval_millis"
 
         /** The column alias the months of the interval are returned under. */
-        public const val EVERY_MONTHS_ALIAS: String = "every_months"
+        public const val INTERVAL_MONTHS_ALIAS: String = "interval_months"
     }
 }

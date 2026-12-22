@@ -104,7 +104,9 @@ class ResourceRateEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                db.sql("""INSERT INTO "${rateTable.name}" (name, max_starts, per) VALUES ('partner:%', 2, '1 hour')""")
+                db.sql(
+                    """INSERT INTO "${rateTable.name}" (name, max_starts, period) VALUES ('partner:%', 2, '1 hour')""",
+                )
                 listOf("partner:acme", "partner:globex").forEach { partner ->
                     repeat(4) { pendenz.enqueue(callPartnerType, Call(partner)) }
                 }
@@ -135,7 +137,7 @@ class ResourceRateEndToEndTest {
                 // Assert
                 val listed = pendenz.resources.readRates()
                 assertThat(listed).containsExactly(ResourceRate("partner-api", 100, Duration.ofSeconds(90)))
-                assertThat(db.string("""SELECT per::text FROM "${rateTable.name}"""")).isEqualTo("00:01:30")
+                assertThat(db.string("""SELECT period::text FROM "${rateTable.name}"""")).isEqualTo("00:01:30")
             }
 
         @Test

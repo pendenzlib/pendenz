@@ -1,12 +1,12 @@
 package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.cycle.AwaitedPredecessorEnd
 import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.cycle.CycleRecord
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.CycleStatusTransitionUtils
 import io.github.pendenzlib.cycle.FinishedCycle
-import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.schema.CycleColumnMapping
 import io.github.pendenzlib.schema.IdType
@@ -43,8 +43,8 @@ internal class JdbcCycleStore<ID : Any>(
             bind.setInstant(cycle.createdAt)
             bind.setString(cycle.createdBy)
             bind.setInstant(cycle.startsAt)
-            bind.setIdOrNull(cycle.startsAfter)
-            bind.setString(cycle.startsAfterEnd?.name)
+            bind.setIdOrNull(cycle.predecessorId)
+            bind.setString(cycle.awaitedPredecessorEnd?.name)
             bind.setInstant(cycle.startedAt)
             bind.setBoolean(cycle.paused)
         }) { resultSet ->
@@ -221,13 +221,13 @@ internal class JdbcCycleStore<ID : Any>(
         transaction: StoreTransaction,
         id: ID,
         startsAt: Instant?,
-        startsAfter: ID?,
-        startsAfterEnd: PredecessorEnd?,
+        predecessorId: ID?,
+        awaitedPredecessorEnd: AwaitedPredecessorEnd?,
     ): Boolean =
         transaction.jdbc.update(sql.replanCycle) { bind ->
             bind.setInstant(startsAt)
-            bind.setIdOrNull(startsAfter)
-            bind.setString(startsAfterEnd?.name)
+            bind.setIdOrNull(predecessorId)
+            bind.setString(awaitedPredecessorEnd?.name)
             bind.setId(id)
         } == 1
 
@@ -385,20 +385,20 @@ internal class JdbcCycleStore<ID : Any>(
             finishedAt = getInstant(cycle.finishedAt),
             version = getLong(cycle.version),
             startsAt = getInstant(cycle.startsAt),
-            startsAfter = getObject(cycle.startsAfter, idType.javaType),
-            startsAfterEnd = getString(cycle.startsAfterEnd)?.let { parsePredecessorEnd(it) },
+            predecessorId = getObject(cycle.predecessorId, idType.javaType),
+            awaitedPredecessorEnd = getString(cycle.awaitedPredecessorEnd)?.let { parsePredecessorEnd(it) },
             startedAt = getInstant(cycle.startedAt),
             // NULL, in a table whose column allows it, reads as false (ADR 0064)
             paused = getBoolean(cycle.paused),
         )
 
     /**
-     * The column has no CHECK and a row may be written with SQL. A value that is no [PredecessorEnd] reads
+     * The column has no CHECK and a row may be written with SQL. A value that is no [AwaitedPredecessorEnd] reads
      * as FINISHED, which is how the statement that finds the due cycles treats it; the row stays readable,
      * so the cycle can be replanned or cancelled (ADR 0057).
      */
-    private fun parsePredecessorEnd(stored: String): PredecessorEnd =
-        PredecessorEnd.entries.firstOrNull { it.name == stored } ?: PredecessorEnd.FINISHED
+    private fun parsePredecessorEnd(stored: String): AwaitedPredecessorEnd =
+        AwaitedPredecessorEnd.entries.firstOrNull { it.name == stored } ?: AwaitedPredecessorEnd.FINISHED
 
     private fun ResultSet.readId(): ID = getObject(cycle.id, idType.javaType)
 }

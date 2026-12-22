@@ -2,6 +2,7 @@ package io.github.pendenzlib
 
 import io.github.pendenzlib.connection.ConnectionProvider
 import io.github.pendenzlib.connection.DataSourceConnectionProvider
+import io.github.pendenzlib.cycle.AwaitedPredecessorEnd
 import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.cycle.CyclePass
 import io.github.pendenzlib.cycle.CyclePlan
@@ -14,7 +15,6 @@ import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.CycleSuccessorRuleCheck
 import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.cycle.DeclaredCycleSuccessorRule
-import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.cycle.RegisteredCycleSource
 import io.github.pendenzlib.cycle.ReservedCreatorCheck
 import io.github.pendenzlib.cycle.SuccessorCreatorUtils
@@ -877,8 +877,8 @@ public class Pendenz<ID : Any> private constructor(
          * a cycle of [predecessor] inserts the cycle of [type] as `PLANNED` behind it, created by `successor:`
          * and the name of [predecessor]: for `cycles.start`, for a handler's `startCycle` and for the start
          * of a planned cycle by the pass. The pass starts the successor once its predecessor has ended as
-         * [end] asks, and with [PredecessorEnd.FINISHED] it calls the successor off behind a predecessor that
-         * was cancelled.
+         * [awaitedPredecessorEnd] asks, and with [AwaitedPredecessorEnd.FINISHED] it calls the successor off
+         * behind a predecessor that was cancelled.
          *
          * A type may have several successors and follow several types; the rules must not form a circle.
          * Needs cycles, both types registered on this builder and a [cycleSource] for [type], before or after
@@ -889,14 +889,14 @@ public class Pendenz<ID : Any> private constructor(
         public fun cycleAfter(
             predecessor: TaskType<*>,
             type: TaskType<*>,
-            end: PredecessorEnd = PredecessorEnd.FINISHED,
+            awaitedPredecessorEnd: AwaitedPredecessorEnd = AwaitedPredecessorEnd.FINISHED,
         ): Builder<ID> =
             apply {
                 require(successors.none { it.predecessor.name == predecessor.name && it.type.name == type.name }) {
                     "a cycle of '${type.name}' follows every cycle of '${predecessor.name}' already; " +
                         "the rule is registered twice"
                 }
-                successors += DeclaredCycleSuccessorRule(predecessor, type, end)
+                successors += DeclaredCycleSuccessorRule(predecessor, type, awaitedPredecessorEnd)
             }
 
         public fun build(): Pendenz<ID> {

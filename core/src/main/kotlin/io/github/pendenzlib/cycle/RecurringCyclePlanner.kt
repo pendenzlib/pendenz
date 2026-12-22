@@ -104,7 +104,7 @@ internal class RecurringCyclePlanner<ID : Any>(
     /**
      * Under the lock of the row, read again: nothing while a cycle of
      * the recurrence is PLANNED, ACTIVE or PAUSED, otherwise the next
-     * one, waiting for the last ended cycle with [PredecessorEnd.ANY].
+     * one, waiting for the last ended cycle with [AwaitedPredecessorEnd.ANY].
      */
     private fun planNextCycle(
         transaction: StoreTransaction,
@@ -132,8 +132,8 @@ internal class RecurringCyclePlanner<ID : Any>(
                 createdBy = creator,
                 status = CycleStatus.PLANNED,
                 startsAt = recurrence.calculateNextStart(last, lastEnd, now),
-                startsAfter = predecessor?.id,
-                startsAfterEnd = predecessor?.let { PredecessorEnd.ANY },
+                predecessorId = predecessor?.id,
+                awaitedPredecessorEnd = predecessor?.let { AwaitedPredecessorEnd.ANY },
                 startedAt = null,
                 paused = false,
             )

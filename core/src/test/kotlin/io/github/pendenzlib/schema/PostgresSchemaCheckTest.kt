@@ -45,7 +45,7 @@ class PostgresSchemaCheckTest {
                     "mail-server",
                     maxRunning = 2,
                     maxStarts = 10,
-                    per = Duration.ofMinutes(1),
+                    period = Duration.ofMinutes(1),
                 ),
         )
 
@@ -90,7 +90,7 @@ class PostgresSchemaCheckTest {
             "cycle, status, 9, ERROR",
             "cycle, task_type, 13, ERROR",
             "cycle, created_by, 22, WARNING",
-            "cycle, starts_after_end, 8, ERROR",
+            "cycle, awaited_predecessor_end, 8, ERROR",
             "limit, name, 11, ERROR",
             "block, name, 11, WARNING",
             "rate, name, 11, ERROR",
@@ -132,7 +132,7 @@ class PostgresSchemaCheckTest {
             "cycle, status, 9",
             "cycle, task_type, 13",
             "cycle, created_by, 22",
-            "cycle, starts_after_end, 8",
+            "cycle, awaited_predecessor_end, 8",
             "limit, name, 11",
             "block, name, 11",
             "rate, name, 11",
@@ -332,16 +332,16 @@ class PostgresSchemaCheckTest {
     @Nested
     inner class ColumnTypes {
         @Test
-        fun `check - per of the rate table is a bigint - one error naming the column and its type`() {
+        fun `check - period of the rate table is a bigint - one error naming the column and its type`() {
             // Arrange
-            db.sql("ALTER TABLE \"${rates.name}\" DROP COLUMN per")
-            db.sql("ALTER TABLE \"${rates.name}\" ADD COLUMN per bigint")
+            db.sql("ALTER TABLE \"${rates.name}\" DROP COLUMN period")
+            db.sql("ALTER TABLE \"${rates.name}\" ADD COLUMN period bigint")
 
             // Act
             val findings = PostgresSchemaCheck.check(db.dataSource, queue())
 
             // Assert
-            assertThat(findings.map { it.severity to it.column }).containsExactly(Severity.ERROR to "per")
+            assertThat(findings.map { it.severity to it.column }).containsExactly(Severity.ERROR to "period")
             assertThat(findings.single().message).contains(rates.name, "bigint")
         }
 
@@ -463,7 +463,7 @@ class PostgresSchemaCheckTest {
         @Test
         fun `check - cycle table without the four columns of a plan - an error for each`() {
             // Arrange: a cycle table as it was generated before planned cycles (ADR 0057)
-            listOf("starts_at", "starts_after", "starts_after_end", "started_at").forEach {
+            listOf("starts_at", "predecessor_id", "awaited_predecessor_end", "started_at").forEach {
                 db.sql("""ALTER TABLE "${cycles.name}" DROP COLUMN $it""")
             }
 
@@ -473,10 +473,41 @@ class PostgresSchemaCheckTest {
             // Assert
             assertThat(findings.map { Triple(it.severity, it.table, it.column) }).containsExactlyInAnyOrder(
                 Triple(Severity.ERROR, cycles.name, "starts_at"),
-                Triple(Severity.ERROR, cycles.name, "starts_after"),
-                Triple(Severity.ERROR, cycles.name, "starts_after_end"),
+                Triple(Severity.ERROR, cycles.name, "predecessor_id"),
+                Triple(Severity.ERROR, cycles.name, "awaited_predecessor_end"),
                 Triple(Severity.ERROR, cycles.name, "started_at"),
             )
+        }
+
+        @Test
+        fun `check - predecessor column under its earlier name starts_after - an error for predecessor_id`() {
+            // Arrange: a cycle table as it was generated before ADR 0073
+            db.sql("""ALTER TABLE "${cycles.name}" RENAME COLUMN predecessor_id TO starts_after""")
+
+            val findings = PostgresSchemaCheck.check(db.dataSource, queue())
+
+            assertThat(findings.map { Triple(it.severity, it.table, it.column) })
+                .containsExactly(Triple(Severity.ERROR, cycles.name, "predecessor_id"))
+        }
+
+        @Test
+        fun `check - predecessor column mapped to its earlier name starts_after - no finding`() {
+            // Arrange
+            db.sql("""ALTER TABLE "${cycles.name}" RENAME COLUMN predecessor_id TO starts_after""")
+            val mapping = CycleColumnMapping(predecessorId = "starts_after")
+            val pendenz =
+                Pendenz.create(task) {
+                    dataSource(db.dataSource)
+                    workerId("billing-1")
+                    enableCycles(CycleTable(name = cycles.name, columnMapping = mapping))
+                    register(archiveInvoiceType) { _, _ -> }
+                }
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, pendenz)
+
+            // Assert
+            assertThat(findings).isEmpty()
         }
 
         @Test
@@ -790,17 +821,17 @@ class PostgresSchemaCheckTest {
         }
 
         @Test
-        fun `check - every of the recurrence table is a bigint - one error naming the column and its type`() {
+        fun `check - interval of the recurrence table is a bigint - one error naming the column and its type`() {
             // Arrange
             db.sql(PostgresDdlGenerator.createCycleRecurrenceTable(recurrences))
-            db.sql("ALTER TABLE \"${recurrences.name}\" DROP COLUMN every")
-            db.sql("ALTER TABLE \"${recurrences.name}\" ADD COLUMN every bigint")
+            db.sql("ALTER TABLE \"${recurrences.name}\" DROP COLUMN interval")
+            db.sql("ALTER TABLE \"${recurrences.name}\" ADD COLUMN interval bigint")
 
             // Act
             val findings = PostgresSchemaCheck.check(db.dataSource, recurring())
 
             // Assert
-            assertThat(findings.map { it.severity to it.column }).containsExactly(Severity.ERROR to "every")
+            assertThat(findings.map { it.severity to it.column }).containsExactly(Severity.ERROR to "interval")
             assertThat(findings.single().message).contains(recurrences.name, "bigint")
         }
 

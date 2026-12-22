@@ -5,12 +5,12 @@ import io.github.pendenzlib.FINISHED_STATUSES
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskRecord
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.cycle.AwaitedPredecessorEnd
 import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.cycle.CycleRecord
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.CycleStatusTransitionUtils
 import io.github.pendenzlib.cycle.FinishedCycle
-import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.resource.ResourceLimit
 import io.github.pendenzlib.schema.IdType
@@ -618,7 +618,7 @@ public class InMemoryTaskStore<ID : Any>(
         cycle: NewCycle<ID>,
     ): ID =
         runLocked(transaction) {
-            requirePredecessor(cycle.startsAfter)
+            requirePredecessor(cycle.predecessorId)
             val id = cycle.id ?: idType.generate() ?: idType.fromSequence(cycleSequence.incrementAndGet())
             require(id !in cycleRows) { "a cycle with id $id already exists" }
             cycleRows[id] =
@@ -630,8 +630,8 @@ public class InMemoryTaskStore<ID : Any>(
                     cycle.createdBy,
                     cycle.status,
                     cycle.startsAt,
-                    cycle.startsAfter,
-                    cycle.startsAfterEnd,
+                    cycle.predecessorId,
+                    cycle.awaitedPredecessorEnd,
                     cycle.startedAt,
                     cycle.paused,
                 )
@@ -696,7 +696,7 @@ public class InMemoryTaskStore<ID : Any>(
         runLocked(transaction) {
             val lane = CycleLaneCodec.encode(id)
             val before = rows.values.filter { it.lane == lane }.mapTo(HashSet()) { it.id }
-            val behind = cycleRows.values.filter { it.startsAfter == id }.mapTo(HashSet()) { it.id }
+            val behind = cycleRows.values.filter { it.predecessorId == id }.mapTo(HashSet()) { it.id }
             var started = false
             try {
                 start().also { started = true }
@@ -705,7 +705,7 @@ public class InMemoryTaskStore<ID : Any>(
                     rows.values.removeIf { it.lane == lane && it.id !in before }
                     // The successors a rule planned behind the cycle in this start (ADR 0067)
                     cycleRows.values.removeIf {
-                        it.status == CycleStatus.PLANNED && it.startsAfter == id && it.id !in behind
+                        it.status == CycleStatus.PLANNED && it.predecessorId == id && it.id !in behind
                     }
                 }
             }
@@ -718,9 +718,11 @@ public class InMemoryTaskStore<ID : Any>(
     ): List<CalledOffCycle<ID>> =
         runLocked(transaction) {
             cycleRows.values
-                .filter { it.status == CycleStatus.PLANNED && !it.paused && it.startsAfterEnd != PredecessorEnd.ANY }
-                .filter { it.createdBy?.startsWith(creatorPrefix) == true }
-                .filter { waiting -> waiting.startsAfter?.let { cycleRows[it]?.status } == CycleStatus.CANCELLED }
+                .filter {
+                    it.status == CycleStatus.PLANNED && !it.paused &&
+                        it.awaitedPredecessorEnd != AwaitedPredecessorEnd.ANY
+                }.filter { it.createdBy?.startsWith(creatorPrefix) == true }
+                .filter { waiting -> waiting.predecessorId?.let { cycleRows[it]?.status } == CycleStatus.CANCELLED }
                 .map {
                     it.status = CycleStatus.CANCELLED
                     it.finishedAt = now
@@ -765,15 +767,15 @@ public class InMemoryTaskStore<ID : Any>(
         transaction: StoreTransaction,
         id: ID,
         startsAt: Instant?,
-        startsAfter: ID?,
-        startsAfterEnd: PredecessorEnd?,
+        predecessorId: ID?,
+        awaitedPredecessorEnd: AwaitedPredecessorEnd?,
     ): Boolean =
         runLocked(transaction) {
             val row = cycleRows[id]?.takeIf { it.status == CycleStatus.PLANNED } ?: return false
-            requirePredecessor(startsAfter)
+            requirePredecessor(predecessorId)
             row.startsAt = startsAt
-            row.startsAfter = startsAfter
-            row.startsAfterEnd = startsAfterEnd
+            row.predecessorId = predecessorId
+            row.awaitedPredecessorEnd = awaitedPredecessorEnd
             row.version++
             true
         }
@@ -782,17 +784,20 @@ public class InMemoryTaskStore<ID : Any>(
      * [lockPredecessor] keeps nothing here, so the write itself, under the lock, refuses a predecessor
      * that retention has removed since the plan read it.
      */
-    private fun requirePredecessor(startsAfter: ID?) {
-        require(startsAfter == null || startsAfter in cycleRows) { "there is no cycle $startsAfter to start after" }
+    private fun requirePredecessor(predecessorId: ID?) {
+        require(
+            predecessorId == null || predecessorId in cycleRows,
+        ) { "there is no cycle $predecessorId to start after" }
     }
 
     /** Whether this planned cycle may start at [now], as the PostgreSQL dialect decides it (ADR 0057, ADR 0061). */
     private fun InMemoryCycleRow<ID>.isDue(now: Instant): Boolean {
         if (status != CycleStatus.PLANNED || paused || startsAt?.isAfter(now) == true) return false
-        val after = startsAfter ?: return true
+        val after = predecessorId ?: return true
         val ended = cycleRows[after]?.status
         val asAsked =
-            ended == CycleStatus.FINISHED || (ended == CycleStatus.CANCELLED && startsAfterEnd == PredecessorEnd.ANY)
+            ended == CycleStatus.FINISHED ||
+                (ended == CycleStatus.CANCELLED && awaitedPredecessorEnd == AwaitedPredecessorEnd.ANY)
         return asAsked && !hasRunningHandler(after)
     }
 
@@ -962,7 +967,7 @@ public class InMemoryTaskStore<ID : Any>(
                 .filter { cycle ->
                     cycle.type == type && cycle.status.isFinal && cycle.finishedAt?.isBefore(finishedBefore) == true &&
                         rows.values.none { it.lane == CycleLaneCodec.encode(cycle.id) } &&
-                        cycleRows.values.none { it.status == CycleStatus.PLANNED && it.startsAfter == cycle.id }
+                        cycleRows.values.none { it.status == CycleStatus.PLANNED && it.predecessorId == cycle.id }
                 }.take(limit.coerceAtLeast(0))
                 .onEach { cycleRows.remove(it.id) }
                 .size

@@ -11,9 +11,9 @@ import io.github.pendenzlib.TaskResultConfig
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.connection.ConnectionProvider
+import io.github.pendenzlib.cycle.AwaitedPredecessorEnd
 import io.github.pendenzlib.cycle.CycleRecurrence
 import io.github.pendenzlib.cycle.CycleSource
-import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.listener.CallerContextProvider
 import io.github.pendenzlib.listener.LastErrorFormatter
 import io.github.pendenzlib.listener.TaskInterceptor
@@ -430,15 +430,16 @@ public class PendenzJava<ID : Any> private constructor(
 
         /**
          * After every cycle of [predecessor], plan a cycle of [type] behind it, in the transaction of the
-         * start (ADR 0067): `cycleAfter(SCAN_TYPE, TRENDS_TYPE)`. Without [end] the successor is called off behind a
-         * cancelled predecessor; with `PredecessorEnd.ANY` it starts there. See `Pendenz.Builder.cycleAfter`.
+         * start (ADR 0067): `cycleAfter(SCAN_TYPE, TRENDS_TYPE)`. Without [awaitedPredecessorEnd] the
+         * successor is called off behind a cancelled predecessor; with `AwaitedPredecessorEnd.ANY` it starts
+         * there. See `Pendenz.Builder.cycleAfter`.
          */
         @JvmOverloads
         public fun cycleAfter(
             predecessor: TaskType<*>,
             type: TaskType<*>,
-            end: PredecessorEnd = PredecessorEnd.FINISHED,
-        ): Builder<ID> = apply { inner.cycleAfter(predecessor, type, end) }
+            awaitedPredecessorEnd: AwaitedPredecessorEnd = AwaitedPredecessorEnd.FINISHED,
+        ): Builder<ID> = apply { inner.cycleAfter(predecessor, type, awaitedPredecessorEnd) }
 
         public fun build(): PendenzJava<ID> {
             val interceptors = interceptors.toList()

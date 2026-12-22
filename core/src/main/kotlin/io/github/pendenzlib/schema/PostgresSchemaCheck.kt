@@ -3,9 +3,9 @@ package io.github.pendenzlib.schema
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.SchemaCheckInput
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.cycle.AwaitedPredecessorEnd
 import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.cycle.CycleStatus
-import io.github.pendenzlib.cycle.PredecessorEnd
 import io.github.pendenzlib.cycle.RecurrenceCreatorUtils
 import io.github.pendenzlib.schema.SchemaFinding.Severity
 import io.github.pendenzlib.store.CycleStore
@@ -217,7 +217,7 @@ internal object ExpectedTableFactory {
                 val columns = it.columnMapping
                 val widths = listOfNotNull(createSeededNameWidth(columns.name, checkInput.seededRates, "rate"))
                 val ddl = "createResourceRateTable"
-                val intervals = listOf(columns.per)
+                val intervals = listOf(columns.period)
                 ExpectedTable("resource rate table", it.name, ddl, columns.columnNames, widths, intervals = intervals)
             },
             tables.resourceStarts?.let {
@@ -247,7 +247,7 @@ internal object ExpectedTableFactory {
                 val seeded = createSeededNameWidth(columns.type, checkInput.seededRecurrences, "recurrence")
                 val widths = listOfNotNull(seeded, settable)
                 val ddl = "createCycleRecurrenceTable"
-                val intervals = listOf(columns.every)
+                val intervals = listOf(columns.interval)
                 val times = listOf(columns.anchor)
                 val kind = "cycle recurrence table"
                 ExpectedTable(kind, it.name, ddl, columns.columnNames, widths, times = times, intervals = intervals)
@@ -324,11 +324,11 @@ internal object ExpectedTableFactory {
     ): ExpectedTable {
         val columns = table.columnMapping
         val status = CycleStatus.entries.maxBy { it.name.length }.name
-        val end = PredecessorEnd.entries.maxBy { it.name.length }.name
+        val end = AwaitedPredecessorEnd.entries.maxBy { it.name.length }.name
         val widths =
             listOfNotNull(
                 RequiredColumnWidth(columns.status, status.length, "the cycle status $status"),
-                RequiredColumnWidth(columns.startsAfterEnd, end.length, "the end $end asked of a predecessor"),
+                RequiredColumnWidth(columns.awaitedPredecessorEnd, end.length, "the end $end asked of a predecessor"),
                 createTypeWidth(columns.type, checkInput),
                 // Only a cycle that the handler of a scheduled task starts takes the schedule's creator
                 createCreatorWidth(columns.createdBy, checkInput, Severity.WARNING),

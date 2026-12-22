@@ -292,15 +292,64 @@ class CycleEndToEndTest {
                 }
                 assertThat(sent.map { it.invoiceId }).containsExactlyInAnyOrderElementsOf((1L..15L).toList())
                 val view = "${cycleTable.name}_progress"
-                assertThat(db.long("""SELECT succeeded FROM "$view" WHERE id = $id""")).isEqualTo(15)
-                assertThat(db.long("""SELECT tasks FROM "$view" WHERE id = $id""")).isEqualTo(15)
-                assertThat(db.long("""SELECT pending FROM "$view" WHERE id = $id""")).isZero()
+                assertThat(db.long("""SELECT succeeded_count FROM "$view" WHERE id = $id""")).isEqualTo(15)
+                assertThat(db.long("""SELECT task_count FROM "$view" WHERE id = $id""")).isEqualTo(15)
+                assertThat(db.long("""SELECT pending_count FROM "$view" WHERE id = $id""")).isZero()
+            }
+
+        @Test
+        fun `progress view - one task finished, one pending - counts both and shows the time of each`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz { _, _ -> }
+                val query = """SELECT id, customer FROM "$invoices" WHERE id <= 2"""
+                val id = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.query(query))
+                db.sql(
+                    """UPDATE "${table.name}" SET status = 'SUCCEEDED', finished_at = '2026-10-02 08:00:00+00' """ +
+                        "WHERE invoice_id = 1",
+                )
+                db.sql("""UPDATE "${table.name}" SET run_at = '2026-10-01 08:00:00+00' WHERE invoice_id = 2""")
+
+                // Act
+                val found =
+                    db.count(
+                        """SELECT count(*) FROM "${cycleTable.name}_progress" WHERE id = $id """ +
+                            "AND task_count = 2 AND succeeded_count = 1 AND pending_count = 1 " +
+                            "AND oldest_due_at = '2026-10-01 08:00:00+00' " +
+                            "AND last_finished_at = '2026-10-02 08:00:00+00'",
+                    )
+
+                // Assert
+                assertThat(found).isEqualTo(1)
+            }
+
+        @Test
+        fun `progress view - only task SCHEDULED with a run time that has passed - no oldest due time`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz { _, _ -> }
+                val query = """SELECT id, customer FROM "$invoices" WHERE id = 1"""
+                val id = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.query(query))
+                db.sql(
+                    """UPDATE "${table.name}" SET status = 'SCHEDULED', run_at = now() - interval '1 hour' """ +
+                        "WHERE invoice_id = 1",
+                )
+
+                // Act
+                val found =
+                    db.count(
+                        """SELECT count(*) FROM "${cycleTable.name}_progress" WHERE id = $id """ +
+                            "AND scheduled_count = 1 AND oldest_due_at IS NULL",
+                    )
+
+                // Assert
+                assertThat(found).isEqualTo(1)
             }
 
         @Test
         fun `progress view - its columns - one per status, none for a task between two attempts`() {
             // Arrange
-            val statuses = TaskStatus.entries.joinToString { "'${it.name.lowercase()}'" }
+            val statuses = TaskStatus.entries.joinToString { "'${it.name.lowercase()}_count'" }
 
             // Act
             val columns =

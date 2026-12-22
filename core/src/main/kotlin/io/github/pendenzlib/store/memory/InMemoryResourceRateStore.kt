@@ -62,7 +62,7 @@ internal class InMemoryResourceRateStore(
         runLocked(transaction) {
             starts
                 .filter { start ->
-                    findRate(start.resource)?.let { start.startedAt.isAfter(now.minus(it.per)) } == true
+                    findRate(start.resource)?.let { start.startedAt.isAfter(now.minus(it.period)) } == true
                 }.groupingBy { it.resource }
                 .eachCount()
         }

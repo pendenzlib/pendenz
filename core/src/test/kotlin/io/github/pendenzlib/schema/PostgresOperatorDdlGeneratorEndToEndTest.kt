@@ -99,7 +99,7 @@ class PostgresOperatorDdlGeneratorEndToEndTest {
 
                 // Assert
                 assertThat(db.count("""SELECT count(*) FROM "${table.name}_failures"""")).isEqualTo(1)
-                assertThat(db.long("""SELECT tasks FROM "${table.name}_failures"""")).isEqualTo(2)
+                assertThat(db.long("""SELECT task_count FROM "${table.name}_failures"""")).isEqualTo(2)
             }
 
         @Test
@@ -114,8 +114,52 @@ class PostgresOperatorDdlGeneratorEndToEndTest {
                 // Assert
                 val failures = "\"${table.name}_failures\""
                 assertThat(db.count("SELECT count(*) FROM $failures")).isEqualTo(2)
-                assertThat(db.long("SELECT tasks FROM $failures WHERE status_reason = '$NAME_TOO_LONG'")).isEqualTo(2)
-                assertThat(db.long("SELECT tasks FROM $failures WHERE status_reason IS NULL")).isEqualTo(1)
+                assertThat(
+                    db.long("SELECT task_count FROM $failures WHERE status_reason = '$NAME_TOO_LONG'"),
+                ).isEqualTo(2)
+                assertThat(db.long("SELECT task_count FROM $failures WHERE status_reason IS NULL")).isEqualTo(1)
+            }
+
+        @Test
+        fun `failures view - two tasks failed at different times - the first and the last of them`() =
+            runBlocking<Unit> {
+                // Arrange
+                val first = pendenz.enqueue(greetType, Greeting("Mallory"))
+                val last = pendenz.enqueue(greetType, Greeting("Mallory"))
+                pendenz.runPending()
+                db.sql("UPDATE $t SET finished_at = '2026-10-01 08:00:00+00' WHERE id = $first")
+                db.sql("UPDATE $t SET finished_at = '2026-10-03 08:00:00+00' WHERE id = $last")
+
+                // Act
+                val found =
+                    db.count(
+                        """SELECT count(*) FROM "${table.name}_failures" """ +
+                            "WHERE first_failed_at = '2026-10-01 08:00:00+00' " +
+                            "AND last_failed_at = '2026-10-03 08:00:00+00'",
+                    )
+
+                // Assert
+                assertThat(found).isEqualTo(1)
+            }
+
+        @Test
+        fun `stuck view - lock expired ten minutes ago - says how long ago, not how long past the tolerance`() =
+            runBlocking<Unit> {
+                // Arrange
+                val id = pendenz.enqueue(greetType, Greeting("Ada"))
+                db.sql(
+                    "UPDATE $t SET status = 'RUNNING', locked_by = 'w', " +
+                        "locked_until = now() - interval '10 minutes' WHERE id = $id",
+                )
+
+                // Act
+                val minutes =
+                    db.long(
+                        """SELECT extract(minute FROM lock_overdue_duration)::int FROM "${table.name}_stuck" """,
+                    )
+
+                // Assert
+                assertThat(minutes).isEqualTo(10)
             }
 
         @Test

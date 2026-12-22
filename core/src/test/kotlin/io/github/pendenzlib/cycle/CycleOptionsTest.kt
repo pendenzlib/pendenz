@@ -96,8 +96,8 @@ class CycleOptionsTest {
                 val options =
                     PlanOptions(
                         startsAt = nextWeek,
-                        startsAfter = invoices,
-                        startsAfterEnd = PredecessorEnd.ANY,
+                        predecessorId = invoices,
+                        awaitedPredecessorEnd = AwaitedPredecessorEnd.ANY,
                         description = "October reminders",
                         createdBy = "billing-run",
                         id = 901L,
@@ -110,8 +110,8 @@ class CycleOptionsTest {
                 assertThat(cycle.id).isEqualTo(901L)
                 assertThat(cycle.status).isEqualTo(CycleStatus.PLANNED)
                 assertThat(cycle.startsAt).isEqualTo(nextWeek)
-                assertThat(cycle.startsAfter).isEqualTo(invoices)
-                assertThat(cycle.startsAfterEnd).isEqualTo(PredecessorEnd.ANY)
+                assertThat(cycle.predecessorId).isEqualTo(invoices)
+                assertThat(cycle.awaitedPredecessorEnd).isEqualTo(AwaitedPredecessorEnd.ANY)
                 assertThat(cycle.description).isEqualTo("October reminders")
                 assertThat(cycle.createdBy).isEqualTo("billing-run")
             }
@@ -126,8 +126,8 @@ class CycleOptionsTest {
                 val id =
                     pendenz.cycles.plan(sendReminderType) {
                         startsAt = nextWeek
-                        startsAfter = invoices
-                        startsAfterEnd = PredecessorEnd.ANY
+                        predecessorId = invoices
+                        awaitedPredecessorEnd = AwaitedPredecessorEnd.ANY
                         description = "October reminders"
                         createdBy = "billing-run"
                         id = 901L
@@ -138,8 +138,8 @@ class CycleOptionsTest {
                 assertThat(cycle.id).isEqualTo(901L)
                 assertThat(cycle.status).isEqualTo(CycleStatus.PLANNED)
                 assertThat(cycle.startsAt).isEqualTo(nextWeek)
-                assertThat(cycle.startsAfter).isEqualTo(invoices)
-                assertThat(cycle.startsAfterEnd).isEqualTo(PredecessorEnd.ANY)
+                assertThat(cycle.predecessorId).isEqualTo(invoices)
+                assertThat(cycle.awaitedPredecessorEnd).isEqualTo(AwaitedPredecessorEnd.ANY)
                 assertThat(cycle.description).isEqualTo("October reminders")
                 assertThat(cycle.createdBy).isEqualTo("billing-run")
             }

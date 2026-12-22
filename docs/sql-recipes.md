@@ -207,14 +207,18 @@ WHERE status = 'RUNNING' AND locked_until < now();
 ## How far is a cycle?
 
 The generated view, named after the cycle table with `_progress`, has
-one row per cycle, a column per task status, `oldest_pending` and
-`newest_finished`, and at its end the plan and the start of the cycle:
-`starts_at`, `starts_after`, `starts_after_end`, `started_at` and
-`paused`. A planned cycle is a row with zero
-tasks.
+one row per cycle, `task_count`, a count per task status
+such as `pending_count`, `oldest_due_at` and `last_finished_at`, and at
+its end the plan and the start of the cycle: `starts_at`,
+`predecessor_id`, `awaited_predecessor_end`, `started_at` and `paused`.
+A planned cycle is a row with zero tasks. `oldest_due_at` is the run
+time of the oldest `PENDING` task; a `SCHEDULED` task whose time has
+passed is not in it until a worker has promoted it, whereas
+`Backlog.oldestDueAt` counts it.
 
 ```sql
-SELECT id, description, status, tasks, succeeded, pending, running, failed, on_hold, cancelled
+SELECT id, description, status, task_count, succeeded_count, pending_count,
+       running_count, failed_count, on_hold_count, cancelled_count
 FROM pendenz_cycle_progress
 WHERE status IN ('ACTIVE', 'PAUSED')
 ORDER BY created_at DESC;
@@ -225,7 +229,7 @@ ORDER BY created_at DESC;
 A cycle whose tasks are all finished is `FINISHED`, with or without
 failed ones ([ADR 0053](adr/0053-a-finished-task-can-run-again.md)).
 The difference is a count over its tasks. The progress view has it in
-`failed`, but reads every task of the table for a list of cycles. This
+`failed_count`, but reads every task of the table for a list of cycles. This
 query counts per cycle from the index on lane and status: for 100
 cycles of 2 000 tasks each it took 0.6 ms where the view took 44 ms,
 measured on a local PostgreSQL 17.
@@ -265,15 +269,15 @@ SELECT DISTINCT lane FROM pendenz_task WHERE parent_id = 42 AND lane LIKE 'cycle
 ## Which cycles are planned?
 
 A planned cycle is a row without tasks
-([ADR 0057](adr/0057-planned-cycles.md)). `starts_after_end` says which
+([ADR 0057](adr/0057-planned-cycles.md)). `awaited_predecessor_end` says which
 end of the predecessor counts; null, and a value that is neither
 `FINISHED` nor `ANY`, reads as `FINISHED`.
 
 ```sql
-SELECT c.id, c.task_type, c.description, c.paused, c.starts_at, c.starts_after, c.starts_after_end,
+SELECT c.id, c.task_type, c.description, c.paused, c.starts_at, c.predecessor_id, c.awaited_predecessor_end,
        p.status AS predecessor
 FROM pendenz_cycle c
-LEFT JOIN pendenz_cycle p ON p.id = c.starts_after
+LEFT JOIN pendenz_cycle p ON p.id = c.predecessor_id
 WHERE c.status = 'PLANNED'
 ORDER BY c.starts_at NULLS FIRST, c.id;
 ```
@@ -285,7 +289,7 @@ behind it wait with it. Nothing ends a pause by itself, and neither of
 the two lists below shows a cycle that has been paused for long: this
 one does.
 
-A row with `starts_after` set and `predecessor` null waits for a cycle
+A row with `predecessor_id` set and `predecessor` null waits for a cycle
 whose row is gone. Retention keeps a cycle that a planned cycle names,
 and `cycles.plan` and `cycles.replan` lock the cycle they name against a
 delete until they are committed; no foreign key does, so only a
@@ -294,10 +298,10 @@ It is never due and is in neither of the two lists below; it is
 [moved or cancelled](#move-a-planned-cycle) like any planned cycle:
 
 ```sql
-SELECT c.id, c.task_type, c.description, c.starts_after
+SELECT c.id, c.task_type, c.description, c.predecessor_id
 FROM pendenz_cycle c
-WHERE c.status = 'PLANNED' AND c.starts_after IS NOT NULL
-  AND NOT EXISTS (SELECT 1 FROM pendenz_cycle p WHERE p.id = c.starts_after);
+WHERE c.status = 'PLANNED' AND c.predecessor_id IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM pendenz_cycle p WHERE p.id = c.predecessor_id);
 ```
 
 Two planned cycles that wait for each other, which two `cycles.replan`
@@ -332,13 +336,13 @@ SELECT c.id, c.task_type, c.description, c.starts_at, p.finished_at AS predecess
        (SELECT count(*) FROM pendenz_task t
         WHERE t.lane = 'cycle:' || p.id AND t.status = 'CANCELLED' AND t.locked_by IS NOT NULL) AS handlers_running
 FROM pendenz_cycle c
-LEFT JOIN pendenz_cycle p ON p.id = c.starts_after
+LEFT JOIN pendenz_cycle p ON p.id = c.predecessor_id
 WHERE c.status = 'PLANNED'
   AND c.paused IS NOT TRUE
   AND (c.starts_at IS NULL OR c.starts_at <= now())
-  AND (c.starts_after IS NULL
+  AND (c.predecessor_id IS NULL
        OR p.status = 'FINISHED'
-       OR (p.status = 'CANCELLED' AND c.starts_after_end = 'ANY'))
+       OR (p.status = 'CANCELLED' AND c.awaited_predecessor_end = 'ANY'))
   AND greatest(c.starts_at, p.finished_at, c.created_at) < now() - interval '5 minutes'
 ORDER BY c.id;
 ```
@@ -357,11 +361,11 @@ rule holds from the cycle after it.
 UPDATE pendenz_cycle_recurrence SET enabled = false WHERE task_type = 'import-orders';
 
 -- Four hours after the end of the last cycle instead of two:
-UPDATE pendenz_cycle_recurrence SET every = interval '4 hours' WHERE task_type = 'import-orders';
+UPDATE pendenz_cycle_recurrence SET interval = interval '4 hours' WHERE task_type = 'import-orders';
 
 -- Every fourteen days from a Monday at three UTC, whatever the length of a run:
 UPDATE pendenz_cycle_recurrence
-SET every = interval '14 days', anchor = '2027-01-04 03:00+00'
+SET interval = interval '14 days', anchor = '2027-01-04 03:00+00'
 WHERE task_type = 'import-orders';
 
 -- The same series a day later; a later anchor holds the series until then:
@@ -372,18 +376,18 @@ UPDATE pendenz_cycle_recurrence SET anchor = NULL WHERE task_type = 'import-orde
 
 -- Every night at three, Berlin time, instead of an interval; a row with an anchor has to lose it:
 UPDATE pendenz_cycle_recurrence
-SET every = NULL, anchor = NULL, cron = '0 3 * * *', zone = 'Europe/Berlin'
+SET interval = NULL, anchor = NULL, cron = '0 3 * * *', zone = 'Europe/Berlin'
 WHERE task_type = 'import-orders';
 
 -- A recurrence for a type that has a cycle source in the application:
-INSERT INTO pendenz_cycle_recurrence (task_type, every) VALUES ('send-reminder', interval '1 day');
+INSERT INTO pendenz_cycle_recurrence (task_type, interval) VALUES ('send-reminder', interval '1 day');
 ```
 
-A day in `every` is 24 hours. An `every` with an `anchor` starts
-cycles at the anchor and every interval after it, an `every` alone so
+A day in `interval` is 24 hours. An `interval` with an `anchor` starts
+cycles at the anchor and every interval after it, an `interval` alone so
 long after the end of the last cycle. The generated table refuses a row with
-both rules or none, an `every` with months or years, a `zone`
-without a `cron`, and an `anchor` without an `every` or one that is
+both rules or none, an `interval` with months or years, a `zone`
+without a `cron`, and an `anchor` without an `interval` or one that is
 infinite. A `cron` or a `zone` that cannot be read is not
 refused by the table: the workers log it at `ERROR` in every pass and
 plan nothing for that type.
@@ -399,7 +403,7 @@ cycle that is paused counts as a cycle ahead: a series that waits for
 a resume is not listed here.
 
 ```sql
-SELECT r.task_type, r.every, r.anchor, r.cron, r.zone
+SELECT r.task_type, r.interval, r.anchor, r.cron, r.zone
 FROM pendenz_cycle_recurrence r
 WHERE r.enabled
   AND NOT EXISTS (
@@ -422,11 +426,11 @@ type, is left out unless it is paused: the next pass of a queue with a
 rule calls it off ([concepts](concepts.md#successor-cycles)).
 
 ```sql
-SELECT c.id, c.task_type, c.description, c.starts_after, p.finished_at AS cancelled_at
+SELECT c.id, c.task_type, c.description, c.predecessor_id, p.finished_at AS cancelled_at
 FROM pendenz_cycle c
-JOIN pendenz_cycle p ON p.id = c.starts_after
+JOIN pendenz_cycle p ON p.id = c.predecessor_id
 WHERE c.status = 'PLANNED' AND p.status = 'CANCELLED'
-  AND c.starts_after_end IS DISTINCT FROM 'ANY'
+  AND c.awaited_predecessor_end IS DISTINCT FROM 'ANY'
   AND (c.paused IS TRUE OR c.created_by IS NULL OR c.created_by NOT LIKE 'successor:%');
 ```
 
@@ -444,11 +448,11 @@ UPDATE pendenz_cycle SET starts_at = '2027-01-02 06:00+01', version = version + 
 WHERE id = 9 AND status = 'PLANNED';
 
 -- behind another cycle, whatever its end
-UPDATE pendenz_cycle SET starts_after = 8, starts_after_end = 'ANY', version = version + 1
+UPDATE pendenz_cycle SET predecessor_id = 8, awaited_predecessor_end = 'ANY', version = version + 1
 WHERE id = 9 AND status = 'PLANNED';
 
 -- start with the next pass
-UPDATE pendenz_cycle SET starts_at = NULL, starts_after = NULL, starts_after_end = NULL, version = version + 1
+UPDATE pendenz_cycle SET starts_at = NULL, predecessor_id = NULL, awaited_predecessor_end = NULL, version = version + 1
 WHERE id = 9 AND status = 'PLANNED';
 ```
 
@@ -574,14 +578,14 @@ table. The starts of the last minute per resource value, beside the rate
 that matches it:
 
 ```sql
-SELECT s.resource, count(*) AS starts, r.name AS rate, r.max_starts, r.per
+SELECT s.resource, count(*) AS starts, r.name AS rate, r.max_starts, r.period
 FROM pendenz_resource_start s
 CROSS JOIN LATERAL (
-    SELECT name, max_starts, per FROM pendenz_resource_rate
+    SELECT name, max_starts, period FROM pendenz_resource_rate
     WHERE s.resource LIKE name ORDER BY length(name) DESC, name LIMIT 1
 ) r
-WHERE s.started_at > now() - r.per
-GROUP BY s.resource, r.name, r.max_starts, r.per
+WHERE s.started_at > now() - r.period
+GROUP BY s.resource, r.name, r.max_starts, r.period
 ORDER BY starts DESC;
 ```
 
@@ -590,8 +594,8 @@ ORDER BY starts DESC;
 Effective at the next poll, on every worker.
 
 ```sql
-INSERT INTO pendenz_resource_rate (name, max_starts, per) VALUES ('partner:%', 100, interval '1 minute')
-ON CONFLICT (name) DO UPDATE SET max_starts = EXCLUDED.max_starts, per = EXCLUDED.per;
+INSERT INTO pendenz_resource_rate (name, max_starts, period) VALUES ('partner:%', 100, interval '1 minute')
+ON CONFLICT (name) DO UPDATE SET max_starts = EXCLUDED.max_starts, period = EXCLUDED.period;
 ```
 
 ## Change the execution timeout of a task type
@@ -768,12 +772,13 @@ The first line of the message goes into `last_error`.
 table. `pendenz_task_failures` groups failed tasks by type, error and
 status reason, so results a validator refused for one reason are one row;
 `pendenz_task_stuck` lists running tasks whose lock expired more than five
-minutes ago (the period is a parameter); `pendenz_task_on_hold` lists
+minutes ago (the period is a parameter), with the time since then in
+`lock_overdue_duration`; `pendenz_task_on_hold` lists
 every task that is `ON_HOLD`, with the reason in `status_reason`.
 Failed tasks are finished and appear in `pendenz_task_failures` only.
 
 ```sql
-SELECT * FROM pendenz_task_failures ORDER BY tasks DESC;
+SELECT * FROM pendenz_task_failures ORDER BY task_count DESC;
 SELECT * FROM pendenz_task_stuck;
 SELECT * FROM pendenz_task_on_hold ORDER BY created_at;
 ```
@@ -814,7 +819,7 @@ ORDER BY task_type, count(*) DESC;
 Failed tasks wait for nobody. What failed, and why:
 
 ```sql
-SELECT task_type, last_error, status_reason, count(*), max(finished_at) AS last_failed
+SELECT task_type, last_error, status_reason, count(*), max(finished_at) AS last_failed_at
 FROM pendenz_task
 WHERE status = 'FAILED'
 GROUP BY task_type, last_error, status_reason
