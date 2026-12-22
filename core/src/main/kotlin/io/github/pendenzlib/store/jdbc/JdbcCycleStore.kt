@@ -386,7 +386,7 @@ internal class JdbcCycleStore<ID : Any>(
             version = getLong(cycle.version),
             startsAt = getInstant(cycle.startsAt),
             predecessorId = getObject(cycle.predecessorId, idType.javaType),
-            awaitedPredecessorEnd = getString(cycle.awaitedPredecessorEnd)?.let { parsePredecessorEnd(it) },
+            awaitedPredecessorEnd = getString(cycle.awaitedPredecessorEnd)?.let { parseAwaitedPredecessorEnd(it) },
             startedAt = getInstant(cycle.startedAt),
             // NULL, in a table whose column allows it, reads as false (ADR 0064)
             paused = getBoolean(cycle.paused),
@@ -397,7 +397,7 @@ internal class JdbcCycleStore<ID : Any>(
      * as FINISHED, which is how the statement that finds the due cycles treats it; the row stays readable,
      * so the cycle can be replanned or cancelled (ADR 0057).
      */
-    private fun parsePredecessorEnd(stored: String): AwaitedPredecessorEnd =
+    private fun parseAwaitedPredecessorEnd(stored: String): AwaitedPredecessorEnd =
         AwaitedPredecessorEnd.entries.firstOrNull { it.name == stored } ?: AwaitedPredecessorEnd.FINISHED
 
     private fun ResultSet.readId(): ID = getObject(cycle.id, idType.javaType)
