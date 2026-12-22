@@ -87,7 +87,9 @@ a table with columns named `interval` and `period`, of type
 `WHERE interval > interval '1 hour'`, `ORDER BY interval` and
 `UPDATE r SET interval = ...` without quotes. `interval` is a keyword
 of PostgreSQL that may name a column; the generated SQL quotes every
-column anyway.
+column anyway. `window` is a reserved keyword
+(`pg_get_keywords()`); `CREATE TABLE r (window interval)` fails with
+a syntax error, `rate_window` is taken.
 
 ## Decision
 
@@ -124,7 +126,7 @@ objects keep their names.
 | `_failures` | `first_failed`, `last_failed` | `first_failed_at`, `last_failed_at` | a point in time |
 | `_stuck` | `expired_for` | `lock_overdue_duration` | a time that was measured, and of what |
 | `_progress` | `pending` and the six other status counts | `pending_count` and so on | a count |
-| `_progress` | `oldest_pending` | `oldest_pending_run_time` | a point in time named by a noun |
+| `_progress` | `oldest_pending` | `oldest_due_at` | a point in time; the word the backlog gauge uses (`oldestDueAt`) |
 | `_progress` | `newest_finished` | `last_finished_at` | a point in time |
 
 The four columns are new in 0.6; the columns of the views were in
@@ -275,13 +277,17 @@ Each with the proposal this draft follows.
    for the rule after the end and `interval` for the fixed interval,
    which needs two columns or one column under two words; `every`
    stays.
-3. `per` becomes `period` (proposed). Alternative: `per` stays.
+3. `per` becomes `period` (proposed). Alternatives: `rate_window`,
+   closer to the KDoc ("the length of the window"), where `window`
+   alone is a reserved word of PostgreSQL and would need quotes in
+   every query written by hand; `per` stays.
 4. Every count in a view ends in `_count`, the seven status counts
    included (proposed). Alternatives: only `tasks` becomes
    `task_count` and the status columns keep the status names; all
    stay.
-5. The points in time of the views take `_at`, or `_run_time` for
-   `oldest_pending` (proposed). Alternative: they stay.
+5. The points in time of the views take `_at`, and `oldest_pending`
+   becomes `oldest_due_at` (proposed). Alternatives:
+   `oldest_pending_run_time`; they stay.
 6. `expired_for` becomes `lock_overdue_duration` (proposed).
    Alternatives: `expired_duration`, which reads as a duration that
    has expired; `expired_for` stays, which reads well in a result
