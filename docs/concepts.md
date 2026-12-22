@@ -266,16 +266,16 @@ val january = pendenz.cycles.plan(sendInvoiceType) {
     startsAt = firstOfJanuary
     description = "January invoices"
 }
-val reminders = pendenz.cycles.plan(sendReminderType) { startsAfter = january }
+val reminders = pendenz.cycles.plan(sendReminderType) { predecessorId = january }
 pendenz.cycles.replan(january, startsAt = secondOfJanuary)    // the whole plan: what is left out is removed
 pendenz.cycles.cancel(reminders)                              // calls a planned cycle off
 ```
 
 A planned cycle is due when its `starts_at` is not after the time of
-the queue's clock and its `starts_after` names a cycle that has ended
-the way `starts_after_end` asks for: `PredecessorEnd.FINISHED`, the
+the queue's clock and its `predecessor_id` names a cycle that has ended
+the way `awaited_predecessor_end` asks for: `AwaitedPredecessorEnd.FINISHED`, the
 default, waits for a predecessor that is `FINISHED`, with or without
-failed tasks; `PredecessorEnd.ANY` also takes one that was cancelled.
+failed tasks; `AwaitedPredecessorEnd.ANY` also takes one that was cancelled.
 Without a start time and a predecessor a cycle is due at once. Behind
 a cancelled predecessor, a cycle that asks for `FINISHED` stays
 `PLANNED` until an operator cancels it or points it at another cycle.
@@ -304,7 +304,7 @@ running task was cancelled. So:
   shows a cycle that waits this way;
 - only the cycle named as predecessor counts, not the ones before it.
   A planned cycle that is called off has no tasks, so a cycle behind
-  it with `PredecessorEnd.ANY` is due at once, whatever still runs
+  it with `AwaitedPredecessorEnd.ANY` is due at once, whatever still runs
   further back.
 
 The tasks come from the **cycle source** of the task type, a function
@@ -354,8 +354,8 @@ cycle behind a planned cycle waits for it:
 
 ```kotlin
 val first = pendenz.cycles.plan(importOrdersType) { paused = true; startsAt = monday }
-val second = pendenz.cycles.plan(sendInvoiceType) { startsAfter = first }
-val third = pendenz.cycles.plan(sendReminderType) { startsAfter = second }
+val second = pendenz.cycles.plan(sendInvoiceType) { predecessorId = first }
+val third = pendenz.cycles.plan(sendReminderType) { predecessorId = second }
 pendenz.cycles.resume(first)    // due when Monday has come
 ```
 
@@ -426,7 +426,7 @@ val pendenz = Pendenz.create(table) {
     register(computeTrendsType, TrendHandler(repositories))
     cycleSource(computeTrendsType) { CycleTaskDefinition.query("SELECT r.id FROM repository r WHERE r.scanned_at IS NOT NULL") }
     cycleAfter(scanRepositoriesType, computeTrendsType)                       // called off behind a cancelled scan
-    // cycleAfter(scanRepositoriesType, computeTrendsType, PredecessorEnd.ANY)   starts behind a cancelled scan as well
+    // cycleAfter(scanRepositoriesType, computeTrendsType, AwaitedPredecessorEnd.ANY)   starts behind a cancelled scan as well
 }
 ```
 
@@ -449,7 +449,7 @@ val pendenz = Pendenz.create(table) {
   generated function or an `UPDATE`, the next pass for cycles calls the
   successor off: it becomes `CANCELLED`, and the listener hears
   `CANCEL_CYCLE` with the creator as actor. A rule with
-  `PredecessorEnd.ANY` starts the successor there instead. A successor
+  `AwaitedPredecessorEnd.ANY` starts the successor there instead. A successor
   that is paused, or that was replanned to `ANY`, is not called off. A
   cycle that a caller planned behind the same cycle is not either: it
   waits, as described under [planned cycles](#planned-cycles).
@@ -496,7 +496,7 @@ pendenz.cycles.readRecurrences()                      // the rows as they stand
 pendenz.cycles.removeRecurrence("import-orders")
 ```
 
-There are three rules. `afterEnd(every)` starts the next cycle so long
+There are three rules. `afterEnd(interval)` starts the next cycle so long
 after the latest end of the recurrence's cycles, whenever that was; the
 first cycle is due at once. `cron(expression, zone)` starts cycles at the fire times
 of the five-field expression that `Schedule.cron` reads, in UTC unless
@@ -524,13 +524,13 @@ looks at the cycles the recurrence planned, those with the creator
 `PAUSED`, nothing is planned. Once all have ended, the next one is
 inserted as `PLANNED`, with its `starts_at` counted from the one that
 was created last and with that cycle as predecessor under
-`PredecessorEnd.ANY`. So:
+`AwaitedPredecessorEnd.ANY`. So:
 
 - cycles of one recurrence do not overlap, and a restart in the last
   cycle that makes it `ACTIVE` again holds the planned one until it has
   ended again;
 - cancelling the planned cycle skips one run: with `afterEnd` the next
-  is planned `every` after the cancel, with `cron` and `atInterval`
+  is planned `interval` after the cancel, with `cron` and `atInterval`
   for the time after the cancelled one. The next one waits for the cancelled one
   only, which has no tasks: when a handler of the cycle before still
   runs at that moment, the next cycle starts beside it;
@@ -827,7 +827,7 @@ length, across all workers
 ```kotlin
 val syncCustomerType = TaskType.json<SyncCustomer>(
     "sync-customer",
-    resource = TaskResourceAssignment.fromPayload({ "partner:${it.partner}" }, "partner:%", maxStarts = 100, per = Duration.ofMinutes(1)),
+    resource = TaskResourceAssignment.fromPayload({ "partner:${it.partner}" }, "partner:%", maxStarts = 100, period = Duration.ofMinutes(1)),
 )
 ```
 
@@ -850,7 +850,7 @@ the tables with `PostgresDdlGenerator.createResourceRateTable` and
 - The maintenance sweep deletes start rows older than the longest
   window.
 - A rate a task type declares is inserted where no row exists, as for
-  limits. From code, `resources.setRate(name, maxStarts, per)`,
+  limits. From code, `resources.setRate(name, maxStarts, period)`,
   `resources.removeRate(name)` and `resources.readRates()` do what the SQL does.
 
 A rate keeps a quota; a block ([below](#decisions-a-handler-reports))

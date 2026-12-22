@@ -352,19 +352,19 @@ generates:
 CREATE TABLE pendenz_cycle_recurrence (
     task_type varchar(200) PRIMARY KEY,
     enabled boolean NOT NULL DEFAULT true,
-    every interval CHECK (every >= interval '1 millisecond'
-                          AND extract(year FROM every) = 0 AND extract(month FROM every) = 0),
+    interval interval CHECK (interval >= interval '1 millisecond'
+                             AND extract(year FROM interval) = 0 AND extract(month FROM interval) = 0),
     cron varchar(200),
     zone varchar(64),
     anchor timestamptz,
-    CHECK ((every IS NULL) <> (cron IS NULL)),
+    CHECK ((interval IS NULL) <> (cron IS NULL)),
     CHECK (zone IS NULL OR cron IS NOT NULL),
-    CHECK (anchor IS NULL OR (every IS NOT NULL AND isfinite(anchor)))
+    CHECK (anchor IS NULL OR (interval IS NOT NULL AND isfinite(anchor)))
 );
 ```
 
-A row with `every` and an `anchor` starts cycles at the anchor and
-every interval after it; a row with `every` alone starts the next
+A row with `interval` and an `anchor` starts cycles at the anchor and
+every interval after it; a row with `interval` alone starts the next
 cycle so long after the end of the last one. A table that was created
 before the column `anchor` existed, from a build between 0.5.0 and
 0.6.0, gets it with one statement, **before** the build that knows the
@@ -373,7 +373,7 @@ column is deployed:
 ```sql
 ALTER TABLE pendenz_cycle_recurrence
     ADD COLUMN anchor timestamptz,
-    ADD CHECK (anchor IS NULL OR (every IS NOT NULL AND isfinite(anchor)));
+    ADD CHECK (anchor IS NULL OR (interval IS NOT NULL AND isfinite(anchor)));
 ```
 
 The build before runs on the table with the column. Without the
@@ -427,13 +427,13 @@ A cycle table needs more, also in an application that plans no cycle
 ([ADR 0057](adr/0057-planned-cycles.md)): four columns, the status
 `PLANNED` in its check, and an index on the planned cycles. The
 statements are shown for a table `billing_cycle` with `bigint` ids; with
-`uuid` ids `starts_after` is a `uuid`.
+`uuid` ids `predecessor_id` is a `uuid`.
 
 ```sql
 ALTER TABLE billing_cycle
     ADD COLUMN starts_at timestamptz,
-    ADD COLUMN starts_after bigint,
-    ADD COLUMN starts_after_end varchar(32),
+    ADD COLUMN predecessor_id bigint,
+    ADD COLUMN awaited_predecessor_end varchar(32),
     ADD COLUMN started_at timestamptz;
 
 -- A cycle that exists got its tasks when its row was inserted
@@ -475,6 +475,25 @@ Without the column every statement that names it fails: the insert of
 `cycles.start` and `cycles.plan`, every read of a cycle row, and the
 pass for cycles, which logs it at `ERROR` once per interval. The
 schema check reports the missing column as an error.
+
+A build between 0.5.0 and 0.6.0 generated four columns under earlier
+names ([ADR 0073](adr/0073-the-default-names-of-the-schema.md)); 0.5.0
+has none of them. Instances of the earlier build are stopped first,
+because they read the old names:
+
+```sql
+ALTER TABLE pendenz_cycle RENAME COLUMN starts_after TO predecessor_id;
+ALTER TABLE pendenz_cycle RENAME COLUMN starts_after_end TO awaited_predecessor_end;
+ALTER TABLE pendenz_cycle_recurrence RENAME COLUMN every TO interval;
+ALTER TABLE pendenz_resource_rate RENAME COLUMN per TO period;
+```
+
+Or the application keeps a name and maps it, for example with
+`CycleColumnMapping(predecessorId = "starts_after")`; both builds can
+then run side by side. The views are dropped and generated again as
+above to get their new column names. The statement that adds the column
+`anchor`, above, names `interval`: on a table that
+still has `every`, the rename comes first.
 
 `PostgresDdlGenerator.createIndexes(taskTable)`,
 `PostgresDdlGenerator.createCycleProgressView(taskTable, cycleTable)`,
@@ -1619,7 +1638,7 @@ suspend fun resume(taskId: Long, user: User) {
 
 Resource limits, rates and blocks have their calls too, beside the SQL:
 `resources.setLimit(name, maxRunning)`, `resources.removeLimit(name)` and
-`resources.readLimits()`; `resources.setRate(name, maxStarts, per)`,
+`resources.readLimits()`; `resources.setRate(name, maxStarts, period)`,
 `resources.removeRate(name)` and `resources.readRates()`;
 `resources.block(name, blockedUntil, reason)`, `resources.unblock(name)` and
 `resources.readBlocks()`. `readBacklog()` counts what

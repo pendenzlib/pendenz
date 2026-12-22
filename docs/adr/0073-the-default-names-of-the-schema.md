@@ -384,3 +384,23 @@ were not taken.
     word of their column (taken). Alternative: they keep `EVERY`
     and `PER`, which spares a custom dialect the change and leaves two
     words for one value.
+
+## Noted during implementation (2026-12-22)
+
+- Core, `core-java` and `docs/sql-recipes.md` changed in one commit:
+  the facade does not compile without the core, and a test runs every
+  recipe against the generated schema.
+- The parameter `awaitedPredecessorEnd` of `cycleAfter` goes through to
+  the internal rule classes, which called it `end`. The messages for a
+  wrong rate and a wrong interval name `period` and `interval`.
+- `CycleRecurrence.AtInterval` had the property `interval` before; all
+  rules with a duration now use the word.
+- The recipe for failed tasks, which computes its own column, calls it
+  `last_failed_at` like the view.
+- The guide has the four `RENAME COLUMN` statements for a table of a
+  0.6 snapshot. They, and the guide's `CREATE TABLE` and `ALTER TABLE`
+  of the recurrence table, were run once with `psql` on PostgreSQL 17;
+  no test runs them.
+- The new tests were run against the old column names, with the
+  properties under their new names: all seven failed, and with them 35 existing cases that
+  name a column.

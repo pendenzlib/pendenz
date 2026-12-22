@@ -103,9 +103,9 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   ([ADR 0063](adr/0063-the-operations-of-a-queue.md)).
 - A cycle is planned with `cycles().plan(type, options)`, whose
   `PlanOptions` carry the start time, the predecessor and its
-  `PredecessorEnd`, the description, the creator and the id:
-  `PlanOptions.<Long>builder().startsAfter(invoices).startsAfterEnd(PredecessorEnd.ANY).build()`. `cycles().replan(id, startsAt,
-  startsAfter, startsAfterEnd)` gives the whole plan, with `null` for a
+  `AwaitedPredecessorEnd`, the description, the creator and the id:
+  `PlanOptions.<Long>builder().predecessorId(invoices).awaitedPredecessorEnd(AwaitedPredecessorEnd.ANY).build()`. `cycles().replan(id, startsAt,
+  predecessorId, awaitedPredecessorEnd)` gives the whole plan, with `null` for a
   condition that is removed. `PlanOptions.<Long>builder().paused(true)`
   plans a cycle that no pass starts until `cycles().resume(id)`, and
   `cycles().pause(id)` does the same for a cycle that is planned already
@@ -126,7 +126,7 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   [ADR 0069](adr/0069-recurring-cycles-at-a-fixed-interval.md)).
 - A cycle of one type follows every cycle of another with
   `cycleAfter(SCAN_TYPE, TRENDS_TYPE)` on the builder; a third argument
-  `PredecessorEnd.ANY` starts the successor behind a cancelled
+  `AwaitedPredecessorEnd.ANY` starts the successor behind a cancelled
   predecessor as well, where the rule without it has the pass call the
   successor off ([ADR 0067](adr/0067-successor-cycles.md)).
 - The execution timeout of a type changes at runtime with
