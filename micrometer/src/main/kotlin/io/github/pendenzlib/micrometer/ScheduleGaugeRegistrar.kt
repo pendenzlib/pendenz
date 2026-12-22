@@ -2,7 +2,7 @@ package io.github.pendenzlib.micrometer
 
 import io.github.pendenzlib.micrometer.PendenzMetrics.Companion.SCHEDULE
 import io.github.pendenzlib.micrometer.PendenzMetrics.Companion.SCHEDULE_LAST_SUCCESS
-import io.github.pendenzlib.micrometer.PendenzMetrics.Companion.SCHEDULE_NEXT
+import io.github.pendenzlib.micrometer.PendenzMetrics.Companion.SCHEDULE_NEXT_RUN
 import io.github.pendenzlib.micrometer.PendenzMetrics.Companion.TYPE
 import io.github.pendenzlib.schedule.ScheduleState
 import io.micrometer.core.instrument.MeterRegistry
@@ -42,7 +42,7 @@ internal class ScheduleGaugeRegistrar(
     ): ScheduleGaugeState {
         val state = ScheduleGaugeState()
         TimeGauge
-            .builder(SCHEDULE_NEXT, state.nextRunTime, TimeUnit.MILLISECONDS) { calculateMillisUntil(it.get()) }
+            .builder(SCHEDULE_NEXT_RUN, state.nextRunTime, TimeUnit.MILLISECONDS) { calculateMillisUntil(it.get()) }
             .description("Time until the schedule's open occurrence is due; negative when overdue, NaN when none")
             .tags(tags)
             .tags(SCHEDULE, name, TYPE, type)

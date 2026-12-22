@@ -165,10 +165,10 @@ public class PendenzMetrics<ID : Any>
 
         override fun onOperatorMove(move: OperatorMove<ID>) {
             Counter
-                .builder(OPERATOR)
+                .builder(TASK_OPERATIONS)
                 .description("Tasks restarted, completed, held, resumed or cancelled by an operator")
                 .tags(tags)
-                .tags(TYPE, move.type, ACTION, move.operation.name.lowercase())
+                .tags(TYPE, move.type, OPERATION, move.operation.name.lowercase())
                 .register(registry)
                 .increment()
         }
@@ -307,7 +307,7 @@ public class PendenzMetrics<ID : Any>
                 .tags(
                     TYPE,
                     event.type,
-                    ACTION,
+                    OPERATION,
                     event.operation.name
                         .lowercase()
                         .removeSuffix("_cycle"),
@@ -350,11 +350,11 @@ public class PendenzMetrics<ID : Any>
 
             /**
              * Counts the tasks put on hold by the rule of their type: at an enqueue, a replacement or the start
-             * of a cycle (ADR 0054). Holds, resumes and cancels by an operator are in [OPERATOR].
+             * of a cycle (ADR 0054). Holds, resumes and cancels by an operator are in [TASK_OPERATIONS].
              */
             public const val HELD: String = "pendenz.tasks.held"
             public const val RETENTION: String = "pendenz.tasks.retention"
-            public const val OPERATOR: String = "pendenz.tasks.operator"
+            public const val TASK_OPERATIONS: String = "pendenz.tasks.operations"
             public const val CYCLES: String = "pendenz.cycles.operations"
 
             /**
@@ -364,7 +364,7 @@ public class PendenzMetrics<ID : Any>
             public const val CYCLES_FINISHED: String = "pendenz.cycles.finished"
             public const val BACKLOG: String = "pendenz.tasks.backlog"
             public const val BACKLOG_OLDEST: String = "pendenz.tasks.backlog.oldest"
-            public const val SCHEDULE_NEXT: String = "pendenz.schedules.next"
+            public const val SCHEDULE_NEXT_RUN: String = "pendenz.schedules.next.run"
             public const val SCHEDULE_LAST_SUCCESS: String = "pendenz.schedules.last.success"
 
             /**
@@ -401,12 +401,12 @@ public class PendenzMetrics<ID : Any>
             public const val EXCEPTION: String = "exception"
 
             /**
-             * Tag key of [OPERATOR] and [CYCLES]: the operation in lower case, such as `restart` or `cancel`;
+             * Tag key of [TASK_OPERATIONS] and [CYCLES]: the operation in lower case, such as `restart` or `cancel`;
              * for cycles without the suffix, such as `start`, `pause` or `plan`.
              */
-            public const val ACTION: String = "action"
+            public const val OPERATION: String = "operation"
 
-            /** Tag key of [SCHEDULE_NEXT] and [SCHEDULE_LAST_SUCCESS]: the schedule's name. */
+            /** Tag key of [SCHEDULE_NEXT_RUN] and [SCHEDULE_LAST_SUCCESS]: the schedule's name. */
             public const val SCHEDULE: String = "schedule"
 
             /** Tag key of [BACKLOG]: the task status counted. */
