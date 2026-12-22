@@ -12,10 +12,17 @@ generates uses them too, and so do the generated views and functions
 (principle 3), the guide and the SQL recipes. From 1.0 on these names
 are a versioned public API (principle 8).
 
-ADR 0071 kept every name that carries a column and left the column
-words to "a decision about the schema (principle 8), not about the
-code" (decision 2 of its acceptance). The words of the code follow the
-column: `CycleColumnMapping.startsAfter`, `PlanOptions.startsAfter`,
+ADR 0071 kept every name that carries a column. Its section "A name
+that carries a column is not changed here" leaves a column word to "a
+decision about the schema (principle 8), not about the code". Its
+decision 2 named the alternative "the columns follow the rules, and
+their default names with them", which was not taken. This ADR takes
+it for four columns, and so changes decision 2 of ADR 0071 for the
+words `startsAfter`, `startsAfterEnd`, `every` and `per`. It also
+renames the type `PredecessorEnd`, which ADR 0070 kept.
+
+The words of the code follow the column:
+`CycleColumnMapping.startsAfter`, `PlanOptions.startsAfter`,
 `CycleRecurrence.afterEnd(every)`, `ResourceRate.per`. A column word
 that breaks the rules of ADR 0071 therefore keeps a name in the code
 that breaks them too.
@@ -52,13 +59,19 @@ generated SQL had the functions `_approve`, `_decline`,
 `_quarantine` and the view `_needs_human`, which 0.6 has already
 removed (ADR 0054).
 
-**Columns of the views**, all of them in v0.5.0:
+**Columns of the views** that are computed:
 
 | View | Columns the view computes |
 |---|---|
 | `_failures` | `tasks`, `first_failed`, `last_failed` |
 | `_stuck` | `expired_for` |
 | `_progress` | `tasks`, one count per status (`pending`, `scheduled`, `on_hold`, `running`, `succeeded`, `failed`, `cancelled`), `oldest_pending`, `newest_finished` |
+
+These columns were in v0.5.0, with one difference: v0.5.0 had ten
+statuses, so its `_progress` had `awaiting_approval`, `retry_pending`,
+`rejected` and `quarantined`, and no `on_hold`. Version 0.6 has
+already changed the columns of `_progress` and the grouping of
+`_failures`, which now has `status_reason`.
 
 **What breaks the rules of ADR 0071.**
 
@@ -91,6 +104,13 @@ column anyway. `window` is a reserved keyword
 (`pg_get_keywords()`); `CREATE TABLE r (window interval)` fails with
 a syntax error, `rate_window` is taken.
 
+On the same day and version, a view over a table whose column
+`starts_after` is renamed to `predecessor_id`: the view goes on
+working and keeps its own column name (`predecessor_id AS
+starts_after`). `CREATE OR REPLACE VIEW` with the new column names
+fails with "cannot change name of view column". `ALTER VIEW ... RENAME
+COLUMN` takes the new name, and `CREATE OR REPLACE VIEW` then passes.
+
 ## Decision
 
 A default name in the schema follows the word rules of ADR 0071, in
@@ -109,8 +129,9 @@ objects keep their names.
     was the reason for `is` in ADR 0071;
   - the id of another row is the name of that row and `_id`
     (`parent_id`).
-- A computed column of a view follows the same forms; a count ends
-  in `_count`.
+- A count ends in `_count`, begins with `max_`, or is a known word for
+  a number, as ADR 0071 has it: `attempts`, `priority`, `version`.
+- A computed column of a view follows the same forms.
 - A view is named after its table and the rows it shows, a function
   after its table and a verb, as today.
 
@@ -126,30 +147,56 @@ objects keep their names.
 | `_failures` | `first_failed`, `last_failed` | `first_failed_at`, `last_failed_at` | a point in time |
 | `_stuck` | `expired_for` | `lock_overdue_duration` | a time that was measured, and of what |
 | `_progress` | `pending` and the six other status counts | `pending_count` and so on | a count |
-| `_progress` | `oldest_pending` | `oldest_due_at` | a point in time; the word the backlog gauge uses (`oldestDueAt`) |
+| `_progress` | `oldest_pending` | `oldest_due_at` | a point in time; near to `Backlog.oldestDueAt`, see below |
 | `_progress` | `newest_finished` | `last_finished_at` | a point in time |
 
 The four columns are new in 0.6; the columns of the views were in
-v0.5.0.
+v0.5.0, except `on_hold`. `_progress` also shows `starts_after` and
+`starts_after_end` of the cycle table, which change with the table.
+
+`oldest_due_at` is the run time of the `PENDING` task of the cycle
+that has waited longest. `Backlog.oldestDueAt` also counts a
+`SCHEDULED` task whose run time has passed and that no poll has
+promoted yet. The two differ until the next poll promotes the task,
+and for longer where no worker polls. The view keeps what it computes;
+its KDoc and the recipe name the difference.
 
 The words of the code follow the columns, as ADR 0071 requires:
 
-- `CycleColumnMapping.startsAfter` and `startsAfterEnd` become
-  `predecessorId` and `awaitedPredecessorEnd`, with their builder setters;
-  so do the properties of `CycleRecord`, `PlanOptions` and its
-  builder, `NewCycle`, and the parameters of `CycleService.plan`
-  and `replan`, of `CyclesJava` and of `CycleStore.replanCycle`.
+- `startsAfter` becomes `predecessorId` and `startsAfterEnd` becomes
+  `awaitedPredecessorEnd`: the properties of `CycleColumnMapping`,
+  `PlanOptions` and their builders with the setters, of `CycleRecord`
+  and `NewCycle`, and the parameters of `CycleService.replan`, of
+  `CyclesJava` and of `CycleStore.replanCycle`. `CycleService.plan`
+  takes `PlanOptions`.
+- The parameter `end` of `Pendenz.Builder.cycleAfter` and of
+  `PendenzJava.Builder.cycleAfter` becomes `awaitedPredecessorEnd`. The
+  list accepted with ADR 0071 has it as `startsAfterEnd`; the code
+  still says `end`.
 - The type `PredecessorEnd` becomes `AwaitedPredecessorEnd`, the
-  name of its column; its values `FINISHED` and `ANY` stay. This
-  renames a type that ADR 0070 kept, by the rule of ADR 0070 that the
-  words in front say of what.
-- `CycleRecurrenceColumnMapping.every` becomes `interval`;
-  `CycleRecurrence.AfterEnd.every` and `CycleRecurrenceSetting.every`
-  become `interval`, and `CycleRecurrence.afterEnd(every)` takes
-  `interval`, as `atInterval(interval, anchor)` already does.
-- `ResourceRateColumnMapping.per` and `ResourceRate.per` become
-  `period`, and so does the parameter of `ResourceService.setRate` and of
-  `ResourcesJava`.
+  name of its column; its values `FINISHED` and `ANY` stay.
+- `every` becomes `interval`: `CycleRecurrenceColumnMapping`,
+  `CycleRecurrence.AfterEnd`, `CycleRecurrenceSetting` with its
+  constructor, and the parameter of `CycleRecurrence.afterEnd`, as
+  `atInterval(interval, anchor)` already has it.
+  `CycleRecurrenceSetting.isEveryCalendarBased` becomes
+  `isIntervalCalendarBased`. `Schedule.every(...)` is a function that
+  carries no column and stays.
+- `per` becomes `period`: `ResourceRateColumnMapping`, `ResourceRate`,
+  and the parameters of `ResourceService.setRate`, of `ResourcesJava`
+  and of `TaskResourceAssignment.fixed` and `fromPayload` with the
+  constructors of `Fixed` and `FromPayload`.
+- The public constants for the result columns of a dialect follow,
+  with their values: `CycleRecurrenceSql.EVERY_MILLIS_ALIAS` and
+  `EVERY_MONTHS_ALIAS` become `INTERVAL_MILLIS_ALIAS` and
+  `INTERVAL_MONTHS_ALIAS`, `ResourceRateSql.PER_MILLIS_ALIAS` becomes
+  `PERIOD_MILLIS_ALIAS`.
+- Names that are not public follow too, among them
+  `CycleSuccessorRule.end` and `CyclePlanner.resolveStartsAfterEnd`,
+  and so do messages, `toString()` and KDoc.
+
+The list was made by a search for the four words and the type; the
+implementation repeats it.
 
 ### An application with the old names
 
@@ -158,19 +205,27 @@ An application that created its tables with the defaults of a
 
 - it maps the old name, for example
   `CycleColumnMapping.builder().predecessorId("starts_after")`
-  (principle 2); or
+  (principle 2); this also lets instances of the old and the new
+  version run side by side; or
 - it renames the column, `ALTER TABLE pendenz_cycle RENAME COLUMN
   starts_after TO predecessor_id`.
 
-The schema check (ADR 0051) reports a mapped column that is missing,
-with severity error, so an application that does neither fails its
-startup with the Spring starter, and on its own call of
-`PostgresSchemaCheck.check` gets the findings, naming the column.
+The schema check (ADR 0051) reports a mapped column that is missing
+as an error and names it. With the Spring starter, and
+`pendenz.schema-check` left on, the startup fails with that message.
+Without the starter an application learns of it from its own call of
+`PostgresSchemaCheck.check`. An application that does not call it meets
+the error of the database at the first statement that names the
+column. For `period` that is every poll of a worker with resource
+rates, which reads the rates before it claims (read in `Worker`, not
+run).
 
 A view is created by the application from the generated DDL. A view
-created before keeps its old columns until the application drops and
-creates it again; a query that reads the old columns breaks then, not
-before. No check reports it.
+created before keeps its old columns, also after the column of the
+table is renamed. To get the new names the application drops the view
+and creates it again, or renames its columns with `ALTER VIEW ...
+RENAME COLUMN`, which keeps what depends on the view. A query that
+reads the old columns breaks then, not before. No check reports it.
 
 ### What stays as it is
 
@@ -184,8 +239,8 @@ before. No check reports it.
   - `task_type`, not `type`: the column of the task table, the cycle
     table, the recurrence table and the timeout table, and the word an
     application reads in its own schema.
-  - `attempts`, `lane`, `priority`, `version`, `name` (of a resource),
-    `max_running`, `max_starts`, `anchor`, `cron`, `zone`.
+  - `attempts`, a count without `_count`: ADR 0071 keeps it as a known
+    word for a number, and v0.5.0 had it on every task table.
 - The names of the views, functions, trigger and indexes, and the
   names of the functions' parameters (`task_id`, `expected_version`,
   `reason`, `actor`, `cycle_id`). `_idx` is an abbreviation; it is
@@ -204,11 +259,19 @@ no SQL text.
   `predecessor_id` and the end it waits for in
   `awaited_predecessor_end`; a recurrence
   `afterEnd` writes `interval`; a rate writes `period`.
-- core: the views can be read by their new columns: `task_count` and
-  `first_failed_at` of `_failures` after a task failed,
-  `lock_overdue_duration` of `_stuck` for a task with an expired lock,
-  `task_count`, `pending_count` and `last_finished_at` of `_progress`
-  for a cycle with one finished and one pending task.
+- core: the views can be read by their new columns: `task_count`,
+  `first_failed_at` and `last_failed_at` of `_failures` after two tasks
+  failed at different times; `lock_overdue_duration` of `_stuck` for a
+  task whose lock expired longer ago than the tolerance of the view
+  (five minutes by default); `task_count`, `pending_count`,
+  `oldest_due_at` and `last_finished_at` of `_progress` for a cycle
+  with one finished and one pending task, and `predecessor_id` and
+  `awaited_predecessor_end` for a planned one.
+- core: `oldest_due_at` is NULL for a cycle whose only task is
+  `SCHEDULED` with a run time that has passed.
+- core-java: `PlannedCyclesFromJavaTest` and
+  `SuccessorCyclesFromJavaTest` use the new getters, setters and the
+  new type.
 - core: the schema check reports a cycle table with the column
   `starts_after` and no `predecessor_id` as a missing column; the same
   table mapped with `predecessorId("starts_after")` has no finding.
@@ -223,7 +286,8 @@ no SQL text.
   time, and `ResourceRate.per` is the one length of time in the public
   API without an ending of ADR 0071.
 - **Change the columns and keep the words of the code.** The code keeps
-  what reads well in a call (`plan(startsAfter = monday)`), and the
+  what reads well in a call (`PlanOptions(startsAfter = importCycleId)`),
+  and the
   column gets a name for the table. It breaks the rule of ADR 0071 that
   a name carrying a column has the word of the column, which keeps the
   mapping, the guide and the recipes in one word.
@@ -235,30 +299,42 @@ no SQL text.
   into the schema. A column has no getter, which was the reason for
   `is`, and the two yes or no columns of the queue, `paused` and
   `enabled`, would change for it.
-- **Rename only the columns that are new in 0.6.** No break against
-  v0.5.0. The view columns would keep forms the rules do not allow,
-  and from 1.0 on they could only change with a major version.
+- **Rename only the columns that are new in 0.6.** The queries on
+  `_failures` and `_stuck` would go on working; those on the status
+  counts of `_progress` change in 0.6 in any case, since the statuses
+  did. The view columns would keep forms the rules do not allow, and
+  from 1.0 on they could only change with a major version.
 
 ## Consequences
 
 - An application on a 0.6 snapshot with the defaults renames or maps
-  four columns; the schema check names each of them at startup. An
-  application on v0.5.0 is not affected by the columns, which it does
-  not have.
+  four columns. With the starter the schema check names each of them at
+  startup; without it, and without a call of the check, the first
+  statement on the column fails. Renaming a column stops instances of
+  the old version that still run.
+- An application on v0.5.0 is not affected by the four columns, which
+  it does not have.
 - An application that reads the views by their computed columns, in
   SQL, a report or a dashboard, changes those queries when it creates
   the views again. That holds for v0.5.0 too.
 - An operator who calls the generated functions sees no change.
-- A custom store that implements `CycleStore` changes the names of two
-  parameters of `replanCycle`; Kotlin callers that name them change
-  too.
+- A custom store that implements `CycleStore` no longer compiles until
+  it takes the new type in `replanCycle` and the new properties of
+  `NewCycle`. A custom dialect changes where it uses one of the three
+  constants.
+- A caller changes in Kotlin and in Java: the type, the getters and the
+  setters have new names, not only the named arguments. All of these
+  names are new since v0.5.0.
 - Public API: the properties, setters and parameters listed above in
   `core` and `core-java` (`apiCheck`).
 - Documents: the guide, `docs/sql-recipes.md`, `docs/concepts.md`
-  and `docs/java.md` where they name the columns, the view columns or
-  `PredecessorEnd`; the KDoc of the
-  mappings; the changelog. ADR 0057, ADR 0059, ADR 0067 and ADR 0069
-  get a note that names this ADR.
+  and `docs/java.md` where they name the columns, the view columns,
+  `per` or `PredecessorEnd`; the KDoc; the changelog, whose entries
+  under "Unreleased" are rewritten.
+- The ADRs that decided a changed name get a note that names this ADR:
+  0027 (`expired_for`), 0040 (`per`), 0057, 0059, 0067 and 0069 (the
+  cycle and recurrence columns), 0070 and 0071. The others that mention
+  one keep the names of their time.
 
 ## Open decisions
 
@@ -270,8 +346,8 @@ Each with the proposal this draft follows.
    (proposed). Alternatives: `predecessor_end_rule` with the type
    `PredecessorEndRule`; `predecessor_end`, which does not say that
    the value is a condition; the columns change and the code keeps
-   `startsAfter`; all stay, as the maintainer chose for the parameter
-   on 2026-12-19.
+   `startsAfter`; all stay, and `end` of `cycleAfter` becomes
+   `startsAfterEnd`, as the maintainer chose on 2026-12-19.
 2. `every` becomes `interval`, and `AfterEnd`, `CycleRecurrenceSetting`
    and `afterEnd(...)` take the word (proposed). Alternatives: `delay`
    for the rule after the end and `interval` for the fixed interval,
@@ -286,7 +362,9 @@ Each with the proposal this draft follows.
    `task_count` and the status columns keep the status names; all
    stay.
 5. The points in time of the views take `_at`, and `oldest_pending`
-   becomes `oldest_due_at` (proposed). Alternatives:
+   becomes `oldest_due_at`, though it leaves out the overdue
+   `SCHEDULED` tasks that `Backlog.oldestDueAt` counts (proposed).
+   Alternatives: the view counts them too, a change of behaviour;
    `oldest_pending_run_time`; they stay.
 6. `expired_for` becomes `lock_overdue_duration` (proposed).
    Alternatives: `expired_duration`, which reads as a duration that
@@ -298,3 +376,10 @@ Each with the proposal this draft follows.
    Alternative: `is_paused` and `is_enabled`.
 9. The names of the generated objects stay, `_idx` included
    (proposed). Alternative: `_index`.
+10. `attempts` stays as a known word for a number (proposed).
+    Alternative: `attempt_count`, a rename on every task table and in
+    every recipe.
+11. The three public `..._ALIAS` constants of the dialect follow the
+    word of their column (proposed). Alternative: they keep `EVERY`
+    and `PER`, which spares a custom dialect the change and leaves two
+    words for one value.
