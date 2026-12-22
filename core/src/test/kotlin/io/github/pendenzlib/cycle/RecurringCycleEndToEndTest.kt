@@ -709,13 +709,15 @@ class RecurringCycleEndToEndTest {
             }
 
         @Test
-        fun `alter table - table without the anchor column, statement of the changelog - keeps an anchor`() =
+        fun `alter table - table with every and no anchor, statements of the guide - keeps an anchor`() =
             runBlocking<Unit> {
                 // Arrange
                 withoutTheAnchor()
+                db.sql("""ALTER TABLE "$name" RENAME COLUMN interval TO every""")
                 val pendenz = queue()
 
                 // Act
+                db.sql("""ALTER TABLE "$name" RENAME COLUMN every TO interval""")
                 db.sql(
                     """ALTER TABLE "$name" ADD COLUMN anchor timestamptz, """ +
                         "ADD CHECK (anchor IS NULL OR (interval IS NOT NULL AND isfinite(anchor)))",
