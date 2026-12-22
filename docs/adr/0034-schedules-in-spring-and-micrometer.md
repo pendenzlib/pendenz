@@ -235,3 +235,7 @@ properties; the starter cannot see them.
 6. The per-schedule properties are `enabled`, `cron` and `zone`; `zone`
    is required with `cron`, and a name that matches no bean fails
    startup.
+
+Note of 2026-12-22: [ADR 0072](0072-the-names-of-configuration-keys-metrics-and-tools.md)
+renames the gauge `pendenz.schedules.next` to
+`pendenz.schedules.next.run`.

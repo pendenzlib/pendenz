@@ -1,6 +1,6 @@
 # The default names of the schema
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-22
 
 ## Context
@@ -27,7 +27,7 @@ The words of the code follow the column:
 that breaks the rules of ADR 0071 therefore keeps a name in the code
 that breaks them too.
 
-ADR 0072 proposes the names of keys, meters and tools; this ADR the
+ADR 0072 decides the names of keys, meters and tools; this ADR the
 names in the schema.
 
 ### Read from the code before the decision
@@ -336,50 +336,51 @@ no SQL text.
   cycle and recurrence columns), 0070 and 0071. The others that mention
   one keep the names of their time.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-22)
 
-Each with the proposal this draft follows.
+The maintainer took the proposal of each; the alternatives named
+were not taken.
 
 1. `starts_after` and `starts_after_end` become `predecessor_id` and
    `awaited_predecessor_end`, the type `PredecessorEnd` becomes
    `AwaitedPredecessorEnd`, and the words of the code follow
-   (proposed). Alternatives: `predecessor_end_rule` with the type
+   (taken). Alternatives: `predecessor_end_rule` with the type
    `PredecessorEndRule`; `predecessor_end`, which does not say that
    the value is a condition; the columns change and the code keeps
    `startsAfter`; all stay, and `end` of `cycleAfter` becomes
    `startsAfterEnd`, as the maintainer chose on 2026-12-19.
 2. `every` becomes `interval`, and `AfterEnd`, `CycleRecurrenceSetting`
-   and `afterEnd(...)` take the word (proposed). Alternatives: `delay`
+   and `afterEnd(...)` take the word (taken). Alternatives: `delay`
    for the rule after the end and `interval` for the fixed interval,
    which needs two columns or one column under two words; `every`
    stays.
-3. `per` becomes `period` (proposed). Alternatives: `rate_window`,
+3. `per` becomes `period` (taken). Alternatives: `rate_window`,
    closer to the KDoc ("the length of the window"), where `window`
    alone is a reserved word of PostgreSQL and would need quotes in
    every query written by hand; `per` stays.
 4. Every count in a view ends in `_count`, the seven status counts
-   included (proposed). Alternatives: only `tasks` becomes
+   included (taken). Alternatives: only `tasks` becomes
    `task_count` and the status columns keep the status names; all
    stay.
 5. The points in time of the views take `_at`, and `oldest_pending`
    becomes `oldest_due_at`, though it leaves out the overdue
-   `SCHEDULED` tasks that `Backlog.oldestDueAt` counts (proposed).
+   `SCHEDULED` tasks that `Backlog.oldestDueAt` counts (taken).
    Alternatives: the view counts them too, a change of behaviour;
    `oldest_pending_run_time`; they stay.
-6. `expired_for` becomes `lock_overdue_duration` (proposed).
+6. `expired_for` becomes `lock_overdue_duration` (taken).
    Alternatives: `expired_duration`, which reads as a duration that
    has expired; `expired_for` stays, which reads well in a result
    (`00:07:12`) but names no lock and has a preposition.
-7. `run_at` and `starts_at` stay (proposed). Alternative: `run_time`
+7. `run_at` and `starts_at` stay (taken). Alternative: `run_time`
    and `start_time`.
-8. A yes or no column is an adjective without `is_` (proposed).
+8. A yes or no column is an adjective without `is_` (taken).
    Alternative: `is_paused` and `is_enabled`.
 9. The names of the generated objects stay, `_idx` included
-   (proposed). Alternative: `_index`.
-10. `attempts` stays as a known word for a number (proposed).
+   (taken). Alternative: `_index`.
+10. `attempts` stays as a known word for a number (taken).
     Alternative: `attempt_count`, a rename on every task table and in
     every recipe.
 11. The three public `..._ALIAS` constants of the dialect follow the
-    word of their column (proposed). Alternative: they keep `EVERY`
+    word of their column (taken). Alternative: they keep `EVERY`
     and `PER`, which spares a custom dialect the change and leaves two
     words for one value.

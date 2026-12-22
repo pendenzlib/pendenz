@@ -776,3 +776,8 @@ Left as it is:
   starts inherits the creator `successor:<type>`, as the decision
   says. Such a cycle is `ACTIVE`, and the call-off reads `PLANNED`
   rows only.
+
+Note of 2026-12-22: [ADR 0073](0073-the-default-names-of-the-schema.md) renames the
+columns `starts_after` and `starts_after_end` to `predecessor_id` and
+`awaited_predecessor_end`, and the parameter `end` of `cycleAfter` to
+`awaitedPredecessorEnd`.

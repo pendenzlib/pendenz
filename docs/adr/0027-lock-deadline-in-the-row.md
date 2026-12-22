@@ -114,3 +114,6 @@ Note of 2026-12-12: a worker now compares its clock with the time of
 the database and logs a difference beyond a tolerance
 ([ADR 0058](0058-the-clocks-of-a-worker-and-its-database.md)). The
 lock is still judged by the clocks of the workers.
+
+Note of 2026-12-22: [ADR 0073](0073-the-default-names-of-the-schema.md) renames the
+column `expired_for` of the view `_stuck` to `lock_overdue_duration`.

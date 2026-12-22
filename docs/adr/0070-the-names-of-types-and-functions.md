@@ -1132,3 +1132,8 @@ operator move; both follow the names they have had since earlier ADRs,
 
 The review covered both ADRs; its findings and fixes are recorded in
 ADR 0071 under the same heading.
+
+Note of 2026-12-22: [ADR 0073](0073-the-default-names-of-the-schema.md) renames the type
+`PredecessorEnd`, which this decision kept, to `AwaitedPredecessorEnd`.
+[ADR 0072](0072-the-names-of-configuration-keys-metrics-and-tools.md)
+decides the names of metrics, properties and tools.

@@ -387,3 +387,7 @@ being internal. The bean is internal now and does not back off; a node
 without a worker sets `pendenz.worker.enabled=false`. Its phase is
 published as `PendenzAutoConfiguration.WORKER_PHASE`.
 
+Note of 2026-12-22: [ADR 0072](0072-the-names-of-configuration-keys-metrics-and-tools.md)
+renames the properties `pendenz.table` to `pendenz.task-table` and
+`pendenz.worker.notify=true` to
+`pendenz.worker.wake-up-strategy=notify`.

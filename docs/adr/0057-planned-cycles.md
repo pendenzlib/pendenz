@@ -1040,3 +1040,8 @@ creator `successor:` and the type of the predecessor. Such a successor
 that waits for `FINISHED` behind a cancelled cycle does not stay
 `PLANNED` as this ADR decided for a cycle somebody planned: the pass
 for cycles cancels it. A cycle planned by a caller waits as before.
+
+Note of 2026-12-22: [ADR 0073](0073-the-default-names-of-the-schema.md) renames the
+columns `starts_after` and `starts_after_end` to `predecessor_id` and
+`awaited_predecessor_end`, the type `PredecessorEnd` to
+`AwaitedPredecessorEnd`, and the names in the code that carry them.

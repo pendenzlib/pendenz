@@ -248,3 +248,7 @@ the task stays `RUNNING`, and the event repeats once per worker and
 lock timeout while the row refuses the write. It feeds the counter
 `pendenz.tasks.unrecorded` with the task type, one per event. Any
 increase says that a task needs a person.
+
+Note of 2026-12-22: [ADR 0072](0072-the-names-of-configuration-keys-metrics-and-tools.md)
+renames the counter `pendenz.tasks.operator` to
+`pendenz.tasks.operations` and the tag `action` to `operation`.

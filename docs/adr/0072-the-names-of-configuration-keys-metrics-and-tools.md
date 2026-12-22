@@ -1,6 +1,6 @@
 # The names of configuration keys, metrics and tools
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-22
 
 ## Context
@@ -29,7 +29,7 @@ This ADR covers the keys of the Spring starter, the names and tags of
 `pendenz-micrometer`, the tools of `pendenz-mcp` and the names of the
 starter's beans. The default names of the schema (tables, columns,
 generated views and functions) are a decision about the versioned
-schema (principle 8) and are proposed apart, in ADR 0073.
+schema (principle 8) and are decided apart, in ADR 0073.
 
 ### Read from the code before the decision
 
@@ -261,7 +261,7 @@ old and the new names.
   open occurrence of a schedule, found by its key, would be inserted a
   second time.
 - The texts of log entries. They are sentences, not names.
-- The default names of the schema; ADR 0073 proposes them.
+- The default names of the schema; ADR 0073 decides them.
 - Behaviour. No row, statement or event changes.
 
 ### How the rules are kept
@@ -363,47 +363,48 @@ in the metadata.
   renamed names, get a note that names this ADR. Older ADRs keep the
   names of their time.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-22)
 
-Each with the proposal this draft follows.
+The maintainer took the proposal of each; the alternatives named
+were not taken.
 
 1. The key of the task table becomes `pendenz.task-table`
-   (proposed). Alternative: `pendenz.table` stays.
+   (taken). Alternative: `pendenz.table` stays.
 2. The key for LISTEN/NOTIFY becomes
    `pendenz.worker.wake-up-strategy` with the values `poll` and
-   `notify` (proposed). Alternatives: the shorter
+   `notify` (taken). Alternatives: the shorter
    `pendenz.worker.wake-up`, which is not the name of the option;
    `pendenz.worker.notify-wake-up`, a yes or no; `notify` stays.
 3. `refused-write-retry` becomes `refused-write-retry-period`, the name
-   of its option (proposed). Alternative: the key stays and differs
+   of its option (taken). Alternative: the key stays and differs
    from the option.
 4. The old keys stay in the metadata with the deprecation level
-   `error` and are not bound (proposed). Alternatives: the starter
+   `error` and are not bound (taken). Alternatives: the starter
    binds them as aliases until 1.0; the starter fails its startup
    when one is set.
 5. `pendenz.tasks.operator` becomes `pendenz.tasks.operations`
-   (proposed). Alternatives: `pendenz.tasks.moved`, the participle of
+   (taken). Alternatives: `pendenz.tasks.moved`, the participle of
    ADR 0070's word "move"; the name stays.
-6. The tag `action` becomes `operation` on both counters (proposed).
+6. The tag `action` becomes `operation` on both counters (taken).
    Alternative: `action` stays.
 7. `pendenz.schedules.next` becomes `pendenz.schedules.next.run`, and
    `pendenz.tasks.backlog.oldest` and `pendenz.schedules.last.success`
-   stay (proposed). Alternatives: all three stay; the other two change
+   stay (taken). Alternatives: all three stay; the other two change
    as well, for example to `pendenz.tasks.backlog.oldest.wait`.
 8. The MCP tools keep `get_task` and `list_tasks`, and the enqueue
-   tool the name of its type (proposed). Alternatives: the verbs of
+   tool the name of its type (taken). Alternatives: the verbs of
    ADR 0070 (`read_task`); a prefix `enqueue_`.
 9. A yes or no key names what it switches on, or is `enabled`, and
    does not begin with `is`; its Kotlin property has the same words
-   (proposed). Alternatives: the properties take the `is` of ADR 0071
+   (taken). Alternatives: the properties take the `is` of ADR 0071
    and the keys stay (`isEnabled`, `isSchemaCheck`); every yes or no
    key ends in `enabled` (`schema-check-enabled`).
 10. The three constants of `PendenzMetrics` whose value changes take
     the new word: `TASK_OPERATIONS`, `OPERATION`, `SCHEDULE_NEXT_RUN`
-    (proposed). Alternatives: `OPERATIONS`, which beside `CYCLES` does
+    (taken). Alternatives: `OPERATIONS`, which beside `CYCLES` does
     not say of what; all 23 constants keep their names, as ADR 0071
     decided.
 11. The values of the tag `status` stay in upper case, as the row has
-    them, beside the lower case of `operation` (proposed).
+    them, beside the lower case of `operation` (taken).
     Alternative: `on_hold`, one form for all values the queue knows,
     which breaks every dashboard on the backlog gauge of v0.5.0.

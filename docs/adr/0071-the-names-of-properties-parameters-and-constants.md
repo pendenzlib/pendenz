@@ -738,3 +738,10 @@ Left as it is: the test of a store written in Java that reads
 store; a `TaskStore` has `suspend` functions and is not written in
 Java, and `NewTask` has no overloads for Java. The API file shows the
 getter as `isReplacement()`.
+
+Note of 2026-12-22: [ADR 0073](0073-the-default-names-of-the-schema.md) changes decision
+2 for four columns: `startsAfter`, `startsAfterEnd`, `every` and `per`
+become `predecessorId`, `awaitedPredecessorEnd`, `interval` and
+`period`, in the schema and in the code. Three constants of
+`PendenzMetrics` follow their new values
+([ADR 0072](0072-the-names-of-configuration-keys-metrics-and-tools.md)).
