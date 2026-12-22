@@ -416,3 +416,14 @@ were not taken.
   `_progress`, such as `last_finished_at`, would have that name twice,
   and PostgreSQL would refuse the view (derived, not run). The names
   before had the same limit.
+
+## Noted in the general review (2026-12-22)
+
+One finding, in the documents. The statement of the guide that adds the
+column `anchor` (ADR 0069) had taken the name `interval`, but every
+table without `anchor` was generated with `every`: the statement
+failed on the tables it is meant for. The guide now renames the column
+in front of it and says that the earlier build is stopped first, since
+it cannot read the renamed column. The test of the statement began with
+a table that no build generated, with `interval` and without `anchor`;
+it begins with `every` now.

@@ -310,8 +310,9 @@ Before 1.0, a minor version may break the API; every break is named here.
   a build after 0.5.0 without the column gets it with `ALTER TABLE
   pendenz_cycle_recurrence ADD COLUMN anchor timestamptz, ADD CHECK
   (anchor IS NULL OR (interval IS NOT NULL AND isfinite(anchor)))`,
-  after its column `every` is renamed to `interval` (ADR 0073) and
-  before the build with the column is deployed: without it a queue
+  after the instances of that build are stopped and its column `every`
+  is renamed to `interval` (ADR 0073), and before the build with the
+  column is deployed: without it a queue
   with a declared recurrence throws at the start of a worker and at
   `runPending`.
 - `TaskStore.cycleRecurrences` with the interface
