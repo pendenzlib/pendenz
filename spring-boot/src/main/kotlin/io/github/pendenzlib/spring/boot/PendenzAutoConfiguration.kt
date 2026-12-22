@@ -85,7 +85,7 @@ public class PendenzAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean(TaskTable::class)
         fun pendenzTaskTable(properties: PendenzProperties): TaskTable<Long> =
-            TaskTable(IdType.BIGINT, properties.table)
+            TaskTable(IdType.BIGINT, properties.taskTable)
 
         @Bean
         @ConditionalOnMissingBean(Pendenz::class)
@@ -113,7 +113,8 @@ public class PendenzAutoConfiguration {
     internal class UuidQueue {
         @Bean
         @ConditionalOnMissingBean(TaskTable::class)
-        fun pendenzTaskTable(properties: PendenzProperties): TaskTable<UUID> = TaskTable(IdType.UUID, properties.table)
+        fun pendenzTaskTable(properties: PendenzProperties): TaskTable<UUID> =
+            TaskTable(IdType.UUID, properties.taskTable)
 
         @Bean
         @ConditionalOnMissingBean(Pendenz::class)

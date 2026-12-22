@@ -4,6 +4,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.boot.configurationmetadata.ConfigurationMetadataProperty
 import org.springframework.boot.configurationmetadata.ConfigurationMetadataRepositoryJsonBuilder
+import org.springframework.boot.configurationmetadata.Deprecation
 import org.springframework.boot.convert.ApplicationConversionService
 import java.beans.Introspector
 
@@ -55,11 +56,31 @@ class PendenzPropertiesMetadataTest {
     @Test
     fun `metadata - every bound property - is listed with a description, and nothing else is`() {
         // Act
-        val listed = metadata.keys
+        val listed = metadata.filterValues { !it.isDeprecated }.keys
 
         // Assert
         assertThat(listed).containsExactlyInAnyOrderElementsOf(bound.keys)
         metadata.values.forEach { assertThat(it.description).describedAs(it.id).isNotBlank() }
+    }
+
+    @Test
+    fun `metadata - key of an earlier version - is an error that names its replacement`() {
+        // Act
+        val replacements =
+            metadata.values.filter { it.isDeprecated }.associate { property ->
+                assertThat(property.deprecation.level).describedAs(property.id).isEqualTo(Deprecation.Level.ERROR)
+                property.id to property.deprecation.replacement
+            }
+
+        // Assert
+        assertThat(replacements).containsExactlyInAnyOrderEntriesOf(
+            mapOf(
+                "pendenz.table" to "pendenz.task-table",
+                "pendenz.worker.notify" to "pendenz.worker.wake-up-strategy",
+                "pendenz.worker.refused-write-retry" to "pendenz.worker.refused-write-retry-period",
+            ),
+        )
+        assertThat(bound.keys).containsAll(replacements.values)
     }
 
     @Test
@@ -88,5 +109,18 @@ class PendenzPropertiesMetadataTest {
 
         // Assert
         assertThat(values).containsExactly("bigint", "uuid")
+    }
+
+    @Test
+    fun `metadata - wake-up strategy - offers poll and notify as values`() {
+        // Act
+        val values =
+            metadata
+                .getValue("pendenz.worker.wake-up-strategy")
+                .hints.valueHints
+                .map { it.value }
+
+        // Assert
+        assertThat(values).containsExactly("poll", "notify")
     }
 }
