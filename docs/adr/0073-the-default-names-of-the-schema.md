@@ -64,7 +64,10 @@ removed (ADR 0054).
 
 - `starts_after` holds the id of the cycle a planned cycle waits for.
   It stands beside `starts_at`, which holds a time, and reads as one.
-  `starts_after_end` holds the name of a `PredecessorEnd`.
+  `starts_after_end` holds the name of a `PredecessorEnd`: which end
+  of that cycle lets the planned one start, `FINISHED` or `ANY`
+  (finished or cancelled). Neither the column nor the type says that
+  the value is a condition the cycle waits for.
 - `every` on the recurrence table holds a length of time, the time
   between the end of one cycle and the start of the next, or with an
   `anchor` between two starts. `per` on the rate table holds the
@@ -114,12 +117,12 @@ objects keep their names.
 | Table or view | Old | New | Rule |
 |---|---|---|---|
 | cycle | `starts_after` | `predecessor_id` | the id of another row |
-| cycle | `starts_after_end` | `predecessor_end` | the name of its type, `PredecessorEnd` |
+| cycle | `starts_after_end` | `awaited_predecessor_end` | what the cycle waits for |
 | cycle recurrence | `every` | `interval` | a length of time |
 | resource rate | `per` | `period` | a length of time |
 | `_failures`, `_progress` | `tasks` | `task_count` | a count |
 | `_failures` | `first_failed`, `last_failed` | `first_failed_at`, `last_failed_at` | a point in time |
-| `_stuck` | `expired_for` | `expired_duration` | a time that was measured |
+| `_stuck` | `expired_for` | `lock_overdue_duration` | a time that was measured, and of what |
 | `_progress` | `pending` and the six other status counts | `pending_count` and so on | a count |
 | `_progress` | `oldest_pending` | `oldest_pending_run_time` | a point in time named by a noun |
 | `_progress` | `newest_finished` | `last_finished_at` | a point in time |
@@ -130,10 +133,14 @@ v0.5.0.
 The words of the code follow the columns, as ADR 0071 requires:
 
 - `CycleColumnMapping.startsAfter` and `startsAfterEnd` become
-  `predecessorId` and `predecessorEnd`, with their builder setters;
+  `predecessorId` and `awaitedPredecessorEnd`, with their builder setters;
   so do the properties of `CycleRecord`, `PlanOptions` and its
   builder, `NewCycle`, and the parameters of `CycleService.plan`
   and `replan`, of `CyclesJava` and of `CycleStore.replanCycle`.
+- The type `PredecessorEnd` becomes `AwaitedPredecessorEnd`, the
+  name of its column; its values `FINISHED` and `ANY` stay. This
+  renames a type that ADR 0070 kept, by the rule of ADR 0070 that the
+  words in front say of what.
 - `CycleRecurrenceColumnMapping.every` becomes `interval`;
   `CycleRecurrence.AfterEnd.every` and `CycleRecurrenceSetting.every`
   become `interval`, and `CycleRecurrence.afterEnd(every)` takes
@@ -192,11 +199,12 @@ The tests go through PostgreSQL with the default mappings and compare
 no SQL text.
 
 - core: a cycle planned behind another has the predecessor's id in
-  `predecessor_id` and its end in `predecessor_end`; a recurrence
+  `predecessor_id` and the end it waits for in
+  `awaited_predecessor_end`; a recurrence
   `afterEnd` writes `interval`; a rate writes `period`.
 - core: the views can be read by their new columns: `task_count` and
   `first_failed_at` of `_failures` after a task failed,
-  `expired_duration` of `_stuck` for a task with an expired lock,
+  `lock_overdue_duration` of `_stuck` for a task with an expired lock,
   `task_count`, `pending_count` and `last_finished_at` of `_progress`
   for a cycle with one finished and one pending task.
 - core: the schema check reports a cycle table with the column
@@ -245,7 +253,8 @@ no SQL text.
 - Public API: the properties, setters and parameters listed above in
   `core` and `core-java` (`apiCheck`).
 - Documents: the guide, `docs/sql-recipes.md`, `docs/concepts.md`
-  where they name the columns or the view columns; the KDoc of the
+  and `docs/java.md` where they name the columns, the view columns or
+  `PredecessorEnd`; the KDoc of the
   mappings; the changelog. ADR 0057, ADR 0059, ADR 0067 and ADR 0069
   get a note that names this ADR.
 
@@ -254,9 +263,13 @@ no SQL text.
 Each with the proposal this draft follows.
 
 1. `starts_after` and `starts_after_end` become `predecessor_id` and
-   `predecessor_end`, and the words of the code follow (proposed).
-   Alternatives: the columns change and the code keeps `startsAfter`;
-   all stay, as the maintainer chose for the parameter on 2026-12-19.
+   `awaited_predecessor_end`, the type `PredecessorEnd` becomes
+   `AwaitedPredecessorEnd`, and the words of the code follow
+   (proposed). Alternatives: `predecessor_end_rule` with the type
+   `PredecessorEndRule`; `predecessor_end`, which does not say that
+   the value is a condition; the columns change and the code keeps
+   `startsAfter`; all stay, as the maintainer chose for the parameter
+   on 2026-12-19.
 2. `every` becomes `interval`, and `AfterEnd`, `CycleRecurrenceSetting`
    and `afterEnd(...)` take the word (proposed). Alternatives: `delay`
    for the rule after the end and `interval` for the fixed interval,
@@ -269,8 +282,10 @@ Each with the proposal this draft follows.
    stay.
 5. The points in time of the views take `_at`, or `_run_time` for
    `oldest_pending` (proposed). Alternative: they stay.
-6. `expired_for` becomes `expired_duration` (proposed). Alternatives:
-   `overdue_duration`; `expired_for` stays.
+6. `expired_for` becomes `lock_overdue_duration` (proposed).
+   Alternatives: `expired_duration`, which reads as a duration that
+   has expired; `expired_for` stays, which reads well in a result
+   (`00:07:12`) but names no lock and has a preposition.
 7. `run_at` and `starts_at` stay (proposed). Alternative: `run_time`
    and `start_time`.
 8. A yes or no column is an adjective without `is_` (proposed).
