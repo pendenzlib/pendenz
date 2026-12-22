@@ -1,0 +1,338 @@
+# The names of configuration keys, metrics and tools
+
+- Status: proposed
+- Date: 2026-12-22
+
+## Context
+
+ADR 0070 and ADR 0071 set rules for the names in the code and renamed
+what broke them. Both left out the names an application meets outside
+the code, and said so:
+
+- ADR 0071, "What stays as it is": the property names of
+  `PendenzProperties` stay, since they are the keys of the
+  configuration; "the key `pendenz.worker.refused-write-retry` keeps
+  its name, though the option it sets becomes
+  `refusedWriteRetryPeriod`; the names of keys are left to a decision
+  about the names outside the code."
+- ADR 0070, "What stays as it is": the names of metrics, of Spring
+  properties and of the tools of the MCP server stay; "the tag
+  `action` of the metric for operator moves keeps its word, though the
+  property it is read from becomes `operation`."
+
+These names are read where the code is not: in `application.yml`, on
+a dashboard, in an alert rule, in the tool list an agent is given. A
+reader there sees the name alone, without a type, a KDoc or the
+surrounding call.
+
+This ADR covers the keys of the Spring starter, the names and tags of
+`pendenz-micrometer`, the tools of `pendenz-mcp` and the names of the
+starter's beans. The default names of the schema (tables, columns,
+generated views and functions) are a decision about the versioned
+schema (principle 8) and are proposed apart, in ADR 0073.
+
+### Read from the code before the decision
+
+Read on 2026-12-22 at `876c52b`, nothing measured.
+
+**Keys.** `PendenzProperties` binds 23 keys: four at the top
+(`table`, `id-type`, `transaction-manager`, `schema-check`), 15 under
+`pendenz.worker`, one under `pendenz.metrics`
+(`backlog-interval`) and three per schedule under
+`pendenz.schedules.<name>` (`enabled`, `cron`, `zone`). Fifteen of
+them were in v0.5.0; new since are the schedule keys and
+`worker.cycle-interval`, `clock-tolerance`, `failure-log-interval`,
+`refused-write-retry` and `promotion-batch-size`.
+
+The worker keys that set an option of `WorkerOptions` have the
+option's name, with one exception: `refused-write-retry` sets
+`refusedWriteRetryPeriod`. Three keys break the rules of ADR 0071 as
+they would apply to a property:
+
+- `pendenz.table` names the task table. The queue has eight tables
+  (task, cycle, resource limit, block, rate and start, recurrence,
+  execution timeout); "table" alone does not say which.
+- `pendenz.worker.notify` is a yes or no named by a verb. It reads as
+  an instruction; it switches the worker's wake-up to LISTEN/NOTIFY
+  (`PostgresNotifyWorkerWakeUpStrategy`, ADR 0014).
+- `pendenz.worker.refused-write-retry` is a length of time without
+  one of the endings of ADR 0071.
+
+**Meters.** `PendenzMetrics` registers 14 meters with seven tag keys.
+Eight of the 14 names were in v0.5.0, beside
+`pendenz.tasks.approvals`, which ADR 0054 removed in 0.6. Two names
+and one tag key break the rules:
+
+- `pendenz.tasks.operator` counts the operator moves (restart,
+  complete, hold, resume, cancel). The name says who acts, not what is
+  counted; the counter for the same thing on cycles is
+  `pendenz.cycles.operations`.
+- The tag `action` of both counters holds the name of a
+  `QueueOperation` in lower case. ADR 0070 renamed the property it is
+  read from to `OperatorMove.operation`; ADR 0071 gives `operation` a
+  fixed meaning.
+- `pendenz.schedules.next` is the time until the open occurrence of a
+  schedule is due. ADR 0071 renamed the value it is read from to
+  `ScheduleState.nextRunTime`; "next" alone does not say next what.
+
+**Tools.** The MCP server offers one tool per exposed task type,
+named after the type, a `preview_<type>` tool per type with a
+preview, `get_task` and `list_tasks` (ADR 0021); the server's name is
+`pendenz`. The fields of arguments and results are written in
+camelCase and carry the names of the properties they come from
+(`runAt`, `idempotencyKey`, `correlationId`, `lastError`). All of
+these were in v0.5.0.
+
+**Beans.** The starter registers nine beans named after their `@Bean`
+function: `pendenz`, `pendenzJava`, `pendenzTaskTable`,
+`pendenzConnectionProvider`, `pendenzHandlerBeanCheck`,
+`pendenzSchemaCheck`, `pendenzWorkerLifecycle`, `pendenzMetrics`,
+`pendenzBacklogWatch`. ADR 0070 already covers the `@Bean` function
+(no verb).
+
+**Values in rows.** The queue writes fixed text into rows: the
+creator prefixes `schedule:`, `recurrence:` and `successor:`, the
+lane prefix `cycle:`, the idempotency key `<creator>@<fire time>` of
+an occurrence and `mcp:<actor>:<key>` of the MCP server. These are
+values that later statements compare, not names.
+
+## Decision
+
+A name outside the code follows the word rules of ADR 0071, written
+in the form its medium uses: a key in kebab-case, a meter name in
+lower case with dots, a tool in snake_case. Three keys, two meter
+names and one tag key change; everything else stays.
+
+### The rules, by medium
+
+The word rules of ADR 0071 hold for all of them: the words answer
+"of what", no preposition or question word alone, no abbreviation,
+one word for one thing (its table), and the form for the kind of
+value.
+
+- **A configuration key** is the path of its property in
+  `PendenzProperties`, in kebab-case, as Spring Boot binds it. A key
+  that sets an option of the core has the name of that option. A key
+  for a yes or no names what it switches on, as a noun phrase
+  (`schema-check`, `notify-wake-up`), or is `enabled` under the key of
+  that thing (`pendenz.worker.enabled`); it does not begin with `is`.
+  The Kotlin property behind such a key is the one public yes or no
+  that does not begin with `is`, since its name is the key; this
+  amends ADR 0071, which already keeps the property names of
+  `PendenzProperties`.
+- **A meter name** is `pendenz.`, the plural of the thing measured
+  (`tasks`, `cycles`, `schedules`, `resources`), and what is
+  measured: a participle for a counter of events (`enqueued`,
+  `held`, `finished`, `blocked`) or a noun (`wait`, `execution`,
+  `backlog`, `operations`). Words below that are separated by dots,
+  as Micrometer's own names are; a registry renders them in its own
+  form (Prometheus: `pendenz_schedules_next_run_seconds`, derived from
+  Micrometer's naming convention for a time gauge, not run).
+- **A tag key** is a word of the table of ADR 0071 where one fits
+  (`type`, `operation`, `status`), otherwise a noun (`outcome`,
+  `exception`, `schedule`, `failures`). A tag value is lower case in
+  snake_case, taken from the name of the value it stands for.
+- **A tool of the MCP server** is a verb and a noun in snake_case, as
+  the tools of other MCP servers are named (`get_issue`,
+  `list_issues` in the server of GitHub). The verbs are those an agent
+  knows from such tools, `get` and `list`, not the verbs of ADR 0070:
+  `get_task` reads the database. The enqueue tool carries the name of
+  its task type, which the developer chose (principle 7, ADR 0021).
+  The fields of arguments and results have the names of the
+  properties they carry, in camelCase.
+- **A bean** has the name of its `@Bean` function, `pendenz` and the
+  type it holds, as ADR 0070 already requires.
+
+### The names that change
+
+| Old | New | In v0.5.0 | Rule |
+|---|---|---|---|
+| `pendenz.table` | `pendenz.task-table` | yes | of what |
+| `pendenz.worker.notify` | `pendenz.worker.notify-wake-up` | yes | a yes or no names what it switches on |
+| `pendenz.worker.refused-write-retry` | `pendenz.worker.refused-write-retry-period` | no | the name of the option |
+| `pendenz.tasks.operator` | `pendenz.tasks.operations` | yes | what is counted; as `pendenz.cycles.operations` |
+| tag `action` | tag `operation` | yes | the word of ADR 0071 |
+| `pendenz.schedules.next` | `pendenz.schedules.next.run` | no | of what |
+
+The tag `operation` keeps its values: the name of the
+`QueueOperation` in lower case, without the suffix `_cycle` on
+`pendenz.cycles.operations` (`restart`, `hold`, `start`,
+`resume_held`).
+
+The code follows the names:
+
+- `PendenzProperties.table` becomes `taskTable`, `Worker.notify`
+  becomes `notifyWakeUp`, `Worker.refusedWriteRetry` becomes
+  `refusedWriteRetryPeriod`. The condition of
+  `PendenzNotifyConfiguration`, which names the key as text, takes the
+  new key.
+- Of the constants of `PendenzMetrics`, which ADR 0071 kept, the
+  three whose value changes follow it: `OPERATOR` becomes
+  `OPERATIONS`, `ACTION` becomes `OPERATION`, `SCHEDULE_NEXT` becomes
+  `SCHEDULE_NEXT_RUN`. `CYCLES` keeps its name, its value stays.
+- The starter's configuration metadata
+  (`META-INF/spring-configuration-metadata.json`) lists the new keys.
+
+### The old keys
+
+The metadata keeps one entry for each of the three old keys, with
+`"deprecation": {"level": "error", "replacement": ...}`. An IDE that
+reads the metadata marks the old key as an error and offers the new
+one; Spring Boot's `spring-boot-properties-migrator`, where an
+application adds it, reports the old key at startup.
+
+The starter does not bind the old keys. Spring Boot ignores a key
+under a bound prefix that matches no property (`ignoreUnknownFields`
+is true by default), so an application that keeps
+`pendenz.worker.notify=true` without the migrator starts, and its
+worker waits for the poll interval instead of a notification. That
+case is named in the changelog.
+
+The renamed meters have no such path: a dashboard or an alert on an
+old name or on the tag `action` shows no data. The changelog lists the
+old and the new names.
+
+### What stays as it is
+
+- The other 20 keys. Their forms fit the rules: `schema-check` and
+  `enabled` for a yes or no; `poll-interval`, `lock-timeout`,
+  `clock-tolerance` and the others end in a word of ADR 0071;
+  `parallelism` and `id-type` are known words; `cron` and `zone` are
+  the words of the recurrence table (ADR 0059) and of
+  `Schedule.cron(expression, zone)`.
+- The other meter names: `pendenz.tasks.enqueued`, `wait`,
+  `execution`, `held`, `retention`, `unrecorded`, `backlog`,
+  `backlog.oldest`, `pendenz.cycles.operations`, `cycles.finished`,
+  `pendenz.schedules.last.success`, `pendenz.resources.blocked`.
+  `pendenz.tasks.unrecorded` says less than its description (an
+  expired lock whose failed attempt the table did not take); it has
+  the participle form of `enqueued` and `held`, and a longer name
+  would carry the whole description.
+- The other tag keys and all tag values, among them the outcome
+  `retry` beside participles such as `failed`: it was in v0.5.0, and
+  it says that a run ended with an attempt ahead.
+- The names of the MCP tools, the server's name and the fields of
+  arguments and results.
+- The names of the beans.
+- The values the queue writes into rows. A changed creator prefix or
+  occurrence key would no longer match the rows written before it: the
+  open occurrence of a schedule, found by its key, would be inserted a
+  second time.
+- The texts of log entries. They are sentences, not names.
+- The default names of the schema; ADR 0073 proposes them.
+- Behaviour. No row, statement or event changes.
+
+### How the rules are kept
+
+The section "Names" of CLAUDE.md gets one line: the names outside
+the code follow the rules of ADR 0071 in the form of their medium
+(ADR 0072). The skill `name-review` lists keys, meters, tag keys and
+tools beside the names of the code; the criterion "Names" of the
+skill `implementation-review` names them. No test checks the words;
+`PendenzPropertiesMetadataTest` already checks that every bound key is
+in the metadata.
+
+### Tests
+
+- spring-boot: `pendenz.task-table` sets the table of the `Pendenz`
+  bean; `pendenz.worker.notify-wake-up=true` starts the worker with
+  the notify strategy; `pendenz.worker.refused-write-retry-period`
+  sets the option, and a value the lock timeout does not allow still
+  fails startup with the new key in the message (the test of
+  2026-11-26, with the new key).
+- spring-boot, metadata: every bound key is listed with a
+  description; each of the three old keys is listed with the
+  deprecation level `error` and its replacement; nothing else is
+  listed.
+- micrometer: an operator's hold is counted in
+  `pendenz.tasks.operations` with `operation=hold`, and the registry
+  holds no meter `pendenz.tasks.operator`; a cycle start is counted in
+  `pendenz.cycles.operations` with `operation=start`; `watchBacklog`
+  with a schedule registers `pendenz.schedules.next.run` and no
+  `pendenz.schedules.next`.
+
+## Rejected alternatives
+
+- **Leave the names and document them.** Costs nothing now. The key
+  `refused-write-retry` keeps differing from its option, and the tag
+  `action` from the word the code and the listener use; a reader who
+  goes from the dashboard to the code looks for a property that does
+  not exist.
+- **Bind the old keys as aliases until 1.0.** An application keeps
+  working without a change. It costs three properties in the starter
+  that write into the new ones, a rule for which wins when both are
+  set, and a removal later; for one of the three keys there is no
+  release that had it.
+- **Fail the startup when an old key is set.** Loud where the
+  deprecation in the metadata is quiet. It needs a check of the
+  environment in the starter that has to be kept until it is removed,
+  and it covers three keys of the many an application may misspell.
+- **The verbs of ADR 0070 for the tools (`read_task`).** Agents are
+  given tools named with `get` and `list` by other servers; an agent's
+  prompt that names `get_task` would break, and the rule `read` for
+  the database is about the code, where `get` means something else.
+- **`enqueue_<type>` for the enqueue tool.** ADR 0021 names the tool
+  after the type, and the name is the developer's choice; a prefix
+  would put the library's word before every tool of the application.
+- **The form of one registry, such as `pendenz_tasks_total`.**
+  Micrometer writes names with dots and renders them per registry; a
+  name in Prometheus form would be rendered twice.
+- **`is` for a yes or no key (`pendenz.worker.is-notify-wake-up`).**
+  Spring Boot's own keys do not have it (`enabled`,
+  `spring.jpa.show-sql`), and a key has no Java getter, which was the
+  reason for `is` in ADR 0071.
+
+## Consequences
+
+- An application changes three keys in its configuration, and its
+  dashboards and alerts on two meter names and on the tag `action`.
+  Four of these were in v0.5.0 (`pendenz.table`,
+  `pendenz.worker.notify`, `pendenz.tasks.operator`, `action`); the
+  others are new in 0.6.
+- An application that keeps `pendenz.worker.notify=true` without the
+  properties migrator falls back to polling without a message.
+- An operator sees no change in the database. A custom store or
+  dialect is not touched.
+- Public API: three properties of `PendenzProperties` (`apiCheck` of
+  `spring-boot`) and three constants of `PendenzMetrics` (`apiCheck`
+  of `micrometer`) are renamed.
+- Documents and examples: `docs/spring.md`, `docs/metrics.md`,
+  `examples/spring` (its `application.properties` and `Billing.kt`),
+  `examples/catalog`; the changelog; CLAUDE.md and two skills. ADR 0022 and ADR 0023 get a
+  note that names this ADR; older ADRs keep the names of their time.
+
+## Open decisions
+
+Each with the proposal this draft follows.
+
+1. The key of the task table becomes `pendenz.task-table`
+   (proposed). Alternative: `pendenz.table` stays.
+2. The key for LISTEN/NOTIFY becomes
+   `pendenz.worker.notify-wake-up`, a yes or no (proposed).
+   Alternatives: `pendenz.worker.wake-up` with the values `poll` and
+   `notify`, which leaves room for another strategy and adds an enum
+   to the public API; `notify` stays.
+3. `refused-write-retry` becomes `refused-write-retry-period`, the name
+   of its option (proposed). Alternative: the key stays and differs
+   from the option.
+4. The old keys stay in the metadata with the deprecation level
+   `error` and are not bound (proposed). Alternatives: the starter
+   binds them as aliases until 1.0; the starter fails its startup
+   when one is set.
+5. `pendenz.tasks.operator` becomes `pendenz.tasks.operations`
+   (proposed). Alternatives: `pendenz.tasks.moved`, the participle of
+   ADR 0070's word "move"; the name stays.
+6. The tag `action` becomes `operation` on both counters (proposed).
+   Alternative: `action` stays.
+7. `pendenz.schedules.next` becomes `pendenz.schedules.next.run`
+   (proposed). Alternative: the name stays.
+8. The MCP tools keep `get_task` and `list_tasks`, and the enqueue
+   tool the name of its type (proposed). Alternatives: the verbs of
+   ADR 0070 (`read_task`); a prefix `enqueue_`.
+9. A yes or no key names what it switches on, or is `enabled`, and
+   does not begin with `is`; its Kotlin property is the exception to
+   ADR 0071's `is` (proposed). Alternative: every yes or no key ends
+   in `enabled` (`schema-check-enabled`, `notify-wake-up-enabled`).
+10. The three constants of `PendenzMetrics` whose value changes take
+    the new word (proposed). Alternative: all 23 constants keep their
+    names, as ADR 0071 decided.

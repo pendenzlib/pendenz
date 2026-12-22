@@ -77,3 +77,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0069](0069-recurring-cycles-at-a-fixed-interval.md) | Recurring cycles at a fixed interval | accepted |
 | [0070](0070-the-names-of-types-and-functions.md) | The names of types and functions | accepted |
 | [0071](0071-the-names-of-properties-parameters-and-constants.md) | The names of properties, parameters and constants | accepted |
+| [0072](0072-the-names-of-configuration-keys-metrics-and-tools.md) | The names of configuration keys, metrics and tools | proposed |
