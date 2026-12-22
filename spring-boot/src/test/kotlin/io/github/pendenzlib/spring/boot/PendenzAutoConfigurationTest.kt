@@ -966,7 +966,7 @@ class PendenzAutoConfigurationTest {
         }
 
         @Test
-        fun `wake-up strategy - notify with the module present - listens on the table's channel`() {
+        fun `wake-up strategy - notify with the module present - one notify strategy bean`() {
             // Act
             app.withPropertyValues("pendenz.worker.wake-up-strategy=notify").run { context ->
                 // Assert
