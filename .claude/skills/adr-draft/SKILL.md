@@ -139,7 +139,8 @@ Before the draft is handed over:
   wherever it is repeated;
 - the prose follows the language rules of CLAUDE.md: English, factual,
   other projects described by what they do;
-- every new public name the draft gives follows ADR 0070 and ADR 0071:
+- every new public name the draft gives follows ADR 0070 and ADR 0071,
+  a key, a meter, a tool or a column ADR 0072 and ADR 0073:
   a type ends in a word of one of the two lists and the words in front
   say of what and whose, a function begins with a verb of the table,
   a value has the form for its kind; where a name needs a new last

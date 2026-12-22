@@ -33,7 +33,7 @@ class Billing(private val invoices: InvoiceRepository, private val pendenz: Pend
 ```
 
 ```properties
-pendenz.table=billing_task
+pendenz.task-table=billing_task
 pendenz.worker.parallelism=8
 ```
 
@@ -147,7 +147,8 @@ zero logs every failure
 ([guide](guide.md#when-a-step-of-the-worker-keeps-failing)).
 `pendenz.worker.enabled=false` runs a node that only enqueues. A
 `ClaimStrategy` bean replaces the default `FairClaimStrategy`, as a `WorkerWakeUpStrategy` bean
-replaces polling.
+replaces polling; beside it `pendenz.worker.wake-up-strategy` stays `poll`,
+since `notify` adds a second such bean and the startup fails.
 
 ## Startup checks
 
@@ -260,7 +261,8 @@ which a queue inserts once; `cycles.setRecurrence` writes it again.
   metrics listener is registered; `pendenz.metrics.backlog-interval`
   turns on the backlog gauges and the gauges per schedule. See [`metrics.md`](metrics.md).
 - With `pendenz-postgres-notify` on the classpath,
-  `pendenz.worker.notify=true` wakes the worker through `LISTEN`/`NOTIFY`.
+  `pendenz.worker.wake-up-strategy=notify` wakes the worker through
+  `LISTEN`/`NOTIFY`; the default is `poll`.
   The trigger comes from `PostgresDdlGenerator.createNotifyTrigger` in your
   migration.
   The listener holds one connection of the data source's pool for as

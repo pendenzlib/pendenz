@@ -68,6 +68,10 @@ reasons; `NameRulesTest` checks what the source text shows exactly.
   (`transaction`, not `tx`; `exception`, not `e`).
 - A field that holds something that does something has the name of its
   type: `failureLogLimiter`, `operationRunner`.
+- A name outside the code follows the same rules in the form of its
+  medium (ADR 0072, ADR 0073): a configuration key in kebab-case with
+  the name of its option, a meter name with dots, a tool and a column
+  in snake_case. A yes/no key or column has no `is`.
 - A rename reaches strings, resources, Markdown, KDoc, test names and
   build descriptions only by hand: search for the old name in all of
   them.

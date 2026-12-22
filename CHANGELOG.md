@@ -71,7 +71,7 @@ Before 1.0, a minor version may break the API; every break is named here.
 - `Pendenz.readSchedules()` and `PendenzJava.readSchedules()` read where every
   schedule stands: its newest occurrence, its last success and its next
   run (ADR 0034).
-- `pendenz-micrometer`: the gauges `pendenz.schedules.next` and
+- `pendenz-micrometer`: the gauges `pendenz.schedules.next.run` and
   `pendenz.schedules.last.success` per schedule, refreshed with the
   backlog gauges (ADR 0034).
 - `pendenz-spring-boot-starter`: `ScheduleRegistration` beans, and the
@@ -187,7 +187,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   and the listener receive the new `OutcomeNotRecordedException`, whose
   `isRefused` tells a refusal by the database from any other failure.
   `WorkerOptions.refusedWriteRetryPeriod`, `TaskType.refusedWriteRetryPeriod` and
-  `pendenz.worker.refused-write-retry` set how long a refused write is
+  `pendenz.worker.refused-write-retry-period` set how long a refused write is
   repeated, 300 ms by default (ADR 0048).
 - `TaskListener.onExpiredLockNotRecorded` reports a task whose lock
   expired and whose failed attempt the table does not take; the task
@@ -264,7 +264,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   `cycles().replan` and `PendenzJava.Builder.cycleSource`
   (ADR 0057).
 - `pendenz-micrometer`: `pendenz.cycles.operations` counts
-  `action=plan` and `action=replan` (ADR 0057).
+  `operation=plan` and `operation=replan` (ADR 0057).
 - `pendenz-spring-boot-starter`: the property
   `pendenz.worker.cycle-interval` (ADR 0057).
 - `Pendenz.measureClockDifference()` returns how far the clock of the queue is
@@ -464,6 +464,27 @@ Before 1.0, a minor version may break the API; every break is named here.
   compiles after the rename, and its function is no longer called: the
   default of `runAfterCommit` runs the block at once. This follows
   from the rules of the language and was not tried.
+- **Two configuration keys, a counter and a tag have a new name**
+  ([ADR 0072](docs/adr/0072-the-names-of-configuration-keys-metrics-and-tools.md)):
+
+  | 0.5.0 | Now |
+  |---|---|
+  | `pendenz.table` | `pendenz.task-table` |
+  | `pendenz.worker.notify=true` | `pendenz.worker.wake-up-strategy=notify`; the default is `poll` |
+  | counter `pendenz.tasks.operator` | `pendenz.tasks.operations` |
+  | tag `action` of `pendenz.tasks.operator` and `pendenz.cycles.operations` | `operation`, with the same values |
+  | `PendenzMetrics.OPERATOR`, `ACTION` | `TASK_OPERATIONS`, `OPERATION` |
+  | `PendenzProperties.table`, `PendenzProperties.Worker.notify` | `taskTable`, `wakeUpStrategy` |
+
+  The starter does not read the old keys. With `pendenz.table` alone the
+  queue uses `pendenz_task`, and the schema check fails the startup when
+  that table is missing; with `pendenz.schema-check=false`, or where
+  the table exists, nothing reports the key. With
+  `pendenz.worker.notify=true` alone the worker polls, without a
+  message. The configuration metadata marks both keys as errors for an
+  IDE. Spring Boot's properties migrator copies `pendenz.table` to the
+  new key and logs `pendenz.worker.notify` as an error. A dashboard or
+  an alert on the old counter or tag shows no data.
 - **Four loggers have a new name**, each with the name of its class:
   `io.github.pendenzlib.LockExpiry` is
   `io.github.pendenzlib.worker.ExpiredLockRecorder`,

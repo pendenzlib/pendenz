@@ -181,7 +181,8 @@ The tag `operation` keeps its values: the name of the
 `pendenz.worker.wake-up-strategy` has two values. `poll`, the default,
 is the poll interval alone; `notify` is LISTEN/NOTIFY, with what
 `notify=true` needs today. A `WorkerWakeUpStrategy` bean of the
-application is used whatever the key says, as today.
+application is used beside `poll`; beside `notify` there are two such
+beans and the startup fails, as with `notify=true` today.
 
 The code follows the names:
 
@@ -279,7 +280,7 @@ in the metadata.
 - spring-boot: `pendenz.task-table` sets the table of the `Pendenz`
   bean; `pendenz.worker.wake-up-strategy=notify` gives the worker the
   notify strategy, `poll` and no value do not; a strategy bean of the
-  application is used with either;
+  application is used with `poll`, and with `notify` the startup fails;
   `pendenz.worker.refused-write-retry-period` sets the option, and a
   value the lock timeout does not allow still fails the startup and
   names the value (an existing test, with the new key).
@@ -408,3 +409,21 @@ were not taken.
     them, beside the lower case of `operation` (taken).
     Alternative: `on_hold`, one form for all values the queue knows,
     which breaks every dashboard on the backlog gauge of v0.5.0.
+
+## Noted during implementation (2026-12-22)
+
+- The decision said that a strategy bean of the application is used
+  whatever the key says. With `notify` that is not so, and was not
+  with `notify=true`: the starter adds its own bean of the same type,
+  and Spring refuses to choose. The text above is corrected and both
+  cases have a test. The starter was not changed.
+- The enum is `PendenzProperties.WakeUpStrategyType`, beside `IdType`
+  and not inside `Worker`.
+- The rule for keys and columns stands in CLAUDE.md in one entry
+  for this ADR and ADR 0073; the skill `adr-draft` names both too.
+- Of the three cases of a kept key, two have a test: `pendenz.table`
+  and `pendenz.worker.notify`. What the properties migrator does was
+  read in its source and not run.
+- The new tests were run against the old names: both of `micrometer`
+  failed; in `spring-boot` the test of the kept `pendenz.table` failed,
+  and with it every test that sets the table by the new key.
