@@ -207,6 +207,8 @@ in a `CyclePlan`.
   that way stops starting after the update, until its source is changed.
   The queue logs it and starts by itself; the startup does not fail. A
   recurrence plans nothing further while its cycle is `PLANNED`.
+  Successors and cycles that are planned at regular times pile up, see
+  "Noted in the general review".
 - An application that ran such cycles without a limit gets the limit
   when it adds the expression, and its cycles take longer.
 - Public API: `CycleResource.None` and `CycleResource.none()` are added.
@@ -271,3 +273,24 @@ followed up and are now:
 Left as it is: a successor and a recurrence have no test of their own for
 the refusal, since both start through the path the planned cycle is
 tested on.
+
+## Noted in the general review (2026-12-23)
+
+The general review found a consequence the decision did not name. Every
+start of a predecessor plans one more successor, also while the earlier
+ones are refused. When the source is corrected, the next pass starts all
+of them, and sources that select the same rows insert a task per cycle
+for each row. A throwaway test on PostgreSQL showed five tasks for one
+invoice after five refused successors. The same backlog forms behind
+every source that keeps failing (ADR 0057, ADR 0067); this decision adds
+a cause that can appear with an update.
+
+It is documented and not changed. A source gets the record of its cycle
+and may select by the predecessor, so the queue cannot tell a surplus
+successor from one with work of its own. An option on `cycleAfter` that
+starts only the newest of several due successors was considered: it needs
+rules for paused, replanned and running successors, and no application
+has asked for it. `docs/concepts.md` describes the backlog, how surplus
+cycles are cancelled, and a source that leaves out rows with an open
+task. Measured with that source: five planned cycles started by one pass
+gave one task per row; two starts in overlapping transactions gave two.

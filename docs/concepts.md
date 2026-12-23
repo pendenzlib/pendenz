@@ -515,6 +515,37 @@ val pendenz = Pendenz.create(table) {
   run without a rollback, as they do without a rule; the successor is
   inserted last, so a start that fails before leaves none.
 
+Successors can pile up. Every start of a predecessor plans one more, also
+while the earlier ones cannot start, because their source fails or no
+worker runs the pass for cycles. Once the cause is gone, the next pass
+starts every one that is due. When their sources select the same rows,
+each row gets a task per cycle. The same holds for cycles that an
+application plans with `cycles.plan` at regular times; a recurrence keeps
+one cycle ahead and has no such backlog.
+
+- Planned cycles that are due and do not start show in a
+  [recipe](sql-recipes.md#which-planned-cycles-are-overdue). Those that
+  are not wanted any more are [cancelled](sql-recipes.md#cancel-a-cycle)
+  before the cause is removed.
+- A source can leave out the rows that have an open task:
+
+  ```sql
+  SELECT i.id, i.customer FROM invoice i
+  WHERE i.sent_at IS NULL
+    AND NOT EXISTS (
+        SELECT 1 FROM billing_task t
+        WHERE t.task_type = 'send-invoice' AND t.invoice_id = i.id
+          AND t.status NOT IN ('SUCCEEDED', 'FAILED', 'CANCELLED'))
+  ```
+
+  A pass starts its cycles one after the other, and each sees the tasks
+  of those before it. Two workers that start a cycle each at the same
+  moment do not see each other's tasks, and a row can get two. On a large
+  task table the subquery needs an index on the payload column.
+- A handler whose effect must not happen twice decides by the row of the
+  application in any case, see
+  [above](#handlers-that-run-twice-for-the-same-row).
+
 ### Recurring cycles
 
 A task type whose cycles are to come again gets a **recurrence**: one

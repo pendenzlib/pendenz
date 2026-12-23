@@ -456,7 +456,11 @@ Before 1.0, a minor version may break the API; every break is named here.
   `IllegalArgumentException`, which the compiler does not announce. A
   planned cycle, a successor or a recurrence whose `cycleSource` answers
   with such a query stays `PLANNED`, and the pass logs an error until the
-  source is changed. Give the query the resource,
+  source is changed. Check the sources before the update: successors, and
+  cycles planned at regular times, pile up meanwhile, and all that are
+  due start in one pass once the source is changed; cancel those that are
+  not wanted before that
+  ([concepts](docs/concepts.md#successor-cycles)). Give the query the resource,
   `CycleTaskDefinition.query(sql, resource = "'customer:' || q.customer_id")`,
   or start the cycle with `CycleResource.none()`; a `cycleSource` says so
   with a `CyclePlan`. Tasks that such a cycle inserted before the update
