@@ -31,6 +31,23 @@ carry no data, such as one computation per cycle, is a JSON type with
 `Unit` as its payload: `TaskType.json<Unit>("compute-trends")`,
 enqueued with `Unit` or, in a cycle, as `CycleTaskDefinition.of(listOf(Unit))`.
 
+A payload column has one of the types of `SqlType`. `toColumnValues`
+gives a value of the class in the table, and `toPayload` reads it with
+the accessor beside it, which throws when the column is null; each has a
+counterpart that returns null instead, such as `getLongOrNull`:
+
+| `SqlType` | Class | Accessor |
+|---|---|---|
+| `BIGINT` | `Long` | `getLong` |
+| `INTEGER` | `Int` | `getInt` |
+| `TEXT` | `String` | `getString` |
+| `BOOLEAN` | `Boolean` | `getBoolean` |
+| `NUMERIC` | `BigDecimal` | `getDecimal` |
+| `TIMESTAMPTZ` | `Instant` | `getInstant` |
+| `DATE` | `LocalDate` | `getDate` |
+| `UUID` | `UUID` | `getUuid` |
+| `JSONB` | `String`, the document as text | `getJson` |
+
 ## Create the table
 
 The table is yours (principle 2): Pendenz generates the DDL, your
@@ -45,7 +62,9 @@ The id column is `bigint` by default; `TaskTable(IdType.UUID, "billing_task")`
 gives you UUIDs instead, and `enqueue` accepts an id of your own either way.
 
 The names of the table and of its columns are the application's choice:
-`TaskColumnMapping` maps every concept to a column. The values are not. The
+`TaskColumnMapping` maps every concept to a column, for example
+`TaskTable(IdType.UUID, "billing_job", TaskColumnMapping(status = "state"))`.
+The values are not. The
 `status` column holds the seven names of the
 [status model](concepts.md#tasks-and-their-status) as text, so a table
 that holds other values there, such as `pending` or `finished`, is
@@ -75,8 +94,8 @@ and the parts an application replaces have a package each below it
 | root | `Pendenz`, `WorkerOptions`, `TaskType`, the handler and its context, results, `HoldOnEnqueueRule`, `Retention`, the retry policy, the exceptions a handler throws, `EnqueueOptions`, `EnqueueRequest`, the status model and the read model |
 | `payload` | `PayloadCodec`, `PayloadMapping` and its columns, `PayloadMigrator` |
 | `schedule` | `Schedule`, `ScheduleState` |
-| `cycle` | `Cycles`, `CycleOptions`, `PlanOptions`, `CycleTaskDefinition`, `CycleSource`, `CycleRecurrence`, `CycleRecord`, `CycleStatus` and the other types of cycles |
-| `resource` | `Resources`, `TaskResourceAssignment`, `ResourceLimit`, `ResourceRate`, `ResourceBlock` |
+| `cycle` | `CycleService`, `CycleOptions`, `PlanOptions`, `CycleTaskDefinition`, `CycleSource`, `CyclePlan`, `CycleResource`, `CycleRecurrence`, `CycleRecord`, `CycleStatus` and the other types of cycles |
+| `resource` | `ResourceService`, `TaskResourceAssignment`, `ResourceLimit`, `ResourceRate`, `ResourceBlock` |
 | `claim` | `ClaimStrategy`, `FairClaimStrategy`, `FifoClaimStrategy` |
 | `listener` | `TaskListener`, `TaskInterceptor`, `LastErrorFormatter`, `CallerContextProvider`, `OperatorMove`, `QueueOperation` |
 | `connection` | `ConnectionProvider` |
@@ -85,12 +104,60 @@ and the parts an application replaces have a package each below it
 | `store.jdbc` | `JdbcTaskStore`, `SqlDialect`, `PostgresSqlDialect` |
 | `store.memory` | `InMemoryTaskStore` |
 
+The other modules have packages of their own beside these:
+`io.github.pendenzlib.javaapi` holds the Java facade `PendenzJava`,
+`io.github.pendenzlib.spring` the connection provider for Spring and
+`io.github.pendenzlib.spring.boot` the starter's `TaskRegistration`,
+`ScheduleRegistration` and `PendenzCustomizer`.
+
 `PostgresOperatorDdlGenerator` generates views and functions for operators, see
 [`concepts.md`](concepts.md#operating-with-sql). The optional tables for
 cycles, resource limits, resource blocks and resource rates come from
 `PostgresDdlGenerator.createCycleTable`, `createResourceLimitTable`,
 `createResourceBlockTable`, `createResourceRateTable` and
-`createResourceStartTable`.
+`createResourceStartTable`; those for recurring cycles and for execution
+timeouts from `createCycleRecurrenceTable` and
+`createExecutionTimeoutTable`. Each takes the mapping of its table, the
+one the `enable...()` call on the builder gets as well. A `main` that
+prints the schema of a queue with cycles and limits:
+
+```kotlin
+val tasks = TaskTable(IdType.BIGINT, "billing_task")
+val cycles = CycleTable(IdType.BIGINT, "billing_cycle")    // the id type of the task table
+
+fun main() {
+    println(PostgresDdlGenerator.createTable(tasks, sendInvoiceType))
+    println(PostgresDdlGenerator.createCycleTable(cycles))
+    println(PostgresDdlGenerator.createCycleProgressView(tasks, cycles))
+    println(PostgresDdlGenerator.createResourceLimitTable(ResourceLimitTable("billing_resource_limit")))
+    println(PostgresOperatorDdlGenerator.createViews(tasks))
+    println(PostgresOperatorDdlGenerator.createFunctions(tasks, cycles))
+}
+```
+
+### A column of your own
+
+A column the application adds is filled in one of two ways:
+
+- **As a payload column.** A type made with `TaskType.columns` lists the
+  column, and the enqueue writes what `toColumnValues` returns for it. A
+  `tenant` that support staff filter by is a field of the payload then.
+  Two types that list a column of the same name and type share it.
+- **By the database.** A column that no type lists is not named by any
+  statement that inserts a task, so its default, a generated column or a
+  trigger fills it. With a JSON payload, a generated column makes a
+  field of the document a column:
+
+  ```sql
+  ALTER TABLE billing_task ADD COLUMN tenant text GENERATED ALWAYS AS (payload->>'tenant') STORED;
+  ```
+
+A foreign key, a check or an index on such a column is the
+application's. `NOT NULL` on a payload column refuses the tasks of every
+type that does not list the column, and on any other column without a
+default it refuses every task. An archive table of
+`Retention.archive` takes the rows by position and needs the same
+columns in the same order, a generated one as a plain column.
 
 The worker writes three things to a row without a handler having run:
 the promotion of a due task to `PENDING`, the claim, and the failed
@@ -530,6 +597,41 @@ that lives as long as the application; the `SupervisorJob` keeps a
 failure there from cancelling the application's other coroutines. Cancel
 the scope, or the job `startWorker` returns, to stop the worker; running
 handlers get `shutdownTimeout` to finish, see [`concepts.md`](concepts.md#stopping-a-worker).
+
+In a process without a framework that stops the worker, a shutdown hook
+does it, so that Ctrl-C or a `SIGTERM` lets running handlers finish:
+
+```kotlin
+fun main() {
+    val worker = pendenz.startWorker(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    Runtime.getRuntime().addShutdownHook(Thread { runBlocking { worker.cancelAndJoin() } })
+    runBlocking { worker.join() }
+}
+```
+
+A handler that runs longer than `shutdownTimeout` is cancelled, so the
+option is at least as long as the longest run that is to finish, and
+whatever stops the process has to wait longer than that before it kills
+it.
+
+### Enqueue in one process, work in another
+
+A process that starts no worker runs no handler. It still registers
+every type it enqueues: `enqueue` refuses a type that is not registered,
+and a registration includes a handler. Where the real one needs what the
+process does not have, one that throws takes its place:
+
+```kotlin
+val pendenz = Pendenz.create(TaskTable(name = "billing_task")) {
+    dataSource(dataSource)
+    register(sendInvoiceType) { _, _ -> error("this process runs no worker") }
+}
+```
+
+Both processes use the same declaration of the type: its resource, its
+hold rule and its payload version are applied at the enqueue. With
+Spring Boot, `pendenz.worker.enabled=false` is such a process
+([Spring](spring.md#the-worker)).
 
 ## When a handler fails
 
@@ -1005,6 +1107,30 @@ rows of one instance easy to find with SQL. All workers of one queue
 share it, and every instance needs a name of its own, because a worker
 recognises the locks it holds by that name.
 
+### How fast a dead worker is replaced
+
+A worker that is stopped finishes its tasks or hands them back. One that
+is killed leaves them `RUNNING` until their locks expire, and another
+worker, which has to be running, takes them over. The wait is made of
+
+- the rest of the lock: each heartbeat sets it to `lockTimeout`, so at
+  the crash between `lockTimeout` minus `heartbeatInterval` and
+  `lockTimeout` are left, 55 to 60 seconds by default;
+- the next poll of the other worker, `pollInterval` at most when it has
+  nothing to do;
+- the pause of the retry policy: the crash counts as a failed attempt
+  with a `LockExpiredException`, and the default policy waits about a
+  second after the first. After the last attempt the policy allows, the
+  task is `FAILED` instead.
+
+`WorkerOptions(lockTimeout = Duration.ofSeconds(10), heartbeatInterval = Duration.ofMillis(2500))`
+shortens it to about ten seconds. A short lock has a price: the
+heartbeats write more often, a failover of the database is covered for
+[half the lock timeout](#when-the-outcome-cannot-be-written) only, and
+the clocks of the instances have to agree more closely, as the next
+section describes. A handler that is still running when its lock expires
+[runs twice](concepts.md#handlers-that-run-twice-for-the-same-row).
+
 ### The clocks of several instances
 
 Every time a queue writes or compares comes from its `Clock`, the
@@ -1365,8 +1491,8 @@ tasks with a statement of its own.
 A payload class changes over time, while rows written by the old class
 still wait in the table. The task type carries a `version`, and every
 row stores the version it was written with. For each step from an old
-version to the next, an upgrade rewrites the stored values before the
-handler reads them:
+version to the next, an upgrade converts the values that were read before
+the handler gets them; the row keeps what was written:
 
 ```kotlin
 @Serializable
@@ -1391,6 +1517,11 @@ val sendInvoiceType = TaskType.json<SendInvoice>(
   up, fails at once with `UnsupportedPayloadVersionException`; no retry
   can fix it. Deploy the handler that reads a new version before
   anything enqueues it, and restart such tasks once it is out.
+- SQL that builds a payload is changed by hand with the class: the query
+  of a [cycle](concepts.md#cycles) yields the new version, since the
+  tasks it inserts are stored with the version of the type. The compiler
+  does not find a field that is missing there; the handler's first
+  attempt fails on it.
 - A row of the current version that the codec cannot read, a document
   with a field the class does not know for example, is a failed
   attempt like any other: the retry policy is asked, and the default
@@ -1662,6 +1793,34 @@ pendenz.runPending()
 assertThat(sent).containsExactly(42L)
 ```
 
+`runPending()` returns when nothing is due any more, so it also runs the
+follow-ups a handler enqueues. A retry is due later: a `Clock` the test
+moves forward, set with `clock(...)`, brings it on. `MutableClock` below
+is a class of the test, a `Clock` whose `advance` adds to its time:
+
+```kotlin
+val clock = MutableClock(Instant.parse("2027-01-04T09:00:00Z"))
+val pendenz = Pendenz.create {
+    inMemory()
+    clock(clock)
+    register(sendInvoiceType) { _, _ -> throw IOException("mail server is down") }
+}
+
+val id = pendenz.enqueue(sendInvoiceType, SendInvoice(42, "Globex"))
+pendenz.runPending()
+assertThat(pendenz.find(id)?.status).isEqualTo(TaskStatus.SCHEDULED)
+clock.advance(Duration.ofMinutes(1))
+pendenz.runPending()
+assertThat(pendenz.find(id)?.attempts).isEqualTo(2)
+```
+
+The in-memory store brings cycles, recurrences, resource limits, rates,
+blocks and execution timeouts with it. The `enable...()` calls configure
+the tables of the database store, and the builder refuses them beside
+`inMemory()`; code that builds the queue for production and for tests
+keeps them with `dataSource(...)`. A cycle whose tasks come from a query
+needs the database.
+
 ## Operate with SQL
 
 A failed task comes back with one statement, a new one is a plain insert;
@@ -1688,7 +1847,44 @@ every event it arrives at most once
 
 Everything Pendenz keeps lives in tables your migration created
 (principle 6); it has no tables, schema or process of its own. Removing
-it takes three steps; the examples use the table `billing_task`.
+it takes four steps; the examples use the tables `billing_task` and
+`billing_cycle`.
+
+**Stop what creates tasks by itself.** Schedules, recurrences and
+successor rules go on inserting work while the workers run:
+
+- Remove the `schedule(...)` registrations. Each schedule's open
+  occurrence stays as a row; cancel it so no worker runs it on the way
+  out:
+
+  ```sql
+  UPDATE billing_task
+  SET status = 'CANCELLED', finished_at = now(), version = version + 1
+  WHERE created_by LIKE 'schedule:%' AND status IN ('SCHEDULED', 'PENDING');
+  ```
+
+- Switch every [recurrence](concepts.md#recurring-cycles) off, with
+  `cycles.setRecurrence(..., enabled = false)` or
+  `UPDATE pendenz_cycle_recurrence SET enabled = false`. A row that is
+  deleted instead comes back when a queue that still declares it with
+  `cycleRecurrence` starts.
+- Remove the `cycleAfter(...)` rules.
+
+The cycles that are planned already stay, and a worker starts them when
+they are due. Those and the cycles that have not ended show in the cycle
+table:
+
+```sql
+SELECT id, task_type, status, paused, starts_at, predecessor_id, created_by
+FROM billing_cycle
+WHERE status IN ('PLANNED', 'ACTIVE', 'PAUSED')
+ORDER BY id;
+```
+
+Let an `ACTIVE` one finish or cancel it, resume or cancel a `PAUSED` one,
+and cancel a `PLANNED` one unless its run is still wanted:
+`cycles.resume` and `cycles.cancel`, or
+[with SQL](sql-recipes.md#cancel-a-cycle).
 
 **Let the open tasks finish.** Send new work to whatever replaces the
 queue and keep the workers running until nothing is due. What is left
@@ -1709,15 +1905,10 @@ ORDER BY status, task_type;
   way if their work is still owed. Their payload is JSON or plain columns,
   so a query reads it; writing into another library usually goes
   through that library's API.
-- Remove the `schedule(...)` registrations. Each schedule's open
-  occurrence stays as a row; cancel it so no worker runs it on the way
-  out:
-
-  ```sql
-  UPDATE billing_task
-  SET status = 'CANCELLED', finished_at = now(), version = version + 1
-  WHERE created_by LIKE 'schedule:%' AND status IN ('SCHEDULED', 'PENDING');
-  ```
+- A row keeps the [payload version](#payload-versions) it was written
+  with. The upgrades between versions are code of the queue and go with
+  it, so whatever reads the open rows afterwards reads every version
+  that is [still in the table](sql-recipes.md#which-payload-versions-are-still-in-the-table).
 
 **Drop what acts on the table.** The generated views, functions and the
 notify trigger are plain SQL and keep working without the library: a
@@ -1734,15 +1925,17 @@ DROP FUNCTION billing_task_restart, billing_task_complete, billing_task_hold,
 DROP VIEW billing_task_failures, billing_task_stuck, billing_task_on_hold;
 ```
 
-With cycles, the cycle table has a `_cancel` function and a `_progress`
-view of its own. Names longer than 63 bytes are shortened with a hash,
+With cycles, the cycle table has a function and a view of its own,
+`billing_cycle_cancel` and `billing_cycle_progress`. Names longer than 63 bytes are shortened with a hash,
 as for the [indexes](#indexes-the-queries-expect); `\df billing_task*`
 and `\dv billing_task*` in `psql` list what is there.
 
 **Keep or drop the tables.** The task table stays readable as an
 archive: payload in JSON or plain columns, the status names as
 documented, no binary data. The indexes served the workers' queries;
-an archive keeps only those its readers use. The cycle, resource limit,
-resource block, resource rate and resource start tables hold queue
-state; drop them, or keep the cycle table for its descriptions. Archive
+an archive keeps only those its readers use. The cycle, cycle
+recurrence, execution timeout, resource limit, resource block, resource
+rate and resource start tables hold queue state; drop them, or keep the
+cycle table for its descriptions. Under their default names they begin
+with `pendenz_`. Archive
 tables written by retention are ordinary tables of yours.
