@@ -864,7 +864,8 @@ public class Pendenz<ID : Any> private constructor(
 
         /**
          * A source that answers with the tasks alone, for a lambda: priority 0 and the resource the task
-         * type chooses. See the overload with a [CycleSource].
+         * type chooses. For another priority or resource, such as [io.github.pendenzlib.cycle.CycleResource.none],
+         * answer with a [CyclePlan] in the overload with a [CycleSource].
          */
         @JvmSynthetic
         public fun <P : Any> cycleSource(

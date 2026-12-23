@@ -146,6 +146,8 @@ public class TaskContext<ID : Any>
          * ADR 0047.
          *
          * @throws IllegalStateException outside a running handler, or when cycles are not enabled.
+         * @throws IllegalArgumentException for a query without a resource expression when [type] derives its
+         *   resource from the payload (ADR 0074).
          * @throws UnsupportedOperationException for a query on a store that cannot run one.
          */
         public fun <P : Any> startCycle(
@@ -160,7 +162,8 @@ public class TaskContext<ID : Any>
          * this task. The id is for a table without generated ids, or to know it beforehand.
          *
          * @throws IllegalArgumentException when the block sets `createdBy` or `correlationId`: the cycle
-         *   inherits both.
+         *   inherits both. Also for a query without a resource expression when [type] derives its resource from
+         *   the payload and the block sets no [io.github.pendenzlib.cycle.CycleResource] (ADR 0074).
          */
         @JvmSynthetic
         public fun <P : Any> startCycle(

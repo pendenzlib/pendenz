@@ -11,6 +11,10 @@ import io.github.pendenzlib.TaskType
  * The function gets the row of the planned cycle and may choose by it, by
  * its description or its creator for example. When it throws, the start
  * is rolled back, the cycle stays `PLANNED` and the next pass asks again.
+ * The same happens when it answers with a query without a resource
+ * expression for a type that derives its resource from the payload; a
+ * [CyclePlan] with [CycleResource.none] starts such a cycle without one
+ * (ADR 0074).
  *
  * The start holds the row of the cycle while the function runs. A call
  * that needs that row would wait for the start, which waits for the
