@@ -1,0 +1,235 @@
+# The resource of a cycle from a query
+
+- Status: proposed
+- Date: 2026-12-23
+
+## Context
+
+A task type names the resource of its tasks with a
+`TaskResourceAssignment` (ADR 0017): `fixed`, one name for every task,
+or `fromPayload`, a function that derives the name from the payload.
+Either can carry a limit (ADR 0017) and a rate (ADR 0040) that are
+inserted where the table has no row:
+
+```kotlin
+val syncCustomerType = TaskType.columns<SyncCustomer>(
+    "sync-customer",
+    columns = listOf(PayloadColumn("customer_id", SqlType.BIGINT)),
+    toColumnValues = { mapOf("customer_id" to it.customerId) },
+    toPayload = { SyncCustomer(it.getLong("customer_id")) },
+    resource = TaskResourceAssignment.fromPayload({ "customer:${it.customerId}" }, "customer:%", maxRunning = 1),
+)
+```
+
+`enqueue`, `enqueueAll`, a follow-up and a cycle over a list of payloads
+apply both forms. A cycle over a query (ADR 0016) does not. Its rows go
+from the query into the task table with `INSERT ... SELECT` and never
+reach the JVM, so the function has no payload to be called with.
+`CycleStarter.insertTasks` takes the name of a `Fixed` assignment and
+null for every other. The application can give the resource as an SQL
+expression, `CycleTaskDefinition.query(sql, resource = "'customer:' || q.customer_id")`,
+and when it does not, this start succeeds:
+
+```kotlin
+pendenz.cycles.start(syncCustomerType, CycleTaskDefinition.query("SELECT c.id FROM customer c WHERE c.active"))
+```
+
+Its tasks have no resource. The limit row `customer:%` exists and
+matches none of them, a block of a customer's resource does not hold
+them, and neither the start nor the claim logs anything. The same type
+keeps its limit in every other path. The KDoc of
+`CycleResource.Default` states the rule, "for a query, the type's fixed
+resource if it has one, else none".
+
+ADR 0017 decided that a cycle takes one resource or an expression per
+row. It does not say what a query without either does for a type that
+derives its resource.
+
+### Measured before the decision
+
+On 2026-12-23, PostgreSQL 17 in a local container, the core as of
+`660b793`. One type with `fromPayload` and `maxRunning = 1`, 24 tasks for
+the same customer, a handler of 100 ms, one worker with `parallelism` 8.
+Three runs, the same result in each:
+
+| Start | `resource` of the tasks | Most tasks running at once |
+|---|---|---|
+| `of(payloads)` | `customer:7` | 1 |
+| `query(sql)` | null | 8 |
+| `query(sql, resource = "'customer:' \|\| q.customer_id")` | `customer:7` | 1 |
+| `query(sql, resource = "NULL")` | null | 8 |
+
+Rates were not measured. That they are lost as well is read from the
+code: the claim looks the rate up by the same column.
+
+## Decision
+
+A cycle over a query is refused when its task type derives the resource
+from the payload and the start names no resource. A start that wants
+tasks without a resource says so with `CycleResource.none()`.
+
+### When a start is refused
+
+The start throws an `IllegalArgumentException` when all of this holds:
+
+- the tasks are a `CycleTaskDefinition.Query` without a `resource`
+  expression;
+- the resource of the cycle is `CycleResource.Default`;
+- the type's assignment is a `TaskResourceAssignment.FromPayload`.
+
+The message names the type and the two ways out:
+
+```
+task type 'sync-customer' derives its resource from the payload, which a query cycle does not read; give the
+query a resource expression, or start the cycle with CycleResource.none()
+```
+
+Whether the type carries a limit or a rate, and whether the queue has
+`enableResourceLimits()`, makes no difference. A limit row can be
+inserted by an operator without the type's knowledge, and the column
+also serves blocks (ADR 0035) and the operators' queries.
+
+### Where the check runs
+
+It joins the existing check that a query with an expression is not
+combined with a resource for the whole cycle, in `CycleStartRequest`,
+through which every start goes. So it runs before the database is asked:
+
+- **`cycles.start`** throws to the caller, and nothing is written. In
+  the overload with a `Connection` the caller's transaction is not
+  touched and can still commit.
+- **`ctx.startCycle`** throws inside the handler, at the call. The
+  attempt fails, and the retry policy decides, as for every mistake the
+  call can see (ADR 0047).
+- **A planned cycle**, which includes successors (ADR 0067) and
+  recurrences (ADR 0059), is checked when the pass has asked its source.
+  The source is a function that the queue calls at the start, so the
+  builder cannot check it earlier. The start is rolled back, the cycle
+  stays `PLANNED`, the pass goes on with the other cycles, and one line
+  at `ERROR` with the exception is logged at the first failure and then
+  once per `failureLogInterval` (ADR 0065). The next pass after a
+  corrected deployment starts the cycle.
+
+### `CycleResource.none()`
+
+A third case beside `Default` and `fixed(name)`: no task of the cycle has
+a resource, whatever the type says. It is valid
+
+- for a query without an expression, also when the type has a fixed
+  resource;
+- for a list of payloads, where it replaces the type's choice as
+  `fixed(name)` does.
+
+Beside a query with an expression it is refused by the existing check.
+It is available where `CycleResource` is taken today: `CycleOptions`,
+the builder of `ctx.startCycle` and `CyclePlan`.
+
+### What stays as it is
+
+- An expression may be null for a row; that task has no resource. The
+  expression is the application's, and the check does not look into it.
+- A type with a fixed resource applies it to a query, as today.
+- The expression is not compared with the function of the type. Two
+  spellings that disagree, such as `customer:7` and `cust:7`, are not
+  found.
+- `enqueue(..., resource = null)` keeps its meaning, the type's choice.
+- The hold rule of a type gets no payload in a query cycle, which its
+  documentation says, and may hold the tasks for that reason. It is not
+  part of this decision.
+- Rows that are in the table already keep their empty `resource`.
+
+### Tests
+
+Core, in-memory store and database:
+
+- a cycle over a query, a type with `fromPayload`, no resource: throws
+  `IllegalArgumentException`, no cycle exists. In the in-memory store,
+  which cannot run a query, this exception comes before the
+  `UnsupportedOperationException`;
+- a cycle over a list with `none()`, a type with a fixed resource and one
+  with `fromPayload`: the tasks have no resource.
+
+Core, database:
+
+- the same start with an expression: the limit of the type holds;
+- the same start with `none()`: the tasks have no resource and are run;
+- a query for a type with a fixed resource: the tasks have it; with
+  `none()`: they do not;
+- an expression that is null for one row: the cycle starts, that task has
+  no resource;
+- `cycles.start` with the caller's connection, refused: a row the caller
+  wrote before in the same transaction commits;
+- a handler that starts such a cycle: its attempt fails with the message,
+  no cycle exists;
+- a planned cycle whose source omits the resource: stays `PLANNED`, a
+  second cycle due in the same pass starts; a queue whose source gives
+  the resource then starts it.
+
+`core-java`, written in Java: `CycleResource.none()` in `CycleOptions` and
+in a `CyclePlan`.
+
+## Rejected alternatives
+
+- **Leave it and document it.** Costs nothing and breaks nothing. The
+  limit of a type is lost without a sign in the log or in the return
+  value; the person who finds out is the operator of the system the
+  limit protects.
+- **Log a warning and start.** Breaks no application. The tasks run
+  without the limit meanwhile, and a cycle can insert thousands of them
+  in one statement. For a run that wants no resource the warning would
+  need the same explicit value to be silenced.
+- **Read the rows of the query into the JVM** and call the function for
+  each. Applies the type's choice without a second spelling. It gives up
+  what ADR 0016 chose the query for, that the rows do not leave the
+  database, and turns one statement into one per task.
+- **An SQL expression on the type** beside the function,
+  `fromPayload(..., resourceSql = "'customer:' || q.customer_id")`, used
+  by every query cycle of the type. The payload columns of a type are
+  known, so one expression would serve all its queries. It adds an SQL
+  text to the declaration of every type that wants it and does not
+  answer what happens without it, so the check would be needed as well.
+  It can be added later without a break.
+- **Refuse only when the type declares a limit or a rate.** Lets a type
+  that derives a resource without a default pass. Such a type is limited
+  by rows an operator inserts, and it would lose them in the same way.
+- **No `none()`, with `resource = "NULL"` as the way to say it.** Works
+  today, as measured, and needs no new API. It is SQL for something that
+  is not a query's matter, and it is not available for a list of
+  payloads.
+
+## Consequences
+
+- A start that succeeds today throws: `cycles.start` and `ctx.startCycle`
+  for a type with `fromPayload` and a query without an expression. The
+  compiler does not report it. The changelog names it among the breaking
+  changes with both ways out.
+- A planned cycle, a successor or a recurrence whose source is written
+  that way stops starting after the update, until its source is changed.
+  The queue logs it and starts by itself; the startup does not fail. A
+  recurrence plans nothing further while its cycle is `PLANNED`.
+- An application that ran such cycles without a limit gets the limit
+  when it adds the expression, and its cycles take longer.
+- Public API: `CycleResource.None` and `CycleResource.none()` are added.
+  `CycleResource` is a sealed class, so a `when` over it in an
+  application needs a branch for the new case.
+- A custom `CycleStore` or `SqlDialect` sees no change: both get a
+  resource or null as before.
+- A start costs one comparison more; no statement changes.
+- Documents: `docs/concepts.md` (cycles, resource limits, resource
+  rates), the KDoc of `CycleResource`, `CycleTaskDefinition.query` and
+  `TaskResourceAssignment.fromPayload`, `CHANGELOG.md`, and a note in
+  ADR 0017.
+
+## Open decisions
+
+Each with the proposal this draft follows.
+
+1. **Refuse or warn.** Refuse the start (proposed); start and log a
+   warning; leave it documented.
+2. **Which types are refused.** Every type with `fromPayload` (proposed);
+   only one that declares a limit or a rate; only on a queue with
+   `enableResourceLimits()` or `enableResourceBlocks()`.
+3. **How to ask for no resource.** `CycleResource.none()` (proposed); the
+   expression `NULL`, without new API.
+4. **`none()` for lists and for types with a fixed resource.** Valid for
+   both (proposed); valid only for a query of a type with `fromPayload`.
