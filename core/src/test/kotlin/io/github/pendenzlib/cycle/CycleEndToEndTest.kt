@@ -13,6 +13,7 @@ import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.PostgresDdlGenerator
+import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.PostgresDatabase
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Cycles against PostgreSQL (ADR 0016): INSERT ... SELECT from the application's query, the view, the worker. */
 class CycleEndToEndTest {
@@ -271,6 +273,135 @@ class CycleEndToEndTest {
                 assertThat(pendenz.cycles.find(id)).isNull()
                 assertThat(db.count("""SELECT count(*) FROM "${table.name}"""")).isZero()
             }
+    }
+
+    /** What the tasks of a query cycle run against when the type decides, the query, or the start (ADR 0074). */
+    @Nested
+    inner class ResourceOfAQuery {
+        private val perCustomerType =
+            sendInvoiceType
+                .toBuilder()
+                .resource(TaskResourceAssignment.fromPayload({ "customer:${it.customer}" }))
+                .build()
+        private val fixedType =
+            sendInvoiceType.toBuilder().resource(TaskResourceAssignment.fixed("billing-api")).build()
+
+        @Test
+        fun `start - expression per row, type limited to one per customer - never two tasks of a customer at once`() =
+            runBlocking<Unit> {
+                // Arrange
+                val onePerCustomer =
+                    TaskResourceAssignment.fromPayload<SendInvoice>({ "customer:${it.customer}" }, "customer:%", 1)
+                val limitedType = sendInvoiceType.toBuilder().resource(onePerCustomer).build()
+                val limitTable = ResourceLimitTable("limit_${db.uniqueSuffix()}")
+                db.sql(PostgresDdlGenerator.createResourceLimitTable(limitTable))
+                val running = AtomicInteger()
+                val mostRunning = AtomicInteger()
+                val pendenz =
+                    queue(limitedType, { enableResourceLimits(limitTable) }) { _, _ ->
+                        mostRunning.accumulateAndGet(running.incrementAndGet(), ::maxOf)
+                        delay(50)
+                        running.decrementAndGet()
+                    }
+                val sameCustomer = "SELECT id, 'Globex' AS customer FROM \"$invoices\" WHERE id <= 6"
+                val tasks = CycleTaskDefinition.query<SendInvoice>(sameCustomer, resource = "'customer:' || q.customer")
+
+                // Act
+                pendenz.cycles.start(limitedType, tasks)
+                startWorker(pendenz, parallelism = 4)
+
+                // Assert
+                await atMost Duration.ofSeconds(10) untilAsserted {
+                    assertThat(
+                        db.count("SELECT count(*) FROM \"${table.name}\" WHERE status = 'SUCCEEDED'"),
+                    ).isEqualTo(6)
+                }
+                assertThat(mostRunning.get()).isEqualTo(1)
+            }
+
+        @Test
+        fun `start - expression that is null for one row - that task has no resource, the others have theirs`() =
+            runBlocking<Unit> {
+                val pendenz = queue(perCustomerType)
+                val exceptTheFirst = "CASE WHEN q.id > 1 THEN 'customer:' || q.customer END"
+
+                pendenz.cycles.start(perCustomerType, CycleTaskDefinition.query(unsentInvoices, exceptTheFirst))
+
+                // Assert
+                assertThat(tasksWhere("resource IS NULL AND invoice_id = 1")).isEqualTo(1)
+                assertThat(tasksWhere("resource = 'customer:' || customer")).isEqualTo(14)
+            }
+
+        @Test
+        fun `start - none for the cycle, type that derives a resource - every task without one, and they run`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queue(perCustomerType)
+
+                // Act
+                pendenz.cycles.start(perCustomerType, CycleTaskDefinition.query(unsentInvoices)) {
+                    resource = CycleResource.none()
+                }
+                pendenz.runPending()
+
+                // Assert
+                assertThat(tasksWhere("resource IS NULL AND status = 'SUCCEEDED'")).isEqualTo(15)
+            }
+
+        @Test
+        fun `start - none for the cycle, type with a fixed resource - every task without a resource`() =
+            runBlocking<Unit> {
+                val pendenz = queue(fixedType)
+
+                pendenz.cycles.start(fixedType, CycleTaskDefinition.query(unsentInvoices)) {
+                    resource = CycleResource.none()
+                }
+
+                assertThat(tasksWhere("resource IS NULL")).isEqualTo(15)
+            }
+
+        @Test
+        fun `start - no resource in the caller's transaction - refused, what the caller wrote before commits`() {
+            // Arrange
+            val pendenz = queue(perCustomerType)
+
+            // Act
+            val refusal =
+                db.dataSource.connection.use { connection ->
+                    connection.autoCommit = false
+                    connection.createStatement().use { it.execute("UPDATE \"$invoices\" SET sent = true WHERE id = 1") }
+                    val attempt =
+                        runCatching {
+                            pendenz.cycles.start(
+                                connection,
+                                perCustomerType,
+                                CycleTaskDefinition.query(unsentInvoices),
+                            )
+                        }
+                    connection.commit()
+                    attempt.exceptionOrNull()
+                }
+
+            // Assert
+            assertThat(refusal).isInstanceOf(IllegalArgumentException::class.java)
+            assertThat(db.count("SELECT count(*) FROM \"$invoices\" WHERE sent AND id = 1")).isEqualTo(1)
+            assertThat(db.count("SELECT count(*) FROM \"${cycleTable.name}\"")).isZero()
+        }
+
+        private fun queue(
+            type: TaskType<SendInvoice>,
+            configure: Pendenz.Builder<Long>.() -> Unit = {},
+            handler: TaskHandler<Long, SendInvoice> = TaskHandler { _, _ -> },
+        ): Pendenz<Long> =
+            Pendenz.create(table) {
+                dataSource(db.dataSource)
+                enableCycles(cycleTable)
+                register(type, handler)
+                configure()
+            }
+
+        private fun tasksWhere(condition: String): Long =
+            db.count("SELECT count(*) FROM \"${table.name}\" WHERE $condition")
     }
 
     @Nested

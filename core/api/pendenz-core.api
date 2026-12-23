@@ -862,10 +862,12 @@ public final class io/github/pendenzlib/cycle/CycleRecurrenceSetting {
 public abstract class io/github/pendenzlib/cycle/CycleResource {
 	public static final field Companion Lio/github/pendenzlib/cycle/CycleResource$Companion;
 	public static final fun fixed (Ljava/lang/String;)Lio/github/pendenzlib/cycle/CycleResource;
+	public static final fun none ()Lio/github/pendenzlib/cycle/CycleResource;
 }
 
 public final class io/github/pendenzlib/cycle/CycleResource$Companion {
 	public final fun fixed (Ljava/lang/String;)Lio/github/pendenzlib/cycle/CycleResource;
+	public final fun none ()Lio/github/pendenzlib/cycle/CycleResource;
 }
 
 public final class io/github/pendenzlib/cycle/CycleResource$Default : io/github/pendenzlib/cycle/CycleResource {
@@ -875,6 +877,10 @@ public final class io/github/pendenzlib/cycle/CycleResource$Default : io/github/
 public final class io/github/pendenzlib/cycle/CycleResource$Fixed : io/github/pendenzlib/cycle/CycleResource {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun getName ()Ljava/lang/String;
+}
+
+public final class io/github/pendenzlib/cycle/CycleResource$None : io/github/pendenzlib/cycle/CycleResource {
+	public static final field INSTANCE Lio/github/pendenzlib/cycle/CycleResource$None;
 }
 
 public final class io/github/pendenzlib/cycle/CycleService {

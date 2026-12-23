@@ -91,6 +91,9 @@ public sealed class TaskResourceAssignment<in P : Any> {
         /**
          * A resource per payload, with an optional [pattern] and a limit or a rate to seed for it,
          * for example `fromPayload({ "customer:${it.id}" }, "customer:%", 2)`; [maxStarts] and [period] go together.
+         *
+         * A cycle over a query has no payload to derive it from: its query gives the resource as an expression,
+         * see [io.github.pendenzlib.cycle.CycleTaskDefinition.query], and a start without one is refused (ADR 0074).
          */
         @JvmStatic
         @JvmOverloads
