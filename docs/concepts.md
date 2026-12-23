@@ -184,11 +184,16 @@ the query inserts without the rows leaving the database. A cycle's tasks can sha
 the query, `CycleTaskDefinition.query(sql, resource = "'customer:' || q.customer_id")`.
 
 Without either, the tasks run against the resource of their type. For a
-query that holds only when the type names a fixed one: a type with
+query that is possible only when the type names a fixed one: a type with
 `TaskResourceAssignment.fromPayload` derives the resource in Kotlin or
-Java, the rows of a query never get there, and the tasks are inserted
-without a resource. No limit and no rate applies to them, and nothing is
-logged. A query for such a type gives the resource as an expression.
+Java, and the rows of a query never get there. A query for such a type
+gives the resource as an expression; without one the start throws an
+`IllegalArgumentException`, in `cycles.start` and in a handler's
+`startCycle` at the call. A planned cycle whose source leaves the
+expression out stays `PLANNED`, and the pass logs the refusal, until the
+source is changed. `resource = CycleResource.none()` starts a cycle whose
+tasks have no resource, whatever the type says; no limit, rate or block
+applies to them ([ADR 0074](adr/0074-the-resource-of-a-cycle-from-a-query.md)).
 
 The query yields the payload columns of the type in their declared
 order. For a JSON type that is one column, the document:
@@ -849,8 +854,8 @@ a longer row such as `customer:acme` with a limit above 0 lets that one
 through. Unlike a block ([below](#decisions-a-handler-reports)), a pause
 has no end time; it lasts until the limit is raised.
 
-A cycle started from a query does not apply `fromPayload`; its query
-names the resource, see [cycles](#cycles). The same holds for rates.
+A cycle started from a query cannot apply `fromPayload`; its query names
+the resource, see [cycles](#cycles). The same holds for rates.
 
 ## Resource rates
 

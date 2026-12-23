@@ -232,3 +232,24 @@ The maintainer took the four proposals of the draft.
    goes on working.
 4. `none()` is valid for lists and for types with a fixed resource as
    well.
+
+## Noted during implementation
+
+- The check is a function of `CycleStartRequest` beside
+  `CycleTaskDefinition.requireOneResource`, not a part of it: `CyclePlan`
+  calls the latter as well and does not know the task type.
+- For a list, the row is made by the function every enqueue uses, where a
+  resource of null means the type's choice. The internal
+  `NewTaskDefinition` got the property `isWithoutResource` to say none;
+  `enqueue` and follow-ups do not set it.
+- `none()` beside a query with an expression is refused with the message
+  the check had, "a resource for the whole cycle cannot apply as well".
+- A queue whose type declares a limit or a rate is not built without
+  `enableResourceLimits()` or `enableResourceRates()`. That a refusal does
+  not depend on what the queue has enabled therefore shows for types that
+  declare neither; the tests use such a type.
+- Six of the listed cases hold without this change as well and guard what
+  stays: the expression with its limit, the expression that is null for
+  one row, the type with a fixed resource and a query, a query with
+  `none()` for a type that derives its resource, a list for such a type,
+  and `none()` beside an expression.
