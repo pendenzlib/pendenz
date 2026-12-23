@@ -19,6 +19,7 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
 import io.github.pendenzlib.cycle.CycleRecord;
+import io.github.pendenzlib.resource.TaskResourceAssignment;
 
 /** A cycle from Java: start from a list, run, pause, resume, finish. */
 class CyclesFromJavaTest {
@@ -100,6 +101,18 @@ class CyclesFromJavaTest {
             assertThat(id).isEqualTo(4711L);
             TaskRecord<Long> task = pendenz.readTasks(new TaskQuery(null, Set.of(), Set.of(), "autumn-mailing")).get(0);
             assertThat(task.getResource()).isEqualTo("mail-server");
+        }
+    }
+
+    @Test
+    void start_typeWithAFixedResourceAndNoneForTheCycle_taskHasNoResource() {
+        TaskType<Greeting> type = GREET_TYPE.toBuilder().resource(TaskResourceAssignment.fixed("mail-server")).build();
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory().register(type, (ctx, p) -> {}).build()) {
+            CycleOptions<Long> options = CycleOptions.<Long>builder().resource(CycleResource.none()).build();
+
+            pendenz.cycles().start(type, CycleTaskDefinition.of(List.of(new Greeting("Dan"))), options);
+
+            assertThat(pendenz.readTasks().get(0).getResource()).isNull();
         }
     }
 

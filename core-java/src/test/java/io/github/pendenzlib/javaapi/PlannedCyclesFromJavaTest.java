@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 
 import io.github.pendenzlib.cycle.CyclePlan;
 import io.github.pendenzlib.cycle.CycleRecord;
+import io.github.pendenzlib.cycle.CycleResource;
 import io.github.pendenzlib.cycle.CycleStatus;
 import io.github.pendenzlib.cycle.CycleTaskDefinition;
 import io.github.pendenzlib.cycle.PlanOptions;
@@ -13,6 +14,7 @@ import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.WorkerOptions;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
+import io.github.pendenzlib.resource.TaskResourceAssignment;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -50,6 +52,25 @@ class PlannedCyclesFromJavaTest {
             assertThat(started.getStatus()).isEqualTo(CycleStatus.ACTIVE);
             assertThat(started.getStartedAt()).isNotNull();
             assertThat(pendenz.cycles().readProgress(id)).containsEntry(TaskStatus.PENDING, 2);
+        }
+    }
+
+    @Test
+    void plan_typeWithAFixedResourceAndNoneInThePlan_taskHasNoResource() {
+        // Arrange
+        TaskType<Greeting> type = GREET_TYPE.toBuilder().resource(TaskResourceAssignment.fixed("mail-server")).build();
+        try (PendenzJava<Long> pendenz = PendenzJava.builder()
+                .inMemory()
+                .register(type, (ctx, p) -> {})
+                .cycleSource(type, cycle -> new CyclePlan<>(CycleTaskDefinition.of(GUESTS), 0, CycleResource.none()))
+                .build()) {
+            pendenz.cycles().plan(type);
+
+            // Act
+            pendenz.runMaintenance();
+
+            // Assert
+            assertThat(pendenz.readTasks()).hasSize(2).allSatisfy(task -> assertThat(task.getResource()).isNull());
         }
     }
 
