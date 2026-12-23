@@ -253,3 +253,21 @@ The maintainer took the four proposals of the draft.
   one row, the type with a fixed resource and a query, a query with
   `none()` for a type that derives its resource, a list for such a type,
   and `none()` beside an expression.
+
+## Noted in the review of the implementation (2026-12-23)
+
+No behaviour differed from the decision. Four documents were not
+followed up and are now:
+
+- the changelog says that tasks inserted before the update keep their
+  empty resource, with a statement that gives the waiting ones theirs;
+- `docs/concepts.md` and `docs/java.md` show the `CyclePlan` with which a
+  cycle source asks for `none()`; the lambda that answers with the tasks
+  alone cannot;
+- the KDoc of `CycleService.start`, `TaskContext.startCycle`, `CycleSource`
+  and `cycleSource` names the refusal;
+- ADR 0047 and ADR 0057 have a note.
+
+Left as it is: a successor and a recurrence have no test of their own for
+the refusal, since both start through the path the planned cycle is
+tested on.

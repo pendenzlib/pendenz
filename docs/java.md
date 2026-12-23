@@ -161,7 +161,9 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   lambda on the builder:
   `cycleSource(SEND_INVOICE_TYPE, cycle -> CyclePlan.of(CycleTaskDefinition.query(UNSENT)))`
   ([ADR 0057](adr/0057-planned-cycles.md)). The lambda returns a
-  `CyclePlan`, not the `CycleTaskDefinition` itself.
+  `CyclePlan`, not the `CycleTaskDefinition` itself; its constructor also
+  takes a priority and a resource,
+  `new CyclePlan<>(CycleTaskDefinition.query(UNSENT), 0, CycleResource.none())`.
 - `cancel`, `pause` and `resume` of `cycles()` take the id and the actor:
   `cycles().cancel(id, "carla")`. On a
   task, `cancel(id, reason, actor)` takes the reason first.

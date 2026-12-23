@@ -347,8 +347,18 @@ running task was cancelled. So:
 
 The tasks come from the **cycle source** of the task type, a function
 from the record of the planned cycle to its tasks, registered on the
-builder and asked when the cycle starts. `CyclePlan` adds a priority
-and a resource to the tasks. The query is code of the application, not
+builder and asked when the cycle starts. The lambda above answers with
+the tasks alone. A `CycleSource` answers with a `CyclePlan`, which adds a
+priority and a resource to them:
+
+```kotlin
+cycleSource(
+    sendInvoiceType,
+    CycleSource { cycle -> CyclePlan(CycleTaskDefinition.query(UNSENT_INVOICES), priority = 5, resource = CycleResource.none()) },
+)
+```
+
+The query is code of the application, not
 a value in the row. A row inserted with SQL as `PLANNED` is a planned
 cycle like one of `cycles.plan`.
 

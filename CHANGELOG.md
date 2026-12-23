@@ -458,7 +458,15 @@ Before 1.0, a minor version may break the API; every break is named here.
   with such a query stays `PLANNED`, and the pass logs an error until the
   source is changed. Give the query the resource,
   `CycleTaskDefinition.query(sql, resource = "'customer:' || q.customer_id")`,
-  or start the cycle with `CycleResource.none()`.
+  or start the cycle with `CycleResource.none()`; a `cycleSource` says so
+  with a `CyclePlan`. Tasks that such a cycle inserted before the update
+  keep their empty resource and run without a limit. SQL gives the
+  waiting ones theirs, here for a payload column `customer_id`:
+
+  ```sql
+  UPDATE billing_task SET resource = 'customer:' || customer_id, version = version + 1
+  WHERE task_type = 'sync-customer' AND resource IS NULL AND status IN ('PENDING', 'SCHEDULED', 'ON_HOLD');
+  ```
 
 - **Breaking for a store, a dialect, a connection provider or a claim
   strategy of an application** (ADR 0070, ADR 0071):
