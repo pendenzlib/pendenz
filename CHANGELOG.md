@@ -351,6 +351,17 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Changed
 
+- **`cancel` takes a reason, before the actor, and the compiler does not
+  report a call in the old order** (ADR 0054, ADR 0063):
+  `cancel(id, actor = null)` is
+  `cancel(id, reason = null, actor = null)`, and
+  `PendenzJava.cancel(id, actor)` is
+  `PendenzJava.cancel(id, reason, actor)`. A call that passes the
+  actor by position goes on compiling and means something else, in
+  Kotlin and in Java: `cancel(id, "ops")` now records the text as the
+  reason. A call that names the argument, `cancel(id, actor = "ops")`,
+  is not affected. The order is now the same for every operation: what
+  it acts on, what the action needs, who acts.
 - **Names follow ADR 0070 and ADR 0071**
   ([types and functions](docs/adr/0070-the-names-of-types-and-functions.md),
   [properties, parameters and constants](docs/adr/0071-the-names-of-properties-parameters-and-constants.md)).
@@ -595,16 +606,6 @@ Before 1.0, a minor version may break the API; every break is named here.
   binds the mark after the start time, and the statements for the due
   cycles ask it. The constructors of `CycleColumnMapping`, `CycleRecord`,
   `NewCycle` and `CycleSql` have a parameter more.
-- **`cancel` takes a reason, before the actor** (ADR 0054, ADR 0063):
-  `cancel(id, actor = null)` is
-  `cancel(id, reason = null, actor = null)`, and
-  `PendenzJava.cancel(id, actor)` is
-  `PendenzJava.cancel(id, reason, actor)`. A call that passes the
-  actor by position goes on compiling and means something else, in
-  Kotlin and in Java: `cancel(id, "ops")` now records the text as the
-  reason. A call that names the argument, `cancel(id, actor = "ops")`,
-  is not affected. The order is now the same for every operation: what
-  it acts on, what the action needs, who acts.
 - **The operations on cycles and on resources are behind two
   properties** (ADR 0063). `Pendenz.cycles` is a `CycleService<ID>`,
   `Pendenz.resources` a `ResourceService`; `PendenzJava` has `cycles()` and
