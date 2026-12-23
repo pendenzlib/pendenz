@@ -186,3 +186,8 @@ leaves the lock in place, the worker keeps renewing it and clears it
 afterwards; the running count adds cancelled rows whose lock is alive.
 Before, the slot was free the moment the row said `CANCELLED`, while a
 handler that cannot be interrupted went on using the resource.
+
+Amended with ADR 0074 (2026-12-23): a cycle over a query without a
+resource expression is refused when its type derives the resource from
+the payload; until then its tasks had no resource and no limit applied
+to them. `CycleResource.none()` asks for tasks without a resource.

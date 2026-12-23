@@ -1,6 +1,6 @@
 # The resource of a cycle from a query
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-23
 
 ## Context
@@ -220,16 +220,15 @@ in a `CyclePlan`.
   `TaskResourceAssignment.fromPayload`, `CHANGELOG.md`, and a note in
   ADR 0017.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-23)
 
-Each with the proposal this draft follows.
+The maintainer took the four proposals of the draft.
 
-1. **Refuse or warn.** Refuse the start (proposed); start and log a
-   warning; leave it documented.
-2. **Which types are refused.** Every type with `fromPayload` (proposed);
-   only one that declares a limit or a rate; only on a queue with
-   `enableResourceLimits()` or `enableResourceBlocks()`.
-3. **How to ask for no resource.** `CycleResource.none()` (proposed); the
-   expression `NULL`, without new API.
-4. **`none()` for lists and for types with a fixed resource.** Valid for
-   both (proposed); valid only for a query of a type with `fromPayload`.
+1. A start is refused, rather than logged as a warning or left as
+   documented.
+2. Every type with `fromPayload` is concerned, whether or not it declares
+   a limit or a rate and whatever the queue has enabled.
+3. `CycleResource.none()` asks for no resource; the expression `NULL`
+   goes on working.
+4. `none()` is valid for lists and for types with a fixed resource as
+   well.
