@@ -345,7 +345,7 @@ public class CycleService<ID : Any> internal constructor(
      *
      * The newest cycle of a type is not always its latest run: a cycle that is planned counts by the time it
      * was planned, and a recurrence keeps one planned ahead. For the latest run of a recurrence that was not
-     * cancelled, ask with its creator, [CycleQuery.createdBy], the statuses [CycleStatus.ACTIVE],
+     * cancelled, ask with its type, its creator ([CycleQuery.createdBy]), the statuses [CycleStatus.ACTIVE],
      * [CycleStatus.PAUSED] and [CycleStatus.FINISHED] and a limit of 1. Among cycles that were planned and
      * started by hand in any order, the one created last need not be the one started last: compare
      * [CycleRecord.startedAt].

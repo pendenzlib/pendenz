@@ -18,7 +18,9 @@ public class CycleQuery
         /**
          * Only cycles with exactly this creator. The cycles of a recurrence have `recurrence:` and the name of
          * their type (ADR 0059), those a rule of `cycleAfter` planned `successor:` and the type of the
-         * predecessor (ADR 0067).
+         * predecessor (ADR 0067). A cycle that a handler starts has the creator of its task (ADR 0047), so the
+         * cycles started from such a cycle match too, of whatever type: give [types] as well. One of the same
+         * type is not told apart.
          */
         public val createdBy: String? = null,
         public val limit: Int = DEFAULT_LIMIT,
