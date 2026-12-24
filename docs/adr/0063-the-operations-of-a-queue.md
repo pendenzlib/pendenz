@@ -540,3 +540,6 @@ and `ResourceService`; the properties `pendenz.cycles` and
 `pendenz.resources` and the operations that write keep their names.
 ADR 0071 names a function with a builder as its receiver `configure`
 where this decision said "a block".
+
+Note of 2026-12-24: [ADR 0075](0075-the-list-of-cycles.md) adds the list
+of cycles this decision left out, `cycles.read(CycleQuery)`.

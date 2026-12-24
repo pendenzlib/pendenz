@@ -1,6 +1,6 @@
 # The list of cycles
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-23
 
 ## Context
@@ -277,35 +277,25 @@ one, and the next page.
   pointer from the view to the call), `CHANGELOG.md`, and a note in
   ADR 0063.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-24)
 
-Each with the proposal this draft follows.
+The maintainer took the eight proposals of the draft.
 
-1. **Task counts.** Left out; `readProgress` per cycle (proposed). Or a
-   second call for the progress of several ids, in this decision; or
-   counts in every row.
-2. **Name of the call.** `cycles.read(query)`, without a repeated word,
-   as `cycles.find(id)` (ADR 0063) (proposed). Or `cycles.readCycles`,
-   parallel to `readTasks`.
-3. **Name of the query.** `CycleQuery`, parallel to `TaskQuery`
-   (proposed). It stands beside `CycleTaskDefinition.Query`, the SQL that
-   selects the tasks of a cycle; the KDoc of both names the other. Or
-   `CycleSearchQuery`.
-4. **Filter by creator.** Included: it tells the cycles of a recurrence
-   from those started by hand (proposed). Or types and statuses only.
-5. **Index.** Documented, not generated (proposed). Or part of
-   `createCycleTable`, which existing tables would need as a migration.
-6. **Custom stores.** A required method and a required statement
-   (proposed): custom stores have to be changed for this version anyway.
-   Or a default that refuses, as `findNewestCycle` has (ADR 0059): the
-   list then fails at its first call, and `CycleSql` keeps a nullable
-   statement. If this decision is released after 0.6.0, that argument
-   does not hold and the default is the better choice.
-7. **Order.** By creation, with planned cycles among the others
-   (proposed): it never changes for a row, which the pages rest on. Or by
-   `started_at`, which is null while a cycle is planned and moves the row
-   when it starts.
-8. **Other filters.** None for `paused`, the predecessor or a span of
-   time (proposed); each can be added later as one more optional
-   attribute. Or `paused` now, because `CycleStatus.PAUSED` does not
-   cover a planned cycle that is paused (ADR 0064).
+1. The list has no task counts; `readProgress` gives them per cycle. A
+   call for several cycles can be added later.
+2. The call is `cycles.read(query)`, as `cycles.find(id)` (ADR 0063), and
+   not `cycles.readCycles`.
+3. The query is `CycleQuery`, parallel to `TaskQuery`. The KDoc of
+   `CycleQuery` and of `CycleTaskDefinition.Query` names the other.
+4. The creator is a filter: it selects the cycles of a recurrence.
+5. The index on `(created_at DESC, id DESC)` is documented and not
+   generated.
+6. `CycleStore.searchCycles` has no default and the statement of
+   `CycleSql` is required, because custom stores have to be changed for
+   this version anyway. This rests on the list being released with
+   0.6.0; in a later version a default that refuses is the better
+   choice.
+7. The order is by creation, with planned cycles among the others: it
+   never changes for a row, which the pages rest on.
+8. There is no filter for `paused`, the predecessor or a span of time.
+   Each can be added later as one more optional attribute.
