@@ -4,7 +4,11 @@ import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.listener.TaskListener
+import io.github.pendenzlib.schema.CycleTable
+import io.github.pendenzlib.schema.IdType
+import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.spring.testing.Billing.Invoice
 import io.github.pendenzlib.spring.testing.Billing.SEND_INVOICE_TYPE
@@ -287,6 +291,36 @@ class SpringConnectionProviderTest {
 
                 assertThat(found?.status).isEqualTo(TaskStatus.PENDING)
             }
+
+        @Test
+        fun `read cycles - cycle started in the same open transaction - is in the list before the commit`() {
+            // Arrange
+            val cycles = CycleTable(IdType.BIGINT, name = "${table.name}_cycle")
+            db.sql(PostgresDdlGenerator.createCycleTable(cycles))
+            val pendenz =
+                Pendenz
+                    .builder(table)
+                    .connectionProvider(SpringConnectionProvider(dataSource, transactionManager))
+                    .enableCycles(cycles)
+                    .register(SEND_INVOICE_TYPE) { _, _ -> }
+                    .build()
+
+            // Act
+            val (started, listed) =
+                inTransaction {
+                    runBlocking {
+                        val id =
+                            pendenz.cycles.start(
+                                SEND_INVOICE_TYPE,
+                                CycleTaskDefinition.of(listOf(Invoice("2026-0011"))),
+                            )
+                        id to pendenz.cycles.read().map { it.id }
+                    }
+                }!!
+
+            // Assert
+            assertThat(listed).containsExactly(started)
+        }
     }
 
     @Nested
