@@ -6,6 +6,7 @@ import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.Retention
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.store.CycleStore
@@ -35,6 +36,11 @@ class CycleTest {
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val sent = CopyOnWriteArrayList<Int>()
     private val sendInvoiceType = TaskType.json<Invoice>("send-invoice")
+    private val perCustomerType =
+        TaskType.json<Invoice>(
+            "send-invoice",
+            resource = TaskResourceAssignment.fromPayload({ "customer:${it.number}" }),
+        )
     private val invoices = (1..5).map { Invoice(it) }
 
     @Nested
@@ -84,6 +90,73 @@ class CycleTest {
                 // Assert
                 assertThat(thrown).isInstanceOf(IllegalArgumentException::class.java)
                 assertThat(pendenz.cycles.find(1L)).isNull()
+            }
+
+        @Test
+        fun `start - query without a resource, type that derives it from the payload - refused, no cycle stored`() =
+            runBlocking<Unit> {
+                val pendenz = pendenz(perCustomerType)
+
+                val attempt =
+                    ThrowingCallable {
+                        runBlocking { pendenz.cycles.start(perCustomerType, CycleTaskDefinition.query("SELECT 1")) }
+                    }
+
+                // Assert
+                assertThatThrownBy(attempt)
+                    .isInstanceOf(IllegalArgumentException::class.java)
+                    .hasMessageContainingAll("'send-invoice'", "resource expression", "CycleResource.none()")
+                assertThat(pendenz.cycles.find(1L)).isNull()
+            }
+
+        @Test
+        fun `start - query with a resource per row and none for the cycle - throws IllegalArgumentException`() =
+            runBlocking<Unit> {
+                val pendenz = pendenz(perCustomerType)
+                val perRow = CycleTaskDefinition.query<Invoice>("SELECT 1", resource = "'customer:' || q.number")
+
+                val attempt =
+                    ThrowingCallable {
+                        runBlocking {
+                            pendenz.cycles.start(perCustomerType, perRow) { resource = CycleResource.none() }
+                        }
+                    }
+
+                assertThatThrownBy(attempt).isInstanceOf(IllegalArgumentException::class.java)
+            }
+
+        @Test
+        fun `start - payloads, no resource given, type that derives it - each task has the one of its payload`() =
+            runBlocking<Unit> {
+                val pendenz = pendenz(perCustomerType)
+
+                pendenz.cycles.start(perCustomerType, CycleTaskDefinition.of(listOf(Invoice(1), Invoice(2))))
+
+                assertThat(store.getTasks().map { it.resource }).containsExactly("customer:1", "customer:2")
+            }
+
+        @Test
+        fun `start - payloads and none for the cycle, type that derives a resource - tasks without a resource`() =
+            runBlocking<Unit> {
+                val pendenz = pendenz(perCustomerType)
+
+                pendenz.cycles.start(perCustomerType, CycleTaskDefinition.of(invoices)) {
+                    resource = CycleResource.none()
+                }
+
+                assertThat(store.getTasks().map { it.resource }).hasSize(5).containsOnlyNulls()
+            }
+
+        @Test
+        fun `start - payloads and none for the cycle, type with a fixed resource - tasks without a resource`() =
+            runBlocking<Unit> {
+                val fixedType =
+                    TaskType.json<Invoice>("send-invoice", resource = TaskResourceAssignment.fixed("mail-server"))
+                val pendenz = pendenz(fixedType)
+
+                pendenz.cycles.start(fixedType, CycleTaskDefinition.of(invoices)) { resource = CycleResource.none() }
+
+                assertThat(store.getTasks().map { it.resource }).hasSize(5).containsOnlyNulls()
             }
 
         @Test
@@ -619,10 +692,10 @@ class CycleTest {
             }
     }
 
-    private fun pendenz(): Pendenz<Long> =
+    private fun pendenz(type: TaskType<Invoice> = sendInvoiceType): Pendenz<Long> =
         Pendenz.create {
             store(store)
             clock(clock)
-            register(sendInvoiceType) { _, invoice -> sent += invoice.number }
+            register(type) { _, invoice -> sent += invoice.number }
         }
 }

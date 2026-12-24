@@ -272,3 +272,8 @@ Changed with ADR 0048 (2026-11-17): a query that fails no longer ends
 as an expired lock. The attempt is recorded as failed with the query's
 error after the repeats of a refused write, and `ExponentialBackoff`
 does not retry it; decision 7 above is replaced by that ADR.
+
+Amended with ADR 0074 (2026-12-23): the call also refuses a query
+without a resource expression when the type of the cycle derives its
+resource from the payload. The attempt fails with the message, as for a
+resource combination that cannot apply.

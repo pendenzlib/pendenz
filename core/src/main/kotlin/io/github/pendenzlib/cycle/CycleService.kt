@@ -47,6 +47,9 @@ public class CycleService<ID : Any> internal constructor(
      *
      * @param options the optional attributes of the cycle; see [CycleOptions].
      * @return the cycle's id.
+     * @throws IllegalArgumentException for a type that is not registered, and for a query without a resource
+     *   expression when [type] derives its resource from the payload and [options] leave it to the type; see
+     *   [CycleTaskDefinition.query] and ADR 0074.
      */
     public suspend fun <P : Any> start(
         type: TaskType<P>,
@@ -69,6 +72,8 @@ public class CycleService<ID : Any> internal constructor(
      * Starts a cycle inside the caller's transaction; the query runs there
      * too. The listener hears of it when this returns, before the caller's
      * commit (ADR 0032).
+     *
+     * @throws IllegalArgumentException as for the overload without a connection, before anything is written.
      */
     public fun <P : Any> start(
         connection: Connection,

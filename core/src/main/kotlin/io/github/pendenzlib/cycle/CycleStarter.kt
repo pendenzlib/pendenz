@@ -34,6 +34,17 @@ internal class CycleStartRequest<ID : Any, P : Any>(
 ) {
     init {
         CycleTaskDefinition.requireOneResource(tasks, resource)
+        requireResourceOfQuery()
+    }
+
+    /** Refuses a query whose tasks would silently lose the resource the type derives from the payload (ADR 0074). */
+    private fun requireResourceOfQuery() {
+        val isUndecided =
+            tasks is CycleTaskDefinition.Query && tasks.resource == null && resource == CycleResource.Default
+        require(!isUndecided || type.resource !is TaskResourceAssignment.FromPayload) {
+            "task type '${type.name}' derives its resource from the payload, which a query cycle does not read; " +
+                "give the query a resource expression, or start the cycle with CycleResource.none()"
+        }
     }
 }
 
@@ -161,7 +172,6 @@ internal class CycleStarter<ID : Any>(
         now: Instant,
     ): Pair<Int, Int> {
         val type = start.type
-        val own = (start.resource as? CycleResource.Fixed)?.name
         return when (val tasks = start.tasks) {
             is CycleTaskDefinition.Query -> {
                 val reason = type.holdOnEnqueueRule.evaluateChecked(start.createdBy, null)
@@ -177,7 +187,12 @@ internal class CycleStarter<ID : Any>(
                         payloadVersion = type.version,
                         lane = lane,
                         priority = start.priority,
-                        resource = own ?: (type.resource as? TaskResourceAssignment.Fixed)?.name,
+                        resource =
+                            when (val resource = start.resource) {
+                                is CycleResource.Fixed -> resource.name
+                                CycleResource.None -> null
+                                CycleResource.Default -> (type.resource as? TaskResourceAssignment.Fixed)?.name
+                            },
                         parentId = start.parentId,
                         correlationId = start.correlationId,
                         statusReason = reason,
@@ -200,7 +215,8 @@ internal class CycleStarter<ID : Any>(
                         createdBy = start.createdBy,
                         lane = lane,
                         priority = start.priority,
-                        resource = own,
+                        resource = (start.resource as? CycleResource.Fixed)?.name,
+                        isWithoutResource = start.resource == CycleResource.None,
                         parentId = start.parentId,
                         correlationId = start.correlationId,
                     )

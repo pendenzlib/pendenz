@@ -3,7 +3,12 @@ package io.github.pendenzlib
 import io.github.pendenzlib.store.NewTask
 import java.time.Instant
 
-/** The optional parts of an enqueue, shared by `Pendenz.enqueue`, cycles and follow-ups. */
+/**
+ * The optional parts of an enqueue, shared by `Pendenz.enqueue`, cycles and follow-ups.
+ *
+ * @property resource the resource of the task; null leaves it to the task type.
+ * @property isWithoutResource the task has no resource, and the type is not asked (ADR 0074).
+ */
 @Suppress("LongParameterList") // one field per concept the caller may set, by design
 internal class NewTaskDefinition<ID : Any>(
     val runAt: Instant? = null,
@@ -15,6 +20,7 @@ internal class NewTaskDefinition<ID : Any>(
     val resource: String? = null,
     val parentId: ID? = null,
     val correlationId: String? = null,
+    val isWithoutResource: Boolean = false,
 )
 
 /**
@@ -47,7 +53,7 @@ internal fun <ID : Any, P : Any> TaskType<P>.createNewTask(
         payloadVersion = version,
         lane = spec.lane,
         priority = spec.priority,
-        resource = spec.resource ?: resource.resolveResource(payload),
+        resource = if (spec.isWithoutResource) null else spec.resource ?: resource.resolveResource(payload),
         parentId = spec.parentId,
         correlationId = spec.correlationId,
         preview = preview?.invoke(payload),

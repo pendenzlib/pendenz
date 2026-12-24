@@ -184,11 +184,16 @@ the query inserts without the rows leaving the database. A cycle's tasks can sha
 the query, `CycleTaskDefinition.query(sql, resource = "'customer:' || q.customer_id")`.
 
 Without either, the tasks run against the resource of their type. For a
-query that holds only when the type names a fixed one: a type with
+query that is possible only when the type names a fixed one: a type with
 `TaskResourceAssignment.fromPayload` derives the resource in Kotlin or
-Java, the rows of a query never get there, and the tasks are inserted
-without a resource. No limit and no rate applies to them, and nothing is
-logged. A query for such a type gives the resource as an expression.
+Java, and the rows of a query never get there. A query for such a type
+gives the resource as an expression; without one the start throws an
+`IllegalArgumentException`, in `cycles.start` and in a handler's
+`startCycle` at the call. A planned cycle whose source leaves the
+expression out stays `PLANNED`, and the pass logs the refusal, until the
+source is changed. `resource = CycleResource.none()` starts a cycle whose
+tasks have no resource, whatever the type says; no limit, rate or block
+applies to them ([ADR 0074](adr/0074-the-resource-of-a-cycle-from-a-query.md)).
 
 The query yields the payload columns of the type in their declared
 order. For a JSON type that is one column, the document:
@@ -342,8 +347,18 @@ running task was cancelled. So:
 
 The tasks come from the **cycle source** of the task type, a function
 from the record of the planned cycle to its tasks, registered on the
-builder and asked when the cycle starts. `CyclePlan` adds a priority
-and a resource to the tasks. The query is code of the application, not
+builder and asked when the cycle starts. The lambda above answers with
+the tasks alone. A `CycleSource` answers with a `CyclePlan`, which adds a
+priority and a resource to them:
+
+```kotlin
+cycleSource(
+    sendInvoiceType,
+    CycleSource { cycle -> CyclePlan(CycleTaskDefinition.query(UNSENT_INVOICES), priority = 5, resource = CycleResource.none()) },
+)
+```
+
+The query is code of the application, not
 a value in the row. A row inserted with SQL as `PLANNED` is a planned
 cycle like one of `cycles.plan`.
 
@@ -499,6 +514,37 @@ val pendenz = Pendenz.create(table) {
 - In the in-memory store `cycles.start` and a handler's `startCycle`
   run without a rollback, as they do without a rule; the successor is
   inserted last, so a start that fails before leaves none.
+
+Successors can pile up. Every start of a predecessor plans one more, also
+while the earlier ones cannot start, because their source fails or no
+worker runs the pass for cycles. Once the cause is gone, the next pass
+starts every one that is due. When their sources select the same rows,
+each row gets a task per cycle. The same holds for cycles that an
+application plans with `cycles.plan` at regular times; a recurrence keeps
+one cycle ahead and has no such backlog.
+
+- Planned cycles that are due and do not start show in a
+  [recipe](sql-recipes.md#which-planned-cycles-are-overdue). Those that
+  are not wanted any more are [cancelled](sql-recipes.md#cancel-a-cycle)
+  before the cause is removed.
+- A source can leave out the rows that have an open task:
+
+  ```sql
+  SELECT i.id, i.customer FROM invoice i
+  WHERE i.sent_at IS NULL
+    AND NOT EXISTS (
+        SELECT 1 FROM billing_task t
+        WHERE t.task_type = 'send-invoice' AND t.invoice_id = i.id
+          AND t.status NOT IN ('SUCCEEDED', 'FAILED', 'CANCELLED'))
+  ```
+
+  A pass starts its cycles one after the other, and each sees the tasks
+  of those before it. Two workers that start a cycle each at the same
+  moment do not see each other's tasks, and a row can get two. On a large
+  task table the subquery needs an index on the payload column.
+- A handler whose effect must not happen twice decides by the row of the
+  application in any case, see
+  [above](#handlers-that-run-twice-for-the-same-row).
 
 ### Recurring cycles
 
@@ -849,8 +895,8 @@ a longer row such as `customer:acme` with a limit above 0 lets that one
 through. Unlike a block ([below](#decisions-a-handler-reports)), a pause
 has no end time; it lasts until the limit is raised.
 
-A cycle started from a query does not apply `fromPayload`; its query
-names the resource, see [cycles](#cycles). The same holds for rates.
+A cycle started from a query cannot apply `fromPayload`; its query names
+the resource, see [cycles](#cycles). The same holds for rates.
 
 ## Resource rates
 

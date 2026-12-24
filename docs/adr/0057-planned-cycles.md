@@ -1045,3 +1045,8 @@ Note of 2026-12-22: [ADR 0073](0073-the-default-names-of-the-schema.md) renames 
 columns `starts_after` and `starts_after_end` to `predecessor_id` and
 `awaited_predecessor_end`, the type `PredecessorEnd` to
 `AwaitedPredecessorEnd`, and the names in the code that carry them.
+
+Amended with ADR 0074 (2026-12-23): a start also fails when the source
+answers with a query without a resource expression and the type derives
+its resource from the payload. The cycle stays `PLANNED` and is tried
+again, as for a source that throws.

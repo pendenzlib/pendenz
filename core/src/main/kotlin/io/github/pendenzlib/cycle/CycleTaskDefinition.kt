@@ -1,12 +1,16 @@
 package io.github.pendenzlib.cycle
 
 /**
- * The resource of a cycle's tasks (ADR 0017): the type's choice or one
- * name for the run. A resource per row comes from the query, see
+ * The resource of a cycle's tasks (ADR 0017): the type's choice, one name
+ * for the run or none. A resource per row comes from the query, see
  * [CycleTaskDefinition.query].
  */
 public sealed class CycleResource {
-    /** Whatever the task type decides; for a query, the type's fixed resource if it has one, else none. */
+    /**
+     * Whatever the task type decides. The rows of a query are not read, so a type that derives its resource
+     * from the payload cannot decide for them: a start with such a query is refused unless the query has a
+     * resource expression (ADR 0074).
+     */
     public object Default : CycleResource()
 
     /** Every task of the cycle runs against [name]. */
@@ -14,7 +18,13 @@ public sealed class CycleResource {
         public val name: String,
     ) : CycleResource()
 
+    /** No task of the cycle has a resource, whatever the task type decides: no limit, rate or block applies. */
+    public object None : CycleResource()
+
     public companion object {
+        @JvmStatic
+        public fun none(): CycleResource = None
+
         @JvmStatic
         public fun fixed(name: String): CycleResource = Fixed(name)
     }
@@ -33,7 +43,9 @@ public sealed class CycleTaskDefinition<P : Any> {
      *
      * @property resource a SQL expression over the query's columns, aliased
      *   `q`, for each task's resource, such as `'customer:' || q.customer_id`;
-     *   null leaves the resource to the cycle and the task type.
+     *   null leaves the resource to the cycle and the task type. A type that derives its resource from the
+     *   payload needs the expression or [CycleResource.none], else the start throws an
+     *   [IllegalArgumentException] (ADR 0074).
      */
     public class Query<P : Any>(
         public val sql: String,

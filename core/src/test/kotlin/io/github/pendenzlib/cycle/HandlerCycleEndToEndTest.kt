@@ -11,6 +11,7 @@ import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
+import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.PostgresDdlGenerator
@@ -114,6 +115,32 @@ class HandlerCycleEndToEndTest {
                 assertThat(count("lane = 'cycle:$cycle' AND task_type = 'send-invoice'")).isEqualTo(15)
                 assertThat(db.long("""SELECT max(invoice_id) FROM "${table.name}" WHERE lane = 'cycle:$cycle'"""))
                     .isEqualTo(15)
+            }
+
+        @Test
+        fun `context startCycle - query without a resource, type that derives it - the attempt fails, no cycle`() =
+            runBlocking<Unit> {
+                // Arrange
+                val perCustomer = TaskResourceAssignment.fromPayload<SendInvoice>({ "customer:${it.customer}" })
+                val perCustomerType = sendInvoiceType.toBuilder().resource(perCustomer).build()
+                val pendenz =
+                    Pendenz.create(table) {
+                        dataSource(db.dataSource)
+                        enableCycles(cycleTable)
+                        register(perCustomerType) { _, _ -> }
+                        register(startRunType) { ctx, _ ->
+                            ctx.startCycle(perCustomerType, CycleTaskDefinition.query(unsentInvoices))
+                        }
+                    }
+                val starting = pendenz.enqueue(startRunType, InvoiceRun("October"))
+
+                pendenz.runPending()
+
+                // Assert
+                val task = pendenz.find(starting)!!
+                assertThat(task.status).isEqualTo(TaskStatus.FAILED)
+                assertThat(task.lastError).contains("derives its resource from the payload")
+                assertThat(db.count("SELECT count(*) FROM \"${cycleTable.name}\"")).isZero()
             }
 
         @Test

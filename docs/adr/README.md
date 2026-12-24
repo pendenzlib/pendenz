@@ -79,3 +79,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0071](0071-the-names-of-properties-parameters-and-constants.md) | The names of properties, parameters and constants | accepted |
 | [0072](0072-the-names-of-configuration-keys-metrics-and-tools.md) | The names of configuration keys, metrics and tools | accepted |
 | [0073](0073-the-default-names-of-the-schema.md) | The default names of the schema | accepted |
+| [0074](0074-the-resource-of-a-cycle-from-a-query.md) | The resource of a cycle from a query | accepted |

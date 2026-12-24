@@ -10,6 +10,12 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Added
 
+- **`CycleResource.none()`** (ADR 0074) starts a cycle whose tasks have no
+  resource, whatever their type decides, for a query and for a list of
+  payloads. It goes where `CycleResource.fixed(name)` goes: the options
+  of `cycles.start` and `ctx.startCycle`, and a `CyclePlan`. A Kotlin
+  `when` over `CycleResource` needs a branch for `CycleResource.None`.
+
 - **Successor cycles** (ADR 0067). `Pendenz.Builder.cycleAfter(
   predecessor, type)` declares that a cycle of one type follows every
   cycle of another. The transaction that starts a cycle of the
@@ -452,6 +458,31 @@ Before 1.0, a minor version may break the API; every break is named here.
   time `nextAttemptTime`, `onSucceeded` its duration `runDuration` and
   `onRetentionApplied` its count `taskCount`; an implementation that
   keeps the old parameter names compiles with a warning.
+- **A cycle over a query is refused when its tasks would lose the
+  resource of their type** (ADR 0074). A type with
+  `TaskResourceAssignment.fromPayload` derives the resource from the
+  payload, which a query cycle does not read; until now its tasks were
+  inserted without a resource, and no limit, rate or block applied to
+  them. `cycles.start` and `ctx.startCycle` now throw an
+  `IllegalArgumentException`, which the compiler does not announce. A
+  planned cycle, a successor or a recurrence whose `cycleSource` answers
+  with such a query stays `PLANNED`, and the pass logs an error until the
+  source is changed. Check the sources before the update: successors, and
+  cycles planned at regular times, pile up meanwhile, and all that are
+  due start in one pass once the source is changed; cancel those that are
+  not wanted before that
+  ([concepts](docs/concepts.md#successor-cycles)). Give the query the resource,
+  `CycleTaskDefinition.query(sql, resource = "'customer:' || q.customer_id")`,
+  or start the cycle with `CycleResource.none()`; a `cycleSource` says so
+  with a `CyclePlan`. Tasks that such a cycle inserted before the update
+  keep their empty resource and run without a limit. SQL gives the
+  waiting ones theirs, here for a payload column `customer_id`:
+
+  ```sql
+  UPDATE billing_task SET resource = 'customer:' || customer_id, version = version + 1
+  WHERE task_type = 'sync-customer' AND resource IS NULL AND status IN ('PENDING', 'SCHEDULED', 'ON_HOLD');
+  ```
+
 - **Breaking for a store, a dialect, a connection provider or a claim
   strategy of an application** (ADR 0070, ADR 0071):
 

@@ -11,6 +11,7 @@ import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
+import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.schema.CycleColumnMapping
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.IdType
@@ -511,6 +512,39 @@ class PlannedCycleEndToEndTest {
                 assertThat(pendenz.statusOf(next)).isEqualTo(CycleStatus.ACTIVE)
                 assertThat(tasksOf(failing)).isZero()
                 assertThat(tasksOf(next)).isEqualTo(5)
+            }
+
+        @Test
+        fun `pass - source omits the resource its type derives - PLANNED until a queue whose source gives it`() =
+            runBlocking<Unit> {
+                // Arrange
+                val perCustomer = TaskResourceAssignment.fromPayload<Invoice>({ "customer:${it.customer}" })
+                val perCustomerType = sendInvoice.toBuilder().resource(perCustomer).build()
+
+                fun queueWith(resource: String?) =
+                    Pendenz.create(table) {
+                        dataSource(db.dataSource)
+                        enableCycles(cycleTable)
+                        register(perCustomerType) { _, _ -> }
+                        register(sendReminder) { _, _ -> }
+                        cycleSource(perCustomerType) { CycleTaskDefinition.query(openInvoices, resource) }
+                        cycleSource(sendReminder) { CycleTaskDefinition.query(openInvoices) }
+                    }
+                val omitting = queueWith(resource = null)
+                val refused = omitting.cycles.plan(perCustomerType)
+                val next = omitting.cycles.plan(sendReminder)
+
+                // Act
+                omitting.runMaintenance()
+                val statusBefore = omitting.statusOf(refused)
+                queueWith(resource = "'customer:' || q.customer").runMaintenance()
+
+                // Assert
+                assertThat(statusBefore).isEqualTo(CycleStatus.PLANNED)
+                assertThat(tasksOf(next)).isEqualTo(5)
+                assertThat(omitting.statusOf(refused)).isEqualTo(CycleStatus.ACTIVE)
+                val withResource = "lane = 'cycle:$refused' AND resource = 'customer:' || customer"
+                assertThat(db.count("SELECT count(*) FROM \"${table.name}\" WHERE $withResource")).isEqualTo(5)
             }
 
         @Test
