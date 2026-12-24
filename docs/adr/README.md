@@ -81,3 +81,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0073](0073-the-default-names-of-the-schema.md) | The default names of the schema | accepted |
 | [0074](0074-the-resource-of-a-cycle-from-a-query.md) | The resource of a cycle from a query | accepted |
 | [0075](0075-the-list-of-cycles.md) | The list of cycles | accepted |
+| [0076](0076-the-read-of-the-due-groups.md) | The read of the due groups | proposed |
