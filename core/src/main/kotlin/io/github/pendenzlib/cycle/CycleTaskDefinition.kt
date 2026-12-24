@@ -40,6 +40,7 @@ public sealed class CycleTaskDefinition<P : Any> {
      * A query that yields one row per task, with the payload columns of the
      * task type in their declared order and nothing else. Pendenz wraps it
      * in `INSERT ... SELECT`, so the rows never leave the database.
+     * Which cycles to read is a [CycleQuery].
      *
      * @property resource a SQL expression over the query's columns, aliased
      *   `q`, for each task's resource, such as `'customer:' || q.customer_id`;

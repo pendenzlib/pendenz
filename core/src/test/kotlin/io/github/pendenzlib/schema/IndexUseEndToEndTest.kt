@@ -2,6 +2,8 @@ package io.github.pendenzlib.schema
 
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.cycle.CycleQuery
+import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.store.jdbc.CycleSql
 import io.github.pendenzlib.store.jdbc.PostgresSqlDialect
 import io.github.pendenzlib.store.jdbc.TaskSql
@@ -181,6 +183,32 @@ class IndexUseEndToEndTest {
 
         // Act
         val plan = plan(cycleSql.callOffSuccessors, "CANCELLED", now, "successor:")
+
+        // Assert
+        assertThat(plan.indexes()).contains("${cycles.name}_planned_idx")
+    }
+
+    @Test
+    fun `searchCycles - PLANNED alone, 20 of 5000 cycles planned - the index of planned cycles`() {
+        // Arrange
+        val planned = setOf(CycleStatus.PLANNED)
+        val cycles = CycleTable(IdType.BIGINT, name = "${table.name}_cycle")
+        db.sql(PostgresDdlGenerator.createCycleTable(cycles))
+        db.sql(
+            """
+            INSERT INTO "${cycles.name}" (task_type, status, created_by, predecessor_id, awaited_predecessor_end, finished_at)
+            SELECT 'greet', CASE WHEN i % 250 = 0 THEN 'PLANNED' WHEN i % 250 = 249 THEN 'CANCELLED' ELSE 'FINISHED' END,
+                   CASE WHEN i % 250 = 0 THEN 'successor:greet' END,
+                   CASE WHEN i % 250 = 0 THEN i - 1 END,
+                   CASE WHEN i % 250 = 0 THEN 'FINISHED' END,
+                   CASE WHEN i % 250 <> 0 THEN now() END
+            FROM generate_series(1, 5000) AS i
+            """.trimIndent(),
+        )
+        db.sql("""ANALYZE "${cycles.name}"""")
+
+        // Act
+        val plan = plan(cycleSql.searchCycles(CycleQuery(statuses = planned)), arrayOf("PLANNED"), 50)
 
         // Assert
         assertThat(plan.indexes()).contains("${cycles.name}_planned_idx")
