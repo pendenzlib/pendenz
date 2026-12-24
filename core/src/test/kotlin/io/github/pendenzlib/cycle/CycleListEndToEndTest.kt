@@ -62,24 +62,39 @@ class CycleListEndToEndTest {
         }
 
     @Test
-    fun `read - cycle started on the caller's connection - missing before the commit, listed after it`() =
+    fun `read - cycle started on the caller's connection, not committed - is not in the list`() =
         runBlocking<Unit> {
             // Arrange
             val (pendenz, _) = pendenz(IdType.BIGINT)
 
             db.dataSource.connection.use { connection ->
                 connection.autoCommit = false
-                val cycle = pendenz.cycles.start(connection, sendInvoiceType, customers)
+                pendenz.cycles.start(connection, sendInvoiceType, customers)
 
                 // Act
-                val before = pendenz.cycles.read()
-                connection.commit()
-                val after = pendenz.cycles.read()
+                val found = pendenz.cycles.read()
 
                 // Assert
-                assertThat(before).isEmpty()
-                assertThat(after.map { it.id }).containsExactly(cycle)
+                assertThat(found).isEmpty()
             }
+        }
+
+    @Test
+    fun `read - cycle started on the caller's connection, committed - is in the list`() =
+        runBlocking<Unit> {
+            // Arrange
+            val (pendenz, _) = pendenz(IdType.BIGINT)
+            val cycle =
+                db.dataSource.connection.use { connection ->
+                    connection.autoCommit = false
+                    pendenz.cycles.start(connection, sendInvoiceType, customers).also { connection.commit() }
+                }
+
+            // Act
+            val found = pendenz.cycles.read()
+
+            // Assert
+            assertThat(found.map { it.id }).containsExactly(cycle)
         }
 
     @Test

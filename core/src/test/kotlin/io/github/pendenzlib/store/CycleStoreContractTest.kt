@@ -1465,7 +1465,6 @@ abstract class CycleStoreContractTest : StoreContract() {
                 val unnamed = insertCycle(createdBy = null)
                 val bothTypes = setOf("invoice-run", "reminder-run")
 
-                // Act
                 val expectedIdsByQuery =
                     listOf(
                         CycleQuery() to listOf(unnamed, recurring, finished, paused, reminder, invoice),
@@ -1480,9 +1479,13 @@ abstract class CycleStoreContractTest : StoreContract() {
                         CycleQuery(setOf("reminder-run"), setOf(CycleStatus.PAUSED), "ops") to emptyList(),
                     )
 
+                // Act
+                val foundIds = expectedIdsByQuery.map { (query, _) -> searchIds(query) }
+
                 // Assert
-                expectedIdsByQuery.forEach { (query, expected) ->
-                    assertThat(searchIds(query))
+                expectedIdsByQuery.zip(foundIds).forEach { (case, found) ->
+                    val (query, expected) = case
+                    assertThat(found)
                         .describedAs("types ${query.types}, statuses ${query.statuses}, creator ${query.createdBy}")
                         .isEqualTo(expected)
                 }
@@ -1557,6 +1560,23 @@ abstract class CycleStoreContractTest : StoreContract() {
 
                 // Assert
                 assertThat(found).containsExactly(running, planned)
+            }
+
+        @Test
+        fun `searchCycles - planned first, started after a cycle created later - keeps its place by creation`() =
+            runBlocking<Unit> {
+                // Arrange
+                val startTime = t1.plusSeconds(3600)
+                val planned = insertPlan(t0, startsAt = startTime)
+                val byHand = insertCycle(t1)
+                store.runInTransaction { cycleStore.startPlannedCycle(it, planned, startTime) }
+
+                // Act
+                val found = search(CycleQuery(statuses = started))
+
+                // Assert
+                assertThat(found.map { it.id }).containsExactly(byHand, planned)
+                assertThat(found.maxBy { it.startedAt!! }.id).isEqualTo(planned)
             }
 
         @Test

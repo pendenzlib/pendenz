@@ -216,7 +216,7 @@ class CyclesFromJavaTest {
     }
 
     @Test
-    void read_withoutQueryThenPageOfOne_returnsBothCyclesThenTheOlder() {
+    void read_withoutQuery_returnsBothCyclesNewestFirst() {
         try (PendenzJava<Long> pendenz = PendenzJava.builder()
                 .inMemory()
                 .register(GREET_TYPE, (ctx, p) -> {})
@@ -227,13 +227,31 @@ class CyclesFromJavaTest {
             Long newer = pendenz.cycles().start(GREET_TYPE, guests);
 
             // Act
-            List<CycleRecord<Long>> all = pendenz.cycles().read();
-            List<CycleRecord<Long>> next =
-                    pendenz.cycles().read(CycleQuery.builder().limit(1).build().continueAfter(all.get(0)));
+            List<CycleRecord<Long>> found = pendenz.cycles().read();
 
             // Assert
-            assertThat(all).extracting(CycleRecord::getId).containsExactly(newer, older);
-            assertThat(next).extracting(CycleRecord::getId).containsExactly(older);
+            assertThat(found).extracting(CycleRecord::getId).containsExactly(newer, older);
+        }
+    }
+
+    @Test
+    void read_pageAfterTheNewerCycle_returnsTheOlder() {
+        try (PendenzJava<Long> pendenz = PendenzJava.builder()
+                .inMemory()
+                .register(GREET_TYPE, (ctx, p) -> {})
+                .build()) {
+            // Arrange
+            CycleTaskDefinition<Greeting> guests = CycleTaskDefinition.of(List.of(new Greeting("Ada")));
+            Long older = pendenz.cycles().start(GREET_TYPE, guests);
+            Long newer = pendenz.cycles().start(GREET_TYPE, guests);
+            CycleRecord<Long> last = pendenz.cycles().find(newer).orElseThrow();
+            CycleQuery nextPage = CycleQuery.builder().limit(1).build().continueAfter(last);
+
+            // Act
+            List<CycleRecord<Long>> found = pendenz.cycles().read(nextPage);
+
+            // Assert
+            assertThat(found).extracting(CycleRecord::getId).containsExactly(older);
         }
     }
 }

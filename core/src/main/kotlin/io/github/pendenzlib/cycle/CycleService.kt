@@ -344,8 +344,11 @@ public class CycleService<ID : Any> internal constructor(
      * tasks of one.
      *
      * The newest cycle of a type is not always its latest run: a cycle that is planned counts by the time it
-     * was planned, and a recurrence keeps one planned ahead. For the latest run, ask with the statuses
-     * [CycleStatus.ACTIVE], [CycleStatus.PAUSED] and [CycleStatus.FINISHED] and a limit of 1.
+     * was planned, and a recurrence keeps one planned ahead. For the latest run of a recurrence that was not
+     * cancelled, ask with its creator, [CycleQuery.createdBy], the statuses [CycleStatus.ACTIVE],
+     * [CycleStatus.PAUSED] and [CycleStatus.FINISHED] and a limit of 1. Among cycles that were planned and
+     * started by hand in any order, the one created last need not be the one started last: compare
+     * [CycleRecord.startedAt].
      */
     public suspend fun read(query: CycleQuery = CycleQuery()): List<CycleRecord<ID>> =
         store.runInReadTransaction { cycleStore.searchCycles(it, query) }

@@ -89,7 +89,8 @@ public class CycleQuery
 
 /**
  * A position in the order of [CycleQuery]: newest first, by creation time and then by id. The id is of the id
- * type of the queue; one of another type fails when the query runs.
+ * type of the queue. PostgreSQL refuses one of another type; the in-memory store compares ids only between cycles
+ * of the same creation time and fails only then.
  */
 public class CycleCursor(
     public val createdAt: Instant,
