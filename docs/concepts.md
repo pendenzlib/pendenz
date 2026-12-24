@@ -229,7 +229,7 @@ val open = pendenz.cycles.read(CycleQuery(statuses = setOf(CycleStatus.ACTIVE, C
 val started = setOf(CycleStatus.ACTIVE, CycleStatus.PAUSED, CycleStatus.FINISHED)
 val latestRecurringRun =
     pendenz.cycles
-        .read(CycleQuery(statuses = started, createdBy = "recurrence:send-invoice", limit = 1))
+        .read(CycleQuery(setOf("send-invoice"), started, createdBy = "recurrence:send-invoice", limit = 1))
         .firstOrNull()
 ```
 
@@ -239,8 +239,10 @@ optional; `limit` is 50 by default and at most 1000, and
 creation, and a planned cycle counts by the time it was planned: the
 newest cycle of a type that recurs is as a rule the one planned ahead,
 which is why the second query leaves `PLANNED` out. It leaves out
-cancelled runs too, and asks for the creator of the recurrence, which
-plans one cycle at a time. Without the creator the answer can be another
+cancelled runs too, and asks for the type and the creator of the
+recurrence, which plans one cycle at a time. The type is needed because
+a cycle that a handler starts with `ctx.startCycle` has the creator of
+its task; one of the same type is not told apart. Without the creator the answer can be another
 one: a cycle planned on Monday for Friday stands behind one started by
 hand on Wednesday, also after it has started. `startedAt` of the records
 tells which started last.

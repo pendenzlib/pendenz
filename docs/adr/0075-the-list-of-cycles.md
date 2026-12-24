@@ -87,7 +87,7 @@ val open = pendenz.cycles.read(CycleQuery(statuses = setOf(CycleStatus.ACTIVE, C
 val started = setOf(CycleStatus.ACTIVE, CycleStatus.PAUSED, CycleStatus.FINISHED)
 val latestRecurringRun =
     pendenz.cycles
-        .read(CycleQuery(statuses = started, createdBy = "recurrence:send-invoice", limit = 1))
+        .read(CycleQuery(setOf("send-invoice"), started, createdBy = "recurrence:send-invoice", limit = 1))
         .firstOrNull()
 ```
 
@@ -106,7 +106,10 @@ List<CycleRecord<Long>> cycles = pendenz.cycles().read(
   on this queue: another process may start its cycles. `createdBy`
   matches the whole name: `recurrence:send-invoice` gives the cycles of
   that recurrence (ADR 0059), and `successor:` with the type of the
-  predecessor those of a rule of `cycleAfter` (ADR 0067). There is no
+  predecessor those of a rule of `cycleAfter` (ADR 0067). Both also
+  match the cycles that a handler starts from such a cycle, because they
+  have the creator of its task (ADR 0047); the type tells them apart
+  unless it is the same. There is no
   filter for "everything but these".
 - `limit`, 50 when not given, from 1 to 1000. Another value throws
   `IllegalArgumentException` when the query is created.
@@ -133,10 +136,11 @@ a recurrence leaves `PLANNED` out of the statuses, as the example above
 does, and `CANCELLED` too, because a planned cycle can be cancelled
 before it started; `CycleRecord.startedAt` tells the two kinds of
 cancelled cycle apart. The example also asks for the creator of the
-recurrence, which plans one cycle at a time. Without it, a cycle planned
-on Monday for Friday stands behind one started by hand on Wednesday,
-also after it has started; `startedAt` tells which started last. The
-KDoc of `read` and `docs/concepts.md` say so.
+recurrence, as `findNewestCycle` does beside the type. A recurrence
+plans one cycle at a time. Without the creator, a cycle planned on
+Monday for Friday stands behind one started by hand on Wednesday, also
+after it has started; `startedAt` tells which started last. The KDoc of
+`read` and `docs/concepts.md` say so.
 
 The order of a row never changes, so pages do not repeat a cycle, also
 when new cycles arrive or a status changes between two pages. A cycle
@@ -330,3 +334,6 @@ The maintainer took the eight proposals of the draft.
   when it meets a cycle of the same creation time. The text said that it
   always fails. Only the text was changed; `readTasks` does the same.
 - Tests with more than one act were split.
+- The first version of the changed example asked for the creator without
+  the type and could return a cycle of another type that a handler had
+  started. The general review found it; the example asks for both.
