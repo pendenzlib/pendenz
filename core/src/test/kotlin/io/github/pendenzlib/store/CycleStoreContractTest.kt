@@ -4,6 +4,7 @@ import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.cycle.AwaitedPredecessorEnd
 import io.github.pendenzlib.cycle.CycleLaneCodec
+import io.github.pendenzlib.cycle.CycleQuery
 import io.github.pendenzlib.cycle.CycleRecord
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.testing.StoreContract
@@ -1393,6 +1394,203 @@ abstract class CycleStoreContractTest : StoreContract() {
                 // Assert
                 assertThat(deleted).isZero()
                 assertThat(cycle(november)).isNotNull()
+            }
+    }
+
+    /** The list of cycles (ADR 0075). */
+    @Nested
+    inner class SearchCycles {
+        private val cycleStore get() = store.cycles!!
+        private val started = setOf(CycleStatus.ACTIVE, CycleStatus.PAUSED, CycleStatus.FINISHED)
+
+        private suspend fun insertCycle(
+            createdAt: Instant = t0,
+            type: String = "invoice-run",
+            createdBy: String? = "ops",
+            status: CycleStatus = CycleStatus.ACTIVE,
+        ): Long =
+            store.runInTransaction { transaction ->
+                val id =
+                    cycleStore.insertCycle(transaction, NewCycle.started(null, type, "October", createdAt, createdBy))
+                if (status != CycleStatus.ACTIVE) {
+                    cycleStore.updateCycleStatus(transaction, id, setOf(CycleStatus.ACTIVE), status, createdAt)
+                }
+                id
+            }
+
+        private suspend fun insertPlan(
+            createdAt: Instant,
+            startsAt: Instant,
+        ): Long {
+            val planned = CycleStatus.PLANNED
+            val plan =
+                NewCycle<Long>(null, "invoice-run", null, createdAt, "ops", planned, startsAt, null, null, null, false)
+            return store.runInTransaction { cycleStore.insertCycle(it, plan) }
+        }
+
+        private suspend fun search(query: CycleQuery): List<CycleRecord<Long>> =
+            store.runInReadTransaction { cycleStore.searchCycles(it, query) }
+
+        private suspend fun searchIds(query: CycleQuery = CycleQuery()): List<Long> = search(query).map { it.id }
+
+        @Test
+        fun `searchCycles - no cycle at all - returns an empty list`() =
+            runBlocking<Unit> {
+                assertThat(searchIds()).isEmpty()
+            }
+
+        @Test
+        fun `searchCycles - one cycle - returns it with every column as findCycle reads it`() =
+            runBlocking<Unit> {
+                // Arrange
+                val id = insertPlan(t0, startsAt = t1)
+                val expected = store.runInTransaction { cycleStore.findCycle(it, id) }
+
+                // Act
+                val found = search(CycleQuery())
+
+                // Assert
+                assertThat(found).usingRecursiveFieldByFieldElementComparator().containsExactly(expected)
+            }
+
+        @Test
+        fun `searchCycles - cycles of two types, statuses and creators - each filter returns those that match`() =
+            runBlocking<Unit> {
+                // Arrange
+                val invoice = insertCycle()
+                val reminder = insertCycle(type = "reminder-run")
+                val paused = insertCycle(status = CycleStatus.PAUSED)
+                val finished = insertCycle(status = CycleStatus.FINISHED)
+                val recurring = insertCycle(createdBy = "recurrence:invoice-run")
+                val unnamed = insertCycle(createdBy = null)
+                val bothTypes = setOf("invoice-run", "reminder-run")
+
+                val expectedIdsByQuery =
+                    listOf(
+                        CycleQuery() to listOf(unnamed, recurring, finished, paused, reminder, invoice),
+                        CycleQuery(types = setOf("reminder-run")) to listOf(reminder),
+                        CycleQuery(types = bothTypes) to
+                            listOf(unnamed, recurring, finished, paused, reminder, invoice),
+                        CycleQuery(statuses = setOf(CycleStatus.PAUSED, CycleStatus.FINISHED)) to
+                            listOf(finished, paused),
+                        CycleQuery(createdBy = "recurrence:invoice-run") to listOf(recurring),
+                        CycleQuery(createdBy = "recurrence:") to emptyList(),
+                        CycleQuery(setOf("invoice-run"), setOf(CycleStatus.ACTIVE), "ops") to listOf(invoice),
+                        CycleQuery(setOf("reminder-run"), setOf(CycleStatus.PAUSED), "ops") to emptyList(),
+                    )
+
+                // Act
+                val foundIds = expectedIdsByQuery.map { (query, _) -> searchIds(query) }
+
+                // Assert
+                expectedIdsByQuery.zip(foundIds).forEach { (case, found) ->
+                    val (query, expected) = case
+                    assertThat(found)
+                        .describedAs("types ${query.types}, statuses ${query.statuses}, creator ${query.createdBy}")
+                        .isEqualTo(expected)
+                }
+            }
+
+        @Test
+        fun `searchCycles - inserted out of order, two of one creation time - newest first, then the larger id`() =
+            runBlocking<Unit> {
+                // Arrange
+                val middle = insertCycle(t1)
+                val oldest = insertCycle(t0)
+                val newest = insertCycle(t1.plusSeconds(1))
+                val middleWithLargerId = insertCycle(t1)
+
+                // Act
+                val found = searchIds()
+
+                // Assert
+                assertThat(found).containsExactly(newest, middleWithLargerId, middle, oldest)
+            }
+
+        @Test
+        fun `searchCycles - pages of two, one creation time across the break - every cycle once, in order`() =
+            runBlocking<Unit> {
+                // Arrange
+                val oldest = insertCycle(t0)
+                val tied = List(3) { insertCycle(t1) }
+                val newest = insertCycle(t1.plusSeconds(1))
+                val query = CycleQuery(limit = 2)
+
+                // Act
+                val first = search(query)
+                val second = search(query.continueAfter(first.last()))
+                val third = search(query.continueAfter(second.last()))
+
+                // Assert
+                assertThat(first.map { it.id }).containsExactly(newest, tied[2])
+                assertThat(second.map { it.id }).containsExactly(tied[1], tied[0])
+                assertThat(third.map { it.id }).containsExactly(oldest)
+            }
+
+        @Test
+        fun `searchCycles - a cycle starts and the last of the page is deleted before the next - no gap, no repeat`() =
+            runBlocking<Unit> {
+                // Arrange
+                val oldest = insertCycle(t0)
+                insertCycle(t0.plusSeconds(1), "reminder-run", status = CycleStatus.FINISHED)
+                insertCycle(t0.plusSeconds(2))
+                val query = CycleQuery(limit = 2)
+                val first = search(query)
+                insertCycle(t0.plusSeconds(3))
+                val deleted =
+                    store.runInTransaction { cycleStore.deleteFinishedCycles(it, "reminder-run", t1, 10) }
+
+                // Act
+                val second = searchIds(query.continueAfter(first.last()))
+
+                // Assert
+                assertThat(deleted).isEqualTo(1)
+                assertThat(second).containsExactly(oldest)
+            }
+
+        @Test
+        fun `searchCycles - planned cycle with a later start - sorted by its creation`() =
+            runBlocking<Unit> {
+                // Arrange
+                val planned = insertPlan(t0, startsAt = t1.plusSeconds(3600))
+                val running = insertCycle(t1)
+
+                // Act
+                val found = searchIds()
+
+                // Assert
+                assertThat(found).containsExactly(running, planned)
+            }
+
+        @Test
+        fun `searchCycles - planned first, started after a cycle created later - keeps its place by creation`() =
+            runBlocking<Unit> {
+                // Arrange
+                val startTime = t1.plusSeconds(3600)
+                val planned = insertPlan(t0, startsAt = startTime)
+                val byHand = insertCycle(t1)
+                store.runInTransaction { cycleStore.startPlannedCycle(it, planned, startTime) }
+
+                // Act
+                val found = search(CycleQuery(statuses = started))
+
+                // Assert
+                assertThat(found.map { it.id }).containsExactly(byHand, planned)
+                assertThat(found.maxBy { it.startedAt!! }.id).isEqualTo(planned)
+            }
+
+        @Test
+        fun `searchCycles - newer planned cycle, statuses of a started one, limit 1 - returns the running one`() =
+            runBlocking<Unit> {
+                // Arrange
+                val running = insertCycle(t0)
+                insertPlan(t1, startsAt = t1.plusSeconds(3600))
+
+                // Act
+                val found = searchIds(CycleQuery(setOf("invoice-run"), started, limit = 1))
+
+                // Assert
+                assertThat(found).containsExactly(running)
             }
     }
 }

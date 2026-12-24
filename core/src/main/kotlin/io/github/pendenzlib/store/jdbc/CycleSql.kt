@@ -1,5 +1,6 @@
 package io.github.pendenzlib.store.jdbc
 
+import io.github.pendenzlib.cycle.CycleQuery
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.store.CycleStore
 
@@ -18,6 +19,10 @@ import io.github.pendenzlib.store.CycleStore
  *   correlationId, the parent's id or null and the reason of the hold or null (ADR 0054), and inserts one
  *   task per row of the query, whose columns are those payload columns in the given order.
  * @property findCycle binds id; returns all mapped cycle columns.
+ * @property searchCycles takes the query and returns a statement that binds, for each filter the query sets, in
+ *   this order: the types as a string array, the statuses as a string array, createdBy, the cursor's creation
+ *   time and id; then the limit. Returns all mapped cycle columns, newest first: by creation time and then by
+ *   id, both descending (ADR 0075).
  * @property lockCycle binds id; locks the cycle row until the transaction ends, waiting for a lock another
  *   transaction holds, and returns all mapped cycle columns (ADR 0053).
  * @property lockPredecessor binds the id; returns all mapped cycle columns and keeps the row from being
@@ -78,6 +83,7 @@ public class CycleSql(
     public val insertCycleWithId: String,
     public val insertTasksFromQuery: (querySql: String, columns: List<PayloadColumn>, resourceSql: String?) -> String,
     public val findCycle: String,
+    public val searchCycles: (query: CycleQuery) -> String,
     public val lockCycle: String,
     public val lockPredecessor: String,
     public val updateCycleStatus: String,

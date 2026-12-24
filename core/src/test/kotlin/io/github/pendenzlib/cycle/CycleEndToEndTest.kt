@@ -645,6 +645,13 @@ class CycleEndToEndTest {
         }
 
         @Test
+        fun `read - queue without enableCycles - throws IllegalStateException naming the builder call`() {
+            val attempt = ThrowingCallable { runBlocking { withoutCycles.cycles.read() } }
+
+            assertThatThrownBy(attempt).isInstanceOf(IllegalStateException::class.java).hasMessage(message)
+        }
+
+        @Test
         fun `pause - queue without enableCycles - throws IllegalStateException naming the builder call`() {
             val attempt = ThrowingCallable { runBlocking { withoutCycles.cycles.pause(1) } }
 

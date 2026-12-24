@@ -3,6 +3,7 @@ package io.github.pendenzlib.store.jdbc
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.cycle.AwaitedPredecessorEnd
 import io.github.pendenzlib.cycle.CycleLaneCodec
+import io.github.pendenzlib.cycle.CycleQuery
 import io.github.pendenzlib.cycle.CycleRecord
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.CycleStatusTransitionUtils
@@ -84,6 +85,23 @@ internal class JdbcCycleStore<ID : Any>(
             sql.findCycle,
             { bind -> bind.setId(id) },
         ) { resultSet -> if (resultSet.next()) resultSet.readCycle() else null }
+
+    override fun searchCycles(
+        transaction: StoreTransaction,
+        query: CycleQuery,
+    ): List<CycleRecord<ID>> {
+        val connection = transaction.jdbc
+        return connection.runQuery(sql.searchCycles(query), { bind ->
+            if (query.types.isNotEmpty()) bind.setStringArray(connection, query.types.toList())
+            if (query.statuses.isNotEmpty()) bind.setStringArray(connection, query.statuses.map { it.name })
+            query.createdBy?.let { bind.setString(it) }
+            query.cursor?.let {
+                bind.setInstant(it.createdAt)
+                bind.setId(it.id)
+            }
+            bind.setInt(query.limit)
+        }) { resultSet -> generateSequence { if (resultSet.next()) resultSet.readCycle() else null }.toList() }
+    }
 
     override fun findNewestCycle(
         transaction: StoreTransaction,

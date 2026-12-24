@@ -4,6 +4,7 @@ import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.cycle.AwaitedPredecessorEnd
 import io.github.pendenzlib.cycle.CycleOptions
+import io.github.pendenzlib.cycle.CycleQuery
 import io.github.pendenzlib.cycle.CycleRecord
 import io.github.pendenzlib.cycle.CycleRecurrence
 import io.github.pendenzlib.cycle.CycleRecurrenceSetting
@@ -84,6 +85,11 @@ public class CyclesJava<ID : Any> internal constructor(
 
     /** Reads a cycle back, empty when there is none. */
     public fun find(id: ID): Optional<CycleRecord<ID>> = Optional.ofNullable(runBlockingUnchecked { cycles.find(id) })
+
+    /** The cycles matching [query], newest first by creation. See [CycleService.read]. */
+    @JvmOverloads
+    public fun read(query: CycleQuery = CycleQuery()): List<CycleRecord<ID>> =
+        runBlockingUnchecked { cycles.read(query) }
 
     /** How many tasks of the cycle are in each status. */
     public fun readProgress(id: ID): Map<TaskStatus, Int> = runBlockingUnchecked { cycles.readProgress(id) }

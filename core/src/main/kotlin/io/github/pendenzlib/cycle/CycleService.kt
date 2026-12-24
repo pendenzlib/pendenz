@@ -338,6 +338,21 @@ public class CycleService<ID : Any> internal constructor(
     /** Reads a cycle back. */
     public suspend fun find(id: ID): CycleRecord<ID>? = store.runInReadTransaction { cycleStore.findCycle(it, id) }
 
+    /**
+     * The cycles matching [query], newest first by creation, for screens and tests; without a query the newest
+     * [CycleQuery.DEFAULT_LIMIT] (ADR 0075). Reads the rows of the cycles alone; [readProgress] counts the
+     * tasks of one.
+     *
+     * The newest cycle of a type is not always its latest run: a cycle that is planned counts by the time it
+     * was planned, and a recurrence keeps one planned ahead. For the latest run of a recurrence that was not
+     * cancelled, ask with its type, its creator ([CycleQuery.createdBy]), the statuses [CycleStatus.ACTIVE],
+     * [CycleStatus.PAUSED] and [CycleStatus.FINISHED] and a limit of 1. Among cycles that were planned and
+     * started by hand in any order, the one created last need not be the one started last: compare
+     * [CycleRecord.startedAt].
+     */
+    public suspend fun read(query: CycleQuery = CycleQuery()): List<CycleRecord<ID>> =
+        store.runInReadTransaction { cycleStore.searchCycles(it, query) }
+
     /** How many tasks of the cycle are in each status; statuses without tasks are absent. */
     public suspend fun readProgress(id: ID): Map<TaskStatus, Int> =
         store.runInReadTransaction { cycleStore.countLane(it, CycleLaneCodec.encode(id)) }

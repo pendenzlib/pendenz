@@ -4,6 +4,7 @@ import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.cycle.AwaitedPredecessorEnd
 import io.github.pendenzlib.cycle.CycleLaneCodec
+import io.github.pendenzlib.cycle.CycleQuery
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
@@ -189,6 +190,7 @@ public object PostgresSqlDialect : SqlDialect {
             insertCycleWithId = statements.insertCycleWithId,
             insertTasksFromQuery = statements::insertTasksFromQuery,
             findCycle = statements.findCycle,
+            searchCycles = statements::searchCycles,
             lockCycle = statements.lockCycle,
             lockPredecessor = statements.lockPredecessor,
             updateCycleStatus = statements.updateCycleStatus,
@@ -428,6 +430,19 @@ public object PostgresSqlDialect : SqlDialect {
             """
             SELECT $allCycleColumns FROM $quotedCycleTable WHERE ${cycleColumns.id} = ?
             """.trimIndent()
+
+        fun searchCycles(query: CycleQuery): String {
+            val conditions =
+                listOfNotNull(
+                    "${cycleColumns.type} = ANY (?)".takeIf { query.types.isNotEmpty() },
+                    "${cycleColumns.status} = ANY (?)".takeIf { query.statuses.isNotEmpty() },
+                    "${cycleColumns.createdBy} = ?".takeIf { query.createdBy != null },
+                    "(${cycleColumns.createdAt}, ${cycleColumns.id}) < (?, ?)".takeIf { query.cursor != null },
+                )
+            val where = if (conditions.isEmpty()) "" else " WHERE " + conditions.joinToString(" AND ")
+            return "SELECT $allCycleColumns FROM $quotedCycleTable$where " +
+                "ORDER BY ${cycleColumns.createdAt} DESC, ${cycleColumns.id} DESC LIMIT ?"
+        }
 
         val findNewestCycle =
             """

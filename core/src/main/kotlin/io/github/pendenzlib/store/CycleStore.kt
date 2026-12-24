@@ -2,6 +2,7 @@ package io.github.pendenzlib.store
 
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.cycle.AwaitedPredecessorEnd
+import io.github.pendenzlib.cycle.CycleQuery
 import io.github.pendenzlib.cycle.CycleRecord
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.FinishedCycle
@@ -55,6 +56,15 @@ public interface CycleStore<ID : Any> {
         transaction: StoreTransaction,
         id: ID,
     ): CycleRecord<ID>?
+
+    /**
+     * The cycles matching [query], newest first by creation time and then by id, both descending, at most
+     * [CycleQuery.limit] (ADR 0075). Locks nothing.
+     */
+    public fun searchCycles(
+        transaction: StoreTransaction,
+        query: CycleQuery,
+    ): List<CycleRecord<ID>>
 
     /**
      * Reads the cycle [id] and keeps its row from being deleted until the transaction ends; null when there

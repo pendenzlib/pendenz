@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.pendenzlib.cycle.CycleEvent;
 import io.github.pendenzlib.cycle.CycleOptions;
+import io.github.pendenzlib.cycle.CycleQuery;
 import io.github.pendenzlib.cycle.CycleResource;
 import io.github.pendenzlib.cycle.CycleStatus;
 import io.github.pendenzlib.cycle.CycleTaskDefinition;
@@ -183,6 +184,74 @@ class CyclesFromJavaTest {
             assertThat(task.getPriority()).isEqualTo(2);
             assertThat(task.getResource()).isEqualTo("mail-server");
             assertThat(task.getCorrelationId()).isEqualTo("autumn-2026");
+        }
+    }
+
+    @Test
+    void read_builderWithTypeStatusAndCreator_returnsOnlyTheCycleThatMatchesAll() {
+        try (PendenzJava<Long> pendenz = PendenzJava.builder()
+                .inMemory()
+                .register(GREET_TYPE, (ctx, p) -> {})
+                .build()) {
+            // Arrange
+            CycleTaskDefinition<Greeting> guests = CycleTaskDefinition.of(List.of(new Greeting("Ada")));
+            CycleOptions<Long> byOps = CycleOptions.<Long>builder().createdBy("ops").build();
+            Long wanted = pendenz.cycles().start(GREET_TYPE, guests, byOps);
+            Long paused = pendenz.cycles().start(GREET_TYPE, guests, byOps);
+            pendenz.cycles().pause(paused);
+            pendenz.cycles().start(GREET_TYPE, guests);
+            CycleQuery query = CycleQuery.builder()
+                    .types("greet")
+                    .statuses(CycleStatus.ACTIVE)
+                    .createdBy("ops")
+                    .limit(20)
+                    .build();
+
+            // Act
+            List<CycleRecord<Long>> found = pendenz.cycles().read(query);
+
+            // Assert
+            assertThat(found).extracting(CycleRecord::getId).containsExactly(wanted);
+        }
+    }
+
+    @Test
+    void read_withoutQuery_returnsBothCyclesNewestFirst() {
+        try (PendenzJava<Long> pendenz = PendenzJava.builder()
+                .inMemory()
+                .register(GREET_TYPE, (ctx, p) -> {})
+                .build()) {
+            // Arrange
+            CycleTaskDefinition<Greeting> guests = CycleTaskDefinition.of(List.of(new Greeting("Ada")));
+            Long older = pendenz.cycles().start(GREET_TYPE, guests);
+            Long newer = pendenz.cycles().start(GREET_TYPE, guests);
+
+            // Act
+            List<CycleRecord<Long>> found = pendenz.cycles().read();
+
+            // Assert
+            assertThat(found).extracting(CycleRecord::getId).containsExactly(newer, older);
+        }
+    }
+
+    @Test
+    void read_pageAfterTheNewerCycle_returnsTheOlder() {
+        try (PendenzJava<Long> pendenz = PendenzJava.builder()
+                .inMemory()
+                .register(GREET_TYPE, (ctx, p) -> {})
+                .build()) {
+            // Arrange
+            CycleTaskDefinition<Greeting> guests = CycleTaskDefinition.of(List.of(new Greeting("Ada")));
+            Long older = pendenz.cycles().start(GREET_TYPE, guests);
+            Long newer = pendenz.cycles().start(GREET_TYPE, guests);
+            CycleRecord<Long> last = pendenz.cycles().find(newer).orElseThrow();
+            CycleQuery nextPage = CycleQuery.builder().limit(1).build().continueAfter(last);
+
+            // Act
+            List<CycleRecord<Long>> found = pendenz.cycles().read(nextPage);
+
+            // Assert
+            assertThat(found).extracting(CycleRecord::getId).containsExactly(older);
         }
     }
 }

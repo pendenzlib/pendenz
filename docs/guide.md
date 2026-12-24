@@ -1573,6 +1573,8 @@ times, lock, creator, who resumed it, lane, resource, correlation and
 result. Its `payload`
 is the map of stored column values; `sendInvoiceType.decode(task.payload, task.payloadVersion)`
 turns it into the payload class and upgrades an older version on the way.
+Cycles have a list of their own, `cycles.read(CycleQuery)`, described in
+[concepts.md](concepts.md#cycles).
 
 The operator actions move a task the way the status model allows and
 return whether it moved; a task in another status is left alone:

@@ -10,6 +10,12 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Added
 
+- **The list of cycles** (ADR 0075). `cycles.read(CycleQuery)` returns the
+  cycles that match, newest first by creation: filters for types,
+  statuses and creator, a limit of 50 by default, and `continueAfter`
+  for the next page with a `CycleCursor`. `CycleQuery.builder()` sets
+  the filters by name, and the Java facade has the same call.
+
 - **`CycleResource.none()`** (ADR 0074) starts a cycle whose tasks have no
   resource, whatever their type decides, for a query and for a list of
   payloads. It goes where `CycleResource.fixed(name)` goes: the options
@@ -573,6 +579,11 @@ Before 1.0, a minor version may break the API; every break is named here.
   after `deleteFinishedCycles`. A store that is not
   compiled again fails in the pass of a queue with a rule with an
   `AbstractMethodError`.
+- **Breaking for a store or a dialect of an application** (ADR 0075):
+  `CycleStore` has the new method `searchCycles` without a default, and
+  `CycleSql` takes the statement `searchCycles`, a function of the
+  query, after `findCycle`. A store that is not compiled again fails
+  with an `AbstractMethodError` when the list of cycles is read.
 - **`successor:` is a reserved prefix for creators** (ADR 0067), as
   `schedule:` and `recurrence:` are: `enqueue`, `cycles.start` and
   `cycles.plan` refuse a `createdBy` that starts with it with an

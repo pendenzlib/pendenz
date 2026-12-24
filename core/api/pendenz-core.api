@@ -715,6 +715,13 @@ public final class io/github/pendenzlib/cycle/AwaitedPredecessorEnd : java/lang/
 	public static fun values ()[Lio/github/pendenzlib/cycle/AwaitedPredecessorEnd;
 }
 
+public final class io/github/pendenzlib/cycle/CycleCursor {
+	public fun <init> (Ljava/time/Instant;Ljava/lang/Object;)V
+	public final fun getCreatedAt ()Ljava/time/Instant;
+	public final fun getId ()Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/pendenzlib/cycle/CycleEvent {
 	public fun <init> (Ljava/lang/Object;Ljava/lang/String;Lio/github/pendenzlib/listener/QueueOperation;Lio/github/pendenzlib/cycle/CycleStatus;Lio/github/pendenzlib/cycle/CycleStatus;Ljava/lang/String;II)V
 	public final fun getActor ()Ljava/lang/String;
@@ -784,6 +791,42 @@ public final class io/github/pendenzlib/cycle/CyclePlan {
 
 public final class io/github/pendenzlib/cycle/CyclePlan$Companion {
 	public final fun of (Lio/github/pendenzlib/cycle/CycleTaskDefinition;)Lio/github/pendenzlib/cycle/CyclePlan;
+}
+
+public final class io/github/pendenzlib/cycle/CycleQuery {
+	public static final field Companion Lio/github/pendenzlib/cycle/CycleQuery$Companion;
+	public static final field DEFAULT_LIMIT I
+	public static final field MAX_LIMIT I
+	public fun <init> ()V
+	public fun <init> (Ljava/util/Set;)V
+	public fun <init> (Ljava/util/Set;Ljava/util/Set;)V
+	public fun <init> (Ljava/util/Set;Ljava/util/Set;Ljava/lang/String;)V
+	public fun <init> (Ljava/util/Set;Ljava/util/Set;Ljava/lang/String;I)V
+	public fun <init> (Ljava/util/Set;Ljava/util/Set;Ljava/lang/String;ILio/github/pendenzlib/cycle/CycleCursor;)V
+	public synthetic fun <init> (Ljava/util/Set;Ljava/util/Set;Ljava/lang/String;ILio/github/pendenzlib/cycle/CycleCursor;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public static final fun builder ()Lio/github/pendenzlib/cycle/CycleQuery$Builder;
+	public final fun continueAfter (Lio/github/pendenzlib/cycle/CycleRecord;)Lio/github/pendenzlib/cycle/CycleQuery;
+	public final fun getCreatedBy ()Ljava/lang/String;
+	public final fun getCursor ()Lio/github/pendenzlib/cycle/CycleCursor;
+	public final fun getLimit ()I
+	public final fun getStatuses ()Ljava/util/Set;
+	public final fun getTypes ()Ljava/util/Set;
+	public final fun toBuilder ()Lio/github/pendenzlib/cycle/CycleQuery$Builder;
+}
+
+public final class io/github/pendenzlib/cycle/CycleQuery$Builder {
+	public final fun build ()Lio/github/pendenzlib/cycle/CycleQuery;
+	public final fun createdBy (Ljava/lang/String;)Lio/github/pendenzlib/cycle/CycleQuery$Builder;
+	public final fun cursor (Lio/github/pendenzlib/cycle/CycleCursor;)Lio/github/pendenzlib/cycle/CycleQuery$Builder;
+	public final fun limit (I)Lio/github/pendenzlib/cycle/CycleQuery$Builder;
+	public final fun statuses (Ljava/util/Collection;)Lio/github/pendenzlib/cycle/CycleQuery$Builder;
+	public final fun statuses ([Lio/github/pendenzlib/cycle/CycleStatus;)Lio/github/pendenzlib/cycle/CycleQuery$Builder;
+	public final fun types (Ljava/util/Collection;)Lio/github/pendenzlib/cycle/CycleQuery$Builder;
+	public final fun types ([Ljava/lang/String;)Lio/github/pendenzlib/cycle/CycleQuery$Builder;
+}
+
+public final class io/github/pendenzlib/cycle/CycleQuery$Companion {
+	public final fun builder ()Lio/github/pendenzlib/cycle/CycleQuery$Builder;
 }
 
 public final class io/github/pendenzlib/cycle/CycleRecord {
@@ -895,6 +938,8 @@ public final class io/github/pendenzlib/cycle/CycleService {
 	public final synthetic fun plan (Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 	public static synthetic fun plan$default (Lio/github/pendenzlib/cycle/CycleService;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/PlanOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun plan$default (Lio/github/pendenzlib/cycle/CycleService;Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/PlanOptions;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun read (Lio/github/pendenzlib/cycle/CycleQuery;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun read$default (Lio/github/pendenzlib/cycle/CycleService;Lio/github/pendenzlib/cycle/CycleQuery;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun readProgress (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun readRecurrences (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun removeRecurrence (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1799,6 +1844,7 @@ public abstract interface class io/github/pendenzlib/store/CycleStore {
 	public abstract fun releaseLane (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;)I
 	public abstract fun replanCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/AwaitedPredecessorEnd;)Z
 	public fun runPlannedCycleStart (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
+	public abstract fun searchCycles (Lio/github/pendenzlib/store/StoreTransaction;Lio/github/pendenzlib/cycle/CycleQuery;)Ljava/util/List;
 	public abstract fun startPlannedCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/time/Instant;)Z
 	public abstract fun updateCycleStatus (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/util/Collection;Lio/github/pendenzlib/cycle/CycleStatus;Ljava/time/Instant;)Lio/github/pendenzlib/cycle/CycleStatus;
 }
@@ -2050,7 +2096,7 @@ public final class io/github/pendenzlib/store/jdbc/CycleSql {
 	public static final field FAILED_COUNT_ALIAS Ljava/lang/String;
 	public static final field LATEST_END_ALIAS Ljava/lang/String;
 	public static final field MOVED_FROM_ALIAS Ljava/lang/String;
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function3;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function3;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public final fun getCallOffSuccessors ()Ljava/lang/String;
 	public final fun getCancelLane ()Ljava/lang/String;
 	public final fun getCountLane ()Ljava/lang/String;
@@ -2073,6 +2119,7 @@ public final class io/github/pendenzlib/store/jdbc/CycleSql {
 	public final fun getReadDueCycles ()Ljava/lang/String;
 	public final fun getReleaseLane ()Ljava/lang/String;
 	public final fun getReplanCycle ()Ljava/lang/String;
+	public final fun getSearchCycles ()Lkotlin/jvm/functions/Function1;
 	public final fun getStartPlannedCycle ()Ljava/lang/String;
 	public final fun getUpdateCycleStatus ()Ljava/lang/String;
 }
@@ -2302,6 +2349,7 @@ public final class io/github/pendenzlib/store/memory/InMemoryTaskStore : io/gith
 	public fun runInTransaction (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun runPlannedCycleStart (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public fun search (Lio/github/pendenzlib/store/StoreTransaction;Lio/github/pendenzlib/TaskQuery;)Ljava/util/List;
+	public fun searchCycles (Lio/github/pendenzlib/store/StoreTransaction;Lio/github/pendenzlib/cycle/CycleQuery;)Ljava/util/List;
 	public fun seedLimit (Lio/github/pendenzlib/store/StoreTransaction;Lio/github/pendenzlib/resource/ResourceLimit;)V
 	public fun setLimit (Lio/github/pendenzlib/store/StoreTransaction;Lio/github/pendenzlib/resource/ResourceLimit;)V
 	public fun startPlannedCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/time/Instant;)Z

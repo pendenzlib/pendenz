@@ -216,6 +216,11 @@ time of the oldest `PENDING` task; a `SCHEDULED` task whose time has
 passed is not in it until a worker has promoted it, whereas
 `Backlog.oldestDueAt` counts it.
 
+The view counts the tasks of every cycle before a `LIMIT` applies. For
+the cycles without their counts, `cycles.read` from code
+([ADR 0075](adr/0075-the-list-of-cycles.md)) and a query on the cycle
+table read the cycles alone.
+
 ```sql
 SELECT id, description, status, task_count, succeeded_count, pending_count,
        running_count, failed_count, on_hold_count, cancelled_count

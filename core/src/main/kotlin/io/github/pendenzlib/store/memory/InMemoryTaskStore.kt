@@ -7,6 +7,7 @@ import io.github.pendenzlib.TaskRecord
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.cycle.AwaitedPredecessorEnd
 import io.github.pendenzlib.cycle.CycleLaneCodec
+import io.github.pendenzlib.cycle.CycleQuery
 import io.github.pendenzlib.cycle.CycleRecord
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.CycleStatusTransitionUtils
@@ -636,6 +637,29 @@ public class InMemoryTaskStore<ID : Any>(
                     cycle.paused,
                 )
             id
+        }
+
+    override fun searchCycles(
+        transaction: StoreTransaction,
+        query: CycleQuery,
+    ): List<CycleRecord<ID>> =
+        runLocked(transaction) {
+            val cursor = query.cursor
+            cycleRows.values
+                .asSequence()
+                .filter { query.types.isEmpty() || it.type in query.types }
+                .filter { query.statuses.isEmpty() || it.status in query.statuses }
+                .filter { query.createdBy == null || it.createdBy == query.createdBy }
+                .filter {
+                    cursor == null ||
+                        it.createdAt < cursor.createdAt ||
+                        (it.createdAt == cursor.createdAt && it.id.asComparable() < cursor.id.asComparable())
+                }.sortedWith(
+                    compareByDescending<InMemoryCycleRow<ID>> { it.createdAt }
+                        .thenByDescending { it.id.asComparable() },
+                ).take(query.limit)
+                .map { it.toRecord() }
+                .toList()
         }
 
     /**

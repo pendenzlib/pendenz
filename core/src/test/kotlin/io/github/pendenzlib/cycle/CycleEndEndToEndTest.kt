@@ -392,6 +392,7 @@ class CycleEndEndToEndTest {
                 insertCycleWithId = insertCycleWithId,
                 insertTasksFromQuery = insertTasksFromQuery,
                 findCycle = findCycle,
+                searchCycles = searchCycles,
                 lockCycle = lockCycle,
                 lockPredecessor = lockPredecessor,
                 updateCycleStatus = updateCycleStatus,
