@@ -27,8 +27,9 @@ This works and has three limits:
   cycles cannot run in a test without a database (principle 9). The
   statement repeats table and column names that the mapping already
   holds, and the application maps the rows itself.
-- **The documentation describes it for the progress of a cycle** and does
-  not name it as the way to list cycles.
+- **The API has no counterpart.** `docs/concepts.md` sends a reader who
+  wants a list to the view or the table, and says that the API reads one
+  cycle by its id.
 
 The need was seen in three applications: a test bench for the library
 and two trial applications written from the documentation alone. Each
@@ -47,7 +48,24 @@ of 15 runs, 50 rows per page. No run was above three times its median.
 | 100 000 | 8.8 ms | 5.3 ms | 5.2 ms | 7.5 ms | 0.02 ms |
 
 Every column but the last scans the cycle table; the last uses the
-generated index on planned cycles. With an additional index on
+generated index on planned cycles.
+
+That index is partial, on rows whose status is `PLANNED`, and the
+statement binds the statuses as an array. On 2026-12-24, against
+PostgreSQL 17.11, a prepared statement with the bound array was run 21
+times on one connection for each case, with 100 000 cycles and 50 rows
+per page:
+
+| Planned cycles among them | plan chosen by PostgreSQL | generic plan, forced |
+|---|---|---|
+| 5 | 0.03 ms, index | 5.2 ms, scan |
+| 1 000 | 0.17 ms, index | 5.6 ms, scan |
+| 50 000 | 6.8 ms, index | 8.1 ms, scan |
+
+PostgreSQL kept the plan with the index for all 21 runs. A connection
+with `plan_cache_mode = force_generic_plan` scans the table.
+
+With an additional index on
 `(created_at DESC, id DESC)` and 100 000 cycles, the newest page took
 0.03 ms and the page of cycles that have not ended still 5.4 ms.
 
@@ -66,7 +84,11 @@ the way `readTasks` does for tasks. It reads the cycle table only.
 
 ```kotlin
 val open = pendenz.cycles.read(CycleQuery(statuses = setOf(CycleStatus.ACTIVE, CycleStatus.PAUSED)))
-val latest = pendenz.cycles.read(CycleQuery(types = setOf("send-invoice"), limit = 1)).firstOrNull()
+val started = setOf(CycleStatus.ACTIVE, CycleStatus.PAUSED, CycleStatus.FINISHED)
+val latestRun =
+    pendenz.cycles
+        .read(CycleQuery(types = setOf("send-invoice"), statuses = started, limit = 1))
+        .firstOrNull()
 ```
 
 ```java
@@ -81,11 +103,19 @@ List<CycleRecord<Long>> cycles = pendenz.cycles().read(
 - `types: Set<String>`, `statuses: Set<CycleStatus>` and
   `createdBy: String?`. An empty set or null does not filter; given
   filters all have to match. A type is a name and need not be registered
-  on this queue: another process may start its cycles.
+  on this queue: another process may start its cycles. `createdBy`
+  matches the whole name: `recurrence:send-invoice` gives the cycles of
+  that recurrence (ADR 0059), and `successor:` with the type of the
+  predecessor those of a rule of `cycleAfter` (ADR 0067). There is no
+  filter for "everything but these".
 - `limit`, 50 when not given, from 1 to 1000. Another value throws
   `IllegalArgumentException` when the query is created.
 - `cursor: CycleCursor?`, a creation time and an id.
-  `continueAfter(lastCycle)` returns the query for the next page.
+  `continueAfter(lastCycle)` returns the query for the next page. The
+  cursor holds values, not a reference: the next page is complete also
+  when retention has deleted that cycle in between. The id has to be of
+  the id type of the queue, as in `TaskCursor`; another one fails when
+  the query runs.
 - `builder()` and `toBuilder()`, for callers without named arguments.
 
 `read()` without a query returns the newest 50 cycles.
@@ -93,7 +123,17 @@ List<CycleRecord<Long>> cycles = pendenz.cycles().read(
 ### The order
 
 By `created_at` and then by id, both descending. A planned cycle is
-sorted by the time it was planned, not by its start time. The order of a
+sorted by the time it was planned, not by its start time.
+
+The newest cycle of a type is therefore not always its latest run. A
+recurrence keeps one planned cycle ahead (ADR 0059), and that one is
+newer than the cycle that runs. A caller that looks for the latest run
+leaves `PLANNED` out of the statuses, as the example above does, and
+`CANCELLED` too, because a planned cycle can be cancelled before it
+started; `CycleRecord.startedAt` tells the two kinds of cancelled cycle
+apart. The KDoc of `read` and `docs/concepts.md` say so.
+
+The order of a
 row never changes, so pages do not repeat a cycle, also when new cycles
 arrive or a status changes between two pages. A cycle whose status
 changes between two pages is matched against the filter as it stands when
@@ -108,18 +148,33 @@ already paged past. `readTasks` has the same limit.
 
 `CycleStore` gets `searchCycles(transaction, query)`, and `CycleSql` the
 statement for it, a function of the query, as `TaskSql.search` is. The
-values are bound; only the mapped names are in the text. The default of
-the store method throws `UnsupportedOperationException`, as
-`findNewestCycle` does (ADR 0059), and the parameter of `CycleSql` is the
-last and null when not given. An existing store or dialect goes on
-working for everything but the list.
+values are bound; only the mapped names are in the text. Both are
+required: the method has no default and the parameter of `CycleSql` is
+not nullable. `CycleStore` has gained other methods without a default
+since 0.5.0, among them `lockCycle`, `readDueCycles` and
+`callOffSuccessors` (ADR 0053, ADR 0057, ADR 0067), and `CycleSql` other
+required statements. A store or dialect written for 0.5.0 has to be
+changed for this version in any case, and a method that is missing is
+then reported by the compiler and not by the first call.
 
-The read runs in a read transaction of its own, takes no lock and logs
-nothing. A cycle that was started on the caller's connection is in the
-list after the commit. An error of the database reaches the caller.
+The read runs in a read transaction as `find` does, takes no row lock
+and logs nothing. That transaction is one of its own, and a cycle
+started on the caller's connection is in the list after the commit. A
+`ConnectionProvider` that joins the caller's transaction, as
+`SpringConnectionProvider` does, reads in that one, and the list then has
+the cycle before the commit. An error of the database reaches the caller.
 
-The in-memory store gives the same filters, order and pages. It reads
-under its one lock, so a page is one state of the store.
+A row that cannot be mapped fails the page it is on: a status that is no
+`CycleStatus`, or a creation time that is null. The generated table
+allows neither. `readTasks` does the same.
+
+The in-memory store gives the same filters and pages. It reads under its
+one lock, so a page is one state of the store. The order differs from
+PostgreSQL in one case: among cycles of the same creation time with UUID
+ids, the JVM compares the halves of a UUID as signed numbers and
+PostgreSQL its bytes as unsigned ones. Each store uses one order for
+sorting and for the cursor, so its pages are complete. `readTasks` has
+the same difference.
 
 ### No generated index
 
@@ -151,7 +206,10 @@ Both stores, in the contract test of the store:
   first, the larger id first within one time;
 - more cycles than the limit: pages with `continueAfter` return each once,
   also with two cycles of one creation time on both sides of the page
-  break, and with a cycle started between two pages;
+  break, with a cycle started between two pages, and with the last cycle
+  of a page deleted before the next one is read;
+- a type with a running cycle and a newer planned one: a query with the
+  statuses of a started cycle and a limit of 1 returns the running one;
 - a planned cycle with a later start time: sorted by its creation;
 - a cycle whose type is not registered on the queue: is returned.
 
@@ -159,13 +217,15 @@ PostgreSQL:
 
 - a table with renamed columns and a UUID id: list and second page;
 - a cycle started on the caller's connection: missing before the commit,
-  there after it.
+  there after it;
+- a query for `PLANNED` alone: the plan uses the index on planned cycles.
+
+`spring`: a cycle started in a transaction of the application is in the
+list that is read in the same transaction.
 
 Without a database:
 
 - a limit of 0 and of 1001 throws, 1 and 1000 do not;
-- a store that does not implement the search:
-  `UnsupportedOperationException`;
 - a queue without `enableCycles()`: fails like the other operations of
   `cycles`.
 
@@ -197,12 +257,18 @@ one, and the next page.
 - Public API added: `CycleService.read`, `CycleQuery` with its builder,
   `CycleCursor`, the method of the Java facade, `CycleStore.searchCycles`
   and one parameter of `CycleSql`.
-- A custom `CycleStore` keeps compiling and refuses the list. A custom
-  dialect that calls the constructor of `CycleSql` compiles unchanged and
-  has to be compiled again.
+- A custom `CycleStore` has to implement `searchCycles`, and a custom
+  dialect has to pass one statement more to `CycleSql`. Both already have
+  to be changed for this version. A store that was compiled against an
+  earlier build fails with an `AbstractMethodError` when the list is
+  read, and only then.
+- The newest cycle of a recurring type is its planned one as a rule. A
+  caller that asks for one cycle without a filter on the status gets
+  that one.
 - Listing scans the cycle table unless it asks for `PLANNED` alone. An
   application that polls the list on a table of 100 000 cycles spends
-  about 9 ms per call.
+  about 9 ms per call. With half of these cycles planned, a query for
+  `PLANNED` takes 7 ms, because all of them are sorted.
 - An overview with counts takes one call more per cycle shown, each with
   a transaction of its own; the counts are therefore not of one moment.
 - No change of the schema and no migration. Worker, claim and the pass
@@ -229,5 +295,17 @@ Each with the proposal this draft follows.
    from those started by hand (proposed). Or types and statuses only.
 5. **Index.** Documented, not generated (proposed). Or part of
    `createCycleTable`, which existing tables would need as a migration.
-6. **Custom stores.** A default that refuses (proposed). Or an abstract
-   method, which breaks them at compile time.
+6. **Custom stores.** A required method and a required statement
+   (proposed): custom stores have to be changed for this version anyway.
+   Or a default that refuses, as `findNewestCycle` has (ADR 0059): the
+   list then fails at its first call, and `CycleSql` keeps a nullable
+   statement. If this decision is released after 0.6.0, that argument
+   does not hold and the default is the better choice.
+7. **Order.** By creation, with planned cycles among the others
+   (proposed): it never changes for a row, which the pages rest on. Or by
+   `started_at`, which is null while a cycle is planned and moves the row
+   when it starts.
+8. **Other filters.** None for `paused`, the predecessor or a span of
+   time (proposed); each can be added later as one more optional
+   attribute. Or `paused` now, because `CycleStatus.PAUSED` does not
+   cover a planned cycle that is paused (ADR 0064).
