@@ -24,6 +24,9 @@ public final class io/github/pendenzlib/javaapi/CyclesJava {
 	public final fun plan (Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/PlanOptions;)Ljava/lang/Object;
 	public static synthetic fun plan$default (Lio/github/pendenzlib/javaapi/CyclesJava;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/PlanOptions;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun plan$default (Lio/github/pendenzlib/javaapi/CyclesJava;Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/PlanOptions;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun read ()Ljava/util/List;
+	public final fun read (Lio/github/pendenzlib/cycle/CycleQuery;)Ljava/util/List;
+	public static synthetic fun read$default (Lio/github/pendenzlib/javaapi/CyclesJava;Lio/github/pendenzlib/cycle/CycleQuery;ILjava/lang/Object;)Ljava/util/List;
 	public final fun readProgress (Ljava/lang/Object;)Ljava/util/Map;
 	public final fun readRecurrences ()Ljava/util/List;
 	public final fun removeRecurrence (Ljava/lang/String;)Z
