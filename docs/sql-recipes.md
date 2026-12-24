@@ -730,12 +730,14 @@ WHERE id = 42 AND status IN ('PENDING', 'SCHEDULED');
 ## When does each schedule run next?
 
 Occurrences of a schedule are ordinary tasks created by `schedule:` and the
-schedule's name ([ADR 0033](adr/0033-recurring-tasks.md)). The open one is the next run:
+schedule's name ([ADR 0033](adr/0033-recurring-tasks.md)). The open one is the next run.
+Follow-ups and the tasks of a cycle inherit that creator; only an occurrence has an
+idempotency key that begins with `schedule:`.
 
 ```sql
 SELECT created_by, task_type, status, run_at
 FROM pendenz_task
-WHERE created_by LIKE 'schedule:%'
+WHERE idempotency_key LIKE 'schedule:%'
   AND status IN ('SCHEDULED', 'PENDING', 'RUNNING', 'ON_HOLD')
 ORDER BY run_at;
 ```
@@ -744,12 +746,15 @@ ORDER BY run_at;
 
 Cancel the waiting occurrence. Its idempotency key keeps the fire time
 taken, so no worker inserts it again; once the fire time has passed, the
-next check inserts the one after it, and the schedule goes on.
+next check inserts the one after it, and the schedule goes on. The
+condition on the key leaves the follow-ups of earlier occurrences alone,
+which have the same creator.
 
 ```sql
 UPDATE pendenz_task
 SET status = 'CANCELLED', finished_at = now(), version = version + 1
-WHERE created_by = 'schedule:nightly-report' AND status = 'SCHEDULED';
+WHERE created_by = 'schedule:nightly-report' AND idempotency_key LIKE 'schedule:%'
+  AND status = 'SCHEDULED';
 ```
 
 Retention must not remove the cancelled row before its fire time, or the

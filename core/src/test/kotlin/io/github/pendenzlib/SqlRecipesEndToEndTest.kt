@@ -10,6 +10,8 @@ import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.ResourceRateTable
 import io.github.pendenzlib.schema.ResourceStartTable
 import io.github.pendenzlib.schema.TaskTable
+import io.github.pendenzlib.testing.MarkdownSqlBlock
+import io.github.pendenzlib.testing.MarkdownSqlReader
 import io.github.pendenzlib.testing.PostgresDatabase
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -28,15 +30,6 @@ import java.sql.Connection
  * against the status model.
  */
 class SqlRecipesEndToEndTest {
-    /** One block of the page marked as `sql`, with the line it starts at and the section it is in. */
-    data class Recipe(
-        val line: Int,
-        val section: String,
-        val sql: String,
-    ) {
-        override fun toString(): String = "line $line, $section"
-    }
-
     companion object {
         @JvmField
         @RegisterExtension
@@ -47,40 +40,14 @@ class SqlRecipesEndToEndTest {
 
         /** A page without a block fails the test: JUnit refuses a parameterised test without arguments. */
         @JvmStatic
-        fun recipes(): List<Recipe> {
-            val recipes = mutableListOf<Recipe>()
-            var section = ""
-            var start: Int? = null
-            val sql = StringBuilder()
-            page.readLines().forEachIndexed { index, text ->
-                val begun = start
-                when {
-                    begun == null && text.startsWith("## ") -> {
-                        section = text.removePrefix("## ")
-                    }
-
-                    begun == null && text.trim() == "```sql" -> {
-                        start = index + 2
-                    }
-
-                    begun != null && text.trim() == "```" -> {
-                        recipes += Recipe(begun, section, sql.toString())
-                        sql.clear()
-                        start = null
-                    }
-
-                    begun != null -> {
-                        sql.appendLine(text)
-                    }
-                }
-            }
-            return recipes
-        }
+        fun recipes(): List<MarkdownSqlBlock> = MarkdownSqlReader.read(page)
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("recipes")
-    fun `sql recipe - run as written against the generated default schema - the database accepts it`(recipe: Recipe) {
+    fun `sql recipe - run as written against the generated default schema - the database accepts it`(
+        recipe: MarkdownSqlBlock,
+    ) {
         db.dataSource.connection.use { connection ->
             // Arrange
             connection.useAFreshDefaultSchema()
