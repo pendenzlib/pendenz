@@ -71,7 +71,13 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
 
   `cycle(id)` filters by the lane the cycle's tasks share, so no caller
   puts `cycle:` and the id together. `toBuilder()` starts from an
-  existing query.
+  existing query. `CycleQuery.builder()` does the same for the list of
+  cycles (ADR 0075):
+
+  ```java
+  CycleQuery paused = CycleQuery.builder().types("send-invoice").statuses(CycleStatus.PAUSED).build();
+  List<CycleRecord<Long>> cycles = pendenz.cycles().read(paused);
+  ```
 - A payload spread over typed columns needs no serialization library;
   two lambdas map it to the columns and back
   ([`guide.md`](guide.md)):

@@ -299,3 +299,18 @@ The maintainer took the eight proposals of the draft.
    never changes for a row, which the pages rest on.
 8. There is no filter for `paused`, the predecessor or a span of time.
    Each can be added later as one more optional attribute.
+
+## Noted during implementation
+
+- The attributes of `CycleQuery` stand in the order types, statuses,
+  creator, limit, cursor, where `TaskQuery` begins with the creator. A
+  caller by position is told by the types of the arguments.
+- `CycleSql.searchCycles` is the parameter after `findCycle`, not the last
+  one: a dialect has to be changed in any case, and the reads stand
+  together.
+- The test of the rule that `PLANNED` is left out for the latest run is in
+  the contract of the store; the recurrence itself is not part of it.
+- The tests that a queue without `enableCycles()` fails and that the
+  Spring provider joins the transaction hold by the code that was there
+  before. They pass whatever the statement of the list returns, except
+  for the presence of the cycle.
