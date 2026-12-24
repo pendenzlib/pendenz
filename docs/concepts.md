@@ -227,9 +227,9 @@ newest first and one page at a time
 val open = pendenz.cycles.read(CycleQuery(statuses = setOf(CycleStatus.ACTIVE, CycleStatus.PAUSED)))
 
 val started = setOf(CycleStatus.ACTIVE, CycleStatus.PAUSED, CycleStatus.FINISHED)
-val latestRun =
+val latestRecurringRun =
     pendenz.cycles
-        .read(CycleQuery(types = setOf("send-invoice"), statuses = started, limit = 1))
+        .read(CycleQuery(statuses = started, createdBy = "recurrence:send-invoice", limit = 1))
         .firstOrNull()
 ```
 
@@ -238,7 +238,14 @@ optional; `limit` is 50 by default and at most 1000, and
 `query.continueAfter(lastCycle)` asks for the next page. The order is by
 creation, and a planned cycle counts by the time it was planned: the
 newest cycle of a type that recurs is as a rule the one planned ahead,
-which is why the second query leaves `PLANNED` out. The list has the rows
+which is why the second query leaves `PLANNED` out. It leaves out
+cancelled runs too, and asks for the creator of the recurrence, which
+plans one cycle at a time. Without the creator the answer can be another
+one: a cycle planned on Monday for Friday stands behind one started by
+hand on Wednesday, also after it has started. `startedAt` of the records
+tells which started last.
+
+The list has the rows
 of the cycles without task counts; `readProgress` gives those of one
 cycle, and the view those of all with [SQL](sql-recipes.md#how-far-is-a-cycle).
 

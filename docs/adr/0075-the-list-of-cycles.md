@@ -85,9 +85,9 @@ the way `readTasks` does for tasks. It reads the cycle table only.
 ```kotlin
 val open = pendenz.cycles.read(CycleQuery(statuses = setOf(CycleStatus.ACTIVE, CycleStatus.PAUSED)))
 val started = setOf(CycleStatus.ACTIVE, CycleStatus.PAUSED, CycleStatus.FINISHED)
-val latestRun =
+val latestRecurringRun =
     pendenz.cycles
-        .read(CycleQuery(types = setOf("send-invoice"), statuses = started, limit = 1))
+        .read(CycleQuery(statuses = started, createdBy = "recurrence:send-invoice", limit = 1))
         .firstOrNull()
 ```
 
@@ -114,8 +114,9 @@ List<CycleRecord<Long>> cycles = pendenz.cycles().read(
   `continueAfter(lastCycle)` returns the query for the next page. The
   cursor holds values, not a reference: the next page is complete also
   when retention has deleted that cycle in between. The id has to be of
-  the id type of the queue, as in `TaskCursor`; another one fails when
-  the query runs.
+  the id type of the queue, as in `TaskCursor`. PostgreSQL refuses
+  another one; the in-memory store compares ids only between cycles of
+  one creation time and fails only then.
 - `builder()` and `toBuilder()`, for callers without named arguments.
 
 `read()` without a query returns the newest 50 cycles.
@@ -127,16 +128,19 @@ sorted by the time it was planned, not by its start time.
 
 The newest cycle of a type is therefore not always its latest run. A
 recurrence keeps one planned cycle ahead (ADR 0059), and that one is
-newer than the cycle that runs. A caller that looks for the latest run
-leaves `PLANNED` out of the statuses, as the example above does, and
-`CANCELLED` too, because a planned cycle can be cancelled before it
-started; `CycleRecord.startedAt` tells the two kinds of cancelled cycle
-apart. The KDoc of `read` and `docs/concepts.md` say so.
+newer than the cycle that runs. A caller that looks for the latest run of
+a recurrence leaves `PLANNED` out of the statuses, as the example above
+does, and `CANCELLED` too, because a planned cycle can be cancelled
+before it started; `CycleRecord.startedAt` tells the two kinds of
+cancelled cycle apart. The example also asks for the creator of the
+recurrence, which plans one cycle at a time. Without it, a cycle planned
+on Monday for Friday stands behind one started by hand on Wednesday,
+also after it has started; `startedAt` tells which started last. The
+KDoc of `read` and `docs/concepts.md` say so.
 
-The order of a
-row never changes, so pages do not repeat a cycle, also when new cycles
-arrive or a status changes between two pages. A cycle whose status
-changes between two pages is matched against the filter as it stands when
+The order of a row never changes, so pages do not repeat a cycle, also
+when new cycles arrive or a status changes between two pages. A cycle
+whose status changes between two pages is matched against the filter as it stands when
 its page is read.
 
 `created_at` comes from the clock of the queue that inserted the row, or
@@ -273,7 +277,7 @@ one, and the next page.
   a transaction of its own; the counts are therefore not of one moment.
 - No change of the schema and no migration. Worker, claim and the pass
   for cycles run no statement more.
-- Documents: `docs/concepts.md`, `docs/java.md`, `docs/sql-recipes.md` (a
+- Documents: `docs/concepts.md`, `docs/guide.md`, `docs/java.md`, `docs/sql-recipes.md` (a
   pointer from the view to the call), `CHANGELOG.md`, and a note in
   ADR 0063.
 
@@ -314,3 +318,15 @@ The maintainer took the eight proposals of the draft.
   Spring provider joins the transaction hold by the code that was there
   before. They pass whatever the statement of the list returns, except
   for the presence of the cycle.
+
+## Noted in the review of the implementation (2026-12-24)
+
+- The decision gave a query by type, status and a limit of 1 as the way
+  to the latest run. A cycle that was planned early and starts after one
+  created later is not found by it, on either store. The order stays by
+  creation; the example now asks for the creator of a recurrence, and the
+  documents name `startedAt` for the other cases. A test holds the order.
+- A cursor with an id of another type fails in the in-memory store only
+  when it meets a cycle of the same creation time. The text said that it
+  always fails. Only the text was changed; `readTasks` does the same.
+- Tests with more than one act were split.
