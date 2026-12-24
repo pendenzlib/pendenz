@@ -121,6 +121,143 @@ pendenz.worker.parallelism=8
   or `entityManager.flush()`. The enqueue writes through the same
   connection, but JPA writes its entities only when it flushes.
 
+### Spring Boot from Java
+
+The starter brings `pendenz-core-java` with it, so one dependency beside
+the JDBC driver is enough:
+
+```kotlin
+implementation("io.github.pendenzlib:pendenz-spring-boot-starter:0.6.0-SNAPSHOT")
+```
+
+The payload is a record. Its task type spreads it over typed columns
+here; `TaskType.builder` with a codec keeps it in one JSON column
+([Java](java.md)):
+
+```java
+package com.example.billing;
+
+import io.github.pendenzlib.ExponentialBackoffRetryPolicy;
+import io.github.pendenzlib.TaskType;
+import io.github.pendenzlib.payload.PayloadColumn;
+import io.github.pendenzlib.payload.SqlType;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+
+public record SendInvoice(long invoiceId, String customer) {
+
+    public static final TaskType<SendInvoice> TYPE = TaskType.columns(
+                    "send-invoice",
+                    List.of(new PayloadColumn("invoice_id", SqlType.BIGINT), new PayloadColumn("customer", SqlType.TEXT)),
+                    (SendInvoice invoice) -> Map.of("invoice_id", invoice.invoiceId(), "customer", invoice.customer()),
+                    row -> new SendInvoice(row.getLong("invoice_id"), row.getString("customer")))
+            .toBuilder()
+            .retryPolicy(new ExponentialBackoffRetryPolicy(4, Duration.ofSeconds(30)))
+            .build();
+}
+```
+
+The table comes from a migration of the application. A `main` prints its
+DDL, which goes into the migration file:
+
+```java
+package com.example.billing;
+
+import io.github.pendenzlib.schema.IdType;
+import io.github.pendenzlib.schema.PostgresDdlGenerator;
+import io.github.pendenzlib.schema.TaskTable;
+
+public class PrintDdl {
+    public static void main(String[] args) {
+        System.out.println(PostgresDdlGenerator.createTable(new TaskTable<>(IdType.BIGINT, "billing_task"), SendInvoice.TYPE));
+    }
+}
+```
+
+The handler is registered as a bean, and `PendenzCustomizer` turns on
+what is optional, here a nightly cycle over the unsent invoices. Its
+tables are printed the same way, with `createCycleTable` and
+`createCycleRecurrenceTable`:
+
+```java
+package com.example.billing;
+
+import io.github.pendenzlib.cycle.CyclePlan;
+import io.github.pendenzlib.cycle.CycleRecurrence;
+import io.github.pendenzlib.cycle.CycleTaskDefinition;
+import io.github.pendenzlib.schema.CycleRecurrenceTable;
+import io.github.pendenzlib.schema.CycleTable;
+import io.github.pendenzlib.schema.IdType;
+import io.github.pendenzlib.spring.boot.PendenzCustomizer;
+import io.github.pendenzlib.spring.boot.TaskRegistration;
+import java.time.ZoneId;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration
+public class BillingQueue {
+
+    @Bean
+    TaskRegistration<Long> sendInvoice(MailService mail) {
+        return TaskRegistration.blocking(SendInvoice.TYPE, (context, invoice) -> mail.send(invoice.invoiceId()));
+    }
+
+    @Bean
+    PendenzCustomizer<Long> nightlyInvoices() {
+        return builder -> {
+            builder.enableCycles(new CycleTable<>(IdType.BIGINT, "billing_cycle"));
+            builder.enableRecurringCycles(new CycleRecurrenceTable("billing_cycle_recurrence"));
+            builder.cycleSource(SendInvoice.TYPE, cycle ->
+                    CyclePlan.of(CycleTaskDefinition.query("SELECT id, customer FROM invoice WHERE sent_at IS NULL")));
+            builder.cycleRecurrence(SendInvoice.TYPE, CycleRecurrence.cron("0 2 * * *", ZoneId.of("Europe/Berlin")));
+        };
+    }
+}
+```
+
+`cycleRecurrence` inserts the rule where the type has no row yet. A cron
+expression that is changed in the code later has no effect on a row that
+exists; `pendenz.cycles().setRecurrence(...)` or
+[SQL](sql-recipes.md#switch-a-recurrence-off-change-it-add-one) changes
+it.
+
+The service enqueues in its transaction:
+
+```java
+package com.example.billing;
+
+import io.github.pendenzlib.javaapi.PendenzJava;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class Billing {
+    private final JdbcClient jdbc;
+    private final PendenzJava<Long> pendenz;
+
+    public Billing(JdbcClient jdbc, PendenzJava<Long> pendenz) {
+        this.jdbc = jdbc;
+        this.pendenz = pendenz;
+    }
+
+    @Transactional
+    public void bill(long invoiceId, String customer) {
+        jdbc.sql("INSERT INTO invoice (id, customer) VALUES (?, ?)").params(invoiceId, customer).update();
+        pendenz.enqueue(SendInvoice.TYPE, new SendInvoice(invoiceId, customer));
+    }
+}
+```
+
+`application.properties` names the table and, where the defaults do not
+fit, the options of the [worker](#the-worker):
+
+```properties
+pendenz.task-table=billing_task
+pendenz.worker.parallelism=8
+```
+
 ## The worker
 
 The starter runs one worker in the application's lifecycle and stops it

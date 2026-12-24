@@ -3,9 +3,21 @@
 `pendenz-core-java` puts a facade in front of the queue: blocking methods
 and `CompletableFuture` instead of suspend functions, and handlers that are
 plain blocking methods. Its tests are written in Java, as proof that the
-API reads well from there.
+API reads well from there. The facade `PendenzJava` is in the package
+`io.github.pendenzlib.javaapi`; the task types, options and tables are
+those of the core, see the
+[packages of the guide](guide.md#create-the-table). With Spring Boot the
+starter brings the module along, and the application is set up as under
+[Spring Boot from Java](spring.md#spring-boot-from-java).
 
 ```java
+import io.github.pendenzlib.TaskType;
+import io.github.pendenzlib.jackson.JacksonPayloadCodec;
+import io.github.pendenzlib.javaapi.PendenzJava;
+import io.github.pendenzlib.javaapi.WorkerHandle;
+import io.github.pendenzlib.schema.IdType;
+import io.github.pendenzlib.schema.TaskTable;
+
 record SendInvoice(long invoiceId, String customer) {}
 
 TaskType<SendInvoice> sendInvoiceType = new TaskType<>("send-invoice", JacksonPayloadCodec.of(SendInvoice.class));
@@ -35,7 +47,8 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   ```
 
   `toBuilder()` starts from an existing type, for a variant under
-  another name with `name(...)`.
+  another name with `name(...)` or to set the other aspects of a type
+  made with `TaskType.columns`, below.
 - A table whose columns have other names is mapped with
   `TaskColumnMapping.builder()` and `CycleColumnMapping.builder()`, which name the
   columns that differ and leave the rest at the defaults:
@@ -70,6 +83,26 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
           p -> Map.of("invoice_id", p.invoiceId(), "customer", p.customer()),
           v -> new SendInvoice(v.getLong("invoice_id"), v.getString("customer")));
   ```
+
+  `TaskType.builder` takes a codec, not columns. A type with columns
+  gets its retry policy, its resource and the rest through
+  `toBuilder()`; in the chain the compiler needs the type of the first
+  lambda's parameter:
+
+  ```java
+  TaskType<SendInvoice> sendInvoiceType = TaskType.columns(
+                  "send-invoice",
+                  List.of(new PayloadColumn("invoice_id", SqlType.BIGINT), new PayloadColumn("customer", SqlType.TEXT)),
+                  (SendInvoice p) -> Map.of("invoice_id", p.invoiceId(), "customer", p.customer()),
+                  v -> new SendInvoice(v.getLong("invoice_id"), v.getString("customer")))
+          .toBuilder()
+          .retryPolicy(new ExponentialBackoffRetryPolicy(4, Duration.ofSeconds(30)))
+          .resource(TaskResourceAssignment.fixed("mail-server", 2))
+          .build();
+  ```
+
+  The [guide](guide.md#declare-a-task-type) lists the types of a column
+  with their accessors.
 - `JacksonPayloadCodec` comes from `pendenz-serialization-jackson`, for teams
   without kotlinx-serialization; payload upgrades work through it too,
   with `JacksonPayloadMigratorFactory.json` for objects and `.node` for any
@@ -88,6 +121,21 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   optionally the options of a single enqueue:
   `new EnqueueRequest<>(sendInvoiceType, invoice, options)`. A creator in
   the options of a request comes before the one of the call.
+- A test without a database builds the queue with `inMemory()` and calls
+  `runPending()`, which runs what is due on the calling thread. The
+  builder refuses the `enable...()` calls there; see the
+  [guide](guide.md#test-without-a-database):
+
+  ```java
+  try (PendenzJava<Long> pendenz = PendenzJava.builder()
+          .inMemory()
+          .register(sendInvoiceType, (ctx, payload) -> sent.add(payload.customer()))
+          .build()) {
+      long id = pendenz.enqueue(sendInvoiceType, new SendInvoice(42L, "Globex"));
+      pendenz.runPending();
+      assertThat(pendenz.find(id).orElseThrow().getStatus()).isEqualTo(TaskStatus.SUCCEEDED);
+  }
+  ```
 - `PendenzJava.wrap(pendenz)` puts the facade in front of a queue built
   with the Kotlin builder; `asKotlin()` goes the other way.
 - `*Async` methods return a `CompletableFuture` and run on another
@@ -112,7 +160,11 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   ([ADR 0064](adr/0064-pausing-a-planned-cycle.md)). The tasks of planned cycles come from a
   lambda on the builder:
   `cycleSource(SEND_INVOICE_TYPE, cycle -> CyclePlan.of(CycleTaskDefinition.query(UNSENT)))`
-  ([ADR 0057](adr/0057-planned-cycles.md)).
+  ([ADR 0057](adr/0057-planned-cycles.md)). The lambda returns a
+  `CyclePlan`, not the `CycleTaskDefinition` itself.
+- `cancel`, `pause` and `resume` of `cycles()` take the id and the actor:
+  `cycles().cancel(id, "carla")`. On a
+  task, `cancel(id, reason, actor)` takes the reason first.
 - Cycles of a type recur with `cycles().setRecurrence(IMPORT_ORDERS_TYPE,
   CycleRecurrence.afterEnd(Duration.ofHours(2)))` or
   `CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin"))` or
@@ -203,7 +255,8 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   `enqueueAsync` reads them on the calling thread before it hands the
   write on. See
   [`guide.md`](guide.md#who-calls).
-- `find(id)` and `readTasks(query)` return `TaskRecord`s. `getLastError()`
+- `find(id)` returns an `Optional<TaskRecord<ID>>`, `readTasks(query)` a
+  list of `TaskRecord`s. `getLastError()`
   is what the last failed attempt left; `getStatusReason()` is the
   reason given for the status: why the task is held, cancelled or
   deferred, or why a validator refused its result
