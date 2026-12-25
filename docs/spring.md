@@ -130,6 +130,9 @@ the JDBC driver is enough:
 implementation("io.github.pendenzlib:pendenz-spring-boot-starter:0.6.0-SNAPSHOT")
 ```
 
+Until 0.6 is on Maven Central, this version comes from a checkout of the
+repository, see [Installation](../README.md#installation).
+
 The payload is a record. Its task type spreads it over typed columns
 here; `TaskType.builder` with a codec keeps it in one JSON column
 ([Java](java.md)):

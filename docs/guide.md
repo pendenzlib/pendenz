@@ -118,7 +118,8 @@ cycles, resource limits, resource blocks and resource rates come from
 `createResourceStartTable`; those for recurring cycles and for execution
 timeouts from `createCycleRecurrenceTable` and
 `createExecutionTimeoutTable`. Each takes the mapping of its table, the
-one the `enable...()` call on the builder gets as well. A `main` that
+one the `enable...()` call on the builder gets as well:
+`createResourceStartTable` takes a `ResourceStartTable`, and so on. A `main` that
 prints the schema of a queue with cycles and limits:
 
 ```kotlin
@@ -1868,7 +1869,9 @@ Resource limits, rates and blocks have their calls too, beside the SQL:
 `resources.readBlocks()`. A name in these calls is an exact resource or a
 `LIKE` pattern, and `_` in it matches any character unless it is escaped
 as `\_`. `resources.unblock("shop_1")` also lifts the block a handler
-reported for the resource `shop_1`, whose row is `shop\_1`.
+reported for the resource `shop_1`, whose row is `shop\_1`. The task
+whose handler reported it keeps its run time; a
+[recipe](sql-recipes.md#lift-or-set-a-block) makes it due.
 `readBacklog()` counts what waits per type and status, `readSchedules()`
 says where every schedule stands.
 
@@ -1997,6 +2000,10 @@ GROUP BY status, task_type
 ORDER BY status, task_type;
 ```
 
+- Tasks of a resource that is [blocked](sql-recipes.md#which-resources-are-blocked),
+  or whose limit is 0, are due and stay `PENDING`, and a cycle they
+  belong to does not finish. Lift the block or raise the limit, or
+  decide about these tasks as about the ones below.
 - Tasks that are `ON_HOLD` and tasks with a run time far ahead do not
   finish on their own. Decide per group. A held task is resumed and
   runs, or is completed without running. A task that waits for its run
@@ -2045,6 +2052,12 @@ documented, no binary data. The indexes served the workers' queries;
 an archive keeps only those its readers use. The cycle, cycle
 recurrence, execution timeout, resource limit, resource block, resource
 rate and resource start tables hold queue state; drop them, or keep the
-cycle table for its descriptions. Under their default names they begin
-with `pendenz_`. Archive
-tables written by retention are ordinary tables of yours.
+cycle table for its descriptions. Archive
+tables written by retention are ordinary tables of yours. With every
+feature enabled and the default names for all but the cycle table:
+
+```sql
+DROP TABLE billing_cycle, pendenz_cycle_recurrence, pendenz_execution_timeout,
+    pendenz_resource_limit, pendenz_resource_block, pendenz_resource_rate,
+    pendenz_resource_start;
+```

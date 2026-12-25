@@ -99,6 +99,35 @@ class SqlRecipesEndToEndTest {
     }
 
     @Test
+    fun `lift a block recipe - deferred, retried and foreign tasks - makes only the resource's deferred ones due`() {
+        db.dataSource.connection.use { connection ->
+            // Arrange
+            connection.useAFreshDefaultSchema()
+            connection.createStatement().use { statement ->
+                statement.execute(
+                    "INSERT INTO pendenz_task (task_type, status, run_at, resource, status_reason) VALUES " +
+                        "('deferred', 'SCHEDULED', now() + interval '1 hour', 'partner-api', 'closed until 14:30'), " +
+                        "('retried', 'SCHEDULED', now() + interval '1 hour', 'partner-api', NULL), " +
+                        "('held', 'ON_HOLD', now(), 'partner-api', 'needs approval'), " +
+                        "('foreign', 'SCHEDULED', now() + interval '1 hour', 'ledger', 'closed until 14:30')",
+                )
+            }
+            val recipe = recipes().last { it.section == "Lift or set a block" }
+
+            // Act
+            connection.createStatement().use { it.execute(recipe.sql) }
+
+            // Assert
+            val query = "SELECT task_type FROM pendenz_task WHERE status = 'PENDING' AND run_at <= now()"
+            val due =
+                connection.createStatement().executeQuery(query).use { rows ->
+                    buildList { while (rows.next()) add(rows.getString(1)) }
+                }
+            assertThat(due).containsExactly("deferred")
+        }
+    }
+
+    @Test
     fun `open transactions recipe - idle ones with and without a snapshot - lists those that hold back a vacuum`() {
         val name = db.uniqueName("idle")
         val idle =

@@ -963,8 +963,9 @@ resource = TaskResourceAssignment.fromPayload(
 
 Enable it with `enableResourceRates()` beside `enableResourceLimits()`,
 whose claim lock it uses (the limit table may stay empty), and create
-the tables with `PostgresDdlGenerator.createResourceRateTable` and
-`createResourceStartTable`.
+the tables with
+`PostgresDdlGenerator.createResourceRateTable(ResourceRateTable())` and
+`PostgresDdlGenerator.createResourceStartTable(ResourceStartTable())`.
 
 - A rate row holds an exact resource or a `LIKE` pattern, a number of
   starts and a window as an `interval`. The longest matching name wins,
@@ -977,6 +978,12 @@ the tables with `PostgresDdlGenerator.createResourceRateTable` and
   resource that used its rate out, as it does with a full one; its tasks
   stay `PENDING` until the window has moved on far enough, and the next
   poll after that claims them.
+- The window is measured at the claim, not at the call the handler makes
+  later. The time between the two varies, so a partner that counts calls
+  can see more than `maxStarts` of them within one window of its own:
+  when the first call comes later after its claim than the last one. A
+  quota that must hold at the partner is declared with a margin, a
+  `period` somewhat longer than the partner's or a smaller `maxStarts`.
 - The maintenance sweep deletes start rows older than the longest
   window.
 - A rate a task type declares is inserted where no row exists, as for
@@ -1066,7 +1073,10 @@ register(syncCustomerType) { _, sync ->
   `TaskResourceAssignment.fixed("partner-api")` without a limit, and
   `enableResourceBlocks()` alone.
 - Operators lift a block with `DELETE`, set one with an `INSERT`, or use
-  `block`, `unblock` and `blocks` of `pendenz.resources`.
+  `block`, `unblock` and `readBlocks` of `pendenz.resources`. The task
+  whose handler reported the block is not freed by that: it stays
+  `SCHEDULED` until the time the handler gave, unless it is
+  [made due by hand](sql-recipes.md#lift-or-set-a-block).
 - A block can be reported before any task meets it. A client that reads
   from a response that its quota is nearly used up calls
   `resources.block` itself, and no task is claimed for the resource
