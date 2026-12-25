@@ -98,6 +98,49 @@ class SqlRecipesEndToEndTest {
         }
     }
 
+    @Test
+    fun `open transactions recipe - idle ones with and without a snapshot - lists those that hold back a vacuum`() {
+        val name = db.uniqueName("idle")
+        val idle =
+            listOf(
+                openTransaction("$name-began", Connection.TRANSACTION_READ_COMMITTED, "SET LOCAL lock_timeout = '1s'"),
+                openTransaction("$name-repeatable-read", Connection.TRANSACTION_REPEATABLE_READ, "SELECT 1"),
+                openTransaction("$name-wrote", Connection.TRANSACTION_READ_COMMITTED, "SELECT pg_current_xact_id()"),
+            )
+        try {
+            // Arrange
+            val recipe = recipes().first { it.section == "Which open transactions hold back a vacuum?" }
+
+            // Act
+            val listed = readApplicationNames(recipe.sql)
+
+            // Assert: other tests have sessions on the same database
+            assertThat(listed.filter { it.startsWith(name) }).containsExactly("$name-repeatable-read", "$name-wrote")
+        } finally {
+            idle.forEach { it.close() }
+        }
+    }
+
+    private fun readApplicationNames(sql: String): List<String> =
+        db.dataSource.connection.use { connection ->
+            connection.createStatement().executeQuery(sql).use { rows ->
+                buildList { while (rows.next()) add(rows.getString("application_name")) }
+            }
+        }
+
+    /** A session named [applicationName] that has run [sql] in a transaction and left the transaction open. */
+    private fun openTransaction(
+        applicationName: String,
+        isolation: Int,
+        sql: String,
+    ): Connection =
+        db.dataSource.connection.apply {
+            createStatement().use { it.execute("SET application_name = '$applicationName'") }
+            transactionIsolation = isolation
+            autoCommit = false
+            createStatement().use { it.execute(sql) }
+        }
+
     /**
      * A schema of its own with everything the generators create, under the names the page uses, and what
      * the page's examples take from an application: two payload columns and the tables a task is made from.
