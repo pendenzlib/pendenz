@@ -262,6 +262,9 @@ public class PendenzMcp<ID : Any> internal constructor(
                 ?: "unversioned"
         private const val MAX_ACTOR_LENGTH = 100
 
+        /** The length of a UUID, which an agent may take for a key. */
+        private const val MIN_KEY_LENGTH = 36
+
         /** An MCP server over [pendenz], whose ids are of [idType], acting as [actor]. */
         public fun <ID : Any> create(
             pendenz: Pendenz<ID>,
@@ -280,6 +283,10 @@ public class PendenzMcp<ID : Any> internal constructor(
             require(actor.isNotBlank()) { "the actor must not be blank" }
             // Stored as creator and in front of the agent's idempotency keys, both columns of 200 characters
             require(actor.length <= MAX_ACTOR_LENGTH) { "the actor is longer than $MAX_ACTOR_LENGTH characters" }
+            require(getMaxKeyLength(actor) >= MIN_KEY_LENGTH) {
+                "the actor has too many ':' or '%', each stored as three characters in front of an idempotency " +
+                    "key: fewer than $MIN_KEY_LENGTH of the column's 200 characters remain for the key"
+            }
             return Builder(pendenz, idType, actor)
         }
     }

@@ -256,3 +256,22 @@ the message of that exception: the name of the table, the violated
 constraint, `Failing row contains (...)` or the host and port of the
 database. Only a `RuntimeException` was answered with the general error.
 Every exception is now, and is logged at ERROR.
+
+Corrected (2026-12-25): two actors could store the same idempotency key
+when the name of one began with the name of the other and a `:`. The key
+`b:next` of the actor `a` and the key `next` of the actor `a:b` were both
+`mcp:a:b:next`; the second call was answered with `idempotency key
+already used` and its task was not enqueued. In front of the key, a `:`
+in the actor's name is now written as `%3A` and a `%` as `%25`, so the
+name ends at the second `:`. `created_by` holds the name as given.
+
+- The keys of an actor without these two characters are unchanged. For
+  the others, a repeat of a key stored in the earlier form enqueues a
+  second task.
+- An actor whose name leaves fewer than 36 of the 200 characters of the
+  column for the key, the length of a UUID, is refused when the server is
+  built. That takes at least 30 of these characters in a name of at most
+  100.
+- Not chosen: refusing `:` in the name, which would turn away an
+  application that calls its agent `support:mail`; and the length of the
+  name in front of it, which would change the keys of every actor.

@@ -127,10 +127,9 @@ internal class TaskToolFactory<ID : Any>(
      * reach a task another creator enqueued under the same key nor take a key the
      * business process will use (ADR 0021, corrected on review).
      */
-    private fun toOwnKey(key: String): String = "mcp:$actor:$key"
+    private fun toOwnKey(key: String): String = createKeyPrefix(actor) + key
 
-    /** What remains of the key column once the agent's namespace is in front. */
-    private val maxKeyLength = MAX_COLUMN_LENGTH - toOwnKey("").length
+    private val maxKeyLength = getMaxKeyLength(actor)
 
     /** Checked here as well as by the schema, so a client that skips the schema gets a readable error too. */
     private fun String.requireLengthAtMost(length: Int): String {
@@ -284,10 +283,19 @@ internal class TaskToolFactory<ID : Any>(
         val TOOL_NAME_PATTERN = Regex("^[A-Za-z0-9_.-]{1,128}$")
         const val DEFAULT_LIST_LIMIT = 20
         const val MAX_LIST_LIMIT = 100
-
-        /** The length of the queue's text columns in the generated DDL, `varchar(200)`. */
-        const val MAX_COLUMN_LENGTH = 200
         const val ENQUEUE_NOTE = " Enqueues a task and returns its id and status; it runs later, see get_task."
         const val ON_HOLD_NOTE = "The task is on hold: it does not run until an operator resumes it."
     }
 }
+
+/** The length of the queue's text columns in the generated DDL, `varchar(200)`. */
+private const val MAX_COLUMN_LENGTH = 200
+
+/**
+ * What the server puts in front of the idempotency keys of [actor]. A `:` in the name is written as `%3A` and
+ * a `%` as `%25`, so the name ends at the second `:` and no two actors can store the same key (ADR 0021).
+ */
+private fun createKeyPrefix(actor: String): String = "mcp:" + actor.replace("%", "%25").replace(":", "%3A") + ":"
+
+/** What remains of the key column for a key of [actor] once its prefix is in front. */
+internal fun getMaxKeyLength(actor: String): Int = MAX_COLUMN_LENGTH - createKeyPrefix(actor).length
