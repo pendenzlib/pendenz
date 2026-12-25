@@ -225,6 +225,27 @@ class PostgresSchemaCheckTest {
             assertThat(findings).isEmpty()
         }
 
+        @ParameterizedTest
+        @CsvSource("11, 1", "12, 0")
+        fun `check - block name around the 12 characters of mail_server escaped - a warning below, none at it`(
+            width: Int,
+            expected: Int,
+        ) {
+            // Arrange: the resource itself has 11 characters and fits both widths
+            val mailType =
+                TaskType.json<Invoice>("mail-invoice", resource = TaskResourceAssignment.fixed("mail_server"))
+            db.sql("""ALTER TABLE "${blocks.name}" ALTER COLUMN name TYPE varchar($width)""")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, queue(type = mailType, scheduled = false))
+
+            // Assert
+            assertThat(findings).describedAs("name at %s", width).hasSize(expected)
+            assertThat(findings.map { it.severity }).describedAs("name at %s", width).allMatch {
+                it == Severity.WARNING
+            }
+        }
+
         @Test
         fun `check - resource per payload seeds a limit under a pattern, limit table too narrow for it - an error`() {
             // Arrange

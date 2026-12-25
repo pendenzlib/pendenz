@@ -7,7 +7,10 @@ import java.time.Instant
  * matching [name] is claimed before [blockedUntil].
  */
 public class ResourceBlock(
-    /** An exact resource name or a `LIKE` pattern such as `partner-api:%`. */
+    /**
+     * An exact resource name or a `LIKE` pattern such as `partner-api:%`. In a block a handler reported, `%`,
+     * `_` and a backslash are escaped: `shop\_1` covers only the resource `shop_1` (ADR 0077).
+     */
     public val name: String,
     public val blockedUntil: Instant,
     /** Why, as the handler or the operator gave it. */

@@ -3,6 +3,7 @@ package io.github.pendenzlib
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.TaskRunOutcome
 import io.github.pendenzlib.store.TaskStore
+import io.github.pendenzlib.store.createExactLikePattern
 import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.Instant
@@ -43,6 +44,10 @@ public class RetryLaterException
  * task's own resource when that is null, is claimed before [unavailableUntil]. The
  * block needs `enableResourceBlocks()`; without it, or for a task with no
  * resource and none named here, the task is only deferred.
+ *
+ * [resource] is the name of one resource, not a `LIKE` pattern: `%`, `_` and a backslash in it stand for
+ * themselves, and the row of the block has them escaped (ADR 0077). A pattern is blocked with
+ * [io.github.pendenzlib.resource.ResourceService.block].
  */
 public class ResourceUnavailableException
     @JvmOverloads
@@ -144,7 +149,7 @@ internal class HandlerDecisionMapper<ID : Any>(
             }
             return null
         }
-        return RequestedResourceBlock(resource, decision.unavailableUntil, decision.reason)
+        return RequestedResourceBlock(createExactLikePattern(resource), decision.unavailableUntil, decision.reason)
     }
 }
 
@@ -155,9 +160,12 @@ internal class HandlerDecisionResult(
     val reason: String? = null,
 )
 
-/** A resource to block in the transaction that records the outcome. */
+/**
+ * A block to write in the transaction that records the outcome. [name] is the name of the row, which covers
+ * exactly the reported resource (ADR 0077).
+ */
 internal class RequestedResourceBlock(
-    val resource: String,
+    val name: String,
     val blockedUntil: Instant,
     val reason: String,
 )

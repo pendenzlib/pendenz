@@ -413,6 +413,18 @@ class HandlerDecisionTest {
             }
 
         @Test
+        fun `resource unavailable - resource with a wildcard - the listener hears the escaped name of the row`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz { _, _ -> throw ResourceUnavailableException(inAnHour, "quota used up") }
+                pendenz.enqueue(syncType, Sync("acme")) { resource = "shop_1" }
+
+                pendenz.runPending()
+
+                assertThat(events).contains("blocked shop\\_1 until $inAnHour: quota used up")
+            }
+
+        @Test
         fun `block - LIKE pattern - every matching resource waits, others run`() =
             runBlocking<Unit> {
                 // Arrange

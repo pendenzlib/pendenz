@@ -80,7 +80,9 @@ public object PostgresDdlGenerator {
     /**
      * `CREATE TABLE` for a resource block table (ADR 0035). The poll reads
      * every active row once, and the maintenance sweep deletes expired ones,
-     * so the table stays small and needs no index beyond its key.
+     * so the table stays small and needs no index beyond its key. The name is
+     * twice as wide as the resource of a task, because a reported resource is
+     * written with its wildcards escaped (ADR 0077).
      */
     @JvmStatic
     public fun createResourceBlockTable(table: ResourceBlockTable): String {
@@ -88,7 +90,7 @@ public object PostgresDdlGenerator {
         val quotedTable = SqlIdentifierQuoter.quoteTable(table.name)
         return """
             |CREATE TABLE $quotedTable (
-            |    ${SqlIdentifierQuoter.quoteColumn(columns.name)} varchar(200) PRIMARY KEY,
+            |    ${SqlIdentifierQuoter.quoteColumn(columns.name)} varchar(400) PRIMARY KEY,
             |    ${SqlIdentifierQuoter.quoteColumn(columns.blockedUntil)} timestamptz NOT NULL,
             |    ${SqlIdentifierQuoter.quoteColumn(columns.reason)} text NOT NULL,
             |    ${SqlIdentifierQuoter.quoteColumn(columns.blockedAt)} timestamptz NOT NULL DEFAULT now()

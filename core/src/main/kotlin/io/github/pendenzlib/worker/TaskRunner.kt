@@ -244,7 +244,7 @@ internal class TaskRunner<ID : Any>(
         ended: EndedRun,
         duration: Duration,
     ) {
-        ended.resourceBlock?.let { listener.onResourceBlocked(it.resource, it.blockedUntil, it.reason) }
+        ended.resourceBlock?.let { listener.onResourceBlocked(it.name, it.blockedUntil, it.reason) }
         when (val outcome = ended.outcome) {
             is TaskRunOutcome.Succeeded -> listener.onSucceeded(context, duration)
             is TaskRunOutcome.Rejected -> listener.onRejected(context, outcome.reason)

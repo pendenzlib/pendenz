@@ -9,6 +9,7 @@ import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.RecurrenceCreatorUtils
 import io.github.pendenzlib.schema.SchemaFinding.Severity
 import io.github.pendenzlib.store.CycleStore
+import io.github.pendenzlib.store.createExactLikePattern
 import java.sql.Connection
 import java.sql.SQLException
 import javax.sql.DataSource
@@ -207,8 +208,7 @@ internal object ExpectedTableFactory {
                 ExpectedTable("resource limit table", it.name, "createResourceLimitTable", columns.columnNames, widths)
             },
             tables.resourceBlocks?.let {
-                // A handler blocks a resource when it reports it unavailable, so the name may be written
-                val widths = listOfNotNull(createResourceWidth(it.columnMapping.name, checkInput, Severity.WARNING))
+                val widths = listOfNotNull(createReportedNameWidth(it.columnMapping.name, checkInput))
                 val times = listOf(it.columnMapping.blockedUntil, it.columnMapping.blockedAt)
                 val ddl = "createResourceBlockTable"
                 ExpectedTable("resource block table", it.name, ddl, it.columnMapping.columnNames, widths, times = times)
@@ -404,6 +404,22 @@ internal object ExpectedTableFactory {
             .maxByOrNull {
                 it.length
             }?.let { RequiredColumnWidth(column, it.length, "the resource $it", severity) }
+
+    /**
+     * The longest name a block of a fixed resource has. A handler blocks a resource when it reports it
+     * unavailable, so the name may be written; it is written escaped (ADR 0077).
+     */
+    private fun createReportedNameWidth(
+        column: String,
+        checkInput: SchemaCheckInput,
+    ): RequiredColumnWidth? =
+        checkInput.fixedResources
+            .maxByOrNull { createExactLikePattern(it).length }
+            ?.let {
+                val name = createExactLikePattern(it)
+                val valueName = if (name == it) "the resource $it" else "the resource $it, escaped as $name,"
+                RequiredColumnWidth(column, name.length, valueName, Severity.WARNING)
+            }
 
     /** The longest name the queue seeds into a limit, rate or recurrence table when a worker starts. */
     private fun createSeededNameWidth(

@@ -239,6 +239,35 @@ class HandlerDecisionEndToEndTest {
             }
 
         @Test
+        fun `resource unavailable - 200 underscores, generated tables - SCHEDULED, the block is written`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = quotaUntil(inAnHour)
+                val id = pendenz.enqueue(syncType, Sync("acme")) { resource = "_".repeat(200) }
+
+                pendenz.runPending()
+
+                // Assert
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(db.count("SELECT count(*) FROM ${blockTable.name}")).isOne()
+            }
+
+        @Test
+        fun `resource unavailable - escaped name too long for the block table - FAILED, no block written`() =
+            runBlocking<Unit> {
+                // Arrange
+                db.sql("ALTER TABLE ${blockTable.name} ALTER COLUMN name TYPE varchar(200)")
+                val pendenz = quotaUntil(inAnHour)
+                val id = pendenz.enqueue(syncType, Sync("acme")) { resource = "_".repeat(6) + "a".repeat(189) }
+
+                pendenz.runPending()
+
+                // Assert
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.FAILED)
+                assertThat(db.count("SELECT count(*) FROM ${blockTable.name}")).isZero()
+            }
+
+        @Test
         fun `resource unavailable - blocks not enabled - the task is deferred, the next one of the resource runs`() =
             runBlocking<Unit> {
                 // Arrange
