@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.MethodSource
 import org.junit.jupiter.params.provider.ValueSource
@@ -2193,6 +2194,63 @@ abstract class TaskStoreContractTest : StoreContract() {
                 assertThat(record.statusReason).isEqualTo(QUOTA)
                 assertThat(record.lastError).isEqualTo(DOWN)
             }
+
+        @Test
+        fun `finish - blocked after a failed attempt - PENDING now, the reason beside the error, attempt taken back`() =
+            runBlocking<Unit> {
+                // Arrange
+                val again = runningAgain()
+                val blocked = TaskRunOutcome.Blocked(QUOTA, mapOf("model" to "m-1"))
+
+                store.runInTransaction { store.finish(it, again.id, again.version, blocked, t1) }
+
+                // Assert
+                val record = find(again.id)
+                assertThat(record.status).isEqualTo(TaskStatus.PENDING)
+                assertThat(record.runAt).isEqualTo(t1)
+                assertThat(record.statusReason).isEqualTo(QUOTA)
+                assertThat(record.lastError).isEqualTo(DOWN)
+                assertThat(record.attempts).isOne()
+                assertThat(record.lockedBy).isNull()
+                assertThat(record.finishedAt).isNull()
+                assertThat(record.provenance).containsEntry("model", "m-1")
+            }
+
+        @ParameterizedTest
+        @CsvSource("oldest,", "group,", "group, tenant-a")
+        fun `claim - task that waited behind its block - RUNNING without a reason, the error kept`(
+            claimedBy: String,
+            lane: String?,
+        ) = runBlocking<Unit> {
+            // Arrange
+            val task = pending("greet", "Ada").inLane(lane)
+            val request = StoreClaimRequest("w1", t0, t1)
+            store.runInTransaction { transaction ->
+                store.insert(transaction, task)
+                val first = store.claim(transaction, setOf("greet"), 1, request).single()
+                store.finish(transaction, first.id, first.version, TaskRunOutcome.Retry(t0, DOWN), t0)
+                store.lockDueIdsAndPromote(transaction, t0)
+                val second = store.claim(transaction, setOf("greet"), 1, request).single()
+                store.finish(transaction, second.id, second.version, TaskRunOutcome.Blocked(QUOTA), t0)
+            }
+
+            // Act
+            val claimed =
+                store
+                    .runInTransaction { transaction ->
+                        if (claimedBy == "oldest") {
+                            store.claim(transaction, setOf("greet"), 1, request)
+                        } else {
+                            store.claimFromGroup(transaction, ClaimGroup(0, "greet", lane), 1, request)
+                        }
+                    }.single()
+
+            // Assert
+            val record = find(claimed.id)
+            assertThat(record.status).isEqualTo(TaskStatus.RUNNING)
+            assertThat(record.statusReason).isNull()
+            assertThat(record.lastError).isEqualTo(DOWN)
+        }
 
         @Test
         fun `finish - handed over on the first run - the reason and no error`() =

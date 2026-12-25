@@ -3,8 +3,13 @@ package io.github.pendenzlib.store
 import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.ResourceUnavailableException
+import io.github.pendenzlib.RetryLaterException
+import io.github.pendenzlib.TaskContext
+import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.resource.TaskResourceAssignment
+import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.StoreContract
 import kotlinx.coroutines.runBlocking
@@ -14,7 +19,9 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.NullSource
 import org.junit.jupiter.params.provider.ValueSource
+import java.time.Duration
 
 /**
  * The contract every [ResourceBlockStore] fulfils, together with the claim of the [TaskStore] that obeys the
@@ -301,18 +308,278 @@ abstract class ResourceBlockStoreContractTest : StoreContract() {
 
         private val syncType = TaskType.json<Sync>("sync-customer", retryPolicy = NoRetryPolicy)
 
+        private val reportedIds = mutableSetOf<Long>()
+
         private fun queue(): Pendenz<Long> =
             Pendenz.create {
                 store(store)
                 clock(MutableClock(t0))
-                register(syncType) { _, sync ->
-                    if (sync.isUnavailable) {
+                register(syncType) { context, sync ->
+                    // A task that reported on every run would write a lifted block again (ADR 0078)
+                    if (sync.isUnavailable && reportedIds.add(context.id)) {
                         val until = t0.plusSeconds(sync.minutes * 60)
                         throw ResourceUnavailableException(until, "quota used up", sync.partner)
                     }
                 }
             }
     }
+
+    /**
+     * A task whose handler reports the task's own resource waits behind the block (ADR 0078), as a queue on the
+     * store sees it. The clock moves by a second per handler run, so a report has a time of its own.
+     */
+    @Nested
+    inner class ReportedResource {
+        private val clock = MutableClock(t0)
+        private val until = t0.plusSeconds(3600)
+        private val ran = mutableListOf<String>()
+        private val reasonsWhileRunning = mutableListOf<String?>()
+        private var isUnavailable = true
+
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = ["partner-api"])
+        fun `resource unavailable - own resource, named or not - PENDING with the reason, the attempt taken back`(
+            named: String?,
+        ) = runBlocking<Unit> {
+            // Arrange
+            val queue = queue { throw ResourceUnavailableException(until, "quota used up", named) }
+            val id = queue.enqueue(orderType, Order("acme"))
+
+            queue.runPending()
+
+            // Assert
+            val task = queue.find(id)!!
+            assertThat(task.status).isEqualTo(TaskStatus.PENDING)
+            assertThat(task.statusReason).isEqualTo("quota used up")
+            assertThat(task.attempts).isZero()
+            assertThat(task.runAt).isEqualTo(t0.plusSeconds(1))
+            assertThat(ran).containsExactly("acme")
+        }
+
+        @Test
+        fun `resource unavailable - own resource with a wildcard in its name - PENDING behind the escaped block`() =
+            runBlocking<Unit> {
+                // Arrange
+                val queue = queue { throw ResourceUnavailableException(until, "quota used up", "shop_1") }
+                val id = queue.enqueue(orderType, Order("acme")) { resource = "shop_1" }
+
+                queue.runPending()
+
+                // Assert
+                assertThat(queue.find(id)!!.status).isEqualTo(TaskStatus.PENDING)
+                assertThat(ran).containsExactly("acme")
+            }
+
+        @Test
+        fun `resource unavailable - the block's time has come - runs again without a status reason, one attempt`() =
+            runBlocking<Unit> {
+                // Arrange
+                val queue = queue { reportWhileUnavailable() }
+                val id = queue.enqueue(orderType, Order("acme"))
+                queue.runPending()
+                isUnavailable = false
+                clock.now = clock.now.plusSeconds(3600)
+
+                queue.runPending()
+
+                // Assert
+                val task = queue.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.SUCCEEDED)
+                assertThat(task.attempts).isOne()
+                assertThat(reasonsWhileRunning).containsExactly(null, null)
+            }
+
+        @Test
+        fun `unblock - before the block's time - the reporting task and a waiting one both run`() =
+            runBlocking<Unit> {
+                // Arrange
+                val queue = queue { reportWhileUnavailable() }
+                val reporting = queue.enqueue(orderType, Order("acme"))
+                val waiting = queue.enqueue(orderType, Order("globex"))
+                queue.runPending()
+                isUnavailable = false
+
+                queue.resources.unblock("partner-api")
+                queue.runPending()
+
+                // Assert
+                assertThat(queue.find(reporting)!!.status).isEqualTo(TaskStatus.SUCCEEDED)
+                assertThat(queue.find(waiting)!!.status).isEqualTo(TaskStatus.SUCCEEDED)
+            }
+
+        @Test
+        fun `unblock - the exception named another resource - the task stays SCHEDULED until the time it gave`() =
+            runBlocking<Unit> {
+                // Arrange
+                val queue = queue { throw ResourceUnavailableException(until, "gateway down", "gateway") }
+                val id = queue.enqueue(orderType, Order("acme"))
+                queue.runPending()
+
+                queue.resources.unblock("gateway")
+                queue.runPending()
+
+                // Assert
+                val task = queue.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(task.runAt).isEqualTo(until)
+            }
+
+        @Test
+        fun `unblock - task deferred with RetryLaterException - stays SCHEDULED until the time it gave`() =
+            runBlocking<Unit> {
+                // Arrange: the resource is blocked while the handler runs
+                val queue =
+                    queue {
+                        blockPartner()
+                        throw RetryLaterException(until, "export not ready")
+                    }
+                val id = queue.enqueue(orderType, Order("acme"))
+                queue.runPending()
+
+                queue.resources.unblock("partner-api")
+                queue.runPending()
+
+                // Assert
+                val task = queue.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(task.runAt).isEqualTo(until)
+            }
+
+        @Test
+        fun `resource unavailable - oldest task reports on every run - the ones due before its report run first`() =
+            runBlocking<Unit> {
+                // Arrange
+                val queue =
+                    queue { order ->
+                        if (order.customer == "acme") {
+                            throw ResourceUnavailableException(clock.now.plusSeconds(60), "quota used up")
+                        }
+                    }
+                listOf("acme", "globex", "initech").forEach { customer ->
+                    queue.enqueue(orderType, Order(customer))
+                }
+                queue.runPending()
+                clock.now = clock.now.plusSeconds(60)
+
+                queue.runPending()
+
+                assertThat(ran).containsExactly("acme", "globex", "initech", "acme")
+            }
+
+        @Test
+        fun `resource unavailable - follow-up collected before the report - no follow-up is stored`() =
+            runBlocking<Unit> {
+                // Arrange
+                val queue =
+                    queue { order ->
+                        enqueue(orderType, Order("${order.customer}-receipt"))
+                        reportWhileUnavailable()
+                    }
+                val id = queue.enqueue(orderType, Order("acme"))
+
+                queue.runPending()
+
+                assertThat(queue.readTasks(TaskQuery()).map { it.id }).containsExactly(id)
+            }
+
+        @Test
+        fun `resource unavailable - occurrence of a schedule - the next one comes only after the task succeeded`() =
+            runBlocking<Unit> {
+                // Arrange
+                val hourly = Schedule.every(Duration.ofHours(1))
+                val queue = queue(hourly) { reportWhileUnavailable() }
+                queue.runPending()
+                clock.now = queue.readTasks(TaskQuery()).single().runAt
+                queue.runPending()
+                val whileWaiting = queue.readTasks(TaskQuery()).map { it.status }
+                isUnavailable = false
+
+                queue.resources.unblock("partner-api")
+                queue.runPending()
+
+                // Assert
+                assertThat(whileWaiting).containsExactly(TaskStatus.PENDING)
+                assertThat(queue.readTasks(TaskQuery()).map { it.status })
+                    .containsExactlyInAnyOrder(TaskStatus.SUCCEEDED, TaskStatus.SCHEDULED)
+            }
+
+        @Test
+        fun `cancel - task behind its block, no reason given - CANCELLED with the reason of the report`() =
+            runBlocking<Unit> {
+                // Arrange
+                val queue = queue { reportWhileUnavailable() }
+                val id = queue.enqueue(orderType, Order("acme"))
+                queue.runPending()
+
+                queue.cancel(id, actor = "grace")
+
+                // Assert
+                val task = queue.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.CANCELLED)
+                assertThat(task.statusReason).isEqualTo("quota used up")
+            }
+
+        @Test
+        fun `hold - task that reports on every run, held before unblock - the others run, no new block`() =
+            runBlocking<Unit> {
+                // Arrange
+                val queue = queue { order -> if (order.customer == "acme") reportWhileUnavailable() }
+                val reporting = queue.enqueue(orderType, Order("acme"))
+                val waiting = queue.enqueue(orderType, Order("globex"))
+                queue.runPending()
+
+                // Act
+                queue.hold(reporting, actor = "grace", reason = "reports on every run")
+                queue.resources.unblock("partner-api")
+                queue.runPending()
+
+                // Assert
+                assertThat(queue.find(reporting)!!.statusReason).isEqualTo("reports on every run")
+                assertThat(queue.find(waiting)!!.status).isEqualTo(TaskStatus.SUCCEEDED)
+                assertThat(queue.resources.readBlocks()).isEmpty()
+            }
+
+        private val orderType =
+            TaskType.json<Order>(
+                "ship-order",
+                retryPolicy = NoRetryPolicy,
+                resource = TaskResourceAssignment.fixed("partner-api"),
+            )
+
+        private fun reportWhileUnavailable() {
+            if (isUnavailable) throw ResourceUnavailableException(clock.now.plusSeconds(3600), "quota used up")
+        }
+
+        private suspend fun blockPartner() =
+            store.runInTransaction {
+                store.resourceBlocks!!.block(it, "partner-api", until, "maintenance window", clock.now)
+            }
+
+        /** A queue whose handler notes the run and its status reason, lets a second pass and calls [handle]. */
+        private fun queue(
+            schedule: Schedule? = null,
+            handle: suspend TaskContext<Long>.(Order) -> Unit,
+        ): Pendenz<Long> =
+            Pendenz.create {
+                store(store)
+                clock(clock)
+                register(orderType) { context, order ->
+                    ran += order.customer
+                    reasonsWhileRunning += store.runInTransaction { store.find(it, context.id) }!!.statusReason
+                    clock.now = clock.now.plusSeconds(1)
+                    context.handle(order)
+                }
+                if (schedule != null) {
+                    schedule("hourly-order", orderType, Order("all"), schedule)
+                }
+            }
+    }
+
+    @Serializable
+    data class Order(
+        val customer: String,
+    )
 
     /** Reports [partner], or the task's own resource when that is null, for [minutes] if it [isUnavailable]. */
     @Serializable

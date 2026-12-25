@@ -126,10 +126,8 @@ internal class OutcomeWriter<ID : Any>(
                 val started = cycleStarter!!.start(transaction, start, now)
                 events += { started.report(it) }
             }
-            // A task that waits for its next attempt or is held is still open: its series gets no occurrence
-            if (outcome !is TaskRunOutcome.Retry && outcome !is TaskRunOutcome.Deferred &&
-                outcome !is TaskRunOutcome.HandedOver
-            ) {
+            // A task that waits for its next run or is held is still open: its series gets no occurrence
+            if (isFinishing(outcome)) {
                 val next = occurrences.ensureOpenOccurrenceAfterOutcome(transaction, task.createdBy, task.type, now)
                 if (next != null) events += { next.report(it) }
             }
@@ -243,6 +241,16 @@ internal class OutcomeWriter<ID : Any>(
             )
             val bare = createOutcomeWithoutProvenance(outcome)
             store.runInTransaction { store.finish(it, task.id, task.version, bare, now) }
+        }
+
+    /** Whether [outcome] ends the task; every other one leaves it open. */
+    private fun isFinishing(outcome: TaskRunOutcome): Boolean =
+        when (outcome) {
+            is TaskRunOutcome.Succeeded, is TaskRunOutcome.Rejected, is TaskRunOutcome.Failed -> true
+
+            is TaskRunOutcome.Retry, is TaskRunOutcome.Deferred, is TaskRunOutcome.Blocked,
+            is TaskRunOutcome.HandedOver,
+            -> false
         }
 
     private fun createOutcomeWithoutProvenance(outcome: TaskRunOutcome): TaskRunOutcome =

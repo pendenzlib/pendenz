@@ -1983,6 +1983,14 @@ public abstract interface class io/github/pendenzlib/store/TaskRunOutcome {
 	public abstract fun getProvenance ()Ljava/util/Map;
 }
 
+public final class io/github/pendenzlib/store/TaskRunOutcome$Blocked : io/github/pendenzlib/store/TaskRunOutcome {
+	public fun <init> (Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getProvenance ()Ljava/util/Map;
+	public final fun getReason ()Ljava/lang/String;
+}
+
 public final class io/github/pendenzlib/store/TaskRunOutcome$Deferred : io/github/pendenzlib/store/TaskRunOutcome {
 	public fun <init> (Ljava/time/Instant;Ljava/lang/String;)V
 	public fun <init> (Ljava/time/Instant;Ljava/lang/String;Ljava/util/Map;)V

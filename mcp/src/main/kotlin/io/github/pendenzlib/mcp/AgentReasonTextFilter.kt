@@ -5,7 +5,8 @@ import io.github.pendenzlib.TaskRecord
 /**
  * What `get_task` and the answer of an enqueue tool tell the agent of a
  * task's status reason, as `reason` (ADR 0056): why the task is held,
- * cancelled or deferred, or why a validator refused its result. A rule
+ * cancelled or deferred, why its handler reported the resource it waits for
+ * as unavailable (ADR 0078), or why a validator refused its result. A rule
  * that shows some reasons and keeps others, such as the reason of a
  * hand-over, decides over the status of the task.
  */

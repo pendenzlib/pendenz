@@ -18,6 +18,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import java.sql.Connection
 import java.time.Duration
 import java.time.Instant
@@ -213,6 +215,32 @@ class HandlerDecisionEndToEndTest {
                 assertThat(ran).containsExactly("acme")
             }
 
+        @ParameterizedTest
+        @ValueSource(
+            strings = [
+                "DELETE FROM %s WHERE name = 'partner-api'",
+                "UPDATE %s SET blocked_until = '2026-11-04T08:59:00Z' WHERE name = 'partner-api'",
+            ],
+        )
+        fun `block - operator ends it early with SQL - the task that reported it runs at the next poll`(sql: String) =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz =
+                    pendenz { _, s ->
+                        ran += s.customer
+                        if (ran.size == 1) throw ResourceUnavailableException(inAnHour, "quota used up")
+                    }
+                val id = pendenz.enqueue(syncType, Sync("acme")) { resource = "partner-api" }
+                pendenz.runPending()
+                db.sql(sql.format(blockTable.name))
+
+                pendenz.runPending()
+
+                // Assert
+                assertThat(ran).containsExactly("acme", "acme")
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.SUCCEEDED)
+            }
+
         @Test
         fun `unblock - another transaction deletes both rows in the other order - both end, no deadlock`() =
             runBlocking<Unit> {
@@ -274,7 +302,7 @@ class HandlerDecisionEndToEndTest {
             }
 
         @Test
-        fun `resource unavailable - 200 underscores, generated tables - SCHEDULED, the block is written`() =
+        fun `resource unavailable - 200 underscores, generated tables - PENDING, the block is written`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = quotaUntil(inAnHour)
@@ -283,7 +311,7 @@ class HandlerDecisionEndToEndTest {
                 pendenz.runPending()
 
                 // Assert
-                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.PENDING)
                 assertThat(db.count("SELECT count(*) FROM ${blockTable.name}")).isOne()
             }
 

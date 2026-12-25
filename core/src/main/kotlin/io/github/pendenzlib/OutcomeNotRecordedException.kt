@@ -37,7 +37,7 @@ public class OutcomeNotRecordedException(
                     is TaskRunOutcome.Succeeded -> TaskStatus.SUCCEEDED.name
                     is TaskRunOutcome.Rejected -> TaskStatus.FAILED.name
                     is TaskRunOutcome.HandedOver -> TaskStatus.ON_HOLD.name
-                    is TaskRunOutcome.Deferred -> "deferral"
+                    is TaskRunOutcome.Deferred, is TaskRunOutcome.Blocked -> "deferral"
                     is TaskRunOutcome.Retry -> TaskStatus.SCHEDULED.name
                     is TaskRunOutcome.Failed -> TaskStatus.FAILED.name
                 }

@@ -246,12 +246,38 @@ internal class TaskRunner<ID : Any>(
     ) {
         ended.resourceBlock?.let { listener.onResourceBlocked(it.name, it.blockedUntil, it.reason) }
         when (val outcome = ended.outcome) {
-            is TaskRunOutcome.Succeeded -> listener.onSucceeded(context, duration)
-            is TaskRunOutcome.Rejected -> listener.onRejected(context, outcome.reason)
-            is TaskRunOutcome.Retry -> listener.onRetryScheduled(context, ended.cause!!, outcome.runAt)
-            is TaskRunOutcome.Failed -> listener.onFailed(context, ended.cause!!)
-            is TaskRunOutcome.Deferred -> listener.onDeferred(context, outcome.runAt, ended.reason!!)
-            is TaskRunOutcome.HandedOver -> listener.onHandedOver(context, outcome.reason)
+            is TaskRunOutcome.Succeeded -> {
+                listener.onSucceeded(context, duration)
+            }
+
+            is TaskRunOutcome.Rejected -> {
+                listener.onRejected(context, outcome.reason)
+            }
+
+            is TaskRunOutcome.Retry -> {
+                listener.onRetryScheduled(context, ended.cause!!, outcome.runAt)
+            }
+
+            is TaskRunOutcome.Failed -> {
+                listener.onFailed(context, ended.cause!!)
+            }
+
+            is TaskRunOutcome.Deferred -> {
+                listener.onDeferred(context, outcome.runAt, ended.reason!!)
+            }
+
+            // Behind its block, the task waits for the time the handler gave the block (ADR 0078)
+            is TaskRunOutcome.Blocked -> {
+                listener.onDeferred(
+                    context,
+                    ended.resourceBlock!!.blockedUntil,
+                    ended.reason!!,
+                )
+            }
+
+            is TaskRunOutcome.HandedOver -> {
+                listener.onHandedOver(context, outcome.reason)
+            }
         }
     }
 

@@ -113,7 +113,9 @@ public interface SqlDialect {
  * @property lockTasksWithExpiredLock binds the RUNNING status, now, the task types as a string array, the ids to
  *   leave out as an array of the id type, the limit; returns the same columns as [claim] plus lockedBy and lockedUntil,
  *   the longest expired first, locked with `FOR UPDATE SKIP LOCKED` (ADR 0050).
- * @property claim binds the PENDING status, now, the task types as a string array, [the resource filter,] the
+ * @property claim clears the status reason column, as the two statements for a lane do: a PENDING task has a
+ *   reason while it waits behind the block it reported (ADR 0078). Binds the PENDING status, now, the task
+ *   types as a string array, [the resource filter,] the
  *   limit, the RUNNING status, the worker id, the lock deadline; returns id, type, attempts, version, createdBy,
  *   payloadVersion, lane, priority, resource, parentId, correlationId, runAt, createdAt and every payload column. With
  *   a limit table or a block table, the resource filter is four string arrays: the full resources, the paused
@@ -135,7 +137,8 @@ public interface SqlDialect {
  * @property finish binds the new status, the new runAt or null, whether the error column keeps its text (true
  *   for a hand-over), the error or null, the status reason or null, finishedAt or null, the result JSON or
  *   null, the provenance JSON or null, id, expected version, the RUNNING status (ADR 0056).
- * @property defer binds the SCHEDULED status, the new runAt, the reason for the status reason column, the
+ * @property defer binds the new status, SCHEDULED for a deferral and PENDING for a task that waits behind the
+ *   block it reported (ADR 0078), the new runAt, the reason for the status reason column, the
  *   provenance JSON or null, id, expected version, the RUNNING status; leaves the error column and takes back
  *   the attempt the claim counted (ADR 0035, ADR 0056).
  * @property release binds the PENDING status, id, expected version, the RUNNING status.

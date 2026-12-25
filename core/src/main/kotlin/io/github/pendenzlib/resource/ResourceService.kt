@@ -99,7 +99,9 @@ public class ResourceService internal constructor(
      * Lifts the block of [name]; its tasks are claimed again from the next poll on. Returns whether there was
      * one. [name] is the name of the row, as [readBlocks] returns it, or the resource a handler reported:
      * `shop_1` also lifts the block of the row `shop\_1` (ADR 0077). The task whose handler reported the block
-     * is not freed: it stays `SCHEDULED` until the time the handler gave.
+     * is freed with the others when it reported its own resource (ADR 0078); one that reported another resource
+     * stays `SCHEDULED` until the time the handler gave. A task whose handler reports the resource on every run
+     * blocks it again.
      *
      * A name with `%`, `_` or a backslash takes two transactions, one per row. When the second one fails, the
      * first row is gone and the call throws; it can be repeated. In a transaction of the caller that the
