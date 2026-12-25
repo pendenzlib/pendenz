@@ -9,6 +9,7 @@ import io.github.pendenzlib.testing.PostgresDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
 import org.awaitility.kotlin.atMost
@@ -338,6 +339,13 @@ class HandlerDecisionEndToEndTest {
                     "'BEGIN RAISE EXCEPTION ''this row is closed''; END'; " +
                     "CREATE TRIGGER refuse BEFORE UPDATE ON %1${'$'}s FOR EACH ROW " +
                     "WHEN (OLD.status = 'RUNNING' AND NEW.status = 'PENDING') EXECUTE FUNCTION %1${'$'}s_refuse()",
+                // Refuses the first deferral as well; a sequence keeps its count when the write is rolled back
+                "CREATE SEQUENCE %1${'$'}s_tries; " +
+                    "CREATE FUNCTION %1${'$'}s_refuse() RETURNS trigger LANGUAGE plpgsql AS " +
+                    "'BEGIN IF NEW.status = ''PENDING'' OR nextval(''%1${'$'}s_tries'') = 1 THEN " +
+                    "RAISE EXCEPTION ''this row is closed''; END IF; RETURN NEW; END'; " +
+                    "CREATE TRIGGER refuse BEFORE UPDATE ON %1${'$'}s FOR EACH ROW " +
+                    "WHEN (OLD.status = 'RUNNING') EXECUTE FUNCTION %1${'$'}s_refuse()",
             ],
         )
         fun `resource unavailable - table refuses the row as PENDING - SCHEDULED at the given time, block written`(
@@ -356,9 +364,8 @@ class HandlerDecisionEndToEndTest {
                 }
             val id = pendenz.enqueue(syncType, Sync("acme")) { resource = "partner-api" }
 
-            // Act: half the lock timeout bounds how long a refusal by a trigger is repeated
-            val options = WorkerOptions(lockTimeout = Duration.ofSeconds(1), heartbeatInterval = Duration.ofMillis(250))
-            pendenz.runPending(options)
+            // Act: far below half the lock timeout, for which a refusal by a trigger is repeated
+            withTimeout(10_000) { pendenz.runPending() }
 
             // Assert
             val task = pendenz.find(id)!!

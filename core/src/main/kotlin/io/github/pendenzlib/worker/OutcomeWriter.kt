@@ -53,9 +53,7 @@ internal class RecordedRunOutcome<ID : Any>(
  * unavailable is blocked with it (ADR 0035). A write that still fails
  * after its repeats is followed by a second one of the row alone, so
  * that the task leaves RUNNING with the cause instead of waiting for its
- * lock to expire (ADR 0048). A task that was to wait behind its block is
- * deferred before that, when the table does not take it as PENDING
- * (ADR 0078). When the write of the row alone is refused too, the row is
+ * lock to expire (ADR 0048). When the write of the row alone is refused too, the row is
  * written a last time without the provenance of the handler.
  */
 internal class OutcomeWriter<ID : Any>(
@@ -82,47 +80,43 @@ internal class OutcomeWriter<ID : Any>(
     ): RecordedRunOutcome<ID>? {
         val now = clock.instant()
         return try {
-            writeWithRetries(task) { writeAll(task, context, ended, now) }
-        } catch (exception: CancellationException) {
-            throw exception
-        } catch (exception: Exception) {
-            val block = ended.resourceBlock
-            if (ended.outcome is TaskRunOutcome.Blocked && block != null && RefusedWriteDetector.isAnswer(exception)) {
-                writeDeferral(task, context, ended, block, exception)
-            } else {
-                writeRowAlone(task, context, ended, exception)
-            }
-        }
-    }
-
-    /**
-     * The database did not take the outcome of a task that is to wait `PENDING` behind [block]: a rule of the
-     * table may allow one `PENDING` row per customer, for example. The task is deferred to the time of the
-     * block instead, in one transaction with the block, so that neither is lost (ADR 0078). When that write
-     * fails too, the row alone is written.
-     */
-    @Suppress("TooGenericExceptionCaught") // whatever the store throws, the attempt must still get an outcome
-    private suspend fun writeDeferral(
-        task: ClaimedTask<ID>,
-        context: TaskContext<ID>,
-        ended: EndedRun,
-        block: RequestedResourceBlock,
-        failure: Exception,
-    ): RecordedRunOutcome<ID>? {
-        log.warn(
-            "worker {} could not record task {} as PENDING behind the block of its resource, deferring it to {}",
-            workerId,
-            task.id,
-            block.blockedUntil,
-            failure,
-        )
-        val outcome = TaskRunOutcome.Deferred(block.blockedUntil, block.reason, ended.outcome.provenance)
-        return try {
-            writeAll(task, context, EndedRun(outcome, ended.cause, block, ended.reason), clock.instant())
+            writeWithRetries(task) { writeOnce(task, context, ended, now) }
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
             writeRowAlone(task, context, ended, exception)
+        }
+    }
+
+    /**
+     * One try of the write, repeated by [writeWithRetries]. A table may refuse the row of a task that is to
+     * wait `PENDING` behind its block, by a rule such as one `PENDING` row per customer. When the database
+     * answers with an error, the task is deferred to the time of the block at once, in one transaction with
+     * the block, so that the block does not wait for the repeats (ADR 0078).
+     */
+    @Suppress("TooGenericExceptionCaught") // a store may wrap the answer in an exception of its own
+    private suspend fun writeOnce(
+        task: ClaimedTask<ID>,
+        context: TaskContext<ID>,
+        ended: EndedRun,
+        now: Instant,
+    ): RecordedRunOutcome<ID>? {
+        val deferral = createDeferralBehindBlock(ended) ?: return writeAll(task, context, ended, now)
+        return try {
+            writeAll(task, context, ended, now)
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            if (!RefusedWriteDetector.isAnswer(exception)) throw exception
+            val recorded = writeAll(task, context, deferral, now)
+            log.warn(
+                "worker {} could not record task {} as PENDING behind the block of its resource, it is deferred to " +
+                    "the time of the block",
+                workerId,
+                task.id,
+                exception,
+            )
+            recorded
         }
     }
 
@@ -347,6 +341,14 @@ internal class OutcomeWriter<ID : Any>(
         const val MAX_PAUSE_MILLIS = 5_000L
         const val NANOS_PER_MILLI = 1_000_000L
     }
+}
+
+/** For a run whose task is to wait behind its block: the deferral to the time of that block; null for others. */
+private fun createDeferralBehindBlock(ended: EndedRun): EndedRun? {
+    val block = ended.resourceBlock
+    if (ended.outcome !is TaskRunOutcome.Blocked || block == null) return null
+    val outcome = TaskRunOutcome.Deferred(block.blockedUntil, block.reason, ended.outcome.provenance)
+    return EndedRun(outcome, ended.cause, block, ended.reason)
 }
 
 /** Whether [outcome] ends the task; every other one leaves it open. */
