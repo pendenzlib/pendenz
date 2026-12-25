@@ -380,16 +380,22 @@ All seven as proposed.
   was accepted before this ADR. Reproduced on PostgreSQL with both
   states of the code.
 
-  Decided by the maintainer: when the write of `Blocked` fails with an
-  answer of the database after its repeats, the worker writes `Deferred`
-  at the time of the block, with the block, once. The row is then what it
-  was before this ADR, and lifting the block does not free it. When that
-  write fails too, ADR 0048 applies as before. It applies to any answer
-  and not only to the SQL states ADR 0048 calls refused, since a trigger
-  that raises an exception without an error code has none of them.
-- The write that is refused is repeated first, for
-  `refusedWriteRetryPeriod` or half the lock timeout, as ADR 0048
-  decides.
+  Decided by the maintainer: when the database answers the write of
+  `Blocked` with an error, the worker at once writes `Deferred` at the
+  time of the block, with the block. The row is then what it was before
+  this ADR, and lifting the block does not free it. When that write
+  fails too, the repeats of ADR 0048 cover both writes together, and what
+  follows them is unchanged. It applies to any answer and not only to
+  the SQL states ADR 0048 calls refused, since a trigger that raises an
+  exception without an error code has none of them.
+- **The first form of this was replaced.** It wrote `Deferred` once,
+  after the repeats of `Blocked`. A code review found that a trigger
+  without an error code delayed the block by up to half the lock
+  timeout, 30 s by default, and that a brief failure of the single write
+  ended the task as a failed attempt without the block.
+- The price: a passing error, such as a deadlock on the row of the
+  block, also leads to `SCHEDULED`. The task runs at the time its
+  handler gave; only the lifting of the block does not free it.
 - On such a table, a task that waits behind its block counts as the one
   `PENDING` row of the customer: the insert of another one is refused
   for as long as the block lasts. As `SCHEDULED` it did not count. The

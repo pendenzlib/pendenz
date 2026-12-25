@@ -880,14 +880,14 @@ timeout.
 | succeeded, was rejected, deferred or handed over | refused | `refusedWriteRetryPeriod` | a failed attempt; `FAILED` under `ExponentialBackoffRetryPolicy` | `outcome SUCCEEDED could not be recorded: ...` |
 | succeeded, was rejected, deferred or handed over | failed otherwise | half the lock timeout | a failed attempt; the next attempt under `ExponentialBackoffRetryPolicy` | `outcome SUCCEEDED could not be recorded: ...` |
 
-A task whose handler reported the task's own resource as unavailable has
-one write more. It is to wait as `PENDING` behind the block, and a table
-can refuse that, by a trigger or a rule such as
-`UNIQUE (customer_id) WHERE status = 'PENDING'` while another task of the
-customer waits. The worker then writes it as `SCHEDULED` at the time the
-handler gave, together with the block, and logs that at WARN. Lifting
-the block does not free this task. Only when that write fails as well is
-the attempt recorded as in the table above
+A task whose handler reported the task's own resource as unavailable is
+to wait as `PENDING` behind the block, and a table can refuse that, by a
+trigger or a rule such as `UNIQUE (customer_id) WHERE status = 'PENDING'`
+while another task of the customer waits. When the database answers that
+write with an error, the worker at once writes the task as `SCHEDULED`
+at the time the handler gave, together with the block, and logs it at
+WARN. Lifting the block does not free this task. When that write fails
+as well, the two are repeated together as described above
 ([ADR 0078](adr/0078-a-task-behind-the-block-it-reported.md)).
 
 The second write carries the provenance the handler attached. When the
