@@ -99,14 +99,19 @@ public class ResourceService internal constructor(
      * Lifts the block of [name]; its tasks are claimed again from the next poll on. Returns whether there was
      * one. [name] is the name of the row, as [readBlocks] returns it, or the resource a handler reported:
      * `shop_1` also lifts the block of the row `shop\_1` (ADR 0077).
+     *
+     * A name with `%`, `_` or a backslash takes two transactions, one per row. When the second one fails, the
+     * first row is gone and the call throws; it can be repeated. In a transaction of the caller that the
+     * connection provider joins, both rows stay locked until its end, and a maintenance sweep that deletes the
+     * same two expired rows at that moment can end in a deadlock, which PostgreSQL resolves by failing one side.
      */
     public suspend fun unblock(name: String): Boolean {
         val reportedName = createExactLikePattern(name)
-        return store.runInTransaction { transaction ->
-            val lifted = blockStore.unblock(transaction, name)
-            val liftedReported = reportedName != name && blockStore.unblock(transaction, reportedName)
-            lifted || liftedReported
-        }
+        val lifted = store.runInTransaction { blockStore.unblock(it, name) }
+        if (reportedName == name) return lifted
+        // Not in one transaction: the sweep locks the same two rows, possibly in the other order
+        val liftedReported = store.runInTransaction { blockStore.unblock(it, reportedName) }
+        return lifted || liftedReported
     }
 
     /** Every resource block, by name, including expired ones the maintenance sweep has not deleted yet. */
