@@ -27,7 +27,6 @@ import io.github.pendenzlib.store.ExpiredLock
 import io.github.pendenzlib.store.InsertedTask
 import io.github.pendenzlib.store.NewTask
 import io.github.pendenzlib.store.ResourceBlockStore
-import io.github.pendenzlib.store.ResourceExclusion
 import io.github.pendenzlib.store.ResourceLimitStore
 import io.github.pendenzlib.store.ResourceRateStore
 import io.github.pendenzlib.store.StoreClaimRequest
@@ -116,6 +115,7 @@ public class JdbcTaskStore<ID : Any>
 
         /** Whether the claim statements carry the resource filter: with limits or blocks (ADR 0029, ADR 0035). */
         private val filtersResources = limitTable != null || blockTable != null
+        private val dueGroupReader = JdbcDueGroupReader(sql, taskTable, filtersResources)
 
         override val cycles: CycleStore<ID>? =
             cycleTable?.let {
@@ -232,7 +232,7 @@ public class JdbcTaskStore<ID : Any>
                 bind.setString(TaskStatus.PENDING.name)
                 bind.setInstant(request.now)
                 bind.setStringArray(connection, types)
-                bind.setResourceExclusion(connection, request.resourceExclusion)
+                if (filtersResources) bind.setResourceExclusion(connection, request.resourceExclusion)
                 bind.setInt(limit)
                 bind.setClaimRequest(request)
             }) { resultSet -> resultSet.readClaimedTasks(request.now) }
@@ -244,25 +244,7 @@ public class JdbcTaskStore<ID : Any>
             request: StoreClaimRequest,
         ): List<ClaimGroup> {
             if (types.isEmpty()) return emptyList()
-            val connection = transaction.jdbc
-            return connection.runQuery(sql.readDueGroups, { bind ->
-                bind.setString(TaskStatus.PENDING.name)
-                bind.setInstant(request.now)
-                bind.setStringArray(connection, types)
-                bind.setResourceExclusion(connection, request.resourceExclusion)
-            }) { resultSet ->
-                buildList {
-                    while (resultSet.next()) {
-                        add(
-                            ClaimGroup(
-                                resultSet.getInt(names.priority),
-                                resultSet.getString(names.type),
-                                resultSet.getString(names.lane),
-                            ),
-                        )
-                    }
-                }
-            }
+            return dueGroupReader.readDueGroups(transaction.jdbc, types, request)
         }
 
         override fun claimFromGroup(
@@ -280,7 +262,7 @@ public class JdbcTaskStore<ID : Any>
                 bind.setString(group.type)
                 if (lane != null) bind.setString(lane)
                 bind.setInt(group.priority)
-                bind.setResourceExclusion(connection, request.resourceExclusion)
+                if (filtersResources) bind.setResourceExclusion(connection, request.resourceExclusion)
                 bind.setInt(limit)
                 bind.setClaimRequest(request)
             }) { resultSet -> resultSet.readClaimedTasks(request.now) }
@@ -304,18 +286,6 @@ public class JdbcTaskStore<ID : Any>
                     }
                 }
             }
-
-        /** The resource filter's four arrays, bound only where the statements carry the condition. */
-        private fun SqlParameterBinder.setResourceExclusion(
-            connection: Connection,
-            filter: ResourceExclusion,
-        ) {
-            if (!filtersResources) return
-            setStringArray(connection, filter.fullResources)
-            setStringArray(connection, filter.pausedPatterns)
-            setStringArray(connection, filter.otherPatterns)
-            setStringArray(connection, filter.blockedPatterns)
-        }
 
         private fun SqlParameterBinder.setClaimRequest(request: StoreClaimRequest) {
             setString(TaskStatus.RUNNING.name)

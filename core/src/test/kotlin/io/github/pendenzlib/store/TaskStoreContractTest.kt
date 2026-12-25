@@ -23,6 +23,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -521,6 +522,62 @@ abstract class TaskStoreContractTest : StoreContract() {
                     ClaimGroup(0, "greet", "cycle-1"),
                     ClaimGroup(0, "greet", null),
                 )
+            }
+
+        @Test
+        fun `readDueGroups - two types, lanes and singles, two priorities - each group once, in order`() =
+            runBlocking<Unit> {
+                // Arrange
+                val lanes = listOf("tenant-a", "tenant-b", null)
+                val tasks =
+                    listOf(0, 5).flatMap { priority ->
+                        lanes.flatMap { lane ->
+                            listOf("remind", "greet", "greet").map { pending(it, "Ada").inLane(lane, priority) }
+                        }
+                    }
+                store.runInTransaction { store.insertAll(it, tasks) }
+
+                val groups = store.runInTransaction { store.readDueGroups(it, listOf("remind", "greet"), t0) }
+
+                val expected =
+                    listOf(5, 0).flatMap { priority ->
+                        listOf("greet", "remind").flatMap { type -> lanes.map { ClaimGroup(priority, type, it) } }
+                    }
+                assertThat(groups).containsExactlyElementsOf(expected)
+            }
+
+        @Test
+        fun `readDueGroups - groups whose only task is not due yet - left out, those behind are listed`() =
+            runBlocking<Unit> {
+                // Arrange
+                val later = t0.plusSeconds(60)
+                val tasks =
+                    listOf(
+                        pending("greet", "Ada", runAt = later).inLane("tenant-a"),
+                        pending("greet", "Bob").inLane("tenant-b"),
+                        pending("greet", "Cleo", runAt = later),
+                        pending("greet", "Dan").inLane(null, priority = 5),
+                    )
+                store.runInTransaction { store.insertAll(it, tasks) }
+
+                val groups = store.runInTransaction { store.readDueGroups(it, setOf("greet"), t0) }
+
+                assertThat(groups).containsExactly(ClaimGroup(5, "greet", null), ClaimGroup(0, "greet", "tenant-b"))
+            }
+
+        @ParameterizedTest
+        @ValueSource(ints = [250, 251])
+        fun `readDueGroups - as many lanes as are walked, and one more - every lane in order`(laneCount: Int) =
+            runBlocking<Unit> {
+                // Arrange
+                val lanes = (1..laneCount).map { "tenant-%03d".format(it) }
+                store.runInTransaction { transaction ->
+                    store.insertAll(transaction, lanes.map { pending("greet", "Ada").inLane(it) })
+                }
+
+                val groups = store.runInTransaction { store.readDueGroups(it, setOf("greet"), t0) }
+
+                assertThat(groups).containsExactlyElementsOf(lanes.map { ClaimGroup(0, "greet", it) })
             }
 
         @Test

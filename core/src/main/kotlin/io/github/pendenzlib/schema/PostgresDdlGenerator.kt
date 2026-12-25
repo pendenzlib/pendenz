@@ -357,7 +357,7 @@ public object PostgresDdlGenerator {
         val finished = inStates(FINISHED_STATUSES)
         val creatorOrder = "${columns.createdBy}, ${columns.createdAt} DESC, ${columns.id} DESC"
         return """
-            |CREATE INDEX ${index("_claim_idx")} ON $quotedTable ($claimColumns);
+            |CREATE INDEX ${index("_claim_idx")} ON $quotedTable ($claimColumns) INCLUDE (${columns.resource});
             |CREATE INDEX ${index("_due_idx")} ON $quotedTable (${columns.runAt}) WHERE $due;
             |CREATE INDEX ${index("_running_idx")} ON $quotedTable (${columns.resource}) WHERE $running;
             |CREATE INDEX ${index("_held_idx")} ON $quotedTable (${columns.resource}) WHERE $held;
