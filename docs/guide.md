@@ -916,6 +916,17 @@ For a constraint violation that is the constraint's name without the
 values of the row; a data exception can quote the refused value there.
 A `LastErrorFormatter` receives the exception and decides otherwise.
 
+The log has more than the stored text. Every failed try is logged with
+the exception of the write, at `WARN` while the write is repeated and at
+`ERROR` when the attempt is recorded without it. That exception is the
+driver's: for a violated constraint its message quotes the values of the
+refused row, the payload of a follow-up or the result of the task
+included. A `LastErrorFormatter` does not change what is logged. Where
+the row must not be in the log, `logServerErrorDetail=false` in the JDBC
+URL makes the PostgreSQL driver leave out the detail that quotes it, for
+every exception on these connections. The first line of a data exception
+can still name a value: `invalid input syntax for type integer: "..."`.
+
 While the write is repeated, the worker keeps the handler's result and
 the task keeps its place among the worker's `parallelism`. A task type
 whose handler is costly to run again sets a longer `refusedWriteRetryPeriod`,
