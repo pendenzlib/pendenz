@@ -10,6 +10,8 @@ import io.github.pendenzlib.store.StoreClaimRequest
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.createLikeRegex
+import io.github.pendenzlib.store.findExactText
+import io.github.pendenzlib.store.resolveLikePattern
 import java.time.Instant
 
 /**
@@ -86,9 +88,10 @@ internal class PollResourceState(
     private val blockedPatterns: List<String>
 
     init {
-        val (patterns, exact) = blocked.partition { name -> name.any { it in LIKE_SPECIAL_CHARACTERS } }
-        blockedExactly = exact.toSet()
-        blockedPatterns = patterns
+        // A name a handler reported is escaped in its row; it is compared as the exact name it stands for (ADR 0077)
+        val exactNames = blocked.associateWith { findExactText(it) }
+        blockedExactly = exactNames.values.filterNotNull().toSet()
+        blockedPatterns = exactNames.filterValues { it == null }.keys.map { resolveLikePattern(it) }
     }
 
     fun createExclusion(): ResourceExclusion {
@@ -101,11 +104,6 @@ internal class PollResourceState(
             limits.otherPatterns,
             blockedPatterns,
         )
-    }
-
-    private companion object {
-        /** A block name with one of these is a `LIKE` pattern; any other matches only itself. */
-        const val LIKE_SPECIAL_CHARACTERS = "%_\\"
     }
 }
 

@@ -1801,9 +1801,12 @@ Resource limits, rates and blocks have their calls too, beside the SQL:
 `resources.readLimits()`; `resources.setRate(name, maxStarts, period)`,
 `resources.removeRate(name)` and `resources.readRates()`;
 `resources.block(name, blockedUntil, reason)`, `resources.unblock(name)` and
-`resources.readBlocks()`. `readBacklog()` counts what
-waits per type and status, `readSchedules()` says where every schedule
-stands.
+`resources.readBlocks()`. A name in these calls is an exact resource or a
+`LIKE` pattern, and `_` in it matches any character unless it is escaped
+as `\_`. `resources.unblock("shop_1")` also lifts the block a handler
+reported for the resource `shop_1`, whose row is `shop\_1`.
+`readBacklog()` counts what waits per type and status, `readSchedules()`
+says where every schedule stands.
 
 ## Test without a database
 

@@ -135,7 +135,7 @@ internal class OutcomeWriter<ID : Any>(
             ended.resourceBlock?.let {
                 store.resourceBlocks?.block(
                     transaction,
-                    it.resource,
+                    it.name,
                     it.blockedUntil,
                     it.reason,
                     now,

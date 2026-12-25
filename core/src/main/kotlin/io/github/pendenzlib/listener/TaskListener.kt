@@ -186,6 +186,8 @@ public interface TaskListener<ID : Any> {
      * before [blockedUntil]: a handler reported it unavailable, or an operator
      * blocked it through the API (ADR 0035). A report that did not extend an
      * existing, longer block is reported too, with the time it asked for.
+     * [resource] is the name of the row: for a report of a handler, `%`, `_`
+     * and a backslash are escaped, `shop\_1` for the resource `shop_1` (ADR 0077).
      */
     public fun onResourceBlocked(
         resource: String,

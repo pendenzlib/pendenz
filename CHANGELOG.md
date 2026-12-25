@@ -96,7 +96,9 @@ Before 1.0, a minor version may break the API; every break is named here.
   blocks live in an optional table (`enableResourceBlocks()`,
   `PostgresDdlGenerator.createResourceBlockTable`) and are operated with SQL or
   `resources.block`, `resources.unblock` and `resources.readBlocks`. The
-  listener
+  block covers exactly the resource the handler reports; `%`, `_` and a
+  backslash in its name are escaped in the row (ADR 0077). A row written
+  with SQL or `resources.block` may be a `LIKE` pattern. The listener
   gains `onDeferred`, `onHandedOver` and `onResourceBlocked`.
 - `TaskInterceptor`, registered with `Pendenz.Builder.interceptor`,
   encloses every handler run inside the execution timeout; in

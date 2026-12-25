@@ -653,6 +653,15 @@ VALUES ('customer:%', now() + interval '2 hours', 'CRM maintenance window')
 ON CONFLICT (name) DO UPDATE SET blocked_until = EXCLUDED.blocked_until, reason = EXCLUDED.reason;
 ```
 
+The row of a block that a handler reported has `%`, `_` and the backslash
+in the name escaped with a backslash
+([ADR 0077](adr/0077-the-name-of-a-block-a-handler-reports.md)). For the
+resource `shop_1`:
+
+```sql
+DELETE FROM pendenz_resource_block WHERE name = 'shop\_1';
+```
+
 ## The whole chain of a task
 
 A handler's follow-ups carry the chain's correlation id and the id of the

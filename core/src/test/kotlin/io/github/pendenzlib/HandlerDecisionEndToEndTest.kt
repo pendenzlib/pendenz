@@ -6,13 +6,19 @@ import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.PostgresDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
+import org.awaitility.kotlin.atMost
+import org.awaitility.kotlin.await
+import org.awaitility.kotlin.untilAsserted
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import java.sql.Connection
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
@@ -208,6 +214,35 @@ class HandlerDecisionEndToEndTest {
             }
 
         @Test
+        fun `unblock - another transaction deletes both rows in the other order - both end, no deadlock`() =
+            runBlocking<Unit> {
+                // Arrange: the other transaction holds the handler's row, as a sweep does that has reached it first
+                val pendenz = pendenz { _, _ -> }
+                pendenz.resources.block("shop_1", inAnHour, "maintenance window")
+                pendenz.resources.block("shop\\_1", inAnHour, "quota used up")
+                db.dataSource.connection.use { other ->
+                    other.autoCommit = false
+                    other.deleteBlock("shop\\_1")
+
+                    // Act
+                    val lifted = async(Dispatchers.IO) { pendenz.resources.unblock("shop_1") }
+                    await atMost Duration.ofSeconds(10) untilAsserted {
+                        assertThat(db.count(WAITING_DELETES.format(blockTable.name))).isOne()
+                    }
+                    other.deleteBlock("shop_1")
+                    other.commit()
+
+                    // Assert
+                    assertThat(lifted.await()).isTrue()
+                    assertThat(pendenz.resources.readBlocks()).isEmpty()
+                }
+            }
+
+        private fun Connection.deleteBlock(name: String) {
+            createStatement().use { it.executeUpdate("DELETE FROM ${blockTable.name} WHERE name = '$name'") }
+        }
+
+        @Test
         fun `runMaintenance - block whose time has passed - its row is deleted`() =
             runBlocking<Unit> {
                 // Arrange
@@ -235,6 +270,35 @@ class HandlerDecisionEndToEndTest {
 
                 pendenz.runPending()
 
+                assertThat(db.count("SELECT count(*) FROM ${blockTable.name}")).isZero()
+            }
+
+        @Test
+        fun `resource unavailable - 200 underscores, generated tables - SCHEDULED, the block is written`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = quotaUntil(inAnHour)
+                val id = pendenz.enqueue(syncType, Sync("acme")) { resource = "_".repeat(200) }
+
+                pendenz.runPending()
+
+                // Assert
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(db.count("SELECT count(*) FROM ${blockTable.name}")).isOne()
+            }
+
+        @Test
+        fun `resource unavailable - escaped name too long for the block table - FAILED, no block written`() =
+            runBlocking<Unit> {
+                // Arrange
+                db.sql("ALTER TABLE ${blockTable.name} ALTER COLUMN name TYPE varchar(200)")
+                val pendenz = quotaUntil(inAnHour)
+                val id = pendenz.enqueue(syncType, Sync("acme")) { resource = "_".repeat(6) + "a".repeat(189) }
+
+                pendenz.runPending()
+
+                // Assert
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.FAILED)
                 assertThat(db.count("SELECT count(*) FROM ${blockTable.name}")).isZero()
             }
 
@@ -296,6 +360,11 @@ class HandlerDecisionEndToEndTest {
         }
 
     companion object {
+        /** Counts the statements that wait for a row of the block table named by `%s`. */
+        private const val WAITING_DELETES =
+            "SELECT count(*) FROM pg_stat_activity " +
+                "WHERE wait_event_type = 'Lock' AND query LIKE 'DELETE FROM%%%s%%'"
+
         @JvmField
         @RegisterExtension
         val db = PostgresDatabase()
