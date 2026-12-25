@@ -1857,12 +1857,16 @@ successor rules go on inserting work while the workers run:
 
 - Remove the `schedule(...)` registrations. Each schedule's open
   occurrence stays as a row; cancel it so no worker runs it on the way
-  out:
+  out, also when it has failed and waits for its next attempt. The
+  condition is on the idempotency key: the follow-ups of an occurrence
+  and the tasks of a cycle it started carry `schedule:` in
+  `created_by` as well, but no such key, and are work that is still
+  open:
 
   ```sql
   UPDATE billing_task
   SET status = 'CANCELLED', finished_at = now(), version = version + 1
-  WHERE created_by LIKE 'schedule:%' AND status IN ('SCHEDULED', 'PENDING');
+  WHERE idempotency_key LIKE 'schedule:%' AND status IN ('SCHEDULED', 'PENDING');
   ```
 
 - Switch every [recurrence](concepts.md#recurring-cycles) off, with
@@ -1901,9 +1905,13 @@ ORDER BY status, task_type;
 ```
 
 - Tasks that are `ON_HOLD` and tasks with a run time far ahead do not
-  finish on their own. Decide per group: resume and let them run, complete or cancel them
-  ([`sql-recipes.md`](sql-recipes.md)), or hand them to the
-  replacement. `FAILED` tasks are finished; look through them the same
+  finish on their own. Decide per group. A held task is resumed and
+  runs, or is completed without running. A task that waits for its run
+  time is [made due](sql-recipes.md#postpone-a-task) and runs; `complete`
+  returns false for it until it is held. Both can be cancelled
+  ([`sql-recipes.md`](sql-recipes.md)). Work that is handed to the
+  replacement is completed or cancelled here in the same way, so that
+  no worker runs it as well. `FAILED` tasks are finished; look through them the same
   way if their work is still owed. Their payload is JSON or plain columns,
   so a query reads it; writing into another library usually goes
   through that library's API.
@@ -1927,10 +1935,16 @@ DROP FUNCTION billing_task_restart, billing_task_complete, billing_task_hold,
 DROP VIEW billing_task_failures, billing_task_stuck, billing_task_on_hold;
 ```
 
-With cycles, the cycle table has a function and a view of its own,
-`billing_cycle_cancel` and `billing_cycle_progress`. Names longer than 63 bytes are shortened with a hash,
-as for the [indexes](#indexes-the-queries-expect); `\df billing_task*`
-and `\dv billing_task*` in `psql` list what is there.
+With cycles, the cycle table has a function and a view of its own:
+
+```sql
+DROP FUNCTION billing_cycle_cancel;
+DROP VIEW billing_cycle_progress;
+```
+
+Names longer than 63 bytes are shortened with a hash,
+as for the [indexes](#indexes-the-queries-expect); `\df billing_*`
+and `\dv billing_*` in `psql` list what is there.
 
 **Keep or drop the tables.** The task table stays readable as an
 archive: payload in JSON or plain columns, the status names as

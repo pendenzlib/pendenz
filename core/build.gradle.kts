@@ -31,11 +31,13 @@ dependencies {
     testImplementation(libs.logback.classic)
 }
 
-// SqlRecipesEndToEndTest runs the statements of this page, so a change to it is a reason to run the tests.
+// Tests run the statements of these pages, so a change to one is a reason to run the tests.
 tasks.withType<Test>().configureEach {
     inputs
-        .file(rootProject.layout.projectDirectory.file("docs/sql-recipes.md"))
-        .withPropertyName("sqlRecipes")
+        .files(
+            rootProject.layout.projectDirectory.file("docs/sql-recipes.md"),
+            rootProject.layout.projectDirectory.file("docs/guide.md"),
+        ).withPropertyName("sqlOfTheDocumentation")
         .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
