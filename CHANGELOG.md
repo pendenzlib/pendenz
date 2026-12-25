@@ -363,6 +363,24 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Changed
 
+- **A long backlog no longer slows the polls** (ADR 0076), with up to 250
+  groups of priority, type and lane that have due tasks. The PostgreSQL
+  store finds the groups by walking the claim index instead of reading
+  every due task. With more groups, and on a table without an index the
+  walk can use, it reads them as before; the second case is logged once
+  per store at INFO. `TaskSql` has two optional statements at its end,
+  `readFirstDueGroups` and `findClaimIndex`; a dialect without them keeps
+  working. The generated claim index includes `resource`. An existing
+  index keeps working; the new form makes polls faster while many tasks
+  wait for a full resource:
+
+  ```sql
+  CREATE INDEX CONCURRENTLY pendenz_task_claim_idx_new
+      ON pendenz_task (status, task_type, lane, priority, run_at, id) INCLUDE (resource);
+  DROP INDEX CONCURRENTLY pendenz_task_claim_idx;
+  ALTER INDEX pendenz_task_claim_idx_new RENAME TO pendenz_task_claim_idx;
+  ```
+
 - **Names follow ADR 0070 and ADR 0071**
   ([types and functions](docs/adr/0070-the-names-of-types-and-functions.md),
   [properties, parameters and constants](docs/adr/0071-the-names-of-properties-parameters-and-constants.md)).

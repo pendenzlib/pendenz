@@ -387,3 +387,39 @@ All eight as proposed.
 7. The log entry about a missing index has the level INFO: a table
    without the index is the application's choice and works as before.
 8. The generated claim index includes `resource`.
+
+## Noted during implementation
+
+- `findClaimIndex` binds nothing. The statement has to name the columns
+  as literals, so it names the table in the same way, and the store does
+  not need to know how a dialect quotes a name.
+- The index must also have the default operator class of its columns. An
+  index with `text_pattern_ops` orders the lanes in another way than the
+  walk compares them.
+- An index without `run_at` is accepted, as the decision says. The walk
+  then reads the rows to see which are due.
+- **The resource condition of a step stands in a `CASE`.** Without it the
+  planner estimates from the statistics that almost no task has a free
+  resource, takes every step for a read of the whole index, and
+  multiplies that by its estimate of about a thousand steps. A plan of
+  that cost is compiled on every run (`jit_above_cost`, on by default):
+  266 ms with 100,000 due tasks on a full resource, of which 244 ms were
+  the compilation. With the `CASE` the same read takes 13 ms, today's 16.
+  A test holds that the plan is not compiled.
+- Measured with the final statements on 2026-12-25, median of 21 runs, in
+  milliseconds, today against walk: 200 tasks in 200 lanes 0.64 and 1.76;
+  200,000 tasks without a lane 15.98 and 0.49; 200,000 in 200 lanes 17.88
+  and 1.94; 100,000 in 100 lanes, all full, 15.92 and 13.29, and with one
+  lane free 16.18 and 14.39. Workers were measured without a pool and with
+  synchronous commit, so the rates are lower than in the context: one
+  worker 17 and 178 tasks per second, four with limits 10 and 291.
+- The read is a class of its own, `JdbcDueGroupReader`, and the two
+  statements are built in `PostgresDueGroupSql`; both are internal. The
+  resource condition is shared with the claims.
+- Two workers of one store that poll for the first time at once may both
+  ask the catalog. The entry in the log is written once.
+- The groups of both statements are the same, so the contract test does
+  not show which one ran. `JdbcDueGroupReaderTest` does, with a dialect in
+  which the other statement fails.
+- The failed query of the catalog is tested on the read of the groups and
+  not on a poll that claims: the poll adds nothing to the rule.

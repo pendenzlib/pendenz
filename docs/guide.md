@@ -246,7 +246,7 @@ suffix, shortened with a hash when they would exceed 63 bytes
 
 | Suffix | Columns | Used by |
 |---|---|---|
-| `_claim_idx` | `(status, task_type, lane, priority, run_at, id)` | every poll: due groups, claims |
+| `_claim_idx` | `(status, task_type, lane, priority, run_at, id) INCLUDE (resource)` | every poll: due groups, claims |
 | `_due_idx` | `(run_at) WHERE status IN ('SCHEDULED')` | every poll: promoting due tasks |
 | `_running_idx` | `(resource) WHERE status = 'RUNNING'` | resource limits, expired locks |
 | `_held_idx` | `(resource) WHERE status = 'CANCELLED' AND locked_by IS NOT NULL` | resource limits, the sweep of locks left by dead workers, the pass for cycles (ADR 0061) |
@@ -260,6 +260,27 @@ Two are left to you: with `FifoClaimStrategy`, add `(status, priority DESC,
 run_at, id)`; to list tasks without a creator filter on a large table,
 add `(created_at DESC, id DESC)`. `locked_until` has no index on
 purpose, so the heartbeat stays a cheap update.
+
+A poll with `FairClaimStrategy` first reads which groups of priority,
+type and lane have due tasks ([ADR 0076](adr/0076-the-read-of-the-due-groups.md)).
+With up to 250 groups the store walks the claim index from one group to
+the next, and the time does not follow the number of tasks that wait.
+With more groups it reads every due task, so a long backlog slows the
+polls. Every lane with due tasks counts, and so does each priority
+within a lane; cycles and tenants are lanes. Measured with one worker, an
+empty handler and 200,000 due tasks: 501 tasks per second with 250 lanes,
+63 with 251.
+
+The walk needs a valid B-tree index without a predicate that begins with
+status and type, in either order, followed by lane and priority, all
+ascending with nulls last and with the collation and the default
+operator class of the column. A store looks for one in the catalog once,
+before its first read of the groups. Without one it reads every due task
+on every poll and logs one entry at INFO that names the columns. An index
+created or dropped later counts from the next start of the application;
+restart it after dropping the claim index, because until then each read
+of the groups can take seconds. `resource` in the index is optional: it
+spares the read of the rows when many tasks wait for a full resource.
 
 ### Privileges of the queue's user
 
