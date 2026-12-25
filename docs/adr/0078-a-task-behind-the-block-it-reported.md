@@ -80,9 +80,37 @@ with a parallelism of 8, handler calls in 5 s, three runs each in turn:
 | today | 288, 288, 320 |
 | `PENDING`, time of the report | 264, 288, 288 |
 
-Not measured: the claims with one more column to set, a worker that does
-not read the blocks, and versions of PostgreSQL other than 17. The
-prototype did not clear the status reason.
+The following was measured in the review of the draft on the same day,
+with the variant that writes the time of the report. Each case ran once.
+
+A task that reports its resource for an hour on every run, while the
+handler succeeds for 20 others; `resources.unblock` once after 1 s, 20
+more tasks a second later, one worker with a parallelism of 1:
+
+| | `SUCCEEDED` | Runs of the reporting task | Blocks at the end |
+|---|---|---|---|
+| today | 40 of 40 | 1 | 0 |
+| `PENDING`, time of the report | 20 of 40 | 2 | 1 |
+
+A task that reports for 300 ms on every run, one worker with a
+parallelism of 1; others that succeeded:
+
+| | Today | `PENDING`, time of the report |
+|---|---|---|
+| the reporting task has a higher priority, 4 s | 0 of 20 | 0 of 20 |
+| it has a lane of its own, the others share one, 4 s | 11 of 20 | 11 of 20 |
+| one other task arrives every 20 ms, 5 s | 131 of 153 | 130 of 157 |
+
+Four tasks that all report for 500 ms, one worker that reads the blocks
+and one that does not, each with a parallelism of 4, 4 s: 32 handler
+calls today, 48 with `PENDING`.
+
+The statement that claims 10 of 100,000 due tasks, 250 runs with and 250
+without `status_reason = NULL`, alternating on one connection: a median
+of 0.312 ms with it and 0.309 ms without. No row had a status reason.
+
+Not measured: versions of PostgreSQL other than 17, and the in-memory
+store. The prototype did not clear the status reason.
 
 ## Decision
 
@@ -111,13 +139,17 @@ In the transaction that writes the block, as today:
 
 - the status `PENDING`;
 - the time of the report as the run time, not the one the task had. The
-  task then stands behind everything that was due before it reported. A
-  task that reports on every run would otherwise be the oldest one after
-  each block and keep the others from running;
+  task then stands behind every task of its priority and lane that was
+  due before it reported. A task that reports on every run would otherwise
+  be the oldest one after each block and keep the others from running;
 - the reason of the handler as the status reason;
 - `attempts` set back to the value before the claim, and the provenance.
 
 The error column keeps what an earlier attempt left.
+
+The task is still open, as a deferred one is: a schedule gets no next
+occurrence, and the follow-ups and cycle starts the handler collected are
+dropped. The next run collects them again.
 
 ### The status reason of a `PENDING` task
 
@@ -162,6 +194,9 @@ written when the outcome is dropped.
   long as it lasts, as it does today.
 - A lifted block does not mean that the resource is back. A task that
   runs into it again reports it again.
+- Priority goes before the run time. A task with a higher priority that
+  reports on every run is the first one after each block and keeps those
+  below it from running, today and with this decision.
 - A poll that read the blocks just before a report commits can claim the
   task once more. It can claim any other task of the resource in the same
   way today (ADR 0035).
@@ -183,7 +218,12 @@ In the contract tests, or with both stores through `runPending`:
   `SCHEDULED`;
 - `RetryLaterException` on a blocked resource: `SCHEDULED`, and `unblock`
   leaves it so;
-- a task that reports on every run beside older due ones: the others run;
+- a task that reports on every run beside older due ones of its priority:
+  the others run;
+- a task of a schedule reports its resource: the schedule has no further
+  occurrence, and one after the task has succeeded;
+- a handler collects a follow-up and then reports: no follow-up is
+  stored;
 - a cancel without a reason keeps the reason of the report; a hold and a
   resume leave none;
 - `onDeferred` has the time the handler gave.
@@ -192,8 +232,8 @@ On PostgreSQL:
 
 - a `DELETE` of the row, and an `UPDATE` that sets `blocked_until` to the
   past: the reporting task runs at the next poll;
-- the block is refused by the table: the outcome is not recorded as
-  `Blocked`, as today for the deferral (ADR 0048).
+- the block table refuses the row and the type has `NoRetryPolicy`: the
+  task is `FAILED`, and the table has no block (ADR 0048).
 
 ## Rejected alternatives
 
@@ -228,12 +268,26 @@ On PostgreSQL:
 - Lifting a block frees every task it held, by whichever way it is
   lifted. The recipe that makes the reporting tasks due is needed only
   for tasks that named another resource.
+- One task can undo the lifting of a block. When the resource is
+  available and the handler of a single task still reports it, that task
+  runs again after `unblock` and writes the block again, for all tasks of
+  the resource. Today it waits apart until the time it gave, and the
+  others run. This is accepted as a price: such a handler reports a
+  condition of one task as one of the resource, for which
+  `RetryLaterException` exists. The documentation says so, and a recipe
+  lists the tasks of the resource that are `PENDING` with a status
+  reason. The operator puts the task on hold before lifting the block.
 - A block that is lifted while the resource is still unavailable costs up
   to as many runs as there are free slots, as today; the reporting tasks
   are now among them.
-- After the block, the reporting task runs behind those that were due
-  before its report, and before those that became due after it. Today it
-  runs behind those as well that became due while the block lasted.
+- After the block, the reporting task runs behind those of its priority
+  and lane that were due before its report, and before those that became
+  due after it. Today it runs behind those as well that became due while
+  the block lasted.
+- `TaskContext.dueAt` of the next run is the time of the report, today the
+  end of the block. `claimedAt - dueAt` then contains the wait behind the
+  block, as it does for the other tasks of the resource, and so does the
+  timer `pendenz.tasks.wait` of `pendenz-micrometer`.
 - The backlog counts the task as `PENDING` instead of `SCHEDULED`, and
   the age of the oldest due task counts it from its report on. The
   progress view of a cycle counts it in `pending_count`.
@@ -252,7 +306,8 @@ On PostgreSQL:
 - Every worker on the table needs `enableResourceBlocks()`, which the
   documentation asks for already. One without it claims the task at once;
   when its handler reports the resource, that worker defers the task to
-  the given time as `SCHEDULED`, so it does not loop.
+  the given time as `SCHEDULED`, so it does not loop. Measured above: 48
+  instead of 32 handler calls.
 - A custom `TaskStore` has one more outcome to write, a custom
   `SqlDialect` one more column to clear in its claims. A dialect that
   does not clear it leaves the reason in the row until the next outcome.
@@ -263,9 +318,12 @@ On PostgreSQL:
   right after its report.
 - No table and no index changes.
 - Documents that change: `docs/concepts.md` (statuses, status reason,
-  decisions a handler reports), `docs/guide.md`, `docs/sql-recipes.md`,
-  the KDoc of `ResourceUnavailableException`, `resources.unblock`,
-  `onDeferred`, `TaskRecord.statusReason` and `TaskStore.finish`,
+  decisions a handler reports), `docs/guide.md`, `docs/agents.md` and
+  `docs/java.md` (the status reason, the decisions of a handler), the
+  status table of the README, `docs/sql-recipes.md` ("Postpone a task",
+  "Which tasks keep deferring?", "Lift or set a block"), the KDoc of
+  `ResourceUnavailableException`, `resources.unblock`, `onDeferred`,
+  `TaskContext.dueAt`, `TaskRecord.statusReason` and `TaskStore.finish`,
   `CHANGELOG.md`, and notes in ADR 0035 and ADR 0056.
 
 ## Open decisions
@@ -273,11 +331,13 @@ On PostgreSQL:
 Each with the proposal this draft follows.
 
 1. What frees the reporting task: it waits as `PENDING` behind the block
-   (proposed); `unblock` moves it; or the behaviour stays and the recipe
-   with it.
+   (proposed), at the price that a task which always reports writes a
+   lifted block again; `unblock` moves it, at the same price; or the
+   behaviour stays and the recipe with it.
 2. Its run time: the time of the report (proposed), or the one it had.
 3. The status reason: kept while the task is `PENDING` and cleared by the
-   claim (proposed), or not written.
+   claim (proposed), or not written. Without it, no query finds the task
+   that writes a lifted block again.
 4. A report that names another resource than the task's: the task stays
    `SCHEDULED` (proposed), or gets a column with the name it waits for.
 5. The store seam: an outcome `Blocked` of its own (proposed), or a
