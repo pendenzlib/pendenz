@@ -36,6 +36,7 @@ import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskRunOutcome
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.createLikeRegex
+import io.github.pendenzlib.store.resolveLikePattern
 import java.sql.Connection
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicLong
@@ -262,7 +263,7 @@ public class InMemoryTaskStore<ID : Any>(
     private fun findLimit(resource: String): Int =
         limits.entries
             .filter { (pattern, _) -> patterns.getOrPut(pattern) { createLikeRegex(pattern) }.matches(resource) }
-            .maxByOrNull { it.key.length }
+            .maxByOrNull { resolveLikePattern(it.key).length }
             ?.value ?: Int.MAX_VALUE
 
     override fun readDueGroups(

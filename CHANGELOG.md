@@ -1092,6 +1092,10 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Fixed
 
+- A row of the limit table with a limit of 0, or a row of the rate table,
+  whose name ends in a single backslash no longer fails the poll with
+  `LIKE pattern must not end with escape character`. The backslash stands
+  for itself: `acme\` is the resource `acme\` (ADR 0077).
 - An MCP tool call that fails in the database no longer hands the agent
   the message of the driver, which named the table and the constraint,
   quoted the refused row, or named the host and port of the database. The

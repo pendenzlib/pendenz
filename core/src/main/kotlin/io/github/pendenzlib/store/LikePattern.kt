@@ -1,12 +1,16 @@
 package io.github.pendenzlib.store
 
-/** As PostgreSQL reads a LIKE pattern: `%` any run, `_` one character, a backslash escapes the next one. */
+/**
+ * As PostgreSQL reads a LIKE pattern: `%` any run, `_` one character, a backslash escapes the next one. A
+ * backslash at the end that escapes nothing stands for itself, see [resolveLikePattern].
+ */
 internal fun createLikeRegex(pattern: String): Regex {
+    val resolved = resolveLikePattern(pattern)
     val regex = StringBuilder()
     var index = 0
-    while (index < pattern.length) {
-        when (val character = pattern[index]) {
-            '\\' -> if (index + 1 < pattern.length) regex.append(Regex.escape(pattern[++index].toString()))
+    while (index < resolved.length) {
+        when (val character = resolved[index]) {
+            '\\' -> regex.append(Regex.escape(resolved[++index].toString()))
             '%' -> regex.append(".*")
             '_' -> regex.append('.')
             else -> regex.append(Regex.escape(character.toString()))

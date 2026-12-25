@@ -134,16 +134,23 @@ public object PostgresSqlDialect : SqlDialect {
                     "AS ${ResourceRateSql.PERIOD_MILLIS_ALIAS} FROM $quotedRateTable ORDER BY $name",
             // The first condition reads only the longest window through the index on the start time; the
             // lateral join then finds each start's rate, the longest name first, ties by name as in the poll.
+            // PostgreSQL refuses a pattern that ends in a single backslash, so such a name is read with it doubled.
+            // The prefix keeps the name of the subquery apart from the tables of an application.
             countStartsPerResource =
                 """
+                WITH pendenz_rate_pattern AS MATERIALIZED (
+                    SELECT $name AS name, $period AS period,
+                        $name || repeat(chr(92), (length($name) - length(rtrim($name, chr(92)))) % 2) AS pattern
+                    FROM $quotedRateTable
+                )
                 SELECT s.$resource, count(*) AS ${ResourceRateSql.STARTS_COUNT_ALIAS}
                 FROM $quotedStartTable s
                 CROSS JOIN LATERAL (
-                    SELECT r.$period FROM $quotedRateTable r WHERE s.$resource LIKE r.$name
-                    ORDER BY length(r.$name) DESC, r.$name LIMIT 1
+                    SELECT r.period FROM pendenz_rate_pattern r WHERE s.$resource LIKE r.pattern
+                    ORDER BY length(r.pattern) DESC, r.name LIMIT 1
                 ) m
-                WHERE s.$startedAt > CAST(? AS timestamptz) - (SELECT max($period) FROM $quotedRateTable)
-                  AND s.$startedAt > CAST(? AS timestamptz) - m.$period
+                WHERE s.$startedAt > CAST(? AS timestamptz) - (SELECT max(period) FROM pendenz_rate_pattern)
+                  AND s.$startedAt > CAST(? AS timestamptz) - m.period
                 GROUP BY s.$resource
                 """.trimIndent(),
             recordStarts =

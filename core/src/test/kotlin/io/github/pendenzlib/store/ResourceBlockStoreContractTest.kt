@@ -251,6 +251,24 @@ abstract class ResourceBlockStoreContractTest : StoreContract() {
                 assertThat(queue.find(waiting)!!.status).isEqualTo(TaskStatus.SUCCEEDED)
             }
 
+        @ParameterizedTest
+        @ValueSource(strings = ["", " "])
+        fun `readBlocks - block reported for a blank resource - listed like any other, and unblock lifts it`(
+            blank: String,
+        ) = runBlocking<Unit> {
+            // Arrange
+            val queue = queue()
+            queue.enqueue(syncType, Sync(isUnavailable = true)) { resource = blank }
+            queue.runPending()
+
+            val listed = queue.resources.readBlocks()
+
+            // Assert
+            assertThat(listed.map { it.name }).containsExactly(blank)
+            assertThat(queue.resources.unblock(blank)).isTrue()
+            assertThat(queue.resources.readBlocks()).isEmpty()
+        }
+
         @Test
         fun `unblock - one row of an operator and one of a handler - true, both rows are gone`() =
             runBlocking<Unit> {
