@@ -28,6 +28,7 @@ import org.junit.jupiter.params.provider.ValueSource
 import org.slf4j.LoggerFactory
 import java.sql.SQLException
 import java.time.Instant
+import javax.sql.DataSource
 
 /**
  * Which of its two statements the JDBC store reads the due groups with (ADR 0076). Both give the same groups,
@@ -194,6 +195,73 @@ class JdbcDueGroupReaderTest {
     }
 
     @Nested
+    inner class TableDefinition {
+        @ParameterizedTest
+        @ValueSource(strings = ["args", "handled", "lanes", "singles", "found", "step", "candidate"])
+        fun `readDueGroups - table named like a part of the walk, no schema given - walks the index`(name: String) =
+            runBlocking<Unit> {
+                // Arrange: a schema of its own on the search path, because the name is a fixed one
+                val schema = db.uniqueName("walk")
+                db.sql("""CREATE SCHEMA "$schema"""")
+                val dataSource = db.dataSourceAs(searchPath = schema)
+                val table = TaskTable(name = name)
+                dataSource.execute(PostgresDdlGenerator.createTable(table))
+
+                assertWalks(table, dataSource)
+            }
+
+        @Test
+        fun `readDueGroups - status column of an enum type - reads every due task`() =
+            runBlocking<Unit> {
+                // Arrange
+                val enum = db.uniqueName("status")
+                db.sql("CREATE TYPE $enum AS ENUM (${TaskStatus.entries.joinToString { "'${it.name}'" }})")
+                val table = createTable { it.replace("\"status\" varchar(32)", "\"status\" $enum") }
+
+                assertReadsEveryDueTask(table, db.dataSourceAs(untypedStrings = true))
+            }
+
+        @Test
+        fun `readDueGroups - type column of type char - reads every due task`() =
+            runBlocking<Unit> {
+                // Arrange
+                val table = createTable { it.replace("\"task_type\" varchar(200)", "\"task_type\" char(5)") }
+
+                assertReadsEveryDueTask(table)
+            }
+
+        @Test
+        fun `readDueGroups - table created after a first read that failed - the next read walks the index`() =
+            runBlocking<Unit> {
+                // Arrange
+                val table = TaskTable(name = db.uniqueName("late"))
+                val store = table.createStore { with(readDueGroups = FAILING) }
+                val first = catchThrowable { runBlocking { store.readGroups() } }
+                db.sql(PostgresDdlGenerator.createTable(table))
+                store.insertInLanes(1)
+
+                val groups = store.readGroups()
+
+                // Assert
+                assertThat(first).isInstanceOf(SQLException::class.java)
+                assertThat(groups).containsExactly(ClaimGroup(0, "greet", "tenant-1"))
+            }
+
+        /** A task table whose generated DDL is changed before it runs. */
+        private fun createTable(change: (String) -> String): TaskTable<Long> {
+            val table = TaskTable(name = db.uniqueName("changed"))
+            val generated = PostgresDdlGenerator.createTable(table)
+            val changed = change(generated)
+            check(changed != generated) { "the generated DDL has no such column" }
+            db.sql(changed)
+            return table
+        }
+
+        private fun DataSource.execute(ddl: String) =
+            connection.use { connection -> connection.createStatement().use { it.execute(ddl) } }
+    }
+
+    @Nested
     inner class Dialect {
         @Test
         fun `readDueGroups - dialect without the walk - lists every group`() =
@@ -221,14 +289,20 @@ class JdbcDueGroupReaderTest {
             }
     }
 
-    private suspend fun assertWalks(table: TaskTable<Long>) {
-        val store = table.createStore { with(readDueGroups = FAILING) }
+    private suspend fun assertWalks(
+        table: TaskTable<Long>,
+        dataSource: DataSource = db.dataSource,
+    ) {
+        val store = table.createStore(dataSource) { with(readDueGroups = FAILING) }
         store.insertInLanes(2)
         assertThat(store.readGroups().map { it.lane }).containsExactly("tenant-1", "tenant-2")
     }
 
-    private suspend fun assertReadsEveryDueTask(table: TaskTable<Long>) {
-        val store = table.createStore { with(readFirstDueGroups = FAILING) }
+    private suspend fun assertReadsEveryDueTask(
+        table: TaskTable<Long>,
+        dataSource: DataSource = db.dataSource,
+    ) {
+        val store = table.createStore(dataSource) { with(readFirstDueGroups = FAILING) }
         store.insertInLanes(2)
         assertThat(store.readGroups().map { it.lane }).containsExactly("tenant-1", "tenant-2")
     }
@@ -239,8 +313,11 @@ class JdbcDueGroupReaderTest {
     private fun createTableWithClaimIndex(columns: String): TaskTable<Long> =
         createTableWithoutClaimIndex().also { db.sql("""CREATE INDEX ON "${it.name}" $columns""") }
 
-    private fun TaskTable<Long>.createStore(change: TaskSql.() -> TaskSql = { this }): JdbcTaskStore<Long> =
-        JdbcTaskStore(this, DataSourceConnectionProvider(db.dataSource), payloadColumns, ChangedDialect(change))
+    private fun TaskTable<Long>.createStore(
+        dataSource: DataSource = db.dataSource,
+        change: TaskSql.() -> TaskSql = { this },
+    ): JdbcTaskStore<Long> =
+        JdbcTaskStore(this, DataSourceConnectionProvider(dataSource), payloadColumns, ChangedDialect(change))
 
     private suspend fun JdbcTaskStore<Long>.insertInLanes(count: Int) {
         val payload = mapOf("payload" to """{"name":"Ada"}""")

@@ -32,10 +32,10 @@ internal class PostgresDueGroupSql(
             val condition =
                 createResourceCondition(
                     columns.resource,
-                    "args.full_resources",
-                    "args.paused_patterns",
-                    "args.other_patterns",
-                    "args.blocked_patterns",
+                    "pendenz_walk_args.full_resources",
+                    "pendenz_walk_args.paused_patterns",
+                    "pendenz_walk_args.other_patterns",
+                    "pendenz_walk_args.blocked_patterns",
                 )
             "AND CASE WHEN $condition THEN true ELSE false END"
         } else {
@@ -46,38 +46,41 @@ internal class PostgresDueGroupSql(
      * Two walks, because a comparison with null finds no next row: one over the lanes, one over the priorities
      * of the tasks without a lane. Each step reads one index entry, or as many as it passes over. The limit
      * stands inside, before the sort, so that the walks end when it is reached.
+     *
+     * The prefix keeps the names of the parts apart from the task table: inside the statement a table called
+     * `lanes` would be read as the part of that name.
      */
     val readFirstDueGroups =
         """
-        WITH RECURSIVE args AS (
+        WITH RECURSIVE pendenz_walk_args AS (
             SELECT ?::text AS status, ?::timestamptz AS now, ?::text[] AS types$resourceArguments
-        ), handled AS (
-            SELECT DISTINCT unnest(types) AS type FROM args
-        ), lanes AS (
-            SELECT step.* FROM args, handled CROSS JOIN LATERAL (
-        ${createStep("candidate.${columns.type} = handled.type AND candidate.${columns.lane} IS NOT NULL")}
+        ), pendenz_walk_handled AS (
+            SELECT DISTINCT unnest(types) AS type FROM pendenz_walk_args
+        ), pendenz_walk_lanes AS (
+            SELECT step.* FROM pendenz_walk_args, pendenz_walk_handled CROSS JOIN LATERAL (
+        ${createStep("candidate.${columns.type} = pendenz_walk_handled.type AND candidate.${columns.lane} IS NOT NULL")}
             ) AS step
             UNION ALL
-            SELECT step.* FROM args, lanes CROSS JOIN LATERAL (
+            SELECT step.* FROM pendenz_walk_args, pendenz_walk_lanes CROSS JOIN LATERAL (
         ${createStep(
-            "candidate.${columns.type} = lanes.${columns.type} AND " +
-                "(candidate.${columns.lane}, candidate.${columns.priority}) > (lanes.${columns.lane}, lanes.${columns.priority})",
+            "candidate.${columns.type} = pendenz_walk_lanes.${columns.type} AND " +
+                "(candidate.${columns.lane}, candidate.${columns.priority}) > (pendenz_walk_lanes.${columns.lane}, pendenz_walk_lanes.${columns.priority})",
         )}
             ) AS step
-        ), singles AS (
-            SELECT step.* FROM args, handled CROSS JOIN LATERAL (
-        ${createStep("candidate.${columns.type} = handled.type AND candidate.${columns.lane} IS NULL")}
+        ), pendenz_walk_singles AS (
+            SELECT step.* FROM pendenz_walk_args, pendenz_walk_handled CROSS JOIN LATERAL (
+        ${createStep("candidate.${columns.type} = pendenz_walk_handled.type AND candidate.${columns.lane} IS NULL")}
             ) AS step
             UNION ALL
-            SELECT step.* FROM args, singles CROSS JOIN LATERAL (
+            SELECT step.* FROM pendenz_walk_args, pendenz_walk_singles CROSS JOIN LATERAL (
         ${createStep(
-            "candidate.${columns.type} = singles.${columns.type} AND candidate.${columns.lane} IS NULL " +
-                "AND candidate.${columns.priority} > singles.${columns.priority}",
+            "candidate.${columns.type} = pendenz_walk_singles.${columns.type} AND candidate.${columns.lane} IS NULL " +
+                "AND candidate.${columns.priority} > pendenz_walk_singles.${columns.priority}",
         )}
             ) AS step
         )
         SELECT ${columns.priority}, ${columns.type}, ${columns.lane} FROM (
-            SELECT * FROM lanes UNION ALL SELECT * FROM singles LIMIT ?
+            SELECT * FROM pendenz_walk_lanes UNION ALL SELECT * FROM pendenz_walk_singles LIMIT ?
         ) AS found
         ORDER BY ${columns.priority} DESC, ${columns.type}, ${columns.lane}
         """.trimIndent()
@@ -87,7 +90,8 @@ internal class PostgresDueGroupSql(
         """
         |SELECT candidate.${columns.type}, candidate.${columns.lane}, candidate.${columns.priority}
         |FROM $quotedTable AS candidate
-        |WHERE candidate.${columns.status} = args.status AND candidate.${columns.runAt} <= args.now
+        |WHERE candidate.${columns.status} = pendenz_walk_args.status
+        |  AND candidate.${columns.runAt} <= pendenz_walk_args.now
         |  AND $position
         |$withinLimit
         |ORDER BY candidate.${columns.lane}, candidate.${columns.priority}
@@ -96,8 +100,10 @@ internal class PostgresDueGroupSql(
 
     /**
      * An operator class other than the default of the type, such as `text_pattern_ops`, orders the lanes in
-     * another way than the walk compares them. The names are cast to `name`, which cuts them to 63 bytes as
-     * PostgreSQL does with the identifiers of the other statements.
+     * another way than the walk compares them. The walk compares status and type as text: an enum has no such
+     * comparison, and the index of a `citext` column does not serve it. The cast to `regclass` fails for a table
+     * that does not exist, so the store keeps no answer about it. The names are cast to `name`, which cuts them
+     * to 63 bytes as PostgreSQL does with the identifiers of the other statements.
      */
     val findClaimIndex =
         with(taskTable.columnMapping) {
@@ -111,13 +117,14 @@ internal class PostgresDueGroupSql(
                     bool_and(
                         index.indoption[position] = 0 AND index.indcollation[position] = attribute.attcollation
                             AND operators.opcdefault
+                            AND (position > 1 OR attribute.atttypid IN ('text'::regtype, 'varchar'::regtype))
                     ) AS is_ordered
                 FROM generate_series(0, 3) AS position
                 JOIN pg_catalog.pg_attribute AS attribute
                     ON attribute.attrelid = index.indrelid AND attribute.attnum = index.indkey[position]
                 JOIN pg_catalog.pg_opclass AS operators ON operators.oid = index.indclass[position]
             ) AS head
-            WHERE index.indrelid = to_regclass(${createLiteral(quotedTable)})
+            WHERE index.indrelid = ${createLiteral(quotedTable)}::regclass
               AND index.indisvalid AND index.indpred IS NULL AND index.indnkeyatts >= 4
               AND method.amname = 'btree' AND head.is_ordered
               AND head.names IN (${createNames(

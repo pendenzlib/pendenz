@@ -33,14 +33,14 @@ internal class JdbcDueGroupReader(
         request: StoreClaimRequest,
     ): List<ClaimGroup> {
         val walk = sql.readFirstDueGroups
-        if (walk != null && isWalkable(connection)) {
+        if (walk != null && readClaimIndexPresence(connection)) {
             val first = connection.readGroups(walk, types, request, MAX_WALKED_GROUPS + 1)
             if (first.size <= MAX_WALKED_GROUPS) return first
         }
         return connection.readGroups(sql.readDueGroups, types, request, limit = null)
     }
 
-    private fun isWalkable(connection: Connection): Boolean {
+    private fun readClaimIndexPresence(connection: Connection): Boolean {
         val statement = sql.findClaimIndex ?: return false
         hasClaimIndex?.let { return it }
         val found = connection.runQuery(statement, {}) { it.next() }
@@ -52,7 +52,8 @@ internal class JdbcDueGroupReader(
 
     private fun logMissingIndex() {
         log.info(
-            "table {} has no index that begins with ({}, {}, {}, {}); " +
+            "table {} has no index for the walk over its due groups: one that begins with ({}, {}, {}, {}), " +
+                "the first two of type text or varchar; " +
                 "every poll reads all due tasks to find their groups, so a long backlog slows the polls",
             taskTable.name,
             names.status,

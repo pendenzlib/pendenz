@@ -38,19 +38,22 @@ class PostgresDatabase : BeforeAllCallback {
     /**
      * A data source on the test server for another [user], or with
      * [searchPath] as the search path of its connections; one connection
-     * per call, like [dataSource].
+     * per call, like [dataSource]. With [untypedStrings] the driver leaves
+     * the type of a text parameter to the server, as an enum column needs it.
      */
     @JvmOverloads
     fun dataSourceAs(
         user: String = username,
         password: String = this.password,
         searchPath: String? = null,
+        untypedStrings: Boolean = false,
     ): DataSource =
         PGSimpleDataSource().apply {
             setUrl(jdbcUrl)
             this.user = user
             this.password = password
             if (searchPath != null) currentSchema = searchPath
+            if (untypedStrings) stringType = "unspecified"
         }
 
     override fun beforeAll(context: ExtensionContext) {
