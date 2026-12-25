@@ -154,9 +154,13 @@ needed.
 
 ```sql
 UPDATE pendenz_task
-SET status = 'SCHEDULED', run_at = now() + interval '1 hour', version = version + 1
+SET status = 'SCHEDULED', run_at = now() + interval '1 hour', status_reason = NULL, version = version + 1
 WHERE id = 42 AND status = 'PENDING';
 ```
+
+A `PENDING` task has a `status_reason` when its handler reported its
+resource as unavailable. Left in the row, it would make the postponed
+task read as one its handler deferred.
 
 The other way round, a statement that makes a `SCHEDULED` task due by
 hand sets `status_reason = NULL` beside the status: a task its handler
@@ -172,14 +176,16 @@ WHERE id = 42 AND status = 'SCHEDULED';
 ## Which tasks keep deferring?
 
 A task its handler defers is `SCHEDULED` with the handler's reason in
-`status_reason`, and a deferral does not count as an attempt, so
-nothing ends a task that defers every time. Those that were created
-more than a day ago:
+`status_reason`; one that reported its own resource as unavailable is
+`PENDING` with the reason and waits behind the block
+([ADR 0078](adr/0078-a-task-behind-the-block-it-reported.md)). Neither
+counts as an attempt, so nothing ends a task that does so every time.
+Those that were created more than a day ago:
 
 ```sql
-SELECT id, task_type, status_reason, created_at, run_at, attempts
+SELECT id, task_type, status, status_reason, created_at, run_at, attempts
 FROM pendenz_task
-WHERE status = 'SCHEDULED' AND status_reason IS NOT NULL
+WHERE status IN ('SCHEDULED', 'PENDING') AND status_reason IS NOT NULL
   AND created_at < now() - interval '1 day'
 ORDER BY created_at;
 ```
@@ -704,10 +710,28 @@ resource `shop_1`:
 DELETE FROM pendenz_resource_block WHERE name = 'shop\_1';
 ```
 
-Lifting a block, here or with `resources.unblock`, frees the tasks that
-wait as `PENDING`. A task whose handler reported the block is
-`SCHEDULED` until the time the handler gave, and stays so. This
-statement makes the deferred tasks of the resource due, also those
+Lifting a block, here or with `resources.unblock`, frees every task that
+waits behind it, the one that reported it included.
+
+When the block is back soon after it was lifted, a task ran into it
+again. Either the resource is still unavailable, or the handler of a
+single task reports it although the others reach it. The tasks whose
+handlers have reported the resource they wait for, those that have
+waited longest first:
+
+```sql
+SELECT id, task_type, status_reason, created_at, run_at AS reported_at
+FROM pendenz_task
+WHERE resource = 'partner-api' AND status = 'PENDING' AND status_reason IS NOT NULL
+ORDER BY created_at;
+```
+
+[Hold](#hold-a-task-and-resume-it) a task that is found to report on every run, then
+lift the block: the others run.
+
+A task that reported another resource than its own does not wait behind
+that block. It is `SCHEDULED` until the time its handler gave. This
+statement makes the deferred tasks of a resource due, also those
 deferred with `RetryLaterException`; a task that waits for a retry or
 for a run time of its own has no `status_reason` and is left alone:
 

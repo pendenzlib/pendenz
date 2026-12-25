@@ -816,8 +816,9 @@ deferred keeps the error of the attempt before. The next failed attempt
 replaces it, and a success or a refused result clears it; a run that
 ends in a hand-over or a deferral keeps it. The reason given for the status of a
 task is in `status_reason`: the reason of a hold, of a cancel, of a
-deferral, and the validator's reason of a refused result, which has no
-error ([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)).
+deferral or of a report that the resource is unavailable, and the
+validator's reason of a refused result, which has no error
+([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)).
 
 A failed attempt stores `Throwable.toString()` of what was thrown in
 `last_error`, on a retry and on `FAILED`. That column is read by
@@ -1870,8 +1871,9 @@ Resource limits, rates and blocks have their calls too, beside the SQL:
 `LIKE` pattern, and `_` in it matches any character unless it is escaped
 as `\_`. `resources.unblock("shop_1")` also lifts the block a handler
 reported for the resource `shop_1`, whose row is `shop\_1`. The task
-whose handler reported it keeps its run time; a
-[recipe](sql-recipes.md#lift-or-set-a-block) makes it due.
+whose handler reported its own resource runs again with the others; one
+that a handler of another resource deferred keeps its run time
+([`concepts.md`](concepts.md#decisions-a-handler-reports)).
 `readBacklog()` counts what waits per type and status, `readSchedules()`
 says where every schedule stands.
 

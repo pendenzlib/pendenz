@@ -13,7 +13,7 @@ enforces the legal transitions, and so do the generated SQL functions
 
 | Status | Who acts next | Meaning |
 |---|---|---|
-| `PENDING` | Pendenz | Due, waiting to be claimed |
+| `PENDING` | Pendenz | Due, waiting to be claimed, also while its resource is blocked, limited or at its rate |
 | `SCHEDULED` | Pendenz | Run time in the future: planned for later, waiting for its next attempt after a failure, or deferred by its handler |
 | `RUNNING` | Pendenz | Claimed, heartbeat running |
 | `ON_HOLD` | an operator | Held with a reason, by the rule of its type, an operator, its handler or the pause of its cycle; runs when it is resumed |
@@ -40,7 +40,10 @@ and a hand-over or a deferral keeps it: on a task that is `ON_HOLD` or
 `SCHEDULED` it can be the error of an attempt before the latest run. `status_reason` holds the reason
 given for the status: why the task is held, why it was cancelled when
 a reason was given, why its handler deferred it, and why a validator
-refused its result. It is null in every other case
+refused its result. A `PENDING` task has one when its handler reported
+the resource it now waits for as unavailable; the claim clears it
+([ADR 0078](adr/0078-a-task-behind-the-block-it-reported.md)). It is
+null in every other case
 ([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)).
 
 ## Workers and claiming
@@ -1004,7 +1007,7 @@ without asking the retry policy
 | Thrown | Outcome |
 |---|---|
 | `RetryLaterException(at, reason)` | `SCHEDULED` until `at`, with the reason in `status_reason` until the task is due; the attempt does not count |
-| `ResourceUnavailableException(until, reason, resource)` | as above, and no task of the resource is claimed before `until` |
+| `ResourceUnavailableException(until, reason, resource)` | no task of the resource is claimed before `until`; the task itself waits as `PENDING` with the reason in `status_reason`; the attempt does not count |
 | `HandOverException(reason)` | `ON_HOLD` with the reason in `status_reason`, until an operator resumes, completes or cancels it |
 
 ```kotlin
@@ -1066,17 +1069,30 @@ register(syncCustomerType) { _, sync ->
   poll reads the active blocks once; tasks of a blocked resource stay
   `PENDING`, running ones go on, and when the time has passed the next
   poll claims them. The maintenance sweep deletes expired rows.
+- The task that reported its own resource waits behind the block like the
+  others of the resource and runs when the block ends, at its time or
+  when it is lifted
+  ([ADR 0078](adr/0078-a-task-behind-the-block-it-reported.md)). Its run
+  time becomes the time of the report, so it runs after the tasks of its
+  priority and lane that were due before. When the exception names
+  another resource than the task's, that block does not hold the task: it
+  is `SCHEDULED` until `until`, and lifting the block does not change
+  that.
+- The exception is about the resource, not about one task. A task whose
+  handler reports the resource on every run, although other tasks reach
+  it, blocks it for all of them each time, also after an operator has
+  lifted the block. A condition of one task is a `RetryLaterException`.
 - Without the block table, `ResourceUnavailableException` defers the task
-  only and logs a warning once per resource.
+  only, as `RetryLaterException` does, and logs a warning once per
+  resource.
 - The block table does not need the limit table. A resource that is only
   ever blocked, never limited, is a name on the task type,
   `TaskResourceAssignment.fixed("partner-api")` without a limit, and
   `enableResourceBlocks()` alone.
 - Operators lift a block with `DELETE`, set one with an `INSERT`, or use
-  `block`, `unblock` and `readBlocks` of `pendenz.resources`. The task
-  whose handler reported the block is not freed by that: it stays
-  `SCHEDULED` until the time the handler gave, unless it is
-  [made due by hand](sql-recipes.md#lift-or-set-a-block).
+  `block`, `unblock` and `readBlocks` of `pendenz.resources`. Every task
+  that waits behind the block runs from the next poll on, the one that
+  reported it included.
 - A block can be reported before any task meets it. A client that reads
   from a response that its quota is nearly used up calls
   `resources.block` itself, and no task is claimed for the resource
@@ -1096,8 +1112,11 @@ register(syncCustomerType) { _, sync ->
   the handler does. In Spring that is the circle
   [`spring.md`](spring.md#handlers-that-need-what-enqueues) describes, and
   the registration by handler class resolves it.
+- With the in-memory store and several workers, a task can run once more
+  right after its report: the outcome and the block are two operations
+  there, and a worker can poll between them.
 - A deferral drops the handler's follow-ups and keeps a schedule waiting
-  for the deferred occurrence; a hand-over lets the next occurrence come.
+  for the deferred occurrence, and so does a report of the resource; a hand-over lets the next occurrence come.
   The listener hears `onDeferred`, `onHandedOver` and `onResourceBlocked`.
 
 ## Fairness and priority

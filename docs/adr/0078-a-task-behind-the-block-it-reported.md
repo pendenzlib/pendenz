@@ -341,3 +341,31 @@ All seven as proposed.
 6. `onDeferred` reports both, with the time the handler gave.
 7. The in-memory store has a documented limit between the outcome and the
    block.
+
+## Noted during implementation
+
+- `HandlerDecisionMapper` chooses between the two outcomes: `Blocked`
+  when it requests a block and the reported resource is the task's own,
+  `Deferred` otherwise. A store that has no block store therefore never
+  gets `Blocked`.
+- `TaskRunOutcome.Blocked` has no time. The worker passes the time of
+  the block the handler asked for to `onDeferred`.
+- The status `PENDING` in place of `SCHEDULED` is a value the statement
+  `defer` binds. It has the same text and the same number of parameters.
+- A worker that stops right after a claim releases the task, which the
+  claim has left without its status reason. The task is `PENDING` without
+  a reason until it reports again.
+- On one clock reading, the report and a task that became due at the same
+  instant have equal run times, and the id decides. Tests of the order
+  move the clock in the handler.
+- `unblock - reported resource, by its own name and by the row's`, a test
+  of ADR 0077, used a handler that reports on every run, and failed: the
+  reporting task ran first and wrote the lifted block again. This is the
+  price named under "Consequences". The handler of the test now reports
+  once per task.
+- The worker listed the outcomes that leave a task open, and its schedule
+  without a next occurrence, by exclusion. It is now a `when` over all
+  outcomes, so a further outcome does not compile until it is placed.
+- The recipe for a task that reports on every run lists all tasks of the
+  resource whose handlers reported it. The row does not say how often a
+  task has reported.
