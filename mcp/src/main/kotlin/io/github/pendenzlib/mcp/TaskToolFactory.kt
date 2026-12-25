@@ -157,7 +157,8 @@ internal class TaskToolFactory<ID : Any>(
             name = "get_task",
             description =
                 "Status, attempts, result, provenance and preview of a task you created, and the reason " +
-                    "it is held, cancelled, deferred or its result was refused for, when there is one.",
+                    "it is held, cancelled, deferred, waits for an unavailable resource or its result was " +
+                    "refused for, when there is one.",
             inputSchema =
                 createObjectSchema(
                     required = listOf("id"),
