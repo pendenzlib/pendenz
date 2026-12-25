@@ -128,7 +128,7 @@ statements and the stores do not change.
 
 `resources.unblock(name)` removes the row with the name as given and,
 when the name contains one of the three characters, also the row with the
-escaped name, in one transaction. `unblock("shop_1")` therefore lifts a
+escaped name, in a second transaction. `unblock("shop_1")` therefore lifts a
 block that a handler reported for `shop_1`, and so does
 `unblock("shop\\_1")` in Kotlin or Java source, with the name
 `readBlocks` returns. It returns true when at least one row went. A call
@@ -267,8 +267,9 @@ On PostgreSQL:
 - While workers of both versions run, one of the version before writes
   the unescaped name and the block covers what it covers today. It reads
   an escaped row correctly.
-- `unblock` sends a second `DELETE` for names with one of the three
-  characters. The poll sends no additional statement.
+- `unblock` sends a second `DELETE`, in a transaction of its own, for names
+  with one of the three characters. When it fails, the row with the name
+  as given is gone and the call throws; it can be repeated. The poll sends no additional statement.
 - No public signature changes, and none of `ResourceBlockStore`,
   `SqlDialect` or `TaskStore`.
 - Documents that change: the section on decisions in `docs/concepts.md`,
@@ -322,3 +323,23 @@ All seven as proposed.
 - Found and not changed: a block reported for a blank resource, which the
   enqueue accepts, is written, and `resources.readBlocks` refuses that
   row until it is gone.
+
+## Noted in the review of the implementation (2026-12-25)
+
+- **Changed: `unblock` uses two transactions.** The decision had both
+  deletes in one. The maintenance sweep deletes expired rows in one
+  statement and in the order it finds them. With a row of an operator and
+  one of a handler for the same resource, both expired, `unblock` and the
+  sweep could each hold the row the other waited for. Reproduced on
+  PostgreSQL 17: `deadlock detected`. With a commit between the two
+  deletes both sides end. A fixed order would need the sweep to lock its
+  rows sorted as well.
+- **Left as a limit:** in a transaction of the caller that the connection
+  provider joins, both rows stay locked until its end, and the deadlock
+  remains possible. PostgreSQL fails one side: the sweep logs it and
+  deletes the rows in the next pass, or the caller gets the exception.
+  The KDoc of `unblock` says so.
+- Checked without a finding: every text of up to four characters out of
+  `%`, `_`, the backslash and `a`, 340 in all, against `LIKE` of
+  PostgreSQL. The escaped form matches only the text itself, and a row
+  without a wildcard matches only the text the poll compares it with.
