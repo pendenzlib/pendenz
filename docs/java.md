@@ -8,7 +8,9 @@ API reads well from there. The facade `PendenzJava` is in the package
 those of the core, see the
 [packages of the guide](guide.md#create-the-table). With Spring Boot the
 starter brings the module along, and the application is set up as under
-[Spring Boot from Java](spring.md#spring-boot-from-java).
+[Spring Boot from Java](spring.md#spring-boot-from-java). Until 0.6 is
+on Maven Central, the modules come from a checkout of the repository,
+see [Installation](../README.md#installation).
 
 ```java
 import io.github.pendenzlib.TaskType;
@@ -48,7 +50,11 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
 
   `toBuilder()` starts from an existing type, for a variant under
   another name with `name(...)` or to set the other aspects of a type
-  made with `TaskType.columns`, below.
+  made with `TaskType.columns`, below. The 4 is a
+  [limit](concepts.md#resource-limits) on how many tasks of the resource
+  run at once, across all workers. It needs `enableResourceLimits()` on
+  the builder of the queue and the limit table; without the call
+  `build()` refuses the type.
 - A table whose columns have other names is mapped with
   `TaskColumnMapping.builder()` and `CycleColumnMapping.builder()`, which name the
   columns that differ and leave the rest at the defaults:
