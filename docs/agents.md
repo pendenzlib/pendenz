@@ -39,6 +39,13 @@ servletContext.addServlet("mcp", mcp.createServlet()).addMapping("/mcp")        
     on the queue that removes such data before it is written applies
     to the agent as well ([guide](guide.md#what-last_error-says)).
     `AgentErrorTextFilter` is a one-method interface too.
+- A call that fails on the server, because the table refuses the row or
+  the database is not reachable for example, is answered with `the call
+  failed on the server; the error is in its log`. The exception is logged
+  at ERROR with its stack trace. The message of the driver can quote the
+  values of the row, so they can be in that log. An
+  `IllegalArgumentException` of the type's preview or hold rule refuses
+  the input instead, and its message goes to the agent.
 - What a tool may do is what the task type allows; the handler, written
   by the developer, decides what happens. Pendenz has no model client and
   no agent framework (principle 7, [ADR 0021](adr/0021-mcp-module.md)).

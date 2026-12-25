@@ -33,6 +33,9 @@ internal class ToolReply(
         fun ok(body: JsonObject) = ToolReply(body, isError = false)
 
         fun error(message: String) = ToolReply(buildJsonObject { put("error", message) }, isError = true)
+
+        /** The same words for every cause; the cause is for the log. */
+        fun serverFailure() = error("the call failed on the server; the error is in its log")
     }
 }
 
@@ -253,15 +256,26 @@ internal class TaskToolFactory<ID : Any>(
             throw ToolInputException("runAt is not an ISO-8601 instant: ${exception.message}", exception)
         }
 
-    @Suppress("TooGenericExceptionCaught") // the last line of defence: an agent gets a reply, never a dead session
+    /**
+     * The last line of defence: whatever a call throws, the agent gets a
+     * reply that says nothing about the cause. That includes the checked
+     * exceptions Kotlin does not declare, above all the SQLException of the
+     * driver: past this point the SDK would answer with its message, which
+     * names tables and hosts and quotes rows.
+     */
+    @Suppress("TooGenericExceptionCaught")
     private fun runGuarded(block: () -> JsonObject): ToolReply =
         try {
             ToolReply.ok(block())
         } catch (exception: ToolInputException) {
             ToolReply.error(exception.message.orEmpty())
-        } catch (exception: RuntimeException) {
+        } catch (exception: InterruptedException) {
+            Thread.currentThread().interrupt()
             log.error("MCP tool call failed", exception)
-            ToolReply.error("the call failed on the server; the error is in its log")
+            ToolReply.serverFailure()
+        } catch (exception: Exception) {
+            log.error("MCP tool call failed", exception)
+            ToolReply.serverFailure()
         }
 
     private companion object {

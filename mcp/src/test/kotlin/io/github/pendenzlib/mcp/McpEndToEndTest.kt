@@ -414,6 +414,23 @@ class McpEndToEndTest {
             }
 
         @Test
+        fun `enqueue tool - row the table refuses - the general error without the database's words, nothing written`() =
+            runBlocking<Unit> {
+                // Arrange
+                db.sql("ALTER TABLE ${table.name} ADD CONSTRAINT no_outage CHECK (payload::text NOT LIKE '%outage%')")
+                val pendenz = pendenz()
+                val client = client(pendenz)
+
+                // Act
+                val answer = client.call("escalate-ticket", """{"payload": {"ticketId": 42, "reason": "outage"}}""")
+
+                // Assert
+                assertThat(answer.isError).isTrue()
+                assertThat(answer.text("error")).isEqualTo("the call failed on the server; the error is in its log")
+                assertThat(pendenz.readTasks()).isEmpty()
+            }
+
+        @Test
         fun `enqueue tool - gate answers false for its type - an error naming the type, nothing written`() =
             runBlocking<Unit> {
                 // Arrange
@@ -911,6 +928,27 @@ class McpEndToEndTest {
             // Assert
             val tasks = answer.body["tasks"] as JsonArray
             assertThat(tasks.map { it.jsonObject.text("type") }).containsExactly("escalate-ticket")
+        }
+    }
+
+    @Nested
+    inner class DatabaseFailures {
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = ["get_task | {\"id\": \"1\"}", "list_tasks | {}"])
+        fun `read tools - table that is gone - the general error, neither statement nor table in it`(
+            tool: String,
+            arguments: String,
+        ) {
+            // Arrange
+            val client = client(pendenz())
+            db.sql("DROP TABLE ${table.name}")
+
+            // Act
+            val answer = client.call(tool, arguments)
+
+            // Assert
+            assertThat(answer.isError).isTrue()
+            assertThat(answer.text("error")).isEqualTo("the call failed on the server; the error is in its log")
         }
     }
 
