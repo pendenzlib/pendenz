@@ -249,3 +249,10 @@ Changed with ADR 0052 (2026-12-06): the core has no permission check
 any more, so the actor of a server is no longer checked against
 `Permissions`. `PendenzMcp.Builder.enqueueAllowed` is the module's own
 gate for the enqueue tools; a refused type is a tool error.
+
+Corrected (2026-12-25): a tool call that failed with a checked exception,
+such as the `SQLException` of the driver, was answered by the MCP SDK with
+the message of that exception: the name of the table, the violated
+constraint, `Failing row contains (...)` or the host and port of the
+database. Only a `RuntimeException` was answered with the general error.
+Every exception is now, and is logged at ERROR.

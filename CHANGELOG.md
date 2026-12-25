@@ -1089,6 +1089,11 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Fixed
 
+- An MCP tool call that fails in the database no longer hands the agent
+  the message of the driver, which named the table and the constraint,
+  quoted the refused row, or named the host and port of the database. The
+  agent reads `the call failed on the server; the error is in its log`,
+  as for any other failure, and the exception is logged at ERROR.
 - A worker that was stopped after a running task had been cancelled
   and before its next heartbeat left the lock on the cancelled row
   when the stop ended the handler. The row kept its resource slot
