@@ -521,6 +521,25 @@ abstract class ResourceBlockStoreContractTest : StoreContract() {
             }
 
         @Test
+        fun `resume - task held behind its block - PENDING without a reason, not claimed until the block ends`() =
+            runBlocking<Unit> {
+                // Arrange
+                val queue = queue { reportWhileUnavailable() }
+                val id = queue.enqueue(orderType, Order("acme"))
+                queue.runPending()
+                queue.hold(id, actor = "grace", reason = "reports on every run")
+
+                queue.resume(id, actor = "grace")
+                queue.runPending()
+
+                // Assert
+                val task = queue.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.PENDING)
+                assertThat(task.statusReason).isNull()
+                assertThat(ran).containsExactly("acme")
+            }
+
+        @Test
         fun `hold - task that reports on every run, held before unblock - the others run, no new block`() =
             runBlocking<Unit> {
                 // Arrange

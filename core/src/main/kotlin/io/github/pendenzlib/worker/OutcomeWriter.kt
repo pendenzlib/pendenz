@@ -53,7 +53,9 @@ internal class RecordedRunOutcome<ID : Any>(
  * unavailable is blocked with it (ADR 0035). A write that still fails
  * after its repeats is followed by a second one of the row alone, so
  * that the task leaves RUNNING with the cause instead of waiting for its
- * lock to expire (ADR 0048). When that one is refused too, the row is
+ * lock to expire (ADR 0048). A task that was to wait behind its block is
+ * deferred before that, when the table does not take it as PENDING
+ * (ADR 0078). When the write of the row alone is refused too, the row is
  * written a last time without the provenance of the handler.
  */
 internal class OutcomeWriter<ID : Any>(
@@ -81,6 +83,42 @@ internal class OutcomeWriter<ID : Any>(
         val now = clock.instant()
         return try {
             writeWithRetries(task) { writeAll(task, context, ended, now) }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            val block = ended.resourceBlock
+            if (ended.outcome is TaskRunOutcome.Blocked && block != null && RefusedWriteDetector.isAnswer(exception)) {
+                writeDeferral(task, context, ended, block, exception)
+            } else {
+                writeRowAlone(task, context, ended, exception)
+            }
+        }
+    }
+
+    /**
+     * The database did not take the outcome of a task that is to wait `PENDING` behind [block]: a rule of the
+     * table may allow one `PENDING` row per customer, for example. The task is deferred to the time of the
+     * block instead, in one transaction with the block, so that neither is lost (ADR 0078). When that write
+     * fails too, the row alone is written.
+     */
+    @Suppress("TooGenericExceptionCaught") // whatever the store throws, the attempt must still get an outcome
+    private suspend fun writeDeferral(
+        task: ClaimedTask<ID>,
+        context: TaskContext<ID>,
+        ended: EndedRun,
+        block: RequestedResourceBlock,
+        failure: Exception,
+    ): RecordedRunOutcome<ID>? {
+        log.warn(
+            "worker {} could not record task {} as PENDING behind the block of its resource, deferring it to {}",
+            workerId,
+            task.id,
+            block.blockedUntil,
+            failure,
+        )
+        val outcome = TaskRunOutcome.Deferred(block.blockedUntil, block.reason, ended.outcome.provenance)
+        return try {
+            writeAll(task, context, EndedRun(outcome, ended.cause, block, ended.reason), clock.instant())
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
@@ -243,23 +281,6 @@ internal class OutcomeWriter<ID : Any>(
             store.runInTransaction { store.finish(it, task.id, task.version, bare, now) }
         }
 
-    /** Whether [outcome] ends the task; every other one leaves it open. */
-    private fun isFinishing(outcome: TaskRunOutcome): Boolean =
-        when (outcome) {
-            is TaskRunOutcome.Succeeded, is TaskRunOutcome.Rejected, is TaskRunOutcome.Failed -> true
-
-            is TaskRunOutcome.Retry, is TaskRunOutcome.Deferred, is TaskRunOutcome.Blocked,
-            is TaskRunOutcome.HandedOver,
-            -> false
-        }
-
-    private fun createOutcomeWithoutProvenance(outcome: TaskRunOutcome): TaskRunOutcome =
-        when (outcome) {
-            is TaskRunOutcome.Failed -> TaskRunOutcome.Failed(outcome.error)
-            is TaskRunOutcome.Retry -> TaskRunOutcome.Retry(outcome.runAt, outcome.error)
-            else -> error("only a failed attempt is recorded in place of an outcome")
-        }
-
     /**
      * What the second write records instead of [ended]. An attempt that had
      * failed already keeps the decision of its retry policy, and after a
@@ -327,3 +348,20 @@ internal class OutcomeWriter<ID : Any>(
         const val NANOS_PER_MILLI = 1_000_000L
     }
 }
+
+/** Whether [outcome] ends the task; every other one leaves it open. */
+private fun isFinishing(outcome: TaskRunOutcome): Boolean =
+    when (outcome) {
+        is TaskRunOutcome.Succeeded, is TaskRunOutcome.Rejected, is TaskRunOutcome.Failed -> true
+
+        is TaskRunOutcome.Retry, is TaskRunOutcome.Deferred, is TaskRunOutcome.Blocked,
+        is TaskRunOutcome.HandedOver,
+        -> false
+    }
+
+private fun createOutcomeWithoutProvenance(outcome: TaskRunOutcome): TaskRunOutcome =
+    when (outcome) {
+        is TaskRunOutcome.Failed -> TaskRunOutcome.Failed(outcome.error)
+        is TaskRunOutcome.Retry -> TaskRunOutcome.Retry(outcome.runAt, outcome.error)
+        else -> error("only a failed attempt is recorded in place of an outcome")
+    }

@@ -330,6 +330,46 @@ class HandlerDecisionEndToEndTest {
                 assertThat(db.count("SELECT count(*) FROM ${blockTable.name}")).isZero()
             }
 
+        @ParameterizedTest
+        @ValueSource(
+            strings = [
+                "CREATE UNIQUE INDEX ON %1${'$'}s (resource) WHERE status = 'PENDING'",
+                "CREATE FUNCTION %1${'$'}s_refuse() RETURNS trigger LANGUAGE plpgsql AS " +
+                    "'BEGIN RAISE EXCEPTION ''this row is closed''; END'; " +
+                    "CREATE TRIGGER refuse BEFORE UPDATE ON %1${'$'}s FOR EACH ROW " +
+                    "WHEN (OLD.status = 'RUNNING' AND NEW.status = 'PENDING') EXECUTE FUNCTION %1${'$'}s_refuse()",
+            ],
+        )
+        fun `resource unavailable - table refuses the row as PENDING - SCHEDULED at the given time, block written`(
+            rule: String,
+        ) = runBlocking<Unit> {
+            // Arrange: the other task of the resource is enqueued while the first one runs
+            db.sql(rule.format(table.name))
+            lateinit var pendenz: Pendenz<Long>
+            pendenz =
+                pendenz { _, s ->
+                    ran += s.customer
+                    if (s.customer == "acme") {
+                        pendenz.enqueue(syncType, Sync("globex")) { resource = "partner-api" }
+                        throw ResourceUnavailableException(inAnHour, "quota used up")
+                    }
+                }
+            val id = pendenz.enqueue(syncType, Sync("acme")) { resource = "partner-api" }
+
+            // Act: half the lock timeout bounds how long a refusal by a trigger is repeated
+            val options = WorkerOptions(lockTimeout = Duration.ofSeconds(1), heartbeatInterval = Duration.ofMillis(250))
+            pendenz.runPending(options)
+
+            // Assert
+            val task = pendenz.find(id)!!
+            assertThat(task.status).isEqualTo(TaskStatus.SCHEDULED)
+            assertThat(task.runAt).isEqualTo(inAnHour)
+            assertThat(task.statusReason).isEqualTo("quota used up")
+            assertThat(task.attempts).isZero()
+            assertThat(pendenz.resources.readBlocks().map { it.name }).containsExactly("partner-api")
+            assertThat(ran).containsExactly("acme")
+        }
+
         @Test
         fun `resource unavailable - blocks not enabled - the task is deferred, the next one of the resource runs`() =
             runBlocking<Unit> {
