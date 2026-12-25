@@ -512,6 +512,23 @@ class HandlerDecisionTest {
             }
 
         @Test
+        fun `unblock - task whose handler reported the block - stays SCHEDULED until the time it gave`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz { _, _ -> throw ResourceUnavailableException(inAnHour, "quota used up") }
+                val id = pendenz.enqueue(syncType, Sync("acme")) { resource = "partner-api" }
+                pendenz.runPending()
+
+                val lifted = pendenz.resources.unblock("partner-api")
+                pendenz.runPending()
+
+                assertThat(lifted).isTrue()
+                val task = pendenz.find(id)!!
+                assertThat(task.status).isEqualTo(TaskStatus.SCHEDULED)
+                assertThat(task.runAt).isEqualTo(inAnHour)
+            }
+
+        @Test
         fun `runMaintenance - block whose time has passed - deleted, the others stay`() =
             runBlocking<Unit> {
                 // Arrange

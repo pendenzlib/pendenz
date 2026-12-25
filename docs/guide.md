@@ -1868,7 +1868,9 @@ Resource limits, rates and blocks have their calls too, beside the SQL:
 `resources.readBlocks()`. A name in these calls is an exact resource or a
 `LIKE` pattern, and `_` in it matches any character unless it is escaped
 as `\_`. `resources.unblock("shop_1")` also lifts the block a handler
-reported for the resource `shop_1`, whose row is `shop\_1`.
+reported for the resource `shop_1`, whose row is `shop\_1`. The task
+whose handler reported it keeps its run time; a
+[recipe](sql-recipes.md#lift-or-set-a-block) makes it due.
 `readBacklog()` counts what waits per type and status, `readSchedules()`
 says where every schedule stands.
 

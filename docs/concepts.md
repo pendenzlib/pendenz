@@ -1066,7 +1066,10 @@ register(syncCustomerType) { _, sync ->
   `TaskResourceAssignment.fixed("partner-api")` without a limit, and
   `enableResourceBlocks()` alone.
 - Operators lift a block with `DELETE`, set one with an `INSERT`, or use
-  `block`, `unblock` and `blocks` of `pendenz.resources`.
+  `block`, `unblock` and `readBlocks` of `pendenz.resources`. The task
+  whose handler reported the block is not freed by that: it stays
+  `SCHEDULED` until the time the handler gave, unless it is
+  [made due by hand](sql-recipes.md#lift-or-set-a-block).
 - A block can be reported before any task meets it. A client that reads
   from a response that its quota is nearly used up calls
   `resources.block` itself, and no task is claimed for the resource

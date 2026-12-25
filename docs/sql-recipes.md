@@ -682,7 +682,10 @@ ORDER BY blocked_until;
 ## Lift or set a block
 
 Effective at the next poll, on every worker. Running tasks of the
-resource go on either way.
+resource go on either way. A block needs `enableResourceBlocks()` on the
+builder of every worker, and it stops the tasks whose `resource` column
+it matches: those of a type that names the resource, or that were
+enqueued with it.
 
 ```sql
 DELETE FROM pendenz_resource_block WHERE name = 'partner-api';
@@ -699,6 +702,19 @@ resource `shop_1`:
 
 ```sql
 DELETE FROM pendenz_resource_block WHERE name = 'shop\_1';
+```
+
+Lifting a block, here or with `resources.unblock`, frees the tasks that
+wait as `PENDING`. A task whose handler reported the block is
+`SCHEDULED` until the time the handler gave, and stays so. This
+statement makes the deferred tasks of the resource due, also those
+deferred with `RetryLaterException`; a task that waits for a retry or
+for a run time of its own has no `status_reason` and is left alone:
+
+```sql
+UPDATE pendenz_task
+SET status = 'PENDING', run_at = now(), status_reason = NULL, version = version + 1
+WHERE resource = 'partner-api' AND status = 'SCHEDULED' AND status_reason IS NOT NULL;
 ```
 
 ## The whole chain of a task
