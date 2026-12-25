@@ -2,6 +2,7 @@ package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
+import io.github.pendenzlib.store.ResourceExclusion
 import io.github.pendenzlib.store.StoreTransaction
 import java.sql.Connection
 import java.sql.PreparedStatement
@@ -80,6 +81,17 @@ internal class SqlParameterBinder(
         sqlType: String,
         values: Collection<Any>,
     ) = stmt.setArray(++index, connection.createArrayOf(sqlType, values.toTypedArray()))
+}
+
+/** The four arrays of the resource filter, for a statement that carries the condition (ADR 0029, ADR 0035). */
+internal fun SqlParameterBinder.setResourceExclusion(
+    connection: Connection,
+    exclusion: ResourceExclusion,
+) {
+    setStringArray(connection, exclusion.fullResources)
+    setStringArray(connection, exclusion.pausedPatterns)
+    setStringArray(connection, exclusion.otherPatterns)
+    setStringArray(connection, exclusion.blockedPatterns)
 }
 
 internal inline fun <T> Connection.runQuery(

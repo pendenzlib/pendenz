@@ -71,6 +71,75 @@ class IndexUseEndToEndTest {
     }
 
     @Test
+    fun `readFirstDueGroups - every poll - claim index with status, type and lane as conditions, no sort in a step`() {
+        // Act
+        val plan = plan(checkNotNull(sql.readFirstDueGroups), PENDING, now, arrayOf("greet"), 251)
+
+        // Assert: two steps for the lanes and two for the tasks without one; the one sort orders the result
+        assertThat(plan.indexes()).hasSize(4).containsOnly(index("_claim_idx"))
+        assertThat(plan.indexConditions()).allSatisfy { assertThat(it).contains("status", "task_type", "lane") }
+        assertThat(plan.nodeTypes()).doesNotContain("Seq Scan", "Incremental Sort")
+        assertThat(plan.nodeTypes().filter { it == "Sort" }).hasSize(1)
+    }
+
+    @Test
+    fun `readFirstDueGroups - resource condition, vacuumed table - reads the claim index only`() {
+        // Arrange
+        val limits = ResourceLimitTable(name = "${table.name}_limit")
+        val limited = PostgresSqlDialect.createTaskSql(table, payloadColumnsOf(emptyList()), limits)
+        db.sql("""VACUUM "${table.name}"""")
+        val none = emptyArray<String>()
+
+        // Act
+        val plan =
+            plan(
+                checkNotNull(limited.readFirstDueGroups),
+                PENDING,
+                now,
+                arrayOf("greet"),
+                arrayOf("mail-server"),
+                none,
+                none,
+                none,
+                251,
+            )
+
+        // Assert
+        assertThat(plan.indexes()).hasSize(4).containsOnly(index("_claim_idx"))
+        assertThat(plan.nodeTypes()).contains("Index Only Scan").doesNotContain("Seq Scan", "Index Scan")
+    }
+
+    @Test
+    fun `readFirstDueGroups - every due task on a full resource - claim index without a sort, plan is not compiled`() {
+        // Arrange
+        val limits = ResourceLimitTable(name = "${table.name}_limit")
+        val limited = PostgresSqlDialect.createTaskSql(table, payloadColumnsOf(emptyList()), limits)
+        db.sql("""UPDATE "${table.name}" SET status = 'PENDING', run_at = now(), resource = 'mail-server'""")
+        db.sql("""VACUUM ANALYZE "${table.name}"""")
+        val full = arrayOf("mail-server")
+        val none = emptyArray<String>()
+
+        // Act
+        val plan =
+            plan(
+                checkNotNull(limited.readFirstDueGroups),
+                PENDING,
+                now,
+                arrayOf("greet"),
+                full,
+                none,
+                none,
+                none,
+                251,
+            )
+
+        // Assert: a plan above `jit_above_cost` has a section "JIT"
+        assertThat(plan.indexes()).hasSize(4).containsOnly(index("_claim_idx"))
+        assertThat(plan.nodeTypes().filter { it == "Sort" }).hasSize(1)
+        assertThat(plan).doesNotContain("\"JIT\"")
+    }
+
+    @Test
     fun `lockDueIds - every poll, no id to leave out - walks the due index in order, no sort`() {
         // Act
         val plan = plan(sql.lockDueIds, "SCHEDULED", now, emptyArray<Long>(), 100)

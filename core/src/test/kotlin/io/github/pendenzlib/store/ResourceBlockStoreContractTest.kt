@@ -53,6 +53,27 @@ abstract class ResourceBlockStoreContractTest : StoreContract() {
             }
 
         @Test
+        fun `readDueGroups - free task behind blocked ones, lane without a free one - lists the lane with one`() =
+            runBlocking<Unit> {
+                // Arrange
+                val blockedTask = { lane: String -> pending("greet", "Ada").inLane(lane).against("customer:acme") }
+                val tasks =
+                    listOf(
+                        blockedTask("tenant-a"),
+                        blockedTask("tenant-b"),
+                        blockedTask("tenant-b"),
+                        pending("greet", "Bob").inLane("tenant-b").against("ledger"),
+                    )
+                store.runInTransaction { store.insertAll(it, tasks) }
+                val exclusion = ResourceExclusion(emptySet(), emptyList(), emptyList(), listOf("customer:%"))
+                val request = StoreClaimRequest("w1", t0, t1, exclusion)
+
+                val groups = store.runInTransaction { store.readDueGroups(it, setOf("greet"), request) }
+
+                assertThat(groups).containsExactly(ClaimGroup(0, "greet", "tenant-b"))
+            }
+
+        @Test
         fun `block - name blocked twice, the second time earlier - the later time and its reason stay`() =
             runBlocking<Unit> {
                 // Arrange

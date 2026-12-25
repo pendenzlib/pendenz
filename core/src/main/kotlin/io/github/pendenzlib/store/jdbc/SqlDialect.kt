@@ -169,6 +169,13 @@ public interface SqlDialect {
  *   status reason column, leaves the error column, clears who resumed it, raises its version and returns the
  *   id column, or no row (ADR 0044, ADR 0056). Null for a dialect without it, which then fails an enqueue
  *   that asks for a replacement.
+ * @property readFirstDueGroups binds the same as [readDueGroups], then the most groups to return; returns the same
+ *   columns in the same order, all groups when there are no more than that, at a cost that follows the number of
+ *   groups and not the number of due tasks (ADR 0076). Null for a dialect without it; the store then runs
+ *   [readDueGroups] on every poll.
+ * @property findClaimIndex binds nothing; returns the name of an index of the task table that
+ *   [readFirstDueGroups] can use, or no row. A store asks once, before its first read of the due groups. Null
+ *   has the same effect as for [readFirstDueGroups] (ADR 0076).
  */
 @Suppress("LongParameterList") // one parameter per statement, by design
 public class TaskSql
@@ -202,6 +209,8 @@ public class TaskSql
         public val archiveFinished: (archiveTable: String) -> String,
         public val lockSchedule: String,
         public val replaceWaiting: String? = null,
+        public val readFirstDueGroups: String? = null,
+        public val findClaimIndex: String? = null,
     ) {
         public companion object {
             /** The column alias [TaskSql.countRunningPerResource] returns the count under. */

@@ -115,6 +115,34 @@ abstract class ResourceLimitStoreContractTest : StoreContract() {
             }
 
         @Test
+        fun `readDueGroups - free task behind full ones, lane without a free one - only lanes with one are listed`() =
+            runBlocking<Unit> {
+                // Arrange
+                val full = { lane: String? -> pending("greet", "Ada").inLane(lane).against("mail-server") }
+                val free = { lane: String? -> pending("greet", "Bob", runAt = t0.minusSeconds(1)).inLane(lane) }
+                val tasks =
+                    listOf(
+                        full("tenant-a"),
+                        full("tenant-a"),
+                        pending("greet", "Cleo").inLane("tenant-a").against("crm"),
+                        full("tenant-b"),
+                        free("tenant-c"),
+                        full(null),
+                    )
+                store.runInTransaction { store.insertAll(it, tasks) }
+
+                val groups =
+                    store.runInTransaction {
+                        store.readDueGroups(it, setOf("greet"), terms(full = setOf("mail-server")))
+                    }
+
+                assertThat(groups).containsExactly(
+                    ClaimGroup(0, "greet", "tenant-a"),
+                    ClaimGroup(0, "greet", "tenant-c"),
+                )
+            }
+
+        @Test
         fun `countRunningPerResource - running and pending tasks - counts the running ones per resource`() =
             runBlocking<Unit> {
                 // Arrange

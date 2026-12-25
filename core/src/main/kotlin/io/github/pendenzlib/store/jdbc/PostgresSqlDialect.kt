@@ -32,7 +32,9 @@ public object PostgresSqlDialect : SqlDialect {
         limitTable: ResourceLimitTable?,
         blockTable: ResourceBlockTable?,
     ): TaskSql {
-        val statements = Statements(taskTable, payloadColumns, limitTable != null || blockTable != null)
+        val filtersResources = limitTable != null || blockTable != null
+        val statements = Statements(taskTable, payloadColumns, filtersResources)
+        val dueGroups = PostgresDueGroupSql(taskTable, filtersResources)
         return TaskSql(
             insert = statements.insert,
             insertWithId = statements.insertWithId,
@@ -62,6 +64,8 @@ public object PostgresSqlDialect : SqlDialect {
             archiveFinished = statements::archiveFinished,
             lockSchedule = lockSchedule(taskTable),
             replaceWaiting = statements.replaceWaiting,
+            readFirstDueGroups = dueGroups.readFirstDueGroups,
+            findClaimIndex = dueGroups.findClaimIndex,
         )
     }
 
@@ -585,31 +589,19 @@ public object PostgresSqlDialect : SqlDialect {
         private val moves = PostgresOperatorMoveSql(taskColumns, quotedTable)
         private val args = PostgresOperatorMoveSql.BOUND_ARGUMENTS_SQL
 
-        /**
-         * With a limit or a block table: the candidate's resource is null, or not full, not paused by a limit
-         * of zero that no longer pattern overrides, and not blocked. Binds the full resources, the paused
-         * patterns, the other patterns and the blocked patterns as arrays; reads no table, the worker computed
-         * them once for the poll (ADR 0029, ADR 0035).
-         */
+        /** The resource condition with a limit or a block table; binds the four arrays of the filter. */
         private val withinLimit =
-            if (!filtersResources) {
-                ""
+            if (filtersResources) {
+                "AND " +
+                    PostgresDueGroupSql.createResourceCondition(
+                        taskColumns.resource,
+                        "?",
+                        "?::text[]",
+                        "?::text[]",
+                        "?::text[]",
+                    )
             } else {
-                """
-                |AND (candidate.${taskColumns.resource} IS NULL OR (
-                |    candidate.${taskColumns.resource} <> ALL (?)
-                |    AND NOT EXISTS (
-                |        SELECT 1 FROM unnest(?::text[]) AS paused(pattern)
-                |        WHERE candidate.${taskColumns.resource} LIKE paused.pattern AND NOT EXISTS (
-                |            SELECT 1 FROM unnest(?::text[]) AS other(pattern)
-                |            WHERE length(other.pattern) > length(paused.pattern) AND candidate.${taskColumns.resource} LIKE other.pattern
-                |        )
-                |    )
-                |    AND NOT EXISTS (
-                |        SELECT 1 FROM unnest(?::text[]) AS blocked(pattern) WHERE candidate.${taskColumns.resource} LIKE blocked.pattern
-                |    )
-                |))
-                """.trimMargin().prependIndent("      ")
+                ""
             }
         private val payload = payloadColumns.joinToString("") { ", ${SqlIdentifierQuoter.quoteColumn(it.name)}" }
         private val payloadInTask =

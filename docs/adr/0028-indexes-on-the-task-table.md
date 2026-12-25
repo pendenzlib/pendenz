@@ -198,3 +198,8 @@ serves the running count for cancelled tasks whose handler has not
 returned and the sweep of locks dead workers left on them. Its predicate
 names `locked_by`, not `locked_until`: the heartbeat writes only
 `locked_until`, which carries no index, and so stays a HOT update.
+
+Amended with [ADR 0076](0076-the-read-of-the-due-groups.md)
+(2026-12-25): the claim index includes `resource`, so that the walk over
+the due groups passes over tasks on full resources without reading their
+rows.
