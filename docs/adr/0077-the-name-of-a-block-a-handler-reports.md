@@ -350,3 +350,16 @@ All seven as proposed.
   refuses a blank name, so `resources.readBlocks` lists the row a handler
   wrote for such a resource, and `unblock` lifts it. `resources.block`
   still refuses a blank name.
+- **A limit or rate row that ends in a single backslash no longer fails
+  the poll.** "What stays as it is" left the limit row with a limit of 0
+  in place. A rate row failed it as well, once a start of a resource that
+  begins like the row was counted. Both are now read like a row of the
+  block table: the backslash stands for itself, `acme\` as if it were
+  written `acme\\`, also where the longest name is chosen. The worker
+  passes the limit rows to the claim in that form; the statement that
+  counts the starts doubles the backslash itself. With 1 to 100 rates and
+  100 to 10,000 starts inside the window it took as long as before on
+  PostgreSQL 17, 0.2 to 2.1 ms, medians of 25 runs in turn with the
+  statement before.
+- Not changed: the recipes for limits and rates in `docs/sql-recipes.md`
+  compare with `LIKE name`, and PostgreSQL refuses them for such a row.

@@ -5,6 +5,7 @@ import io.github.pendenzlib.store.ResourceExclusion
 import io.github.pendenzlib.store.ResourceRateStore
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.createLikeRegex
+import io.github.pendenzlib.store.resolveLikePattern
 import java.time.Instant
 import java.util.TreeMap
 
@@ -87,5 +88,5 @@ internal class InMemoryResourceRateStore(
     private fun findRate(resource: String): ResourceRate? =
         rows.values
             .filter { patterns.getOrPut(it.name) { createLikeRegex(it.name) }.matches(resource) }
-            .maxByOrNull { it.name.length }
+            .maxByOrNull { resolveLikePattern(it.name).length }
 }

@@ -1,11 +1,17 @@
 package io.github.pendenzlib.store
 
+import io.github.pendenzlib.Pendenz
+import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.resource.ResourceRate
+import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.StoreContract
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import java.time.Duration
 
 /** The contract every [ResourceRateStore] fulfils, run once per implementation. */
@@ -61,6 +67,30 @@ abstract class ResourceRateStoreContractTest : StoreContract() {
                 assertThat(starts).isEmpty()
             }
 
+        @ParameterizedTest
+        @CsvSource("acme\\, acme\\, acme-2", "%\\, acme\\, acme")
+        fun `rate - row that ends in a backslash beside a wider one - holds for that end, the other resource runs`(
+            row: String,
+            rated: String,
+            other: String,
+        ) = runBlocking<Unit> {
+            // Arrange
+            val queue = queue()
+            queue.resources.setRate("%", 10, minute)
+            queue.resources.setRate(row, 1, minute)
+            queue.enqueue(greetType, "Ada") { resource = rated }
+            queue.enqueue(greetType, "Bob") { resource = other }
+            queue.runPending()
+            val waiting = queue.enqueue(greetType, "Ada") { resource = rated }
+            val free = queue.enqueue(greetType, "Bob") { resource = other }
+
+            queue.runPending()
+
+            // Assert
+            assertThat(queue.find(waiting)!!.status).isEqualTo(TaskStatus.PENDING)
+            assertThat(queue.find(free)!!.status).isEqualTo(TaskStatus.SUCCEEDED)
+        }
+
         @Test
         fun `seedRate - name with a row - the row stays as it was`() =
             runBlocking<Unit> {
@@ -101,6 +131,15 @@ abstract class ResourceRateStoreContractTest : StoreContract() {
                 // Assert
                 assertThat(removed).isTrue()
                 assertThat(store.runInTransaction { rates.removeRate(it, "partner-api") }).isFalse()
+            }
+
+        private val greetType = TaskType.json<String>("greet")
+
+        private fun queue(): Pendenz<Long> =
+            Pendenz.create {
+                store(store)
+                clock(MutableClock(t0))
+                register(greetType) { _, _ -> }
             }
     }
 }

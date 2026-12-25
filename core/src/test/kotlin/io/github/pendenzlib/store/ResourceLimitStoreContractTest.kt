@@ -1,7 +1,10 @@
 package io.github.pendenzlib.store
 
+import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.resource.ResourceLimit
+import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.StoreContract
 import io.github.pendenzlib.testing.claim
 import io.github.pendenzlib.testing.claimFromGroup
@@ -10,6 +13,8 @@ import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 
 /**
  * The contract every [ResourceLimitStore] fulfils, together with the claim of the [TaskStore] that obeys the
@@ -142,6 +147,43 @@ abstract class ResourceLimitStoreContractTest : StoreContract() {
                 )
             }
 
+        @ParameterizedTest
+        @CsvSource("acme\\, acme\\, acme-2", "%\\, acme\\, acme", "acme\\\\, acme\\, acme-2")
+        fun `limit of zero - row that ends in a backslash - a resource with that end waits, the other runs`(
+            row: String,
+            paused: String,
+            other: String,
+        ) = runBlocking<Unit> {
+            // Arrange
+            val queue = queue()
+            queue.resources.setLimit(row, 0)
+            val waiting = queue.enqueue(greetType, "Ada") { resource = paused }
+            val free = queue.enqueue(greetType, "Bob") { resource = other }
+
+            queue.runPending()
+
+            // Assert
+            assertThat(queue.find(waiting)!!.status).isEqualTo(TaskStatus.PENDING)
+            assertThat(queue.find(free)!!.status).isEqualTo(TaskStatus.SUCCEEDED)
+        }
+
+        @Test
+        fun `limit of zero - row that ends in a backslash beside a shorter pattern above zero - the row wins`() =
+            runBlocking<Unit> {
+                // Arrange
+                val queue = queue()
+                queue.resources.setLimit("acme\\", 0)
+                queue.resources.setLimit("acme%", 5)
+                val waiting = queue.enqueue(greetType, "Ada") { resource = "acme\\" }
+                val free = queue.enqueue(greetType, "Bob") { resource = "acme-2" }
+
+                queue.runPending()
+
+                // Assert
+                assertThat(queue.find(waiting)!!.status).isEqualTo(TaskStatus.PENDING)
+                assertThat(queue.find(free)!!.status).isEqualTo(TaskStatus.SUCCEEDED)
+            }
+
         @Test
         fun `countRunningPerResource - running and pending tasks - counts the running ones per resource`() =
             runBlocking<Unit> {
@@ -235,6 +277,15 @@ abstract class ResourceLimitStoreContractTest : StoreContract() {
                 val removed = store.runInTransaction { limits.removeLimit(it, "mail-server") }
 
                 assertThat(removed).isFalse()
+            }
+
+        private val greetType = TaskType.json<String>("greet")
+
+        private fun queue(): Pendenz<Long> =
+            Pendenz.create {
+                store(store)
+                clock(MutableClock(t0))
+                register(greetType) { _, _ -> }
             }
     }
 }

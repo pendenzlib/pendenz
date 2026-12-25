@@ -113,10 +113,12 @@ internal class PollResourceState(
  */
 internal class ResourceLimitTracker(
     running: Map<String, Int>,
-    private val limits: List<ResourceLimit>,
+    limits: List<ResourceLimit>,
 ) {
+    // As the statements of the claim need them: PostgreSQL refuses a pattern that ends in a single backslash
+    private val limits = limits.map { ResourceLimit(resolveLikePattern(it.name), it.maxRunning) }
     private val running = running.toMutableMap()
-    private val patterns = limits.associate { it.name to createLikeRegex(it.name) }
+    private val patterns = this.limits.associate { it.name to createLikeRegex(it.name) }
     private val full = running.keys.filterTo(HashSet()) { isAtLimit(it) }
 
     fun countClaim(resource: String) {
@@ -144,10 +146,12 @@ internal class ResourceLimitTracker(
  */
 internal class ResourceRateTracker(
     starts: Map<String, Int>,
-    private val rates: List<ResourceRate>,
+    rates: List<ResourceRate>,
 ) {
+    // Read as the store counts them, a single backslash at the end doubled
+    private val rates = rates.map { ResourceRate(resolveLikePattern(it.name), it.maxStarts, it.period) }
     private val counted = starts.toMutableMap()
-    private val patterns = rates.associate { it.name to createLikeRegex(it.name) }
+    private val patterns = this.rates.associate { it.name to createLikeRegex(it.name) }
     private val exhausted = counted.keys.filterTo(HashSet()) { isExhausted(it) }
     private val added = ArrayList<String>()
 
