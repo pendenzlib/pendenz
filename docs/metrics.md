@@ -99,6 +99,15 @@ overdue, and `pendenz_schedules_last_success_seconds > 90000`, no success
 in 25 hours for a nightly job. A queue without schedules issues no query
 for them.
 
+An occurrence whose resource is blocked counts as overdue while it
+waits, from its run time or, when its own handler reported the resource,
+from that report
+([ADR 0078](adr/0078-a-task-behind-the-block-it-reported.md)). The first
+alert therefore fires during a block longer than its threshold;
+[the active blocks](sql-recipes.md#which-resources-are-blocked) tell
+whether that is the reason. For a schedule whose resource is blocked
+regularly, a threshold above the usual length of a block avoids it.
+
 A handler's decisions ([ADR 0035](adr/0035-decisions-a-handler-reports.md)) are outcomes of the execution timer:
 `outcome=deferred` for `RetryLaterException` and
 `ResourceUnavailableException`, `outcome=handed_over` for

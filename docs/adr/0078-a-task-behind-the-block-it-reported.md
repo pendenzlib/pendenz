@@ -396,7 +396,15 @@ All seven as proposed.
 - The price: a passing error, such as a deadlock on the row of the
   block, also leads to `SCHEDULED`. The task runs at the time its
   handler gave; only the lifting of the block does not free it.
-- On such a table, a task that waits behind its block counts as the one
+- **Schedules read as overdue.** `ScheduleState.nextRunTime` and the
+  gauge `pendenz.schedules.next.run` read the run time. For an
+  occurrence that waits behind the block it reported, that is the time of
+  the report, where it was the end of the block. The alert on an overdue
+  occurrence that `docs/metrics.md` names fires during a longer block, as
+  it did for an occurrence that became due while its resource was
+  blocked. Both are now documented; the value stays what the row says.
+- On a table with one `PENDING` row per customer, a task that waits
+  behind its block counts as the one
   `PENDING` row of the customer: the insert of another one is refused
   for as long as the block lasts. As `SCHEDULED` it did not count. The
   same holds today for a task that never ran and waits for the block.
