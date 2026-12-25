@@ -267,3 +267,9 @@ exactly the resource it names. The worker escapes `%`, `_` and the
 backslash in that name when it writes the row. A name an operator or
 `resources.block` writes is an exact resource or a `LIKE` pattern as
 before.
+
+Amended by ADR 0078 (2026-12-25): with the block table, a task that
+reports its own resource becomes `PENDING` and waits behind the block
+like the others of the resource. It stays deferred to the given time
+when the exception names another resource, when the task has none, and
+without the block table.

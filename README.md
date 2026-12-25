@@ -174,7 +174,7 @@ functions:
 
 | Status | Who acts next | Meaning |
 |---|---|---|
-| `PENDING` | Pendenz | Due, waiting to be claimed |
+| `PENDING` | Pendenz | Due, waiting to be claimed, also while its resource is blocked, limited or at its rate |
 | `SCHEDULED` | Pendenz | Run time in the future: planned for later, waiting for its next attempt after a failure, or deferred by its handler |
 | `RUNNING` | Pendenz | Claimed, heartbeat running |
 | `ON_HOLD` | an operator | Held with a reason, by the rule of its type, an operator, its handler or the pause of its cycle; runs when it is resumed |

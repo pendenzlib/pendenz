@@ -246,6 +246,82 @@ class McpEndToEndTest {
                 assertThat(pendenz.readTasks().map { it.createdBy }).containsExactlyInAnyOrder(null, AGENT)
             }
 
+        @ParameterizedTest
+        @CsvSource("a, b:next, a:b, next", "a:b, next, a%3Ab, next", "a%, next, a%25, next")
+        fun `enqueue tool - names and keys that are alike when joined - each agent gets a task of its own`(
+            firstActor: String,
+            firstKey: String,
+            secondActor: String,
+            secondKey: String,
+        ) = runBlocking<Unit> {
+            // Arrange
+            val pendenz = pendenz()
+            val first = clientOf(pendenz, firstActor)
+            val second = clientOf(pendenz, secondActor)
+            val payload = """{"ticketId": 1, "text": "Hi"}"""
+
+            // Act
+            val answers =
+                listOf(
+                    first.call("reply-to-ticket", """{"payload": $payload, "idempotencyKey": "$firstKey"}"""),
+                    second.call("reply-to-ticket", """{"payload": $payload, "idempotencyKey": "$secondKey"}"""),
+                )
+
+            // Assert
+            assertThat(answers.map { it.text("error") }).containsOnlyNulls()
+            assertThat(pendenz.readTasks().map { it.createdBy }).containsExactlyInAnyOrder(firstActor, secondActor)
+        }
+
+        @Test
+        fun `enqueue tool - actor with a colon repeats a key - the second call returns the first task`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val client = clientOf(pendenz, "support:mail")
+                val call = """{"payload": {"ticketId": 1, "text": "Hi"}, "idempotencyKey": "reply-4711"}"""
+
+                // Act
+                val answers = List(2) { client.call("reply-to-ticket", call) }
+
+                // Assert
+                assertThat(answers[1].text("id")).isNotNull().isEqualTo(answers[0].text("id"))
+                assertThat(pendenz.readTasks()).hasSize(1)
+            }
+
+        @Test
+        fun `enqueue tool - key stored by an earlier version for a plain name - the repeat returns that task`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val stored =
+                    pendenz.enqueue(replyType, Reply(1, "Hi")) {
+                        createdBy = AGENT
+                        idempotencyKey = "mcp:$AGENT:reply-4711"
+                    }
+                val client = client(pendenz)
+
+                // Act
+                val answer =
+                    client.call(
+                        "reply-to-ticket",
+                        """{"payload": {"ticketId": 1, "text": "Hi"}, "idempotencyKey": "reply-4711"}""",
+                    )
+
+                // Assert
+                assertThat(answer.text("id")).isEqualTo(stored.toString())
+            }
+
+        private fun clientOf(
+            pendenz: Pendenz<Long>,
+            actor: String,
+        ): McpHttpClient =
+            client(
+                PendenzMcp
+                    .create(pendenz, IdType.BIGINT, actor) {
+                        tool(replyType, "Sends a reply.", JsonSchemaGenerator.generate<Reply>())
+                    }.also { closeables += it },
+            )
+
         @Test
         fun `enqueue tool - agent used a key first - the business process still gets a task of its own`() =
             runBlocking<Unit> {

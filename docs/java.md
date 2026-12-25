@@ -273,7 +273,8 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   list of `TaskRecord`s. `getLastError()`
   is what the last failed attempt left; `getStatusReason()` is the
   reason given for the status: why the task is held, cancelled or
-  deferred, or why a validator refused its result
+  deferred, why its handler reported its resource as unavailable, or why
+  a validator refused its result
   ([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)).
 - `lastErrorFormatter(LastErrorFormatter)` on the builder decides what a
   failed attempt stores in `last_error`; a lambda

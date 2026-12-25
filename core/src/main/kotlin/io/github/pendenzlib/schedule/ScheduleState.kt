@@ -25,7 +25,8 @@ public class ScheduleState<ID : Any>(
      * The run time of [latestOccurrence] while it is open: it will still run, or is on
      * hold. Null when no occurrence is open: before the first check,
      * when the series is broken and no check has repaired it yet, or when
-     * the schedule has ended (ADR 0033).
+     * the schedule has ended (ADR 0033). It lies in the past while the occurrence waits for a worker or behind
+     * a block of its resource; when its handler reported that resource, it is the time of the report (ADR 0078).
      */
     public val nextRunTime: Instant?
         get() = latestOccurrence?.takeIf { it.status in ScheduleOccurrencePlanner.OPEN_STATUSES }?.runAt

@@ -98,7 +98,10 @@ Before 1.0, a minor version may break the API; every break is named here.
   `resources.block`, `resources.unblock` and `resources.readBlocks`. The
   block covers exactly the resource the handler reports; `%`, `_` and a
   backslash in its name are escaped in the row (ADR 0077). A row written
-  with SQL or `resources.block` may be a `LIKE` pattern. The listener
+  with SQL or `resources.block` may be a `LIKE` pattern. A task that
+  reports its own resource waits behind the block as `PENDING`, with the
+  reason in `status_reason`, and runs again when the block ends or is
+  lifted (ADR 0078). The listener
   gains `onDeferred`, `onHandedOver` and `onResourceBlocked`.
 - `TaskInterceptor`, registered with `Pendenz.Builder.interceptor`,
   encloses every handler run inside the execution timeout; in
@@ -884,7 +887,11 @@ Before 1.0, a minor version may break the API; every break is named here.
   takes the block table, and dialects implement `createResourceBlockSql`
   and `TaskSql.defer`; with limits or blocks, the claim statements bind
   four arrays instead of three. Custom `TaskStore`s handle
-  `TaskRunOutcome.Deferred` and `TaskRunOutcome.HandedOver` in `finish` (ADR 0035).
+  `TaskRunOutcome.Deferred` and `TaskRunOutcome.HandedOver` in `finish` (ADR 0035),
+  and `TaskRunOutcome.Blocked`, which leaves the task `PENDING` with a status
+  reason; every claim clears that reason, in a custom dialect the three claim
+  statements, and `TaskSql.defer` binds the status `SCHEDULED` or `PENDING`
+  (ADR 0078).
 - `pendenz-spring-boot-starter`: the schema check at startup also
   fails for a column too narrow for a value the queue will write, where
   such an application started before and failed at its first write of
@@ -1032,7 +1039,9 @@ Before 1.0, a minor version may break the API; every break is named here.
   - `resume`, `cycles.resumeHeld`, `cycles.resume`, `complete`,
     `restart`, the
     promotion of a due task and every outcome of a run that is not a
-    deferral, a hand-over or a refused result clear `status_reason`.
+    deferral, a report of an unavailable resource, a hand-over or a
+    refused result clear `status_reason`, and so does the claim
+    (ADR 0078).
     `cancel` without a reason leaves it as it is.
   - Code that reads `TaskRecord.lastError` for one of these reasons
     reads `statusReason`; it compiles unchanged and finds null or the
@@ -1089,6 +1098,13 @@ Before 1.0, a minor version may break the API; every break is named here.
   the recurrence table and the execution timeout table as an error
   when they have another type; the statements on these tables fail
   with such a column (ADR 0060).
+- `pendenz-mcp` writes a `:` in the name of the actor as `%3A` and a `%`
+  as `%25` in the idempotency keys it stores as `mcp:<actor>:<key>`. Two
+  actors such as `a` and `a:b` could store the same key, and the task of
+  the second was not enqueued. For an actor with one of these characters
+  a repeat of a key stored before the update enqueues a second task. An
+  actor with so many of them that fewer than 36 characters remain for the
+  key is refused when the server is built (ADR 0021).
 
 ### Fixed
 

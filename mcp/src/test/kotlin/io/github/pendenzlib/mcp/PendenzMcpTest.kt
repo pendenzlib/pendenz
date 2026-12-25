@@ -13,6 +13,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatCode
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable
 import org.awaitility.kotlin.atMost
@@ -139,6 +140,17 @@ class PendenzMcpTest {
             assertThatThrownBy {
                 PendenzMcp.builder(pendenz, IdType.BIGINT, "agent-".repeat(20))
             }.isInstanceOf(IllegalArgumentException::class.java)
+        }
+
+        @Test
+        fun `builder - actor whose colons leave 36 characters for a key - accepted, with one more refused`() {
+            // 200 - "mcp:" - ":" - 159 = 36, and 159 = 3 * 30 colons + 69 letters
+            val fits = ":".repeat(30) + "a".repeat(69)
+
+            assertThatCode { PendenzMcp.builder(pendenz, IdType.BIGINT, fits) }.doesNotThrowAnyException()
+            assertThatThrownBy { PendenzMcp.builder(pendenz, IdType.BIGINT, fits + "a") }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageContaining("fewer than 36")
         }
 
         @Test

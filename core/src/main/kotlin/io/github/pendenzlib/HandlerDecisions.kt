@@ -39,11 +39,16 @@ public class RetryLaterException
     ) : HandlerDecisionException(reason, cause)
 
 /**
- * The resource is unavailable, not only this task: the task runs again at
- * [unavailableUntil], the attempt does not count, and no task of [resource], or of the
- * task's own resource when that is null, is claimed before [unavailableUntil]. The
- * block needs `enableResourceBlocks()`; without it, or for a task with no
- * resource and none named here, the task is only deferred.
+ * The resource is unavailable, not only this task: the attempt does not count, and no task of [resource], or
+ * of the task's own resource when that is null, is claimed before [unavailableUntil]. The block needs
+ * `enableResourceBlocks()`; without it, or for a task with no resource and none named here, the task is only
+ * deferred, as by [RetryLaterException].
+ *
+ * A task that reports its own resource waits behind the block as `PENDING`, with [reason] as its status
+ * reason, and runs when the block ends: at [unavailableUntil], or earlier when an operator lifts the block
+ * (ADR 0078). A task that reports another resource than its own is `SCHEDULED` at [unavailableUntil], whatever
+ * happens to the block. The block stops every task of the resource: a condition that concerns this task alone
+ * is a [RetryLaterException], since a task that reports the resource on every run writes a lifted block again.
  *
  * [resource] is the name of one resource, not a `LIKE` pattern: `%`, `_` and a backslash in it stand for
  * themselves, and the row of the block has them escaped (ADR 0077). A pattern is blocked with
@@ -98,38 +103,55 @@ internal class HandlerDecisionMapper<ID : Any>(
             }
 
             is RetryLaterException -> {
-                createDeferral(task, decision.nextRunTime, decision.reason, provenance) { null }
+                HandlerDecisionResult(
+                    TaskRunOutcome.Deferred(decision.nextRunTime, decision.reason, provenance),
+                    reason = decision.reason,
+                ).takeIf { isDeferrable(task, decision.nextRunTime, decision.reason) }
             }
 
             is ResourceUnavailableException -> {
-                createDeferral(
-                    task,
-                    decision.unavailableUntil,
-                    decision.reason,
-                    provenance,
-                ) { resolveResourceBlock(task, decision) }
+                if (isDeferrable(task, decision.unavailableUntil, decision.reason)) {
+                    createUnavailableResult(task, decision, provenance)
+                } else {
+                    null
+                }
             }
         }
     }
 
-    /** A deferral to [nextRunTime], with the block [block] asks for; null when [nextRunTime] is not after now. */
-    private fun createDeferral(
+    /** The task waits behind the block of its own resource (ADR 0078), or for the time when none holds it. */
+    private fun createUnavailableResult(
+        task: ClaimedTask<ID>,
+        decision: ResourceUnavailableException,
+        provenance: Map<String, String>,
+    ): HandlerDecisionResult {
+        val block = resolveResourceBlock(task, decision)
+        val isBehindBlock = block != null && (decision.resource ?: task.resource) == task.resource
+        val outcome =
+            if (isBehindBlock) {
+                TaskRunOutcome.Blocked(decision.reason, provenance)
+            } else {
+                TaskRunOutcome.Deferred(decision.unavailableUntil, decision.reason, provenance)
+            }
+        return HandlerDecisionResult(outcome, block, decision.reason)
+    }
+
+    /** Whether [nextRunTime] is after now, as a deferral of [task] for [reason] needs; logs either answer. */
+    private fun isDeferrable(
         task: ClaimedTask<ID>,
         nextRunTime: Instant,
         reason: String,
-        provenance: Map<String, String>,
-        block: () -> RequestedResourceBlock?,
-    ): HandlerDecisionResult? {
+    ): Boolean {
         if (!nextRunTime.isAfter(clock.instant())) {
             log.warn(
                 "task {} deferred to {}, which is not after now; counted as a failed attempt",
                 task.id,
                 nextRunTime,
             )
-            return null
+            return false
         }
         log.debug("task {} deferred until {}: {}", task.id, nextRunTime, formatForLog(reason))
-        return HandlerDecisionResult(TaskRunOutcome.Deferred(nextRunTime, reason, provenance), block(), reason)
+        return true
     }
 
     /** The block a [decision] asks for, or null when there is no resource or blocks are not enabled. */

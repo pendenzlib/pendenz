@@ -179,7 +179,8 @@ public interface TaskStore<ID : Any> {
 
     /**
      * Claims up to [limit] due pending tasks of the given types, highest priority and oldest first, whatever
-     * their lane, on [request]; tasks due at the same instant come in no promised order.
+     * their lane, on [request]; tasks due at the same instant come in no promised order. Every claim clears
+     * the status reason, which a task has while it waits behind the block it reported (ADR 0078).
      */
     public fun claim(
         transaction: StoreTransaction,
@@ -246,11 +247,12 @@ public interface TaskStore<ID : Any> {
      * result and finish time; `Failed` sets the error and the finish time and
      * clears the result. `Deferred` sets the new run time, keeps the error,
      * clears result and finish time and takes back the attempt the claim
-     * counted; `HandedOver` moves the task to `ON_HOLD`, keeps the error
-     * and clears result and finish time (ADR 0035, ADR 0054).
+     * counted; `Blocked` does the same with the status `PENDING` and [now] as
+     * the run time (ADR 0078); `HandedOver` moves the task to `ON_HOLD`,
+     * keeps the error and clears result and finish time (ADR 0035, ADR 0054).
      *
-     * `Rejected`, `Deferred` and `HandedOver` write their reason to the
-     * status reason column; every other outcome clears it (ADR 0056).
+     * `Rejected`, `Deferred`, `Blocked` and `HandedOver` write their reason to
+     * the status reason column; every other outcome clears it (ADR 0056).
      */
     public fun finish(
         transaction: StoreTransaction,
@@ -610,6 +612,20 @@ public sealed interface TaskRunOutcome {
         @JvmOverloads
         constructor(
             public val runAt: Instant,
+            public val reason: String,
+            override val provenance: Map<String, String> = emptyMap(),
+        ) : TaskRunOutcome
+
+    /**
+     * The handler reported the task's own resource as unavailable, and the same transaction blocks that
+     * resource (ADR 0078): the task is PENDING and waits behind the block. Its run time is the `now` of
+     * [TaskStore.finish], so it stands behind what was due before, and the attempt the claim counted is taken
+     * back. [reason] goes into the status reason column, which the next claim clears; the error column keeps
+     * what an earlier attempt left.
+     */
+    public class Blocked
+        @JvmOverloads
+        constructor(
             public val reason: String,
             override val provenance: Map<String, String> = emptyMap(),
         ) : TaskRunOutcome
