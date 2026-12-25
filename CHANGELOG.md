@@ -364,7 +364,8 @@ Before 1.0, a minor version may break the API; every break is named here.
 ### Changed
 
 - **A long backlog no longer slows the polls** (ADR 0076), with up to 250
-  groups of priority, type and lane that have due tasks. The PostgreSQL
+  groups of priority, type and lane that have due tasks. Tasks that wait
+  for a full or blocked resource still add to the time. The PostgreSQL
   store finds the groups by walking the claim index instead of reading
   every due task. With more groups, and on a table without an index the
   walk can use, it reads them as before; the second case is logged once

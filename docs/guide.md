@@ -265,8 +265,11 @@ A poll with `FairClaimStrategy` first reads which groups of priority,
 type and lane have due tasks ([ADR 0076](adr/0076-the-read-of-the-due-groups.md)).
 With up to 250 groups the store walks the claim index from one group to
 the next, and the time does not follow the number of tasks that wait.
-With more groups it reads every due task, so a long backlog slows the
-polls. Every lane with due tasks counts, and so does each priority
+Tasks that wait for a full or blocked resource are the exception: the walk
+passes over them one by one, so its time grows with their number. With
+more groups the store reads every due task, so a long backlog slows the
+polls; with many tasks on full resources in addition, such a poll takes
+up to about twice as long as that read alone. Every lane with due tasks counts, and so does each priority
 within a lane; cycles and tenants are lanes. Measured with one worker, an
 empty handler and 200,000 due tasks: 501 tasks per second with 250 lanes,
 63 with 251.
@@ -274,7 +277,9 @@ empty handler and 200,000 due tasks: 501 tasks per second with 250 lanes,
 The walk needs a valid B-tree index without a predicate that begins with
 status and type, in either order, followed by lane and priority, all
 ascending with nulls last and with the collation and the default
-operator class of the column. A store looks for one in the catalog once,
+operator class of the column. The status and the type column have to be
+`text` or `varchar`; with another type, such as an enum, the store reads
+every due task. A store looks for one in the catalog once,
 before its first read of the groups. Without one it reads every due task
 on every poll and logs one entry at INFO that names the columns. An index
 created or dropped later counts from the next start of the application;

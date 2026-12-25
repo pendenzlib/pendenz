@@ -349,7 +349,10 @@ Against PostgreSQL:
   tasks costs about half a millisecond more, and about 1 ms where the
   connection does not keep prepared statements on the server.
 - With more than 250 groups a poll has one statement and 2.4 to 2.6 ms
-  more than today.
+  more than today. Where many tasks wait for a full resource, the walk
+  passes over them before the bound ends it, and the second statement
+  reads them again: 14.9 ms and 12.7 ms with 100,000 such tasks and 300
+  lanes with a free one, against 12.7 ms today (measured on 2026-12-25).
 - When every waiting task is on a full or blocked resource, the read
   takes about as long as today with the new index, and up to about
   twice as long on a table that keeps the old one or is not vacuumed,
@@ -423,3 +426,31 @@ All eight as proposed.
   which the other statement fails.
 - The failed query of the catalog is tested on the read of the groups and
   not on a poll that claims: the poll adds nothing to the rule.
+
+## Noted in the review of the implementation (2026-12-25)
+
+Found by the general review and reproduced on PostgreSQL 17:
+
+- A task table called `args`, `handled`, `lanes` or `singles`, mapped
+  without a schema, made every read of the groups fail: the statement had
+  parts of these names, and PostgreSQL read the table's name as the part.
+  The parts now begin with `pendenz_walk_`.
+- An index on a status or type column that is not `text` or `varchar` was
+  accepted. The walk compares both as text, which fails for an enum and
+  leaves the index of a `citext` column partly unused. Such a table keeps
+  the read of today. A domain over `text` or `varchar` does as well.
+- The cost above 250 groups was given without the case of many tasks on
+  full resources; the consequences name it now. The store does not
+  remember that the bound was exceeded: that would be state between polls
+  and a decision of its own.
+
+Found by the review against this decision:
+
+- A table that did not exist at the first read was remembered as one
+  without an index. A worker does not get that far, because its poll fails
+  before; a direct call of the store did. The query now fails, and the
+  next read asks again.
+- The contract test has the case of a free task behind blocked ones, beside
+  the one behind full ones.
+- The guide and the changelog did not say that tasks on full resources
+  still add to the time of the walk.
