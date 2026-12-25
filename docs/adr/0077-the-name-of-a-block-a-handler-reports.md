@@ -294,3 +294,31 @@ All seven as proposed.
    itself.
 7. A public function that escapes a name for `resources.block` is not
    part of this decision.
+
+## Noted during implementation
+
+- **No break against a release.** The block table and
+  `ResourceUnavailableException` are not in 0.5.0, the last release.
+  `CHANGELOG.md` describes the state against that release, so it has
+  neither the two breaks nor the note on the update that the consequences
+  name. The entry on ADR 0035 says that a reported block is exact. The
+  breaks and the narrow column concern only an application that runs a
+  build of `main`; the block table is widened there with the statement
+  under "Consequences".
+- The three functions on patterns are internal and beside
+  `createLikeRegex`: `createExactLikePattern` escapes a name,
+  `findExactText` returns the one text a pattern matches, or null when it
+  has a wildcard, and `resolveLikePattern` doubles a backslash at the end
+  that escapes nothing.
+- The escaping happens where the decision of the handler becomes a
+  requested block (`HandlerDecisionMapper`), so the row and the listener
+  have the same name. The warning of a queue without
+  `enableResourceBlocks()` names the resource as the handler gave it.
+- The finding of the schema check names both forms when they differ: "the
+  resource mail_server, escaped as mail\_server, has 12".
+- The cases named for both stores are in the contract test of the block
+  store, with a queue on each store. What a listener hears is tested with
+  the in-memory store alone, the column widths on PostgreSQL.
+- Found and not changed: a block reported for a blank resource, which the
+  enqueue accepts, is written, and `resources.readBlocks` refuses that
+  row until it is gone.

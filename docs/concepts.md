@@ -1047,6 +1047,14 @@ register(syncCustomerType) { _, sync ->
   `PostgresDdlGenerator.createResourceBlockTable`. A row holds an exact resource
   or a `LIKE` pattern; any row whose time lies ahead blocks, whatever the
   limits say. A second report never shortens a block.
+- A block that a handler reports covers exactly the resource it names
+  ([ADR 0077](adr/0077-the-name-of-a-block-a-handler-reports.md)).
+  The worker escapes `%`, `_` and the backslash in the name, so the row
+  for the resource `shop_1` is `shop\_1`, and `readBlocks` and the
+  listener show it in that form. A group such as `partner-api:%` is
+  blocked with `resources.block` or with SQL, not through the exception.
+  `resources.block` writes the name as given: a name that comes from data
+  is escaped by the caller.
 - The block is written in the transaction that records the outcome. The
   poll reads the active blocks once; tasks of a blocked resource stay
   `PENDING`, running ones go on, and when the time has passed the next
