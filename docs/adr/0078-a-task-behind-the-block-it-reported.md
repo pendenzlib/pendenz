@@ -1,6 +1,6 @@
 # A task behind the block it reported
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-25
 
 ## Context
@@ -326,23 +326,18 @@ On PostgreSQL:
   `TaskContext.dueAt`, `TaskRecord.statusReason` and `TaskStore.finish`,
   `CHANGELOG.md`, and notes in ADR 0035 and ADR 0056.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-25)
 
-Each with the proposal this draft follows.
+All seven as proposed.
 
-1. What frees the reporting task: it waits as `PENDING` behind the block
-   (proposed), at the price that a task which always reports writes a
-   lifted block again; `unblock` moves it, at the same price; or the
-   behaviour stays and the recipe with it.
-2. Its run time: the time of the report (proposed), or the one it had.
-3. The status reason: kept while the task is `PENDING` and cleared by the
-   claim (proposed), or not written. Without it, no query finds the task
-   that writes a lifted block again.
-4. A report that names another resource than the task's: the task stays
-   `SCHEDULED` (proposed), or gets a column with the name it waits for.
-5. The store seam: an outcome `Blocked` of its own (proposed), or a
-   property on `Deferred`.
-6. `onDeferred` for both, with the time the handler gave (proposed), or
-   an event of its own for a task that waits behind its block.
-7. The in-memory store: a documented limit between the outcome and the
-   block (proposed), or one lock over both.
+1. The reporting task waits as `PENDING` behind the block. That a task
+   which always reports writes a lifted block again is accepted.
+2. Its run time is the time of the report.
+3. The status reason stays while the task is `PENDING`, and the claim
+   clears it.
+4. A report that names another resource than the task's leaves the task
+   `SCHEDULED`.
+5. The store seam gets the outcome `Blocked`.
+6. `onDeferred` reports both, with the time the handler gave.
+7. The in-memory store has a documented limit between the outcome and the
+   block.
