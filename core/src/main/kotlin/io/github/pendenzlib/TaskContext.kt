@@ -22,7 +22,8 @@ import java.util.function.Consumer
  * @property resource what the task runs against, null for none. See ADR 0017.
  * @property parentId the task whose handler enqueued this one, null for a root.
  * @property correlationId the chain this task belongs to, null when none was given.
- * @property dueAt the run time the task was claimed for; for a retry, the retry's run time.
+ * @property dueAt the run time the task was claimed for; for a retry, the retry's run time; for a task that waited
+ *   behind the block it reported, the time of that report (ADR 0078).
  * @property claimedAt the worker's clock when it claimed the task. `claimedAt - dueAt` is how long the task
  *   waited for a worker.
  * @property createdAt when the task was inserted, by enqueue, a cycle, a follow-up or a schedule (ADR 0042).

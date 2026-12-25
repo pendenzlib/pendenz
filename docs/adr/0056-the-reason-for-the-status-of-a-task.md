@@ -654,3 +654,6 @@ cancels, and `_restart` on tables named `move_var` and `move_task`.
 The first two fail against the code before the correction; the third
 fails against the correction with its label set to `move_var`.
 
+Amended by ADR 0078 (2026-12-25): a `PENDING` task has a status reason
+when its handler reported the task's own resource as unavailable. The
+claim clears it, so a `RUNNING` task has none, as before.

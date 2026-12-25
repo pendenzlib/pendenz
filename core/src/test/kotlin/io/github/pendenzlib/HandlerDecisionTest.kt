@@ -384,6 +384,7 @@ class HandlerDecisionTest {
                 val pendenz =
                     pendenz { _, sync ->
                         ran += sync.customer
+                        clock.now = clock.now.plusSeconds(1)
                         if (clock.now.isBefore(inAnHour)) throw ResourceUnavailableException(inAnHour, "quota used up")
                     }
                 pendenz.enqueue(syncType, Sync("acme")) { resource = "partner-api" }
@@ -394,7 +395,7 @@ class HandlerDecisionTest {
 
                 pendenz.runPending()
 
-                // Assert: globex has waited since 09:00, acme was deferred to 10:00
+                // Assert: globex has been due since 09:00, acme since its report a second later
                 assertThat(ran).containsExactly("acme", "globex", "acme")
                 assertThat(store.getTasks().map { it.status }).containsOnly(TaskStatus.SUCCEEDED)
             }
@@ -509,23 +510,6 @@ class HandlerDecisionTest {
                 pendenz.runPending()
 
                 assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.SUCCEEDED)
-            }
-
-        @Test
-        fun `unblock - task whose handler reported the block - stays SCHEDULED until the time it gave`() =
-            runBlocking<Unit> {
-                // Arrange
-                val pendenz = pendenz { _, _ -> throw ResourceUnavailableException(inAnHour, "quota used up") }
-                val id = pendenz.enqueue(syncType, Sync("acme")) { resource = "partner-api" }
-                pendenz.runPending()
-
-                val lifted = pendenz.resources.unblock("partner-api")
-                pendenz.runPending()
-
-                assertThat(lifted).isTrue()
-                val task = pendenz.find(id)!!
-                assertThat(task.status).isEqualTo(TaskStatus.SCHEDULED)
-                assertThat(task.runAt).isEqualTo(inAnHour)
             }
 
         @Test

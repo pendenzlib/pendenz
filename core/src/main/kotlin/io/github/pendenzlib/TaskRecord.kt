@@ -41,7 +41,8 @@ public class TaskRecord<ID : Any>(
     public val preview: String?,
     /**
      * The reason given for the status of the task: why it is held, cancelled or deferred, or why its
-     * result was refused. Null when none was given, and in every other status (ADR 0056).
+     * result was refused; for a `PENDING` task, why its handler reported the resource it waits for as
+     * unavailable (ADR 0078). Null when none was given, and in every other status (ADR 0056).
      */
     public val statusReason: String?,
 ) {

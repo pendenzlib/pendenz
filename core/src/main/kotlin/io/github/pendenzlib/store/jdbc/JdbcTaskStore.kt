@@ -372,8 +372,25 @@ public class JdbcTaskStore<ID : Any>
             expectedVersion: Long,
             outcome: TaskRunOutcome,
             now: Instant,
+        ): Boolean =
+            when (outcome) {
+                is TaskRunOutcome.Deferred, is TaskRunOutcome.Blocked -> {
+                    defer(transaction, id, expectedVersion, outcome, now)
+                }
+
+                else -> {
+                    settle(transaction, id, expectedVersion, outcome, now)
+                }
+            }
+
+        /** Writes an outcome that keeps the attempt the claim counted. */
+        private fun settle(
+            transaction: StoreTransaction,
+            id: ID,
+            expectedVersion: Long,
+            outcome: TaskRunOutcome,
+            now: Instant,
         ): Boolean {
-            if (outcome is TaskRunOutcome.Deferred) return defer(transaction, id, expectedVersion, outcome)
             // The error is what a failed attempt left; the reason given for the outcome is the status
             // reason (ADR 0056)
             val (status, runAt, error) =
@@ -383,7 +400,7 @@ public class JdbcTaskStore<ID : Any>
                     is TaskRunOutcome.Retry -> Triple(TaskStatus.SCHEDULED, outcome.runAt, outcome.error)
                     is TaskRunOutcome.Failed -> Triple(TaskStatus.FAILED, null, outcome.error)
                     is TaskRunOutcome.HandedOver -> Triple(TaskStatus.ON_HOLD, null, null)
-                    is TaskRunOutcome.Deferred -> error("handled above")
+                    is TaskRunOutcome.Deferred, is TaskRunOutcome.Blocked -> error("written by defer")
                 }
             val reason =
                 when (outcome) {
@@ -417,21 +434,30 @@ public class JdbcTaskStore<ID : Any>
             return updated == 1
         }
 
+        /** Writes an outcome that takes the attempt back: the task waits for a time or behind a block. */
         private fun defer(
             transaction: StoreTransaction,
             id: ID,
             expectedVersion: Long,
-            outcome: TaskRunOutcome.Deferred,
-        ): Boolean =
-            transaction.jdbc.update(sql.defer) { bind ->
-                bind.setString(TaskStatus.SCHEDULED.name)
-                bind.setInstant(outcome.runAt)
-                bind.setString(outcome.reason)
+            outcome: TaskRunOutcome,
+            now: Instant,
+        ): Boolean {
+            val (status, runAt, reason) =
+                when (outcome) {
+                    is TaskRunOutcome.Deferred -> Triple(TaskStatus.SCHEDULED, outcome.runAt, outcome.reason)
+                    is TaskRunOutcome.Blocked -> Triple(TaskStatus.PENDING, now, outcome.reason)
+                    else -> error("not a deferral: ${outcome::class.simpleName}")
+                }
+            return transaction.jdbc.update(sql.defer) { bind ->
+                bind.setString(status.name)
+                bind.setInstant(runAt)
+                bind.setString(reason)
                 bind.setString(ProvenanceJsonCodec.encode(outcome.provenance))
                 bind.setId(id)
                 bind.setLong(expectedVersion)
                 bind.setString(TaskStatus.RUNNING.name)
             } == 1
+        }
 
         override fun release(
             transaction: StoreTransaction,

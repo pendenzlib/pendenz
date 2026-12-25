@@ -49,6 +49,11 @@ import java.util.concurrent.atomic.AtomicLong
  * the store is held while the cycle source runs, so a source must not
  * wait for another thread that uses this store (ADR 0057).
  *
+ * The outcome of a handler that reports its task's resource as unavailable
+ * and the block of that resource are two such operations. With several
+ * workers, one that polls between the two can claim the task once more
+ * right after its report (ADR 0078).
+ *
  * A connection handed to [adopt] is ignored, so code that enqueues inside
  * its own JDBC transaction runs unchanged. Like every store, it accepts
  * only its own transaction handles.
@@ -321,6 +326,7 @@ public class InMemoryTaskStore<ID : Any>(
         lockedBy = workerId
         this.lockedUntil = lockedUntil
         finishedAt = null
+        statusReason = null
         attempts++
         version++
         return toClaimedTask(dueAt, now)
@@ -413,17 +419,36 @@ public class InMemoryTaskStore<ID : Any>(
             val row = findRunningRow(id, expectedVersion) ?: return false
             row.provenance = outcome.provenance
             when (outcome) {
-                is TaskRunOutcome.Succeeded -> row.settle(TaskStatus.SUCCEEDED, null, now, outcome.result)
-                is TaskRunOutcome.Rejected -> row.settle(TaskStatus.FAILED, null, now, outcome.result, outcome.reason)
-                is TaskRunOutcome.Failed -> row.settle(TaskStatus.FAILED, outcome.error, now, null)
-                is TaskRunOutcome.HandedOver -> row.settle(TaskStatus.ON_HOLD, null, null, null, outcome.reason, true)
-                is TaskRunOutcome.Retry -> row.settle(TaskStatus.SCHEDULED, outcome.error, null, null)
-                is TaskRunOutcome.Deferred -> row.settle(TaskStatus.SCHEDULED, null, null, null, outcome.reason, true)
-            }
-            when (outcome) {
-                is TaskRunOutcome.Retry -> row.runAt = outcome.runAt
-                is TaskRunOutcome.Deferred -> row.runAt = outcome.runAt.also { row.attempts-- }
-                else -> Unit
+                is TaskRunOutcome.Succeeded -> {
+                    row.settle(TaskStatus.SUCCEEDED, null, now, outcome.result)
+                }
+
+                is TaskRunOutcome.Rejected -> {
+                    row.settle(TaskStatus.FAILED, null, now, outcome.result, outcome.reason)
+                }
+
+                is TaskRunOutcome.Failed -> {
+                    row.settle(TaskStatus.FAILED, outcome.error, now, null)
+                }
+
+                is TaskRunOutcome.HandedOver -> {
+                    row.settle(TaskStatus.ON_HOLD, null, null, null, outcome.reason, true)
+                }
+
+                is TaskRunOutcome.Retry -> {
+                    row.settle(TaskStatus.SCHEDULED, outcome.error, null, null)
+                    row.runAt = outcome.runAt
+                }
+
+                is TaskRunOutcome.Deferred -> {
+                    row.settle(TaskStatus.SCHEDULED, null, null, null, outcome.reason, true)
+                    row.runAt = outcome.runAt.also { row.attempts-- }
+                }
+
+                is TaskRunOutcome.Blocked -> {
+                    row.settle(TaskStatus.PENDING, null, null, null, outcome.reason, true)
+                    row.runAt = now.also { row.attempts-- }
+                }
             }
             true
         }

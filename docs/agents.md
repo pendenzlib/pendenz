@@ -24,8 +24,9 @@ servletContext.addServlet("mcp", mcp.createServlet()).addMapping("/mcp")        
   ([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)):
   - `reason` is the status reason, the reason given for the status:
     why it is held, why it was cancelled when a reason was given, why
-    its handler deferred it, and the validator's reason for a `FAILED`
-    task whose result it refused. The default,
+    its handler deferred it or reported its resource as unavailable,
+    and the validator's reason for a `FAILED` task whose result it
+    refused. The default,
     `AgentReasonTextFilter.EVERYTHING`, shows it;
     `reasonTextFilter(AgentReasonTextFilter.NOTHING)` on the builder shows
     none. `AgentReasonTextFilter` is a one-method interface, for a rule

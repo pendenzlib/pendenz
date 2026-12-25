@@ -164,8 +164,10 @@ public interface TaskListener<ID : Any> {
     public fun onCycleFinished(cycle: FinishedCycle<ID>) {}
 
     /**
-     * The handler reported that [task] cannot run yet: it waits in
-     * `SCHEDULED` until [runAt], and the attempt does not count (ADR 0035).
+     * The handler reported that [task] cannot run yet, and the attempt does not count (ADR 0035). The task waits
+     * in `SCHEDULED` until [runAt], the time the handler gave. When the handler reported the task's own resource
+     * and [onResourceBlocked] came before, it waits in `PENDING` behind the block instead, and runs earlier than
+     * [runAt] when the block is lifted (ADR 0078).
      */
     public fun onDeferred(
         task: TaskContext<ID>,

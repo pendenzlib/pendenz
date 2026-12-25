@@ -738,7 +738,7 @@ public object PostgresSqlDialect : SqlDialect {
             )
             UPDATE $quotedTable AS task
             SET ${taskColumns.status} = ?, ${taskColumns.lockedBy} = ?, ${taskColumns.lockedUntil} = ?, ${taskColumns.finishedAt} = NULL,
-                ${taskColumns.attempts} = task.${taskColumns.attempts} + 1, ${taskColumns.version} = task.${taskColumns.version} + 1
+                ${taskColumns.statusReason} = NULL, ${taskColumns.attempts} = task.${taskColumns.attempts} + 1, ${taskColumns.version} = task.${taskColumns.version} + 1
             FROM candidates
             WHERE task.${taskColumns.id} = candidates.${taskColumns.id}
             RETURNING $claimed
@@ -781,7 +781,7 @@ public object PostgresSqlDialect : SqlDialect {
             )
             UPDATE $quotedTable AS task
             SET ${taskColumns.status} = ?, ${taskColumns.lockedBy} = ?, ${taskColumns.lockedUntil} = ?, ${taskColumns.finishedAt} = NULL,
-                ${taskColumns.attempts} = task.${taskColumns.attempts} + 1, ${taskColumns.version} = task.${taskColumns.version} + 1
+                ${taskColumns.statusReason} = NULL, ${taskColumns.attempts} = task.${taskColumns.attempts} + 1, ${taskColumns.version} = task.${taskColumns.version} + 1
             FROM candidates
             WHERE task.${taskColumns.id} = candidates.${taskColumns.id}
             RETURNING $claimed

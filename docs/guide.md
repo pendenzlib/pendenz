@@ -816,8 +816,9 @@ deferred keeps the error of the attempt before. The next failed attempt
 replaces it, and a success or a refused result clears it; a run that
 ends in a hand-over or a deferral keeps it. The reason given for the status of a
 task is in `status_reason`: the reason of a hold, of a cancel, of a
-deferral, and the validator's reason of a refused result, which has no
-error ([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)).
+deferral or of a report that the resource is unavailable, and the
+validator's reason of a refused result, which has no error
+([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)).
 
 A failed attempt stores `Throwable.toString()` of what was thrown in
 `last_error`, on a retry and on `FAILED`. That column is read by
@@ -878,6 +879,16 @@ timeout.
 | had failed already | failed otherwise | half the lock timeout | the status the retry policy had chosen | the handler's error |
 | succeeded, was rejected, deferred or handed over | refused | `refusedWriteRetryPeriod` | a failed attempt; `FAILED` under `ExponentialBackoffRetryPolicy` | `outcome SUCCEEDED could not be recorded: ...` |
 | succeeded, was rejected, deferred or handed over | failed otherwise | half the lock timeout | a failed attempt; the next attempt under `ExponentialBackoffRetryPolicy` | `outcome SUCCEEDED could not be recorded: ...` |
+
+A task whose handler reported the task's own resource as unavailable is
+to wait as `PENDING` behind the block, and a table can refuse that, by a
+trigger or a rule such as `UNIQUE (customer_id) WHERE status = 'PENDING'`
+while another task of the customer waits. When the database answers that
+write with an error, the worker at once writes the task as `SCHEDULED`
+at the time the handler gave, together with the block, and logs it at
+WARN. Lifting the block does not free this task. When that write fails
+as well, the two are repeated together as described above
+([ADR 0078](adr/0078-a-task-behind-the-block-it-reported.md)).
 
 The second write carries the provenance the handler attached. When the
 database refuses it too, the row is written once more without the
@@ -1870,8 +1881,9 @@ Resource limits, rates and blocks have their calls too, beside the SQL:
 `LIKE` pattern, and `_` in it matches any character unless it is escaped
 as `\_`. `resources.unblock("shop_1")` also lifts the block a handler
 reported for the resource `shop_1`, whose row is `shop\_1`. The task
-whose handler reported it keeps its run time; a
-[recipe](sql-recipes.md#lift-or-set-a-block) makes it due.
+whose handler reported its own resource runs again with the others; one
+whose handler reported another resource than its own keeps its run time
+([`concepts.md`](concepts.md#decisions-a-handler-reports)).
 `readBacklog()` counts what waits per type and status, `readSchedules()`
 says where every schedule stands.
 

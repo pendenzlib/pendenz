@@ -53,7 +53,7 @@ internal class RecordedRunOutcome<ID : Any>(
  * unavailable is blocked with it (ADR 0035). A write that still fails
  * after its repeats is followed by a second one of the row alone, so
  * that the task leaves RUNNING with the cause instead of waiting for its
- * lock to expire (ADR 0048). When that one is refused too, the row is
+ * lock to expire (ADR 0048). When the write of the row alone is refused too, the row is
  * written a last time without the provenance of the handler.
  */
 internal class OutcomeWriter<ID : Any>(
@@ -80,11 +80,44 @@ internal class OutcomeWriter<ID : Any>(
     ): RecordedRunOutcome<ID>? {
         val now = clock.instant()
         return try {
-            writeWithRetries(task) { writeAll(task, context, ended, now) }
+            writeWithRetries(task) { writeOnce(task, context, ended, now) }
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
             writeRowAlone(task, context, ended, exception)
+        }
+    }
+
+    /**
+     * One try of the write, repeated by [writeWithRetries]. A table may refuse the row of a task that is to
+     * wait `PENDING` behind its block, by a rule such as one `PENDING` row per customer. When the database
+     * answers with an error, the task is deferred to the time of the block at once, in one transaction with
+     * the block, so that the block does not wait for the repeats (ADR 0078).
+     */
+    @Suppress("TooGenericExceptionCaught") // a store may wrap the answer in an exception of its own
+    private suspend fun writeOnce(
+        task: ClaimedTask<ID>,
+        context: TaskContext<ID>,
+        ended: EndedRun,
+        now: Instant,
+    ): RecordedRunOutcome<ID>? {
+        val deferral = createDeferralBehindBlock(ended) ?: return writeAll(task, context, ended, now)
+        return try {
+            writeAll(task, context, ended, now)
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            if (!RefusedWriteDetector.isAnswer(exception)) throw exception
+            // Null when an operator changed the row meanwhile: nothing was deferred then
+            val recorded = writeAll(task, context, deferral, now) ?: return null
+            log.warn(
+                "worker {} could not record task {} as PENDING behind the block of its resource, it is deferred to " +
+                    "the time of the block",
+                workerId,
+                task.id,
+                exception,
+            )
+            recorded
         }
     }
 
@@ -126,10 +159,8 @@ internal class OutcomeWriter<ID : Any>(
                 val started = cycleStarter!!.start(transaction, start, now)
                 events += { started.report(it) }
             }
-            // A task that waits for its next attempt or is held is still open: its series gets no occurrence
-            if (outcome !is TaskRunOutcome.Retry && outcome !is TaskRunOutcome.Deferred &&
-                outcome !is TaskRunOutcome.HandedOver
-            ) {
+            // A task that waits for its next run or is held is still open: its series gets no occurrence
+            if (isFinishing(outcome)) {
                 val next = occurrences.ensureOpenOccurrenceAfterOutcome(transaction, task.createdBy, task.type, now)
                 if (next != null) events += { next.report(it) }
             }
@@ -245,13 +276,6 @@ internal class OutcomeWriter<ID : Any>(
             store.runInTransaction { store.finish(it, task.id, task.version, bare, now) }
         }
 
-    private fun createOutcomeWithoutProvenance(outcome: TaskRunOutcome): TaskRunOutcome =
-        when (outcome) {
-            is TaskRunOutcome.Failed -> TaskRunOutcome.Failed(outcome.error)
-            is TaskRunOutcome.Retry -> TaskRunOutcome.Retry(outcome.runAt, outcome.error)
-            else -> error("only a failed attempt is recorded in place of an outcome")
-        }
-
     /**
      * What the second write records instead of [ended]. An attempt that had
      * failed already keeps the decision of its retry policy, and after a
@@ -319,3 +343,28 @@ internal class OutcomeWriter<ID : Any>(
         const val NANOS_PER_MILLI = 1_000_000L
     }
 }
+
+/** For a run whose task is to wait behind its block: the deferral to the time of that block; null for others. */
+private fun createDeferralBehindBlock(ended: EndedRun): EndedRun? {
+    val block = ended.resourceBlock
+    if (ended.outcome !is TaskRunOutcome.Blocked || block == null) return null
+    val outcome = TaskRunOutcome.Deferred(block.blockedUntil, block.reason, ended.outcome.provenance)
+    return EndedRun(outcome, ended.cause, block, ended.reason)
+}
+
+/** Whether [outcome] ends the task; every other one leaves it open. */
+private fun isFinishing(outcome: TaskRunOutcome): Boolean =
+    when (outcome) {
+        is TaskRunOutcome.Succeeded, is TaskRunOutcome.Rejected, is TaskRunOutcome.Failed -> true
+
+        is TaskRunOutcome.Retry, is TaskRunOutcome.Deferred, is TaskRunOutcome.Blocked,
+        is TaskRunOutcome.HandedOver,
+        -> false
+    }
+
+private fun createOutcomeWithoutProvenance(outcome: TaskRunOutcome): TaskRunOutcome =
+    when (outcome) {
+        is TaskRunOutcome.Failed -> TaskRunOutcome.Failed(outcome.error)
+        is TaskRunOutcome.Retry -> TaskRunOutcome.Retry(outcome.runAt, outcome.error)
+        else -> error("only a failed attempt is recorded in place of an outcome")
+    }
