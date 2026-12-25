@@ -1141,6 +1141,12 @@ Before 1.0, a minor version may break the API; every break is named here.
   its lock expires, nor fails every poll when it throws for an expired
   lock; the task becomes `FAILED` and the exception is logged
   (ADR 0038).
+- The log entry of a hand-over has the reason on one line and at most its
+  first 500 characters. A reason with a line break could look like an
+  entry of its own, and one of a megabyte was logged whole. The same
+  holds for the reason of a deferral, at `DEBUG`, and for the resource in
+  the warning of a queue without resource blocks. The row and the
+  listener have the reason as given.
 - `pendenz-core` no longer publishes the sources of its test fixtures
   (`test-fixtures-sources.jar`), which are helpers for this repository's
   own tests.
