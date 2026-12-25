@@ -21,7 +21,9 @@ covers other resources than the reported one:
 - `%` blocks every task that has a resource;
 - `acme\` is a pattern PostgreSQL does not accept. It fails the poll as
   soon as a due task has a resource that begins with `acme` and goes on,
-  and a failed poll claims nothing, whatever the resource.
+  a second task of `acme\` included. A failed poll claims nothing, not
+  even tasks without a resource. Workers that handle only other task
+  types go on.
 
 Each of these lasts as long as the reported block. Whoever chooses the
 name of a resource, a customer who names a shop for example, can so hold
@@ -46,6 +48,27 @@ task with the second one is enqueued and `runPending` is called.
 | `acme\` | `printer` | `SUCCEEDED` | `SUCCEEDED` |
 | `acme\` | `acme-2` | `runPending` throws `LIKE pattern must not end with escape character` | `SUCCEEDED` |
 
+In the review of this draft, on the same day and in the same way, with
+rows written through `resources.block`:
+
+| Row | Resource of the task | Result |
+|---|---|---|
+| `shop\_1` | `shop_1` / `shop-1` | `PENDING` / `SUCCEEDED` |
+| `acme\\` | `acme\` / `acme-2` | `PENDING` / `SUCCEEDED` |
+| `\%` | `%` / `printer` | `PENDING` / `SUCCEEDED` |
+| `a\b` | `ab` / `a\b` | `PENDING` / `SUCCEEDED` |
+| `%\` | `acme` | `runPending` throws, as for `acme\` |
+
+- With `acme\` blocked and a due task of `acme-2`, a due task without a
+  resource stays `PENDING`. A queue on the same tables that handles
+  another task type runs its task.
+- A limit row `acme\` with a limit of 0 fails the poll in the same way;
+  with a limit of 1 the task of `acme-2` runs.
+- A handler names a resource of 400 characters. With `varchar(200)` the
+  task is `FAILED` after one run, with `varchar(400)` it is `SCHEDULED`.
+- `ALTER TABLE ... ALTER COLUMN name TYPE varchar(400)` keeps the files
+  of the table and of its index: neither is rewritten.
+
 The read of the due groups with 50,000 due tasks over 2,000 resources in
 one lane, by the number of blocked resources, median of 20 reads. "Exact"
 passes the names as an array of values, "pattern" the same names as
@@ -60,6 +83,9 @@ patterns with an escaped `_`:
 
 The differences up to 100 names are within the spread of the runs; the
 slowest single reads took up to 10 ms there.
+
+Not measured: versions of PostgreSQL other than 17, and stores of an
+application.
 
 ## Decision
 
@@ -90,9 +116,10 @@ builds the condition for the claims:
   resource and is passed with the exact names. The rows of handlers
   therefore cost what exact names cost, not what patterns cost.
 - Any other name is passed as a pattern.
-- A backslash at the end that escapes nothing stands for itself. A row
-  written before this decision, or by hand, does not fail the poll any
-  more.
+- A backslash at the end that escapes nothing stands for itself: `acme\`
+  is the exact resource `acme\`, and the pattern `%\` is passed as
+  `%\\`. A row written before this decision, or by hand, does not fail
+  the poll any more.
 
 This happens in the worker, once per poll and per active row. The
 statements and the stores do not change.
@@ -106,7 +133,8 @@ block that a handler reported for `shop_1`, and so does
 `unblock("shop\\_1")` in Kotlin or Java source, with the name
 `readBlocks` returns. It returns true when at least one row went. A call
 with a pattern, `unblock("partner-api:%")`, also lifts the block of a
-resource that has exactly this name.
+resource that has exactly this name, and `unblock("shop\\_1")` the one of
+a resource that is literally called `shop\_1`.
 
 An operator with SQL uses the name in the table. The recipe shows it:
 
@@ -126,19 +154,23 @@ An escaped name is up to twice as long as the resource. The generated
 block table gets `name varchar(400)` instead of `varchar(200)`, so that
 every resource the generated task table takes fits.
 
-An existing table keeps its column. A name that does not fit is refused,
-and the attempt fails as ADR 0048 describes. That can happen only for a
-resource whose name is near the width of the column and contains one of
-the three characters. The schema check, which compares the width of this
-column with the resources fixed on task types, compares it with their
-escaped names, as a warning as before.
+An existing table keeps its column. When the escaped name does not fit,
+PostgreSQL refuses the outcome, and the task is `FAILED` after that one
+run (ADR 0048). With `varchar(200)` this meets a resource of 195
+characters with six `_`, which fits today and has 201 characters
+escaped. Widening the column avoids it.
+
+The schema check, which compares the width of this column with the
+resources fixed on task types, compares it with their escaped names, as a
+warning as before.
 
 ### What stays as it is
 
 - The limit and the rate table: a name there is an exact resource or a
   pattern, and `mail_server` in a limit row matches `mailXserver`
   (ADR 0017). That includes the row a task type seeds for
-  `TaskResourceAssignment.fixed("mail_server", 2)`.
+  `TaskResourceAssignment.fixed("mail_server", 2)`. A limit row that ends
+  in a single backslash and has a limit of 0 still fails the poll.
 - `resources.block` with a name that comes from data. The application
   escapes it, or avoids the characters in the names of its resources.
 - A second report never shortens a block. An operator's row `shop_1` and
@@ -158,8 +190,10 @@ In the contract tests of the stores, or with both stores through
 - a handler names `partner_api` in the exception: `partner-api` runs;
 - `resources.block("partner-api:%", ...)`: every resource with that
   prefix waits, as today;
-- a row `acme\` in the table: the poll claims other tasks, and a task of
-  `acme\` stays `PENDING`;
+- a row `acme\` in the table: a task of `acme-2` runs, and one of `acme\`
+  stays `PENDING`;
+- a row `%\`: a task of `acme` runs, and one of `acme\` stays `PENDING`;
+- a row `a\b`: a task of `ab` stays `PENDING`, and one of `a\b` runs;
 - `unblock("shop_1")` after a report for `shop_1`: true, and the task
   runs; `unblock` with the name from `readBlocks`: the same; `unblock`
   without a row: false;
@@ -170,6 +204,8 @@ On PostgreSQL:
 
 - a resource of 200 underscores in the generated tables: the block is
   written;
+- the same resource with a block table of `varchar(200)`: the task is
+  `FAILED` and no block is written;
 - the schema check for a fixed resource that fits the column and whose
   escaped name does not: a warning; for one whose escaped name has the
   width of the column: none.
@@ -203,13 +239,20 @@ On PostgreSQL:
 
 ## Consequences
 
-- A resource named by a customer blocks only itself, and no name of a
-  resource fails the poll.
+- A resource named by a customer blocks only itself when a handler
+  reports it, and no name in the block table fails the poll.
 - A handler that throws `ResourceUnavailableException` with a pattern as
   its resource blocks nothing but a resource of exactly that name. No
   message says so. `CHANGELOG.md` names it as a break, with
   `resources.block` as the replacement. That call has a transaction of
   its own and is not taken back when the outcome is not recorded.
+- A handler that escapes the name itself, as ADR 0017 advises for limit
+  rows, and throws with `shop\_1` blocks only a resource literally called
+  `shop\_1`. No message says so either. `CHANGELOG.md` names it as a
+  second break: such a handler passes the plain name.
+- In both cases every further task of the resource is claimed once, runs
+  into the unavailable resource and defers itself, as it does without a
+  block table.
 - `name` in the block table, `readBlocks` and `onResourceBlocked` show
   `shop\_1` for the resource `shop_1`. A dashboard that joins the table
   with `=` on the resource finds no row for such a name; one that uses
@@ -217,8 +260,10 @@ On PostgreSQL:
 - A `DELETE` by an operator that names `shop_1` finds no row of a
   handler. The recipe says so.
 - New tables have a wider column. An existing one can be widened with
-  `ALTER TABLE ... ALTER COLUMN name TYPE varchar(400)`; it needs that
-  only for names near its width.
+  `ALTER TABLE ... ALTER COLUMN name TYPE varchar(400)`, which rewrites
+  neither the table nor its index. Without it, a task whose escaped name
+  does not fit is `FAILED` instead of deferred. `CHANGELOG.md` says so in
+  the notes on the update.
 - While workers of both versions run, one of the version before writes
   the unescaped name and the block covers what it covers today. It reads
   an escaped row correctly.
@@ -227,6 +272,8 @@ On PostgreSQL:
 - No public signature changes, and none of `ResourceBlockStore`,
   `SqlDialect` or `TaskStore`.
 - Documents that change: the section on decisions in `docs/concepts.md`,
+  which also says that a name from data is escaped before it is passed to
+  `resources.block`, the paragraph on `resources.block` in `docs/guide.md`,
   "Lift or set a block" in `docs/sql-recipes.md`, the KDoc of
   `ResourceUnavailableException`, `ResourceBlock`, `resources.block`,
   `resources.unblock` and `onResourceBlocked`, `CHANGELOG.md`, and a note
@@ -246,5 +293,8 @@ Each with the proposal this draft follows.
    resource as the handler named it.
 5. **The width of the generated column**: 400 (proposed); or 200, and a
    long name with one of the three characters is refused.
-6. **A public function that escapes a name** for `resources.block`: not
+6. **A backslash at the end of a row** that escapes nothing: it stands
+   for itself (proposed); or the row is ignored with a warning, and tasks
+   run that the block was meant to hold.
+7. **A public function that escapes a name** for `resources.block`: not
    now (proposed); or with this decision.
