@@ -261,3 +261,9 @@ as without and does not store it; it is there for interceptors and
 logs of the application. The first decision in the cause chain still
 wins, so a decision that names another decision as its cause counts
 itself.
+
+Amended by ADR 0077 (2026-12-25): the block a handler reports covers
+exactly the resource it names. The worker escapes `%`, `_` and the
+backslash in that name when it writes the row. A name an operator or
+`resources.block` writes is an exact resource or a `LIKE` pattern as
+before.

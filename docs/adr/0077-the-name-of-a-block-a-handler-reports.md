@@ -1,6 +1,6 @@
 # The name of a block a handler reports
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-25
 
 ## Context
@@ -279,22 +279,18 @@ On PostgreSQL:
   `resources.unblock` and `onResourceBlocked`, `CHANGELOG.md`, and a note
   in ADR 0035.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-25)
 
-Each with the proposal this draft follows.
+All seven as proposed.
 
-1. **How a reported name is kept exact**: escaped in the row (proposed);
-   or a column that says whether the name is a pattern.
-2. **The resource named in the exception**: exact like the task's own
-   (proposed); or a pattern as today.
-3. **`unblock`**: removes the name as given and the escaped one
-   (proposed); or only the name as given, and a caller escapes.
-4. **The name a listener hears**: as in the row (proposed); or the
-   resource as the handler named it.
-5. **The width of the generated column**: 400 (proposed); or 200, and a
-   long name with one of the three characters is refused.
-6. **A backslash at the end of a row** that escapes nothing: it stands
-   for itself (proposed); or the row is ignored with a warning, and tasks
-   run that the block was meant to hold.
-7. **A public function that escapes a name** for `resources.block`: not
-   now (proposed); or with this decision.
+1. A reported name is kept exact by escaping it in the row. The block
+   table gets no column that says whether a name is a pattern.
+2. The resource named in the exception is exact, like the task's own.
+3. `unblock` removes the row with the name as given and the one with the
+   escaped name.
+4. A listener hears the name as it is in the row.
+5. The generated column has 400 characters.
+6. A backslash at the end of a row that escapes nothing stands for
+   itself.
+7. A public function that escapes a name for `resources.block` is not
+   part of this decision.
