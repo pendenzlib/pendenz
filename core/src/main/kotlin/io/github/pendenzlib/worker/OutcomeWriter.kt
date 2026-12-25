@@ -53,7 +53,8 @@ internal class RecordedRunOutcome<ID : Any>(
  * unavailable is blocked with it (ADR 0035). A write that still fails
  * after its repeats is followed by a second one of the row alone, so
  * that the task leaves RUNNING with the cause instead of waiting for its
- * lock to expire (ADR 0048).
+ * lock to expire (ADR 0048). When that one is refused too, the row is
+ * written a last time without the provenance of the handler.
  */
 internal class OutcomeWriter<ID : Any>(
     private val workerId: String,
@@ -69,7 +70,7 @@ internal class OutcomeWriter<ID : Any>(
     /**
      * Writes how [task]'s run [ended] and returns what was written, or
      * null when the row moved on meanwhile, for example by an operator's
-     * SQL. A failure of the second write propagates, and the lock expires.
+     * SQL. A failure of the last write propagates, and the lock expires.
      */
     @Suppress("TooGenericExceptionCaught") // whatever the store throws, the attempt must still get an outcome
     suspend fun write(
@@ -210,11 +211,46 @@ internal class OutcomeWriter<ID : Any>(
             failure,
         )
         val now = clock.instant()
-        val second = createReplacementRun(task, context, ended, failure, now)
-        if (!store.runInTransaction { store.finish(it, task.id, task.version, second.outcome, now) }) return null
-        val next = if (second.outcome is TaskRunOutcome.Failed) insertNextOccurrence(task, now) else null
-        return RecordedRunOutcome(second, now, listOfNotNull(next).map { occurrence -> { occurrence.report(it) } })
+        val replacement = createReplacementRun(task, context, ended, failure, now)
+        if (!finishWithAcceptedProvenance(task, replacement.outcome, now)) return null
+        val next = if (replacement.outcome is TaskRunOutcome.Failed) insertNextOccurrence(task, now) else null
+        return RecordedRunOutcome(replacement, now, listOfNotNull(next).map { occurrence -> { occurrence.report(it) } })
     }
+
+    /**
+     * Writes [outcome] to the row, and once more without its provenance when
+     * the database refuses the write: the provenance is the only other value
+     * of the handler in it, and with it every further write would be refused
+     * as well, until the lock expires and the handler runs again. False when
+     * the row moved on meanwhile.
+     */
+    @Suppress("TooGenericExceptionCaught") // a store may wrap the refusal in an exception of its own
+    private suspend fun finishWithAcceptedProvenance(
+        task: ClaimedTask<ID>,
+        outcome: TaskRunOutcome,
+        now: Instant,
+    ): Boolean =
+        try {
+            store.runInTransaction { store.finish(it, task.id, task.version, outcome, now) }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            if (outcome.provenance.isEmpty() || !RefusedWriteDetector.isRefused(exception)) throw exception
+            log.warn(
+                "worker {} could not record the attempt of task {} with its provenance, recording it without",
+                workerId,
+                task.id,
+            )
+            val bare = createOutcomeWithoutProvenance(outcome)
+            store.runInTransaction { store.finish(it, task.id, task.version, bare, now) }
+        }
+
+    private fun createOutcomeWithoutProvenance(outcome: TaskRunOutcome): TaskRunOutcome =
+        when (outcome) {
+            is TaskRunOutcome.Failed -> TaskRunOutcome.Failed(outcome.error)
+            is TaskRunOutcome.Retry -> TaskRunOutcome.Retry(outcome.runAt, outcome.error)
+            else -> error("only a failed attempt is recorded in place of an outcome")
+        }
 
     /**
      * What the second write records instead of [ended]. An attempt that had

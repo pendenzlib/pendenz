@@ -866,8 +866,9 @@ Before 1.0, a minor version may break the API; every break is named here.
   database refused to store, whatever its number of attempts; wrap it
   to retry such a task. `last_error` of such a task names the write's
   error instead of an expired lock, and listeners receive an
-  `OutcomeNotRecordedException` instead of a `LockExpiredException`
-  (ADR 0048).
+  `OutcomeNotRecordedException` instead of a `LockExpiredException`.
+  When the database refuses the provenance of the handler, the attempt
+  is recorded without it (ADR 0048).
 - Breaking for code that calls the constructor of `WorkerOptions`:
   after `claimStrategy` it takes `refusedWriteRetryPeriod`,
   `promotionBatchSize`, `cycleInterval`, `clockTolerance` and

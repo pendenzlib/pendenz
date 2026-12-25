@@ -520,3 +520,35 @@ that find its expired lock; the worker sets it aside and reports it.
 Note of 2026-12-22: [ADR 0072](0072-the-names-of-configuration-keys-metrics-and-tools.md)
 renames the property `pendenz.worker.refused-write-retry` to
 `pendenz.worker.refused-write-retry-period`.
+
+## Amended on 2026-12-25: a provenance the database refuses
+
+The second write carries the provenance of the handler (ADR 0020), as
+the first one does. When the provenance is what the database refuses,
+both writes are refused: a NUL character that `jsonb` does not take, or
+a `CHECK` of the application over the column. "When this second write
+fails too" named an unreachable database as the case; this is another
+one, and there the handler had done its work. Measured with a NUL in the
+provenance, the default retry policy and an empty handler: the handler
+ran five times, once per expired lock, and the task ended `FAILED` with
+`lock expired: ...`, the cause only in the log.
+
+- When the second write is refused in the sense of this ADR and carries
+  a provenance, the worker writes the row a third time, at once and in a
+  transaction of its own, with the same status and text and without the
+  provenance. It logs that at WARN, without the values.
+- A second write that is refused without a provenance, or that fails
+  otherwise, ends as before: the row stays `RUNNING` until its lock
+  expires. The same holds for the third write.
+- The retry policy is not asked again, and the listener hears the
+  attempt once, as after a second write that succeeded.
+
+The second write keeps the provenance, rather than leaving it out from
+the start: most refusals concern another part of the outcome, a
+follow-up for example, and the provenance of a failed attempt matters as
+much as that of a successful one (ADR 0020). The price is one more
+transaction for a provenance that is refused.
+
+What stays: a `last_error` column that refuses the text of an
+`OutcomeNotRecordedException`, for example `varchar(100)`, still ends
+the task by its expired lock.

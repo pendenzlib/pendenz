@@ -878,8 +878,12 @@ timeout.
 | succeeded, was rejected, deferred or handed over | refused | `refusedWriteRetryPeriod` | a failed attempt; `FAILED` under `ExponentialBackoffRetryPolicy` | `outcome SUCCEEDED could not be recorded: ...` |
 | succeeded, was rejected, deferred or handed over | failed otherwise | half the lock timeout | a failed attempt; the next attempt under `ExponentialBackoffRetryPolicy` | `outcome SUCCEEDED could not be recorded: ...` |
 
-When this second write fails as well, the row stays `RUNNING` until its
-lock expires, and when an operator changed the row meanwhile, it stays
+The second write carries the provenance the handler attached. When the
+database refuses it too, the row is written once more without the
+provenance, and that is logged at WARN: a provenance the table does not
+take, for example one with a NUL character, does not bring the handler
+back. When the last of these writes fails as well, the row stays
+`RUNNING` until its lock expires, and when an operator changed the row meanwhile, it stays
 as the operator left it.
 
 A failover of the database is such a failure for its whole length:

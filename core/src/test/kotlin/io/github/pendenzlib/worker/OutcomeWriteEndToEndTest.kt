@@ -70,6 +70,7 @@ class OutcomeWriteEndToEndTest {
             toPayload = { NotifyCustomer(it.getLong("invoice_id")) },
         )
     private val sendReminderType = TaskType.json<Reminder>("send-reminder")
+    private val scoreInvoiceType = TaskType.json<CloseInvoice>("score-invoice")
 
     private lateinit var table: TaskTable<Long>
     private lateinit var invoices: String
@@ -202,6 +203,86 @@ class OutcomeWriteEndToEndTest {
                 assertThat(described.get()).isInstanceOf(OutcomeNotRecordedException::class.java)
                 val causes = generateSequence(described.get().cause) { it.cause }.toList()
                 assertThat(causes.filterIsInstance<SQLException>().map { it.sqlState }).contains("23503")
+            }
+    }
+
+    @Nested
+    inner class RefusedProvenance {
+        @Test
+        fun `outcome write - provenance with a NUL, default policy - FAILED after one run with the cause`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = attachingPendenz("model" to "gpt\u0000")
+                val id = pendenz.enqueue(scoreInvoiceType, CloseInvoice(7))
+
+                // Act
+                startWorker(pendenz)
+
+                // Assert
+                val task = awaitStatus(pendenz, id, TaskStatus.FAILED)
+                assertThat(task.lastError)
+                    .contains("outcome SUCCEEDED could not be recorded")
+                    .contains("unsupported Unicode escape sequence")
+                assertThat(task.provenance).isEmpty()
+                assertThat(runs).hasValue(1)
+                awaitEvents("failed OutcomeNotRecordedException refused")
+            }
+
+        @Test
+        fun `outcome write - provenance a CHECK refuses, policy that retries - the handler runs again`() =
+            runBlocking<Unit> {
+                // Arrange
+                refuseProvenance("unreviewed")
+                val twice = RetryPolicy { failure -> failure.failedAt.plusMillis(20).takeIf { failure.attempt < 2 } }
+                val scoreTwiceType = TaskType.json<CloseInvoice>("score-invoice", retryPolicy = twice)
+                val pendenz = attachingPendenz("model" to "unreviewed", type = scoreTwiceType)
+                val id = pendenz.enqueue(scoreTwiceType, CloseInvoice(7))
+
+                // Act
+                startWorker(pendenz)
+
+                // Assert
+                awaitStatus(pendenz, id, TaskStatus.FAILED)
+                assertThat(runs).hasValue(2)
+                awaitEvents("retry OutcomeNotRecordedException refused", "failed OutcomeNotRecordedException refused")
+            }
+
+        @Test
+        fun `outcome write - handler threw, its provenance refused - FAILED after one run with the class name`() =
+            runBlocking<Unit> {
+                // Arrange
+                refuseProvenance("unreviewed")
+                val scoreOnceType = TaskType.json<CloseInvoice>("score-invoice", retryPolicy = NoRetryPolicy)
+                val pendenz = attachingPendenz("model" to "unreviewed", scoreOnceType) { error("no answer") }
+                val id = pendenz.enqueue(scoreOnceType, CloseInvoice(7))
+
+                // Act
+                startWorker(pendenz)
+
+                // Assert
+                val task = awaitStatus(pendenz, id, TaskStatus.FAILED)
+                assertThat(task.lastError).isEqualTo("java.lang.IllegalStateException")
+                assertThat(task.provenance).isEmpty()
+                assertThat(runs).hasValue(1)
+            }
+
+        @Test
+        fun `outcome write - follow-up refused, provenance accepted - FAILED with the provenance`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz =
+                    attachingPendenz("model" to "rules-7") { ctx ->
+                        ctx.enqueue(notifyCustomerType, NotifyCustomer(4711))
+                    }
+                val id = pendenz.enqueue(scoreInvoiceType, CloseInvoice(7))
+
+                // Act
+                startWorker(pendenz)
+
+                // Assert
+                val task = awaitStatus(pendenz, id, TaskStatus.FAILED)
+                assertThat(task.lastError).contains("notified_invoice_exists")
+                assertThat(task.provenance).containsExactlyEntriesOf(mapOf("model" to "rules-7"))
             }
     }
 
@@ -503,6 +584,30 @@ class OutcomeWriteEndToEndTest {
             }
             configure()
         }
+
+    /** A queue whose handler of [type] attaches [provenance], then does [work]. */
+    private fun attachingPendenz(
+        provenance: Pair<String, String>,
+        type: TaskType<CloseInvoice> = scoreInvoiceType,
+        work: (TaskContext<Long>) -> Unit = {},
+    ): Pendenz<Long> =
+        Pendenz.create(table) {
+            dataSource(db.dataSource)
+            listener(Recording())
+            register(notifyCustomerType) { _, _ -> }
+            register(type) { ctx, _ ->
+                runs.incrementAndGet()
+                ctx.addProvenance(provenance.first, provenance.second)
+                work(ctx)
+            }
+        }
+
+    private fun refuseProvenance(value: String) {
+        db.sql(
+            """ALTER TABLE "${table.name}" ADD CONSTRAINT reviewed_model """ +
+                "CHECK (provenance ->> 'model' <> '$value')",
+        )
+    }
 
     private fun startWorker(
         pendenz: Pendenz<Long>,
