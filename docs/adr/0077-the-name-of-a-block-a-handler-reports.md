@@ -343,3 +343,10 @@ All seven as proposed.
   `%`, `_`, the backslash and `a`, 340 in all, against `LIKE` of
   PostgreSQL. The escaped form matches only the text itself, and a row
   without a wildcard matches only the text the poll compares it with.
+
+## Changed afterwards (2026-12-25)
+
+- **A block of a blank resource can be read.** `ResourceBlock` no longer
+  refuses a blank name, so `resources.readBlocks` lists the row a handler
+  wrote for such a resource, and `unblock` lifts it. `resources.block`
+  still refuses a blank name.

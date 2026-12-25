@@ -9,7 +9,8 @@ import java.time.Instant
 public class ResourceBlock(
     /**
      * An exact resource name or a `LIKE` pattern such as `partner-api:%`. In a block a handler reported, `%`,
-     * `_` and a backslash are escaped: `shop\_1` covers only the resource `shop_1` (ADR 0077).
+     * `_` and a backslash are escaped: `shop\_1` covers only the resource `shop_1` (ADR 0077). Blank when a
+     * handler reported a task whose resource is.
      */
     public val name: String,
     public val blockedUntil: Instant,
@@ -18,10 +19,6 @@ public class ResourceBlock(
     /** When the block was last set or extended. */
     public val blockedAt: Instant,
 ) {
-    init {
-        require(name.isNotBlank()) { "resource name must not be blank" }
-    }
-
     override fun equals(other: Any?): Boolean =
         other is ResourceBlock && other.name == name && other.blockedUntil == blockedUntil &&
             other.reason == reason && other.blockedAt == blockedAt
