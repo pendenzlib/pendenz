@@ -204,6 +204,45 @@ FROM pendenz_task
 WHERE status = 'RUNNING' AND locked_until < now();
 ```
 
+## Which open transactions hold back a vacuum?
+
+While one of these sessions keeps its transaction open, no vacuum
+removes the row versions the queue leaves behind, and the polls get
+slower ([guide](guide.md#when-a-transaction-stays-open)). The oldest one
+comes first:
+
+```sql
+SELECT pid, usename, application_name, client_addr, state,
+       now() - xact_start AS open_for,
+       now() - state_change AS in_this_state_for,
+       left(query, 80) AS last_query
+FROM pg_stat_activity
+WHERE datname = current_database()
+  AND backend_type = 'client backend'
+  AND pid <> pg_backend_pid()
+  AND (backend_xid IS NOT NULL OR backend_xmin IS NOT NULL)
+ORDER BY xact_start;
+```
+
+Sessions of a worker show up here for the length of one statement or
+transaction. One that is `idle in transaction` for minutes is waiting for
+its client. `SELECT pg_terminate_backend(pid)` closes the connection of a
+session and rolls its transaction back. A role sees the sessions of other
+roles only with the privileges of `pg_read_all_stats`.
+
+How many dead versions the table holds, as PostgreSQL estimates it, and
+when it was last vacuumed:
+
+```sql
+SELECT n_live_tup, n_dead_tup, last_vacuum, last_autovacuum
+FROM pg_stat_user_tables
+WHERE relid = 'pendenz_task'::regclass;
+```
+
+When the first statement lists nothing and the dead versions still grow,
+a prepared transaction (`pg_prepared_xacts`) or a replication slot
+(`xmin` in `pg_replication_slots`) can hold them as well.
+
 ## How far is a cycle?
 
 The generated view, named after the cycle table with `_progress`, has

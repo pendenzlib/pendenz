@@ -1239,6 +1239,55 @@ most once per `failureLogInterval`
 - `runPending` and `runMaintenance` keep nothing between calls and log
   every failure.
 
+### When a transaction stays open
+
+Every claim, heartbeat and outcome updates the row of the task, and
+PostgreSQL keeps the version before the update until a vacuum removes
+it. A vacuum removes no version that a transaction in the same database
+could still read. While such a transaction is open, the dead versions
+pile up, and the statements of the poll pass over them. The transaction
+need not touch the queue's tables: a console, a report or another
+application that began one and does nothing has this effect.
+
+Measured with PostgreSQL 17, one worker, handlers that do nothing and a
+foreign transaction that had read and then stayed idle: 1,160 tasks per
+second before it, 360 after it had been open for 40 seconds, and 1,300
+soon after it ended. The same run without it kept its pace. No task was
+lost. The library logs nothing about it, because every statement
+succeeds and only takes longer.
+
+Of the open transactions, these hold back a vacuum:
+
+- one that has written;
+- one with the isolation level `REPEATABLE READ` or `SERIALIZABLE` that
+  has read;
+- one with a statement still running or a cursor open;
+- one of a JDBC application in `READ COMMITTED` whose last statement was
+  a query. The PostgreSQL driver leaves that query open on the server
+  until the next statement or the end of the transaction, unless
+  `preferQueryMode` is `simple`. The same transaction in `psql` holds
+  nothing back.
+
+[A recipe](sql-recipes.md#which-open-transactions-hold-back-a-vacuum)
+lists the sessions concerned.
+
+PostgreSQL can end an idle one by itself. The setting takes effect for
+new sessions of the role:
+
+```sql
+ALTER ROLE reporting SET idle_in_transaction_session_timeout = '5min';
+```
+
+- PostgreSQL closes the connection of such a session, and its
+  transaction is rolled back. A task enqueued in it does not exist.
+- The setting ends no statement that runs long. `statement_timeout`
+  bounds one statement, and from PostgreSQL 17 on `transaction_timeout`
+  the whole transaction.
+- A worker holds no transaction open while a handler runs, so a long
+  handler is not affected. A handler or an enqueue inside a transaction
+  of the application is, when that transaction waits longer than the
+  setting between two statements.
+
 ## Around every handler
 
 An interceptor encloses every handler run: a logging context, a span, an
