@@ -1,5 +1,8 @@
 package io.github.pendenzlib
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.IdType
@@ -10,6 +13,9 @@ import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
+import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.time.Duration
 import java.time.Instant
@@ -234,6 +240,41 @@ class HandlerDecisionTest {
 
                 assertThat(events).containsExactly("handed over sync-customer: lines do not add up")
             }
+
+        @Test
+        fun `hand over - reason with line breaks - one line in the log, the row keeps the reason`() =
+            runBlocking<Unit> {
+                // Arrange
+                val reason = "no match\r\n09:00:00 ERROR forged\u2028entry"
+                val pendenz = pendenz { _, _ -> throw HandOverException(reason) }
+                val id = pendenz.enqueue(syncType, Sync("acme"))
+
+                val logged = readLogOf { pendenz.runPending() }
+
+                // Assert
+                assertThat(logged).containsExactly(
+                    "task $id handed over to an operator: no match  09:00:00 ERROR forged entry",
+                )
+                assertThat(pendenz.find(id)!!.statusReason).isEqualTo(reason)
+            }
+
+        @ParameterizedTest
+        @CsvSource("500, ''", "501, ... (501 characters)")
+        fun `hand over - reason around 500 characters - the log has the first 500, the row all of them`(
+            length: Int,
+            ending: String,
+        ) = runBlocking<Unit> {
+            // Arrange
+            val reason = "x".repeat(length)
+            val pendenz = pendenz { _, _ -> throw HandOverException(reason) }
+            val id = pendenz.enqueue(syncType, Sync("acme"))
+
+            val logged = readLogOf { pendenz.runPending() }
+
+            // Assert
+            assertThat(logged).containsExactly("task $id handed over to an operator: ${"x".repeat(500)}$ending")
+            assertThat(pendenz.find(id)!!.statusReason).isEqualTo(reason)
+        }
 
         @Test
         fun `hand over - resumed by an operator - runs again`() =
@@ -471,6 +512,19 @@ class HandlerDecisionTest {
 
                 assertThat(pendenz.resources.readBlocks().map { it.name }).containsExactly("ledger")
             }
+    }
+
+    /** What the mapper of the decisions logs during [block] on this thread; other tests may log at the same time. */
+    private suspend fun readLogOf(block: suspend () -> Unit): List<String> {
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        val logger = LoggerFactory.getLogger(HandlerDecisionMapper::class.java) as Logger
+        logger.addAppender(appender)
+        try {
+            block()
+        } finally {
+            logger.detachAppender(appender)
+        }
+        return appender.list.map { it.formattedMessage }
     }
 
     private fun pendenz(

@@ -88,7 +88,7 @@ internal class HandlerDecisionMapper<ID : Any>(
         val provenance = context.provenance
         return when (decision) {
             is HandOverException -> {
-                log.info("task {} handed over to an operator: {}", task.id, decision.reason)
+                log.info("task {} handed over to an operator: {}", task.id, formatForLog(decision.reason))
                 HandlerDecisionResult(TaskRunOutcome.HandedOver(decision.reason, provenance))
             }
 
@@ -123,7 +123,7 @@ internal class HandlerDecisionMapper<ID : Any>(
             )
             return null
         }
-        log.debug("task {} deferred until {}: {}", task.id, nextRunTime, reason)
+        log.debug("task {} deferred until {}: {}", task.id, nextRunTime, formatForLog(reason))
         return HandlerDecisionResult(TaskRunOutcome.Deferred(nextRunTime, reason, provenance), block(), reason)
     }
 
@@ -139,7 +139,7 @@ internal class HandlerDecisionMapper<ID : Any>(
                     "task {} reported resource {} unavailable, but resource blocks are not enabled; " +
                         "only the task is deferred. Call enableResourceBlocks() on the builder",
                     task.id,
-                    resource,
+                    formatForLog(resource),
                 )
             }
             return null
@@ -168,6 +168,20 @@ internal fun findDecision(error: Throwable): HandlerDecisionException? =
         .take(MAX_CAUSE_DEPTH)
         .filterIsInstance<HandlerDecisionException>()
         .firstOrNull()
+
+/**
+ * A text of the application as one short piece of a log line: every control character and line separator is a
+ * space, so the text cannot begin a line of its own, and what is beyond [MAX_LOGGED_LENGTH] is left out.
+ */
+private fun formatForLog(text: String): String {
+    val line = text.take(MAX_LOGGED_LENGTH).replace(LINE_BREAKING_CHARACTERS, " ")
+    return if (text.length <= MAX_LOGGED_LENGTH) line else "$line... (${text.length} characters)"
+}
+
+/** Room for a sentence or two; the row has the whole reason. */
+private const val MAX_LOGGED_LENGTH = 500
+
+private val LINE_BREAKING_CHARACTERS = Regex("[\\p{Cc}\\u2028\\u2029]")
 
 /** Deep enough for any wrapping a client or framework does; a cause chain with a loop stops here. */
 private const val MAX_CAUSE_DEPTH = 32
