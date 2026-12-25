@@ -1089,6 +1089,13 @@ Before 1.0, a minor version may break the API; every break is named here.
   the recurrence table and the execution timeout table as an error
   when they have another type; the statements on these tables fail
   with such a column (ADR 0060).
+- `pendenz-mcp` writes a `:` in the name of the actor as `%3A` and a `%`
+  as `%25` in the idempotency keys it stores as `mcp:<actor>:<key>`. Two
+  actors such as `a` and `a:b` could store the same key, and the task of
+  the second was not enqueued. For an actor with one of these characters
+  a repeat of a key stored before the update enqueues a second task. An
+  actor with so many of them that fewer than 36 characters remain for the
+  key is refused when the server is built (ADR 0021).
 
 ### Fixed
 
