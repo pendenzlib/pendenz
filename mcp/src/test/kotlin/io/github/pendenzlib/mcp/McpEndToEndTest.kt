@@ -1,5 +1,8 @@
 package io.github.pendenzlib.mcp
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import io.github.pendenzlib.HoldOnEnqueueRule
 import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
@@ -9,6 +12,7 @@ import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.mcp.testing.McpHttpClient
+import io.github.pendenzlib.mcp.testing.ToolAnswer
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.PostgresDatabase
@@ -34,6 +38,7 @@ import org.junit.jupiter.api.extension.RegisterExtension
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
+import org.slf4j.LoggerFactory
 import java.time.Duration
 
 /** An agent's view of the queue through MCP over HTTP, against PostgreSQL and a worker (ADR 0021). */
@@ -529,6 +534,74 @@ class McpEndToEndTest {
             // Assert
             assertThat(answer.isError).isTrue()
             assertThat(answer.text("error")).contains("an escalation needs a reason")
+        }
+
+        @Test
+        fun `preview tool - reason that quotes line breaks of the input - one line in the log, whole in the answer`() {
+            // Arrange
+            val client = clientOfQuotingPreview()
+            val payload = """{"ticketId": 1, "text": "no\r\n09:00:00 ERROR forged\u2028entry"}"""
+
+            // Act
+            val (answer, logged) = callAndReadLog(client, payload)
+
+            // Assert
+            assertThat(logged).containsExactly(
+                "MCP tool call refused for actor $AGENT: no  09:00:00 ERROR forged entry",
+            )
+            assertThat(answer.text("error"))
+                .isEqualTo("the input was refused: no\r\n09:00:00 ERROR forged\u2028entry")
+        }
+
+        @ParameterizedTest
+        @CsvSource("500, ''", "501, ... (501 characters)")
+        fun `preview tool - reason around 500 characters - the log has the first 500, the answer all of them`(
+            length: Int,
+            ending: String,
+        ) {
+            // Arrange
+            val client = clientOfQuotingPreview()
+            val text = "x".repeat(length)
+
+            // Act
+            val (answer, logged) = callAndReadLog(client, """{"ticketId": 1, "text": "$text"}""")
+
+            // Assert
+            assertThat(logged).containsExactly("MCP tool call refused for actor $AGENT: ${"x".repeat(500)}$ending")
+            assertThat(answer.text("error")).isEqualTo("the input was refused: $text")
+        }
+
+        /** A client of a server whose only type refuses every payload with the payload's own text. */
+        private fun clientOfQuotingPreview(): McpHttpClient {
+            val quotingType =
+                TaskType.json<Reply>("quoting-reply", preview = { throw IllegalArgumentException(it.text) })
+            val pendenz =
+                Pendenz.create(table) {
+                    dataSource(db.dataSource)
+                    register(quotingType) { _, _ -> }
+                }
+            val mcp =
+                PendenzMcp
+                    .create(pendenz, IdType.BIGINT, AGENT) {
+                        tool(quotingType, "Sends a reply.", JsonSchemaGenerator.generate<Reply>())
+                    }.also { closeables += it }
+            return client(mcp)
+        }
+
+        /** The answer to a preview of [payload], and what the tools logged meanwhile. */
+        private fun callAndReadLog(
+            client: McpHttpClient,
+            payload: String,
+        ): Pair<ToolAnswer, List<String>> {
+            val appender = ListAppender<ILoggingEvent>().apply { start() }
+            val logger = LoggerFactory.getLogger(TaskToolFactory::class.java) as Logger
+            logger.addAppender(appender)
+            try {
+                val answer = client.call("preview_quoting-reply", """{"payload": $payload}""")
+                return answer to appender.list.map { it.formattedMessage }
+            } finally {
+                logger.detachAppender(appender)
+            }
         }
     }
 

@@ -45,7 +45,9 @@ servletContext.addServlet("mcp", mcp.createServlet()).addMapping("/mcp")        
   at ERROR with its stack trace. The message of the driver can quote the
   values of the row, so they can be in that log. An
   `IllegalArgumentException` of the type's preview or hold rule refuses
-  the input instead, and its message goes to the agent.
+  the input instead, and its message goes to the agent. It is logged at
+  WARN on one line, at most its first 500 characters; it can quote what
+  the agent sent.
 - What a tool may do is what the task type allows; the handler, written
   by the developer, decides what happens. Pendenz has no model client and
   no agent framework (principle 7, [ADR 0021](adr/0021-mcp-module.md)).
