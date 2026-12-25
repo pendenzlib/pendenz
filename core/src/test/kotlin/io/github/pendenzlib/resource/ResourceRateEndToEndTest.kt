@@ -127,6 +127,26 @@ class ResourceRateEndToEndTest {
     @Nested
     inner class Operating {
         @Test
+        fun `runPending - start table called rate, rate of one used up - the second task stays PENDING`() =
+            runBlocking<Unit> {
+                // Arrange: a fixed name, which no other test uses
+                startTable = ResourceStartTable(name = "rate")
+                db.sql("DROP TABLE IF EXISTS rate")
+                db.sql(PostgresDdlGenerator.createResourceStartTable(startTable))
+                val pendenz = pendenz()
+                pendenz.resources.setRate("partner-api", 1, Duration.ofHours(1))
+                pendenz.enqueue(callPartnerType, Call("partner-api"))
+                pendenz.runPending()
+                pendenz.enqueue(callPartnerType, Call("partner-api"))
+
+                pendenz.runPending()
+
+                // Assert
+                assertThat(count("SUCCEEDED")).isEqualTo(1)
+                assertThat(count("PENDING")).isEqualTo(1)
+            }
+
+        @Test
         fun `setRate - window of ninety seconds - stored as an interval and listed as the same duration`() =
             runBlocking<Unit> {
                 // Arrange

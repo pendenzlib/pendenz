@@ -361,5 +361,11 @@ All seven as proposed.
   100 to 10,000 starts inside the window it took as long as before on
   PostgreSQL 17, 0.2 to 2.1 ms, medians of 25 runs in turn with the
   statement before.
+- Left as a limit: two rows `acme\` and `acme\\` name the same resource
+  and have the same length once the backslash is doubled. When one of the
+  two limits is 0, PostgreSQL pauses the resource; the in-memory store
+  takes the row that was written first. The same tie exists between two
+  patterns of one length that both match. Before, the poll failed for
+  such a pair.
 - Not changed: the recipes for limits and rates in `docs/sql-recipes.md`
   compare with `LIKE name`, and PostgreSQL refuses them for such a row.
