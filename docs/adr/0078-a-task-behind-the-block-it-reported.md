@@ -369,3 +369,31 @@ All seven as proposed.
 - The recipe for a task that reports on every run lists all tasks of the
   resource whose handlers reported it. The row does not say how often a
   task has reported.
+
+## Noted in the review of the implementation (2026-12-25)
+
+- **A table that refuses the row as `PENDING`.** The decision did not
+  cover it. With a rule such as `UNIQUE (customer_id) WHERE status =
+  'PENDING'`, which the guide names, a task that reported its resource
+  while another one of the customer waited ended as `FAILED`, and the
+  block was lost with the refused transaction. As `SCHEDULED` the row
+  was accepted before this ADR. Reproduced on PostgreSQL with both
+  states of the code.
+
+  Decided by the maintainer: when the write of `Blocked` fails with an
+  answer of the database after its repeats, the worker writes `Deferred`
+  at the time of the block, with the block, once. The row is then what it
+  was before this ADR, and lifting the block does not free it. When that
+  write fails too, ADR 0048 applies as before. It applies to any answer
+  and not only to the SQL states ADR 0048 calls refused, since a trigger
+  that raises an exception without an error code has none of them.
+- The write that is refused is repeated first, for
+  `refusedWriteRetryPeriod` or half the lock timeout, as ADR 0048
+  decides.
+- On such a table, a task that waits behind its block counts as the one
+  `PENDING` row of the customer: the insert of another one is refused
+  for as long as the block lasts. As `SCHEDULED` it did not count. The
+  same holds today for a task that never ran and waits for the block.
+- The test of a hold followed by a resume was missing and is added. The
+  sentence of `docs/concepts.md` that a hand-over lets the next
+  occurrence of a schedule come contradicted ADR 0054 and is corrected.

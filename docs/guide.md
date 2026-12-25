@@ -880,6 +880,16 @@ timeout.
 | succeeded, was rejected, deferred or handed over | refused | `refusedWriteRetryPeriod` | a failed attempt; `FAILED` under `ExponentialBackoffRetryPolicy` | `outcome SUCCEEDED could not be recorded: ...` |
 | succeeded, was rejected, deferred or handed over | failed otherwise | half the lock timeout | a failed attempt; the next attempt under `ExponentialBackoffRetryPolicy` | `outcome SUCCEEDED could not be recorded: ...` |
 
+A task whose handler reported the task's own resource as unavailable has
+one write more. It is to wait as `PENDING` behind the block, and a table
+can refuse that, by a trigger or a rule such as
+`UNIQUE (customer_id) WHERE status = 'PENDING'` while another task of the
+customer waits. The worker then writes it as `SCHEDULED` at the time the
+handler gave, together with the block, and logs that at WARN. Lifting
+the block does not free this task. Only when that write fails as well is
+the attempt recorded as in the table above
+([ADR 0078](adr/0078-a-task-behind-the-block-it-reported.md)).
+
 The second write carries the provenance the handler attached. When the
 database refuses it too, the row is written once more without the
 provenance, and that is logged at WARN: a provenance the table does not
@@ -1872,7 +1882,7 @@ Resource limits, rates and blocks have their calls too, beside the SQL:
 as `\_`. `resources.unblock("shop_1")` also lifts the block a handler
 reported for the resource `shop_1`, whose row is `shop\_1`. The task
 whose handler reported its own resource runs again with the others; one
-that a handler of another resource deferred keeps its run time
+whose handler reported another resource than its own keeps its run time
 ([`concepts.md`](concepts.md#decisions-a-handler-reports)).
 `readBacklog()` counts what waits per type and status, `readSchedules()`
 says where every schedule stands.

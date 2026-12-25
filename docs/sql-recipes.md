@@ -108,7 +108,8 @@ WHERE id = 42 AND status NOT IN ('SUCCEEDED', 'FAILED', 'CANCELLED');
 To record why, add `status_reason = 'not this month'` to the `SET` list,
 as `cancel(id, reason, actor)` and `pendenz_task_cancel(id, version,
 reason)` do. Without it the column keeps what it holds: the reason a
-held task was held for, the reason of a deferral, or nothing.
+held task was held for, the reason of a deferral or of a report that the
+resource is unavailable, or nothing.
 
 Clearing `locked_by` and `locked_until` as well frees the slot at once, while
 the handler may still be running.

@@ -36,9 +36,10 @@ being cancelled; a restart does not take it
 Two columns hold text about a task, and neither is written for the
 other. `last_error` holds what the last failed attempt left. The next
 failed attempt replaces it, a success or a refused result clears it,
-and a hand-over or a deferral keeps it: on a task that is `ON_HOLD` or
-`SCHEDULED` it can be the error of an attempt before the latest run. `status_reason` holds the reason
-given for the status: why the task is held, why it was cancelled when
+and a hand-over, a deferral or a report of an unavailable resource
+keeps it: on a task that is `ON_HOLD`, `SCHEDULED` or `PENDING` it can
+be the error of an attempt before the latest run. `status_reason` holds
+the reason given for the status: why the task is held, why it was cancelled when
 a reason was given, why its handler deferred it, and why a validator
 refused its result. A `PENDING` task has one when its handler reported
 the resource it now waits for as unavailable; the claim clears it
@@ -1077,7 +1078,8 @@ register(syncCustomerType) { _, sync ->
   priority and lane that were due before. When the exception names
   another resource than the task's, that block does not hold the task: it
   is `SCHEDULED` until `until`, and lifting the block does not change
-  that.
+  that. The same holds when the table
+  [does not take the task as `PENDING`](guide.md#when-the-outcome-cannot-be-written).
 - The exception is about the resource, not about one task. A task whose
   handler reports the resource on every run, although other tasks reach
   it, blocks it for all of them each time, also after an operator has
@@ -1116,7 +1118,9 @@ register(syncCustomerType) { _, sync ->
   right after its report: the outcome and the block are two operations
   there, and a worker can poll between them.
 - A deferral drops the handler's follow-ups and keeps a schedule waiting
-  for the deferred occurrence, and so does a report of the resource; a hand-over lets the next occurrence come.
+  for the deferred occurrence. A report of an unavailable resource and a
+  hand-over do the same: the schedule goes on when the occurrence has
+  finished.
   The listener hears `onDeferred`, `onHandedOver` and `onResourceBlocked`.
 
 ## Fairness and priority
