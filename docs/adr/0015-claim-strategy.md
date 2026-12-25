@@ -151,3 +151,9 @@ above holds.
 Amended on review (2026-10-25): `ClaimRequest` holds the batch sizes per
 type as `batchSizes`; the field was called `types` although it held a
 map of sizes. `types` remains as the set of its keys.
+
+Amended with [ADR 0076](0076-the-read-of-the-due-groups.md)
+(2026-12-25): the PostgreSQL store finds up to 250 due groups by walking
+the claim index from one group to the next. The `SELECT DISTINCT` over
+every due row remains for more groups and for a table without an index
+the walk can use. The contract of the read is the same.

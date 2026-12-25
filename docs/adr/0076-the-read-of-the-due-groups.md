@@ -1,6 +1,6 @@
 # The read of the due groups
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-24
 
 ## Context
@@ -370,29 +370,20 @@ Against PostgreSQL:
 - Documents that change: "Indexes the queries expect" in the guide,
   `CHANGELOG.md`, and notes in ADR 0015 and ADR 0028.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-25)
 
-Each with the proposal this draft follows.
+All eight as proposed.
 
-1. **Whether the read changes at all**: yes, by the walk (proposed);
-   or it stays and the guide names the cost of a long backlog.
-2. **Above the bound**: today's read (proposed); or the walk without a
-   bound, or an index with the priority first and a changed
-   `ClaimContext`.
-3. **The bound**: 250 groups (proposed), with the fall of the rate at
-   the 251st; 100 with a smaller cost above it and an earlier fall;
-   1,000 with a later fall and up to 7.4 instead of 1.5 ms for a short
-   backlog in many lanes.
-4. **Constant or option**: a constant of the store (proposed); or an
-   option of the dialect.
-5. **One statement or two**: two, with an addition to `TaskSql`
-   (proposed); or one, with parallel processes on very long backlogs.
-6. **A table without the index**: the store asks the catalog and keeps
-   today's read (proposed); or the walk always runs and the guide names
-   the index as required.
-7. **The level of the log entry about a missing index**: INFO, since a
-   table without the index is the application's choice and works as
-   before (proposed); or WARN.
-8. **`resource` in the generated claim index**: yes (proposed); or the
-   index stays and full resources are searched up to twice as long.
-   This can be decided apart from the rest.
+1. The read changes, by the walk.
+2. Above the bound the store runs the read of today. An index with the
+   priority first and a changed `ClaimContext` remain possible as a
+   decision of their own.
+3. The bound is 250 groups, with the fall of the rate at the 251st.
+4. The bound is a constant of the store and not an option.
+5. The walk and the read of today are two statements, with an addition
+   to `TaskSql`.
+6. The store asks the catalog for the index and keeps the read of today
+   on a table without it.
+7. The log entry about a missing index has the level INFO: a table
+   without the index is the application's choice and works as before.
+8. The generated claim index includes `resource`.
