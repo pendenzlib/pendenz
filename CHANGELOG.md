@@ -1167,6 +1167,11 @@ Before 1.0, a minor version may break the API; every break is named here.
   holds for the reason of a deferral, at `DEBUG`, and for the resource in
   the warning of a queue without resource blocks. The row and the
   listener have the reason as given.
+- `pendenz-mcp` logs the reason a preview or a hold rule refuses an input
+  for in the same form, on one line and at most its first 500
+  characters. The reason can quote what the agent sent, which then
+  decided over the length and the line breaks of the entry. The agent
+  gets the reason as given.
 - `pendenz-core` no longer publishes the sources of its test fixtures
   (`test-fixtures-sources.jar`), which are helpers for this repository's
   own tests.

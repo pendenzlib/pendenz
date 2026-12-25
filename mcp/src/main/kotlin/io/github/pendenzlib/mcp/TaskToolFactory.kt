@@ -237,12 +237,14 @@ internal class TaskToolFactory<ID : Any>(
      * Runs the type's own code over the agent's input, its preview or its
      * hold rule. An IllegalArgumentException from there refuses the
      * input: the agent learns why, and the log gets a warning, not an error.
+     * The reason may quote what the agent sent, so the log has it as one
+     * short line.
      */
     private fun <T> runRefusable(block: () -> T): T =
         try {
             block()
         } catch (exception: IllegalArgumentException) {
-            log.warn("MCP tool call refused for actor {}: {}", actor, exception.message)
+            log.warn("MCP tool call refused for actor {}: {}", actor, exception.message?.let(::formatForLog))
             throw ToolInputException("the input was refused: ${exception.message}", exception)
         }
 
@@ -287,6 +289,16 @@ internal class TaskToolFactory<ID : Any>(
         const val ON_HOLD_NOTE = "The task is on hold: it does not run until an operator resumes it."
     }
 }
+
+/** One line of at most [MAX_LOGGED_LENGTH] characters, as the core logs the reason of a hand-over. */
+private fun formatForLog(text: String): String {
+    val line = text.take(MAX_LOGGED_LENGTH).replace(LINE_BREAKING_CHARACTERS, " ")
+    return if (text.length <= MAX_LOGGED_LENGTH) line else "$line... (${text.length} characters)"
+}
+
+private const val MAX_LOGGED_LENGTH = 500
+
+private val LINE_BREAKING_CHARACTERS = Regex("[\\p{Cc}\\u2028\\u2029]")
 
 /** The length of the queue's text columns in the generated DDL, `varchar(200)`. */
 private const val MAX_COLUMN_LENGTH = 200

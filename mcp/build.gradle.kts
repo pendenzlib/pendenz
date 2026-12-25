@@ -46,5 +46,5 @@ dependencies {
     testImplementation(libs.awaitility.kotlin)
     testImplementation(libs.jetty.ee10.servlet)
     testImplementation(libs.mcp.core)
-    testRuntimeOnly(libs.logback.classic)
+    testImplementation(libs.logback.classic)
 }
