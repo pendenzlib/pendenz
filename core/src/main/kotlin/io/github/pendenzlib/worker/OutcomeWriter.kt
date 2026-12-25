@@ -108,7 +108,8 @@ internal class OutcomeWriter<ID : Any>(
             throw exception
         } catch (exception: Exception) {
             if (!RefusedWriteDetector.isAnswer(exception)) throw exception
-            val recorded = writeAll(task, context, deferral, now)
+            // Null when an operator changed the row meanwhile: nothing was deferred then
+            val recorded = writeAll(task, context, deferral, now) ?: return null
             log.warn(
                 "worker {} could not record task {} as PENDING behind the block of its resource, it is deferred to " +
                     "the time of the block",
