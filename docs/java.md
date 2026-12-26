@@ -238,6 +238,8 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
 - A transaction manager written in Java implements
   `BlockingConnectionProvider` and goes to the builder's
   `connectionProvider(...)`; the queue calls it on the caller's thread.
+  It opens its transactions at `READ COMMITTED`, see
+  [`guide.md`](guide.md#the-isolation-level-of-the-transactions).
   A checked exception it throws reaches the caller of the facade as
   described above.
 - `handlerExecutor(...)` on the builder takes an `Executor` and applies to every handler,

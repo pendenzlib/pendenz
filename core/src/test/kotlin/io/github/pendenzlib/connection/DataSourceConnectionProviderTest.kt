@@ -7,15 +7,22 @@ import org.junit.jupiter.api.Test
 import java.lang.reflect.Proxy
 import java.sql.Connection
 import java.sql.SQLException
+import java.sql.Statement
 import javax.sql.DataSource
 
 class DataSourceConnectionProviderTest {
+    private val statement =
+        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Statement::class.java)) { _, method, _ ->
+            if (method.name == "execute") false else null
+        } as Statement
+
     /** A connection whose rollback fails, as a connection the server dropped would; every other call does nothing. */
     private val brokenRollback =
         Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Connection::class.java)) { _, method, _ ->
             when (method.name) {
                 "rollback" -> throw SQLException("connection lost")
                 "getAutoCommit" -> true
+                "createStatement" -> statement
                 else -> null
             }
         } as Connection

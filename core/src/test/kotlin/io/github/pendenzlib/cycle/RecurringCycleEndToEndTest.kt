@@ -23,6 +23,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -259,12 +260,17 @@ class RecurringCycleEndToEndTest {
         private val beforeCommit: (Connection) -> Unit = {},
         private val afterRead: () -> Unit = {},
     ) : ConnectionProvider {
-        private val connections = DataSourceConnectionProvider(db.dataSource)
-
         override suspend fun <T> runInTransaction(block: (Connection) -> T): T =
-            connections.runInTransaction { connection ->
-                connection.transactionIsolation = level
-                block(connection).also { beforeCommit(connection) }
+            withContext(Dispatchers.IO) {
+                db.dataSource.connection.use { connection ->
+                    connection.transactionIsolation = level
+                    connection.autoCommit = false
+                    // A connection that is closed without a commit rolls back
+                    block(connection).also {
+                        beforeCommit(connection)
+                        connection.commit()
+                    }
+                }
             }
 
         override suspend fun <T> runInReadTransaction(block: (Connection) -> T): T =

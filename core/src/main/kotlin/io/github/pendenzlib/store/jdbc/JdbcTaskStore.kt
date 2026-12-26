@@ -149,6 +149,8 @@ public class JdbcTaskStore<ID : Any>
                 }
             }
 
+        override fun readIsolationLevel(transaction: StoreTransaction): Int = transaction.jdbc.transactionIsolation
+
         override fun insert(
             transaction: StoreTransaction,
             task: NewTask<ID>,

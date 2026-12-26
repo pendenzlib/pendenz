@@ -669,3 +669,8 @@ Note of 2026-12-18: [ADR 0068](0068-the-end-of-a-cycle.md) adds a third
 statement to the transaction of `finishCycles`, which reads the cycles
 the two have finished with the number of their failed tasks, and the
 method returns them where it returned their number.
+
+Note of 2026-12-26: the two statements that finish a cycle need
+`READ COMMITTED`, because the second one has to see what was committed
+before the first one got the row
+([ADR 0080](0080-the-isolation-level-of-a-transaction.md)).

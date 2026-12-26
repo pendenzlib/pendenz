@@ -465,7 +465,9 @@ Pendenz.create(table) {
 It joins a running transaction on the calling thread without deciding its
 outcome, refuses to write in a read-only transaction but reads in one,
 refuses transactions over another data source, and runs transactions of
-its own otherwise. It checks at
+its own otherwise. Those run at `READ COMMITTED`; a transaction it joins
+keeps its level ([guide](guide.md#the-isolation-level-of-the-transactions)).
+It checks at
 construction that the transaction manager manages the data source; JTA is
 not supported.
 

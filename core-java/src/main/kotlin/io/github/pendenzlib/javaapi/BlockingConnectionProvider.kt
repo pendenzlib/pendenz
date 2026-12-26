@@ -10,6 +10,9 @@ import java.util.function.Function
  * result. Register it with [PendenzJava.Builder.connectionProvider]. The
  * queue calls it on the thread that called the queue, so a provider may
  * look up a transaction bound to that thread.
+ *
+ * The queue is written for transactions at `READ COMMITTED`; a provider
+ * that opens transactions of its own sets that level (ADR 0080).
  */
 public interface BlockingConnectionProvider {
     @Throws(Exception::class)

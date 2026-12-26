@@ -167,9 +167,9 @@ class RepeatedFailureLogTest {
         fun `poll - interval of zero, fails twenty times - an entry for each`() {
             pendenz().work(failureLogInterval = Duration.ZERO)
 
-            awaitTransactions(atLeast = 21)
-
-            assertThat(entries("could not poll").size).isGreaterThanOrEqualTo(20)
+            // Assert
+            await atMost tenSeconds untilAsserted
+                { assertThat(entries("could not poll").size).isGreaterThanOrEqualTo(20) }
         }
 
         @Test

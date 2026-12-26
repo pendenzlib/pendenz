@@ -2083,6 +2083,7 @@ public abstract interface class io/github/pendenzlib/store/TaskStore {
 	public abstract fun readBacklog (Lio/github/pendenzlib/store/StoreTransaction;Ljava/time/Instant;)Ljava/util/List;
 	public fun readDatabaseTime (Lio/github/pendenzlib/store/StoreTransaction;)Ljava/time/Instant;
 	public abstract fun readDueGroups (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Lio/github/pendenzlib/store/StoreClaimRequest;)Ljava/util/List;
+	public fun readIsolationLevel (Lio/github/pendenzlib/store/StoreTransaction;)Ljava/lang/Integer;
 	public abstract fun release (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;J)Z
 	public abstract fun resume (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/lang/String;Ljava/time/Instant;)Z
 	public abstract fun resumeLane (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;)I
@@ -2199,6 +2200,7 @@ public final class io/github/pendenzlib/store/jdbc/JdbcTaskStore : io/github/pen
 	public fun readBacklog (Lio/github/pendenzlib/store/StoreTransaction;Ljava/time/Instant;)Ljava/util/List;
 	public fun readDatabaseTime (Lio/github/pendenzlib/store/StoreTransaction;)Ljava/time/Instant;
 	public fun readDueGroups (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Lio/github/pendenzlib/store/StoreClaimRequest;)Ljava/util/List;
+	public fun readIsolationLevel (Lio/github/pendenzlib/store/StoreTransaction;)Ljava/lang/Integer;
 	public fun release (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;J)Z
 	public fun resume (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/lang/String;Ljava/time/Instant;)Z
 	public fun resumeLane (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;)I
