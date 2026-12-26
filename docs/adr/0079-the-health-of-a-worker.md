@@ -13,9 +13,11 @@ the code, there are three ways to that state:
 
 - **The worker ends.** `runWorker` writes the limits, rates and
   recurrences declared in code before the first poll; an insert that is
-  refused ends it with the exception of the database. After that,
-  `Worker.pollSafely` catches every `Exception` and no `Error`, so an
-  `Error` thrown in a poll ends the worker as well.
+  refused ends it with the exception of the database. After that, the
+  poll, the maintenance sweep, the pass for cycles and the comparison of
+  the clocks catch every `Exception` and no `Error`, so an `Error` thrown
+  in one of them ends the worker as well. It returns once its running
+  handlers have ended, after `shutdownTimeout` at the latest.
 - **Every poll fails**, for example because a table was renamed or a
   privilege is missing. The worker goes on and logs an `ERROR` entry at
   most once per `failureLogInterval`
@@ -48,21 +50,37 @@ A task was enqueued under each fault and read 4 seconds later.
 | the limit table is renamed while the worker runs | succeeded before | running | `PENDING` | one `ERROR`, `could not poll` |
 | another session holds `LOCK TABLE` on the limit table | succeeded before | running | `PENDING` | nothing |
 
-Read in the documentation of Spring Boot 4.0, not run: `DOWN` and
-`OUT_OF_SERVICE` are answered with HTTP 503, `UP` and `UNKNOWN` with 200;
-the status of the whole is that of its worst part; the groups for
+A second test on the same day had a claim strategy that throws a
+`NoClassDefFoundError` while a handler runs. The worker logged
+`stopping` and `stopped` at `INFO`, 4.5 seconds apart, the rest of the
+handler's run; the error went to `stderr` alone, the lifecycle bean stayed
+running and the next task stayed `PENDING`.
+
+What Boot makes of the status of one part was measured with the
+`SimpleStatusAggregator` and `SimpleHttpCodeStatusMapper` of 4.0.9 in
+their defaults, each beside a part that is `UP`:
+
+| Status of the part | Status of the whole | HTTP |
+|---|---|---|
+| `DOWN` | `DOWN` | 503 |
+| `OUT_OF_SERVICE` | `OUT_OF_SERVICE` | 503 |
+| `UNKNOWN` | `UP` | 200 |
+| a status of its own, `DEGRADED` | `UP` | 200 |
+
+Read in the documentation of Spring Boot 4.0, not run: the groups for
 Kubernetes, `liveness` and `readiness`, contain no indicator but Boot's
 own unless the application adds one; details are not shown by default.
 
-Not measured: an `Error` in a poll, and an application behind a load
-balancer.
+Not measured: an `Error` in the sweep or in the pass for cycles, and an
+application behind a load balancer.
 
 ## Decision
 
 The core says of each running worker for how long it has been without a
 successful poll although it tried. The starter reports the worker as
-`DOWN` when that exceeds a tolerance or when the worker has ended by
-itself. Failed tasks and a long backlog are not part of it.
+`DOWN` when that exceeds a tolerance and one poll interval, or when the
+worker has ended by itself. Failed tasks and a long backlog are not part
+of it.
 
 ### What a poll that is open is
 
@@ -90,6 +108,7 @@ change what is reported.
 public class WorkerState(
     public val workerId: String,
     public val startedAt: Instant,
+    public val pollInterval: Duration,
     /** The end of the last successful poll by the queue's clock; null before the first. */
     public val lastPollSucceededAt: Instant?,
     /** For how long a poll has been open; zero when none is. */
@@ -103,6 +122,8 @@ public fun getWorkerStates(): List<WorkerState>   // on Pendenz and PendenzJava
   call of `runWorker` until it returns or throws. A worker that has ended
   is not in it, so the list does not grow with the workers that were
   started. An empty list means that no worker runs here.
+- Every worker of a `Pendenz` has the same `workerId`; `startedAt` tells
+  two of them apart.
 - `runPending` starts no worker and is not in the list: its caller hears
   of a failure by the exception.
 - The call sends no statement and takes no connection. It answers also
@@ -122,37 +143,51 @@ switch `management.health.pendenz.enabled` is not `false`.
 |---|---|---|
 | the worker has not been started yet, or the context stopped it | `UNKNOWN` | `not started`, `stopped` |
 | the worker ended without being stopped | `DOWN` | `worker ended` |
-| a worker of the queue has a poll open for longer than the tolerance | `DOWN` | `no successful poll` |
+| a worker of the queue has a poll open for longer than the tolerance and its `pollInterval` together | `DOWN` | `no successful poll` |
 | otherwise | `UP` | none |
 
 - The web server starts before the worker and stops after it
   (`WORKER_PHASE`). `UNKNOWN` keeps a normal start and a normal shutdown
   from being answered with 503.
 - The tolerance is `pendenz.health.poll-tolerance`, one minute by default
-  and at least 1 ms. It outlasts a short failover, and it is far above
-  the 500 ms between two polls.
+  and at least 1 ms. It outlasts a short failover, and it is above the
+  time a poll takes that repairs a promotion: 2.5 s was the longest
+  measured for ADR 0050, beside one run of 34 s whose cause was not found.
+- The `pollInterval` is added because a poll that failed is followed by
+  the next one only after that interval. Without it, one failure of a
+  worker that polls every ten minutes would be `DOWN` for nine of them.
 - The details are the worker's id, the time of the last successful poll
-  and the duration of the open one. The message of an exception is not
+  and the duration of the open one, of the worker whose poll has been open
+  the longest when the queue has several. The message of an exception is not
   among them: the driver's can quote the values of a row, and the
   endpoint may be readable by more people than the log.
+- A context that is stopped and started again starts a new worker, and
+  the indicator reports that one: nothing of the worker before counts.
 - An application that defines a bean of that name replaces it.
 
 ### A worker that ended is logged
 
-The starter logs at `ERROR`, once, that its worker has ended, with the
-exception. Today that exception reaches only the handler for uncaught
-exceptions of the thread. The worker is not started again.
+The starter and `PendenzJava` log at `ERROR`, once, that a worker they
+started has ended, with the exception. Today that exception reaches only
+the handler for uncaught exceptions of the thread, which prints it; the
+entry takes the place of that output. `Pendenz.startWorker` stays as it
+is: the scope is the caller's, and so is the handler for what fails in
+it. The worker is not started again.
 
 ### What stays as it is
 
 - **Tasks do not change the status.** `FAILED` tasks, a long backlog, a
-  blocked resource and a row the worker set aside
+  blocked resource and rows the worker set aside
   ([ADR 0049](0049-an-expired-lock-that-cannot-be-recorded.md),
-  [ADR 0050](0050-a-promotion-that-fails.md)) leave it `UP`; metrics and
-  alerts are for them. An instance that reports `DOWN` may be taken out
-  of traffic, and a task that fails is no reason for that.
+  [ADR 0050](0050-a-promotion-that-fails.md)) leave it `UP` as long as its
+  polls succeed; metrics and alerts are for them. An instance that reports
+  `DOWN` may be taken out of traffic, and a task that fails is no reason
+  for that. At the bound of ADR 0050, 1 000 rows set aside for the
+  promotion, a poll that fails at a further row is not repaired. The
+  worker then claims nothing, and it is `DOWN` when that lasts.
 - **The maintenance sweep and the pass for cycles** are not covered. A
-  worker whose sweep fails still runs tasks; the failure is in the log.
+  worker whose sweep fails with an `Exception` still runs tasks; the
+  failure is in the log.
 - **A worker that waits forever** is not recognised: a
   `WorkerWakeUpStrategy` of the application that never returns, or
   handlers that never end and hold every slot. Neither has an open poll.
@@ -176,14 +211,23 @@ In the core, on PostgreSQL unless noted:
 - a worker that was stopped, and one that ended with an exception: not in
   the list; `runPending`: never in it;
 - the queue's clock set back by an hour: the duration does not change;
+- two workers of one queue: two entries with the same id;
 - the in-memory store: a running worker is in the list with zero.
 
 In the starter, through Boot's health endpoint:
 
 - `UP` for a running worker; `DOWN` for each of the three faults
   measured above, and `UP` again once the renamed table is back;
-- an open poll just below and just above the tolerance;
-- `UNKNOWN` before the start and after the stop of the context;
+- an open poll just below and just above the tolerance and the poll
+  interval together; one failed poll of a worker whose interval is above
+  the tolerance: `UP`;
+- an `Error` in a poll: `DOWN` once the worker has ended;
+- 1 000 rows set aside and further rows that refuse their promotion:
+  `DOWN`; fewer rows set aside: `UP`;
+- two workers, one with an open poll: the details are that one's;
+- `UNKNOWN` before the start and after the stop of the context; `UP`
+  after it is started again, also when the worker before had ended by
+  itself;
 - `FAILED` tasks and a backlog: `UP`;
 - no component with the worker disabled, with the switch off and without
   `spring-boot-health`;
@@ -191,7 +235,8 @@ In the starter, through Boot's health endpoint:
 - the exception's message is not in the response with details shown;
 - the entry at `ERROR` for the worker that ended.
 
-In Java: `getWorkerStates` on `PendenzJava`.
+In Java: `getWorkerStates` on `PendenzJava`, and the entry at `ERROR` for
+a worker of the facade that ended.
 
 ## Rejected alternatives
 
@@ -217,6 +262,11 @@ In Java: `getWorkerStates` on `PendenzJava`.
 - **Starting the worker again.** A declared limit that is refused would be
   refused again; whether and how often to retry is a decision of its own.
 
+- **A status of its own instead of `DOWN`.** Boot leaves a status it does
+  not know out of the whole (measured above): `/actuator/health` stays
+  `UP` with 200, and the fault shows only in the component, which is not
+  shown by default. Decision 1 below keeps it open.
+
 ## Consequences
 
 - An application with the actuator on its classpath gets a new component
@@ -225,12 +275,26 @@ In Java: `getWorkerStates` on `PendenzJava`.
   whose load balancer asks that address and that wants to serve requests
   without a worker sets `management.health.pendenz.enabled=false` or asks
   a group without the component.
+- **A fault of a shared table reports every instance.** A renamed table, a
+  missing privilege or a lock on a table meets the workers of all
+  instances, so all of them answer 503 within the same minute or so. A
+  load balancer that asks `/actuator/health` then has no instance left,
+  and the application is unreachable though only its queue stands still.
+  Boot's `db` indicator has the same effect when the database is out of
+  reach. `docs/spring.md` says so beside the switch.
+- A worker that ended stays `DOWN` until the application is started again.
+  Kubernetes does not do that on its own, since the component is not in
+  the group `liveness`.
+- A worker ended by an `Error` is reported once its running handlers have
+  ended, up to `shutdownTimeout` later, 20 seconds in the starter.
+- The default worker id contains the name of the host. It is among the
+  details, which Boot does not show by default.
 - An outage of the database shows twice, in `db` at once and in
   `pendenz` after the tolerance.
-- With a `pollInterval` above the tolerance, one failed poll is reported
-  as `DOWN` until the next one succeeds.
-- Per poll, the worker writes two fields in memory and reads two clocks.
-  No statement and no table is added.
+- A fault is reported after the tolerance and one `pollInterval`: with an
+  interval of ten minutes, after eleven.
+- Per poll, the worker writes two fields in memory and reads two clocks
+  (derived). No statement and no table is added.
 - New public API: `WorkerState`, `Pendenz.getWorkerStates`,
   `PendenzJava.getWorkerStates` and the key
   `pendenz.health.poll-tolerance`. No store and no dialect changes.
@@ -246,19 +310,22 @@ In Java: `getWorkerStates` on `PendenzJava`.
 
 Each with the proposal this draft follows.
 
-1. The status of a worker that does not work: `DOWN`, answered with 503
-   (proposed); or a status of its own that is answered with 200, which
-   monitoring has to read from the body.
+1. The status of a worker that does not work: `DOWN`, answered with 503,
+   also by all instances at once when the fault is in a shared table
+   (proposed); or a status of its own, which leaves the whole `UP` with
+   200 and shows only in the component.
 2. On by default with the actuator, switched off with Boot's key
    (proposed); or off until it is switched on.
-3. The default of the tolerance: one minute (proposed); or the worker's
-   `lockTimeout`, after which other instances take its tasks over.
+3. The default of the tolerance: one minute, to which the `pollInterval`
+   is added (proposed); or the worker's `lockTimeout`, after which other
+   instances take its tasks over.
 4. A disabled worker has no component (proposed); or one that is `UP`
    and says so.
 5. The state is public API of the core (proposed), so that applications
    without Spring can use it; or internal to the starter, which needs a
    way across modules that is not public.
-6. The entry at `ERROR` for a worker that ended is part of this decision
-   (proposed); or a fix of its own beforehand.
+6. The entry at `ERROR` for a worker that ended is part of this decision,
+   in the starter and in `PendenzJava` (proposed); or a fix of its own
+   beforehand.
 7. The names `WorkerState`, `openPollDuration` and `poll-tolerance`
    (proposed).
