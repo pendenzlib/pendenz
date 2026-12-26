@@ -24,8 +24,9 @@ import javax.sql.DataSource
  *
  * The queue is written for transactions at `READ COMMITTED`. At
  * `REPEATABLE READ` or `SERIALIZABLE` a step that waits for a lock can read
- * what is out of date: resource limits and rates can be exceeded. A provider
- * that opens transactions of its own sets the level; see ADR 0080.
+ * what is out of date: resource limits and rates can be exceeded, at
+ * `SERIALIZABLE` beside a queue at another level. A provider that opens
+ * transactions of its own sets the level; see ADR 0080.
  */
 public interface ConnectionProvider {
     /** Runs [block] with a connection inside a transaction and returns its result. */
@@ -78,9 +79,9 @@ private const val SET_READ_COMMITTED_SQL = "SET TRANSACTION ISOLATION LEVEL READ
  * connection is; the connection goes back with the level it had (ADR 0080).
  *
  * The transaction has begun when the block runs, so
- * [Connection.setTransactionIsolation] throws there. A provider that wraps
- * this one and needs another level runs `SET TRANSACTION ISOLATION LEVEL` as
- * its first statement.
+ * [Connection.setTransactionIsolation] and [Connection.setReadOnly] throw
+ * there. A provider that wraps this one runs `SET TRANSACTION ISOLATION
+ * LEVEL` or `SET TRANSACTION READ ONLY` as its first statement instead.
  */
 public class DataSourceConnectionProvider(
     private val dataSource: DataSource,

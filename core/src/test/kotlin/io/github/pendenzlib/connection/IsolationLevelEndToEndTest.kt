@@ -185,9 +185,32 @@ class IsolationLevelEndToEndTest {
                 assertThat(running.await()).isOne()
             }
 
-        private fun firstQueue(): Pendenz<Long> =
+        @Test
+        fun `claim - limit of one, a queue at SERIALIZABLE commits its claim during the wait - claims nothing`() =
+            runBlocking<Unit> {
+                // Arrange
+                val first = firstQueue(AtSerializable(DataSourceConnectionProvider(db.dataSource)))
+                val second = secondQueue()
+                first.resources.setLimit("partner-api", 1)
+                first.enqueue(callType, Call("Ada"))
+                second.enqueue(reportType, Call("Grace"))
+                val running = async(Dispatchers.IO) { first.runPending() }
+                withTimeout(10_000) { firstHasClaimed.await() }
+
+                // Act
+                val ran = second.runPending()
+
+                // Assert
+                assertThat(ran).isZero()
+                firstMayReturn.complete(Unit)
+                assertThat(running.await()).isOne()
+            }
+
+        private fun firstQueue(
+            connections: ConnectionProvider = DataSourceConnectionProvider(repeatableRead),
+        ): Pendenz<Long> =
             Pendenz.create(table) {
-                connectionProvider(CommittingClaimLate(DataSourceConnectionProvider(repeatableRead)))
+                connectionProvider(CommittingClaimLate(connections))
                 enableResourceLimits(limitTable)
                 enableResourceRates(rateTable, startTable)
                 register(callType) { _, _ -> firstMayReturn.await() }
@@ -200,6 +223,17 @@ class IsolationLevelEndToEndTest {
                 enableResourceRates(rateTable, startTable)
                 register(reportType) { _, _ -> }
             }
+
+        /** A provider of an application that wraps the one of the library and keeps another level. */
+        private inner class AtSerializable(
+            private val inner: ConnectionProvider,
+        ) : ConnectionProvider by inner {
+            override suspend fun <T> runInTransaction(block: (Connection) -> T): T =
+                inner.runInTransaction { connection ->
+                    connection.createStatement().use { it.execute("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE") }
+                    block(connection)
+                }
+        }
 
         /** Keeps the transaction of the first claim open until another one waits for the claim lock it holds. */
         private inner class CommittingClaimLate(

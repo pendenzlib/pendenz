@@ -50,7 +50,7 @@ internal class IsolationLevelCheck(
         const val REPEATABLE_READ_EFFECT =
             "resource limits and rates can be exceeded, and a cycle can be finished while a restarted task is open"
         const val SERIALIZABLE_EFFECT =
-            "a cycle can be finished while a restarted task is open, and a poll can fail with a serialization " +
-                "failure and is tried again"
+            "beside a queue at READ COMMITTED resource limits and rates can be exceeded, a cycle can be finished " +
+                "while a restarted task is open, and a poll can fail with a serialization failure and is tried again"
     }
 }
