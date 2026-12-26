@@ -15,11 +15,13 @@ import io.github.pendenzlib.spring.testing.Billing.SEND_INVOICE_TYPE
 import io.github.pendenzlib.spring.testing.Invoices
 import io.github.pendenzlib.spring.testing.Jpa
 import io.github.pendenzlib.testing.PostgresDatabase
+import io.github.pendenzlib.testing.SessionDefaultDataSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable
@@ -37,6 +39,7 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.TransactionStatus
 import org.springframework.transaction.support.TransactionTemplate
+import java.sql.Connection
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.sql.DataSource
@@ -83,6 +86,71 @@ class SpringConnectionProviderTest {
         configure: TransactionTemplate.() -> Unit = {},
         block: (TransactionStatus) -> T,
     ): T? = TransactionTemplate(manager).apply(configure).execute(block)
+
+    /** The isolation level of own and of joined transactions (ADR 0080). */
+    @Nested
+    inner class IsolationLevel {
+        private val sessions = SessionDefaultDataSource(dataSource, Connection.TRANSACTION_REPEATABLE_READ)
+        private val manager = DataSourceTransactionManager(sessions)
+        private val provider = SpringConnectionProvider(sessions, manager)
+
+        @Test
+        fun `transaction - none of Spring, sessions default to REPEATABLE READ - runs at READ COMMITTED`() =
+            runBlocking<Unit> {
+                val level = provider.runInTransaction { it.transactionIsolation }
+
+                assertThat(level).isEqualTo(Connection.TRANSACTION_READ_COMMITTED)
+            }
+
+        @Test
+        fun `enqueue - inside a REPEATABLE READ transaction that has read - joins it, the level stays`() {
+            // Arrange
+            val pendenz = pendenz(provider)
+
+            // Act
+            val level =
+                inTransaction(manager) {
+                    runBlocking {
+                        provider.runInTransaction { connection -> readSomething(connection) }
+                        pendenz.enqueue(SEND_INVOICE_TYPE, Invoice("2026-0103"))
+                        provider.runInTransaction { it.transactionIsolation }
+                    }
+                }
+
+            // Assert
+            assertThat(level).isEqualTo(Connection.TRANSACTION_REPEATABLE_READ)
+            assertThat(tasks()).isEqualTo(1)
+        }
+
+        @Test
+        fun `enqueue - key committed since the snapshot of a REPEATABLE READ transaction - throws, no second task`() {
+            // Arrange
+            val pendenz = pendenz(provider)
+            val elsewhere = pendenz()
+            val enqueueLate =
+                ThrowingCallable {
+                    inTransaction(manager) {
+                        runBlocking {
+                            provider.runInTransaction { connection -> readSomething(connection) }
+                            withContext(Dispatchers.IO) { elsewhere.enqueueOnce() }
+                            pendenz.enqueueOnce()
+                        }
+                    }
+                }
+
+            // Act
+            assertThatThrownBy(enqueueLate).hasStackTraceContaining("could not serialize access")
+
+            // Assert
+            assertThat(tasks()).isEqualTo(1)
+        }
+
+        private suspend fun Pendenz<Long>.enqueueOnce(): Long =
+            enqueue(SEND_INVOICE_TYPE, Invoice("2026-0104")) { idempotencyKey = "2026-0104" }
+
+        private fun readSomething(connection: Connection) =
+            connection.createStatement().use { it.execute("SELECT count(*) FROM ${table.name}") }
+    }
 
     @Nested
     inner class ListenerEvents {
