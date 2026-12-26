@@ -378,6 +378,10 @@ Before 1.0, a minor version may break the API; every break is named here.
   `removeExecutionTimeout`, `readExecutionTimeouts`, and
   `PendenzJava.Builder.enableExecutionTimeouts` (ADR 0060).
 
+- **Supported PostgreSQL versions**: the majors the PostgreSQL project
+  itself supports, today 15 to 19. The tests run on each of them; for
+  0.5.0 they ran on 17.
+
 ### Changed
 
 - **The transactions the library opens run at `READ COMMITTED`**

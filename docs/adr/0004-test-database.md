@@ -42,3 +42,10 @@ run PostgreSQL 17: the Testcontainers image `postgres:17-alpine`, the
 embedded binaries through `embedded-postgres-binaries-bom` 17.x in the
 version catalog. The two are raised together.
 
+Amended (2026-12-26): `-Ppendenz.testPostgres` names another major for the
+Testcontainers image; without Docker such a run fails instead of testing
+the embedded 17. A nightly workflow runs the tests on the supported majors
+besides 17, today 15, 16, 18 and 19. A pull request is still tested on 17
+alone, so that it does not wait for four more runs. Before the amendment
+the tests passed once on each of 14, 15, 16, 18 and 19; 14 is left out
+because its support ended on 2026-11-12.

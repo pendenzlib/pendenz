@@ -30,6 +30,11 @@ runs them on another JDK, which Gradle finds among the installed ones or
 downloads; CI does that for each entry of its matrix, so the library is
 tested on 17, 21 and 25 while Gradle stays on 17.
 
+They run on PostgreSQL 17. `-Ppendenz.testPostgres=18` runs them on
+another major, which needs Docker. The workflow `postgres-versions.yml`
+does that every night for the other majors the PostgreSQL project
+supports.
+
 Tests create one fresh table per test and wait on states, never on time.
 The end-to-end tests run workers against the real database, two of them
 in a second JVM that the test kills mid-task, to show the heartbeat

@@ -37,8 +37,13 @@ val testLauncher =
         the<JavaToolchainService>().launcherFor { languageVersion.set(JavaLanguageVersion.of(version)) }
     }
 
+// The major of the PostgreSQL image the tests run on, unless -Ppendenz.testPostgres names one the
+// default of PostgresDatabase (ADR 0004).
+val testPostgres = providers.gradleProperty("pendenz.testPostgres").orNull
+
 tasks.withType<Test>().configureEach {
     testLauncher?.let { javaLauncher.set(it) }
+    testPostgres?.let { systemProperty("pendenz.testPostgres", it) }
     useJUnitPlatform()
     testLogging {
         events = setOf(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
