@@ -8,7 +8,8 @@ import java.time.Instant
  *
  * A poll is open from its start until a poll succeeds: one that does not return, and every one of a series that
  * fails. The start of the worker counts as the start of its first poll. A worker that waits for work, or that runs as
- * many handlers as its `parallelism` allows, has no open poll, however long that lasts.
+ * many handlers as its `parallelism` allows, has no open poll, however long that lasts. Neither has one that was
+ * stopped and waits for its running handlers.
  *
  * @property workerId the id of the queue's workers; two workers of one queue have the same.
  * @property startedAt when the worker was started, by the queue's clock.

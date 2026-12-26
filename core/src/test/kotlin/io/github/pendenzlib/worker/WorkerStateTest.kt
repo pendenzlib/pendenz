@@ -7,6 +7,7 @@ import io.github.pendenzlib.WorkerState
 import io.github.pendenzlib.claim.ClaimContext
 import io.github.pendenzlib.claim.ClaimRequest
 import io.github.pendenzlib.claim.ClaimStrategy
+import io.github.pendenzlib.claim.FairClaimStrategy
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.StoreTransaction
@@ -14,13 +15,17 @@ import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
 import io.github.pendenzlib.testing.MutableClock
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
 import org.awaitility.kotlin.atMost
@@ -51,12 +56,18 @@ class WorkerStateTest {
         }
     }
 
-    /** Ends the worker, which outlives every exception and no error. */
-    private class ClaimStrategyWithoutItsLibrary : ClaimStrategy {
+    /** Ends the worker once it [isLost]; a worker outlives every exception and no error. */
+    private class ClaimStrategyThatLosesItsLibrary : ClaimStrategy {
+        @Volatile
+        var isLost = false
+
         override fun <ID : Any> claim(
             claimContext: ClaimContext<ID>,
             request: ClaimRequest,
-        ): List<ClaimedTask<ID>> = throw NoClassDefFoundError("com/example/Weights")
+        ): List<ClaimedTask<ID>> {
+            if (isLost) throw NoClassDefFoundError("com/example/Weights")
+            return FairClaimStrategy().claim(claimContext, request)
+        }
     }
 
     private val clock = MutableClock()
@@ -64,6 +75,7 @@ class WorkerStateTest {
     private val greetType = TaskType.json<Greeting>("greet")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()
+    private val handlerStarted = CompletableDeferred<Unit>()
     private val release = CompletableDeferred<Unit>()
 
     @AfterEach
@@ -80,6 +92,17 @@ class WorkerStateTest {
             workerId("billing-1")
             register(greetType) { _, _ -> handler() }
         }
+
+    /** A queue with one task, whose handler goes on until [release], also when it is cancelled. */
+    private suspend fun pendenzWithBlockedHandler(): Pendenz<Long> {
+        val pendenz =
+            pendenz {
+                handlerStarted.complete(Unit)
+                withContext(NonCancellable) { release.await() }
+            }
+        pendenz.enqueue(greetType, Greeting("Ada"))
+        return pendenz
+    }
 
     private fun Pendenz<Long>.work(
         pollInterval: Duration = Duration.ofMillis(10),
@@ -131,19 +154,13 @@ class WorkerStateTest {
     fun `worker states - every slot taken by a handler that goes on - no open poll`() =
         runBlocking<Unit> {
             // Arrange
-            val started = CompletableDeferred<Unit>()
-            val pendenz =
-                pendenz {
-                    started.complete(Unit)
-                    release.await()
-                }
-            pendenz.enqueue(greetType, Greeting("Ada"))
+            val pendenz = pendenzWithBlockedHandler()
 
             // Act
             pendenz.work(parallelism = 1)
 
             // Assert
-            started.await()
+            handlerStarted.await()
             delay(300) // a worker without a free slot must not count as one that polls
             assertThat(
                 pendenz
@@ -203,14 +220,56 @@ class WorkerStateTest {
         }
 
     @Test
+    fun `worker states - stopped after failed polls while a handler goes on - no open poll`() =
+        runBlocking<Unit> {
+            // Arrange
+            val pendenz = pendenzWithBlockedHandler()
+            val worker = pendenz.work(parallelism = 2)
+            handlerStarted.await()
+            store.failing = true
+            awaitState(pendenz) { assertThat(it.openPollDuration).isGreaterThan(Duration.ofMillis(100)) }
+
+            // Act
+            worker.cancel()
+
+            // Assert
+            awaitState(pendenz) { assertThat(it.openPollDuration).isZero() }
+            delay(200) // a worker that only waits for its handler must not count as one that polls
+            assertThat(
+                pendenz
+                    .getWorkerStates()
+                    .single()
+                    .openPollDuration,
+            ).isZero()
+        }
+
+    @Test
+    fun `worker states - an error in a poll while a handler goes on - the poll stays open`() =
+        runBlocking<Unit> {
+            // Arrange
+            val pendenz = pendenzWithBlockedHandler()
+            val claimStrategy = ClaimStrategyThatLosesItsLibrary()
+            val options = WorkerOptions(pollInterval = Duration.ofMillis(10), claimStrategy = claimStrategy)
+            val ignored = CoroutineExceptionHandler { _, _ -> }
+            workers += pendenz.startWorker(scope + ignored, options)
+            handlerStarted.await()
+
+            // Act
+            claimStrategy.isLost = true
+
+            // Assert
+            awaitState(pendenz) { assertThat(it.openPollDuration).isGreaterThan(Duration.ofMillis(500)) }
+        }
+
+    @Test
     fun `worker states - worker ended by an error - none`() =
         runBlocking<Unit> {
             // Arrange
             val pendenz = pendenz()
+            val claimStrategy = ClaimStrategyThatLosesItsLibrary().apply { isLost = true }
 
             // Act
-            val ended =
-                runCatching { pendenz.runWorker(WorkerOptions(claimStrategy = ClaimStrategyWithoutItsLibrary())) }
+            val ended = runCatching { pendenz.runWorker(WorkerOptions(claimStrategy = claimStrategy)) }
 
             // Assert
             assertThat(ended.exceptionOrNull()).isInstanceOf(NoClassDefFoundError::class.java)

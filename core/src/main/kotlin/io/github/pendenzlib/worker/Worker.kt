@@ -112,6 +112,8 @@ internal class Worker<ID : Any>(
                 claimLoop(handlers)
             }
         } finally {
+            // Only when it was stopped: an error in a poll ends the loop too, and that poll stays open
+            if (!currentCoroutineContext().isActive) pollTracker.recordStop()
             withContext(NonCancellable) { stopHandlers(handlers) }
         }
     }

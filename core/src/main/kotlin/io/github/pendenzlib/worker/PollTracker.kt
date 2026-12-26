@@ -33,6 +33,11 @@ internal class PollTracker(
         polls = Polls(openSince = null, lastSucceededAt = clock.instant())
     }
 
+    /** The worker was told to stop and polls no more: a series of failed polls ends without a success. */
+    fun recordStop() {
+        polls = Polls(openSince = null, lastSucceededAt = polls.lastSucceededAt)
+    }
+
     /** The state of a worker with this tracker. */
     fun createState(
         workerId: String,
