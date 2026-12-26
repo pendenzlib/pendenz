@@ -1,0 +1,33 @@
+name: Dependency submission
+
+# Reports the resolved dependencies to GitHub, which compares them with its advisory database and
+# raises Dependabot alerts. GitHub cannot read them from Gradle build files.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  submit:
+    name: Submit the dependency graph
+    runs-on: ubuntu-latest
+    permissions:
+      # The dependency submission API requires it.
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/dependency-submission@v6
+        with:
+          # The open-source cache, as in ci.yml.
+          cache-provider: basic
+          dependency-graph: generate-and-submit
+          # What an application gets with the published modules; not examples, tests or build plugins.
+          dependency-graph-include-projects: ":pendenz-.*"
+          dependency-graph-include-configurations: "runtimeClasspath"
