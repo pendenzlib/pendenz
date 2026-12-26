@@ -7,6 +7,7 @@ import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.PostgresOperatorDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.PostgresDatabase
+import io.github.pendenzlib.testing.SessionDefaultDataSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.extension.RegisterExtension
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.EnumSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.sql.Connection
 import java.time.Duration
 import java.time.Instant
@@ -177,6 +179,33 @@ class RestartEndToEndTest {
 
                 // Assert
                 restart.commit()
+                assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.ACTIVE)
+                assertThat(pendenz.cycles.readProgress(cycle)).containsEntry(TaskStatus.PENDING, 1)
+            }
+
+        @ParameterizedTest
+        @ValueSource(ints = [Connection.TRANSACTION_REPEATABLE_READ, Connection.TRANSACTION_SERIALIZABLE])
+        fun `runMaintenance - sessions above READ COMMITTED, a restart commits first - cycle stays ACTIVE`(level: Int) =
+            runBlocking<Unit> {
+                // Arrange: the lock on the table holds the sweep between its snapshot and the row of the cycle. The
+                // queue has no type with retention, whose statement would wait for the table before the sweep does
+                val cycle = cycleWithAFailure()
+                val restart = holding(restartBySql(table, failedTaskOf(cycle)))
+                restart.createStatement().use { it.execute("""LOCK TABLE "${cycleTable.name}"""") }
+                val sweeping =
+                    Pendenz.create(table) {
+                        dataSource(SessionDefaultDataSource(db.dataSource, level))
+                        enableCycles(cycleTable)
+                        register(sendType) { _, _ -> }
+                    }
+                val sweep = async(Dispatchers.IO) { sweeping.runMaintenance() }
+                awaitWaitingForALock()
+
+                // Act
+                restart.commit()
+                sweep.await()
+
+                // Assert
                 assertThat(pendenz.cycles.find(cycle)!!.status).isEqualTo(CycleStatus.ACTIVE)
                 assertThat(pendenz.cycles.readProgress(cycle)).containsEntry(TaskStatus.PENDING, 1)
             }

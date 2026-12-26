@@ -21,6 +21,11 @@ import javax.sql.DataSource
  * dispatchers first. A provider may therefore look up a transaction bound
  * to that thread, as Spring binds its transactions; whether it then moves
  * the blocking work elsewhere is its own decision. See ADR 0023.
+ *
+ * The queue is written for transactions at `READ COMMITTED`. At
+ * `REPEATABLE READ` or `SERIALIZABLE` a step that waits for a lock can read
+ * what is out of date: resource limits and rates can be exceeded. A provider
+ * that opens transactions of its own sets the level; see ADR 0080.
  */
 public interface ConnectionProvider {
     /** Runs [block] with a connection inside a transaction and returns its result. */
@@ -64,7 +69,14 @@ private fun restoreAutoCommit(
     }
 }
 
-/** Opens a fresh connection per call and manages the transaction itself. */
+/** The first statement of a transaction the library opens; it holds for that transaction only (ADR 0080). */
+private const val SET_READ_COMMITTED_SQL = "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"
+
+/**
+ * Opens a fresh connection per call and manages the transaction itself. Every
+ * transaction runs at `READ COMMITTED`, whatever the default of the
+ * connection is; the connection goes back with the level it had (ADR 0080).
+ */
 public class DataSourceConnectionProvider(
     private val dataSource: DataSource,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -77,6 +89,7 @@ public class DataSourceConnectionProvider(
                 val previousAutoCommit = connection.autoCommit
                 connection.autoCommit = false
                 try {
+                    connection.createStatement().use { it.execute(SET_READ_COMMITTED_SQL) }
                     val result = block(connection)
                     connection.commit()
                     result

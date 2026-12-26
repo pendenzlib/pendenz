@@ -81,6 +81,7 @@ internal class Worker<ID : Any>(
             options.allowedClockDifference,
             options.maintenanceInterval,
         )
+    private val isolationLevelCheck = IsolationLevelCheck(workerId, store)
     private val promoter = TaskPromoter(workerId, store, options.promotionBatchSize, options.lockTimeout)
     private val promotionPass = PromotionPass(store, promoter, clock)
     private val expiredLockRecorder = ExpiredLockRecorder(workerId, store, registry, listener)
@@ -102,6 +103,7 @@ internal class Worker<ID : Any>(
         log.info("worker {} started for task types {}", workerId, registry.typeNames)
         // Before the first poll, so the log names a clock that is off before a task is claimed with it (ADR 0058)
         clockWatch.check()
+        isolationLevelCheck.check()
         maintenance.checkSchedules()
         try {
             coroutineScope {

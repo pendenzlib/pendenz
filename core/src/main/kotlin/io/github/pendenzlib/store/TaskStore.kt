@@ -77,6 +77,13 @@ public interface TaskStore<ID : Any> {
     public fun readDatabaseTime(transaction: StoreTransaction): Instant? = null
 
     /**
+     * The isolation level of [transaction], one of the constants of [Connection], or null, the default, for a
+     * store that has none to name: the in-memory store, or a store written before this function. A worker reads
+     * it once at its start and warns when it is not the `READ COMMITTED` the queue is written for (ADR 0080).
+     */
+    public fun readIsolationLevel(transaction: StoreTransaction): Int? = null
+
+    /**
      * Inserts a task and returns its id, generated unless [NewTask.id] was
      * given. With an idempotency key that already exists for the type,
      * nothing is inserted and the existing task's id is returned, marked
