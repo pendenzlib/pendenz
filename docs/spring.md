@@ -323,8 +323,13 @@ management.health.pendenz.enabled=false
 ```
 
 Boot's groups `liveness` and `readiness` do not contain the component
-unless the application adds it. A worker that ended is not started again
-and stays `DOWN` until the application is.
+unless the application adds it. A group that names a component which does
+not exist fails the startup, so a node or a test with
+`pendenz.worker.enabled=false` that shares such a group also sets
+`management.endpoint.health.validate-group-membership=false`.
+
+A worker that ended is not started again and stays `DOWN` until the
+application is.
 
 ## Startup checks
 

@@ -17,7 +17,8 @@ the code, there are three ways to that state:
   poll, the maintenance sweep, the pass for cycles and the comparison of
   the clocks catch every `Exception` and no `Error`, so an `Error` thrown
   in one of them ends the worker as well. It returns once its running
-  handlers have ended, after `shutdownTimeout` at the latest.
+  handlers have ended: those that go on after `shutdownTimeout` are
+  cancelled, and one that ignores that is waited for.
 - **Every poll fails**, for example because a table was renamed or a
   privilege is missing. The worker goes on and logs an `ERROR` entry at
   most once per `failureLogInterval`
@@ -96,7 +97,9 @@ A worker is without an open poll while it
 - runs as many handlers as its `parallelism` allows. It polls again when
   one of them ends, which can take as long as the execution timeout. "No
   poll for some time" is therefore no sign of a fault, and the decision
-  does not use it.
+  does not use it;
+- was stopped and waits for its running handlers (added in the review of
+  the implementation).
 
 The duration is elapsed time and not a difference of the queue's `Clock`,
 as the interval of ADR 0065 is: a clock that is set must not
@@ -191,6 +194,9 @@ it. The worker is not started again.
 - **A worker that waits forever** is not recognised: a
   `WorkerWakeUpStrategy` of the application that never returns, or
   handlers that never end and hold every slot. Neither has an open poll.
+- **A worker that ended by an `Error` outside a poll while a handler
+  ignores its cancellation** is not recognised either: it waits for that
+  handler and has no open poll.
 - The groups `liveness` and `readiness` are not touched.
 - A worker the application starts itself beside the starter's is checked
   for its open poll, since it is in the list; that it ended is not seen.
@@ -286,7 +292,12 @@ a worker of the facade that ended.
   Kubernetes does not do that on its own, since the component is not in
   the group `liveness`.
 - A worker ended by an `Error` is reported once its running handlers have
-  ended, up to `shutdownTimeout` later, 20 seconds in the starter.
+  ended, up to `shutdownTimeout` later, 20 seconds in the starter, when
+  they react to their cancellation.
+- A health group that names the component fails the startup of a node with
+  `pendenz.worker.enabled=false`, since Boot checks that the members of a
+  group exist. `management.endpoint.health.validate-group-membership=false`
+  switches that check off.
 - The default worker id contains the name of the host. It is among the
   details, which Boot does not show by default.
 - An outage of the database shows twice, in `db` at once and in
@@ -357,3 +368,36 @@ All seven as proposed.
   of ADR 0070.
 - `pendenz-core-java` names SLF4J as a dependency; the core brought it at
   run time before.
+
+## Noted in the review of the implementation (2026-12-26)
+
+Found by the review against this decision and by the general review of the
+diff after it. All were fixed or recorded as a limit.
+
+Faults of the code:
+
+- **An application could fail to start.** The indicator took the queue as
+  a constructor argument. A listener or handler of the queue that needs
+  Boot's `HealthEndpoint` closed a circle of beans. The indicator looks the
+  queue and the lifecycle up when the health is read.
+- **An exception could vanish.** The handler that keeps the end of a worker
+  from `stderr` was inherited by coroutines that code of the application
+  starts inside the worker, a wake-up strategy for one, and did nothing with
+  their exceptions. It logs them at `ERROR` now and leaves only the
+  worker's own end to the entry on completion.
+- **A read during a restart of the context could answer `DOWN`.** The
+  status came from two fields, so it could see the job of the old worker
+  with the scope of the new one. One object holds both now. No test
+  covers this moment, since it cannot be met reliably.
+
+Gaps of the decision:
+
+- **A stopped worker kept its open poll** while it waited for its handlers.
+  A second worker the application had stopped after a failed poll was
+  reported as `DOWN`. A stop closes the open poll of a series that failed.
+  A poll that does not return stays open, since the worker is still in it,
+  and so does one that an `Error` ended.
+- **A health group and a disabled worker** do not start together; it is
+  among the consequences, and `docs/spring.md` names Boot's switch.
+- **An `Error` outside a poll with a handler that ignores its
+  cancellation** is a limit now named under "What stays as it is".

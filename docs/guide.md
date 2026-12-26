@@ -1038,13 +1038,17 @@ val stuck = pendenz.getWorkerStates().filter { it.openPollDuration - it.pollInte
 - `openPollDuration` is the time since the start of the first poll after
   the last success, and zero when the last poll succeeded. A worker that
   waits for work, or that runs as many handlers as its `parallelism`
-  allows, has no open poll, however long that lasts.
+  allows, has no open poll, however long that lasts. Neither has one
+  that was stopped and waits for its running handlers.
 - A poll that failed is followed by the next one after `pollInterval`,
   so the check allows that interval on top of its tolerance.
 - Tasks that failed or wait do not show here; the
   [metrics](metrics.md) count them.
 - Not recognised: a wake-up strategy of the application that never
-  returns, and handlers that never end and hold every slot.
+  returns, and handlers that never end and hold every slot. An `Error`
+  in the maintenance or in the pass for cycles ends a worker only once
+  its running handlers have ended; with a handler that ignores its
+  cancellation it stays in the list, without an open poll.
 - The call sends no statement and answers also while the database does
   not. `runPending` starts no worker and is not in the list.
 
