@@ -707,3 +707,9 @@ Rejected: that the library sets `READ COMMITTED` itself, because a
 transaction it joins has begun already and its level belongs to the
 application; and a line in the documentation alone, because a second
 cycle comes without an error.
+
+Note of 2026-12-26, later: [ADR 0080](0080-the-isolation-level-of-a-transaction.md)
+sets `READ COMMITTED` for the transactions the library opens. What the
+note above rejects is the same for a transaction the library joins.
+The lock goes on writing the row, for joined transactions and for a
+provider of an application.

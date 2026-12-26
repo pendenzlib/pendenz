@@ -191,3 +191,8 @@ Amended with ADR 0074 (2026-12-23): a cycle over a query without a
 resource expression is refused when its type derives the resource from
 the payload; until then its tasks had no resource and no limit applied
 to them. `CycleResource.none()` asks for tasks without a resource.
+
+Note of 2026-12-26: the count under the claim lock needs
+`READ COMMITTED`. With `REPEATABLE READ` as the default of the
+sessions a limit was exceeded; [ADR 0080](0080-the-isolation-level-of-a-transaction.md)
+sets the level for the transactions the library opens.

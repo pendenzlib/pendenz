@@ -1,6 +1,6 @@
 # The isolation level of a transaction
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-26
 
 ## Context
@@ -308,22 +308,15 @@ The log lines are not tested, as in ADR 0058.
   instances, providers of an application there and in
   `docs/spring.md`, the KDoc of `ConnectionProvider`, the changelog.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-26)
 
-Each with the proposal this draft follows.
+All as proposed.
 
-1. Who ensures the level: `DataSourceConnectionProvider` sets it
-   (proposed); a check alone; a sentence in the documentation alone.
-2. How it is set: `SET TRANSACTION` in every transaction (proposed);
-   `Connection.setTransactionIsolation` with a reset; only where the
-   first transaction of the provider found another level.
-3. A way to keep another level with `DataSourceConnectionProvider`:
-   none, a provider of the application does it (proposed); a
-   constructor parameter with the level.
-4. What a worker does at another level: one warning at its start
-   (proposed); refuse to start; nothing.
-5. `SERIALIZABLE` gives the warning as well, with its own text
-   (proposed); only `REPEATABLE READ` does.
+1. `DataSourceConnectionProvider` sets the level.
+2. It does so with `SET TRANSACTION` in every transaction.
+3. `DataSourceConnectionProvider` has no way to keep another level; an
+   application that needs one writes a provider.
+4. A worker at another level logs one warning at its start and runs.
+5. `SERIALIZABLE` gives the warning as well, with its own text.
 6. The seam is `TaskStore.readIsolationLevel`, with the constants of
-   `java.sql.Connection` (proposed); an enum of the library; a
-   statement of the dialect.
+   `java.sql.Connection`.

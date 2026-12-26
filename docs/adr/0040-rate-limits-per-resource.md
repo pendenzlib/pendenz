@@ -186,3 +186,7 @@ was given (principle 9).
 Note of 2026-12-22: [ADR 0073](0073-the-default-names-of-the-schema.md) renames the
 column `per` of the rate table to `period`, and the parameters and
 properties that carry it.
+
+Note of 2026-12-26: the count of the starts under the claim lock needs
+`READ COMMITTED`, as the count of the running tasks does
+([ADR 0080](0080-the-isolation-level-of-a-transaction.md)).
