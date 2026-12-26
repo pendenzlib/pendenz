@@ -109,11 +109,18 @@ A Maven build takes the modules from the local repository, after
 The release 0.5.0 is on Maven Central under the same coordinates; its
 names differ in places, see the [changelog](CHANGELOG.md).
 
-Requires Java 17 or later and PostgreSQL; the tests run on Java 17, 21
-and 25 against PostgreSQL 17, and on Java 17 against PostgreSQL 15, 16,
-18 and 19. Kotlin applications need Kotlin 2.2, kotlinx-coroutines
-1.10.2 and kotlinx-serialization 1.9.0 or later; Spring Boot 4 brings
-all three.
+### Requirements
+
+| | Supported | Tested on |
+|---|---|---|
+| Java | 17 or later | 17, 21, 25 |
+| PostgreSQL | the majors the [PostgreSQL project supports](https://www.postgresql.org/support/versioning/), today 15 to 19 | 15, 16, 17, 18, 19 |
+| Kotlin, for Kotlin applications | 2.2 or later, with kotlinx-coroutines 1.10.2 and kotlinx-serialization 1.9.0 or later | the oldest and the newest of the two libraries |
+| Spring, optional | Spring Boot 4, or Spring Framework 6.2 or 7 without Boot | Boot 4.0, Framework 6.2 and 7 |
+
+Every build runs the tests on PostgreSQL 17, a nightly one on the other
+majors. A major whose support ends at the PostgreSQL project is no longer
+supported here either. Spring Boot 4 brings the Kotlin versions above.
 
 ## Why
 
