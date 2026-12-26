@@ -384,8 +384,10 @@ Before 1.0, a minor version may break the API; every break is named here.
   (ADR 0080), whatever the default of the pool or the database is: with
   `dataSource(...)` and with `SpringConnectionProvider` outside a Spring
   transaction. `DataSourceConnectionProvider` sets the level with one
-  statement more per transaction. A connection that arrives with a
-  transaction open at another level that has read is refused by the
+  statement more per transaction. A provider that wraps it and calls
+  `setTransactionIsolation` in the block now gets an exception and runs
+  `SET TRANSACTION ISOLATION LEVEL` instead. A connection that arrives
+  with a transaction open at another level that has read is refused by the
   database. A `ConnectionProvider` of the application keeps its level; a
   worker logs a warning at its start when that is `REPEATABLE READ` or
   `SERIALIZABLE`.

@@ -171,8 +171,9 @@ warning when it is `REPEATABLE READ` or `SERIALIZABLE`.
 - `READ UNCOMMITTED` gives no warning: PostgreSQL treats it as
   `READ COMMITTED`.
 - A check that fails is logged at `DEBUG`, and the worker goes on.
-  A database that does not answer delays the start once by the
-  timeout of its connection.
+  A database that does not answer delays the start by the timeout of
+  its connection once more, beside the comparison of the clocks
+  (ADR 0058), which waits for the same timeout before it.
 - `runPending` and `runMaintenance` do not check. Each call would
   warn again, as for the clocks in ADR 0058.
 
@@ -349,5 +350,37 @@ not changed: the connection has its own level after the transaction,
 `runPending` and `runMaintenance` do not read the level, and the two
 cases of a joined Spring transaction.
 
-Not done: the texts of the warning have no test, as decided above. No
-measurement with a pool such as HikariCP.
+Not done: the texts of the warning have no test, as decided above.
+
+## Noted in the review of the implementation (2026-12-26)
+
+No place was found where the code differs from the decision. Measured
+with throwaway tests against PostgreSQL 17:
+
+- **The cancel of a cycle can miss a restarted task** in a transaction
+  the library does not open. A restart holds the row of the cycle
+  without writing it; the cancel waits for the row and then moves the
+  tasks of its older snapshot. At `REPEATABLE READ` and `SERIALIZABLE`
+  the cycle was `CANCELLED` and the restarted task `PENDING`, for the
+  generated function `_cancel` in such a session and for
+  `cycles.cancel` in a joined transaction; at `READ COMMITTED` both
+  were `CANCELLED`. The case is older than this decision. It is
+  documented as a limit in the guide and the SQL recipes, and no
+  mechanism was added.
+- **HikariCP** at `REPEATABLE READ`, by its own setting and by the
+  default of the session, with auto-commit on and off, with and without
+  `connectionTestQuery` and `isolateInternalQueries`: the transactions
+  run at `READ COMMITTED` and the connections keep their level. One
+  combination fails at every operation: the level as the default of the
+  session, auto-commit off, a `connectionTestQuery` and
+  `isolateInternalQueries` off. With the level set on the pool, that
+  combination already fails when the pool is created.
+- **A provider that wraps `DataSourceConnectionProvider`** and calls
+  `Connection.setTransactionIsolation` in the block gets an exception
+  of the driver, because the transaction has begun. `SET TRANSACTION`
+  in the same place is accepted.
+
+Fixed: the KDoc of both providers and the changelog name the last case
+and the level a provider needs; a test for a store that names no level,
+which the list above asks for, was missing; the text on the delay of a
+start named one wait where there are two.

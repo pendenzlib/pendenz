@@ -8,6 +8,13 @@ different version and drops its outcome instead of overwriting yours.
 The tables of limits, rates, blocks, recurrences and execution timeouts
 have no version column; their statements change the row directly.
 
+The statements and the generated functions run at `READ COMMITTED`, the
+default of PostgreSQL. In a session at `REPEATABLE READ` or
+`SERIALIZABLE`, the cancel of a cycle can miss a task that is restarted
+at the same moment: the cycle is `CANCELLED`, and the task is `PENDING`
+and runs. `SHOW transaction_isolation` tells the level of a session, and
+`BEGIN ISOLATION LEVEL READ COMMITTED` sets it for one transaction.
+
 Replace `pendenz_task` and the column names with your mapping.
 
 Restart, complete, hold, resume and cancel of a task, and the cancel of

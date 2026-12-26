@@ -1000,8 +1000,13 @@ database is. The connection keeps its own level for everything else.
   of that transaction. An `enqueue` at `REPEATABLE READ` whose
   idempotency key was committed elsewhere since the transaction first
   read fails with a serialization failure and does not return the id of
-  that task. `runPending` and `runMaintenance` are called outside such
-  a transaction.
+  that task. `cycles.cancel` at `REPEATABLE READ` or `SERIALIZABLE` can
+  miss a task of the cycle that is restarted at the same moment, which
+  then runs. `cycles.cancel`, `runPending` and `runMaintenance` are
+  called outside such a transaction.
+- The generated SQL functions run at the level of the session that calls
+  them, and the same holds for the cancel of a cycle there, see the
+  [recipes](sql-recipes.md).
 - A `ConnectionProvider` of the application sets the level itself. A
   worker reads the level once at its start and logs one line at `WARN`
   when it is `REPEATABLE READ` or `SERIALIZABLE`; it runs all the same.
