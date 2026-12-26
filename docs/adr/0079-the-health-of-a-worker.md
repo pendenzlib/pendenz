@@ -1,6 +1,6 @@
 # The health of a worker
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-26
 
 ## Context
@@ -265,7 +265,7 @@ a worker of the facade that ended.
 - **A status of its own instead of `DOWN`.** Boot leaves a status it does
   not know out of the whole (measured above): `/actuator/health` stays
   `UP` with 200, and the fault shows only in the component, which is not
-  shown by default. Decision 1 below keeps it open.
+  shown by default. Decision 1 below took `DOWN`.
 
 ## Consequences
 
@@ -306,26 +306,17 @@ a worker of the facade that ended.
   sentence there on a declared limit that cannot be inserted names the
   indicator.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-26)
 
-Each with the proposal this draft follows.
+All seven as proposed.
 
-1. The status of a worker that does not work: `DOWN`, answered with 503,
-   also by all instances at once when the fault is in a shared table
-   (proposed); or a status of its own, which leaves the whole `UP` with
-   200 and shows only in the component.
-2. On by default with the actuator, switched off with Boot's key
-   (proposed); or off until it is switched on.
-3. The default of the tolerance: one minute, to which the `pollInterval`
-   is added (proposed); or the worker's `lockTimeout`, after which other
-   instances take its tasks over.
-4. A disabled worker has no component (proposed); or one that is `UP`
-   and says so.
-5. The state is public API of the core (proposed), so that applications
-   without Spring can use it; or internal to the starter, which needs a
-   way across modules that is not public.
+1. A worker that does not work is `DOWN`, answered with 503, also by all
+   instances at once when the fault is in a shared table.
+2. The indicator is on with the actuator and switched off with Boot's
+   key.
+3. The tolerance is one minute, to which the `pollInterval` is added.
+4. A disabled worker has no component.
+5. The state is public API of the core.
 6. The entry at `ERROR` for a worker that ended is part of this decision,
-   in the starter and in `PendenzJava` (proposed); or a fix of its own
-   beforehand.
-7. The names `WorkerState`, `openPollDuration` and `poll-tolerance`
-   (proposed).
+   in the starter and in `PendenzJava`.
+7. The names are `WorkerState`, `openPollDuration` and `poll-tolerance`.
