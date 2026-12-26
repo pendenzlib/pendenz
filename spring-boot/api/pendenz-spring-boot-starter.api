@@ -16,6 +16,7 @@ public abstract interface class io/github/pendenzlib/spring/boot/PendenzCustomiz
 
 public final class io/github/pendenzlib/spring/boot/PendenzProperties {
 	public fun <init> ()V
+	public final fun getHealth ()Lio/github/pendenzlib/spring/boot/PendenzProperties$Health;
 	public final fun getIdType ()Lio/github/pendenzlib/spring/boot/PendenzProperties$IdType;
 	public final fun getMetrics ()Lio/github/pendenzlib/spring/boot/PendenzProperties$Metrics;
 	public final fun getSchedules ()Ljava/util/Map;
@@ -27,6 +28,12 @@ public final class io/github/pendenzlib/spring/boot/PendenzProperties {
 	public final fun setSchemaCheck (Z)V
 	public final fun setTaskTable (Ljava/lang/String;)V
 	public final fun setTransactionManager (Ljava/lang/String;)V
+}
+
+public final class io/github/pendenzlib/spring/boot/PendenzProperties$Health {
+	public fun <init> ()V
+	public final fun getPollTolerance ()Ljava/time/Duration;
+	public final fun setPollTolerance (Ljava/time/Duration;)V
 }
 
 public final class io/github/pendenzlib/spring/boot/PendenzProperties$IdType : java/lang/Enum {

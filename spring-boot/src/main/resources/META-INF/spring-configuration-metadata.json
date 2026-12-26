@@ -18,6 +18,13 @@
       "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties",
       "sourceMethod": "getMetrics()",
       "description": "Metrics, used when pendenz-micrometer is on the classpath."
+    },
+    {
+      "name": "pendenz.health",
+      "type": "io.github.pendenzlib.spring.boot.PendenzProperties$Health",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties",
+      "sourceMethod": "getHealth()",
+      "description": "The worker's component of the health endpoint, used when the actuator is on the classpath."
     }
   ],
   "properties": [
@@ -149,6 +156,19 @@
       "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
       "description": "What wakes the worker before its poll interval has passed.",
       "defaultValue": "poll"
+    },
+    {
+      "name": "pendenz.health.poll-tolerance",
+      "type": "java.time.Duration",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Health",
+      "description": "For how long, beyond one poll interval, the polls of a worker may fail or not return before the health endpoint reports it as DOWN. See ADR 0079.",
+      "defaultValue": "1m"
+    },
+    {
+      "name": "management.health.pendenz.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Whether the health endpoint has a component for the worker of Pendenz.",
+      "defaultValue": true
     },
     {
       "name": "pendenz.metrics.backlog-interval",
