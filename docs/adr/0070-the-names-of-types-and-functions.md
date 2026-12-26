@@ -135,7 +135,7 @@ kind of the type, and the kind is one of two.
 | `Planner`, `Starter`, `Writer`, `Reader`, `Runner`, `Recorder`, `Promoter`, `Seeder`, `Inserter`, `Extender`, `Registrar` | performs the one step it is named after |
 | `Pass`, `Check`, `Detector`, `Guard`, `Limiter`, `Tracker`, `Monitor` | runs over rows, verifies, recognises, refuses, limits, keeps count or observes |
 | `Service`, `Chain`, `Handle`, `Lifecycle`, `Worker` | is called through |
-| `Configuration`, `Customizer`, `Analyzer`, `Metrics` | what the framework of an adapter module calls such a type |
+| `Configuration`, `Customizer`, `Analyzer`, `Metrics`, `Indicator` | what the framework of an adapter module calls such a type |
 
 **A type that holds something** ends in the thing it holds or in a
 word for what the value is for:
@@ -1137,3 +1137,7 @@ Note of 2026-12-22: [ADR 0073](0073-the-default-names-of-the-schema.md) renames 
 `PredecessorEnd`, which this decision kept, to `AwaitedPredecessorEnd`.
 [ADR 0072](0072-the-names-of-configuration-keys-metrics-and-tools.md)
 decides the names of metrics, properties and tools.
+
+Note of 2026-12-26: [ADR 0079](0079-the-health-of-a-worker.md) adds
+`Indicator` to the last words, for an implementation of Spring Boot's
+`HealthIndicator`.

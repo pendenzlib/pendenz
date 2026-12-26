@@ -391,3 +391,7 @@ Note of 2026-12-22: [ADR 0072](0072-the-names-of-configuration-keys-metrics-and-
 renames the properties `pendenz.table` to `pendenz.task-table` and
 `pendenz.worker.notify=true` to
 `pendenz.worker.wake-up-strategy=notify`.
+
+Note of 2026-12-26: [ADR 0079](0079-the-health-of-a-worker.md) adds a
+health indicator for the worker, configured when `spring-boot-health` is
+on the classpath, and logs a worker that ended by itself.

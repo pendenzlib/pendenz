@@ -52,6 +52,7 @@ import javax.sql.DataSource
     PendenzAutoConfiguration.UuidQueue::class,
     PendenzAutoConfiguration.Worker::class,
     PendenzMetricsConfiguration::class,
+    PendenzHealthConfiguration::class,
     PendenzNotifyConfiguration::class,
 )
 public class PendenzAutoConfiguration {

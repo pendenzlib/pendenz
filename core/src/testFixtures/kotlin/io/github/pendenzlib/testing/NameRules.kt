@@ -59,6 +59,7 @@ object NameRules {
             "Customizer",
             "Analyzer",
             "Metrics",
+            "Indicator",
         )
 
     /** The last words of a type that holds something (ADR 0070). */

@@ -2,13 +2,18 @@ package io.github.pendenzlib.spring.boot
 
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.WorkerOptions
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.job
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
+import org.slf4j.LoggerFactory
 import org.springframework.context.SmartLifecycle
 
 /**
@@ -25,31 +30,79 @@ internal class PendenzWorkerLifecycle(
     private val options: WorkerOptions,
     private val backgroundJobs: List<WorkerBackgroundJob>,
 ) : SmartLifecycle {
-    @Volatile
-    private var scope: CoroutineScope? = null
+    private val log = LoggerFactory.getLogger(PendenzWorkerLifecycle::class.java)
 
-    override fun start() {
-        val started = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineName("pendenz-worker"))
-        pendenz.startWorker(started, options)
-        backgroundJobs.forEach { it.start(started) }
-        scope = started
+    /** One start of the worker, with everything that is read about it, so that a restart replaces all of it at once. */
+    private class StartedWorker(
+        val scope: CoroutineScope,
+        val job: Job,
+    ) {
+        /** Set before the scope is cancelled. */
+        @Volatile
+        var isStopped = false
     }
 
+    /** The worker started last; null before the first start. */
+    @Volatile
+    private var worker: StartedWorker? = null
+
+    val status: WorkerLifecycleStatus
+        get() {
+            val current = worker ?: return WorkerLifecycleStatus.NOT_STARTED
+            // Read before the mark: a worker that a stop ended has the mark by then, so it does not count as one that
+            // ended by itself
+            val hasEnded = current.job.isCompleted
+            return when {
+                current.isStopped -> WorkerLifecycleStatus.STOPPED
+                hasEnded -> WorkerLifecycleStatus.ENDED
+                else -> WorkerLifecycleStatus.RUNNING
+            }
+        }
+
+    override fun start() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineName("pendenz-worker"))
+        val job = pendenz.startWorker(scope + createExceptionHandler(scope), options)
+        backgroundJobs.forEach { it.start(scope) }
+        val started = StartedWorker(scope, job)
+        worker = started
+        job.invokeOnCompletion { exception ->
+            if (!started.isStopped || exception !is CancellationException) {
+                log.error("the worker has ended by itself and is not started again", exception)
+            }
+        }
+    }
+
+    /**
+     * Logs what fails in a coroutine that code of the application started inside the worker. The exception that ends
+     * the worker, a direct child of [scope], is logged on completion.
+     */
+    private fun createExceptionHandler(scope: CoroutineScope): CoroutineExceptionHandler =
+        CoroutineExceptionHandler { context, exception ->
+            if (context.job !in scope.coroutineContext.job.children) {
+                log.error("a coroutine started inside the worker ended by an uncaught exception", exception)
+            }
+        }
+
     override fun stop(callback: Runnable) {
-        val stopping = scope ?: return callback.run()
-        scope = null
-        val job = stopping.coroutineContext.job
+        val job = markStopped() ?: return callback.run()
         job.invokeOnCompletion { callback.run() }
         job.cancel()
     }
 
     override fun stop() {
-        val stopping = scope ?: return
-        scope = null
-        runBlocking { stopping.coroutineContext.job.cancelAndJoin() }
+        val job = markStopped() ?: return
+        runBlocking { job.cancelAndJoin() }
     }
 
-    override fun isRunning(): Boolean = scope != null
+    /** Returns the job of the scope to cancel, or null when no worker is started. */
+    private fun markStopped(): Job? {
+        val stopping = worker?.takeUnless { it.isStopped } ?: return null
+        stopping.isStopped = true
+        return stopping.scope.coroutineContext.job
+    }
+
+    /** From the start to the stop, also when the worker has ended by itself: see [status]. */
+    override fun isRunning(): Boolean = worker?.isStopped == false
 
     override fun getPhase(): Int = PendenzAutoConfiguration.WORKER_PHASE
 }

@@ -8,8 +8,9 @@ description = "The Java facade of Pendenz: blocking calls, builders and handlers
 
 dependencies {
     api(project(":pendenz-core"))
+    implementation(libs.slf4j.api)
 
     testImplementation(testFixtures(project(":pendenz-core")))
     testImplementation(libs.awaitility)
-    testRuntimeOnly(libs.logback.classic)
+    testImplementation(libs.logback.classic)
 }

@@ -59,7 +59,8 @@ class PendenzPropertiesMetadataTest {
         val listed = metadata.filterValues { !it.isDeprecated }.keys
 
         // Assert
-        assertThat(listed).containsExactlyInAnyOrderElementsOf(bound.keys)
+        // The switch of the health component is a key of Boot, read by its condition and bound by no property
+        assertThat(listed).containsExactlyInAnyOrderElementsOf(bound.keys + "management.health.pendenz.enabled")
         metadata.values.forEach { assertThat(it.description).describedAs(it.id).isNotBlank() }
     }
 

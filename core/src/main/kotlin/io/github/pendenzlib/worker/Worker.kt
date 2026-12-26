@@ -5,10 +5,12 @@ import io.github.pendenzlib.FailureLogLimiter
 import io.github.pendenzlib.RefusedWriteDetector
 import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.WorkerState
 import io.github.pendenzlib.WorkerWakeUpStrategy
 import io.github.pendenzlib.claim.ClaimRequest
 import io.github.pendenzlib.cycle.CyclePass
 import io.github.pendenzlib.listener.TaskListener
+import io.github.pendenzlib.rethrowWhenStopped
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.toContext
@@ -35,6 +37,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.time.Clock
+import java.time.Duration
 
 /**
  * The poll-claim-run loop. One instance per worker; several workers on several
@@ -58,6 +61,11 @@ internal class Worker<ID : Any>(
 
     private val log = LoggerFactory.getLogger(Worker::class.java)
     private val permits = Semaphore(options.parallelism)
+    private val startedAt = clock.instant()
+    private val pollTracker = PollTracker(clock)
+
+    /** Of a worker that [run]s; [runPending] keeps none (ADR 0079). */
+    val state: WorkerState get() = pollTracker.createState(workerId, startedAt, options.pollInterval)
 
     /** Signalled when one of this worker's handlers ends: a permit and perhaps a resource slot are free. */
     private val handlerEnded = Channel<Unit>(Channel.CONFLATED)
@@ -106,6 +114,8 @@ internal class Worker<ID : Any>(
                 claimLoop(handlers)
             }
         } finally {
+            // Only when it was stopped: an error in a poll ends the loop too, and that poll stays open
+            if (!currentCoroutineContext().isActive) pollTracker.recordStop()
             withContext(NonCancellable) { stopHandlers(handlers) }
         }
     }
@@ -289,38 +299,34 @@ internal class Worker<ID : Any>(
      * handlers to end, whichever comes first. A handler that ends may have
      * freed a resource slot (ADR 0017) that a pending task was waiting for,
      * and nothing else would announce that before the poll interval. A
-     * [WorkerWakeUpStrategy] that throws is logged and stood in for by the poll interval.
+     * [WorkerWakeUpStrategy] that throws is logged, and the rest of the poll interval stands in for it.
      */
     @Suppress("TooGenericExceptionCaught")
     private suspend fun awaitWork() =
         coroutineScope {
             val external =
                 async {
+                    val waitingSince = System.nanoTime()
                     try {
                         options.wakeUpStrategy.await(registry.typeNames, options.pollInterval)
                         // A wait that a handler's end cancels is neither a failure nor a run (ADR 0065)
                         failureLogLimiter.recordSuccess(WAIT_STEP_NAME)?.let {
                             log.info("worker {} waits for work again; ${FailureLogLimiter.RUNS_AGAIN}", workerId, it)
                         }
-                    } catch (exception: CancellationException) {
+                    } catch (exception: Exception) {
                         // Another scope's cancellation, say a timeout inside the wake-up strategy, is a failure,
                         // not a stop
-                        if (!currentCoroutineContext().isActive) throw exception
+                        rethrowWhenStopped(exception)
+                        // The interval is the upper bound between two polls, also when a strategy throws late
+                        val waited = Duration.ofNanos(System.nanoTime() - waitingSince)
+                        val rest = Duration.ofMillis(pause.minus(waited).toMillis().coerceAtLeast(0))
                         failureLogLimiter.logFailure(
                             log,
                             WAIT_STEP_NAME,
-                            "worker $workerId could not wait for work, polling after $pause",
+                            "worker $workerId could not wait for work, polling after $rest",
                             exception,
                         )
-                        delay(options.pollInterval.toMillis())
-                    } catch (exception: Exception) {
-                        failureLogLimiter.logFailure(
-                            log,
-                            WAIT_STEP_NAME,
-                            "worker $workerId could not wait for work, polling after $pause",
-                            exception,
-                        )
-                        delay(options.pollInterval.toMillis())
+                        delay(rest.toMillis())
                     }
                 }
             select {
@@ -358,7 +364,9 @@ internal class Worker<ID : Any>(
     @Suppress("TooGenericExceptionCaught")
     private suspend fun pollSafely(limit: Int): PollClaimResult<ID> =
         try {
+            pollTracker.recordStart()
             pollOnce(limit).also {
+                pollTracker.recordSuccess()
                 failureLogLimiter.recordSuccess(POLL_STEP_NAME)?.let { leftOut ->
                     log.info("worker {} polls again; ${FailureLogLimiter.RUNS_AGAIN}", workerId, leftOut)
                 }

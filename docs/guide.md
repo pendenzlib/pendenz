@@ -344,7 +344,8 @@ is logged at `ERROR` every poll interval, and a part of the
 maintenance sweep or of the pass for cycles that fails is logged at
 `ERROR` while the other parts run. A limit, rate or recurrence
 declared in code that cannot be inserted ends `runWorker` with the
-exception of the database before the first poll.
+exception of the database before the first poll; see
+[whether a worker works](#whether-a-worker-works).
 
 ## Register handlers and start a worker
 
@@ -1017,6 +1018,47 @@ most once per `failureLogInterval`
   while rows are due.
 - `runPending` and `runMaintenance` keep nothing between calls and log
   every failure.
+
+### Whether a worker works
+
+A worker can stop working while the process around it goes on: every
+poll fails, a poll does not return because another session holds a lock
+on a table, or the worker has ended. `getWorkerStates()` says it to code,
+for a health check
+([ADR 0079](adr/0079-the-health-of-a-worker.md)):
+
+```kotlin
+val tolerance = Duration.ofMinutes(1)
+val stuck = pendenz.getWorkerStates().filter { it.openPollDuration - it.pollInterval > tolerance }
+```
+
+- The list has one `WorkerState` per worker that runs in this queue
+  object. One that has ended is not in it; the job `startWorker` returns,
+  or `WorkerHandle.isRunning` in Java, says that it has.
+- `openPollDuration` is the time since the start of the first poll after
+  the last success, and zero when the last poll succeeded. A worker that
+  waits for work, or that runs as many handlers as its `parallelism`
+  allows, has no open poll, however long that lasts. Neither has one
+  that was stopped and waits for its running handlers.
+- A poll that failed is followed by the next one after `pollInterval`,
+  so the check allows that interval on top of its tolerance.
+- Tasks that failed or wait do not show here; the
+  [metrics](metrics.md) count them.
+- Not recognised: a wake-up strategy of the application that never
+  returns, and handlers that never end and hold every slot. An `Error`
+  in the maintenance or in the pass for cycles ends a worker only once
+  its running handlers have ended; with a handler that ignores its
+  cancellation it stays in the list, without an open poll.
+- The call sends no statement and answers also while the database does
+  not. `runPending` starts no worker and is not in the list.
+
+A worker ends by itself in two cases: a limit, rate or recurrence
+declared in code cannot be inserted at its start, or an `Error` is thrown
+in one of its steps. It is not started again. `PendenzJava` and the
+Spring Boot starter log its end at `ERROR` with the exception; in Kotlin
+the exception is that of the coroutine and goes where the scope sends it.
+The starter reports all of this in the
+[health endpoint](spring.md#health).
 
 ### When a transaction stays open
 

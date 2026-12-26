@@ -26,6 +26,8 @@ public class PendenzProperties {
 
     public val metrics: Metrics = Metrics()
 
+    public val health: Health = Health()
+
     /**
      * `pendenz.schedules.<name>.*`: per schedule declared by a
      * `ScheduleRegistration` bean, whether it runs and when. A name that
@@ -130,5 +132,18 @@ public class PendenzProperties {
          * ADR 0022 and ADR 0034.
          */
         public var backlogInterval: Duration? = null
+    }
+
+    /** `pendenz.health.*`, used when `spring-boot-health`, a part of the actuator, is on the classpath. */
+    public class Health {
+        /**
+         * For how long, beyond one poll interval, the polls of a worker may fail or not return before the health
+         * endpoint reports it as `DOWN`. See ADR 0079.
+         */
+        public var pollTolerance: Duration = DEFAULT_POLL_TOLERANCE
+
+        private companion object {
+            val DEFAULT_POLL_TOLERANCE: Duration = Duration.ofMinutes(1)
+        }
     }
 }

@@ -10,6 +10,7 @@ import io.github.pendenzlib.TaskRecord
 import io.github.pendenzlib.TaskResultConfig
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.WorkerState
 import io.github.pendenzlib.connection.ConnectionProvider
 import io.github.pendenzlib.cycle.AwaitedPredecessorEnd
 import io.github.pendenzlib.cycle.CycleRecurrence
@@ -29,13 +30,17 @@ import io.github.pendenzlib.schema.ResourceRateTable
 import io.github.pendenzlib.schema.ResourceStartTable
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.store.TaskStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.future.future
 import kotlinx.coroutines.job
+import kotlinx.coroutines.plus
+import org.slf4j.LoggerFactory
 import java.sql.Connection
 import java.sql.SQLException
 import java.time.Clock
@@ -70,6 +75,17 @@ public class PendenzJava<ID : Any> private constructor(
 ) : AutoCloseable {
     /** The workers' scope; closing the facade cancels it and so stops them. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /**
+     * Logs what fails in a coroutine that code of the application started inside a worker. The exception that ends
+     * a worker, a direct child of [scope], is left to [startWorker], which logs it on completion.
+     */
+    private val uncaughtExceptionHandler =
+        CoroutineExceptionHandler { context, exception ->
+            if (context.job !in scope.coroutineContext.job.children) {
+                log.error("a coroutine started inside a worker ended by an uncaught exception", exception)
+            }
+        }
 
     /** The scope of `*Async` calls; closing does not cancel it, a call that started finishes. */
     private val calls = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -253,11 +269,28 @@ public class PendenzJava<ID : Any> private constructor(
     public fun measureClockDifference(): Optional<Duration> =
         Optional.ofNullable(runBlockingUnchecked { pendenz.measureClockDifference() })
 
-    /** Starts a worker on this queue's own threads. Close the handle, or this queue, to stop it. */
+    /**
+     * What each running worker says about its polls, for a health check: a worker whose `openPollDuration` keeps
+     * growing claims no task. Empty when no worker runs here. No statement is sent. See [Pendenz.getWorkerStates].
+     */
+    public fun getWorkerStates(): List<WorkerState> = pendenz.getWorkerStates()
+
+    /**
+     * Starts a worker on this queue's own threads. Close the handle, or this queue, to stop it. A worker that ends
+     * without that is logged at `ERROR` with its exception and is not started again (ADR 0079).
+     */
     @JvmOverloads
     public fun startWorker(options: WorkerOptions = WorkerOptions()): WorkerHandle {
         checkOpen()
-        return WorkerHandle(pendenz.startWorker(scope, options))
+        val job = pendenz.startWorker(scope + uncaughtExceptionHandler, options)
+        val handle = WorkerHandle(job)
+        job.invokeOnCompletion { exception ->
+            val isStopped = closed || handle.isStopRequested
+            if (!isStopped || exception !is CancellationException) {
+                log.error("a worker of this PendenzJava has ended by itself and is not started again", exception)
+            }
+        }
+        return handle
     }
 
     /**
@@ -450,6 +483,8 @@ public class PendenzJava<ID : Any> private constructor(
     }
 
     public companion object {
+        private val log = LoggerFactory.getLogger(PendenzJava::class.java)
+
         /** A builder for the default table with `bigint` ids. */
         @JvmStatic
         public fun builder(): Builder<Long> = builder(TaskTable())

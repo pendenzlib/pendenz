@@ -45,6 +45,10 @@ are not part of the backlog
 counted as they happen, by the execution timer with `outcome=failed`
 and, for a result the validator refused, `outcome=rejected`.
 
+The backlog shows that tasks wait, not whether the worker of an instance
+works: `getWorkerStates()` and the health component of the Spring Boot
+starter say that ([guide](guide.md#whether-a-worker-works)).
+
 A task that waits for its next attempt is in the series
 `status=SCHEDULED`, beside the tasks planned for later; the backlog has
 no count of tasks in a backoff. Retries are counted as they happen, by
