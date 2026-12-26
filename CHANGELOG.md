@@ -10,6 +10,9 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Added
 
+- `TaskStore.readIsolationLevel` (ADR 0080) names the isolation level of
+  a transaction. The default returns null, and a worker does not check a
+  store that names none.
 - **The health of a worker** (ADR 0079). `Pendenz.getWorkerStates()`, and
   the same on `PendenzJava`, returns a `WorkerState` per running worker:
   when a poll last succeeded, and for how long one has been open because
@@ -377,6 +380,15 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Changed
 
+- **The transactions the library opens run at `READ COMMITTED`**
+  (ADR 0080), whatever the default of the pool or the database is: with
+  `dataSource(...)` and with `SpringConnectionProvider` outside a Spring
+  transaction. `DataSourceConnectionProvider` sets the level with one
+  statement more per transaction. A connection that arrives with a
+  transaction open at another level that has read is refused by the
+  database. A `ConnectionProvider` of the application keeps its level; a
+  worker logs a warning at its start when that is `REPEATABLE READ` or
+  `SERIALIZABLE`.
 - **`/actuator/health` answers 503 while the worker of the starter does
   not work** (ADR 0079), where it answered 200. A fault of a table meets
   the workers of all instances at once. `management.health.pendenz.enabled=false`
@@ -1127,6 +1139,11 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Fixed
 
+- **Resource limits and rates are no longer exceeded on sessions that
+  default to `REPEATABLE READ`** (ADR 0080), where queues with different
+  task types on one resource claimed beside each other. On such sessions,
+  and on `SERIALIZABLE` ones, the pass for cycles no longer finishes a
+  cycle whose task was restarted at the same moment.
 - **A `WorkerWakeUpStrategy` that throws late no longer doubles the pause
   between two polls.** The worker waits for the rest of the poll interval,
   where it waited a whole interval after the exception.

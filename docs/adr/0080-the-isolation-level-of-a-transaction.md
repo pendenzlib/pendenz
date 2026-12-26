@@ -320,3 +320,34 @@ All as proposed.
 5. `SERIALIZABLE` gives the warning as well, with its own text.
 6. The seam is `TaskStore.readIsolationLevel`, with the constants of
    `java.sql.Connection`.
+
+## Noted during implementation
+
+Decided without asking:
+
+- The check is the internal class `IsolationLevelCheck`; its logger has
+  the same name. It runs after the first comparison of the clocks
+  (ADR 0058) and before the schedule check of the start.
+- The statement runs inside the block that rolls back, so a refused
+  statement ends the transaction as any other failure does.
+- The test fixture `SessionDefaultDataSource` hands out connections with
+  another session default; the tests of `pendenz-spring` use it as well.
+
+Different from the text above:
+
+- **The test with two queues that check one schedule was not written.**
+  Without the level the second check fails in the log and one occurrence
+  exists all the same, so the state a test can read does not differ.
+- The test of a restart beside the pass uses a queue whose types have no
+  retention. With one, the statement of the retention waited for the
+  table first, and the pass began after the restart had committed.
+
+Counter-check: with the statement left out of the provider and the check
+left out of the worker, 13 of the 17 new cases fail, a parameterised
+test counted once per value. The four that pass hold behaviour that has
+not changed: the connection has its own level after the transaction,
+`runPending` and `runMaintenance` do not read the level, and the two
+cases of a joined Spring transaction.
+
+Not done: the texts of the warning have no test, as decided above. No
+measurement with a pool such as HikariCP.

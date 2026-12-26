@@ -720,9 +720,10 @@ which of the queues plans.
 One read per pass finds the types without an open cycle; each of them
 is planned for in a transaction of its own under the lock of its row,
 so of two queues that run the pass at once one plans. The lock writes
-the row without a change; under `REPEATABLE READ` the second queue can
-therefore fail with a serialization failure, which the pass logs, and
-its next pass finds the planned cycle. A row
+the row without a change. In a transaction of the application at
+`REPEATABLE READ` the second queue can therefore fail with a
+serialization failure, which the pass logs, and its next pass finds the
+planned cycle. A row
 that no rule can be read from, in a table without the generated check
 constraints, leaves its type without a cycle; the other rows are
 planned and the pass logs one line at `ERROR` with the number of such
@@ -1188,7 +1189,7 @@ Every part the queue uses has a default and an interface (principle 1):
 | `PayloadCodec` | kotlinx-serialization | the task type; Jackson in `pendenz-serialization-jackson` |
 | `ClaimStrategy` | `FairClaimStrategy()` | `WorkerOptions.claimStrategy` |
 | `WorkerWakeUpStrategy` | `WorkerWakeUpStrategy.POLLING` | `WorkerOptions.wakeUpStrategy`; `PostgresNotifyWorkerWakeUpStrategy` in `pendenz-postgres-notify` |
-| `ConnectionProvider` | with `dataSource(...)`, one connection and transaction per operation | `connectionProvider(...)`; Spring's in `pendenz-spring` |
+| `ConnectionProvider` | with `dataSource(...)`, one connection and transaction per operation, at `READ COMMITTED` | `connectionProvider(...)`; Spring's in `pendenz-spring` |
 | `Clock` | `Clock.systemUTC()` | `clock(...)` |
 | `LastErrorFormatter` | `Throwable.toString()` | `lastErrorFormatter(...)` |
 | `TaskInterceptor` | none | `interceptor(...)`, several in order |

@@ -981,6 +981,38 @@ where it wants the value.
   `now()`. After `_restart`, a worker whose clock is behind the
   database claims the task later by the difference.
 
+### The isolation level of the transactions
+
+The queue is written for `READ COMMITTED`, the default of PostgreSQL:
+the claim with a limit or a rate, the end of a cycle and the plan of a
+recurrence take a lock and then read what the holder before them has
+committed. At `REPEATABLE READ` they can read what is out of date. A
+limit or a rate can then be exceeded, and a cycle can be finished while
+a restarted task is open
+([ADR 0080](adr/0080-the-isolation-level-of-a-transaction.md)).
+
+With `dataSource(...)`, and with `SpringConnectionProvider` outside a
+Spring transaction, the library opens the transaction and sets
+`READ COMMITTED` for it, whatever the default of the pool or the
+database is. The connection keeps its own level for everything else.
+
+- A call that joins a transaction of the application runs at the level
+  of that transaction. An `enqueue` at `REPEATABLE READ` whose
+  idempotency key was committed elsewhere since the transaction first
+  read fails with a serialization failure and does not return the id of
+  that task. `runPending` and `runMaintenance` are called outside such
+  a transaction.
+- A `ConnectionProvider` of the application sets the level itself. A
+  worker reads the level once at its start and logs one line at `WARN`
+  when it is `REPEATABLE READ` or `SERIALIZABLE`; it runs all the same.
+- A connection that arrives with a transaction open at another level
+  that has read is refused by the database with `SET TRANSACTION
+  ISOLATION LEVEL must be called before any query`, and every operation
+  of the queue fails. A pool with auto-commit off, `REPEATABLE READ`
+  and a test query that is not rolled back hands out such connections.
+  It is set to roll back after the test query, to test with
+  `Connection.isValid`, or to `READ COMMITTED`.
+
 ### When a step of the worker keeps failing
 
 A worker repeats its steps whatever they throw: the poll, the wait for
