@@ -401,3 +401,12 @@ Gaps of the decision:
   among the consequences, and `docs/spring.md` names Boot's switch.
 - **An `Error` outside a poll with a handler that ignores its
   cancellation** is a limit now named under "What stays as it is".
+
+A second general review, of the fixes, found one fault, older than this
+decision:
+
+- **A wake-up strategy that throws late doubled the pause between two
+  polls.** The worker waited a whole `pollInterval` after the exception,
+  so up to two intervals passed after a failed poll, and one failure could
+  be reported as `DOWN`. It waits for the rest of the interval now, which
+  is the upper bound `WorkerWakeUpStrategy` promises.

@@ -1125,6 +1125,9 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Fixed
 
+- **A `WorkerWakeUpStrategy` that throws late no longer doubles the pause
+  between two polls.** The worker waits for the rest of the poll interval,
+  where it waited a whole interval after the exception.
 - A row of the limit table with a limit of 0, or a row of the rate table,
   whose name ends in a single backslash no longer fails the poll with
   `LIKE pattern must not end with escape character`. The backslash stands
