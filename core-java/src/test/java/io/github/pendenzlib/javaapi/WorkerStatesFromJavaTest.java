@@ -14,9 +14,13 @@ import io.github.pendenzlib.claim.ClaimContext;
 import io.github.pendenzlib.claim.ClaimRequest;
 import io.github.pendenzlib.claim.ClaimStrategy;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
+import io.github.pendenzlib.resource.TaskResourceAssignment;
 import io.github.pendenzlib.store.ClaimedTask;
+import java.sql.Connection;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,6 +40,14 @@ class WorkerStatesFromJavaTest {
         @Override
         public <ID> List<ClaimedTask<ID>> claim(ClaimContext<ID> claimContext, ClaimRequest request) {
             throw new NoClassDefFoundError("com/example/Weights");
+        }
+    }
+
+    /** A provider whose own timeout cancels every call, which is no stop of the worker. */
+    static final class CancelledConnectionProvider implements BlockingConnectionProvider {
+        @Override
+        public <T> T runInTransaction(Function<Connection, T> block) {
+            throw new CancellationException("no connection within a second");
         }
     }
 
@@ -92,6 +104,29 @@ class WorkerStatesFromJavaTest {
                     }));
             assertThat(worker.isRunning()).isFalse();
             assertThat(pendenz.getWorkerStates()).isEmpty();
+        }
+    }
+
+    @Test
+    void startWorker_connectionProviderCancelledAtTheStart_oneEntryAtError() {
+        // Arrange
+        TaskType<Greeting> limitedType = GREET_TYPE.toBuilder()
+                .resource(TaskResourceAssignment.fixed("mail-server", 4))
+                .build();
+        try (PendenzJava<Long> pendenz = PendenzJava.builder()
+                .connectionProvider(new CancelledConnectionProvider())
+                .enableResourceLimits()
+                .register(limitedType, (ctx, p) -> {})
+                .build()) {
+
+            // Act
+            pendenz.startWorker();
+
+            // Assert
+            await().atMost(TEN_SECONDS).untilAsserted(() -> assertThat(appender.list)
+                    .singleElement()
+                    .extracting(ILoggingEvent::getLevel)
+                    .isEqualTo(Level.ERROR));
         }
     }
 
