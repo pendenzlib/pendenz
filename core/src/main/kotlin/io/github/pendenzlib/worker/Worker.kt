@@ -5,6 +5,7 @@ import io.github.pendenzlib.FailureLogLimiter
 import io.github.pendenzlib.RefusedWriteDetector
 import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.WorkerState
 import io.github.pendenzlib.WorkerWakeUpStrategy
 import io.github.pendenzlib.claim.ClaimRequest
 import io.github.pendenzlib.cycle.CyclePass
@@ -58,6 +59,11 @@ internal class Worker<ID : Any>(
 
     private val log = LoggerFactory.getLogger(Worker::class.java)
     private val permits = Semaphore(options.parallelism)
+    private val startedAt = clock.instant()
+    private val pollTracker = PollTracker(clock)
+
+    /** Of a worker that [run]s; [runPending] keeps none (ADR 0079). */
+    val state: WorkerState get() = pollTracker.createState(workerId, startedAt, options.pollInterval)
 
     /** Signalled when one of this worker's handlers ends: a permit and perhaps a resource slot are free. */
     private val handlerEnded = Channel<Unit>(Channel.CONFLATED)
@@ -358,7 +364,9 @@ internal class Worker<ID : Any>(
     @Suppress("TooGenericExceptionCaught")
     private suspend fun pollSafely(limit: Int): PollClaimResult<ID> =
         try {
+            pollTracker.recordStart()
             pollOnce(limit).also {
+                pollTracker.recordSuccess()
                 failureLogLimiter.recordSuccess(POLL_STEP_NAME)?.let { leftOut ->
                     log.info("worker {} polls again; ${FailureLogLimiter.RUNS_AGAIN}", workerId, leftOut)
                 }

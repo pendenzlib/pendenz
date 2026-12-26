@@ -62,6 +62,7 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import javax.sql.DataSource
 
 /**
@@ -512,6 +513,9 @@ public class Pendenz<ID : Any> private constructor(
     private val cycleStore: CycleStore<ID>
         get() = checkNotNull(store.cycles) { "cycles are not enabled; call enableCycles() on the builder" }
 
+    /** The workers between the call of [runWorker] and its end. */
+    private val runningWorkers = CopyOnWriteArrayList<Worker<ID>>()
+
     /** What this queue will write into its tables, for `PostgresSchemaCheck` (ADR 0051). */
     internal val schemaFacts: SchemaCheckInput
         get() =
@@ -605,11 +609,29 @@ public class Pendenz<ID : Any> private constructor(
      */
     public suspend fun measureClockDifference(): Duration? = DatabaseClockReader(store, clock).measureDifference()
 
-    /** Runs a worker until the calling coroutine is cancelled. */
+    /**
+     * Runs a worker until the calling coroutine is cancelled. It is in [getWorkerStates] until this call returns
+     * or throws.
+     */
     public suspend fun runWorker(options: WorkerOptions = WorkerOptions()) {
-        seeder.insertAll()
-        Worker(workerId, store, registry, clock, options, listener).run()
+        val worker = Worker(workerId, store, registry, clock, options, listener)
+        runningWorkers += worker
+        try {
+            seeder.insertAll()
+            worker.run()
+        } finally {
+            runningWorkers -= worker
+        }
     }
+
+    /**
+     * What each worker that runs in this queue object says about its polls, for a health check (ADR 0079): a
+     * worker whose [WorkerState.openPollDuration] keeps growing claims no task. The list is empty when no worker
+     * runs here, one that ended is not in it, and workers of other processes never are.
+     *
+     * No statement is sent, so the call answers also while the database does not.
+     */
+    public fun getWorkerStates(): List<WorkerState> = runningWorkers.map { it.state }
 
     /**
      * Runs every due task in the calling coroutine, one after the other, until

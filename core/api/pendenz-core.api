@@ -176,6 +176,7 @@ public final class io/github/pendenzlib/Pendenz {
 	public final fun getCycles ()Lio/github/pendenzlib/cycle/CycleService;
 	public final fun getResources ()Lio/github/pendenzlib/resource/ResourceService;
 	public final fun getSchema ()Lio/github/pendenzlib/schema/QueueSchema;
+	public final fun getWorkerStates ()Ljava/util/List;
 	public final fun hold (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun hold$default (Lio/github/pendenzlib/Pendenz;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun isRegistered (Lio/github/pendenzlib/TaskType;)Z
@@ -656,6 +657,16 @@ public final class io/github/pendenzlib/WorkerOptions$Builder {
 
 public final class io/github/pendenzlib/WorkerOptions$Companion {
 	public final fun builder ()Lio/github/pendenzlib/WorkerOptions$Builder;
+}
+
+public final class io/github/pendenzlib/WorkerState {
+	public fun <init> (Ljava/lang/String;Ljava/time/Instant;Ljava/time/Duration;Ljava/time/Instant;Ljava/time/Duration;)V
+	public final fun getLastPollSucceededAt ()Ljava/time/Instant;
+	public final fun getOpenPollDuration ()Ljava/time/Duration;
+	public final fun getPollInterval ()Ljava/time/Duration;
+	public final fun getStartedAt ()Ljava/time/Instant;
+	public final fun getWorkerId ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class io/github/pendenzlib/WorkerWakeUpStrategy {
