@@ -290,6 +290,42 @@ zero logs every failure
 replaces polling; beside it `pendenz.worker.wake-up-strategy` stays `poll`,
 since `notify` adds a second such bean and the startup fails.
 
+## Health
+
+With the actuator on the classpath, `/actuator/health` has a component
+`pendenz` for the worker of this node
+([ADR 0079](adr/0079-the-health-of-a-worker.md)):
+
+| Situation | Status |
+|---|---|
+| the polls succeed, or the worker waits or has every slot taken | `UP` |
+| the worker ended by itself, for example because a limit declared in code could not be inserted | `DOWN` |
+| no poll has succeeded for `pendenz.health.poll-tolerance`, one minute by default, and one poll interval | `DOWN` |
+| the context has not started the worker yet or has stopped it | `UNKNOWN` |
+
+Tasks that failed and a long backlog do not change the status; the
+[metrics](metrics.md) are for them. With details shown, the component has
+the worker's id, the time of the last successful poll, the duration of
+the open one and a reason, and no exception: that is in the log. The
+default worker id contains the name of the host. A node with
+`pendenz.worker.enabled=false` has no component.
+
+Spring Boot answers `DOWN` with 503. A renamed table, a missing privilege
+or a lock on a table meets the workers of all instances at once, so all
+of them answer 503. A load balancer that asks `/actuator/health` then has
+no instance left, though the application could still serve requests. Where
+that is not wanted, the load balancer asks a
+[health group](https://docs.spring.io/spring-boot/reference/actuator/endpoints.html#actuator.endpoints.health.groups)
+without the component, or the component is switched off:
+
+```properties
+management.health.pendenz.enabled=false
+```
+
+Boot's groups `liveness` and `readiness` do not contain the component
+unless the application adds it. A worker that ended is not started again
+and stays `DOWN` until the application is.
+
 ## Startup checks
 
 Startup fails, with a message saying why, when a table the queue uses is

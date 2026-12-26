@@ -10,6 +10,13 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Added
 
+- **The health of a worker** (ADR 0079). `Pendenz.getWorkerStates()`, and
+  the same on `PendenzJava`, returns a `WorkerState` per running worker:
+  when a poll last succeeded, and for how long one has been open because
+  it failed or did not return. With the actuator, the Spring Boot starter
+  has a health component `pendenz` that is `DOWN` when the worker ended by
+  itself or no poll succeeded for `pendenz.health.poll-tolerance`, one
+  minute by default, and one poll interval.
 - **The list of cycles** (ADR 0075). `cycles.read(CycleQuery)` returns the
   cycles that match, newest first by creation: filters for types,
   statuses and creator, a limit of 50 by default, and `continueAfter`
@@ -368,6 +375,13 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Changed
 
+- **`/actuator/health` answers 503 while the worker of the starter does
+  not work** (ADR 0079), where it answered 200. A fault of a table meets
+  the workers of all instances at once. `management.health.pendenz.enabled=false`
+  switches the component off.
+- **A worker that ended by itself is logged at `ERROR`** by `PendenzJava`
+  and the Spring Boot starter (ADR 0079). The exception went to the
+  handler for uncaught exceptions of the thread before.
 - **`cancel` takes a reason, before the actor, and the compiler does not
   report a call in the old order** (ADR 0054, ADR 0063):
   `cancel(id, actor = null)` is

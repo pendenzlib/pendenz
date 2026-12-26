@@ -320,3 +320,40 @@ All seven as proposed.
 6. The entry at `ERROR` for a worker that ended is part of this decision,
    in the starter and in `PendenzJava`.
 7. The names are `WorkerState`, `openPollDuration` and `poll-tolerance`.
+
+## Noted during implementation
+
+- **Who is reported when a queue has several workers.** The details are
+  those of the overdue worker whose poll has been open the longest, and
+  of the longest open one when none is overdue. Workers can have different
+  poll intervals, so the longest open poll need not be the overdue one.
+- **A worker that ended has the detail `reason` alone.** It is no longer
+  in the list the other details come from.
+- **The details are text**, an instant and a duration in ISO 8601, so they
+  do not depend on how the application's JSON is configured.
+- **The tolerance is checked when the indicator is created.** A zero in
+  the configuration of an application without the actuator is not refused.
+- **A worker that a cancellation of another scope ends** is logged too,
+  for example one whose connection provider throws a timeout's exception
+  at the start. A handler for uncaught exceptions does not hear of it, so
+  the entry is written when the job completes. `WorkerHandle` and the
+  lifecycle bean remember that a stop was asked for; an exception other
+  than a cancellation is logged after a stop as well.
+- **`runWorker` checks its options before it inserts declared limits,
+  rates and recurrences**, where it checked them after. The worker has to
+  exist to be in the list. `startWorker` made the check first already.
+- **Boot's switch is a condition on a nested configuration.** Spring
+  creates all conditions of a class before it evaluates one, and with
+  Boot's condition beside the check of the classpath the starter failed
+  to start in the test without `spring-boot-health`. The starter's tests
+  also passed once with the module taken off the classpath for real.
+- **`management.health.pendenz.enabled` is in the configuration
+  metadata** of the starter, so an editor knows the key.
+- **The rows set aside at the bound of ADR 0050** are tested in the core,
+  on the duration of the open poll, and not again through the endpoint.
+- Names not in the decision: `PollTracker` in the core;
+  `WorkerHealthIndicator`, `PendenzHealthConfiguration` and
+  `WorkerLifecycleStatus` in the starter. `Indicator` joins the last words
+  of ADR 0070.
+- `pendenz-core-java` names SLF4J as a dependency; the core brought it at
+  run time before.
