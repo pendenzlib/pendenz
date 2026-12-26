@@ -297,6 +297,13 @@ The log lines are not tested, as in ADR 0058.
   someone else.
 - During a rolling deployment an instance of the old version can still
   exceed a limit; the bounds hold once all instances have the new one.
+  Where the default is `SERIALIZABLE` they held before, and the mix of
+  the two versions is what exceeds them. An update from 0.5 does not
+  meet this: its workers are stopped first for the status model
+  (`docs/upgrading.md`).
+- A queue at `SERIALIZABLE` through a provider of the application can
+  exceed a limit or a rate beside a queue at `READ COMMITTED`. All
+  queues on one table run at `READ COMMITTED`.
 - One transaction more at the start of a worker, also with
   `DataSourceConnectionProvider`, whose answer is always
   `READ COMMITTED`. Louder: one `WARN`
@@ -384,3 +391,32 @@ Fixed: the KDoc of both providers and the changelog name the last case
 and the level a provider needs; a test for a store that names no level,
 which the list above asks for, was missing; the text on the delay of a
 start named one wait where there are two.
+
+## Noted in the general review of the diff (2026-12-26)
+
+Two findings, both reproduced against PostgreSQL 17 with throwaway
+tests.
+
+- **Mixed levels exceed limits and rates.** The measurement before the
+  decision had all queues at one level. Two queues with a type each on
+  one resource, a limit of 1 and in a second run a rate of 1; the second
+  queue waits for the claim lock while the first commits its claim:
+
+  | First queue | Second queue | The second claims |
+  |---|---|---|
+  | `READ COMMITTED` | `READ COMMITTED` | nothing |
+  | `SERIALIZABLE` | `SERIALIZABLE` | nothing, serialization failure |
+  | `READ COMMITTED` | `SERIALIZABLE` | a task beyond the bound |
+  | `SERIALIZABLE` | `READ COMMITTED` | nothing |
+
+  PostgreSQL finds conflicts only among transactions at `SERIALIZABLE`.
+  Before this decision a database with that default had all queues of
+  `dataSource(...)` and of a provider without a level of its own at one
+  level. The warning for `SERIALIZABLE`, the guide, the changelog and
+  the consequences above name it now, and a test holds that a queue at
+  `READ COMMITTED` keeps the limit beside one at `SERIALIZABLE`. No
+  mechanism was added.
+- **`Connection.setReadOnly` in the block of a wrapping provider
+  throws**, for the same reason as `setTransactionIsolation`. The KDoc
+  and the changelog named only the latter. `SET TRANSACTION READ ONLY`
+  is accepted there.

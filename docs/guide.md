@@ -1010,6 +1010,9 @@ database is. The connection keeps its own level for everything else.
 - A `ConnectionProvider` of the application sets the level itself. A
   worker reads the level once at its start and logs one line at `WARN`
   when it is `REPEATABLE READ` or `SERIALIZABLE`; it runs all the same.
+- All queues on one table run at `READ COMMITTED`. PostgreSQL finds
+  conflicts only among transactions at `SERIALIZABLE`: a queue at that
+  level can exceed a limit or a rate beside one at `READ COMMITTED`.
 - A connection that arrives with a transaction open at another level
   that has read is refused by the database with `SET TRANSACTION
   ISOLATION LEVEL must be called before any query`, and every operation

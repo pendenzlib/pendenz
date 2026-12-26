@@ -385,12 +385,15 @@ Before 1.0, a minor version may break the API; every break is named here.
   `dataSource(...)` and with `SpringConnectionProvider` outside a Spring
   transaction. `DataSourceConnectionProvider` sets the level with one
   statement more per transaction. A provider that wraps it and calls
-  `setTransactionIsolation` in the block now gets an exception and runs
-  `SET TRANSACTION ISOLATION LEVEL` instead. A connection that arrives
+  `setTransactionIsolation` or `setReadOnly` in the block now gets an
+  exception and runs `SET TRANSACTION ISOLATION LEVEL` or
+  `SET TRANSACTION READ ONLY` instead. A connection that arrives
   with a transaction open at another level that has read is refused by the
   database. A `ConnectionProvider` of the application keeps its level; a
   worker logs a warning at its start when that is `REPEATABLE READ` or
-  `SERIALIZABLE`.
+  `SERIALIZABLE`. A queue at `SERIALIZABLE` can exceed a limit or a rate
+  beside one at `READ COMMITTED`, so all queues on a table run at
+  `READ COMMITTED`.
 - **`/actuator/health` answers 503 while the worker of the starter does
   not work** (ADR 0079), where it answered 200. A fault of a table meets
   the workers of all instances at once. `management.health.pendenz.enabled=false`
