@@ -102,6 +102,16 @@ class IsolationLevelCheckTest {
         }
 
     @Test
+    fun `worker - store that names no level - runs the task to SUCCEEDED`() =
+        runBlocking<Unit> {
+            store.answer = { null }
+
+            runOnWorker()
+
+            assertThat(store.calls).containsOnlyOnce(READ_LEVEL)
+        }
+
+    @Test
     fun `worker - the database refuses the read of the level - runs the task to SUCCEEDED`() =
         runBlocking<Unit> {
             store.answer = { throw SQLException("the connection was closed", "08006") }

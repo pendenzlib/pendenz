@@ -76,6 +76,11 @@ private const val SET_READ_COMMITTED_SQL = "SET TRANSACTION ISOLATION LEVEL READ
  * Opens a fresh connection per call and manages the transaction itself. Every
  * transaction runs at `READ COMMITTED`, whatever the default of the
  * connection is; the connection goes back with the level it had (ADR 0080).
+ *
+ * The transaction has begun when the block runs, so
+ * [Connection.setTransactionIsolation] throws there. A provider that wraps
+ * this one and needs another level runs `SET TRANSACTION ISOLATION LEVEL` as
+ * its first statement.
  */
 public class DataSourceConnectionProvider(
     private val dataSource: DataSource,
