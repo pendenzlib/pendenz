@@ -2,8 +2,10 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended",
-    ":semanticCommits"
+    ":semanticCommits",
+    "helpers:pinGitHubActionDigestsToSemver"
   ],
+  "minimumReleaseAge": "7 days",
   "packageRules": [
     {
       "description": "The floor of kotlinx-coroutines and kotlinx-serialization that libraries compile against (ADR 0024); raised by hand when the oldest supported Spring Boot line moves. The *-latest entries in the catalog stay under Renovate.",

@@ -46,6 +46,16 @@ newest kotlinx releases, and `compatibility/` compiles a small consumer
 with that oldest Kotlin compiler against the built jars. `pendenz-spring`
 runs its tests on Spring Framework 6.2 and 7.
 
+## Known vulnerabilities
+
+On every push to `main`, the workflow `dependency-submission.yml` reports
+the resolved runtime dependencies of the published modules to GitHub,
+transitive ones included. GitHub compares them with its advisory database
+and raises Dependabot alerts, if these are enabled in the repository
+settings. Alerts do not fail the build: some versions are pinned to the
+oldest supported line on purpose. Dependencies of the examples, the tests
+and the build itself are not reported.
+
 ## Decisions
 
 Architecture decisions are recorded in [`adr/`](adr). A fundamental
