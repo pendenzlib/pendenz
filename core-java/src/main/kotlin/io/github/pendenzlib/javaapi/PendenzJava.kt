@@ -76,6 +76,17 @@ public class PendenzJava<ID : Any> private constructor(
     /** The workers' scope; closing the facade cancels it and so stops them. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /**
+     * Logs what fails in a coroutine that code of the application started inside a worker. The exception that ends
+     * a worker, a direct child of [scope], is left to [startWorker], which logs it on completion.
+     */
+    private val uncaughtExceptionHandler =
+        CoroutineExceptionHandler { context, exception ->
+            if (context.job !in scope.coroutineContext.job.children) {
+                log.error("a coroutine started inside a worker ended by an uncaught exception", exception)
+            }
+        }
+
     /** The scope of `*Async` calls; closing does not cancel it, a call that started finishes. */
     private val calls = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -271,7 +282,7 @@ public class PendenzJava<ID : Any> private constructor(
     @JvmOverloads
     public fun startWorker(options: WorkerOptions = WorkerOptions()): WorkerHandle {
         checkOpen()
-        val job = pendenz.startWorker(scope + LOGGED_ON_COMPLETION, options)
+        val job = pendenz.startWorker(scope + uncaughtExceptionHandler, options)
         val handle = WorkerHandle(job)
         job.invokeOnCompletion { exception ->
             val isStopped = closed || handle.isStopRequested
@@ -473,9 +484,6 @@ public class PendenzJava<ID : Any> private constructor(
 
     public companion object {
         private val log = LoggerFactory.getLogger(PendenzJava::class.java)
-
-        /** Keeps the exception that ends a worker from the thread's handler; [startWorker] logs it on completion. */
-        private val LOGGED_ON_COMPLETION = CoroutineExceptionHandler { _, _ -> }
 
         /** A builder for the default table with `bigint` ids. */
         @JvmStatic

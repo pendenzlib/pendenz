@@ -10,6 +10,7 @@ import ch.qos.logback.core.read.ListAppender;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.WorkerOptions;
 import io.github.pendenzlib.WorkerState;
+import io.github.pendenzlib.WorkerWakeUpStrategy;
 import io.github.pendenzlib.claim.ClaimContext;
 import io.github.pendenzlib.claim.ClaimRequest;
 import io.github.pendenzlib.claim.ClaimStrategy;
@@ -19,8 +20,16 @@ import io.github.pendenzlib.store.ClaimedTask;
 import java.sql.Connection;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.function.Function;
+import kotlin.Unit;
+import kotlin.coroutines.Continuation;
+import kotlin.coroutines.CoroutineContext;
+import kotlinx.coroutines.BuildersKt;
+import kotlinx.coroutines.CoroutineStart;
+import kotlinx.coroutines.GlobalScope;
+import kotlinx.coroutines.Job;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +57,18 @@ class WorkerStatesFromJavaTest {
         @Override
         public <T> T runInTransaction(Function<Connection, T> block) {
             throw new CancellationException("no connection within a second");
+        }
+    }
+
+    /** Starts a coroutine beside the wait, in the context of the worker, and that coroutine throws. */
+    static final class WakeUpStrategyWithAFailingCoroutine implements WorkerWakeUpStrategy {
+        @Override
+        public Object await(Set<String> types, Duration atMost, Continuation<? super Unit> continuation) {
+            CoroutineContext context = continuation.getContext().minusKey(Job.Key);
+            BuildersKt.launch(GlobalScope.INSTANCE, context, CoroutineStart.DEFAULT, (scope, done) -> {
+                throw new IllegalStateException("the broker is gone");
+            });
+            return WorkerWakeUpStrategy.POLLING.await(types, atMost, continuation);
         }
     }
 
@@ -127,6 +148,28 @@ class WorkerStatesFromJavaTest {
                     .singleElement()
                     .extracting(ILoggingEvent::getLevel)
                     .isEqualTo(Level.ERROR));
+        }
+    }
+
+    @Test
+    void startWorker_coroutineOfTheWakeUpStrategyFails_oneEntryAtErrorAndTheWorkerGoesOn() {
+        // Arrange
+        try (PendenzJava<Long> pendenz = queue()) {
+
+            // Act
+            WorkerHandle worker = pendenz.startWorker(WorkerOptions.builder()
+                    .pollInterval(Duration.ofHours(1))
+                    .wakeUpStrategy(new WakeUpStrategyWithAFailingCoroutine())
+                    .build());
+
+            // Assert
+            await().atMost(TEN_SECONDS).untilAsserted(() -> assertThat(appender.list)
+                    .singleElement()
+                    .satisfies(entry -> {
+                        assertThat(entry.getLevel()).isEqualTo(Level.ERROR);
+                        assertThat(entry.getThrowableProxy().getMessage()).isEqualTo("the broker is gone");
+                    }));
+            assertThat(worker.isRunning()).isTrue();
         }
     }
 
