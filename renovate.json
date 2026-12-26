@@ -27,6 +27,13 @@
       "enabled": false
     },
     {
+      "description": "Kotlin 2.5 reports language level 2.2, the floor of ADR 0024, as deprecated, and warnings are errors here. Removed when the floor is raised; patches of 2.4 still arrive.",
+      "matchPackageNames": [
+        "org.jetbrains.kotlin:*"
+      ],
+      "allowedVersions": "<2.5"
+    },
+    {
       "description": "The Spring line pendenz-spring compiles against (ADR 0023): the last of Spring 6. The spring7 entry, which the second test run uses, stays under Renovate.",
       "matchPackageNames": [
         "org.springframework:*"
