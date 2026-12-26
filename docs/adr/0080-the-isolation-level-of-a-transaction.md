@@ -29,6 +29,13 @@ Read from the code, 2026-12-26:
   read the newest cycle. Since the note of 2026-12-26 in that ADR the
   lock also writes the row, so a transaction with an older snapshot
   fails and plans nothing.
+- **The end of a cycle** (ADR 0053): `finishCycles` locks the rows of
+  the cycles that look finished, then reads their tasks in a second
+  statement. A restart in a cycle that is still `ACTIVE` locks the row
+  of the cycle and does not write it, so nothing fails when the pass
+  gets the row with an older snapshot.
+- **The retention of cycles** (ADR 0057) deletes in the same two
+  steps.
 
 Who opens the transaction decides who can set its level:
 
@@ -76,6 +83,23 @@ has committed, and its insert with the same idempotency key fails with
 a serialization failure. Under `READ COMMITTED` it sees the occurrence
 and inserts none.
 
+The end of a cycle, with one failed and one succeeded task and the
+cycle still `ACTIVE`: a restart of the failed task commits after the
+pass has taken its snapshot and before it gets the row of the cycle. A
+lock on the cycle table held the pass between the two. The restart ran
+at `READ COMMITTED`; one run per level, two for `REPEATABLE READ`:
+
+| Isolation level of the pass | Cycle | Restarted task |
+|---|---|---|
+| `READ COMMITTED` | `ACTIVE` | `PENDING` |
+| `REPEATABLE READ` | `FINISHED` | `PENDING` |
+| `SERIALIZABLE` | `FINISHED` | `PENDING` |
+
+An `enqueue` in a transaction that has read before another one
+commits a task with the same idempotency key: at `READ COMMITTED` it
+returns the id of that task, at `REPEATABLE READ` it fails with a
+serialization failure.
+
 The cost of setting or reading the level, on one open connection to a
 local server, a transaction of one `SELECT 1`, median of 3,000:
 
@@ -88,16 +112,22 @@ local server, a transaction of one `SELECT 1`, median of 3,000:
 
 One worker with a parallelism of 8, 2,000 tasks with an empty handler,
 five runs each: a median of 1,392 tasks per second without the
-statement (1,365 to 1,518) and 1,321 with it (1,265 to 1,467).
+statement (1,365 to 1,518) and 1,321 with it (1,265 to 1,467). Through
+a proxy that delays every packet, with a round trip of 1.3 ms, 800
+such tasks and five runs each: 278 per second without it (271 to 280)
+and 259 with it (246 to 261).
 
 With the statement in front, `Connection.getTransactionIsolation`
 returns `READ COMMITTED` inside the transaction and the session's level
 in the next one. After a query PostgreSQL refuses the statement in a
 `REPEATABLE READ` transaction and accepts it in a `READ COMMITTED`
-one.
+one. A connection at `REPEATABLE READ` with auto-commit off that has
+run `SELECT 1` and neither committed nor rolled back refuses it too;
+`Connection.isValid` in place of the query does not have this effect.
 
-Not measured: a server across a network, a pool such as HikariCP, and
-two occurrences of one schedule for different fire times.
+Not measured: a pool such as HikariCP, two occurrences of one schedule
+for different fire times, the retention of cycles, and a restart and a
+pass that both run at `SERIALIZABLE`.
 
 ## Decision
 
@@ -132,8 +162,11 @@ warning when it is `REPEATABLE READ` or `SERIALIZABLE`.
   poll, in a transaction that may write, because that is the kind of
   transaction its polls run in.
 - `REPEATABLE READ` and `SERIALIZABLE` give one line at `WARN` with
-  the worker's id and the level. For `REPEATABLE READ` it says that
-  limits and rates can be exceeded, for `SERIALIZABLE` that polls can
+  the worker's id and the level. For both it says that a step which
+  waits for a lock can then read what is out of date, and names
+  `READ COMMITTED` as the level the queue is written for. For
+  `REPEATABLE READ` it names limits, rates and the end of cycles as
+  examples; for `SERIALIZABLE` the end of cycles, and that polls can
   fail with a serialization failure and are tried again.
 - `READ UNCOMMITTED` gives no warning: PostgreSQL treats it as
   `READ COMMITTED`.
@@ -150,12 +183,15 @@ warning when it is `REPEATABLE READ` or `SERIALIZABLE`.
   is the application's choice. An `enqueue` under `REPEATABLE READ`
   whose idempotency key another transaction has committed since the
   snapshot fails with a serialization failure and does not return the
-  id of that task (derived from the measured statements).
+  id of that task. The note of 2026-12-26 in ADR 0059 rejects for this
+  reason that the library sets the level; it speaks of joined
+  transactions, and this decision sets the level only where the
+  library opens the transaction.
 - `runPending` and `runMaintenance` inside a Spring transaction of
-  `REPEATABLE READ` can still exceed a limit or a rate, and nothing
-  warns.
-- A provider of an application at `REPEATABLE READ` can still exceed
-  limits and rates; its workers warn.
+  `REPEATABLE READ` can still exceed a limit or a rate or finish a
+  cycle with a restarted task, and nothing warns.
+- The same holds for a provider of an application that uses another
+  level; its workers warn.
 - The lock of a recurrence goes on writing its row (ADR 0059). It
   covers the transactions this decision does not reach.
 - The warning is given at the start only. A database whose default is
@@ -174,13 +210,20 @@ Against PostgreSQL, on a data source whose sessions default to
   nothing. The same for a rate of 1.
 - Two queues check one schedule in the same order: one occurrence
   exists and neither check fails.
+- A restart commits between the snapshot of the pass for cycles and
+  its lock of the row: the cycle is `ACTIVE` and the task `PENDING`.
 - `DataSourceConnectionProvider`: the level inside `runInTransaction`
   and `runInReadTransaction` is `READ COMMITTED`; afterwards the
   connection has the level it came with. The same for sessions that
   default to `SERIALIZABLE`.
 - `SpringConnectionProvider`: outside a transaction the level is
   `READ COMMITTED`; inside a Spring transaction of `REPEATABLE READ`
-  an enqueue joins and the level stays.
+  an enqueue joins and the level stays. With an idempotency key that
+  another transaction has committed since the snapshot it throws, and
+  no second task exists.
+- A connection with auto-commit off and an open transaction of
+  `REPEATABLE READ` that has read: `runInTransaction` throws, and the
+  block does not run.
 
 Through a store that wraps the in-memory store and answers
 `readIsolationLevel`:
@@ -217,20 +260,23 @@ The log lines are not tested, as in ADR 0058.
   `REPEATABLE READ` every poll that waited would then fail and be
   tried again, the row takes a table or a column of the library's own
   (principle 2), and every later step with a lock needs the same care.
-- **Refuse to start at another level.** An application at
-  `REPEATABLE READ` without limits and rates runs correctly as far as
-  measured, and one at `SERIALIZABLE` keeps both bounds.
+- **Refuse to start at another level.** What goes wrong needs limits,
+  rates or cycles; a queue with none of them uses no step of the list
+  above but the schedules, which fail and do not double. Refusing
+  would stop such an application at an update, for a level its own
+  provider has chosen.
 
 ## Consequences
 
-- Limits and rates hold for a queue built with `dataSource(...)` and
-  for the workers of `SpringConnectionProvider`, whatever the default
-  level of the pool or the database is.
+- Limits and rates hold, and a cycle with a restarted task stays
+  `ACTIVE`, for a queue built with `dataSource(...)` and for the
+  workers of `SpringConnectionProvider`, whatever the default level of
+  the pool or the database is.
 - Every transaction of such a queue takes one round trip more. On a
   local server that was 80 µs, and about 5 % fewer empty tasks per
-  second, with overlapping runs. Across a network it is the round trip
-  time per transaction, which counts most for handlers that take a few
-  milliseconds.
+  second, with overlapping runs; with a round trip of 1.3 ms it was
+  about 7 % fewer. A handler that takes longer than a few round trips
+  hides it (derived).
 - An application that set its pool to `SERIALIZABLE` or
   `REPEATABLE READ` on purpose gets `READ COMMITTED` for the queue's
   own transactions, the query of a cycle source included. A provider
@@ -240,16 +286,24 @@ The log lines are not tested, as in ADR 0058.
   `DataSourceConnectionProvider`. Such an application writes a
   provider.
 - A data source that hands out a connection inside a running
-  transaction above `READ COMMITTED` now fails with the message of the
-  database.
+  transaction above `READ COMMITTED` that has read now fails with the
+  message of the database, at every operation of the queue. An example
+  is a pool with auto-commit off and `REPEATABLE READ` whose test
+  query leaves its transaction open. The queue works on such a pool
+  today. The pool is set to roll back after its test query, to test
+  with `Connection.isValid`, or to `READ COMMITTED`. The provider does
+  not roll back by itself: the open transaction can hold work of
+  someone else.
 - During a rolling deployment an instance of the old version can still
   exceed a limit; the bounds hold once all instances have the new one.
-- One transaction more at the start of a worker. Louder: one `WARN`
+- One transaction more at the start of a worker, also with
+  `DataSourceConnectionProvider`, whose answer is always
+  `READ COMMITTED`. Louder: one `WARN`
   line per start of a worker whose provider uses another level.
 - Public API added: `TaskStore.readIsolationLevel` with a default, so
   a store of an application compiles unchanged and is not checked.
   Nothing is removed.
-- ADR 0017, ADR 0040 and ADR 0059 get a note. Documents: the
+- ADR 0017, ADR 0040, ADR 0053 and ADR 0059 get a note. Documents: the
   requirement in `docs/guide.md` beside the clocks of several
   instances, providers of an application there and in
   `docs/spring.md`, the KDoc of `ConnectionProvider`, the changelog.
