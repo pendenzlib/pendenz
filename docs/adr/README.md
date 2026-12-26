@@ -85,3 +85,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0077](0077-the-name-of-a-block-a-handler-reports.md) | The name of a block a handler reports | accepted |
 | [0078](0078-a-task-behind-the-block-it-reported.md) | A task behind the block it reported | accepted |
 | [0079](0079-the-health-of-a-worker.md) | The health of a worker | accepted |
+| [0080](0080-the-isolation-level-of-a-transaction.md) | The isolation level of a transaction | proposed |
