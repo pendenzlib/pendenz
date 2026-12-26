@@ -833,7 +833,11 @@ standard fields are built in; anything else implements the one-method
 interface. The fire times of `Schedule.every` reach back from its
 anchor, so an anchor that lies ahead does not hold the series; the
 recurrence of cycles `CycleRecurrence.atInterval` starts none before
-its anchor, see [recurring cycles](#recurring-cycles). Occurrences never overlap. A failed occurrence stays
+its anchor, see [recurring cycles](#recurring-cycles). The schedule
+inserts no occurrence while another one is open, so occurrences do not
+overlap by themselves. An operator who restarts a finished occurrence
+adds an open one: it can run beside the open occurrence of its series
+([ADR 0053](adr/0053-a-finished-task-can-run-again.md)). A failed occurrence stays
 `FAILED` while the next one runs on time. An occurrence that is
 `ON_HOLD` keeps its series waiting, whoever holds it, the rule of its
 type, an operator or its handler: the next occurrence is inserted once
