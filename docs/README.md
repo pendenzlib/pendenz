@@ -12,6 +12,7 @@
 | [`agents.md`](agents.md) | How does an AI agent use it through MCP? |
 | [`examples.md`](examples.md) | How do I run the examples? |
 | [`development.md`](development.md) | How do I build and test it, and how are library versions chosen? |
+| [`releasing.md`](releasing.md) | What has to be done and checked for a release? |
 | [`adr/`](adr) | Why is it built the way it is? |
 
 The API reference is generated from the KDoc with `./gradlew dokkaGenerate`.
