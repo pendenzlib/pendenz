@@ -9,6 +9,11 @@ import kotlinx.coroutines.Job
 public class WorkerHandle internal constructor(
     private val job: Job,
 ) : AutoCloseable {
+    /** Set before the worker is told to stop, so that its end is known to be wanted. */
+    @Volatile
+    internal var isStopRequested: Boolean = false
+        private set
+
     /** Whether the worker is still polling. */
     public val isRunning: Boolean
         get() = job.isActive
@@ -18,6 +23,7 @@ public class WorkerHandle internal constructor(
      * worker is told to stop and the call throws without waiting for it.
      */
     public fun stop() {
+        isStopRequested = true
         stopAndJoin(job)
     }
 
