@@ -680,6 +680,30 @@ class WorkerResilienceTest {
                 // Assert
                 awaitStatus(pendenz, id, TaskStatus.SUCCEEDED)
             }
+
+        @Test
+        fun `worker - wake-up strategy that throws late in the poll interval - the next poll follows at its end`() {
+            // Arrange
+            val waitStarts = CopyOnWriteArrayList<Long>()
+            val losingItsConnection =
+                WorkerWakeUpStrategy { _, atMost ->
+                    waitStarts += System.nanoTime()
+                    delay(atMost.toMillis() * 9 / 10)
+                    error("connection lost")
+                }
+
+            // Act
+            startWorker(
+                pendenz { _, _ -> },
+                wakeUpStrategy = losingItsConnection,
+                pollInterval = Duration.ofSeconds(2),
+            )
+
+            // Assert: a full interval after the exception would make it 3.8 s
+            await atMost Duration.ofSeconds(10) untilAsserted { assertThat(waitStarts).hasSizeGreaterThan(1) }
+            assertThat(Duration.ofNanos(waitStarts[1] - waitStarts[0]))
+                .isBetween(Duration.ofMillis(1_900), Duration.ofMillis(3_500))
+        }
     }
 
     @Nested
@@ -760,11 +784,12 @@ class WorkerResilienceTest {
         wakeUpStrategy: WorkerWakeUpStrategy = WorkerWakeUpStrategy.POLLING,
         maintenanceInterval: Duration = WorkerOptions.DEFAULT_MAINTENANCE_INTERVAL,
         executionTimeout: Duration = WorkerOptions.DEFAULT_EXECUTION_TIMEOUT,
+        pollInterval: Duration = Duration.ofMillis(50),
     ): Job {
         val options =
             WorkerOptions(
                 parallelism = 2,
-                pollInterval = Duration.ofMillis(50),
+                pollInterval = pollInterval,
                 heartbeatInterval = heartbeat,
                 lockTimeout = lockTimeout,
                 shutdownTimeout = shutdownTimeout,
