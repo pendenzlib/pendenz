@@ -397,10 +397,15 @@ val pendenz = Pendenz.create(TaskTable(name = "billing_task")) {
 }
 ```
 
+A worker that is started in such a process by mistake claims these tasks
+like any other. The handler above fails every attempt, and after the
+last one the task is `FAILED`, with the message in `last_error`; an
+empty handler would have them recorded as `SUCCEEDED` with nothing done.
+
 Both processes use the same declaration of the type: its resource, its
 hold rule and its payload version are applied at the enqueue. With
-Spring Boot, `pendenz.worker.enabled=false` is such a process
-([Spring](spring.md#the-worker)).
+Spring Boot, `pendenz.worker.enabled=false` is such a process; without
+the key the starter starts a worker ([Spring](spring.md#the-worker)).
 
 ## When a handler fails
 
