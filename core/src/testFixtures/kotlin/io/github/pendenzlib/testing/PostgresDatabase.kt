@@ -147,14 +147,19 @@ class PostgresDatabase : BeforeAllCallback {
 
         val dataSource: DataSource by lazy { access.dataSource() }
 
+        /** The major a run asked for with `-Ppendenz.testPostgres`, or null for [DEFAULT_MAJOR]. */
+        private val requestedMajor: String? = System.getProperty("pendenz.testPostgres")
+
         private fun start(): Access =
             if (dockerAvailable()) {
-                log.info("using PostgreSQL via Testcontainers")
-                // The same major as the embedded binaries in the version catalog (ADR 0004)
-                val pg = PostgreSQLContainer(DockerImageName.parse("postgres:17-alpine")).also { it.start() }
+                val image = "postgres:${requestedMajor ?: DEFAULT_MAJOR}-alpine"
+                log.info("using PostgreSQL via Testcontainers, {}", image)
+                val pg = PostgreSQLContainer(DockerImageName.parse(image)).also { it.start() }
                 stopOnExit { pg.stop() }
                 Access(pg.jdbcUrl, pg.username, pg.password)
             } else {
+                // The embedded binaries have one major; running on it would test another than asked for
+                check(requestedMajor == null) { "PostgreSQL $requestedMajor was asked for, which needs Docker" }
                 log.info("Docker unavailable, using embedded PostgreSQL")
                 val pg = EmbeddedPostgres.start()
                 stopOnExit { pg.close() }
@@ -171,6 +176,9 @@ class PostgresDatabase : BeforeAllCallback {
             }.getOrDefault(false)
     }
 }
+
+/** The same major as the embedded binaries in the version catalog (ADR 0004). */
+private const val DEFAULT_MAJOR = "17"
 
 private val RUN = System.nanoTime().toString(36)
 private val counter = AtomicLong()

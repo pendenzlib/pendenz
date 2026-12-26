@@ -110,7 +110,8 @@ The release 0.5.0 is on Maven Central under the same coordinates; its
 names differ in places, see the [changelog](CHANGELOG.md).
 
 Requires Java 17 or later and PostgreSQL; the tests run on Java 17, 21
-and 25 against PostgreSQL 17. Kotlin applications need Kotlin 2.2, kotlinx-coroutines
+and 25 against PostgreSQL 17, and on Java 17 against PostgreSQL 15, 16,
+18 and 19. Kotlin applications need Kotlin 2.2, kotlinx-coroutines
 1.10.2 and kotlinx-serialization 1.9.0 or later; Spring Boot 4 brings
 all three.
 
