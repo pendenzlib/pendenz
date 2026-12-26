@@ -10,9 +10,11 @@ import io.github.pendenzlib.TaskHandler
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.WorkerWakeUpStrategy
 import io.github.pendenzlib.claim.ClaimContext
 import io.github.pendenzlib.claim.ClaimRequest
 import io.github.pendenzlib.claim.ClaimStrategy
+import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.ResourceLimitTable
@@ -26,7 +28,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.supervisorScope
 import org.assertj.core.api.Assertions.assertThat
 import org.awaitility.kotlin.atMost
 import org.awaitility.kotlin.await
@@ -57,7 +61,7 @@ import java.time.Duration
 import java.time.Instant
 
 /** The component `pendenz` of Boot's health endpoint (ADR 0079), and the log of a worker that ended by itself. */
-class WorkerHealthTest {
+class WorkerHealthEndToEndTest {
     private lateinit var table: TaskTable<Long>
     private lateinit var limits: String
     private lateinit var app: ApplicationContextRunner
@@ -297,6 +301,21 @@ class WorkerHealthTest {
     }
 
     @Nested
+    inner class CoroutinesInsideTheWorker {
+        @Test
+        fun `log - a coroutine of the wake-up strategy fails - its exception at ERROR, and the health stays UP`() {
+            app.withUserConfiguration(FailingCoroutine::class.java).run { context ->
+                await atMost Duration.ofSeconds(10) untilAsserted {
+                    val logged = appender.list.toList()
+                    assertThat(logged).isNotEmpty().allMatch { it.level == Level.ERROR }
+                    assertThat(logged.first().throwableProxy.message).isEqualTo("the broker is gone")
+                }
+                assertThat(context.health().status).isEqualTo(Status.UP)
+            }
+        }
+    }
+
+    @Nested
     inner class ContextLifecycle {
         @Test
         fun `health - read before the worker's phase - UNKNOWN`() {
@@ -355,6 +374,30 @@ class WorkerHealthTest {
                 assertThat(context).hasNotFailed().doesNotHaveBean("pendenzHealthIndicator")
                 val id = runBlocking { context.queue().enqueue(MAIL_TYPE, Invoice("2026-0101")) }
                 awaitStatus(context.queue(), id, TaskStatus.SUCCEEDED)
+            }
+        }
+
+        @Test
+        fun `health bean - a listener of the queue needs the health endpoint - the context starts, UP`() {
+            app.withUserConfiguration(HealthReportingListener::class.java).run { context ->
+                assertThat(context).hasNotFailed()
+                awaitSuccessfulPoll(context)
+            }
+        }
+
+        @Test
+        fun `health group - names the component, worker disabled and Boot's check of the group off - context starts`() {
+            // Arrange
+            val app =
+                app.withPropertyValues(
+                    "pendenz.worker.enabled=false",
+                    "management.endpoint.health.group.worker.include=pendenz",
+                )
+
+            // Act
+            app.withPropertyValues("management.endpoint.health.validate-group-membership=false").run { context ->
+                // Assert
+                assertThat(context).hasNotFailed()
             }
         }
 
@@ -421,6 +464,34 @@ class WorkerHealthTest {
     class ErrorInPoll {
         @Bean
         fun claimStrategy(): ClaimStrategy = ClaimStrategyWithoutItsLibrary()
+    }
+
+    /** Starts a coroutine beside the wait, supervised, and that coroutine throws. */
+    private class WakeUpStrategyWithAFailingCoroutine : WorkerWakeUpStrategy {
+        override suspend fun await(
+            types: Set<String>,
+            atMost: Duration,
+        ) {
+            supervisorScope { launch { error("the broker is gone") } }
+            WorkerWakeUpStrategy.POLLING.await(types, atMost)
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    class FailingCoroutine {
+        @Bean
+        fun wakeUpStrategy(): WorkerWakeUpStrategy = WakeUpStrategyWithAFailingCoroutine()
+    }
+
+    /** Would report the health of the application with every failed task. */
+    class HealthReporter(
+        @Suppress("unused") private val endpoint: HealthEndpoint, // the dependency is what the test needs
+    ) : TaskListener<Long>
+
+    @Configuration(proxyBeanMethods = false)
+    class HealthReportingListener {
+        @Bean
+        fun healthReporter(endpoint: HealthEndpoint): TaskListener<Long> = HealthReporter(endpoint)
     }
 
     @Configuration(proxyBeanMethods = false)

@@ -1,6 +1,7 @@
 package io.github.pendenzlib.spring.boot
 
 import io.github.pendenzlib.Pendenz
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
@@ -29,8 +30,8 @@ internal class PendenzHealthConfiguration {
         @Bean
         @ConditionalOnMissingBean(name = ["pendenzHealthIndicator"])
         fun pendenzHealthIndicator(
-            pendenz: Pendenz<*>,
-            lifecycle: PendenzWorkerLifecycle,
+            pendenz: ObjectProvider<Pendenz<*>>,
+            lifecycle: ObjectProvider<PendenzWorkerLifecycle>,
             properties: PendenzProperties,
         ): HealthIndicator {
             val tolerance = properties.health.pollTolerance
