@@ -714,3 +714,6 @@ Left as it is:
 Note of 2026-12-22: [ADR 0073](0073-the-default-names-of-the-schema.md) renames the
 column `every` of the recurrence table to `interval`, and the names in
 the code that carry it.
+
+Note of 2026-12-26: `REPEATABLE READ` is checked now, see the note of
+that day in [ADR 0059](0059-recurring-cycles.md).

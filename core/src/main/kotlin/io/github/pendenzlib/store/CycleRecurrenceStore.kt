@@ -49,7 +49,9 @@ public interface CycleRecurrenceStore {
     /**
      * Locks the row of [type] until the transaction ends and returns it, when it is switched on, read under
      * the lock; null for a row that is switched off or gone, and null without waiting when another
-     * transaction holds the row.
+     * transaction holds the row. In a transaction that keeps one snapshot, as under `REPEATABLE READ`, it
+     * throws when another transaction has locked the row through this function and committed since that
+     * snapshot: the caller would not see the cycle the other one planned.
      */
     public fun lockEnabled(
         transaction: StoreTransaction,

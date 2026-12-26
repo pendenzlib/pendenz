@@ -3,6 +3,8 @@ package io.github.pendenzlib.cycle
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.connection.ConnectionProvider
+import io.github.pendenzlib.connection.DataSourceConnectionProvider
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
@@ -12,6 +14,7 @@ import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.PostgresDatabase
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -41,6 +44,7 @@ import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Recurring cycles against PostgreSQL (ADR 0059, ADR 0069): the lock of a recurrence's row, the pass of a
@@ -83,9 +87,12 @@ class RecurringCycleEndToEndTest {
         }
 
     /** A queue on the tables of the test with both types and a source of three invoices for each. */
-    private fun queue(clock: Clock = this.clock): Pendenz<Long> =
+    private fun queue(
+        clock: Clock = this.clock,
+        connections: ConnectionProvider = DataSourceConnectionProvider(db.dataSource),
+    ): Pendenz<Long> =
         Pendenz.create(table) {
-            dataSource(db.dataSource)
+            connectionProvider(connections)
             enableCycles(cycleTable)
             enableRecurringCycles(recurrenceTable)
             clock(clock)
@@ -177,6 +184,91 @@ class RecurringCycleEndToEndTest {
 
                 assertThat(cyclesOf(sendInvoiceType)).isEqualTo(1)
             }
+
+        /**
+         * The second queue has read that no cycle is open, then the first one plans. The lock statement of the
+         * second, the first of its transaction, takes its snapshot before the first commits and gets the row
+         * after it. A lock on the table, taken by the first queue after its insert, holds the statement between
+         * the two; without it the same order is a matter of a moment.
+         */
+        @ParameterizedTest
+        @ValueSource(
+            ints = [
+                Connection.TRANSACTION_READ_COMMITTED,
+                Connection.TRANSACTION_REPEATABLE_READ,
+                Connection.TRANSACTION_SERIALIZABLE,
+            ],
+        )
+        fun `pass - another queue commits its plan while the row is being locked - one cycle is planned`(level: Int) =
+            runBlocking<Unit> {
+                // Arrange
+                queue().cycles.setRecurrence(sendInvoiceType, atThree)
+                val firstHasPlanned = CountDownLatch(1)
+                val secondHasWaited = AtomicBoolean()
+                val first =
+                    queue(
+                        connections =
+                            IsolatedConnections(level, beforeCommit = { connection ->
+                                if (firstHasPlanned.count > 0 && seesCycle(connection)) {
+                                    connection.createStatement().use { it.execute("LOCK TABLE $quotedRecurrences") }
+                                    firstHasPlanned.countDown()
+                                    awaitWaitingForRecurrences()
+                                    secondHasWaited.set(true)
+                                }
+                            }),
+                    )
+                var firstPass: Deferred<Int>? = null
+                val second =
+                    queue(
+                        connections =
+                            IsolatedConnections(level, afterRead = {
+                                if (firstPass == null) {
+                                    firstPass = scope.async(Dispatchers.IO) { first.runMaintenance() }
+                                    val planned = firstHasPlanned.await(10, TimeUnit.SECONDS)
+                                    check(planned) { "the first queue did not plan" }
+                                }
+                            }),
+                    )
+
+                // Act
+                second.runMaintenance()
+                firstPass!!.await()
+
+                // Assert
+                assertThat(secondHasWaited).describedAs("the second queue waited for the first").isTrue()
+                assertThat(cycles()).isEqualTo(1)
+            }
+
+        private val quotedRecurrences get() = "\"${recurrenceTable.name}\""
+
+        private fun seesCycle(connection: Connection): Boolean =
+            connection.createStatement().use { statement ->
+                statement.executeQuery("""SELECT 1 FROM "${cycleTable.name}"""").use { it.next() }
+            }
+
+        private fun awaitWaitingForRecurrences() {
+            val waiting =
+                "SELECT count(*) FROM pg_locks WHERE relation = '$quotedRecurrences'::regclass AND NOT granted"
+            await atMost Duration.ofSeconds(10) untilAsserted { assertThat(db.count(waiting)).isEqualTo(1) }
+        }
+    }
+
+    /** Runs every transaction at the isolation [level], with a hook before each commit and after each read. */
+    private class IsolatedConnections(
+        private val level: Int,
+        private val beforeCommit: (Connection) -> Unit = {},
+        private val afterRead: () -> Unit = {},
+    ) : ConnectionProvider {
+        private val connections = DataSourceConnectionProvider(db.dataSource)
+
+        override suspend fun <T> runInTransaction(block: (Connection) -> T): T =
+            connections.runInTransaction { connection ->
+                connection.transactionIsolation = level
+                block(connection).also { beforeCommit(connection) }
+            }
+
+        override suspend fun <T> runInReadTransaction(block: (Connection) -> T): T =
+            runInTransaction(block).also { afterRead() }
     }
 
     @Nested
