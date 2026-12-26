@@ -56,7 +56,9 @@ safety net; with the optional trigger from
 `PostgresNotifyWorkerWakeUpStrategy` from `pendenz-postgres-notify` as the
 worker's `wakeUpStrategy`, a task runs the moment its transaction
 commits, however long the poll interval is. Several workers on several
-JVMs can share one table. Every write bumps a `version` column; a worker only records
+JVMs can share one table; how the tasks spread over them is not
+balanced, least of all while a resource is
+[limited](#how-instances-share-a-limited-resource). Every write bumps a `version` column; a worker only records
 an outcome if the version it claimed is still current, so an operator's SQL
 always wins over a running worker.
 
@@ -936,6 +938,39 @@ has no end time; it lasts until the limit is raised.
 A cycle started from a query cannot apply `fromPayload`; its query names
 the resource, see [cycles](#cycles). The same holds for rates.
 
+### How instances share a limited resource
+
+A limit says how many tasks run at once, not on which instance. When a
+handler ends, the worker that ran it polls at once, and a worker without
+a running task polls every `pollInterval`. The first one therefore takes
+the free slot in most cases, and one instance can run a whole backlog
+while the other runs nothing. The throughput is the same, since the
+limit bounds it. Measured with two instances, 30 tasks of 200 ms and a
+limit of 2, five runs each:
+
+| Setting | Tasks per instance |
+|---|---|
+| `parallelism` 4, `pollInterval` 500 ms | 30 and 0 in three runs, 28 and 2 in two |
+| `parallelism` 4, `pollInterval` 50 ms | between 16 and 14 and 22 and 8 |
+| `parallelism` 1, `pollInterval` 500 ms | 16 and 14 or 15 and 15 |
+| no limit, `parallelism` 4, `pollInterval` 500 ms | 16 and 14 or 18 and 12 |
+
+It matters when the instances handle **different task types** on the same
+resource. A poll sees only the types registered on its queue, so the
+[priority](#fairness-and-priority) of a task has no effect on an instance
+that does not know its type. With the first setting and a backlog of 30
+tasks on one instance, the first of four tasks of priority 10 on the
+other started between 0.03 and 3.1 seconds after its enqueue, in five of
+ten runs only after the backlog had ended; with both types registered on
+both instances it started within 0.25 seconds in all five runs. A backlog that does not end can keep
+them waiting without a bound. Three settings avoid it:
+
+- both types are registered on both instances;
+- the `parallelism` of all instances that run one of the types stays, in
+  sum, below the limit, so that this type cannot hold every slot;
+- each type has a resource of its own, with limits that add up to what
+  the resource behind them takes.
+
 ## Resource rates
 
 A limit bounds how many tasks run at the same moment, not how many start
@@ -1134,6 +1169,11 @@ is still available as `FifoClaimStrategy` for teams that need arrival order.
 A task type that is cheap to run can set `claimBatchSize`, so a worker
 takes several of its tasks from one lane per visit instead of one; lanes
 still take turns.
+
+Both hold within one poll, which sees the task types registered on its
+queue. Instances with different types that share a limited resource do
+not weigh their tasks against each other, see
+[how instances share a limited resource](#how-instances-share-a-limited-resource).
 
 ## Replacing parts
 
