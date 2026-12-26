@@ -84,3 +84,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0076](0076-the-read-of-the-due-groups.md) | The read of the due groups | accepted |
 | [0077](0077-the-name-of-a-block-a-handler-reports.md) | The name of a block a handler reports | accepted |
 | [0078](0078-a-task-behind-the-block-it-reported.md) | A task behind the block it reported | accepted |
+| [0079](0079-the-health-of-a-worker.md) | The health of a worker | proposed |
