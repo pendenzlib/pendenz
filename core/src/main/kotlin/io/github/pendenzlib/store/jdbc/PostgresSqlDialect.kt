@@ -292,7 +292,15 @@ public object PostgresSqlDialect : SqlDialect {
                         AND c.$cycleStatus NOT IN ($ENDED))
                 ORDER BY r.$type
                 """.trimIndent(),
-            lockEnabled = "SELECT $row FROM $quotedTable WHERE $type = ? AND $enabled FOR UPDATE SKIP LOCKED",
+            // Writes the row unchanged: a transaction whose snapshot is older than another's plan then fails
+            // under REPEATABLE READ, where a lock alone leaves it a free row and no sight of that plan
+            lockEnabled =
+                """
+                UPDATE $quotedTable SET $enabled = $enabled
+                WHERE $type = (
+                    SELECT $type FROM $quotedTable WHERE $type = ? AND $enabled FOR UPDATE SKIP LOCKED)
+                RETURNING $row
+                """.trimIndent(),
         )
     }
 

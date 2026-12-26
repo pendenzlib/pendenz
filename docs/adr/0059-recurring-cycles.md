@@ -681,3 +681,29 @@ rule of this decision.
 Note of 2026-12-22: [ADR 0073](0073-the-default-names-of-the-schema.md) renames the
 column `every` of the recurrence table to `interval`, and the names in
 the code that carry it.
+
+Note of 2026-12-26: the case left as it is above, a second cycle under
+`REPEATABLE READ`, is reproduced and fixed. A test holds the lock
+statement of one queue between its snapshot and the lock of the row
+until another queue has committed its plan. With `REPEATABLE READ` two
+cycles were planned, with `READ COMMITTED` and `SERIALIZABLE` one. A
+`ConnectionProvider` of the application is not needed for it: the
+library sets no isolation level, so a pool or a database whose default
+is `REPEATABLE READ` has the same effect.
+
+The statement that locks the row now also writes it, without a change.
+PostgreSQL then refuses the lock to a transaction whose snapshot is
+older than that write, with a serialization failure. The pass logs it
+as a recurrence that could not be planned for, and the next pass finds
+the planned cycle. What follows from it:
+
+- every planned cycle writes one row version of the recurrence table,
+  and an `UPDATE` trigger of the application on that table fires;
+- the privileges are the same, `SELECT` and `UPDATE`;
+- a dialect of an application that locks without writing keeps the
+  case.
+
+Rejected: that the library sets `READ COMMITTED` itself, because a
+transaction it joins has begun already and its level belongs to the
+application; and a line in the documentation alone, because a second
+cycle comes without an error.

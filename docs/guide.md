@@ -303,7 +303,7 @@ what the application uses.
 | archive table of a retention rule | `INSERT` | moving finished tasks into it |
 | cycle table (`enableCycles`) | `SELECT`, `INSERT`, `UPDATE` | starting, planning, pausing, finishing and cancelling cycles; the pass for cycles locks rows with `FOR UPDATE` |
 | | `DELETE` | a task type with a retention rule, whose finished cycles go with their tasks |
-| recurrence table (`enableRecurringCycles`) | `SELECT`, `UPDATE` | the pass for cycles, which locks the row with `FOR UPDATE` while it plans; it writes nothing into it |
+| recurrence table (`enableRecurringCycles`) | `SELECT`, `UPDATE` | the pass for cycles, which locks the row while it plans and writes it without a change; an `UPDATE` trigger on the table fires for every planned cycle |
 | | `INSERT` | a recurrence declared on the builder; `cycles.setRecurrence` |
 | | `DELETE` | `cycles.removeRecurrence` |
 | limit table (`enableResourceLimits`) | `SELECT` | every poll |

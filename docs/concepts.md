@@ -719,7 +719,10 @@ which of the queues plans.
 
 One read per pass finds the types without an open cycle; each of them
 is planned for in a transaction of its own under the lock of its row,
-so of two queues that run the pass at once one plans. A row
+so of two queues that run the pass at once one plans. The lock writes
+the row without a change; under `REPEATABLE READ` the second queue can
+therefore fail with a serialization failure, which the pass logs, and
+its next pass finds the planned cycle. A row
 that no rule can be read from, in a table without the generated check
 constraints, leaves its type without a cycle; the other rows are
 planned and the pass logs one line at `ERROR` with the number of such

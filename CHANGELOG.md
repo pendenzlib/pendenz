@@ -322,7 +322,9 @@ Before 1.0, a minor version may break the API; every break is named here.
   `Builder.cycleRecurrence` declares a row that is inserted where the
   type has none. The cycles carry `recurrence:<type>` as creator and
   wait for the last one with `AwaitedPredecessorEnd.ANY`; the listener hears
-  `onCycleMoved` with `QueueOperation.PLAN_CYCLE`.
+  `onCycleMoved` with `QueueOperation.PLAN_CYCLE`. A pass that plans
+  writes the row without a change, so that two queues plan one cycle
+  under `REPEATABLE READ` as well.
 - `CycleRecurrenceTable` with `CycleRecurrenceColumnMapping`,
   `PostgresDdlGenerator.createCycleRecurrenceTable` and
   `QueueSchema.cycleRecurrences`; the schema check reports the table
