@@ -1,6 +1,7 @@
 package io.github.pendenzlib.examples.demo
 
 import io.github.pendenzlib.ExponentialBackoffRetryPolicy
+import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.Retention
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.payload.PayloadColumn
@@ -52,4 +53,12 @@ object Billing {
                         ),
                 ),
         )
+
+    /** Registers the handler on [builder]: of the queue on the database, and of the one in memory in a test. */
+    fun registerHandlers(
+        builder: Pendenz.Builder<Long>,
+        mailServer: MailServer,
+    ) {
+        builder.register(SEND_INVOICE_TYPE) { ctx, invoice -> mailServer.send(invoice, attempt = ctx.attempt) }
+    }
 }

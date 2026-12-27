@@ -206,6 +206,9 @@ public class TaskContext<ID : Any>
             /**
              * A builder for the test of a retry policy, a listener or a handler (ADR 0083). Unless set, the
              * attempt is 1, the priority 0, `dueAt` and `createdAt` are [claimedAt] and everything else is null.
+             *
+             * The context belongs to no queue: [TaskContext.enqueue] and [TaskContext.startCycle] throw an
+             * [IllegalStateException] on it. A handler that calls them is tested through [Pendenz.runPending].
              */
             @JvmStatic
             public fun <ID : Any> builder(
