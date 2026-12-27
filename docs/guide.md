@@ -1449,6 +1449,93 @@ sweep as well. An application that keeps what belongs to a cycle for
 longer than the tasks gives the type `Retention.keep()` and removes old
 tasks with a statement of its own.
 
+## Sensitive data
+
+A task is stored as readable text, and its row stays until a retention
+rule removes it. Whoever can read the task table, a backup or an archive
+table reads every payload in it, those of tasks that finished long ago
+included. What to put into a task is therefore also a decision about who
+may see it, and for how long.
+
+**Store a reference instead of the data.** A payload with an id, whose
+handler reads the rest when it runs, leaves names, addresses and account
+numbers in the table that already protects them, and a deletion there
+needs no second one here. Passwords, access tokens and signed URLs do
+not belong in a task: the handler takes them from the configuration or
+the secret store of the application.
+
+The payload is not the only column that takes what the application gives
+it:
+
+| Column | Where its content comes from |
+|---|---|
+| `result`, `provenance` | the handler; a refused result is stored as well |
+| `preview` | the type's `preview`, computed from the payload |
+| `last_error` | the exception of the last failed attempt, see [What `last_error` says](#what-last_error-says) |
+| `status_reason` | the reason of a hold, a cancel, a deferral or a refused result, stored as given |
+| `created_by`, `resumed_by` | the actor; a user id says as much to the application as an e-mail address |
+| `idempotency_key`, `correlation_id`, `lane`, `resource` | the enqueue or the task type |
+
+**Remove what is finished.** The default, `Retention.keep()`, removes
+nothing. `Retention.delete` with a short period limits what a copy of
+the table holds. `Retention.archive` only moves the rows: Pendenz
+deletes nothing from the archive table, so the application needs a rule
+of its own for it. Rows that are `ON_HOLD` stay until somebody decides
+about them. See [Retention](#retention).
+
+**Encrypt a payload that has to be in the row.** A `PayloadCodec` around
+the one of the type does it. The column is `jsonb`, so the encrypted text
+is stored as a JSON string. `textCipher` stands for the application's
+encryption, which also holds the key:
+
+```kotlin
+class EncryptedPayloadCodec<P : Any>(
+    private val codec: PayloadCodec<P>,
+    private val textCipher: TextCipher,
+) : PayloadCodec<P> {
+    override fun encode(payload: P): String = JsonPrimitive(textCipher.encrypt(codec.encode(payload))).toString()
+
+    override fun decode(text: String): P =
+        codec.decode(textCipher.decrypt(Json.parseToJsonElement(text).jsonPrimitive.content))
+}
+
+val sendInvoiceType = TaskType
+    .builder("send-invoice", EncryptedPayloadCodec(KotlinxJsonPayloadCodec.of<SendInvoice>(), textCipher))
+    .retention(Retention.delete(Duration.ofDays(30)))
+    .build()
+```
+
+- The codec covers the payload alone. A result is encrypted by the codec
+  of its `TaskResultConfig`; the other columns of the table above are
+  stored as they are.
+- SQL can no longer read the payload, nor write it: a cycle started from
+  a query does not fit such a type, and a `PayloadMigrator` receives the
+  encrypted document.
+- A key has to stay available as long as a row encrypted with it may
+  still run. Rows written before the change are not encrypted, and this
+  codec cannot read them; a new task type, or a codec that recognises
+  both forms, lets them finish.
+- A tool of `pendenz-mcp` decodes its arguments with the codec of the
+  type unless it is given one: pass the inner codec as `arguments` of
+  `tool(...)`.
+
+**Limit who reads the table.** The queue's user needs the
+[privileges listed above](#privileges-of-the-queues-user) and no more. A
+role that only watches the queue can get `SELECT` on single columns, or
+on a view without the payload, instead of on the table.
+
+**Check what leaves the table.**
+
+- The log: for a write the database refuses, the exception of the driver
+  can quote the whole row. `logServerErrorDetail=false` in the JDBC URL
+  leaves that detail out, see
+  [When the outcome cannot be written](#when-the-outcome-cannot-be-written).
+  The reason of a hand-over is logged too, at `INFO`.
+- An agent: `get_task` of `pendenz-mcp` returns the result, the
+  provenance and the preview of the tasks the agent created and of their
+  follow-ups. `errorTextFilter` and `reasonTextFilter` do not apply to
+  these three, see [`agents.md`](agents.md).
+
 ## Payload versions
 
 A payload class changes over time, for example by a new mandatory
