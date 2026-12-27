@@ -66,7 +66,7 @@ reasons, ADR 0082 the rules for nested types, files and first words;
   what may be missing, `create` for a new object or SQL text, `resolve`
   for a value derived from the arguments. Five forms have no verb: the
   setters of a builder, the functions of a companion object that create
-  the type (`of`), conversions with `to`/`as`, callbacks with `on`, and
+  the type (`of`) and are not private, conversions with `to`/`as`, callbacks with `on`, and
   `@Bean` functions. The verbs are listed in `NameRules.VERBS`; a new one
   is added there and to the table of ADR 0070. `Or` joins no two
   behaviours; the only `Or` is `...OrNull`.

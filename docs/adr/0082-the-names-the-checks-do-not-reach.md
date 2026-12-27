@@ -680,6 +680,44 @@ old name in the file.
 
 - `formatForLog` stands in the core and in `pendenz-mcp`, which cannot see
   the internal one.
-- The bean names of the nested configurations were not tried.
 - ADRs that show code with the old names keep it. ADR 0013 and ADR 0041,
   which decided two of the renamed functions, have a note.
+
+## Noted in the review of the implementation (2026-12-27)
+
+The token by token comparison of the sources before and after the renames
+shows, beside the names, only the changes of form named above. The lists of
+names agree with the compiled classes, with one exception below.
+
+### Fixed
+
+- `Worker.promotionPass` kept its name when its type became
+  `PromotionRepairPassFactory`. It is `promotionRepairPassFactory`, and the
+  KDoc of the poll speaks of the pass.
+- A nested type counted as a variant when the name of the outer type stood
+  anywhere behind the colon, as in `Row : Comparable<Backlog>`. Only a
+  supertype counts.
+- A function whose receiver has parentheses, `(() -> Unit).runTwice()`, was
+  not read, or read under another name. An annotation with nested
+  parentheses hid the `@Bean` in front of it. No source had either.
+
+### Decided with the review
+
+- **A private function of a companion object** needs a verb. It creates the
+  type for no caller. `JacksonPayloadCodec.defaultMapper` is
+  `createDefaultMapper`.
+- **The class `@file:JvmName` names** ends in `Utils` and is a line in the
+  list of names. `JavaHandlers` is `JavaHandlerUtils`; the public name for
+  Java was in no list, since no Kotlin declaration has it.
+- **The message for an unknown first word** names `NameRules.VERBS`. Of the
+  106 verbs, 70 have no line in the tables of ADR 0070; a new one gets one.
+
+### Left
+
+- `InMemoryRow.resumeRow`, which the blind reader marked twice: whether it
+  ends a pause, a delay or a failure. `resume` is the word of the project
+  for the end of a hold, and the class is internal.
+
+The bean names of the nested configurations follow the classes, such as
+`PendenzAutoConfiguration$WorkerConfiguration` behind the package. Tried
+with a context of the starter on PostgreSQL.
