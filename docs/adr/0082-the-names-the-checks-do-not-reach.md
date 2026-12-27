@@ -76,6 +76,16 @@ asked which names it could not explain.
 
 One run each; how far a second run would agree was not measured.
 
+**The new names, read the same way.** With the renames below applied to
+the signatures, four such readers got the lines with a new name, 203
+with overloads. They marked 26. Three marks came from the script, which
+had mixed up nested types of the same name; read again with the right
+names, these three were clear. Four names were changed for what the
+readings showed. Three of the names chosen instead,
+`PromotionRepairPass`, `WorkerPollState` and `resumeLaneAfterPause`, were
+marked again: they say more than the names before and still need their
+KDoc.
+
 ## Decision
 
 The rules of ADR 0070 reach nested types, files without a type and
@@ -128,7 +138,11 @@ stack trace: today the class of `Due.kt` is `DueKt`.
   for the properties of the same name. The list begins with the 106 first
   words that remain after the renames below, among them `allows`, `has`,
   `holds` and `keeps` of five yes/no functions. A new verb is added to
-  the list and to the table of ADR 0070 with its meaning.
+  the list and to the table of ADR 0070 with its meaning. The renames
+  bring six: `acquire` takes a lock of the database, `assign` writes
+  values into objects given, `escape` makes a text safe for a syntax,
+  `notify` calls listeners, `sleep` waits for a time, `visit` walks a
+  graph.
 - **`Or` joins no two behaviours.** The only `Or` is `...OrNull`.
 - **A function that returns SQL text begins with `create`**, as ADR 0070
   has it, and what follows names a piece of SQL, not the operation:
@@ -153,8 +167,10 @@ Overloads are one line.
 `NameRulesTest` compares it with the sources and fails for a name that
 is missing in the file and for a line that is no longer in the sources;
 the message prints both. The Gradle task `namesDump` writes the file,
-as `apiDump` does for the public API. The file proves that a name was
-seen in the diff, not that it is good.
+as `apiDump` does for the public API. The file is an input of the test
+task, as `src/main/kotlin` is today: a merge that loses a line of it
+changes no source, and the test would otherwise be taken from the cache.
+The file proves that a name was seen in the diff, not that it is good.
 
 ### Reading blind
 
@@ -191,7 +207,7 @@ of the two readings marked, held against its KDoc and its body. Owners
 are given with their names of today. A function follows its type where
 both change.
 
-**Public**, 22 names:
+**Public types and functions**, 22 names:
 
 | Today | New | Why |
 |---|---|---|
@@ -204,7 +220,7 @@ both change.
 | `CycleService.resumeHeld` | `resumeHeldTasks` | held what |
 | `CyclesJava.resumeHeld` | `resumeHeldTasks` | follows |
 | `CycleStore.pausePlannedCycle` | `updatePausedMark` | with `paused = false` it ends the pause |
-| `CycleStore.releaseLane` | `resumePausedLane` | `release` is the return of a claim |
+| `CycleStore.releaseLane` | `resumeLaneAfterPause` | `release` is the return of a claim; `resumeLane` of `TaskStore` resumes held tasks and records who did |
 | `CycleStore.countLane` | `countTasksByStatus` | counts the tasks of a lane, not lanes |
 | `CycleStore.runPlannedCycleStart` | `runExclusiveCycleStart` | says what the store adds: no other start in between |
 | `CycleRecurrenceStore.lockEnabled` | `lockEnabledRecurrence` | reads as a flag |
@@ -217,6 +233,19 @@ both change.
 | `PendenzProperties.ScheduleSettings` | `ScheduleProperties` | last word on neither list |
 | `PendenzProperties.Metrics` | `MetricsProperties` | as its siblings |
 | `PendenzProperties.Health` | `HealthProperties` | the name of a type of Spring Boot |
+
+**Public properties**, 7. ADR 0071 has a property that holds the
+statement of a store function follow the name of the function:
+
+| Today | New |
+|---|---|
+| `TaskSql.release` | `releaseClaim` |
+| `CycleSql.pausePlannedCycle` | `updatePausedMark` |
+| `CycleSql.releaseLane` | `resumeLaneAfterPause` |
+| `CycleSql.countLane` | `countTasksByStatus` |
+| `CycleRecurrenceSql.lockEnabled` | `lockEnabledRecurrence` |
+| `CycleRecurrenceSql.readTypesToPlanFor` | `readTypesWithoutOpenCycle` |
+| `ResourceLimitSql.lockClaims` | `acquireClaimLock` |
 
 The setter of `TaskType.Builder` and the constructors stay.
 `BlockingTaskInterceptor` and the other marks of the Java facade stay
@@ -239,10 +268,10 @@ with the decision ADR 0070 left open.
 | `ExpiredLockPass.Read` | `DecidedExpiredLock` | participle alone |
 | `ExpiredLockRecorder.Failed` | `RecordedExpiredLock` | participle alone |
 | `ExpiredLockRecorder.NextAttempt` | `NextAttemptPlan` | is the decision about an attempt, or that there is none |
-| `PollTracker.Polls` | `PollState` | plural; holds two times |
-| `PromotionPass` | `FailedPromotionPassFactory` | creates one object per poll; is not a pass |
-| `PromotionPass.Repair` | `FailedPromotionPassRunner` | runs the passes behind one poll and bounds them |
-| `PromotionPass.Pass` | `FailedPromotionPass` | the pass itself |
+| `PollTracker.Polls` | `WorkerPollState` | plural; `FairClaimStrategy` has a `PollState` |
+| `PromotionPass` | `PromotionRepairPassFactory` | creates one object per poll; is not a pass |
+| `PromotionPass.Repair` | `PromotionRepairPassRunner` | runs the passes behind one poll and bounds them |
+| `PromotionPass.Pass` | `PromotionRepairPass` | the pass itself; `FailedPromotionPass` would read as a pass that failed |
 | `TaskRunner.Heartbeat` | `HeartbeatState` | the job and two flags |
 | `PostgresNotifyWorkerWakeUpStrategy.Waiter` | `WaitingWorker` | last word on neither list |
 | `PendenzAutoConfiguration.BigintQueue` | `BigintQueueConfiguration` | a class of `@Bean` functions, not a queue |
@@ -255,7 +284,7 @@ with the decision ADR 0070 left open.
 | `ExposedType` | `ExposedTaskType` | type of what |
 | `PromotionBoundException` | `PromotionLimitException` | a bound reads as "bound to"; ADR 0071 has `Limit` |
 
-`FailedPromotionPassFactory`, `...Runner` and `FailedPromotionPass` say
+`PromotionRepairPassFactory`, `...Runner` and `PromotionRepairPass` say
 what the three objects are: the first is held by the worker, the second
 lives for one poll and bounds how many passes follow it, the third is
 one pass. `ExpiredLockPass` beside it keeps its name.
@@ -271,7 +300,7 @@ one pass. `ExpiredLockPass` beside it keeps its name.
 | `PromotionPass.Repair.runAfterFailedPoll` | `runPass` | says when, not what |
 | `PromotionPass.Pass.tryPromote` | `promoteWithinLimits` | three functions with one signature |
 | `PromotionPass.Pass.write` | `promoteInTransaction` | three functions with one signature |
-| `Worker.keepOrGiveBack` | `releaseClaimedTasksWhenStopping` | two behaviours, neither with its object |
+| `Worker.keepOrGiveBack` | `releaseClaimedTasks` | two behaviours, neither with its object; the caller asks whether the worker is stopping, and the function only releases |
 | `Worker.claimLoop` | `runClaimLoop` | no verb |
 | `Worker.pollOnce` | `pollWithRepeats` | repeats after a pass; `Once` says the opposite |
 | `Worker.pollSafely` | `pollAndLogFailure` | safe against what |
@@ -488,7 +517,8 @@ one detail that the KDoc gives.
 - Behaviour, statements, tables, columns, configuration keys, meters
   and tools. `pendenz.worker.*` binds to `WorkerProperties` through the
   property `worker`, whose name does not change.
-- Properties, parameters and constants follow ADR 0071. They are not in
+- Properties, parameters and constants follow ADR 0071; apart from the
+  seven above none changes. They are not in
   the list of names.
 - Test names and test classes.
 - Whether a name is good is judged by a reader. No check here would have
@@ -512,8 +542,8 @@ one detail that the KDoc gives.
   - the sources of each published module and each example as they are:
     no finding.
 - The existing case "nested type of one word - no finding" is removed.
-- `apiCheck` differs in the 22 names of the first table and in nothing
-  else. The tests of every module pass with no change but the names.
+- `apiCheck` differs in the 22 names and the 7 properties of the public
+  tables and in nothing else. The tests of every module pass with no change but the names.
 
 ## Rejected alternatives
 
@@ -547,6 +577,13 @@ one detail that the KDoc gives.
   store in Java without `@Override` on `runExclusiveCycleStart` or
   `runExclusivePlanning`, which have a default, compiles and is no longer
   called there; the changelog says so. Derived from the language.
+- **A custom dialect** that calls a constructor of one of the four SQL
+  types with named arguments, or reads one of their properties, renames
+  seven of them. Positional calls compile unchanged.
+- **The metadata of the starter**: `spring-configuration-metadata.json` is
+  written by hand and names the classes of `PendenzProperties`. Four of
+  them change there as well. The keys stay. `PendenzPropertiesMetadataTest`
+  does not compare the class names; it gets a case for them.
 - **Bean names of the starter**: Spring names a nested configuration
   class after the class, so the internal names of seven beans change.
   Derived, not tried. The `@Bean` functions keep theirs.
@@ -589,5 +626,8 @@ Each with the proposal this draft follows.
    listed, and one that turns out to be wrong during the implementation
    is changed and recorded here (proposed). Alternative: each is
    confirmed before.
-9. The examples follow the rules without the lists of last words
+9. The six new verbs `acquire`, `assign`, `escape`, `notify`, `sleep` and
+   `visit` join the list (proposed). Alternative: the six functions
+   keep to verbs already in use, such as `lock` for `acquire`.
+10. The examples follow the rules without the lists of last words
    (proposed). Alternative: only the names reported today change.
