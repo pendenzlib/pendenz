@@ -35,6 +35,8 @@ or change settings on GitHub are done by the maintainer, not by an AI tool.
       release do what the text around them says. The build compiles the
       Kotlin and Java ones and runs the SQL recipes; what an example does
       when it runs is not tested.
+- [ ] The links to other sites in `README.md` and `docs/` still lead where
+      they should. The build checks only the links between the files.
 - [ ] The table "Requirements" in `README.md` matches the version catalog
       and the workflows.
 
