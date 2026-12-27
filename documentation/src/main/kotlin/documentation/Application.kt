@@ -301,6 +301,12 @@ interface JdbcStatements {
     ): Int
 }
 
+interface TextCipher {
+    fun encrypt(text: String): String
+
+    fun decrypt(text: String): String
+}
+
 interface Billing {
     fun send(invoiceId: Long)
 }
@@ -333,6 +339,7 @@ val payments: PaymentService get() = notRun
 val github: GithubClient get() = notRun
 val agentSwitch: AgentSwitch get() = notRun
 val jdbc: JdbcStatements get() = notRun
+val textCipher: TextCipher get() = notRun
 
 // Data of the application
 
