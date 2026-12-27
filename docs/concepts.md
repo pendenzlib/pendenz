@@ -205,9 +205,12 @@ The query yields the payload columns of the type in their declared
 order. For a JSON type that is one column, the document:
 
 ```kotlin
-CycleTaskDefinition.query(
-    "SELECT jsonb_build_object('customerId', c.id) AS payload FROM customer c WHERE c.active",
-    resource = "'customer:' || (q.payload->>'customerId')",
+pendenz.cycles.start(
+    notifyType,
+    CycleTaskDefinition.query(
+        "SELECT jsonb_build_object('customerId', c.id) AS payload FROM customer c WHERE c.active",
+        resource = "'customer:' || (q.payload->>'customerId')",
+    ),
 )
 ```
 
@@ -414,7 +417,9 @@ val january = pendenz.cycles.plan(sendInvoiceType) {
     description = "January invoices"
 }
 jdbc.update("INSERT INTO invoice_run (cycle_id, period) VALUES (?, ?)", january, LocalDate.of(2027, 1, 1))
+```
 
+```kotlin
 cycleSource(sendInvoiceType) { cycle ->
     CycleTaskDefinition.query(
         "SELECT i.id, c.name FROM invoice i JOIN customer c ON c.id = i.customer_id " +
@@ -923,7 +928,7 @@ skips tasks whose resource is full; an operator changes the limit with
 SQL, effective at the next poll:
 
 ```kotlin
-val sendInvoiceType = TaskType.withColumnPayload<SendInvoice>(..., resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 4))
+val sendInvoiceType = TaskType.withJsonPayload<SendInvoice>("send-invoice", resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 4))
 val notifyType = TaskType.withJsonPayload<Notify>("notify", resource = TaskResourceAssignment.fromPayload({ "customer:${it.customerId}" }, "customer:%", 2))
 ```
 
@@ -999,12 +1004,15 @@ A type that needs both gives both, here one call at a time and at most
 ten a minute per partner:
 
 ```kotlin
-resource = TaskResourceAssignment.fromPayload(
-    { "partner:${it.partner}" },
-    "partner:%",
-    maxRunning = 1,
-    maxStarts = 10,
-    period = Duration.ofMinutes(1),
+val syncCustomerType = TaskType.withJsonPayload<SyncCustomer>(
+    "sync-customer",
+    resource = TaskResourceAssignment.fromPayload(
+        { "partner:${it.partner}" },
+        "partner:%",
+        maxRunning = 1,
+        maxStarts = 10,
+        period = Duration.ofMinutes(1),
+    ),
 )
 ```
 
