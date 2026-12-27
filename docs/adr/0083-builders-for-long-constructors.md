@@ -1,6 +1,6 @@
 # Builders for long constructors
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-27
 
 ## Context
@@ -167,24 +167,23 @@ override fun createTaskSql(...): TaskSql =
   builder or a line with its reason.
 - `docs/java.md`, `docs/concepts.md` and `CHANGELOG.md` change.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-27)
 
-Each with the proposal this draft follows.
+The maintainer accepted the ADR with all of its proposals.
 
-1. The bound is eight parameters (proposed). Alternative: seven, which
-   adds three types counted by hand: `CycleRecurrenceSetting`,
-   `ResourceRateSql` and `OperatorMove`.
-2. `TaskSql` and `CycleSql` get `toBuilder()` (proposed). Alternative:
-   nothing, since the interface of a dialect may still break before 1.0;
-   the two tests keep their functions.
-3. `TaskContext.builder` takes `claimedAt` as required (proposed).
-   Alternative: the current time as a default, which makes a test depend
-   on the clock.
-4. `TaskRecord` and `CycleRecord` get a builder (proposed). Alternative:
-   none; an application writes a helper for its tests, or reads the
-   record from the in-memory store.
-5. `NewTask`, `ClaimedTask` and `NewCycle` get none (proposed).
-   Alternative: they get one too, for the test of a store or a claim
-   strategy of an application.
-6. `CycleEvent` gets none (proposed). Alternative: one, so that the rule
-   needs no judgement of how many values a caller leaves out.
+1. The bound is eight parameters. Not taken: seven, which adds three
+   types counted by hand: `CycleRecurrenceSetting`, `ResourceRateSql`
+   and `OperatorMove`.
+2. `TaskSql` and `CycleSql` get `toBuilder()`. Not taken: nothing, since
+   the interface of a dialect may still break before 1.0; the two tests
+   keep their functions.
+3. `TaskContext.builder` takes `claimedAt` as required. Not taken: the
+   current time as a default, which makes a test depend on the clock.
+4. `TaskRecord` and `CycleRecord` get a builder. Not taken: none; an
+   application writes a helper for its tests, or reads the record from
+   the in-memory store.
+5. `NewTask`, `ClaimedTask` and `NewCycle` get none. Not taken: they get
+   one too, for the test of a store or a claim strategy of an
+   application.
+6. `CycleEvent` gets none. Not taken: one, so that the rule needs no
+   judgement of how many values a caller leaves out.

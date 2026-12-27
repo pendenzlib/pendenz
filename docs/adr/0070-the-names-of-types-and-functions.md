@@ -236,12 +236,20 @@ facade, see "What stays as it is".
 - **A nested type is read with its outer type**: `Retention.Keep`,
   `TaskType.Builder`, `TaskRunOutcome.Succeeded`. The rules hold for
   the two names together.
+
+  Note of 2026-12-27: [ADR 0082](0082-the-names-the-checks-do-not-reach.md)
+  replaces this rule. A nested type follows the rules of a top-level
+  type, apart from `Builder`, a variant of its outer type and two enums.
 - **A file with one top-level type has its name.** A file with
   several has the name of the type the others serve. A type and its
   file are renamed in one commit; detekt's rule
   `MatchingDeclarationName` checks the first half. The new names of
   the three files that have the name of none of their types are
   chosen during the implementation.
+
+  Note of 2026-12-27: [ADR 0082](0082-the-names-the-checks-do-not-reach.md)
+  adds that every file holds a type, and that a function without one
+  stands in an object ending in `Utils`.
 
 ### Words of the project in a name
 
@@ -799,6 +807,10 @@ old name in string literals, resources and Markdown:
   builder and a function of a companion are recognised by where they
   stand. The test checks the one form that is exact, a preposition
   alone.
+
+  Note of 2026-12-27: [ADR 0082](0082-the-names-the-checks-do-not-reach.md)
+  introduces this list, since the test sees where a function stands.
+
 - **Keep the old public names as deprecated type aliases for a
   release.** An application on 0.5.0 would compile with warnings.
   Not taken: 0.6.0 already breaks the packages (ADR 0062) and the

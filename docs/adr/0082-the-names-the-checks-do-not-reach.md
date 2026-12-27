@@ -1,6 +1,6 @@
 # The names the checks do not reach
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-27
 
 ## Context
@@ -599,35 +599,34 @@ one detail that the KDoc gives.
   `name-review`, `adr-implement`, `implementation-review`; the README
   and the guides follow the public names; `CHANGELOG.md` lists them.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-27)
 
-Each with the proposal this draft follows.
+The maintainer accepted the ADR with all of its proposals.
 
 1. `TaskType.json` and `TaskType.columns` become `withJsonPayload` and
-   `withColumnPayload` (proposed). Alternatives: only `columns` changes,
-   to `withColumns`; both stay, as an exception.
-2. The names of nested types follow the rules of top-level types
-   (proposed). Alternative: public nested types keep the reading with
-   their outer type, and the four classes of `PendenzProperties` stay.
-3. A function without a type stands in an object `...Utils`
-   (proposed). Alternative: files of functions stay allowed, named
-   `...Utils.kt` or `...Extensions.kt`.
-4. The list of names holds every visibility (proposed). Alternative:
-   internal names only, since `*.api` holds the public ones; private
-   names, `freeze` and `keepOrGiveBack` among them, stay unseen then.
-5. `namesDump` writes the list (proposed). Alternative: the lines are
-   added by hand from the message of the test, which is slower and
-   makes sure that each is read.
-6. The blind reading is a step of the skills (proposed). Alternative:
-   only on request, before a release.
-7. The first words are checked against a list (proposed). Alternative:
-   only `Or` and the nouns found today are checked.
+   `withColumnPayload`. Not taken: only `columns` changes, to
+   `withColumns`; both stay, as an exception.
+2. The names of nested types follow the rules of top-level types. Not
+   taken: public nested types keep the reading with their outer type,
+   and the four classes of `PendenzProperties` stay.
+3. A function without a type stands in an object `...Utils`. Not taken:
+   files of functions stay allowed, named `...Utils.kt` or
+   `...Extensions.kt`.
+4. The list of names holds every visibility. Not taken: internal names
+   only, since `*.api` holds the public ones; private names, `freeze`
+   and `keepOrGiveBack` among them, stay unseen then.
+5. `namesDump` writes the list. Not taken: the lines are added by hand
+   from the message of the test, which is slower and makes sure that
+   each is read.
+6. The blind reading is a step of the skills. Not taken: only on
+   request, before a release.
+7. The first words are checked against a list. Not taken: only `Or` and
+   the nouns found today are checked.
 8. The names in the tables for names that are not public are taken as
    listed, and one that turns out to be wrong during the implementation
-   is changed and recorded here (proposed). Alternative: each is
-   confirmed before.
-9. The six new verbs `acquire`, `assign`, `escape`, `notify`, `sleep` and
-   `visit` join the list (proposed). Alternative: the six functions
-   keep to verbs already in use, such as `lock` for `acquire`.
-10. The examples follow the rules without the lists of last words
-   (proposed). Alternative: only the names reported today change.
+   is changed and recorded here. Not taken: each is confirmed before.
+9. The six new verbs `acquire`, `assign`, `escape`, `notify`, `sleep`
+   and `visit` join the list. Not taken: the six functions keep to verbs
+   already in use, such as `lock` for `acquire`.
+10. The examples follow the rules without the lists of last words. Not
+    taken: only the names reported today change.
