@@ -324,16 +324,23 @@ The ids of the generated tables are identity columns or
 written with `bigserial` needs `USAGE` on its sequence for the user
 that inserts.
 
-Three things run with privileges this list does not name:
+Four things run with privileges this list does not name:
 
 - A cycle started from a query (`CycleTaskDefinition.query`) reads the tables
   of the application in the queue's statement; its user needs `SELECT`
   on them.
 - The calls that take a `Connection` of the application, such as
   `enqueue` in its transaction, run as the user of that connection.
-- The generated views and functions of `PostgresOperatorDdlGenerator` run with
+- The generated functions of `PostgresOperatorDdlGenerator` run with
   the privileges of whoever calls them: an operator who calls
   `_restart` needs `UPDATE` on the task table.
+- The generated views read the task table with the privileges of the
+  view's owner. A role with `SELECT` on a view alone sees what the view
+  shows, without a privilege on the table: `_failures` has the error
+  texts and status reasons, `_on_hold` the previews and results as well.
+  After `ALTER VIEW ... SET (security_invoker = true)` PostgreSQL checks
+  the role that reads the view instead, which then needs `SELECT` on the
+  task table too.
 
 The schema check does not compare privileges. A table or column the
 user may not use at all is reported as missing; a table it may read
