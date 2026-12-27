@@ -45,6 +45,8 @@ tasks.withType<Test>().configureEach {
         .files(fileTree("names"))
         .withPropertyName("listOfNames")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // Only the order when both are asked for: a build alone does not write the list, so a missing line fails
+    mustRunAfter("namesDump")
 }
 
 val nameTool =

@@ -701,6 +701,10 @@ names agree with the compiled classes, with one exception below.
   not read, or read under another name. An annotation with nested
   parentheses hid the `@Bean` in front of it. No source had either.
 
+- `./gradlew namesDump build` failed, since the tests read the file the task
+  writes and no order was declared. The tests run after `namesDump` when
+  both are asked for. Found by the general review of the diff.
+
 ### Decided with the review
 
 - **A private function of a companion object** needs a verb. It creates the
