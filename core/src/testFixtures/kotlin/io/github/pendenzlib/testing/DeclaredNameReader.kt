@@ -9,11 +9,12 @@ object DeclaredNameReader {
         Regex("""(?<!:)\b(companion\s+object|class|interface|object|typealias)\b[ \t]*([A-Za-z_]\w*)?""")
     private val functionHeader = Regex("""\bfun\s+(?!interface\b)""")
     private val identifier = Regex("""[A-Za-z_]\w*""")
-    private val constructorStart = Regex("""\s*((public|internal|private|protected)\s+|@\w+\s+)*(constructor\s*)?\(""")
+    private val constructorStart =
+        Regex("""\s*((public|internal|private|protected)\s+|@\w+(\s*\([^()]*\))?\s+)*(constructor\s*)?\(""")
     private val modifierWord =
         Regex(
             """@[\w.:]+(\s*\([^()]*\))?|\b(public|internal|private|protected|override|suspend|inline|open|""" +
-                """abstract|final|operator|infix|tailrec|external)\b""",
+                """abstract|final|operator|infix|tailrec|external|data|sealed|enum|annotation|value|inner|fun)\b""",
         )
     private val modifiersAtEnd = Regex("""((${modifierWord.pattern})\s+)+$""")
 
@@ -33,6 +34,8 @@ object DeclaredNameReader {
         val nameOffset: Int,
         val supertypes: String,
         val body: IntRange,
+        val modifiers: Set<String>,
+        val openConstructorSize: Int,
     ) {
         val isCompanion: Boolean = keyword.startsWith("companion")
     }
@@ -51,6 +54,8 @@ object DeclaredNameReader {
                     nameOffset = match.groups[2]?.range?.first ?: match.range.first,
                     supertypes = text.substring(afterConstructor, end),
                     body = body,
+                    modifiers = readModifiers(text, match.range.first),
+                    openConstructorSize = countOpenConstructorParameters(text, match.range.last + 1),
                 )
             }.toList()
             .let { types -> types.filter { !isLocal(text, types, it.nameOffset) } }
@@ -66,8 +71,9 @@ object DeclaredNameReader {
                 line = code.getLine(type.nameOffset),
                 kind = if (type.keyword == "object") DeclarationKind.OBJECT else DeclarationKind.OTHER_TYPE,
                 supertypes = type.supertypes,
-                modifiers = emptySet(),
+                modifiers = type.modifiers,
                 isInCompanion = false,
+                openConstructorSize = type.openConstructorSize,
             )
         }
 
@@ -89,6 +95,7 @@ object DeclaredNameReader {
                     supertypes = "",
                     modifiers = readModifiers(code.text, match.range.first),
                     isInCompanion = outer.lastOrNull()?.isCompanion == true,
+                    openConstructorSize = 0,
                 )
             }.toList()
 
@@ -130,6 +137,33 @@ object DeclaredNameReader {
             if (text[index] == '}') depth--
         }
         return depth != 0
+    }
+
+    /** The parameters of the primary constructor behind [start]; 0 without one or when it is not public. */
+    private fun countOpenConstructorParameters(
+        text: String,
+        start: Int,
+    ): Int {
+        val index = if (text.startsWith("<", start)) findClose(text, start) + 1 else start
+        val header = constructorStart.matchAt(text, index)
+        if (header == null || listOf("internal", "private", "protected").any { it in header.value }) return 0
+        return countParameters(text.substring(header.range.last + 1, findClose(text, header.range.last)))
+    }
+
+    private fun countParameters(parameters: String): Int {
+        var depth = 0
+        var count = 0
+        var isBlank = true
+        parameters.forEachIndexed { index, char ->
+            if (char in "([{<") depth++
+            if (char in ")]}" || (char == '>' && parameters[index - 1] != '-')) depth--
+            if (char == ',' && depth == 0) isBlank = true
+            if (isBlank && char != ',' && !char.isWhitespace()) {
+                isBlank = false
+                count++
+            }
+        }
+        return count
     }
 
     /** Where the header of a type ends behind its type parameters and its constructor. */

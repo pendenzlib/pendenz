@@ -11,10 +11,12 @@ class DeclaredName(
     val kind: DeclarationKind,
     /** What stands behind the colon of a type; empty for a function. */
     val supertypes: String,
-    /** The modifiers and the names of the annotations in front of a function; empty for a type. */
+    /** The modifiers and the names of the annotations in front of the type or function. */
     val modifiers: Set<String>,
     /** Whether a function stands directly in a companion object. */
     val isInCompanion: Boolean,
+    /** The parameters of the primary constructor when it has no modifier or `public`; 0 for a function. */
+    val openConstructorSize: Int,
 ) {
     val isType: Boolean get() = kind != DeclarationKind.FUNCTION
 

@@ -354,7 +354,7 @@ class CycleEndEndToEndTest {
             cycleTable: CycleTable<*>,
         ): CycleSql {
             val s = PostgresSqlDialect.createCycleSql(taskTable, cycleTable)
-            return s.with(finishedCycles = s.finishedCycles.replace("count(*)", "count(*) / 0"))
+            return s.toBuilder().finishedCycles(s.finishedCycles.replace("count(*)", "count(*) / 0")).build()
         }
     }
 
@@ -373,7 +373,7 @@ class CycleEndEndToEndTest {
                 s.lockFinishableCycles
                     .replace("NOT EXISTS (", "(true OR NOT EXISTS (")
                     .replace("FOR UPDATE", ") FOR UPDATE")
-            return s.with(lockFinishableCycles = lockAll)
+            return s.toBuilder().lockFinishableCycles(lockAll).build()
         }
     }
 
@@ -381,38 +381,5 @@ class CycleEndEndToEndTest {
         @JvmField
         @RegisterExtension
         val db = PostgresDatabase()
-
-        /** These statements with the two of the finish that a test dialect changes replaced. */
-        private fun CycleSql.with(
-            lockFinishableCycles: String = this.lockFinishableCycles,
-            finishedCycles: String = this.finishedCycles,
-        ): CycleSql =
-            CycleSql(
-                insertCycle = insertCycle,
-                insertCycleWithId = insertCycleWithId,
-                insertTasksFromQuery = insertTasksFromQuery,
-                findCycle = findCycle,
-                searchCycles = searchCycles,
-                lockCycle = lockCycle,
-                lockPredecessor = lockPredecessor,
-                updateCycleStatus = updateCycleStatus,
-                readDueCycles = readDueCycles,
-                lockDueCycle = lockDueCycle,
-                startPlannedCycle = startPlannedCycle,
-                replanCycle = replanCycle,
-                updatePausedMark = updatePausedMark,
-                holdLane = holdLane,
-                resumeLaneAfterPause = resumeLaneAfterPause,
-                cancelLane = cancelLane,
-                countTasksByStatus = countTasksByStatus,
-                lockFinishableCycles = lockFinishableCycles,
-                finishCycles = finishCycles,
-                finishedCycles = finishedCycles,
-                lockExpiredCycles = lockExpiredCycles,
-                deleteFinishedCycles = deleteFinishedCycles,
-                callOffSuccessors = callOffSuccessors,
-                findNewestCycle = findNewestCycle,
-                findLatestCycleEnd = findLatestCycleEnd,
-            )
     }
 }

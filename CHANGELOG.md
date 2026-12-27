@@ -10,6 +10,12 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Added
 
+- **Builders for long constructors** (ADR 0083): `JdbcTaskStore.builder`,
+  `TaskContext.builder`, `TaskRecord.builder` and `CycleRecord.builder`
+  take the required values and name each other one with a setter.
+  `TaskSql.toBuilder()` and `CycleSql.toBuilder()` replace single
+  statements of a dialect. The constructors stay. From Java,
+  `new DataSourceConnectionProvider(dataSource)` needs no dispatcher.
 - `TaskStore.readIsolationLevel` (ADR 0080) names the isolation level of
   a transaction. The default returns null, and a worker does not check a
   store that names none.

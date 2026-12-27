@@ -31,4 +31,76 @@ public class CycleRecord<ID : Any>(
     public val paused: Boolean,
 ) {
     override fun toString(): String = "CycleRecord(id=$id, type=$type, status=$status, description=$description)"
+
+    public companion object {
+        /**
+         * A builder for a test that needs a record without a store (ADR 0083). What is not set has the value of a new
+         * row: the version is 0, `paused` is false and everything else is null. It does not check that the values fit
+         * each other.
+         */
+        @JvmStatic
+        public fun <ID : Any> builder(
+            id: ID,
+            type: String,
+            status: CycleStatus,
+            createdAt: Instant,
+        ): Builder<ID> = Builder(id, type, status, createdAt)
+    }
+
+    /** Builds a [CycleRecord]; what is not set has the default named at [builder]. */
+    public class Builder<ID : Any> internal constructor(
+        private val id: ID,
+        private val type: String,
+        private val status: CycleStatus,
+        private val createdAt: Instant,
+    ) {
+        private var description: String? = null
+        private var createdBy: String? = null
+        private var finishedAt: Instant? = null
+        private var version: Long = 0
+        private var startsAt: Instant? = null
+        private var predecessorId: ID? = null
+        private var awaitedPredecessorEnd: AwaitedPredecessorEnd? = null
+        private var startedAt: Instant? = null
+        private var paused: Boolean = false
+
+        public fun description(value: String?): Builder<ID> = apply { description = value }
+
+        public fun createdBy(value: String?): Builder<ID> = apply { createdBy = value }
+
+        public fun finishedAt(value: Instant?): Builder<ID> = apply { finishedAt = value }
+
+        public fun version(value: Long): Builder<ID> = apply { version = value }
+
+        public fun startsAt(value: Instant?): Builder<ID> = apply { startsAt = value }
+
+        public fun predecessorId(value: ID?): Builder<ID> = apply { predecessorId = value }
+
+        public fun awaitedPredecessorEnd(value: AwaitedPredecessorEnd?): Builder<ID> =
+            apply {
+                awaitedPredecessorEnd =
+                    value
+            }
+
+        public fun startedAt(value: Instant?): Builder<ID> = apply { startedAt = value }
+
+        public fun paused(value: Boolean): Builder<ID> = apply { paused = value }
+
+        public fun build(): CycleRecord<ID> =
+            CycleRecord(
+                id = id,
+                type = type,
+                status = status,
+                description = description,
+                createdAt = createdAt,
+                createdBy = createdBy,
+                finishedAt = finishedAt,
+                version = version,
+                startsAt = startsAt,
+                predecessorId = predecessorId,
+                awaitedPredecessorEnd = awaitedPredecessorEnd,
+                startedAt = startedAt,
+                paused = paused,
+            )
+    }
 }

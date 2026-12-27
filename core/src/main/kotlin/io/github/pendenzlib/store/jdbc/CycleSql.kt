@@ -105,6 +105,130 @@ public class CycleSql(
     public val findNewestCycle: String?,
     public val findLatestCycleEnd: String?,
 ) {
+    /** A builder that starts with these statements, for a dialect that replaces some of another one (ADR 0083). */
+    public fun toBuilder(): Builder = Builder(this)
+
+    /** Replaces single statements of a [CycleSql]; built with [toBuilder]. */
+    @Suppress("TooManyFunctions") // one setter per statement, by design
+    public class Builder internal constructor(
+        cycleSql: CycleSql,
+    ) {
+        private var insertCycle: String = cycleSql.insertCycle
+        private var insertCycleWithId: String = cycleSql.insertCycleWithId
+        private var insertTasksFromQuery: (
+            querySql: String,
+            columns: List<PayloadColumn>,
+            resourceSql: String?,
+        ) -> String = cycleSql.insertTasksFromQuery
+        private var findCycle: String = cycleSql.findCycle
+        private var searchCycles: (query: CycleQuery) -> String = cycleSql.searchCycles
+        private var lockCycle: String = cycleSql.lockCycle
+        private var lockPredecessor: String = cycleSql.lockPredecessor
+        private var updateCycleStatus: String = cycleSql.updateCycleStatus
+        private var readDueCycles: String = cycleSql.readDueCycles
+        private var lockDueCycle: String = cycleSql.lockDueCycle
+        private var startPlannedCycle: String = cycleSql.startPlannedCycle
+        private var replanCycle: String = cycleSql.replanCycle
+        private var updatePausedMark: String = cycleSql.updatePausedMark
+        private var holdLane: String = cycleSql.holdLane
+        private var resumeLaneAfterPause: String = cycleSql.resumeLaneAfterPause
+        private var cancelLane: String = cycleSql.cancelLane
+        private var countTasksByStatus: String = cycleSql.countTasksByStatus
+        private var lockFinishableCycles: String = cycleSql.lockFinishableCycles
+        private var finishCycles: String = cycleSql.finishCycles
+        private var finishedCycles: String = cycleSql.finishedCycles
+        private var lockExpiredCycles: String = cycleSql.lockExpiredCycles
+        private var deleteFinishedCycles: String = cycleSql.deleteFinishedCycles
+        private var callOffSuccessors: String = cycleSql.callOffSuccessors
+        private var findNewestCycle: String? = cycleSql.findNewestCycle
+        private var findLatestCycleEnd: String? = cycleSql.findLatestCycleEnd
+
+        public fun insertCycle(value: String): Builder = apply { insertCycle = value }
+
+        public fun insertCycleWithId(value: String): Builder = apply { insertCycleWithId = value }
+
+        public fun insertTasksFromQuery(
+            value: (querySql: String, columns: List<PayloadColumn>, resourceSql: String?) -> String,
+        ): Builder =
+            apply {
+                insertTasksFromQuery =
+                    value
+            }
+
+        public fun findCycle(value: String): Builder = apply { findCycle = value }
+
+        public fun searchCycles(value: (query: CycleQuery) -> String): Builder = apply { searchCycles = value }
+
+        public fun lockCycle(value: String): Builder = apply { lockCycle = value }
+
+        public fun lockPredecessor(value: String): Builder = apply { lockPredecessor = value }
+
+        public fun updateCycleStatus(value: String): Builder = apply { updateCycleStatus = value }
+
+        public fun readDueCycles(value: String): Builder = apply { readDueCycles = value }
+
+        public fun lockDueCycle(value: String): Builder = apply { lockDueCycle = value }
+
+        public fun startPlannedCycle(value: String): Builder = apply { startPlannedCycle = value }
+
+        public fun replanCycle(value: String): Builder = apply { replanCycle = value }
+
+        public fun updatePausedMark(value: String): Builder = apply { updatePausedMark = value }
+
+        public fun holdLane(value: String): Builder = apply { holdLane = value }
+
+        public fun resumeLaneAfterPause(value: String): Builder = apply { resumeLaneAfterPause = value }
+
+        public fun cancelLane(value: String): Builder = apply { cancelLane = value }
+
+        public fun countTasksByStatus(value: String): Builder = apply { countTasksByStatus = value }
+
+        public fun lockFinishableCycles(value: String): Builder = apply { lockFinishableCycles = value }
+
+        public fun finishCycles(value: String): Builder = apply { finishCycles = value }
+
+        public fun finishedCycles(value: String): Builder = apply { finishedCycles = value }
+
+        public fun lockExpiredCycles(value: String): Builder = apply { lockExpiredCycles = value }
+
+        public fun deleteFinishedCycles(value: String): Builder = apply { deleteFinishedCycles = value }
+
+        public fun callOffSuccessors(value: String): Builder = apply { callOffSuccessors = value }
+
+        public fun findNewestCycle(value: String?): Builder = apply { findNewestCycle = value }
+
+        public fun findLatestCycleEnd(value: String?): Builder = apply { findLatestCycleEnd = value }
+
+        public fun build(): CycleSql =
+            CycleSql(
+                insertCycle = insertCycle,
+                insertCycleWithId = insertCycleWithId,
+                insertTasksFromQuery = insertTasksFromQuery,
+                findCycle = findCycle,
+                searchCycles = searchCycles,
+                lockCycle = lockCycle,
+                lockPredecessor = lockPredecessor,
+                updateCycleStatus = updateCycleStatus,
+                readDueCycles = readDueCycles,
+                lockDueCycle = lockDueCycle,
+                startPlannedCycle = startPlannedCycle,
+                replanCycle = replanCycle,
+                updatePausedMark = updatePausedMark,
+                holdLane = holdLane,
+                resumeLaneAfterPause = resumeLaneAfterPause,
+                cancelLane = cancelLane,
+                countTasksByStatus = countTasksByStatus,
+                lockFinishableCycles = lockFinishableCycles,
+                finishCycles = finishCycles,
+                finishedCycles = finishedCycles,
+                lockExpiredCycles = lockExpiredCycles,
+                deleteFinishedCycles = deleteFinishedCycles,
+                callOffSuccessors = callOffSuccessors,
+                findNewestCycle = findNewestCycle,
+                findLatestCycleEnd = findLatestCycleEnd,
+            )
+    }
+
     public companion object {
         /** The column alias [CycleSql.updateCycleStatus] returns the status the cycle left under. */
         public const val MOVED_FROM_ALIAS: String = "moved_from"

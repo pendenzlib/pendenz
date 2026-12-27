@@ -201,6 +201,75 @@ public class TaskContext<ID : Any>
         override fun toString(): String =
             "TaskContext(id=$id, type=$type, attempt=$attempt, createdBy=$createdBy, lane=$lane, resource=$resource, " +
                 "parentId=$parentId, correlationId=$correlationId)"
+
+        public companion object {
+            /**
+             * A builder for the test of a retry policy, a listener or a handler (ADR 0083). Unless set, the
+             * attempt is 1, the priority 0, `dueAt` and `createdAt` are [claimedAt] and everything else is null.
+             */
+            @JvmStatic
+            public fun <ID : Any> builder(
+                id: ID,
+                type: String,
+                claimedAt: Instant,
+            ): Builder<ID> = Builder(id, type, claimedAt)
+        }
+
+        /** Builds a [TaskContext]; what is not set has the default named at [builder]. */
+        @Suppress("TooManyFunctions") // one setter per value, by design
+        public class Builder<ID : Any> internal constructor(
+            private val id: ID,
+            private val type: String,
+            private val claimedAt: Instant,
+        ) {
+            private var attempt: Int = 1
+            private var createdBy: String? = null
+            private var lane: String? = null
+            private var priority: Int = 0
+            private var resource: String? = null
+            private var parentId: ID? = null
+            private var correlationId: String? = null
+            private var dueAt: Instant = claimedAt
+            private var createdAt: Instant = claimedAt
+            private var deadline: Instant? = null
+
+            public fun attempt(value: Int): Builder<ID> = apply { attempt = value }
+
+            public fun createdBy(value: String?): Builder<ID> = apply { createdBy = value }
+
+            public fun lane(value: String?): Builder<ID> = apply { lane = value }
+
+            public fun priority(value: Int): Builder<ID> = apply { priority = value }
+
+            public fun resource(value: String?): Builder<ID> = apply { resource = value }
+
+            public fun parentId(value: ID?): Builder<ID> = apply { parentId = value }
+
+            public fun correlationId(value: String?): Builder<ID> = apply { correlationId = value }
+
+            public fun dueAt(value: Instant): Builder<ID> = apply { dueAt = value }
+
+            public fun createdAt(value: Instant): Builder<ID> = apply { createdAt = value }
+
+            public fun deadline(value: Instant?): Builder<ID> = apply { deadline = value }
+
+            public fun build(): TaskContext<ID> =
+                TaskContext(
+                    id = id,
+                    type = type,
+                    attempt = attempt,
+                    createdBy = createdBy,
+                    lane = lane,
+                    priority = priority,
+                    resource = resource,
+                    parentId = parentId,
+                    correlationId = correlationId,
+                    dueAt = dueAt,
+                    claimedAt = claimedAt,
+                    createdAt = createdAt,
+                    deadline = deadline,
+                )
+        }
     }
 
 internal fun <ID : Any> ClaimedTask<ID>.toContext(deadline: Instant? = null): TaskContext<ID> =

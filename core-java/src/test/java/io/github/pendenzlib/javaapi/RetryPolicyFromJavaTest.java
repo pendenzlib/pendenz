@@ -52,9 +52,7 @@ class RetryPolicyFromJavaTest {
     @Test
     void retryPolicy_calledFromAJavaTest_answersForAFailedAttemptBuiltInTheTest() {
         Instant failedAt = clock.getNow();
-        TaskContext<Long> task =
-                new TaskContext<>(
-                        1L, "greet", 1, null, null, 0, "mail-server", null, null, failedAt, failedAt, failedAt);
+        TaskContext<Long> task = TaskContext.builder(1L, "greet", failedAt).resource("mail-server").build();
 
         Instant next = BY_RESOURCE.calculateNextAttemptTime(new FailedAttempt(task, failedAt, new IllegalStateException("down")));
 
@@ -69,8 +67,7 @@ class RetryPolicyFromJavaTest {
                 ? null
                 : failure.getFailedAt().plus(Duration.ofMinutes(1));
         Instant failedAt = clock.getNow();
-        TaskContext<Long> task =
-                new TaskContext<>(1L, "greet", 1, null, null, 0, null, null, null, failedAt, failedAt, failedAt);
+        TaskContext<Long> task = TaskContext.builder(1L, "greet", failedAt).build();
         IllegalStateException write = new IllegalStateException("constraint violated");
         OutcomeNotRecordedException refused = new OutcomeNotRecordedException("outcome not recorded", true, write);
         OutcomeNotRecordedException poolExhausted = new OutcomeNotRecordedException("outcome not recorded", false, write);

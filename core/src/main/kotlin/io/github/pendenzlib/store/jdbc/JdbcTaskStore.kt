@@ -680,4 +680,65 @@ public class JdbcTaskStore<ID : Any>
         private fun ResultSet.readId(): ID = getObject(names.id, idType.javaType)
 
         private fun ResultSet.readIdOrNull(column: String): ID? = getObject(column, idType.javaType)
+
+        public companion object {
+            /**
+             * A builder for the optional tables and the dialect (ADR 0083); [payloadColumns] are the columns of every
+             * task type that uses the table. Unless set, the dialect is that of PostgreSQL and every table is null.
+             */
+            @JvmStatic
+            public fun <ID : Any> builder(
+                taskTable: TaskTable<ID>,
+                connectionProvider: ConnectionProvider,
+                payloadColumns: List<PayloadColumn>,
+            ): Builder<ID> = Builder(taskTable, connectionProvider, payloadColumns)
+        }
+
+        /** Builds a [JdbcTaskStore]; what is not set has the default named at [builder]. */
+        public class Builder<ID : Any> internal constructor(
+            private val taskTable: TaskTable<ID>,
+            private val connectionProvider: ConnectionProvider,
+            private val payloadColumns: List<PayloadColumn>,
+        ) {
+            private var dialect: SqlDialect = PostgresSqlDialect
+            private var cycleTable: CycleTable<ID>? = null
+            private var limitTable: ResourceLimitTable? = null
+            private var blockTable: ResourceBlockTable? = null
+            private var rateTable: ResourceRateTable? = null
+            private var startTable: ResourceStartTable? = null
+            private var recurrenceTable: CycleRecurrenceTable? = null
+            private var timeoutTable: ExecutionTimeoutTable? = null
+
+            public fun dialect(value: SqlDialect): Builder<ID> = apply { dialect = value }
+
+            public fun cycleTable(value: CycleTable<ID>?): Builder<ID> = apply { cycleTable = value }
+
+            public fun limitTable(value: ResourceLimitTable?): Builder<ID> = apply { limitTable = value }
+
+            public fun blockTable(value: ResourceBlockTable?): Builder<ID> = apply { blockTable = value }
+
+            public fun rateTable(value: ResourceRateTable?): Builder<ID> = apply { rateTable = value }
+
+            public fun startTable(value: ResourceStartTable?): Builder<ID> = apply { startTable = value }
+
+            public fun recurrenceTable(value: CycleRecurrenceTable?): Builder<ID> = apply { recurrenceTable = value }
+
+            public fun timeoutTable(value: ExecutionTimeoutTable?): Builder<ID> = apply { timeoutTable = value }
+
+            /** @throws IllegalArgumentException as the constructor does, for a table without the one it needs. */
+            public fun build(): JdbcTaskStore<ID> =
+                JdbcTaskStore(
+                    taskTable = taskTable,
+                    connections = connectionProvider,
+                    payloadColumns = payloadColumns,
+                    dialect = dialect,
+                    cycleTable = cycleTable,
+                    limitTable = limitTable,
+                    blockTable = blockTable,
+                    rateTable = rateTable,
+                    startTable = startTable,
+                    recurrenceTable = recurrenceTable,
+                    timeoutTable = timeoutTable,
+                )
+        }
     }
