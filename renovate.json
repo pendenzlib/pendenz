@@ -8,62 +8,62 @@
   "minimumReleaseAge": "7 days",
   "packageRules": [
     {
-      "description": "The floor of kotlinx-coroutines and kotlinx-serialization that libraries compile against (ADR 0024); raised by hand when the oldest supported Spring Boot line moves. The *-latest entries in the catalog stay under Renovate.",
+      "description": "The floor of kotlinx-coroutines that libraries compile against (ADR 0024, ADR 0081): the version the oldest supported Spring Boot line pins; raised by hand. The coroutines-latest entry stays under Renovate.",
       "matchPackageNames": [
         "org.jetbrains.kotlinx:kotlinx-coroutines-core",
-        "org.jetbrains.kotlinx:kotlinx-coroutines-test",
-        "org.jetbrains.kotlinx:kotlinx-serialization-json"
+        "org.jetbrains.kotlinx:kotlinx-coroutines-test"
       ],
-      "matchCurrentVersion": "/^1\\.(9|10)\\./",
+      "matchCurrentVersion": "/^1\\.10\\./",
       "enabled": false
     },
     {
-      "description": "The oldest Kotlin a supported framework line ships (ADR 0024); raised by hand.",
+      "description": "The same for kotlinx-serialization; a rule of its own, because its floor is in the line coroutines-latest is in.",
+      "matchPackageNames": [
+        "org.jetbrains.kotlinx:kotlinx-serialization-json"
+      ],
+      "matchCurrentVersion": "/^1\\.11\\./",
+      "enabled": false
+    },
+    {
+      "description": "The oldest Kotlin a supported framework line ships (ADR 0024, ADR 0081); raised by hand.",
       "matchPackageNames": [
         "org.jetbrains.kotlin:kotlin-compiler-embeddable",
         "org.jetbrains.kotlin:kotlin-stdlib"
       ],
-      "matchCurrentVersion": "/^2\\.2\\./",
+      "matchCurrentVersion": "/^2\\.3\\./",
       "enabled": false
     },
     {
-      "description": "Kotlin 2.5 reports language level 2.2, the floor of ADR 0024, as deprecated, and warnings are errors here. Removed when the floor is raised; patches of 2.4 still arrive.",
-      "matchPackageNames": [
-        "org.jetbrains.kotlin:*"
-      ],
-      "allowedVersions": "<2.5"
-    },
-    {
-      "description": "The Spring line pendenz-spring compiles against (ADR 0023): the last of Spring 6. The spring7 entry, which the second test run uses, stays under Renovate.",
+      "description": "The oldest Spring Framework line in open-source support, which pendenz-spring compiles against (ADR 0081): patches arrive, the next line is raised by hand. The spring-latest entry stays under Renovate.",
       "matchPackageNames": [
         "org.springframework:*"
       ],
-      "matchCurrentVersion": "/^6\\./",
-      "enabled": false
+      "matchCurrentVersion": "/^7\\.0\\./",
+      "allowedVersions": "/^7\\.0\\./"
     },
     {
-      "description": "The oldest Spring Boot line the starter compiles against (ADR 0023, ADR 0024); raised by hand when it leaves support.",
+      "description": "The oldest Spring Boot line in open-source support, which the starter compiles against (ADR 0081): patches arrive, the next line is raised by hand. The spring-boot-latest entry stays under Renovate.",
       "matchPackageNames": [
         "org.springframework.boot:*"
       ],
-      "matchCurrentVersion": "/^4\\.0\\./",
-      "enabled": false
+      "matchCurrentVersion": "/^4\\.1\\./",
+      "allowedVersions": "/^4\\.1\\./"
     },
     {
-      "description": "The oldest Micrometer line in open-source support (ADR 0022); raised by hand when its support ends.",
+      "description": "The oldest Micrometer line in open-source support (ADR 0022, ADR 0081): patches arrive, the next line is raised by hand.",
       "matchPackageNames": [
         "io.micrometer:*"
       ],
-      "matchCurrentVersion": "/^1\\.16\\./",
-      "enabled": false
+      "matchCurrentVersion": "/^1\\.17\\./",
+      "allowedVersions": "/^1\\.17\\./"
     },
     {
-      "description": "Hibernate 6, the line Spring 6.2 runs JPA with in the transaction tests. The hibernate7 entry stays under Renovate.",
+      "description": "The Hibernate line the supported Spring Boot lines pin, for the transaction tests (ADR 0081).",
       "matchPackageNames": [
         "org.hibernate.orm:*"
       ],
-      "matchCurrentVersion": "/^6\\./",
-      "enabled": false
+      "matchCurrentVersion": "/^7\\.4\\./",
+      "allowedVersions": "/^7\\.4\\./"
     },
     {
       "description": "The Servlet API pendenz-mcp compiles against, the oldest a supported container provides (ADR 0021).",
