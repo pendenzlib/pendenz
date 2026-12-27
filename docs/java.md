@@ -164,6 +164,53 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
       assertThat(pendenz.find(id).orElseThrow().getStatus()).isEqualTo(TaskStatus.SUCCEEDED);
   }
   ```
+
+  A retry or a task with a later run time runs once the clock of the
+  queue has reached it. The clock is a class of the test that moves when
+  the test says so:
+
+  ```java
+  class MutableClock extends Clock {
+      private Instant now = Instant.parse("2027-01-04T09:00:00Z");
+
+      void advance(Duration duration) {
+          now = now.plus(duration);
+      }
+
+      @Override
+      public Instant instant() {
+          return now;
+      }
+
+      @Override
+      public ZoneId getZone() {
+          return ZoneOffset.UTC;
+      }
+
+      @Override
+      public Clock withZone(ZoneId zone) {
+          return this;
+      }
+  }
+
+  MutableClock clock = new MutableClock();
+  try (PendenzJava<Long> pendenz = PendenzJava.builder()
+          .inMemory()
+          .clock(clock)
+          .register(sendInvoiceType, (ctx, payload) -> {
+              throw new IOException("mail server is down");
+          })
+          .build()) {
+      long id = pendenz.enqueue(sendInvoiceType, new SendInvoice(42L, "Globex"));
+      pendenz.runPending();
+      clock.advance(Duration.ofMinutes(1));
+      pendenz.runPending();
+      assertThat(pendenz.find(id).orElseThrow().getAttempts()).isEqualTo(2);
+  }
+  ```
+
+  What such a test does not show is in the guide under
+  [what needs the database](guide.md#what-needs-the-database).
 - `PendenzJava.wrap(pendenz)` puts the facade in front of a queue built
   with the Kotlin builder; `asKotlin()` goes the other way.
 - `*Async` methods return a `CompletableFuture` and run on another

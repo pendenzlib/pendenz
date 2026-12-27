@@ -441,6 +441,38 @@ tables between its cases also removes the row of a
 [recurrence](concepts.md#recurring-cycles) declared on the builder,
 which a queue inserts once; `cycles.setRecurrence` writes it again.
 
+The starter builds the queue only when the context has a `DataSource`.
+A test without a database needs no Spring context:
+it builds a queue with `inMemory()`, as the guide shows under
+[test without a database](guide.md#test-without-a-database), and creates
+the services and the handler through their constructors. With a handler
+[that needs what enqueues](#handlers-that-need-what-enqueues), the queue
+comes first and its registration reads the handler when a task runs:
+
+```kotlin
+class Billing(private val pendenz: PendenzJava<Long>, private val mail: MailService) {
+    fun bill(invoiceId: Long) = pendenz.enqueue(sendInvoiceType, SendInvoice(invoiceId, "Globex"))
+
+    fun send(invoiceId: Long) = mail.sendInvoice(invoiceId)
+}
+
+class SendInvoiceHandler(private val billing: Billing) : TaskHandler<Long, SendInvoice> {
+    override suspend fun handle(context: TaskContext<Long>, payload: SendInvoice) = billing.send(payload.invoiceId)
+}
+
+lateinit var handler: SendInvoiceHandler
+val pendenz = Pendenz.create {
+    inMemory()
+    register(sendInvoiceType) { ctx, payload -> handler.handle(ctx, payload) }
+}
+val billing = Billing(PendenzJava.wrap(pendenz), mail)
+handler = SendInvoiceHandler(billing)
+
+val id = billing.bill(42)
+pendenz.runPending()
+assertThat(pendenz.find(id)?.status).isEqualTo(TaskStatus.SUCCEEDED)
+```
+
 ## Metrics and LISTEN/NOTIFY
 
 - With `pendenz-micrometer` on the classpath and a `MeterRegistry`, the

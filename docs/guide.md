@@ -1769,8 +1769,25 @@ assertThat(sent).containsExactly(42L)
 
 `runPending()` returns when nothing is due any more, so it also runs the
 follow-ups a handler enqueues. A retry is due later: a `Clock` the test
-moves forward, set with `clock(...)`, brings it on. `MutableClock` below
-is a class of the test, a `Clock` whose `advance` adds to its time:
+moves forward, set with `clock(...)`, brings it on. Pendenz publishes no
+such clock; it is a small class of the test:
+
+<!-- example: file -->
+```kotlin
+class MutableClock(private var now: Instant) : Clock() {
+    fun advance(duration: Duration) {
+        now += duration
+    }
+
+    override fun instant(): Instant = now
+
+    override fun getZone(): ZoneId = ZoneOffset.UTC
+
+    override fun withZone(zone: ZoneId): Clock = this
+}
+```
+
+The retry then runs without waiting for it:
 
 ```kotlin
 val clock = MutableClock(Instant.parse("2027-01-04T09:00:00Z"))
@@ -1788,12 +1805,58 @@ pendenz.runPending()
 assertThat(pendenz.find(id)?.attempts).isEqualTo(2)
 ```
 
+A handler that enqueues follow-ups or starts a cycle is tested through
+`runPending()` as well. A `TaskContext` from `TaskContext.builder(...)`,
+for a direct call of the handler, belongs to no queue: `ctx.enqueue` and
+`ctx.startCycle` throw an `IllegalStateException` on it.
+
 The in-memory store brings cycles, recurrences, resource limits, rates,
 blocks and execution timeouts with it. The `enable...()` calls configure
 the tables of the database store, and the builder refuses them beside
-`inMemory()`; code that builds the queue for production and for tests
-keeps them with `dataSource(...)`. A cycle whose tasks come from a query
-needs the database.
+`inMemory()`. What the application and its tests share, the handlers,
+schedules and listeners, goes into a function that takes the builder; the
+store and its tables stay outside:
+
+```kotlin
+fun registerHandlers(builder: Pendenz.Builder<Long>, mail: MailService) {
+    builder.register(sendInvoiceType) { _, payload -> mail.sendInvoice(payload.invoiceId) }
+}
+
+val queue = Pendenz.create(table) {
+    dataSource(dataSource)
+    enableResourceLimits()
+    registerHandlers(this, mail)
+}
+
+val queueInTest = Pendenz.create(table) {
+    inMemory()
+    registerHandlers(this, mail)
+}
+```
+
+The [billing demo](examples.md#billing-demo) is built this way, with a
+test in memory beside the one on PostgreSQL.
+
+### What needs the database
+
+The in-memory store has no transactions and no schema. Three things are
+tested on PostgreSQL:
+
+- **The transaction of the application.** The connection given to
+  `enqueue(connection, ...)` is ignored: the task is there at once and
+  stays when the application rolls back.
+- **The table.** Column types and widths, constraints, triggers,
+  privileges and the migration play no part. `PostgresSchemaCheck`
+  [compares the tables with the queue](#check-the-schema-against-the-queue)
+  in a test on the database.
+- **SQL.** The recipes, the generated views and functions and the
+  application's own statements on the task table have nothing to run on.
+  A cycle whose tasks come from a query is refused with an
+  `UnsupportedOperationException`.
+
+`runPending()` works on the database store too: a test of these cases
+builds the queue with `dataSource(...)`, starts no worker and decides
+itself when a task runs.
 
 ## Operate with SQL
 

@@ -11,7 +11,9 @@ Spring Boot instead.
 ## Billing demo
 
 A billing service in miniature: Flyway, HikariCP, a flaky handler, an SQL
-restart, retention into an archive table.
+restart, retention into an archive table. `BillingTest` tests its handler
+without a database: the in-memory store, and a clock the test moves to the
+retry.
 
 ```bash
 ./gradlew :examples:demo:run
