@@ -88,3 +88,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0080](0080-the-isolation-level-of-a-transaction.md) | The isolation level of a transaction | accepted |
 | [0081](0081-the-supported-framework-lines.md) | The supported framework lines | accepted |
 | [0082](0082-the-names-the-checks-do-not-reach.md) | The names the checks do not reach | proposed |
+| [0083](0083-builders-for-long-constructors.md) | Builders for long constructors | proposed |
