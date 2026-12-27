@@ -33,7 +33,7 @@ public object PostgresSqlDialect : SqlDialect {
         blockTable: ResourceBlockTable?,
     ): TaskSql {
         val filtersResources = limitTable != null || blockTable != null
-        val statements = Statements(taskTable, payloadColumns, filtersResources)
+        val statements = TaskStatementSql(taskTable, payloadColumns, filtersResources)
         val dueGroups = PostgresDueGroupSql(taskTable, filtersResources)
         return TaskSql(
             insert = statements.insert,
@@ -53,16 +53,16 @@ public object PostgresSqlDialect : SqlDialect {
             unlockExpiredCancelled = statements.unlockExpiredCancelled,
             finish = statements.finish,
             defer = statements.defer,
-            release = statements.release,
+            releaseClaim = statements.releaseClaim,
             find = statements.find,
-            search = statements::search,
+            search = statements::createTaskSearchSql,
             readBacklog = statements.readBacklog,
-            move = statements::move,
+            move = statements::createMoveSql,
             resume = statements.resume,
             resumeLane = statements.resumeLane,
             deleteFinished = statements.deleteFinished,
-            archiveFinished = statements::archiveFinished,
-            lockSchedule = lockSchedule(taskTable),
+            archiveFinished = statements::createArchiveSql,
+            lockSchedule = createScheduleLockSql(taskTable),
             replaceWaiting = statements.replaceWaiting,
             readFirstDueGroups = dueGroups.readFirstDueGroups,
             findClaimIndex = dueGroups.findClaimIndex,
@@ -84,7 +84,7 @@ public object PostgresSqlDialect : SqlDialect {
                 "INSERT INTO $quotedLimitTable ($name, $maxRunning) VALUES (?, ?) ON CONFLICT ($name) DO NOTHING",
             removeLimit = "DELETE FROM $quotedLimitTable WHERE $name = ?",
             readLimits = "SELECT $name, $maxRunning FROM $quotedLimitTable ORDER BY $name",
-            lockClaims = lockClaims(taskTable),
+            acquireClaimLock = createClaimLockSql(taskTable),
         )
     }
 
@@ -165,7 +165,7 @@ public object PostgresSqlDialect : SqlDialect {
      * however the table is spelled, and apart from the one-key locks of the
      * application. The name is a literal because there is nothing to bind.
      */
-    private fun lockClaims(taskTable: TaskTable<*>): String {
+    private fun createClaimLockSql(taskTable: TaskTable<*>): String {
         val name = SqlIdentifierQuoter.quoteTable(taskTable.name).replace("'", "''")
         return "SELECT pg_advisory_xact_lock($ADVISORY_LOCK_CLASS, '$name'::regclass::oid::int)"
     }
@@ -176,7 +176,7 @@ public object PostgresSqlDialect : SqlDialect {
      * schedule of another table is another lock. A hash collision only
      * makes two schedules wait for each other.
      */
-    private fun lockSchedule(taskTable: TaskTable<*>): String {
+    private fun createScheduleLockSql(taskTable: TaskTable<*>): String {
         val name = SqlIdentifierQuoter.quoteTable(taskTable.name).replace("'", "''")
         return "SELECT pg_advisory_xact_lock($SCHEDULE_LOCK_CLASS, " +
             "hashtext('$name'::regclass::oid::text || '/' || ?))"
@@ -195,13 +195,13 @@ public object PostgresSqlDialect : SqlDialect {
         taskTable: TaskTable<*>,
         cycleTable: CycleTable<*>,
     ): CycleSql {
-        val statements = CycleStatements(taskTable, cycleTable)
+        val statements = CycleStatementSql(taskTable, cycleTable)
         return CycleSql(
             insertCycle = statements.insertCycle,
             insertCycleWithId = statements.insertCycleWithId,
-            insertTasksFromQuery = statements::insertTasksFromQuery,
+            insertTasksFromQuery = statements::createInsertFromQuerySql,
             findCycle = statements.findCycle,
-            searchCycles = statements::searchCycles,
+            searchCycles = statements::createCycleSearchSql,
             lockCycle = statements.lockCycle,
             lockPredecessor = statements.lockPredecessor,
             updateCycleStatus = statements.updateCycleStatus,
@@ -209,11 +209,11 @@ public object PostgresSqlDialect : SqlDialect {
             lockDueCycle = statements.lockDueCycle,
             startPlannedCycle = statements.startPlannedCycle,
             replanCycle = statements.replanCycle,
-            pausePlannedCycle = statements.pausePlannedCycle,
+            updatePausedMark = statements.updatePausedMark,
             holdLane = statements.holdLane,
-            releaseLane = statements.releaseLane,
+            resumeLaneAfterPause = statements.resumeLaneAfterPause,
             cancelLane = statements.cancelLane,
-            countLane = statements.countLane,
+            countTasksByStatus = statements.countTasksByStatus,
             lockFinishableCycles = statements.lockFinishableCycles,
             finishCycles = statements.finishCycles,
             finishedCycles = statements.finishedCycles,
@@ -282,7 +282,7 @@ public object PostgresSqlDialect : SqlDialect {
             seedRecurrence = "$insert ON CONFLICT ($type) DO NOTHING",
             removeRecurrence = "DELETE FROM $quotedTable WHERE $type = ?",
             readRecurrences = "SELECT $row FROM $quotedTable ORDER BY $type",
-            readTypesToPlanFor =
+            readTypesWithoutOpenCycle =
                 """
                 SELECT r.$type FROM $quotedTable r
                 WHERE r.$enabled AND r.$type = ANY (?)
@@ -294,7 +294,7 @@ public object PostgresSqlDialect : SqlDialect {
                 """.trimIndent(),
             // Writes the row unchanged: a transaction whose snapshot is older than another's plan then fails
             // under REPEATABLE READ, where a lock alone leaves it a free row and no sight of that plan
-            lockEnabled =
+            lockEnabledRecurrence =
                 """
                 UPDATE $quotedTable SET $enabled = $enabled
                 WHERE $type = (
@@ -305,7 +305,7 @@ public object PostgresSqlDialect : SqlDialect {
     }
 
     /** The cycle statements, one per property. */
-    private class CycleStatements(
+    private class CycleStatementSql(
         taskTable: TaskTable<*>,
         cycleTable: CycleTable<*>,
     ) {
@@ -423,13 +423,13 @@ public object PostgresSqlDialect : SqlDialect {
 
         // A row that fits waits for a transaction that holds it, the start of the cycle for one, and is read
         // again after it: a pause that meets the start changes no row once the start has committed (ADR 0064)
-        val pausePlannedCycle =
+        val updatePausedMark =
             """
             UPDATE $quotedCycleTable SET ${cycleColumns.paused} = ?, ${cycleColumns.version} = ${cycleColumns.version} + 1
             WHERE ${cycleColumns.id} = ? AND ${cycleColumns.status} = $planned AND (${cycleColumns.paused} IS TRUE) <> ?
             """.trimIndent()
 
-        fun insertTasksFromQuery(
+        fun createInsertFromQuerySql(
             querySql: String,
             columns: List<PayloadColumn>,
             resourceSql: String?,
@@ -450,7 +450,7 @@ public object PostgresSqlDialect : SqlDialect {
             SELECT $allCycleColumns FROM $quotedCycleTable WHERE ${cycleColumns.id} = ?
             """.trimIndent()
 
-        fun searchCycles(query: CycleQuery): String {
+        fun createCycleSearchSql(query: CycleQuery): String {
             val conditions =
                 listOfNotNull(
                     "${cycleColumns.type} = ANY (?)".takeIf { query.types.isNotEmpty() },
@@ -505,9 +505,9 @@ public object PostgresSqlDialect : SqlDialect {
             WHERE ${taskColumns.lane} = ? AND ${taskColumns.status} = ANY (?)
             """.trimIndent()
 
-        val releaseLane =
+        val resumeLaneAfterPause =
             """
-            UPDATE $quotedTable SET ${moves.createReleaseClause()}
+            UPDATE $quotedTable SET ${moves.createResumeClause()}
             FROM $args
             WHERE ${taskColumns.lane} = ? AND ${taskColumns.status} = '${TaskStatus.ON_HOLD.name}'
               AND ${taskColumns.statusReason} = ${PostgresOperatorMoveSql.ARGUMENTS_ALIAS}.${PostgresOperatorMoveSql.REASON_ALIAS}
@@ -520,7 +520,7 @@ public object PostgresSqlDialect : SqlDialect {
             WHERE ${taskColumns.lane} = ? AND ${taskColumns.status} = ANY (?)
             """.trimIndent()
 
-        val countLane =
+        val countTasksByStatus =
             """
             SELECT ${taskColumns.status}, count(*) AS count FROM $quotedTable WHERE ${taskColumns.lane} = ? GROUP BY ${taskColumns.status}
             """.trimIndent()
@@ -594,7 +594,7 @@ public object PostgresSqlDialect : SqlDialect {
     }
 
     /** One statement per property, so each reads as a whole. */
-    private class Statements(
+    private class TaskStatementSql(
         taskTable: TaskTable<*>,
         payloadColumns: List<PayloadColumn>,
         filtersResources: Boolean,
@@ -773,10 +773,10 @@ public object PostgresSqlDialect : SqlDialect {
         // Two statements instead of `lane IS NOT DISTINCT FROM ?`, which no B-tree index can serve (ADR 0028).
         // The lane leads the order although it is fixed: the planner treats `IS NULL` as no constant, and
         // would sort instead of reading the claim index in order.
-        val claimFromLane = claimFromGroup("${taskColumns.lane} = ?")
-        val claimWithoutLane = claimFromGroup("${taskColumns.lane} IS NULL")
+        val claimFromLane = createGroupClaimSql("${taskColumns.lane} = ?")
+        val claimWithoutLane = createGroupClaimSql("${taskColumns.lane} IS NULL")
 
-        private fun claimFromGroup(lane: String) =
+        private fun createGroupClaimSql(lane: String) =
             """
             WITH candidates AS (
                 SELECT ${taskColumns.id} FROM $quotedTable AS candidate
@@ -840,7 +840,7 @@ public object PostgresSqlDialect : SqlDialect {
             WHERE ${taskColumns.id} = ? AND ${taskColumns.version} = ? AND ${taskColumns.status} = ?
             """.trimIndent()
 
-        val release =
+        val releaseClaim =
             """
             UPDATE $quotedTable
             SET ${taskColumns.status} = ?, ${taskColumns.lockedBy} = NULL, ${taskColumns.lockedUntil} = NULL, ${taskColumns.version} = ${taskColumns.version} + 1
@@ -859,7 +859,7 @@ public object PostgresSqlDialect : SqlDialect {
 
         val find = "$selectRecord WHERE ${taskColumns.id} = ?"
 
-        fun search(query: TaskQuery): String {
+        fun createTaskSearchSql(query: TaskQuery): String {
             val conditions =
                 listOfNotNull(
                     "${taskColumns.createdBy} = ?".takeIf { query.createdBy != null },
@@ -882,7 +882,7 @@ public object PostgresSqlDialect : SqlDialect {
             GROUP BY ${taskColumns.type}, ${taskColumns.status}
             """.trimIndent()
 
-        fun move(toStatus: TaskStatus): String =
+        fun createMoveSql(toStatus: TaskStatus): String =
             """
             UPDATE $quotedTable SET ${moves.createSetClause(toStatus)}
             FROM $args, (
@@ -895,7 +895,7 @@ public object PostgresSqlDialect : SqlDialect {
 
         private val resumeSet =
             """
-            SET ${moves.createReleaseClause()}, ${taskColumns.resumedBy} = ?,
+            SET ${moves.createResumeClause()}, ${taskColumns.resumedBy} = ?,
                 ${taskColumns.resumedAt} = ${PostgresOperatorMoveSql.ARGUMENTS_ALIAS}.${PostgresOperatorMoveSql.NOW_ALIAS}
             FROM $args
             """.trimIndent()
@@ -929,7 +929,7 @@ public object PostgresSqlDialect : SqlDialect {
             DELETE FROM $quotedTable WHERE ${taskColumns.id} IN ($expired)
             """.trimIndent()
 
-        fun archiveFinished(archiveTable: String): String =
+        fun createArchiveSql(archiveTable: String): String =
             """
             WITH moved AS (DELETE FROM $quotedTable WHERE ${taskColumns.id} IN ($expired) RETURNING *)
             INSERT INTO ${SqlIdentifierQuoter.quoteTable(archiveTable)} SELECT * FROM moved

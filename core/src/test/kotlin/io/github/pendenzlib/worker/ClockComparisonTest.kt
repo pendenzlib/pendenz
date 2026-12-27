@@ -79,7 +79,7 @@ class ClockComparisonTest {
 
     private val clock = MutableClock()
     private val store = WithDatabaseTime(InMemoryTaskStore(IdType.BIGINT)).also { it.clock = clock }
-    private val closeInvoiceType = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
+    private val closeInvoiceType = TaskType.withJsonPayload<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
     private val pendenz =
         Pendenz.create {
             store(store)

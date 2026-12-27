@@ -11,6 +11,8 @@ import io.github.pendenzlib.cycle.CycleRecurrenceSetting
 import io.github.pendenzlib.cycle.CycleService
 import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.cycle.PlanOptions
+import io.github.pendenzlib.javaapi.BlockingCallUtils.runBlockingUnchecked
+import io.github.pendenzlib.javaapi.BlockingCallUtils.runJdbcCall
 import java.sql.Connection
 import java.sql.SQLException
 import java.time.Instant
@@ -115,12 +117,12 @@ public class CyclesJava<ID : Any> internal constructor(
         actor: String? = null,
     ): Boolean = runBlockingUnchecked { cycles.cancel(id, actor) }
 
-    /** Resumes every task of an active cycle that is held with exactly [reason]. See [CycleService.resumeHeld]. */
-    public fun resumeHeld(
+    /** Resumes every task of an active cycle that is held with exactly [reason]. See [CycleService.resumeHeldTasks]. */
+    public fun resumeHeldTasks(
         id: ID,
         reason: String,
         actor: String,
-    ): Int = runBlockingUnchecked { cycles.resumeHeld(id, reason, actor) }
+    ): Int = runBlockingUnchecked { cycles.resumeHeldTasks(id, reason, actor) }
 
     /**
      * Writes the rule by which the cycles of [type] recur, switched on unless [enabled] is false. See

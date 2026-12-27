@@ -44,7 +44,7 @@ class ResourceLimitEndToEndTest {
     )
 
     private val mailType =
-        TaskType.columns<Mail>(
+        TaskType.withColumnPayload<Mail>(
             "mail",
             listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),
             toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
@@ -285,7 +285,7 @@ class ResourceLimitEndToEndTest {
         private val withoutTables by lazy {
             Pendenz.create(table) {
                 dataSource(db.dataSource)
-                register(TaskType.json<String>("send-note")) { _, _ -> }
+                register(TaskType.withJsonPayload<String>("send-note")) { _, _ -> }
             }
         }
 

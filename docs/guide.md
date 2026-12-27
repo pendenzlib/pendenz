@@ -14,7 +14,7 @@ join the fields:
 ```kotlin
 data class SendInvoice(val invoiceId: Long, val customer: String)
 
-val sendInvoiceType = TaskType.columns<SendInvoice>(
+val sendInvoiceType = TaskType.withColumnPayload<SendInvoice>(
     "send-invoice",
     columns = listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),
     toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
@@ -22,13 +22,13 @@ val sendInvoiceType = TaskType.columns<SendInvoice>(
 )
 ```
 
-With kotlinx-serialization, `TaskType.json<SendInvoice>("send-invoice")`
+With kotlinx-serialization, `TaskType.withJsonPayload<SendInvoice>("send-invoice")`
 keeps the payload in one `jsonb` column. Without it, a `PayloadCodec`
 does the conversion, such as Jackson's in `pendenz-serialization-jackson`.
 
-`TaskType.columns` needs at least one column. A task type whose tasks
+`TaskType.withColumnPayload` needs at least one column. A task type whose tasks
 carry no data, such as one computation per cycle, is a JSON type with
-`Unit` as its payload: `TaskType.json<Unit>("compute-trends")`,
+`Unit` as its payload: `TaskType.withJsonPayload<Unit>("compute-trends")`,
 enqueued with `Unit` or, in a cycle, as `CycleTaskDefinition.of(listOf(Unit))`.
 
 A payload column has one of the types of `SqlType`. `toColumnValues`
@@ -140,7 +140,7 @@ fun main() {
 
 A column the application adds is filled in one of two ways:
 
-- **As a payload column.** A type made with `TaskType.columns` lists the
+- **As a payload column.** A type made with `TaskType.withColumnPayload` lists the
   column, and the enqueue writes what `toColumnValues` returns for it. A
   `tenant` that support staff filter by is a field of the payload then.
   Two types that list a column of the same name and type share it.
@@ -431,11 +431,11 @@ WHERE status = 'SCHEDULED' AND attempts > 0;
 ```
 
 ```kotlin
-val sendInvoiceType = TaskType.json<SendInvoice>(
+val sendInvoiceType = TaskType.withJsonPayload<SendInvoice>(
     "send-invoice",
     retryPolicy = ExponentialBackoffRetryPolicy(maxAttempts = 8, initialDelay = Duration.ofSeconds(30), maxDelay = Duration.ofHours(2)),
 )
-val importFileType = TaskType.json<ImportFile>("import-file", retryPolicy = NoRetryPolicy)
+val importFileType = TaskType.withJsonPayload<ImportFile>("import-file", retryPolicy = NoRetryPolicy)
 ```
 
 | `ExponentialBackoffRetryPolicy` parameter | Default | Meaning |
@@ -453,13 +453,13 @@ its resource, lane, priority and creator. It returns the next run time
 or `null` to give up:
 
 ```kotlin
-val chargeType = TaskType.json<Charge>("charge", retryPolicy = RetryPolicy { failure ->
+val chargeType = TaskType.withJsonPayload<Charge>("charge", retryPolicy = RetryPolicy { failure ->
     if (failure.cause is CardDeclinedException || failure.attempt >= 3) null
     else failure.failedAt.plus(Duration.ofMinutes(5))
 })
 
 // One type for every partner; the slow partner gets more time between attempts
-val callPartnerType = TaskType.json<PartnerCall>("call-partner", retryPolicy = RetryPolicy { failure ->
+val callPartnerType = TaskType.withJsonPayload<PartnerCall>("call-partner", retryPolicy = RetryPolicy { failure ->
     val delay = if (failure.task.resource == "partner-api:slow") Duration.ofMinutes(30) else Duration.ofMinutes(1)
     if (failure.attempt >= 5) null else failure.failedAt.plus(delay)
 })
@@ -469,7 +469,7 @@ The context also carries `createdAt`, the time the task was enqueued, so
 a policy can give up by age instead of by attempts:
 
 ```kotlin
-val syncLedgerType = TaskType.json<SyncLedger>("sync-ledger", retryPolicy = RetryPolicy { failure ->
+val syncLedgerType = TaskType.withJsonPayload<SyncLedger>("sync-ledger", retryPolicy = RetryPolicy { failure ->
     val age = Duration.between(failure.task.createdAt, failure.failedAt)
     if (age > Duration.ofDays(1)) null else failure.failedAt.plus(Duration.ofHours(1))
 })
@@ -500,7 +500,7 @@ becomes `FAILED` with the handler's error. The context in a
   register(countStarsType, JavaTaskHandler<Long, Repository> { _, repository -> github.countStars(repository) }.asTaskHandler())
   ```
 
-  The second form is what `PendenzJava` and `TaskRegistration.blocking`
+  The second form is what `PendenzJava` and `TaskRegistration.ofBlocking`
   of the Spring Boot starter register ([Java](java.md),
   [Spring](spring.md)). Either way the policy gets the
   `TimeoutCancellationException` after a timeout, and an exception the
@@ -527,8 +527,8 @@ The timeout is the task type's own `executionTimeout` when it sets
 one, shorter or longer, and the worker's otherwise:
 
 ```kotlin
-val sendMailType = TaskType.json<Mail>("send-mail", executionTimeout = Duration.ofSeconds(30))
-val monthlyReportType = TaskType.json<Report>("monthly-report", executionTimeout = Duration.ofHours(1))
+val sendMailType = TaskType.withJsonPayload<Mail>("send-mail", executionTimeout = Duration.ofSeconds(30))
+val monthlyReportType = TaskType.withJsonPayload<Report>("monthly-report", executionTimeout = Duration.ofHours(1))
 ```
 
 With `enableExecutionTimeouts()` a row of the timeout table goes
@@ -673,7 +673,7 @@ for itself:
 
 ```kotlin
 val backoff = ExponentialBackoffRetryPolicy()
-val closeInvoiceType = TaskType.json<CloseInvoice>("close-invoice", retryPolicy = RetryPolicy { failure ->
+val closeInvoiceType = TaskType.withJsonPayload<CloseInvoice>("close-invoice", retryPolicy = RetryPolicy { failure ->
     val cause = failure.cause
     if (cause is OutcomeNotRecordedException && cause.isRefused) failure.failedAt.plus(Duration.ofMinutes(5))
     else backoff.calculateNextAttemptTime(failure)
@@ -704,7 +704,7 @@ it, by a migration or by correcting a row, the same write succeeds and
 the handler does not run again.
 
 ```kotlin
-val monthlyReportType = TaskType.json<Report>("monthly-report", refusedWriteRetryPeriod = Duration.ofSeconds(30))
+val monthlyReportType = TaskType.withJsonPayload<Report>("monthly-report", refusedWriteRetryPeriod = Duration.ofSeconds(30))
 ```
 
 An exception a trigger raises without an error code has SQL state
@@ -1202,7 +1202,7 @@ val pendenz = Pendenz.create(TaskTable(name = "billing_task")) {
 - The defaults are read on the caller's thread before anything else, so
   thread-local state of the request is visible. What they throw reaches
   the caller, and nothing is written.
-- `resume` and `cycles.resumeHeld` always take their actor explicitly, because
+- `resume` and `cycles.resumeHeldTasks` always take their actor explicitly, because
   it is recorded: `resumed_by` of a resumed task always names an actor.
 - `cycles.replan` takes no actor and writes none: the row of a planned
   cycle keeps the `created_by` of `cycles.plan`, and the event a listener
@@ -1356,7 +1356,7 @@ or finished stays as it is ([ADR 0044](adr/0044-repeat-enqueue-replaces-a-waitin
 ```kotlin
 // Every change to a product enqueues a reindex; one task per product waits, with the latest fields,
 // and runs 30 seconds after the last change
-val reindexType = TaskType.json<Reindex>("reindex-product", duplicateKeyAction = DuplicateKeyAction.REPLACE)
+val reindexType = TaskType.withJsonPayload<Reindex>("reindex-product", duplicateKeyAction = DuplicateKeyAction.REPLACE)
 
 pendenz.enqueue(reindexType, Reindex(product.id, changedFields)) {
     runAt = Instant.now().plusSeconds(30)
@@ -1382,8 +1382,8 @@ A task type says what happens to its finished rows, those in
 their maintenance sweep:
 
 ```kotlin
-val sendInvoiceType = TaskType.json<SendInvoice>("send-invoice", retention = Retention.delete(retentionPeriod = Duration.ofDays(30)))
-val archiveOrderType = TaskType.json<ArchiveOrder>("archive-order", retention = Retention.archive(Duration.ofDays(7), "order_task_archive"))
+val sendInvoiceType = TaskType.withJsonPayload<SendInvoice>("send-invoice", retention = Retention.delete(retentionPeriod = Duration.ofDays(30)))
+val archiveOrderType = TaskType.withJsonPayload<ArchiveOrder>("archive-order", retention = Retention.archive(Duration.ofDays(7), "order_task_archive"))
 ```
 
 `Retention.byStatus` gives each of the three statuses a rule of its
@@ -1394,7 +1394,7 @@ year ([ADR 0045](adr/0045-retention-per-final-status.md),
 required:
 
 ```kotlin
-val sendInvoiceType = TaskType.json<SendInvoice>(
+val sendInvoiceType = TaskType.withJsonPayload<SendInvoice>(
     "send-invoice",
     retention = Retention.byStatus(
         succeeded = Retention.delete(Duration.ofDays(1)),
@@ -1457,11 +1457,11 @@ the handler gets them; the row keeps what was written:
 @Serializable
 data class SendInvoice(val invoiceId: Long, val customer: String, val currency: String)
 
-val sendInvoiceType = TaskType.json<SendInvoice>(
+val sendInvoiceType = TaskType.withJsonPayload<SendInvoice>(
     "send-invoice",
     version = 2,
     payloadMigrators = mapOf(
-        1 to PayloadMigrator.json { v1 -> JsonObject(v1 + ("currency" to JsonPrimitive("EUR"))) },
+        1 to PayloadMigrator.forJson { v1 -> JsonObject(v1 + ("currency" to JsonPrimitive("EUR"))) },
     ),
 )
 ```
@@ -1469,7 +1469,7 @@ val sendInvoiceType = TaskType.json<SendInvoice>(
 - The map is keyed by the version an upgrade starts from; `1 to ...`
   turns version 1 into version 2. Every step up to `version` needs one.
 - An upgrade works on the stored values, not on the old class, which
-  may no longer exist. `PayloadMigrator.json` hands over the parsed JSON
+  may no longer exist. `PayloadMigrator.forJson` hands over the parsed JSON
   document; a `PayloadMigrator` of your own gets the map of column values,
   for a JSON type the document text under `payload`.
 - A row with a version newer than the handler, or older without a path
@@ -1576,7 +1576,7 @@ A held task has three ways out
 - `hold` of a task that is held already returns false, and the first
   reason stays. A running task is not held by an operator; its handler
   hands it over.
-- `cycles.resumeHeld(cycleId, reason, actor)` resumes every task of an
+- `cycles.resumeHeldTasks(cycleId, reason, actor)` resumes every task of an
   `ACTIVE` cycle that is held with exactly this reason and returns how
   many; in a paused cycle it returns 0. `cycles.resume` gives back only
   the tasks its pause held.
@@ -1699,7 +1699,7 @@ suspend fun resume(taskId: Long, user: User) {
 - The second check is the four-eyes rule. The queue does not apply it:
   `resume` called with the creator's name releases the task. For a
   cycle, `cycles.find(id)` returns the creator to compare with before
-  `cycles.resumeHeld`.
+  `cycles.resumeHeldTasks`.
 - `cycles.plan` and `cycles.replan` are checked the same way. A planned
   cycle becomes tasks without a further call: who may plan a cycle of
   a type decides that the source of the type runs, and who may replan

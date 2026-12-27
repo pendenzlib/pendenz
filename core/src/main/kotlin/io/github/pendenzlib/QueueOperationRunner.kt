@@ -31,7 +31,7 @@ internal class QueueOperationRunner<ID : Any>(
     val callerContextProvider: CallerContextProvider,
 ) {
     /** Runs [block] in a transaction of the store and reports its events once that has committed. */
-    suspend fun <T> runReported(block: (StoreTransaction, ListenerEventBuffer<ID>) -> T): T {
+    suspend fun <T> runWithEvents(block: (StoreTransaction, ListenerEventBuffer<ID>) -> T): T {
         val (result, events) =
             store.runInTransaction { transaction ->
                 ListenerEventBuffer<ID>().let { block(transaction, it) to it }
@@ -41,12 +41,12 @@ internal class QueueOperationRunner<ID : Any>(
     }
 
     /** Runs [block] in the caller's transaction and reports its events on return; the caller commits later. */
-    fun <T> runReportedIn(
+    fun <T> runWithEventsOnConnection(
         connection: Connection,
         block: (StoreTransaction, ListenerEventBuffer<ID>) -> T,
     ): T {
         val events = ListenerEventBuffer<ID>()
-        return block(store.adopt(connection), events).also { events.deliver(listener) }
+        return block(store.wrapConnection(connection), events).also { events.deliver(listener) }
     }
 
     /** [given], or the caller's identity from the defaults when it is null; read on the caller's thread. */

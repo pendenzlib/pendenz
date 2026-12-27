@@ -44,7 +44,7 @@ class JdbcDueGroupReaderTest {
             runBlocking<Unit> {
                 // Arrange
                 val table = db.createTable()
-                val store = table.createStore { with(readDueGroups = FAILING) }
+                val store = table.createStore { toBuilder().readDueGroups(FAILING).build() }
                 store.insertInLanes(250)
 
                 val groups = store.readGroups()
@@ -57,7 +57,7 @@ class JdbcDueGroupReaderTest {
             runBlocking<Unit> {
                 // Arrange
                 val table = db.createTable()
-                val store = table.createStore { with(readDueGroups = FAILING) }
+                val store = table.createStore { toBuilder().readDueGroups(FAILING).build() }
                 store.insertInLanes(251)
 
                 val thrown = catchThrowable { runBlocking { store.readGroups() } }
@@ -180,7 +180,7 @@ class JdbcDueGroupReaderTest {
                 val answers = "${table.name}_answer"
                 val store =
                     table.createStore {
-                        with(readDueGroups = FAILING, findClaimIndex = """SELECT name FROM "$answers"""")
+                        toBuilder().readDueGroups(FAILING).findClaimIndex("""SELECT name FROM "$answers"""").build()
                     }
                 store.insertInLanes(1)
                 val first = catchThrowable { runBlocking { store.readGroups() } }
@@ -235,7 +235,7 @@ class JdbcDueGroupReaderTest {
             runBlocking<Unit> {
                 // Arrange
                 val table = TaskTable(name = db.uniqueName("late"))
-                val store = table.createStore { with(readDueGroups = FAILING) }
+                val store = table.createStore { toBuilder().readDueGroups(FAILING).build() }
                 val first = catchThrowable { runBlocking { store.readGroups() } }
                 db.sql(PostgresDdlGenerator.createTable(table))
                 store.insertInLanes(1)
@@ -267,7 +267,7 @@ class JdbcDueGroupReaderTest {
         fun `readDueGroups - dialect without the walk - lists every group`() =
             runBlocking<Unit> {
                 // Arrange
-                val store = db.createTable().createStore { with(readFirstDueGroups = null) }
+                val store = db.createTable().createStore { toBuilder().readFirstDueGroups(null).build() }
                 store.insertInLanes(2)
 
                 val groups = store.readGroups()
@@ -280,7 +280,13 @@ class JdbcDueGroupReaderTest {
             runBlocking<Unit> {
                 // Arrange
                 val store =
-                    db.createTable().createStore { with(readFirstDueGroups = FAILING, findClaimIndex = null) }
+                    db.createTable().createStore {
+                        toBuilder()
+                            .readFirstDueGroups(
+                                FAILING,
+                            ).findClaimIndex(null)
+                            .build()
+                    }
                 store.insertInLanes(2)
 
                 val groups = store.readGroups()
@@ -293,7 +299,7 @@ class JdbcDueGroupReaderTest {
         table: TaskTable<Long>,
         dataSource: DataSource = db.dataSource,
     ) {
-        val store = table.createStore(dataSource) { with(readDueGroups = FAILING) }
+        val store = table.createStore(dataSource) { toBuilder().readDueGroups(FAILING).build() }
         store.insertInLanes(2)
         assertThat(store.readGroups().map { it.lane }).containsExactly("tenant-1", "tenant-2")
     }
@@ -302,7 +308,7 @@ class JdbcDueGroupReaderTest {
         table: TaskTable<Long>,
         dataSource: DataSource = db.dataSource,
     ) {
-        val store = table.createStore(dataSource) { with(readFirstDueGroups = FAILING) }
+        val store = table.createStore(dataSource) { toBuilder().readFirstDueGroups(FAILING).build() }
         store.insertInLanes(2)
         assertThat(store.readGroups().map { it.lane }).containsExactly("tenant-1", "tenant-2")
     }
@@ -348,44 +354,5 @@ class JdbcDueGroupReaderTest {
         @JvmField
         @RegisterExtension
         val db = PostgresDatabase()
-
-        /** These statements with those of the due groups that a test dialect changes replaced. */
-        private fun TaskSql.with(
-            readDueGroups: String = this.readDueGroups,
-            readFirstDueGroups: String? = this.readFirstDueGroups,
-            findClaimIndex: String? = this.findClaimIndex,
-        ): TaskSql =
-            TaskSql(
-                insert = insert,
-                insertWithId = insertWithId,
-                findIdByKey = findIdByKey,
-                lockDueIds = lockDueIds,
-                promote = promote,
-                lockTasksWithExpiredLock = lockTasksWithExpiredLock,
-                claim = claim,
-                readDueGroups = readDueGroups,
-                countRunningPerResource = countRunningPerResource,
-                claimFromLane = claimFromLane,
-                claimWithoutLane = claimWithoutLane,
-                extendLock = extendLock,
-                extendCancelledTaskLock = extendCancelledTaskLock,
-                unlockCancelled = unlockCancelled,
-                unlockExpiredCancelled = unlockExpiredCancelled,
-                finish = finish,
-                defer = defer,
-                release = release,
-                find = find,
-                search = search,
-                readBacklog = readBacklog,
-                move = move,
-                resume = resume,
-                resumeLane = resumeLane,
-                deleteFinished = deleteFinished,
-                archiveFinished = archiveFinished,
-                lockSchedule = lockSchedule,
-                replaceWaiting = replaceWaiting,
-                readFirstDueGroups = readFirstDueGroups,
-                findClaimIndex = findClaimIndex,
-            )
     }
 }

@@ -50,7 +50,7 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
 
   `toBuilder()` starts from an existing type, for a variant under
   another name with `name(...)` or to set the other aspects of a type
-  made with `TaskType.columns`, below. The 4 is a
+  made with `TaskType.withColumnPayload`, below. The 4 is a
   [limit](concepts.md#resource-limits) on how many tasks of the resource
   run at once, across all workers. It needs `enableResourceLimits()` on
   the builder of the queue and the limit table; without the call
@@ -66,6 +66,22 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
 
   The constructors take every column by position, in the order of the
   KDoc. `toBuilder()` starts from an existing mapping.
+- The types with a long constructor that an application calls have a
+  builder ([ADR 0083](adr/0083-builders-for-long-constructors.md)):
+  `JdbcTaskStore.builder(taskTable, connectionProvider, payloadColumns)`
+  for a store with a dialect or tables of its own, and
+  `TaskContext.builder`, `TaskRecord.builder` and `CycleRecord.builder`
+  for tests. What is not set has the value of a first attempt or of a new
+  row:
+
+  ```java
+  TaskContext<Long> task = TaskContext.builder(1L, "send-invoice", failedAt).resource("mail-server").build();
+  Instant next = retryPolicy.calculateNextAttemptTime(new FailedAttempt(task, failedAt, new IOException("down")));
+  ```
+
+  A dialect that changes single statements of another one starts from
+  them: `sql.toBuilder().readBacklog(statement).build()` on `TaskSql` and
+  `CycleSql`.
 - `TaskQuery.builder()` names each filter of a task list; the
   constructor takes them by position, and `createdBy`, `correlationId`
   and `lane` are all strings there:
@@ -89,7 +105,7 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   ([`guide.md`](guide.md)):
 
   ```java
-  TaskType<SendInvoice> sendInvoiceType = TaskType.columns(
+  TaskType<SendInvoice> sendInvoiceType = TaskType.withColumnPayload(
           "send-invoice",
           List.of(new PayloadColumn("invoice_id", SqlType.BIGINT), new PayloadColumn("customer", SqlType.TEXT)),
           p -> Map.of("invoice_id", p.invoiceId(), "customer", p.customer()),
@@ -102,7 +118,7 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   lambda's parameter:
 
   ```java
-  TaskType<SendInvoice> sendInvoiceType = TaskType.columns(
+  TaskType<SendInvoice> sendInvoiceType = TaskType.withColumnPayload(
                   "send-invoice",
                   List.of(new PayloadColumn("invoice_id", SqlType.BIGINT), new PayloadColumn("customer", SqlType.TEXT)),
                   (SendInvoice p) -> Map.of("invoice_id", p.invoiceId(), "customer", p.customer()),

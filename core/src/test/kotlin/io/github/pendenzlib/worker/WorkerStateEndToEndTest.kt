@@ -37,7 +37,7 @@ class WorkerStateEndToEndTest {
     )
 
     private val reminderType =
-        TaskType.json<Reminder>(
+        TaskType.withJsonPayload<Reminder>(
             "send-reminder",
             retryPolicy = NoRetryPolicy,
             resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 2),

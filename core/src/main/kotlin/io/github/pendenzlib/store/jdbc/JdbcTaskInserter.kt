@@ -31,7 +31,13 @@ internal class JdbcTaskInserter<ID : Any>(
                 statement,
                 { bind -> bindInsert(bind, task, id) },
             ) { resultSet -> if (resultSet.next()) resultSet.readId() else null }
-        return if (inserted != null) InsertedTask(inserted, isNew = true) else resolveTakenKey(transaction, task)
+        return if (inserted !=
+            null
+        ) {
+            InsertedTask(inserted, isNew = true)
+        } else {
+            resolveTakenIdempotencyKey(transaction, task)
+        }
     }
 
     /**
@@ -62,7 +68,8 @@ internal class JdbcTaskInserter<ID : Any>(
         }
         @Suppress("UNCHECKED_CAST") // filled with ids read through rs.id()
         return tasks.mapIndexed { index, task ->
-            (inserted[index] as ID?)?.let { InsertedTask(it, isNew = true) } ?: resolveTakenKey(transaction, task)
+            (inserted[index] as ID?)?.let { InsertedTask(it, isNew = true) }
+                ?: resolveTakenIdempotencyKey(transaction, task)
         }
     }
 
@@ -81,7 +88,7 @@ internal class JdbcTaskInserter<ID : Any>(
                 stmt.addBatch()
             }
             stmt.executeBatch()
-            stmt.generatedKeys.use { resultSet -> matchReturnedRows(resultSet, tasks, range, inserted) }
+            stmt.generatedKeys.use { resultSet -> assignReturnedIds(resultSet, tasks, range, inserted) }
         }
     }
 
@@ -89,7 +96,7 @@ internal class JdbcTaskInserter<ID : Any>(
      * Walks the returned rows and the tasks of [range] in order. A task without a row had its key taken and is
      * skipped; a task without a key always returns one.
      */
-    private fun matchReturnedRows(
+    private fun assignReturnedIds(
         resultSet: ResultSet,
         tasks: List<NewTask<ID>>,
         range: IntRange,
@@ -141,13 +148,13 @@ internal class JdbcTaskInserter<ID : Any>(
     }
 
     /** What an insert that stored no row returns: the replaced waiting task, or the one holding the key. */
-    private fun resolveTakenKey(
+    private fun resolveTakenIdempotencyKey(
         transaction: StoreTransaction,
         task: NewTask<ID>,
     ): InsertedTask<ID> {
         val key = checkNotNull(task.idempotencyKey) { "INSERT ... RETURNING produced no row" }
         if (task.isReplacingWaiting) {
-            replaceWaiting(
+            replaceWaitingTask(
                 transaction,
                 task,
                 key,
@@ -165,7 +172,7 @@ internal class JdbcTaskInserter<ID : Any>(
     }
 
     /** Replaces the waiting row that holds [key] with [task]; null when there is none (ADR 0044). */
-    private fun replaceWaiting(
+    private fun replaceWaitingTask(
         transaction: StoreTransaction,
         task: NewTask<ID>,
         key: String,

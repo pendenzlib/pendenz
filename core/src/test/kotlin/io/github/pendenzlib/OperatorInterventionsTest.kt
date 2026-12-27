@@ -20,7 +20,7 @@ class OperatorInterventionsTest {
         val name: String,
     )
 
-    private val greetType = TaskType.json<Greeting>("greet", retryPolicy = NoRetryPolicy)
+    private val greetType = TaskType.withJsonPayload<Greeting>("greet", retryPolicy = NoRetryPolicy)
 
     @Nested
     inner class Restart {
@@ -148,7 +148,7 @@ class OperatorInterventionsTest {
             runBlocking<Unit> {
                 // Arrange
                 val vettedType =
-                    TaskType.json<Greeting>(
+                    TaskType.withJsonPayload<Greeting>(
                         "vetted",
                         holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
                     )
@@ -176,7 +176,7 @@ class OperatorInterventionsTest {
         fun `restart - succeeded task whose handler enqueues follow-ups - the keyed one once, the other twice`() =
             runBlocking<Unit> {
                 // Arrange
-                val remindType = TaskType.json<Greeting>("remind")
+                val remindType = TaskType.withJsonPayload<Greeting>("remind")
                 val pendenz =
                     Pendenz.create {
                         inMemory()

@@ -60,7 +60,7 @@ is held right now. The counter `pendenz.tasks.held`, tagged with the
 task type, counts the tasks the rule of their type put on hold, at an
 enqueue, a replacement or the start of a cycle. Holds, resumes and
 cancels by an operator are in `pendenz.tasks.operations` with
-`operation=hold`, `resume` and `cancel`, and `cycles.resumeHeld` of a cycle in
+`operation=hold`, `resume` and `cancel`, and `cycles.resumeHeldTasks` of a cycle in
 `pendenz.cycles.operations` with `operation=resume_held`
 ([ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)). The
 reason of a hold is no tag: a rule may compute it from the payload.

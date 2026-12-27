@@ -227,7 +227,7 @@ public class PendenzMetrics<ID : Any>
             requirePositive(interval)
             return scope.launch(CoroutineName("pendenz-backlog")) {
                 while (isActive) {
-                    refreshBacklogLogged(pendenz)
+                    refreshBacklogAndLogFailure(pendenz)
                     delay(interval.toMillis())
                 }
             }
@@ -246,7 +246,7 @@ public class PendenzMetrics<ID : Any>
         ): ScheduledFuture<*> {
             requirePositive(interval)
             return executor.scheduleWithFixedDelay(
-                { runBlocking { refreshBacklogLogged(pendenz) } },
+                { runBlocking { refreshBacklogAndLogFailure(pendenz) } },
                 0,
                 interval.toMillis(),
                 TimeUnit.MILLISECONDS,
@@ -260,7 +260,7 @@ public class PendenzMetrics<ID : Any>
 
         // A failed refresh must not end the loop; the next one may succeed.
         @Suppress("TooGenericExceptionCaught")
-        private suspend fun refreshBacklogLogged(pendenz: Pendenz<*>) {
+        private suspend fun refreshBacklogAndLogFailure(pendenz: Pendenz<*>) {
             try {
                 refreshBacklog(pendenz)
             } catch (e: CancellationException) {

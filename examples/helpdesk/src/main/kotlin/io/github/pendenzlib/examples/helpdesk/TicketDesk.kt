@@ -50,12 +50,12 @@ class TicketDesk(
     ) = update("UPDATE ticket SET priority = ? WHERE id = ?", priority.name, ticketId)
 
     /** The tickets nobody has dealt with yet, oldest first. */
-    fun open(): List<Ticket> = tickets("WHERE status = 'OPEN'")
+    fun readOpenTickets(): List<Ticket> = readTickets("WHERE status = 'OPEN'")
 
-    fun find(id: Long): Ticket? = tickets("WHERE id = ?", id).singleOrNull()
+    fun find(id: Long): Ticket? = readTickets("WHERE id = ?", id).singleOrNull()
 
     /** What the helpdesk sent to the customer of [ticketId], in order. */
-    fun replies(ticketId: Long): List<String> =
+    fun readReplies(ticketId: Long): List<String> =
         dataSource.connection.use { c ->
             c.prepareStatement("SELECT text FROM ticket_reply WHERE ticket_id = ? ORDER BY id").use {
                 it.setLong(1, ticketId)
@@ -63,7 +63,7 @@ class TicketDesk(
             }
         }
 
-    private fun tickets(
+    private fun readTickets(
         whereClause: String,
         id: Long? = null,
     ): List<Ticket> =

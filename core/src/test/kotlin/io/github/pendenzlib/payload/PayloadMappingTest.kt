@@ -1,7 +1,7 @@
 package io.github.pendenzlib.payload
 
 import io.github.pendenzlib.TaskType
-import io.github.pendenzlib.schema.payloadColumnsOf
+import io.github.pendenzlib.schema.resolvePayloadColumns
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Nested
@@ -24,7 +24,7 @@ class PayloadMappingTest {
         )
 
     private val sendInvoiceType =
-        TaskType.columns<SendInvoice>(
+        TaskType.withColumnPayload<SendInvoice>(
             "send-invoice",
             columns,
             toColumnValues = { mapOf("invoice_id" to it.invoiceId, "currency" to it.currency, "due_at" to it.dueAt) },
@@ -53,7 +53,7 @@ class PayloadMappingTest {
         fun `encode - mapping writes an undeclared column - throws IllegalArgumentException`() {
             // Arrange
             val sloppyType =
-                TaskType.columns<SendInvoice>(
+                TaskType.withColumnPayload<SendInvoice>(
                     "sloppy",
                     columns,
                     toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to "nobody") },
@@ -98,7 +98,7 @@ class PayloadMappingTest {
             // Arrange
             val addCurrency = PayloadMigrator { it + ("currency" to "EUR") }
             val v2Type =
-                TaskType.columns<SendInvoice>(
+                TaskType.withColumnPayload<SendInvoice>(
                     "send-invoice",
                     columns,
                     toColumnValues = { mapOf("invoice_id" to it.invoiceId, "currency" to it.currency) },
@@ -116,43 +116,43 @@ class PayloadMappingTest {
     @Nested
     inner class SharedTable {
         @Test
-        fun `payloadColumnsOf - types sharing a column of the same type - lists it once`() {
+        fun `resolvePayloadColumns - types sharing a column of the same type - lists it once`() {
             // Arrange
             val mailType =
-                TaskType.columns<Long>("mail", listOf(PayloadColumn("ticket_id", SqlType.BIGINT)), {
+                TaskType.withColumnPayload<Long>("mail", listOf(PayloadColumn("ticket_id", SqlType.BIGINT)), {
                     mapOf("ticket_id" to it)
                 }, { it.getLong("ticket_id") })
             val creditType =
-                TaskType.columns<Long>("credit", listOf(PayloadColumn("ticket_id", SqlType.BIGINT)), {
+                TaskType.withColumnPayload<Long>("credit", listOf(PayloadColumn("ticket_id", SqlType.BIGINT)), {
                     mapOf("ticket_id" to it)
                 }, { it.getLong("ticket_id") })
 
-            val union = payloadColumnsOf(listOf(mailType, creditType, sendInvoiceType))
+            val union = resolvePayloadColumns(listOf(mailType, creditType, sendInvoiceType))
 
             assertThat(union.map { it.name }).containsExactly("ticket_id", "invoice_id", "currency", "due_at")
         }
 
         @Test
-        fun `payloadColumnsOf - two types disagree on a column's type - throws IllegalArgumentException`() {
+        fun `resolvePayloadColumns - two types disagree on a column's type - throws IllegalArgumentException`() {
             // Arrange
             val asTextType =
-                TaskType.columns<String>("a", listOf(PayloadColumn("ticket_id", SqlType.TEXT)), {
+                TaskType.withColumnPayload<String>("a", listOf(PayloadColumn("ticket_id", SqlType.TEXT)), {
                     mapOf("ticket_id" to it)
                 }, { it.getString("ticket_id") })
             val asNumberType =
-                TaskType.columns<Long>("b", listOf(PayloadColumn("ticket_id", SqlType.BIGINT)), {
+                TaskType.withColumnPayload<Long>("b", listOf(PayloadColumn("ticket_id", SqlType.BIGINT)), {
                     mapOf("ticket_id" to it)
                 }, { it.getLong("ticket_id") })
 
-            assertThatThrownBy { payloadColumnsOf(listOf(asTextType, asNumberType)) }
+            assertThatThrownBy { resolvePayloadColumns(listOf(asTextType, asNumberType)) }
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("ticket_id")
                 .hasMessageContaining("with one type")
         }
 
         @Test
-        fun `payloadColumnsOf - no types - the default JSON column`() {
-            val union = payloadColumnsOf(emptyList())
+        fun `resolvePayloadColumns - no types - the default JSON column`() {
+            val union = resolvePayloadColumns(emptyList())
 
             assertThat(union).containsExactly(PayloadColumn("payload", SqlType.JSONB))
         }

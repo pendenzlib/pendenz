@@ -40,7 +40,7 @@ class ExpiredLockTest {
     fun `expired lock - attempts left - task waits SCHEDULED for the backoff, naming the dead worker`() =
         runBlocking<Unit> {
             // Arrange
-            val greetType = TaskType.json<Greeting>("greet", retryPolicy = noJitter)
+            val greetType = TaskType.withJsonPayload<Greeting>("greet", retryPolicy = noJitter)
             val pendenz = pendenz { register(greetType) { _, _ -> } }
             val id = pendenz.enqueue(greetType, Greeting("Ada"))
             claimByDeadWorker()
@@ -61,7 +61,7 @@ class ExpiredLockTest {
     fun `expired lock - last attempt - task ends FAILED`() =
         runBlocking<Unit> {
             // Arrange
-            val greetType = TaskType.json<Greeting>("greet", retryPolicy = NoRetryPolicy)
+            val greetType = TaskType.withJsonPayload<Greeting>("greet", retryPolicy = NoRetryPolicy)
             val pendenz = pendenz { register(greetType) { _, _ -> } }
             val id = pendenz.enqueue(greetType, Greeting("Bob"))
             claimByDeadWorker()
@@ -76,7 +76,7 @@ class ExpiredLockTest {
     fun `expired lock - poison task that kills every worker - reaches FAILED after maxAttempts`() =
         runBlocking<Unit> {
             // Arrange: each round a worker claims the task and dies; the next poll finds the lock expired
-            val greetType = TaskType.json<Greeting>("greet", retryPolicy = noJitter)
+            val greetType = TaskType.withJsonPayload<Greeting>("greet", retryPolicy = noJitter)
             val pendenz = pendenz { register(greetType) { _, _ -> } }
             val id = pendenz.enqueue(greetType, Greeting("Cleo"))
             repeat(2) {
@@ -108,7 +108,7 @@ class ExpiredLockTest {
                     seen += failure.attempt to failure.cause
                     null
                 }
-            val greetType = TaskType.json<Greeting>("greet", retryPolicy = watching)
+            val greetType = TaskType.withJsonPayload<Greeting>("greet", retryPolicy = watching)
             val pendenz = pendenz { register(greetType) { _, _ -> } }
             pendenz.enqueue(greetType, Greeting("Dan"))
             val deadline = claimByDeadWorker()
@@ -128,8 +128,8 @@ class ExpiredLockTest {
     fun `expired lock - type not registered on this queue - stays RUNNING for a worker that knows it`() =
         runBlocking<Unit> {
             // Arrange
-            val invoiceType = TaskType.json<Greeting>("invoice")
-            val greetType = TaskType.json<Greeting>("greet")
+            val invoiceType = TaskType.withJsonPayload<Greeting>("invoice")
+            val greetType = TaskType.withJsonPayload<Greeting>("greet")
             val writer = pendenz { register(invoiceType) { _, _ -> } }
             val id = writer.enqueue(invoiceType, Greeting("Eve"))
             claimByDeadWorker(type = "invoice")

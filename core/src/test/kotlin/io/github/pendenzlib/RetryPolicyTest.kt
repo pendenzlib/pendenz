@@ -35,7 +35,7 @@ class RetryPolicyTest {
                         seen += failure
                         null
                     }
-                val callPartnerType = TaskType.json<Call>("call-partner", retryPolicy = watching)
+                val callPartnerType = TaskType.withJsonPayload<Call>("call-partner", retryPolicy = watching)
                 val pendenz = pendenz { register(callPartnerType) { _, _ -> error("partner down") } }
                 val id =
                     pendenz.enqueue(callPartnerType, Call("acme")) {
@@ -66,7 +66,7 @@ class RetryPolicyTest {
                         val delay = if (failure.task.resource == "partner-api:slow") 30L else 1L
                         failure.failedAt.plus(Duration.ofMinutes(delay))
                     }
-                val callPartnerType = TaskType.json<Call>("call-partner", retryPolicy = byResource)
+                val callPartnerType = TaskType.withJsonPayload<Call>("call-partner", retryPolicy = byResource)
                 val pendenz = pendenz { register(callPartnerType) { _, _ -> error("partner down") } }
                 val slow = pendenz.enqueue(callPartnerType, Call("slow")) { resource = "partner-api:slow" }
                 val quick = pendenz.enqueue(callPartnerType, Call("quick")) { resource = "partner-api:quick" }
@@ -82,14 +82,14 @@ class RetryPolicyTest {
         fun `retry policy - enqueues a follow-up from the context - gives up, FAILED, no follow-up stored`() =
             runBlocking<Unit> {
                 // Arrange
-                val apologyType = TaskType.json<Call>("send-apology")
+                val apologyType = TaskType.withJsonPayload<Call>("send-apology")
                 val enqueuing =
                     RetryPolicy { failure ->
                         @Suppress("UNCHECKED_CAST") // the queue's ids are Long
                         (failure.task as TaskContext<Long>).enqueue(apologyType, Call("acme"))
                         failure.failedAt.plusSeconds(1)
                     }
-                val callPartnerType = TaskType.json<Call>("call-partner", retryPolicy = enqueuing)
+                val callPartnerType = TaskType.withJsonPayload<Call>("call-partner", retryPolicy = enqueuing)
                 val pendenz =
                     pendenz {
                         register(callPartnerType) { _, _ -> error("partner down") }
@@ -113,7 +113,7 @@ class RetryPolicyTest {
         fun `retry policy - throws after a handler failure - FAILED with the handler's error as last error`() =
             runBlocking<Unit> {
                 // Arrange
-                val callPartnerType = TaskType.json<Call>("call-partner", retryPolicy = throwing)
+                val callPartnerType = TaskType.withJsonPayload<Call>("call-partner", retryPolicy = throwing)
                 val pendenz = pendenz { register(callPartnerType) { _, _ -> error("partner down") } }
                 val id = pendenz.enqueue(callPartnerType, Call("acme"))
 
@@ -129,8 +129,8 @@ class RetryPolicyTest {
         fun `retry policy - throws for an expired lock - FAILED, and the same poll still runs other tasks`() =
             runBlocking<Unit> {
                 // Arrange
-                val callPartnerType = TaskType.json<Call>("call-partner", retryPolicy = throwing)
-                val greetType = TaskType.json<Call>("greet")
+                val callPartnerType = TaskType.withJsonPayload<Call>("call-partner", retryPolicy = throwing)
+                val greetType = TaskType.withJsonPayload<Call>("greet")
                 val greeted = CopyOnWriteArrayList<String>()
                 val pendenz =
                     pendenz {

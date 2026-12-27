@@ -141,7 +141,7 @@ public interface SqlDialect {
  *   block it reported (ADR 0078), the new runAt, the reason for the status reason column, the
  *   provenance JSON or null, id, expected version, the RUNNING status; leaves the error column and takes back
  *   the attempt the claim counted (ADR 0035, ADR 0056).
- * @property release binds the PENDING status, id, expected version, the RUNNING status.
+ * @property releaseClaim binds the PENDING status, id, expected version, the RUNNING status.
  * @property find binds id; returns all mapped columns.
  * @property search takes the query and returns a statement that binds, for each filter the query sets, in this
  *   order: createdBy, the types as a string array, the statuses as a string array, correlationId, lane, parentId,
@@ -201,7 +201,7 @@ public class TaskSql
         public val unlockExpiredCancelled: String,
         public val finish: String,
         public val defer: String,
-        public val release: String,
+        public val releaseClaim: String,
         public val find: String,
         public val search: (query: TaskQuery) -> String,
         public val readBacklog: String,
@@ -215,6 +215,144 @@ public class TaskSql
         public val readFirstDueGroups: String? = null,
         public val findClaimIndex: String? = null,
     ) {
+        /** A builder that starts with these statements, for a dialect that replaces some of another one (ADR 0083). */
+        public fun toBuilder(): Builder = Builder(this)
+
+        /** Replaces single statements of a [TaskSql]; built with [toBuilder]. */
+        @Suppress("TooManyFunctions") // one setter per statement, by design
+        public class Builder internal constructor(
+            taskSql: TaskSql,
+        ) {
+            private var insert: String = taskSql.insert
+            private var insertWithId: String = taskSql.insertWithId
+            private var findIdByKey: String = taskSql.findIdByKey
+            private var lockDueIds: String = taskSql.lockDueIds
+            private var promote: String = taskSql.promote
+            private var lockTasksWithExpiredLock: String = taskSql.lockTasksWithExpiredLock
+            private var claim: String = taskSql.claim
+            private var readDueGroups: String = taskSql.readDueGroups
+            private var countRunningPerResource: String = taskSql.countRunningPerResource
+            private var claimFromLane: String = taskSql.claimFromLane
+            private var claimWithoutLane: String = taskSql.claimWithoutLane
+            private var extendLock: String = taskSql.extendLock
+            private var extendCancelledTaskLock: String = taskSql.extendCancelledTaskLock
+            private var unlockCancelled: String = taskSql.unlockCancelled
+            private var unlockExpiredCancelled: String = taskSql.unlockExpiredCancelled
+            private var finish: String = taskSql.finish
+            private var defer: String = taskSql.defer
+            private var releaseClaim: String = taskSql.releaseClaim
+            private var find: String = taskSql.find
+            private var search: (query: TaskQuery) -> String = taskSql.search
+            private var readBacklog: String = taskSql.readBacklog
+            private var move: (toStatus: TaskStatus) -> String = taskSql.move
+            private var resume: String = taskSql.resume
+            private var resumeLane: String = taskSql.resumeLane
+            private var deleteFinished: String = taskSql.deleteFinished
+            private var archiveFinished: (archiveTable: String) -> String = taskSql.archiveFinished
+            private var lockSchedule: String = taskSql.lockSchedule
+            private var replaceWaiting: String? = taskSql.replaceWaiting
+            private var readFirstDueGroups: String? = taskSql.readFirstDueGroups
+            private var findClaimIndex: String? = taskSql.findClaimIndex
+
+            public fun insert(value: String): Builder = apply { insert = value }
+
+            public fun insertWithId(value: String): Builder = apply { insertWithId = value }
+
+            public fun findIdByKey(value: String): Builder = apply { findIdByKey = value }
+
+            public fun lockDueIds(value: String): Builder = apply { lockDueIds = value }
+
+            public fun promote(value: String): Builder = apply { promote = value }
+
+            public fun lockTasksWithExpiredLock(value: String): Builder = apply { lockTasksWithExpiredLock = value }
+
+            public fun claim(value: String): Builder = apply { claim = value }
+
+            public fun readDueGroups(value: String): Builder = apply { readDueGroups = value }
+
+            public fun countRunningPerResource(value: String): Builder = apply { countRunningPerResource = value }
+
+            public fun claimFromLane(value: String): Builder = apply { claimFromLane = value }
+
+            public fun claimWithoutLane(value: String): Builder = apply { claimWithoutLane = value }
+
+            public fun extendLock(value: String): Builder = apply { extendLock = value }
+
+            public fun extendCancelledTaskLock(value: String): Builder = apply { extendCancelledTaskLock = value }
+
+            public fun unlockCancelled(value: String): Builder = apply { unlockCancelled = value }
+
+            public fun unlockExpiredCancelled(value: String): Builder = apply { unlockExpiredCancelled = value }
+
+            public fun finish(value: String): Builder = apply { finish = value }
+
+            public fun defer(value: String): Builder = apply { defer = value }
+
+            public fun releaseClaim(value: String): Builder = apply { releaseClaim = value }
+
+            public fun find(value: String): Builder = apply { find = value }
+
+            public fun search(value: (query: TaskQuery) -> String): Builder = apply { search = value }
+
+            public fun readBacklog(value: String): Builder = apply { readBacklog = value }
+
+            public fun move(value: (toStatus: TaskStatus) -> String): Builder = apply { move = value }
+
+            public fun resume(value: String): Builder = apply { resume = value }
+
+            public fun resumeLane(value: String): Builder = apply { resumeLane = value }
+
+            public fun deleteFinished(value: String): Builder = apply { deleteFinished = value }
+
+            public fun archiveFinished(value: (archiveTable: String) -> String): Builder =
+                apply {
+                    archiveFinished =
+                        value
+                }
+
+            public fun lockSchedule(value: String): Builder = apply { lockSchedule = value }
+
+            public fun replaceWaiting(value: String?): Builder = apply { replaceWaiting = value }
+
+            public fun readFirstDueGroups(value: String?): Builder = apply { readFirstDueGroups = value }
+
+            public fun findClaimIndex(value: String?): Builder = apply { findClaimIndex = value }
+
+            public fun build(): TaskSql =
+                TaskSql(
+                    insert = insert,
+                    insertWithId = insertWithId,
+                    findIdByKey = findIdByKey,
+                    lockDueIds = lockDueIds,
+                    promote = promote,
+                    lockTasksWithExpiredLock = lockTasksWithExpiredLock,
+                    claim = claim,
+                    readDueGroups = readDueGroups,
+                    countRunningPerResource = countRunningPerResource,
+                    claimFromLane = claimFromLane,
+                    claimWithoutLane = claimWithoutLane,
+                    extendLock = extendLock,
+                    extendCancelledTaskLock = extendCancelledTaskLock,
+                    unlockCancelled = unlockCancelled,
+                    unlockExpiredCancelled = unlockExpiredCancelled,
+                    finish = finish,
+                    defer = defer,
+                    releaseClaim = releaseClaim,
+                    find = find,
+                    search = search,
+                    readBacklog = readBacklog,
+                    move = move,
+                    resume = resume,
+                    resumeLane = resumeLane,
+                    deleteFinished = deleteFinished,
+                    archiveFinished = archiveFinished,
+                    lockSchedule = lockSchedule,
+                    replaceWaiting = replaceWaiting,
+                    readFirstDueGroups = readFirstDueGroups,
+                    findClaimIndex = findClaimIndex,
+                )
+        }
+
         public companion object {
             /** The column alias [TaskSql.countRunningPerResource] returns the count under. */
             public const val RUNNING_COUNT_ALIAS: String = "running_count"

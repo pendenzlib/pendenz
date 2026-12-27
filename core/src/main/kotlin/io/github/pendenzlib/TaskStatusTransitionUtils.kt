@@ -31,7 +31,7 @@ public object TaskStatusTransitionUtils {
             // Finished, and restarted as long as the row exists (ADR 0053).
             SUCCEEDED to setOf(PENDING),
             CANCELLED to setOf(PENDING),
-        ).mapValues { (_, targets) -> freeze(targets) }
+        ).mapValues { (_, targets) -> toUnmodifiableSet(targets) }
 
     /**
      * The states an operator's restart takes a task from: the finished ones
@@ -40,11 +40,11 @@ public object TaskStatusTransitionUtils {
      * restarted but resumed (ADR 0054).
      */
     @JvmField
-    public val restartableStatuses: Set<TaskStatus> = freeze(setOf(SUCCEEDED, FAILED, CANCELLED))
+    public val restartableStatuses: Set<TaskStatus> = toUnmodifiableSet(setOf(SUCCEEDED, FAILED, CANCELLED))
 
     /** The states an operator may mark done from: `FAILED` and `ON_HOLD`. */
     @JvmField
-    public val completableStatuses: Set<TaskStatus> = freeze(setOf(FAILED, ON_HOLD))
+    public val completableStatuses: Set<TaskStatus> = toUnmodifiableSet(setOf(FAILED, ON_HOLD))
 
     /**
      * The states an operator may hold a task from. `RUNNING` is left out:
@@ -54,18 +54,20 @@ public object TaskStatusTransitionUtils {
      */
     @JvmField
     public val holdableStatuses: Set<TaskStatus> =
-        freeze(TaskStatus.entries.filter { it != RUNNING && isAllowed(it, ON_HOLD) })
+        toUnmodifiableSet(TaskStatus.entries.filter { it != RUNNING && isAllowed(it, ON_HOLD) })
 
     /** The states an operator may cancel from: every one that is not finished (ADR 0053). */
     @JvmField
-    public val cancellableStatuses: Set<TaskStatus> = freeze(TaskStatus.entries.filter { isAllowed(it, CANCELLED) })
+    public val cancellableStatuses: Set<TaskStatus> =
+        toUnmodifiableSet(TaskStatus.entries.filter { isAllowed(it, CANCELLED) })
 
     /** All states a task in [fromStatus] may legally move to. */
     @JvmStatic
     public fun getTargetsFrom(fromStatus: TaskStatus): Set<TaskStatus> = allowed.getValue(fromStatus)
 
     /** A set Java callers cannot change either: `Set` is read-only in Kotlin only. */
-    private fun freeze(states: Collection<TaskStatus>): Set<TaskStatus> = Collections.unmodifiableSet(states.toSet())
+    internal fun toUnmodifiableSet(states: Collection<TaskStatus>): Set<TaskStatus> =
+        Collections.unmodifiableSet(states.toSet())
 
     /** Whether moving from [fromStatus] to [toStatus] is legal. */
     @JvmStatic

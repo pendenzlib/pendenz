@@ -77,47 +77,47 @@ public class PayloadRow(
     /** Every present value by column name. */
     public fun toMap(): Map<String, Any?> = values.filterValues { it != null }
 
-    public fun getLong(column: String): Long = required(column)
+    public fun getLong(column: String): Long = getRequiredValue(column)
 
-    public fun getLongOrNull(column: String): Long? = optional(column)
+    public fun getLongOrNull(column: String): Long? = findValue(column)
 
-    public fun getInt(column: String): Int = required(column)
+    public fun getInt(column: String): Int = getRequiredValue(column)
 
-    public fun getIntOrNull(column: String): Int? = optional(column)
+    public fun getIntOrNull(column: String): Int? = findValue(column)
 
-    public fun getString(column: String): String = required(column)
+    public fun getString(column: String): String = getRequiredValue(column)
 
-    public fun getStringOrNull(column: String): String? = optional(column)
+    public fun getStringOrNull(column: String): String? = findValue(column)
 
-    public fun getBoolean(column: String): Boolean = required(column)
+    public fun getBoolean(column: String): Boolean = getRequiredValue(column)
 
-    public fun getBooleanOrNull(column: String): Boolean? = optional(column)
+    public fun getBooleanOrNull(column: String): Boolean? = findValue(column)
 
-    public fun getDecimal(column: String): BigDecimal = required(column)
+    public fun getDecimal(column: String): BigDecimal = getRequiredValue(column)
 
-    public fun getDecimalOrNull(column: String): BigDecimal? = optional(column)
+    public fun getDecimalOrNull(column: String): BigDecimal? = findValue(column)
 
-    public fun getInstant(column: String): Instant = required(column)
+    public fun getInstant(column: String): Instant = getRequiredValue(column)
 
-    public fun getInstantOrNull(column: String): Instant? = optional(column)
+    public fun getInstantOrNull(column: String): Instant? = findValue(column)
 
-    public fun getDate(column: String): LocalDate = required(column)
+    public fun getDate(column: String): LocalDate = getRequiredValue(column)
 
-    public fun getDateOrNull(column: String): LocalDate? = optional(column)
+    public fun getDateOrNull(column: String): LocalDate? = findValue(column)
 
-    public fun getUuid(column: String): UUID = required(column)
+    public fun getUuid(column: String): UUID = getRequiredValue(column)
 
-    public fun getUuidOrNull(column: String): UUID? = optional(column)
+    public fun getUuidOrNull(column: String): UUID? = findValue(column)
 
     /** The JSON document of a `JSONB` column as text. */
-    public fun getJson(column: String): String = required(column)
+    public fun getJson(column: String): String = getRequiredValue(column)
 
-    public fun getJsonOrNull(column: String): String? = optional(column)
+    public fun getJsonOrNull(column: String): String? = findValue(column)
 
-    private inline fun <reified T : Any> required(column: String): T =
-        optional<T>(column) ?: throw NoSuchElementException("payload column '$column' is absent")
+    private inline fun <reified T : Any> getRequiredValue(column: String): T =
+        findValue<T>(column) ?: throw NoSuchElementException("payload column '$column' is absent")
 
-    private inline fun <reified T : Any> optional(column: String): T? {
+    private inline fun <reified T : Any> findValue(column: String): T? {
         val value = values[column] ?: return null
         return value as? T
             ?: throw ClassCastException(

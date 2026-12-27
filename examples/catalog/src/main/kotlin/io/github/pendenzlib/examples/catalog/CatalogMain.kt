@@ -16,7 +16,7 @@ private val log = LoggerFactory.getLogger("catalog")
  */
 fun main() {
     val database = DatabaseAccess.fromEnvironment() ?: DatabaseAccess.embedded()
-    val products = System.getenv("CATALOG_PRODUCTS")?.toInt() ?: RunSettings.DEFAULT_PRODUCTS
-    val report = runCatalog(database, OpenAiCompatibleModel.fromEnvironment(), RunSettings(products = products))
+    val products = System.getenv("CATALOG_PRODUCTS")?.toInt() ?: RunOptions.DEFAULT_PRODUCTS
+    val report = runCatalog(database, OpenAiCompatibleModel.fromEnvironment(), RunOptions(products = products))
     log.info("{}", report)
 }

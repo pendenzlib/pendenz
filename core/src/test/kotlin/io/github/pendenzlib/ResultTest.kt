@@ -28,9 +28,9 @@ class ResultTest {
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val events = CopyOnWriteArrayList<String>()
-    private val scoreTicketType = TaskType.json<Ticket>("score-ticket", retryPolicy = fastRetry)
+    private val scoreTicketType = TaskType.withJsonPayload<Ticket>("score-ticket", retryPolicy = fastRetry)
     private val inRange =
-        TaskResultConfig.json<Ticket, Score> { _, score ->
+        TaskResultConfig.forJson<Ticket, Score> { _, score ->
             if (score.value in
                 0..100
             ) {
@@ -81,7 +81,7 @@ class ResultTest {
         fun `result handler - validator throws - treated as a handler failure and retried`() =
             runBlocking<Unit> {
                 // Arrange
-                val broken = TaskResultConfig.json<Ticket, Score> { _, _ -> error("validator down") }
+                val broken = TaskResultConfig.forJson<Ticket, Score> { _, _ -> error("validator down") }
                 val pendenz = pendenz(broken) { _, _ -> Score(1) }
                 val id = pendenz.enqueue(scoreTicketType, Ticket(1, "x"))
 
@@ -178,7 +178,7 @@ class ResultTest {
         fun `enqueue - type with a preview - the preview is computed and stored at enqueue`() =
             runBlocking<Unit> {
                 // Arrange
-                val refundType = TaskType.json<Score>("refund", preview = { "Refund ${it.value}.00 EUR" })
+                val refundType = TaskType.withJsonPayload<Score>("refund", preview = { "Refund ${it.value}.00 EUR" })
                 val pendenz =
                     Pendenz.create {
                         store(store)

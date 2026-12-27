@@ -37,8 +37,8 @@ class HandlerDecisionTest {
             policyAsked += failure.attempt
             failure.failedAt.plusSeconds(10)
         }
-    private val syncType = TaskType.json<Sync>("sync-customer", retryPolicy = countingPolicy)
-    private val notifyType = TaskType.json<Sync>("notify-customer")
+    private val syncType = TaskType.withJsonPayload<Sync>("sync-customer", retryPolicy = countingPolicy)
+    private val notifyType = TaskType.withJsonPayload<Sync>("notify-customer")
     private val inAnHour = Instant.parse("2026-11-04T10:00:00Z")
 
     @Nested

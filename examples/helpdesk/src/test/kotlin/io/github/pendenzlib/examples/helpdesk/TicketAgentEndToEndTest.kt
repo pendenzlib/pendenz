@@ -10,7 +10,7 @@ import io.github.pendenzlib.examples.helpdesk.agent.OpenAiCompatibleModel
 import io.github.pendenzlib.examples.helpdesk.agent.ToolCall
 import io.github.pendenzlib.examples.helpdesk.agent.runAgent
 import io.github.pendenzlib.examples.helpdesk.testing.ReplayedModel
-import io.github.pendenzlib.examples.support.ChatCompletions
+import io.github.pendenzlib.examples.support.ChatCompletionClient
 import io.github.pendenzlib.examples.support.DatabaseAccess
 import io.github.pendenzlib.testing.PostgresDatabase
 import kotlinx.coroutines.CoroutineScope
@@ -50,7 +50,7 @@ class TicketAgentEndToEndTest {
         val schema = "helpdesk_${db.uniqueSuffix()}"
         db.sql("""CREATE SCHEMA "$schema"""")
         database = DatabaseAccess(db.jdbcUrl, db.username, db.password, schema)
-        dataSource = database.dataSource().also { closeables += it }
+        dataSource = database.createDataSource().also { closeables += it }
     }
 
     @AfterEach
@@ -90,7 +90,7 @@ class TicketAgentEndToEndTest {
             // Arrange
             run()
             Helpdesk
-                .pendenz(
+                .createQueue(
                     dataSource,
                 ).startWorker(scope, WorkerOptions(pollInterval = Duration.ofMillis(POLL_MILLIS)))
             val id = task("escalate-ticket", ticket = 1).id
@@ -117,7 +117,7 @@ class TicketAgentEndToEndTest {
 
             // Assert
             assertThat(
-                desk().replies(2),
+                desk().readReplies(2),
             ).containsExactly("You can reset your password under Account > Security > Reset password.")
             assertThat(desk().find(2)!!.status).isEqualTo("ANSWERED")
         }
@@ -200,7 +200,7 @@ class TicketAgentEndToEndTest {
             val model = ReplayedModel("/replay/morning-tickets.json").also { closeables += it }
 
             // Act
-            runAgent(database, OpenAiCompatibleModel(ChatCompletions(model.baseUrl, "qwen3:8b")))
+            runAgent(database, OpenAiCompatibleModel(ChatCompletionClient(model.baseUrl, "qwen3:8b")))
 
             // Assert
             val answers =
@@ -219,7 +219,7 @@ class TicketAgentEndToEndTest {
             val model = ReplayedModel("/replay/morning-tickets.json").also { closeables += it }
 
             // Act
-            runAgent(database, OpenAiCompatibleModel(ChatCompletions(model.baseUrl, "qwen3:8b")))
+            runAgent(database, OpenAiCompatibleModel(ChatCompletionClient(model.baseUrl, "qwen3:8b")))
 
             // Assert
             val call =
@@ -239,7 +239,7 @@ class TicketAgentEndToEndTest {
             val model = ReplayedModel("/replay/morning-tickets.json").also { closeables += it }
 
             // Act
-            runAgent(database, OpenAiCompatibleModel(ChatCompletions(model.baseUrl, "qwen3:8b")))
+            runAgent(database, OpenAiCompatibleModel(ChatCompletionClient(model.baseUrl, "qwen3:8b")))
 
             // Assert
             assertThat(model.requests).isNotEmpty()
@@ -263,7 +263,7 @@ class TicketAgentEndToEndTest {
 
     private fun run(replay: String = "/replay/morning-tickets.json"): AgentReport {
         val model = ReplayedModel(replay).also { closeables += it }
-        return runAgent(database, OpenAiCompatibleModel(ChatCompletions(model.baseUrl, "qwen3:8b")))
+        return runAgent(database, OpenAiCompatibleModel(ChatCompletionClient(model.baseUrl, "qwen3:8b")))
     }
 
     private fun desk() = TicketDesk(dataSource)

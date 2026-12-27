@@ -1260,7 +1260,7 @@ class PendenzAutoConfigurationTest {
 
         @Bean
         fun sendInvoice(calls: Calls): TaskRegistration<Long> =
-            TaskRegistration.blocking(SEND_INVOICE_TYPE) { _, invoice ->
+            TaskRegistration.ofBlocking(SEND_INVOICE_TYPE) { _, invoice ->
                 calls.list +=
                     "${invoice.number} for ${TENANT.get()}"
             }
@@ -1362,7 +1362,7 @@ class PendenzAutoConfigurationTest {
         @RegisterExtension
         val db = PostgresDatabase()
 
-        val REMINDER_TYPE: TaskType<String> = TaskType.json<String>("send-reminder")
+        val REMINDER_TYPE: TaskType<String> = TaskType.withJsonPayload<String>("send-reminder")
 
         /** Stands for a framework's thread-local, such as a security context. */
         val TENANT = ThreadLocal<String?>()

@@ -1,11 +1,11 @@
 package io.github.pendenzlib.cycle
 
+import io.github.pendenzlib.CancellationUtils.rethrowWhenStopped
 import io.github.pendenzlib.FailureLogLimiter
 import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.listener.QueueOperation
 import io.github.pendenzlib.listener.TaskListener
-import io.github.pendenzlib.rethrowWhenStopped
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.DueCycle
 import io.github.pendenzlib.store.TaskStore
@@ -57,12 +57,12 @@ internal class CyclePass<ID : Any>(
     /** One pass. A part that fails is logged and the other still runs; the next pass tries again. */
     suspend fun run() {
         val cycles = store.cycles ?: return
-        runAndLogFailure("finishing cycles") { finish(cycles) }
+        runAndLogFailure("finishing cycles") { finishCycles(cycles) }
         if (registry.cycleSuccessors.isNotEmpty()) {
-            runAndLogFailure("calling off the successors of cancelled cycles") { callOff(cycles) }
+            runAndLogFailure("calling off the successors of cancelled cycles") { callOffSuccessors(cycles) }
         }
         runAndLogFailure("planning for the recurrences") { recurrences.run(cycles) }
-        runAndLogFailure("reading the planned cycles that are due") { startDue(cycles) }
+        runAndLogFailure("reading the planned cycles that are due") { startDueCycles(cycles) }
     }
 
     @Suppress("TooGenericExceptionCaught") // the worker must outlive any failure of a pass
@@ -93,7 +93,7 @@ internal class CyclePass<ID : Any>(
      * stop is asked for before; the transaction and its events run non-cancellable, so that a finish that
      * commits is reported.
      */
-    private suspend fun finish(cycles: CycleStore<ID>) {
+    private suspend fun finishCycles(cycles: CycleStore<ID>) {
         currentCoroutineContext().ensureActive()
         withContext(NonCancellable) {
             val finished = store.runInTransaction { transaction -> cycles.finishCycles(transaction, clock.instant()) }
@@ -109,7 +109,7 @@ internal class CyclePass<ID : Any>(
      * planned. The stop is asked for before; the transaction and its events run non-cancellable, so that a
      * call-off that commits is reported.
      */
-    private suspend fun callOff(cycles: CycleStore<ID>) {
+    private suspend fun callOffSuccessors(cycles: CycleStore<ID>) {
         currentCoroutineContext().ensureActive()
         withContext(NonCancellable) {
             val calledOff =
@@ -144,7 +144,7 @@ internal class CyclePass<ID : Any>(
      * the failures of one pass make one line in the log.
      */
     @Suppress("TooGenericExceptionCaught") // a source is code of the application and may throw anything
-    private suspend fun startDue(cycles: CycleStore<ID>) {
+    private suspend fun startDueCycles(cycles: CycleStore<ID>) {
         val sources = registry.cycleSources
         if (sources.isEmpty()) return
         val due =
@@ -190,7 +190,7 @@ internal class CyclePass<ID : Any>(
      * holds, or that is not due any more, is left alone. A worker that is
      * stopped while the tasks are inserted rolls the start back, so the
      * cycle stays PLANNED for the next pass of any worker. A store without
-     * transactions undoes a failed start in `runPlannedCycleStart`.
+     * transactions undoes a failed start in `runExclusiveCycleStart`.
      *
      * The stop is asked for before the start and once more before the cycle
      * becomes ACTIVE, on the job of the pass. Everything else runs
@@ -211,9 +211,9 @@ internal class CyclePass<ID : Any>(
         withContext(NonCancellable) {
             val started =
                 store.runInTransaction { transaction ->
-                    cycles.runPlannedCycleStart(transaction, due.id) {
+                    cycles.runExclusiveCycleStart(transaction, due.id) {
                         val now = clock.instant()
-                        val cycle = cycles.lockDueCycle(transaction, due.id, now) ?: return@runPlannedCycleStart null
+                        val cycle = cycles.lockDueCycle(transaction, due.id, now) ?: return@runExclusiveCycleStart null
                         val start =
                             CycleStartReentryGuard.runSourceCall(
                                 store,

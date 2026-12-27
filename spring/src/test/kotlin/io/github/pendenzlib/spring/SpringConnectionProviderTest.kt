@@ -241,7 +241,7 @@ class SpringConnectionProviderTest {
         fun `enqueue - unregistered type refused, caught by the caller - the invoice commits, without a task`() {
             // Arrange
             val pendenz = pendenz()
-            val archiveInvoiceType = TaskType.json<Invoice>("archive-invoice")
+            val archiveInvoiceType = TaskType.withJsonPayload<Invoice>("archive-invoice")
 
             // Act
             val refused =

@@ -48,12 +48,16 @@ class RestartEndToEndTest {
     )
 
     /** Invoice 3 cannot be printed: its task fails on the first attempt. */
-    private val sendType = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
+    private val sendType = TaskType.withJsonPayload<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
 
     /** Finished rows of this type are due for retention at once. */
-    private val fleetingType = TaskType.json<Invoice>("fleeting-invoice", retention = Retention.delete(Duration.ZERO))
+    private val fleetingType =
+        TaskType.withJsonPayload<Invoice>(
+            "fleeting-invoice",
+            retention = Retention.delete(Duration.ZERO),
+        )
     private val vettedType =
-        TaskType.json<Invoice>(
+        TaskType.withJsonPayload<Invoice>(
             "vetted-invoice",
             holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
         )

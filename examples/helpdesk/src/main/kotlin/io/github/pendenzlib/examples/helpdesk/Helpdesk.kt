@@ -62,7 +62,7 @@ object Helpdesk {
     private const val PREVIEW_LENGTH = 60
 
     val REPLY_TYPE =
-        TaskType.json<Reply>(
+        TaskType.withJsonPayload<Reply>(
             "reply-to-ticket",
             retryPolicy = NoRetryPolicy,
             preview = { "Reply to ticket #${it.ticketId}: ${it.text.take(PREVIEW_LENGTH)}" },
@@ -70,14 +70,14 @@ object Helpdesk {
 
     /** Whatever an agent escalates is held for an operator: a second level's time is not the agent's to spend. */
     val ESCALATE_TYPE =
-        TaskType.json<Escalation>(
+        TaskType.withJsonPayload<Escalation>(
             "escalate-ticket",
             retryPolicy = NoRetryPolicy,
             holdOnEnqueueRule = HoldOnEnqueueRule.of { createdBy, _ -> AGENT_ESCALATION.takeIf { createdBy == AGENT } },
             preview = { "Escalate ticket #${it.ticketId} to ${it.team}: ${it.reason}" },
         )
 
-    val PRIORITISE_TYPE = TaskType.json<Prioritisation>("set-ticket-priority", retryPolicy = NoRetryPolicy)
+    val PRIORITISE_TYPE = TaskType.withJsonPayload<Prioritisation>("set-ticket-priority", retryPolicy = NoRetryPolicy)
 
     /**
      * Sends a reply that passed the check. Not a tool: only reply-to-ticket
@@ -85,7 +85,7 @@ object Helpdesk {
      * draft was accepted (ADR 0019, 0020). Validation looks at a result
      * after the handler ran, so the handler must not have sent anything yet.
      */
-    val SEND_REPLY_TYPE = TaskType.json<Reply>("send-reply")
+    val SEND_REPLY_TYPE = TaskType.withJsonPayload<Reply>("send-reply")
 
     /**
      * A reply that mentions a refund is refused: refunds are an operator's
@@ -94,7 +94,7 @@ object Helpdesk {
      * operator with a hold rule.
      */
     private val NO_PROMISES =
-        TaskResultConfig.json<Reply, Draft> { reply, _ ->
+        TaskResultConfig.forJson<Reply, Draft> { reply, _ ->
             if (Regex("\\brefund", RegexOption.IGNORE_CASE).containsMatchIn(reply.text)) {
                 TaskResultVerdict.reject("replies may not promise refunds")
             } else {
@@ -103,7 +103,7 @@ object Helpdesk {
         }
 
     /** The queue with the helpdesk's handlers; they write to the ticket tables through [desk]. */
-    fun pendenz(
+    fun createQueue(
         dataSource: DataSource,
         desk: TicketDesk = TicketDesk(dataSource),
     ): Pendenz<Long> =
@@ -122,7 +122,7 @@ object Helpdesk {
         }
 
     /** What the agent sees: the three task types as tools, acting as [AGENT]. */
-    fun mcp(pendenz: Pendenz<Long>): PendenzMcp<Long> =
+    fun createMcpServer(pendenz: Pendenz<Long>): PendenzMcp<Long> =
         PendenzMcp.create(pendenz, IdType.BIGINT, AGENT) {
             serverName("helpdesk")
             tool(

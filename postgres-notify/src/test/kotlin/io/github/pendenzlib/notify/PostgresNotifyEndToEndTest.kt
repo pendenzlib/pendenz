@@ -325,7 +325,7 @@ class PostgresNotifyEndToEndTest {
         fun `worker - trigger installed and a long poll interval - runs an enqueued task within seconds`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet")
+                val type = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz { register(type) { _, _ -> } }
                 val wakeUpStrategy = CountingWakeUpStrategy(notify)
                 val options = WorkerOptions(pollInterval = Duration.ofMinutes(5), wakeUpStrategy = wakeUpStrategy)
@@ -344,7 +344,7 @@ class PostgresNotifyEndToEndTest {
         fun `worker - task inserted with SQL - the trigger wakes the worker just the same`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet")
+                val type = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz { register(type) { _, _ -> } }
                 val wakeUpStrategy = CountingWakeUpStrategy(notify)
                 val options = WorkerOptions(pollInterval = Duration.ofMinutes(5), wakeUpStrategy = wakeUpStrategy)
@@ -369,7 +369,7 @@ class PostgresNotifyEndToEndTest {
         fun `worker - listener closed - falls back to polling and still runs the task`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet")
+                val type = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz { register(type) { _, _ -> } }
                 val options = WorkerOptions(pollInterval = Duration.ofMillis(200), wakeUpStrategy = notify)
                 workers += pendenz.startWorker(scope, options)

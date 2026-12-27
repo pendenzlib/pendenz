@@ -47,25 +47,25 @@ internal class JdbcCycleRecurrenceStore(
         transaction.jdbc.runQuery(sql.readRecurrences, {
         }) { resultSet -> buildList { while (resultSet.next()) add(resultSet.readSetting()) } }
 
-    override fun readTypesToPlanFor(
+    override fun readTypesWithoutOpenCycle(
         transaction: StoreTransaction,
         types: Collection<String>,
         creatorPrefix: String,
     ): List<String> {
         if (types.isEmpty()) return emptyList()
         val connection = transaction.jdbc
-        return connection.runQuery(sql.readTypesToPlanFor, { bind ->
+        return connection.runQuery(sql.readTypesWithoutOpenCycle, { bind ->
             bind.setStringArray(connection, types)
             bind.setString(creatorPrefix)
         }) { resultSet -> buildList { while (resultSet.next()) add(resultSet.getString(columns.type)) } }
     }
 
-    override fun lockEnabled(
+    override fun lockEnabledRecurrence(
         transaction: StoreTransaction,
         type: String,
     ): CycleRecurrenceSetting? =
         transaction.jdbc.runQuery(
-            sql.lockEnabled,
+            sql.lockEnabledRecurrence,
             { bind -> bind.setString(type) },
         ) { resultSet -> if (resultSet.next()) resultSet.readSetting() else null }
 

@@ -18,22 +18,26 @@ class TaskTypeTest {
 
     @Test
     fun `task type - execution timeout below a millisecond - throws IllegalArgumentException naming it`() {
-        assertThatThrownBy { TaskType.json<Greeting>("greet", executionTimeout = Duration.ofNanos(999_999)) }
+        assertThatThrownBy { TaskType.withJsonPayload<Greeting>("greet", executionTimeout = Duration.ofNanos(999_999)) }
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessageContaining("executionTimeout")
     }
 
     @Test
     fun `task type - negative refusedWriteRetryPeriod - throws IllegalArgumentException naming it`() {
-        assertThatThrownBy { TaskType.json<Greeting>("greet", refusedWriteRetryPeriod = Duration.ofMillis(-1)) }
-            .isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy {
+            TaskType.withJsonPayload<Greeting>(
+                "greet",
+                refusedWriteRetryPeriod = Duration.ofMillis(-1),
+            )
+        }.isInstanceOf(IllegalArgumentException::class.java)
             .hasMessageContaining("refusedWriteRetryPeriod")
     }
 
     @Test
     fun `task type - migrator from its own version - throws IllegalArgumentException naming the versions that fit`() {
         assertThatThrownBy {
-            TaskType.json<Greeting>(
+            TaskType.withJsonPayload<Greeting>(
                 "greet",
                 version = 3,
                 payloadMigrators = mapOf(3 to PayloadMigrator { it }),

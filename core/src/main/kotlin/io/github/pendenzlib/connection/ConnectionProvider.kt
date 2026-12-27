@@ -83,33 +83,35 @@ private const val SET_READ_COMMITTED_SQL = "SET TRANSACTION ISOLATION LEVEL READ
  * there. A provider that wraps this one runs `SET TRANSACTION ISOLATION
  * LEVEL` or `SET TRANSACTION READ ONLY` as its first statement instead.
  */
-public class DataSourceConnectionProvider(
-    private val dataSource: DataSource,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
-) : ConnectionProvider {
-    // Anything thrown by the block must roll back the transaction before it propagates.
-    @Suppress("TooGenericExceptionCaught")
-    override suspend fun <T> runInTransaction(block: (Connection) -> T): T =
-        withContext(dispatcher) {
-            dataSource.connection.use { connection ->
-                val previousAutoCommit = connection.autoCommit
-                connection.autoCommit = false
-                try {
-                    connection.createStatement().use { it.execute(SET_READ_COMMITTED_SQL) }
-                    val result = block(connection)
-                    connection.commit()
-                    result
-                } catch (exception: Throwable) {
-                    // The block's failure is the one to report; a failed rollback travels along with it
+public class DataSourceConnectionProvider
+    @JvmOverloads
+    constructor(
+        private val dataSource: DataSource,
+        private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    ) : ConnectionProvider {
+        // Anything thrown by the block must roll back the transaction before it propagates.
+        @Suppress("TooGenericExceptionCaught")
+        override suspend fun <T> runInTransaction(block: (Connection) -> T): T =
+            withContext(dispatcher) {
+                dataSource.connection.use { connection ->
+                    val previousAutoCommit = connection.autoCommit
+                    connection.autoCommit = false
                     try {
-                        connection.rollback()
-                    } catch (rollback: SQLException) {
-                        exception.addSuppressed(rollback)
+                        connection.createStatement().use { it.execute(SET_READ_COMMITTED_SQL) }
+                        val result = block(connection)
+                        connection.commit()
+                        result
+                    } catch (exception: Throwable) {
+                        // The block's failure is the one to report; a failed rollback travels along with it
+                        try {
+                            connection.rollback()
+                        } catch (rollback: SQLException) {
+                            exception.addSuppressed(rollback)
+                        }
+                        throw exception
+                    } finally {
+                        restoreAutoCommit(connection, previousAutoCommit)
                     }
-                    throw exception
-                } finally {
-                    restoreAutoCommit(connection, previousAutoCommit)
                 }
             }
-        }
-}
+    }

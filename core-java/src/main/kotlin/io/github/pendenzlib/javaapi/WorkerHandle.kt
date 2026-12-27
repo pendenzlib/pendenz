@@ -1,5 +1,6 @@
 package io.github.pendenzlib.javaapi
 
+import io.github.pendenzlib.javaapi.BlockingCallUtils.stopAndJoin
 import kotlinx.coroutines.Job
 
 /**

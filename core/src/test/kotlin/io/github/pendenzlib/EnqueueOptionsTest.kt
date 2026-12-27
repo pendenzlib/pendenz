@@ -19,7 +19,7 @@ class EnqueueOptionsTest {
 
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
-    private val sendInvoiceType = TaskType.json<Invoice>("send-invoice")
+    private val sendInvoiceType = TaskType.withJsonPayload<Invoice>("send-invoice")
     private val tomorrow = clock.now.plus(Duration.ofDays(1))
 
     @Nested

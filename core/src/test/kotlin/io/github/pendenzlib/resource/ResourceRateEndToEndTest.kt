@@ -42,7 +42,7 @@ class ResourceRateEndToEndTest {
     )
 
     private val callPartnerType =
-        TaskType.json<Call>(
+        TaskType.withJsonPayload<Call>(
             "call-partner",
             retryPolicy = NoRetryPolicy,
             resource =

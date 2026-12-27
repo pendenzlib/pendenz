@@ -46,7 +46,7 @@ class CycleEndToEndTest {
     )
 
     private val sendInvoiceType =
-        TaskType.columns<SendInvoice>(
+        TaskType.withColumnPayload<SendInvoice>(
             "send-invoice",
             listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),
             toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
@@ -55,7 +55,7 @@ class CycleEndToEndTest {
 
     /** A second type on the same table, with a column of its own, so the table is wider than one type's payload. */
     private val sendReminderType =
-        TaskType.columns<Reminder>(
+        TaskType.withColumnPayload<Reminder>(
             "send-reminder",
             listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("reminder_text", SqlType.TEXT)),
             toColumnValues = { mapOf("invoice_id" to it.invoiceId, "reminder_text" to it.text) },
@@ -151,7 +151,7 @@ class CycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val throttledType =
-                    TaskType.columns<SendInvoice>(
+                    TaskType.withColumnPayload<SendInvoice>(
                         sendInvoiceType.name,
                         sendInvoiceType.payloadMapping.columns,
                         toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
@@ -179,7 +179,7 @@ class CycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val heldType =
-                    TaskType.columns<SendInvoice>(
+                    TaskType.withColumnPayload<SendInvoice>(
                         "send-invoice",
                         sendInvoiceType.payloadMapping.columns,
                         toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
@@ -222,7 +222,7 @@ class CycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val heldType =
-                    TaskType.columns<SendInvoice>(
+                    TaskType.withColumnPayload<SendInvoice>(
                         "send-invoice",
                         sendInvoiceType.payloadMapping.columns,
                         toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
@@ -502,7 +502,7 @@ class CycleEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val fleetingType =
-                    TaskType.columns<SendInvoice>(
+                    TaskType.withColumnPayload<SendInvoice>(
                         "send-invoice",
                         listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),
                         toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },

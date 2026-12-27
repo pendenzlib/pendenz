@@ -27,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * A Spring Boot application written in Java: a handler bean registered with
- * TaskRegistration.blocking, a schedule declared as a ScheduleRegistration bean, a @Transactional service that stores an invoice
+ * TaskRegistration.ofBlocking, a schedule declared as a ScheduleRegistration bean, a @Transactional service that stores an invoice
  * and enqueues its mail, and the worker switched off as docs/spring.md suggests
  * for tests, with runPending() instead.
  *
@@ -144,12 +144,12 @@ class SpringBootFromJavaTest {
 
         @Bean
         TaskRegistration<Long> sendInvoice(MailService mail) {
-            return TaskRegistration.blocking(Billing.SEND_INVOICE_TYPE, (ctx, invoice) -> mail.send(invoice));
+            return TaskRegistration.ofBlocking(Billing.SEND_INVOICE_TYPE, (ctx, invoice) -> mail.send(invoice));
         }
 
         @Bean
         TaskRegistration<Long> sendWithReceipt() {
-            return TaskRegistration.blocking(
+            return TaskRegistration.ofBlocking(
                     Billing.SEND_WITH_RECEIPT_TYPE, Billing.RECEIPT, (ctx, invoice) -> new Billing.Receipt(invoice.getNumber()));
         }
 
@@ -161,7 +161,7 @@ class SpringBootFromJavaTest {
         // The handler needs the service that enqueues; named by type, it is looked up on its first run.
         @Bean
         TaskRegistration<Long> sendReminder() {
-            return TaskRegistration.blocking(Billing.SEND_REMINDER_TYPE, ReminderHandler.class);
+            return TaskRegistration.ofBlocking(Billing.SEND_REMINDER_TYPE, ReminderHandler.class);
         }
 
         @Bean

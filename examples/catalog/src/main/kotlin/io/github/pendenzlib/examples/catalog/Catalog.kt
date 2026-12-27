@@ -48,7 +48,7 @@ object Catalog {
     )
 
     val CLASSIFY_TYPE =
-        TaskType.columns<ClassifyProduct>(
+        TaskType.withColumnPayload<ClassifyProduct>(
             "classify-product",
             columns = listOf(PayloadColumn("product_id", SqlType.BIGINT)),
             toColumnValues = { mapOf("product_id" to it.productId) },
@@ -64,7 +64,7 @@ object Catalog {
 
     /** A category outside [CATEGORIES] is refused: the task is FAILED with the result kept instead of being retried. */
     val KNOWN_CATEGORY =
-        TaskResultConfig.json<ClassifyProduct, Classification> { _, classification ->
+        TaskResultConfig.forJson<ClassifyProduct, Classification> { _, classification ->
             if (classification.category in CATEGORIES) {
                 TaskResultVerdict.accept()
             } else {

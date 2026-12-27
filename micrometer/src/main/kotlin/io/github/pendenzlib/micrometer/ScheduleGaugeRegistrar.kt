@@ -30,13 +30,13 @@ internal class ScheduleGaugeRegistrar(
 
     fun update(schedules: List<ScheduleState<*>>) {
         schedules.forEach { schedule ->
-            val state = gauges.computeIfAbsent(schedule.name) { register(it, schedule.type) }
+            val state = gauges.computeIfAbsent(schedule.name) { registerGauges(it, schedule.type) }
             state.nextRunTime.set(schedule.nextRunTime)
             state.lastSucceededAt.set(schedule.lastSucceededOccurrence?.finishedAt)
         }
     }
 
-    private fun register(
+    private fun registerGauges(
         name: String,
         type: String,
     ): ScheduleGaugeState {

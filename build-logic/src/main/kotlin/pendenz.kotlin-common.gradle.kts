@@ -51,6 +51,15 @@ tasks.withType<Test>().configureEach {
     }
 }
 
+// NameRulesTest reads the main sources as text, and a change to a name in a comment or a string
+// leaves the compiled classes alone; naming the sources as an input makes such a change rerun the tests.
+tasks.withType<Test>().configureEach {
+    inputs
+        .files(fileTree("src/main/kotlin"))
+        .withPropertyName("mainSources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 ktlint {
     version.set(libs.versions.ktlint.asProvider())
 }

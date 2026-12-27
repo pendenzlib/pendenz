@@ -67,7 +67,7 @@ public interface TaskStore<ID : Any> {
      * Wraps a JDBC connection the caller owns. The caller commits or rolls
      * back; the store never does. A store without a database ignores it.
      */
-    public fun adopt(connection: Connection): StoreTransaction
+    public fun wrapConnection(connection: Connection): StoreTransaction
 
     /**
      * The database's time at this call, or null, the default, for a store that has none to give: the
@@ -273,7 +273,7 @@ public interface TaskStore<ID : Any> {
      * Gives a claimed task back as [TaskStatus.PENDING] without an outcome,
      * because the worker is stopping. Same version check as [finish].
      */
-    public fun release(
+    public fun releaseClaim(
         transaction: StoreTransaction,
         id: ID,
         expectedVersion: Long,

@@ -10,6 +10,12 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Added
 
+- **Builders for long constructors** (ADR 0083): `JdbcTaskStore.builder`,
+  `TaskContext.builder`, `TaskRecord.builder` and `CycleRecord.builder`
+  take the required values and name each other one with a setter.
+  `TaskSql.toBuilder()` and `CycleSql.toBuilder()` replace single
+  statements of a dialect. The constructors stay. From Java,
+  `new DataSourceConnectionProvider(dataSource)` needs no dispatcher.
 - `TaskStore.readIsolationLevel` (ADR 0080) names the isolation level of
   a transaction. The default returns null, and a worker does not check a
   store that names none.
@@ -243,7 +249,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   `HoldOnEnqueueRule.NEVER`; `TaskType.holdOnEnqueueRule` on the constructor, the factories and
   the builder (ADR 0054).
 - `Pendenz.hold(id, reason)`, `resume(id, actor)` and
-  `cycles.resumeHeld(id, reason, actor)`, and a `reason` for `cancel`;
+  `cycles.resumeHeldTasks(id, reason, actor)`, and a `reason` for `cancel`;
   the same on `PendenzJava` (ADR 0054).
 - `TaskListener.onHeld(id, type, reason)`, `QueueOperation.HOLD`, `RESUME` and
   `RESUME_HELD`, `CycleEvent.heldTaskCount`, `TaskRecord.resumedBy` and
@@ -581,6 +587,31 @@ Before 1.0, a minor version may break the API; every break is named here.
   compiles after the rename, and its function is no longer called: the
   default of `runAfterCommit` runs the block at once. This follows
   from the rules of the language and was not tried.
+- **The names that did not say what the function does** (ADR 0082). The
+  calls of the Kotlin and the Java API that change:
+
+  | 0.5.0 | Now |
+  |---|---|
+  | `TaskType.json`, `TaskType.columns` | `withJsonPayload`, `withColumnPayload` |
+  | `TaskResult.json`, `PayloadUpgrade.json` | `TaskResultConfig.forJson`, `PayloadMigrator.forJson` |
+  | `TaskRegistration.blocking` (Spring Boot starter) | `ofBlocking` |
+  | `JavaHandlers`, the class for Java | `JavaHandlerUtils` |
+  | `PendenzProperties.Worker`, `PendenzProperties.Metrics` (Spring Boot starter) | `WorkerProperties`, `MetricsProperties` |
+
+  A store, a dialect or a connection provider of an application:
+
+  | 0.5.0 | Now |
+  |---|---|
+  | `TaskStore.adopt` | `wrapConnection` |
+  | `TaskStore.release`, `TaskSql.release` | `releaseClaim` |
+  | `ResourceLimitStore.lockClaims`, `ResourceLimitSql.lockClaims` | `acquireClaimLock` |
+  | `CycleStore.countLane`, `CycleSql.countLane` | `countTasksByStatus` |
+  | `CycleStore.releaseLane`, `CycleSql.releaseLane` | `resumeLaneAfterPause` |
+
+  The configuration keys, the meters and the tools keep their names. A
+  cycle store written in Java overrides `runExclusiveCycleStart` and
+  `runExclusivePlanning`, which have a default, with `@Override`: a
+  function with another name compiles and is not called.
 - **Two configuration keys, a counter and a tag have a new name**
   ([ADR 0072](docs/adr/0072-the-names-of-configuration-keys-metrics-and-tools.md)):
 
@@ -711,7 +742,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   cycle then fails at every pass.
 - **`cycles.replan` without conditions does not start a paused cycle**
   (ADR 0064): the mark stays until `cycles.resume`.
-- **Stores and dialects** (ADR 0064): `CycleStore.pausePlannedCycle` is
+- **Stores and dialects** (ADR 0064): `CycleStore.updatePausedMark` is
   abstract and `CycleSql` takes its statement, the insert of a cycle
   binds the mark after the start time, and the statements for the due
   cycles ask it. The constructors of `CycleColumnMapping`, `CycleRecord`,
@@ -848,7 +879,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   `startPlannedCycle`, `replanCycle` and `lockPredecessor`, with the
   new class `DueCycle`, and `CycleSql` their five statements and `lockExpiredCycles`, whose
   ids `deleteFinishedCycles` now binds;
-  `CycleStore.runPlannedCycleStart` is new too and has a default for a store with
+  `CycleStore.runExclusiveCycleStart` is new too and has a default for a store with
   transactions; `insertCycle` binds the status
   and the four values. A store or a dialect of an application follows.
 
@@ -988,7 +1019,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   stops compiling; the check moves in front of the call, see "Who may
   do what" in the guide.
 - **The creator of a task or a cycle may release it** (ADR 0052,
-  ADR 0054). `resume` and `cycles.resumeHeld` called with the creator's
+  ADR 0054). `resume` and `cycles.resumeHeldTasks` called with the creator's
   name release the tasks, where `approve` and `approveCycle` threw
   `NotPermittedException`. An application that relies on the four-eyes
   rule compares `createdBy` with the actor before it calls. The
@@ -1004,12 +1035,12 @@ Before 1.0, a minor version may break the API; every break is named here.
     place of `true`; `TaskType.approval` is `TaskType.holdOnEnqueueRule`.
   - `approve` is `resume`, `quarantine` is `hold`, `decline` is
     `cancel` with a reason, `approveCycle` is
-    `cycles.resumeHeld(id, reason, actor)`, on `Pendenz` and
+    `cycles.resumeHeldTasks(id, reason, actor)`, on `Pendenz` and
     `PendenzJava`.
   - `TaskListener.onAwaitingApproval`, `onApproved`, `onDeclined` and
     `onCycleApproved` are removed; `onHeld` reports a task held at the
     enqueue, `onOperatorMove` a resume, a hold and a cancel,
-    `onCycleMoved` a `resumeHeld`. `Action.QUARANTINE` and
+    `onCycleMoved` a `resumeHeldTasks`. `Action.QUARANTINE` and
     `APPROVE_CYCLE` are removed, `CycleEvent.awaitingApproval` is
     `heldTaskCount`.
   - `TaskRecord.approvedBy` and `approvedAt` are `resumedBy` and
@@ -1082,7 +1113,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   - A deferral stores the handler's reason alone; the text
     `deferred until <time>:` is no longer written, and `run_at` holds
     the time.
-  - `resume`, `cycles.resumeHeld`, `cycles.resume`, `complete`,
+  - `resume`, `cycles.resumeHeldTasks`, `cycles.resume`, `complete`,
     `restart`, the
     promotion of a due task and every outcome of a run that is not a
     deferral, a report of an unavailable resource, a hand-over or a
@@ -1109,7 +1140,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   `TaskRecord` take `statusReason` as their last parameter. The insert statements,
   `insertTasksFromQuery`, `replaceWaiting` and `move` write the reason
   to the status reason column; `resume`, `resumeLane` and
-  `releaseLane` clear it and leave the error column, and the two lane
+  `resumeLaneAfterPause` clear it and leave the error column, and the two lane
   statements compare it; `promote` clears it; `defer` writes it and
   leaves the error column; `finish` binds two parameters more, whether
   the error column keeps its text and the status reason.

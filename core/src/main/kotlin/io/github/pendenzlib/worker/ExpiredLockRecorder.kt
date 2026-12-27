@@ -40,16 +40,16 @@ internal class ExpiredLockRecorder<ID : Any>(
      * report them after the commit. A write that throws ends the poll with
      * an [ExpiredLockWriteException].
      */
-    fun failExpired(
+    fun recordExpiredLocks(
         transaction: StoreTransaction,
         now: Instant,
-    ): List<Failed<ID>> =
-        lockExpired(transaction, now).mapNotNull { expired ->
+    ): List<RecordedExpiredLock<ID>> =
+        lockTasksWithExpiredLock(transaction, now).mapNotNull { expired ->
             val decision = decideNextAttempt(expired, now)
-            runMarkingFailure { record(transaction, expired.task, decision, now) }
+            runWrappingFailure { recordFailedAttempt(transaction, expired.task, decision, now) }
         }
 
-    fun report(failed: List<Failed<ID>>) {
+    fun report(failed: List<RecordedExpiredLock<ID>>) {
         failed.forEach { (task, cause, nextRunAt) ->
             log.warn("worker {} found the lock of task {} expired: {}", workerId, task.id, cause.message)
             if (nextRunAt == null) {
@@ -66,7 +66,7 @@ internal class ExpiredLockRecorder<ID : Any>(
      * neither read nor locked and take no place of another (ADR 0050); a
      * row whose time aside has passed is among the returned ones.
      */
-    fun lockExpired(
+    fun lockTasksWithExpiredLock(
         transaction: StoreTransaction,
         now: Instant,
         limit: Int = MAX_RECORDED_PER_POLL,
@@ -79,19 +79,19 @@ internal class ExpiredLockRecorder<ID : Any>(
     fun decideNextAttempt(
         expired: ExpiredLock<ID>,
         now: Instant,
-    ): NextAttempt {
+    ): NextAttemptPlan {
         val cause = LockExpiredException(expired.lockedBy, expired.lockedUntil)
         val next = registry.calculateNextAttemptTime(expired.task, now, cause)
-        return NextAttempt(cause, next, registry.describe(expired.task.toContext(), cause))
+        return NextAttemptPlan(cause, next, registry.formatLastError(expired.task.toContext(), cause))
     }
 
     /** Writes the failed attempt of [task] as decided; null when the row moved on meanwhile. */
-    fun record(
+    fun recordFailedAttempt(
         transaction: StoreTransaction,
         task: ClaimedTask<ID>,
-        decision: NextAttempt,
+        decision: NextAttemptPlan,
         now: Instant,
-    ): Failed<ID>? {
+    ): RecordedExpiredLock<ID>? {
         val next = decision.attemptTime
         val outcome =
             if (next ==
@@ -109,13 +109,13 @@ internal class ExpiredLockRecorder<ID : Any>(
                 now,
             )
         ) {
-            Failed(task, decision.cause, next)
+            RecordedExpiredLock(task, decision.cause, next)
         } else {
             null
         }
     }
 
-    /** Leaves the row with this [id] out of [lockExpired] until [setAsideUntil]. */
+    /** Leaves the row with this [id] out of [lockTasksWithExpiredLock] until [setAsideUntil]. */
     fun setAside(
         id: ID,
         setAsideUntil: Instant,
@@ -125,7 +125,7 @@ internal class ExpiredLockRecorder<ID : Any>(
 
     /** Marks what [write] throws as a failure of the expired locks, so the poll can tell it from its other steps. */
     @Suppress("TooGenericExceptionCaught")
-    private inline fun <T> runMarkingFailure(write: () -> T): T =
+    private inline fun <T> runWrappingFailure(write: () -> T): T =
         try {
             write()
         } catch (exception: CancellationException) {
@@ -135,14 +135,14 @@ internal class ExpiredLockRecorder<ID : Any>(
         }
 
     /** A task whose expired lock was recorded as a failed attempt, and when it runs again, if at all. */
-    data class Failed<ID : Any>(
+    data class RecordedExpiredLock<ID : Any>(
         val task: ClaimedTask<ID>,
         val cause: LockExpiredException,
         val nextAttemptTime: Instant?,
     )
 
     /** What the retry policy and the description said about an expired lock. */
-    data class NextAttempt(
+    data class NextAttemptPlan(
         val cause: LockExpiredException,
         val attemptTime: Instant?,
         val error: String,

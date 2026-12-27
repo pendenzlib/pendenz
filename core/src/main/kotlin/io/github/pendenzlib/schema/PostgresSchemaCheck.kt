@@ -9,7 +9,7 @@ import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.RecurrenceCreatorUtils
 import io.github.pendenzlib.schema.SchemaFinding.Severity
 import io.github.pendenzlib.store.CycleStore
-import io.github.pendenzlib.store.createExactLikePattern
+import io.github.pendenzlib.store.LikePatternUtils.createExactLikePattern
 import java.sql.Connection
 import java.sql.SQLException
 import javax.sql.DataSource
@@ -376,7 +376,7 @@ internal object ExpectedTableFactory {
         checkInput: SchemaCheckInput,
     ): RequiredColumnWidth? =
         checkInput.recurringTypes.maxByOrNull { it.length }?.let {
-            val creator = RecurrenceCreatorUtils.createCreator(it)
+            val creator = RecurrenceCreatorUtils.formatCreator(it)
             RequiredColumnWidth(
                 column,
                 creator.length,

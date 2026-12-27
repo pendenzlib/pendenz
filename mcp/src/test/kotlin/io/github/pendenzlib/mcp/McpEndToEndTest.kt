@@ -61,7 +61,7 @@ class McpEndToEndTest {
     )
 
     private val escalateType =
-        TaskType.json<Escalation>(
+        TaskType.withJsonPayload<Escalation>(
             "escalate-ticket",
             retryPolicy = NoRetryPolicy,
             holdOnEnqueueRule = HoldOnEnqueueRule.of { createdBy, _ -> AGENT_HOLD.takeIf { createdBy == AGENT } },
@@ -70,10 +70,10 @@ class McpEndToEndTest {
                 "Escalate ticket ${it.ticketId}: ${it.reason}"
             },
         )
-    private val replyType = TaskType.json<Reply>("reply-to-ticket", retryPolicy = NoRetryPolicy)
-    private val notifyType = TaskType.json<Reply>("notify-customer", retryPolicy = NoRetryPolicy)
+    private val replyType = TaskType.withJsonPayload<Reply>("reply-to-ticket", retryPolicy = NoRetryPolicy)
+    private val notifyType = TaskType.withJsonPayload<Reply>("notify-customer", retryPolicy = NoRetryPolicy)
     private val counted =
-        TaskResultConfig.json<Reply, Answer> { _, answer ->
+        TaskResultConfig.forJson<Reply, Answer> { _, answer ->
             if (answer.sentences >
                 0
             ) {
@@ -464,7 +464,7 @@ class McpEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val vettedType =
-                    TaskType.json<Reply>(
+                    TaskType.withJsonPayload<Reply>(
                         "vetted-reply",
                         holdOnEnqueueRule =
                             HoldOnEnqueueRule.of {
@@ -650,7 +650,7 @@ class McpEndToEndTest {
         /** A client of a server whose only type refuses every payload with the payload's own text. */
         private fun clientOfQuotingPreview(): McpHttpClient {
             val quotingType =
-                TaskType.json<Reply>("quoting-reply", preview = { throw IllegalArgumentException(it.text) })
+                TaskType.withJsonPayload<Reply>("quoting-reply", preview = { throw IllegalArgumentException(it.text) })
             val pendenz =
                 Pendenz.create(table) {
                     dataSource(db.dataSource)

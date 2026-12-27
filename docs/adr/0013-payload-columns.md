@@ -124,3 +124,7 @@ doing that rather than the only way.
    waits for a request.
 3. Optional fields map to nullable columns. The DDL marks no payload
    column `NOT NULL`; applications that want the constraint add it.
+
+Note of 2026-12-27: [ADR 0082](0082-the-names-the-checks-do-not-reach.md) renames
+`TaskType.columns` to
+`TaskType.withColumnPayload`.

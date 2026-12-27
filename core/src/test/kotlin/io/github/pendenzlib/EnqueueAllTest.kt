@@ -31,9 +31,9 @@ class EnqueueAllTest {
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val events = CopyOnWriteArrayList<String>()
-    private val importOrderType = TaskType.json<Order>("import-order")
+    private val importOrderType = TaskType.withJsonPayload<Order>("import-order")
     private val refundType =
-        TaskType.json<Refund>(
+        TaskType.withJsonPayload<Refund>(
             "refund",
             holdOnEnqueueRule =
                 HoldOnEnqueueRule.of {
@@ -43,7 +43,7 @@ class EnqueueAllTest {
                     "more than 1000".takeIf { refundType!!.amount > 1000 }
                 },
         )
-    private val unregisteredType = TaskType.json<Order>("archive-order")
+    private val unregisteredType = TaskType.withJsonPayload<Order>("archive-order")
 
     @Nested
     inner class EnqueueAll {

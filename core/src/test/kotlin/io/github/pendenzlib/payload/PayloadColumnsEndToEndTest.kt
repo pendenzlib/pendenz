@@ -43,13 +43,13 @@ class PayloadColumnsEndToEndTest {
     )
 
     private val sendInvoiceType =
-        TaskType.columns<SendInvoice>(
+        TaskType.withColumnPayload<SendInvoice>(
             "send-invoice",
             listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),
             toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
             toPayload = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
         )
-    private val greetType = TaskType.json<Greeting>("greet")
+    private val greetType = TaskType.withJsonPayload<Greeting>("greet")
 
     private lateinit var table: TaskTable<Long>
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -188,7 +188,7 @@ class PayloadColumnsEndToEndTest {
 
         /** A payload that is the column map itself, one column per [SqlType]. */
         val everyType: TaskType<Map<String, Any?>> =
-            TaskType.columns(
+            TaskType.withColumnPayload(
                 "every-type",
                 SqlType.entries.map { PayloadColumn("c_${it.name.lowercase()}", it) },
                 toColumnValues = { it },

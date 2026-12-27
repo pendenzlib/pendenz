@@ -36,8 +36,8 @@ class RecurringCycleTest {
     private val clock = MutableClock(Instant.parse("2026-10-19T12:00:00Z"))
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val events = CopyOnWriteArrayList<String>()
-    private val sendInvoiceType = TaskType.json<Invoice>("send-invoice")
-    private val sendReminderType = TaskType.json<Invoice>("send-reminder")
+    private val sendInvoiceType = TaskType.withJsonPayload<Invoice>("send-invoice")
+    private val sendReminderType = TaskType.withJsonPayload<Invoice>("send-reminder")
     private val invoices = (1..3).map { Invoice(it) }
     private val twoHours = CycleRecurrence.afterEnd(Duration.ofHours(2))
     private val atThree = CycleRecurrence.cron("0 3 * * *")
@@ -636,7 +636,7 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val weeklyType =
-                    TaskType.json<Invoice>(
+                    TaskType.withJsonPayload<Invoice>(
                         "send-invoice",
                         retention = Retention.delete(Duration.ofDays(7)),
                     )
@@ -731,7 +731,7 @@ class RecurringCycleTest {
         fun `setRecurrence - type without a cycle source - IllegalArgumentException`() =
             runBlocking<Unit> {
                 // Arrange
-                val archiveType = TaskType.json<Invoice>("archive")
+                val archiveType = TaskType.withJsonPayload<Invoice>("archive")
                 val pendenz = pendenz { register(archiveType) { _, _ -> } }
 
                 val refused = runCatching { pendenz.cycles.setRecurrence(archiveType, twoHours) }
@@ -746,7 +746,8 @@ class RecurringCycleTest {
             runBlocking<Unit> {
                 val pendenz = pendenz()
 
-                val refused = runCatching { pendenz.cycles.setRecurrence(TaskType.json<Invoice>("archive"), twoHours) }
+                val refused =
+                    runCatching { pendenz.cycles.setRecurrence(TaskType.withJsonPayload<Invoice>("archive"), twoHours) }
 
                 assertThat(refused.exceptionOrNull())
                     .isInstanceOf(IllegalArgumentException::class.java)
@@ -816,7 +817,7 @@ class RecurringCycleTest {
 
         @Test
         fun `builder - recurrence declared for a type without a cycle source - IllegalArgumentException`() {
-            val archiveType = TaskType.json<Invoice>("archive")
+            val archiveType = TaskType.withJsonPayload<Invoice>("archive")
 
             val refused =
                 runCatching {

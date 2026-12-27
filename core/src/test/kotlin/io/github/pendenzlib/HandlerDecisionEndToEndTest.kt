@@ -33,7 +33,7 @@ class HandlerDecisionEndToEndTest {
         val customer: String,
     )
 
-    private val syncType = TaskType.json<Sync>("sync-customer", retryPolicy = NoRetryPolicy)
+    private val syncType = TaskType.withJsonPayload<Sync>("sync-customer", retryPolicy = NoRetryPolicy)
     private val clock = MutableClock(Instant.parse("2026-11-04T09:00:00Z"))
     private val inAnHour = Instant.parse("2026-11-04T10:00:00Z")
     private val ran = CopyOnWriteArrayList<String>()

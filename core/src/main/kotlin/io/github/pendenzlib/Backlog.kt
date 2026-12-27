@@ -32,7 +32,7 @@ public class Backlog(
         val WAITING_STATUSES: Set<TaskStatus> = setOf(TaskStatus.PENDING, TaskStatus.SCHEDULED)
 
         /** Builds one backlog per type from counts per type and status, sorted by type. */
-        fun of(rows: List<Row>): List<Backlog> =
+        fun of(rows: List<BacklogCountRow>): List<Backlog> =
             rows.groupBy { it.type }.toSortedMap().map { (type, ofType) ->
                 Backlog(
                     type = type,
@@ -45,11 +45,12 @@ public class Backlog(
                 )
             }
 
-        private fun List<Row>.countOf(status: TaskStatus): Long = filter { it.status == status }.sumOf { it.count }
+        private fun List<BacklogCountRow>.countOf(status: TaskStatus): Long =
+            filter { it.status == status }.sumOf { it.count }
     }
 
     /** One `GROUP BY` row: the count of [type] in [status], and the earliest due run time among them. */
-    internal class Row(
+    internal class BacklogCountRow(
         val type: String,
         val status: TaskStatus,
         val count: Long,

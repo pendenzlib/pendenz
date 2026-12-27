@@ -113,7 +113,11 @@ Each criterion is answered, also when the answer is "nothing found".
 - KDoc states the contract, comments state the reason; neither
   repeats the code.
 
-**Names** (ADR 0070 to ADR 0073)
+**Names** (ADR 0070 to ADR 0073, ADR 0082)
+- The lines the change adds to `*/names/*.txt` were read blind, or are
+  read now, as `name-review` describes under "Reading blind". What the
+  reader marked was renamed, or a commit message or the ADR says why it
+  stays.
 - For every type and function the change adds or renames: does the
   name say of what and whose to a reader who sees it alone? Which word
   could be left out? Is the last word of a type true of it, and is it

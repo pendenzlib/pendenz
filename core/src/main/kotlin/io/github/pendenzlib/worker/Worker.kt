@@ -1,5 +1,6 @@
 package io.github.pendenzlib.worker
 
+import io.github.pendenzlib.CancellationUtils.rethrowWhenStopped
 import io.github.pendenzlib.ExecutionTimeoutSetting
 import io.github.pendenzlib.FailureLogLimiter
 import io.github.pendenzlib.RefusedWriteDetector
@@ -10,7 +11,6 @@ import io.github.pendenzlib.WorkerWakeUpStrategy
 import io.github.pendenzlib.claim.ClaimRequest
 import io.github.pendenzlib.cycle.CyclePass
 import io.github.pendenzlib.listener.TaskListener
-import io.github.pendenzlib.rethrowWhenStopped
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.toContext
@@ -56,7 +56,7 @@ internal class Worker<ID : Any>(
     private val listener: TaskListener<ID>,
 ) {
     init {
-        registry.requireFits(options)
+        registry.requireSufficientLockTimeout(options)
     }
 
     private val log = LoggerFactory.getLogger(Worker::class.java)
@@ -65,7 +65,7 @@ internal class Worker<ID : Any>(
     private val pollTracker = PollTracker(clock)
 
     /** Of a worker that [run]s; [runPending] keeps none (ADR 0079). */
-    val state: WorkerState get() = pollTracker.createState(workerId, startedAt, options.pollInterval)
+    val state: WorkerState get() = pollTracker.createWorkerState(workerId, startedAt, options.pollInterval)
 
     /** Signalled when one of this worker's handlers ends: a permit and perhaps a resource slot are free. */
     private val handlerEnded = Channel<Unit>(Channel.CONFLATED)
@@ -83,7 +83,7 @@ internal class Worker<ID : Any>(
         )
     private val isolationLevelCheck = IsolationLevelCheck(workerId, store)
     private val promoter = TaskPromoter(workerId, store, options.promotionBatchSize, options.lockTimeout)
-    private val promotionPass = PromotionPass(store, promoter, clock)
+    private val promotionRepairPassFactory = PromotionRepairPassFactory(store, promoter, clock)
     private val expiredLockRecorder = ExpiredLockRecorder(workerId, store, registry, listener)
     private val timeoutReader = ExecutionTimeoutReader(workerId, store, registry)
 
@@ -113,7 +113,7 @@ internal class Worker<ID : Any>(
                 launch { maintenance.runRegularly(workerId) }
                 // In a coroutine of its own: a start with a long query holds neither a claim nor the sweep (ADR 0057)
                 launch { cyclePass.runRegularly() }
-                claimLoop(handlers)
+                runClaimLoop(handlers)
             }
         } finally {
             // Only when it was stopped: an error in a poll ends the loop too, and that poll stays open
@@ -122,18 +122,21 @@ internal class Worker<ID : Any>(
         }
     }
 
-    private suspend fun claimLoop(handlers: CoroutineScope) {
+    private suspend fun runClaimLoop(handlers: CoroutineScope) {
         while (currentCoroutineContext().isActive) {
             val reserved = reservePermits()
             // A handler that ended before this poll is seen by it; only later ends should wake the next wait
             handlerEnded.tryReceive()
-            val polled = pollSafely(reserved)
-            val claimed = keepOrGiveBack(polled.tasks)
+            val polled = pollAndLogFailure(reserved)
+            // A worker that was cancelled during the poll would not run what it has just claimed
+            val isStopping = !currentCoroutineContext().isActive
+            if (isStopping) releaseClaimedTasks(polled.tasks)
+            val claimed = if (isStopping) emptyList() else polled.tasks
             repeat(reserved - claimed.size) { permits.release() }
             claimed.forEach { task ->
                 handlers.launch {
                     try {
-                        runner.runSafely(task, polled.timeouts[task.type])
+                        runner.runAndLogFailure(task, polled.timeouts[task.type])
                     } finally {
                         permits.release()
                         handlerEnded.trySend(Unit)
@@ -155,10 +158,10 @@ internal class Worker<ID : Any>(
         maintenance.checkSchedules()
         var ran = 0
         while (true) {
-            val polled = pollOnce(1)
+            val polled = pollWithRepeats(1)
             val task = polled.tasks.singleOrNull()
             if (task != null) {
-                runner.runSafely(task, polled.timeouts[task.type])
+                runner.runAndLogFailure(task, polled.timeouts[task.type])
                 ran++
             } else if (!promotedFullBatch) {
                 // Nothing claimed, and the promotion had no further batch to move
@@ -170,15 +173,15 @@ internal class Worker<ID : Any>(
     /**
      * One poll, in one transaction, repeated after a pass that repaired
      * what it failed at. A poll that fails at the promotion is followed by
-     * a [PromotionPass], as often as that pass allows (ADR 0050); one that
+     * a repair pass, as often as its [PromotionRepairPassFactory.PromotionRepairPassRunner] allows (ADR 0050); one that
      * fails while it records expired locks and got an answer of the
      * database, once by an [ExpiredLockPass] (ADR 0049). Any other failure
      * is the caller's, and so is one of a pass. A worker that is stopping
      * claims nothing more.
      */
     @Suppress("TooGenericExceptionCaught") // the markers of the two steps may be anywhere among the causes
-    internal suspend fun pollOnce(limit: Int): PollClaimResult<ID> {
-        val promotions = promotionPass.createRepair()
+    internal suspend fun pollWithRepeats(limit: Int): PollClaimResult<ID> {
+        val promotionRepairPassRunner = promotionRepairPassFactory.createRunner()
         var expiredLocksRecorded = false
         while (true) {
             try {
@@ -192,11 +195,11 @@ internal class Worker<ID : Any>(
                 val repeat =
                     when {
                         promotionFailure != null -> {
-                            promotions.runAfterFailedPoll(promotionFailure)
+                            promotionRepairPassRunner.runPass(promotionFailure)
                         }
 
                         expiredLockFailure == null || expiredLocksRecorded ||
-                            !RefusedWriteDetector.isAnswer(expiredLockFailure) -> {
+                            !RefusedWriteDetector.isDatabaseError(expiredLockFailure) -> {
                             throw expiredLockFailure ?: exception
                         }
 
@@ -232,10 +235,10 @@ internal class Worker<ID : Any>(
             withContext(NonCancellable) {
                 store.runInTransaction { transaction ->
                     fullBatch = promoter.promote(transaction, now)
-                    val expired = expiredLockRecorder.failExpired(transaction, now)
+                    val expired = expiredLockRecorder.recordExpiredLocks(transaction, now)
                     val limitTracker =
                         store.resourceLimits?.let { limits ->
-                            limits.lockClaims(transaction)
+                            limits.acquireClaimLock(transaction)
                             ResourceLimitTracker(
                                 store.countRunningPerResource(transaction, now),
                                 limits.readLimits(transaction),
@@ -281,19 +284,18 @@ internal class Worker<ID : Any>(
      * that was cancelled since the claim keeps the lock of the claim (ADR 0031) and has no handler and no
      * heartbeat that would give it up, so the lock is cleared here; a row in any other state is left alone.
      */
-    private suspend fun keepOrGiveBack(claimed: List<ClaimedTask<ID>>): List<ClaimedTask<ID>> {
-        if (claimed.isEmpty() || currentCoroutineContext().isActive) return claimed
+    private suspend fun releaseClaimedTasks(claimed: List<ClaimedTask<ID>>) {
+        if (claimed.isEmpty()) return
         log.info("worker {} stopping, giving back {} task(s) it had just claimed", workerId, claimed.size)
         withContext(NonCancellable) {
             val released =
                 store.runInTransaction { transaction ->
-                    val (released, changed) = claimed.partition { store.release(transaction, it.id, it.version) }
+                    val (released, changed) = claimed.partition { store.releaseClaim(transaction, it.id, it.version) }
                     changed.forEach { store.unlockCancelled(transaction, it.id, workerId) }
                     released
                 }
             released.forEach { listener.onReleased(it.toContext()) }
         }
-        return emptyList()
     }
 
     /**
@@ -364,10 +366,10 @@ internal class Worker<ID : Any>(
 
     // The worker must outlive any single failure, so it catches everything but cancellation.
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun pollSafely(limit: Int): PollClaimResult<ID> =
+    private suspend fun pollAndLogFailure(limit: Int): PollClaimResult<ID> =
         try {
             pollTracker.recordStart()
-            pollOnce(limit).also {
+            pollWithRepeats(limit).also {
                 pollTracker.recordSuccess()
                 failureLogLimiter.recordSuccess(POLL_STEP_NAME)?.let { leftOut ->
                     log.info("worker {} polls again; ${FailureLogLimiter.RUNS_AGAIN}", workerId, leftOut)

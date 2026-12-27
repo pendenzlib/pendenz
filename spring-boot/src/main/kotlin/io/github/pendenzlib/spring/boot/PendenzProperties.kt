@@ -22,18 +22,18 @@ public class PendenzProperties {
     /** Whether startup checks that the task table exists with every column the mapping names. */
     public var schemaCheck: Boolean = true
 
-    public val worker: Worker = Worker()
+    public val worker: WorkerProperties = WorkerProperties()
 
-    public val metrics: Metrics = Metrics()
+    public val metrics: MetricsProperties = MetricsProperties()
 
-    public val health: Health = Health()
+    public val health: HealthProperties = HealthProperties()
 
     /**
      * `pendenz.schedules.<name>.*`: per schedule declared by a
      * `ScheduleRegistration` bean, whether it runs and when. A name that
      * matches no such bean fails startup. See ADR 0034.
      */
-    public val schedules: MutableMap<String, ScheduleSettings> = LinkedHashMap()
+    public val schedules: MutableMap<String, ScheduleProperties> = LinkedHashMap()
 
     public enum class IdType {
         BIGINT,
@@ -50,7 +50,7 @@ public class PendenzProperties {
     }
 
     /** `pendenz.worker.*`: whether this node runs a worker, and how; see [WorkerOptions]. */
-    public class Worker {
+    public class WorkerProperties {
         /** Off for nodes that only enqueue, and in the application's tests, which call `runPending()` instead. */
         public var enabled: Boolean = true
         public var parallelism: Int = WorkerOptions.DEFAULT_PARALLELISM
@@ -114,7 +114,7 @@ public class PendenzProperties {
     }
 
     /** The settings of one schedule; see [schedules]. */
-    public class ScheduleSettings {
+    public class ScheduleProperties {
         /** False leaves the schedule off the queue; its open occurrence stays and runs once more (ADR 0033). */
         public var enabled: Boolean = true
 
@@ -126,7 +126,7 @@ public class PendenzProperties {
     }
 
     /** `pendenz.metrics.*`, used when `pendenz-micrometer` is on the classpath. */
-    public class Metrics {
+    public class MetricsProperties {
         /**
          * How often the backlog and schedule gauges are refreshed; null, the default, leaves them off. See
          * ADR 0022 and ADR 0034.
@@ -135,7 +135,7 @@ public class PendenzProperties {
     }
 
     /** `pendenz.health.*`, used when `spring-boot-health`, a part of the actuator, is on the classpath. */
-    public class Health {
+    public class HealthProperties {
         /**
          * For how long, beyond one poll interval, the polls of a worker may fail or not return before the health
          * endpoint reports it as `DOWN`. See ADR 0079.

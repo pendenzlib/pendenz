@@ -106,7 +106,7 @@ class CatalogEndToEndTest {
         runCatalog(
             database,
             KeywordModel(),
-            RunSettings(
+            RunOptions(
                 products = PRODUCTS,
                 pollInterval = Duration.ofMillis(POLL_MILLIS),
                 pauseFor = Duration.ofMillis(PAUSE_MILLIS),

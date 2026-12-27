@@ -279,7 +279,7 @@ abstract class ResourceLimitStoreContractTest : StoreContract() {
                 assertThat(removed).isFalse()
             }
 
-        private val greetType = TaskType.json<String>("greet")
+        private val greetType = TaskType.withJsonPayload<String>("greet")
 
         private fun queue(): Pendenz<Long> =
             Pendenz.create {

@@ -23,7 +23,7 @@ import javax.sql.DataSource
 // What a Kotlin application on an older compiler writes: the builder DSL, a reified inline
 // function, suspend calls, the Java facade, and a type of every other module.
 
-val greetType = TaskType.json<String>("greet")
+val greetType = TaskType.withJsonPayload<String>("greet")
 
 fun createQueue(): Pendenz<Long> =
     Pendenz.create {

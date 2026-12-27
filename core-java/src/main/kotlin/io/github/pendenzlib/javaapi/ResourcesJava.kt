@@ -1,5 +1,6 @@
 package io.github.pendenzlib.javaapi
 
+import io.github.pendenzlib.javaapi.BlockingCallUtils.runBlockingUnchecked
 import io.github.pendenzlib.resource.ResourceBlock
 import io.github.pendenzlib.resource.ResourceLimit
 import io.github.pendenzlib.resource.ResourceRate

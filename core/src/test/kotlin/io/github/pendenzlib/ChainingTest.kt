@@ -40,8 +40,8 @@ class ChainingTest {
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val reminded = CopyOnWriteArrayList<Reminder>()
     private val events = CopyOnWriteArrayList<String>()
-    private val sendInvoiceType = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
-    private val remindType = TaskType.json<Reminder>("remind")
+    private val sendInvoiceType = TaskType.withJsonPayload<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
+    private val remindType = TaskType.withJsonPayload<Reminder>("remind")
 
     @Nested
     inner class FollowUps {
@@ -128,9 +128,9 @@ class ChainingTest {
         fun `result handler - result rejected by the validator - the follow-ups it enqueued are dropped`() =
             runBlocking<Unit> {
                 // Arrange
-                val draftType = TaskType.json<Invoice>("draft", retryPolicy = NoRetryPolicy)
+                val draftType = TaskType.withJsonPayload<Invoice>("draft", retryPolicy = NoRetryPolicy)
                 val refused =
-                    TaskResultConfig.json<Invoice, Reminder> {
+                    TaskResultConfig.forJson<Invoice, Reminder> {
                         _,
                         _,
                         ->
@@ -203,7 +203,7 @@ class ChainingTest {
             runBlocking<Unit> {
                 // Arrange
                 val vettedType =
-                    TaskType.json<Reminder>(
+                    TaskType.withJsonPayload<Reminder>(
                         "vetted-remind",
                         holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
                     )
@@ -228,7 +228,7 @@ class ChainingTest {
         fun `context enqueue - unregistered type - the handler fails and nothing is enqueued`() =
             runBlocking<Unit> {
                 // Arrange
-                val strangerType = TaskType.json<Reminder>("stranger")
+                val strangerType = TaskType.withJsonPayload<Reminder>("stranger")
                 val pendenz = pendenz { ctx, invoice -> ctx.enqueue(strangerType, Reminder(invoice.number)) }
                 val parent = pendenz.enqueue(sendInvoiceType, Invoice(1))
 
@@ -265,7 +265,7 @@ class ChainingTest {
         fun `context enqueue - another instance of a registered name - the handler fails and nothing is enqueued`() =
             runBlocking<Unit> {
                 // Arrange
-                val lookalikeType = TaskType.json<Reminder>("remind")
+                val lookalikeType = TaskType.withJsonPayload<Reminder>("remind")
                 val pendenz = pendenz { ctx, invoice -> ctx.enqueue(lookalikeType, Reminder(invoice.number)) }
                 val parent = pendenz.enqueue(sendInvoiceType, Invoice(2))
 

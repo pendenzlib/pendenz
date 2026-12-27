@@ -27,7 +27,7 @@ class DuplicateKeyTest {
     private val events = CopyOnWriteArrayList<String>()
 
     private val reindexType =
-        TaskType.json<Reindex>(
+        TaskType.withJsonPayload<Reindex>(
             "reindex-product",
             resource = TaskResourceAssignment.fixed("search-index"),
             preview = { "reindex ${it.product}: ${it.fields}" },
@@ -40,7 +40,7 @@ class DuplicateKeyTest {
         fun `enqueue - key taken, type keeps - the first payload and run time stay`() =
             runBlocking<Unit> {
                 // Arrange
-                val keptType = TaskType.json<Reindex>("reindex-product")
+                val keptType = TaskType.withJsonPayload<Reindex>("reindex-product")
                 val pendenz = pendenz { register(keptType) { _, _ -> } }
                 val id = pendenz.enqueue(keptType, Reindex("P-42", listOf("price"))) { idempotencyKey = "P-42" }
 
@@ -59,7 +59,7 @@ class DuplicateKeyTest {
         fun `enqueue - key taken by a task in its backoff, type keeps - payload, run time and attempts stay`() =
             runBlocking<Unit> {
                 // Arrange
-                val keptType = TaskType.json<Reindex>("reindex-product", retryPolicy = oneRetryAfterAMinute)
+                val keptType = TaskType.withJsonPayload<Reindex>("reindex-product", retryPolicy = oneRetryAfterAMinute)
                 val pendenz = pendenz { register(keptType) { _, _ -> error("index unreachable") } }
                 val id = pendenz.enqueue(keptType, Reindex("P-42", listOf("price"))) { idempotencyKey = "P-42" }
                 pendenz.runPending()
@@ -203,7 +203,7 @@ class DuplicateKeyTest {
             runBlocking<Unit> {
                 // Arrange
                 val heldType =
-                    TaskType.json<Reindex>(
+                    TaskType.withJsonPayload<Reindex>(
                         "reindex-product",
                         holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
                         duplicateKeyAction = DuplicateKeyAction.REPLACE,
@@ -228,7 +228,7 @@ class DuplicateKeyTest {
             runBlocking<Unit> {
                 // Arrange: the task failed, was restarted and waits with the error of its failure
                 val guardedType =
-                    TaskType.json<Reindex>(
+                    TaskType.withJsonPayload<Reindex>(
                         "reindex-product",
                         holdOnEnqueueRule =
                             HoldOnEnqueueRule.of { _, payload ->
@@ -259,7 +259,7 @@ class DuplicateKeyTest {
             runBlocking<Unit> {
                 // Arrange
                 val guardedType =
-                    TaskType.json<Reindex>(
+                    TaskType.withJsonPayload<Reindex>(
                         "reindex-product",
                         holdOnEnqueueRule =
                             HoldOnEnqueueRule.of { _, payload ->
@@ -294,7 +294,7 @@ class DuplicateKeyTest {
             runBlocking<Unit> {
                 // Arrange
                 val heldType =
-                    TaskType.json<Reindex>(
+                    TaskType.withJsonPayload<Reindex>(
                         "reindex-product",
                         holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
                         duplicateKeyAction = DuplicateKeyAction.REPLACE,
@@ -316,7 +316,7 @@ class DuplicateKeyTest {
         fun `follow-up - key taken by a waiting task - the handler's follow-up replaces it`() =
             runBlocking<Unit> {
                 // Arrange
-                val importType = TaskType.json<Reindex>("import-product")
+                val importType = TaskType.withJsonPayload<Reindex>("import-product")
                 val pendenz =
                     pendenz {
                         register(reindexType) { _, _ -> }

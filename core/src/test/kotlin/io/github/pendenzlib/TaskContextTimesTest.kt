@@ -28,7 +28,7 @@ class TaskContextTimesTest {
         fun `handler - task run two hours after its enqueue - sees the enqueue time, not the claim time`() =
             runBlocking<Unit> {
                 // Arrange
-                val reportType = TaskType.json<Report>("monthly-report")
+                val reportType = TaskType.withJsonPayload<Report>("monthly-report")
                 val pendenz = pendenz(reportType)
                 pendenz.enqueue(reportType, Report("2026-10"))
                 clock.advance(Duration.ofHours(2))
@@ -50,7 +50,7 @@ class TaskContextTimesTest {
                         val age = Duration.between(failure.task.createdAt, failure.failedAt)
                         if (age > Duration.ofDays(1)) null else failure.failedAt.plus(Duration.ofHours(6))
                     }
-                val reportType = TaskType.json<Report>("monthly-report", retryPolicy = withinADay)
+                val reportType = TaskType.withJsonPayload<Report>("monthly-report", retryPolicy = withinADay)
                 val pendenz =
                     Pendenz.create {
                         inMemory()
@@ -76,7 +76,11 @@ class TaskContextTimesTest {
         fun `handler - type with a timeout of its own - deadline is the run's start plus that timeout`() =
             runBlocking<Unit> {
                 // Arrange
-                val reportType = TaskType.json<Report>("monthly-report", executionTimeout = Duration.ofMinutes(30))
+                val reportType =
+                    TaskType.withJsonPayload<Report>(
+                        "monthly-report",
+                        executionTimeout = Duration.ofMinutes(30),
+                    )
                 val pendenz = pendenz(reportType)
                 pendenz.enqueue(reportType, Report("2026-10"))
 
@@ -89,7 +93,7 @@ class TaskContextTimesTest {
         fun `handler - type without a timeout of its own - deadline from the worker's timeout`() =
             runBlocking<Unit> {
                 // Arrange
-                val reportType = TaskType.json<Report>("monthly-report")
+                val reportType = TaskType.withJsonPayload<Report>("monthly-report")
                 val pendenz = pendenz(reportType)
                 pendenz.enqueue(reportType, Report("2026-10"))
 
@@ -116,7 +120,11 @@ class TaskContextTimesTest {
                             deadlines += "succeeded: ${task.deadline}"
                         }
                     }
-                val reportType = TaskType.json<Report>("monthly-report", executionTimeout = Duration.ofMinutes(30))
+                val reportType =
+                    TaskType.withJsonPayload<Report>(
+                        "monthly-report",
+                        executionTimeout = Duration.ofMinutes(30),
+                    )
                 val pendenz =
                     Pendenz.create {
                         inMemory()

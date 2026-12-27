@@ -46,7 +46,7 @@ internal class JdbcResourceLimitStore(
             }
         }
 
-    override fun lockClaims(transaction: StoreTransaction) {
-        transaction.jdbc.runQuery(sql.lockClaims, {}) { resultSet -> resultSet.next() }
+    override fun acquireClaimLock(transaction: StoreTransaction) {
+        transaction.jdbc.runQuery(sql.acquireClaimLock, {}) { resultSet -> resultSet.next() }
     }
 }

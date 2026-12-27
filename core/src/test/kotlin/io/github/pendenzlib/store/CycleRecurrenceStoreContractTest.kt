@@ -156,14 +156,14 @@ abstract class CycleRecurrenceStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `lockEnabled - row with an anchor - the locked row carries the anchor`() =
+        fun `lockEnabledRecurrence - row with an anchor - the locked row carries the anchor`() =
             runBlocking<Unit> {
                 // Arrange
                 set(anchored("invoice-run"))
 
                 val locked =
                     store.runInTransaction { transaction ->
-                        recurrences.lockEnabled(
+                        recurrences.lockEnabledRecurrence(
                             transaction,
                             "invoice-run",
                         )
@@ -219,7 +219,7 @@ abstract class CycleRecurrenceStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `readTypesToPlanFor - rows switched on and off, asked for and not - the asked ones switched on, by name`() =
+        fun `readTypesWithoutOpenCycle - rows on and off, asked for and not - the asked ones that are on, by name`() =
             runBlocking<Unit> {
                 // Arrange
                 set(
@@ -230,25 +230,32 @@ abstract class CycleRecurrenceStoreContractTest : StoreContract() {
                 )
                 val asked = listOf("reminder-run", "invoice-run", "archive-run", "payroll-run")
 
-                val types = store.runInTransaction { recurrences.readTypesToPlanFor(it, asked, "recurrence:") }
+                val types = store.runInTransaction { recurrences.readTypesWithoutOpenCycle(it, asked, "recurrence:") }
 
                 assertThat(types).containsExactly("invoice-run", "reminder-run")
             }
 
         @Test
-        fun `readTypesToPlanFor - no type asked for - empty`() =
+        fun `readTypesWithoutOpenCycle - no type asked for - empty`() =
             runBlocking<Unit> {
                 // Arrange
                 set(every("invoice-run"))
 
-                val types = store.runInTransaction { recurrences.readTypesToPlanFor(it, emptyList(), "recurrence:") }
+                val types =
+                    store.runInTransaction {
+                        recurrences.readTypesWithoutOpenCycle(
+                            it,
+                            emptyList(),
+                            "recurrence:",
+                        )
+                    }
 
                 assertThat(types).isEmpty()
             }
 
         @ParameterizedTest
         @EnumSource(CycleStatus::class)
-        fun `readTypesToPlanFor - type with a cycle of its recurrence in a status - left out unless that cycle ended`(
+        fun `readTypesWithoutOpenCycle - a cycle of the recurrence in a status - left out unless it ended`(
             status: CycleStatus,
         ) = runBlocking<Unit> {
             // Arrange
@@ -257,7 +264,7 @@ abstract class CycleRecurrenceStoreContractTest : StoreContract() {
 
             val types =
                 store.runInTransaction {
-                    recurrences.readTypesToPlanFor(
+                    recurrences.readTypesWithoutOpenCycle(
                         it,
                         listOf("invoice-run"),
                         "recurrence:",
@@ -270,7 +277,7 @@ abstract class CycleRecurrenceStoreContractTest : StoreContract() {
         }
 
         @Test
-        fun `readTypesToPlanFor - open cycles of another creator and another type's recurrence - returns the type`() =
+        fun `readTypesWithoutOpenCycle - open cycles of another creator and another type - returns the type`() =
             runBlocking<Unit> {
                 // Arrange
                 set(every("invoice-run"))
@@ -281,7 +288,7 @@ abstract class CycleRecurrenceStoreContractTest : StoreContract() {
 
                 val types =
                     store.runInTransaction {
-                        recurrences.readTypesToPlanFor(
+                        recurrences.readTypesWithoutOpenCycle(
                             it,
                             listOf("invoice-run"),
                             "recurrence:",
@@ -292,12 +299,12 @@ abstract class CycleRecurrenceStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `lockEnabled - row switched on - returns the row`() =
+        fun `lockEnabledRecurrence - row switched on - returns the row`() =
             runBlocking<Unit> {
                 // Arrange
                 set(every("invoice-run"))
 
-                val locked = store.runInTransaction { recurrences.lockEnabled(it, "invoice-run") }
+                val locked = store.runInTransaction { recurrences.lockEnabledRecurrence(it, "invoice-run") }
 
                 // Assert
                 assertThat(locked?.type).isEqualTo("invoice-run")
@@ -306,26 +313,26 @@ abstract class CycleRecurrenceStoreContractTest : StoreContract() {
 
         @ParameterizedTest
         @ValueSource(strings = ["archive-run", "payroll-run"])
-        fun `lockEnabled - row switched off or no row - null`(type: String) =
+        fun `lockEnabledRecurrence - row switched off or no row - null`(type: String) =
             runBlocking<Unit> {
                 // Arrange
                 set(every("invoice-run"), every("archive-run", enabled = false))
 
-                val locked = store.runInTransaction { recurrences.lockEnabled(it, type) }
+                val locked = store.runInTransaction { recurrences.lockEnabledRecurrence(it, type) }
 
                 assertThat(locked).isNull()
             }
 
         @Test
-        fun `runPlanning - block that reads and writes the store - runs once and returns its result`() =
+        fun `runExclusivePlanning - block that reads and writes the store - runs once and returns its result`() =
             runBlocking<Unit> {
                 // Arrange
                 set(every("invoice-run"))
 
                 val planned =
                     store.runInTransaction { transaction ->
-                        recurrences.runPlanning(transaction, "invoice-run") {
-                            recurrences.lockEnabled(transaction, "invoice-run")
+                        recurrences.runExclusivePlanning(transaction, "invoice-run") {
+                            recurrences.lockEnabledRecurrence(transaction, "invoice-run")
                             cycleStore.insertCycle(transaction, NewCycle.started(null, "invoice-run", null, t0, "ops"))
                         }
                     }

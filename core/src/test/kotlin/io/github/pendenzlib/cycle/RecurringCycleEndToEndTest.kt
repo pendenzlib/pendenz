@@ -57,8 +57,8 @@ class RecurringCycleEndToEndTest {
         val number: Int,
     )
 
-    private val sendInvoiceType = TaskType.json<Invoice>("send-invoice")
-    private val sendReminderType = TaskType.json<Invoice>("send-reminder")
+    private val sendInvoiceType = TaskType.withJsonPayload<Invoice>("send-invoice")
+    private val sendReminderType = TaskType.withJsonPayload<Invoice>("send-reminder")
     private val invoices = (1..3).map { Invoice(it) }
     private val clock = MutableClock(Instant.parse("2026-10-19T12:00:00Z"))
     private val atThree = CycleRecurrence.cron("0 3 * * *")

@@ -39,7 +39,7 @@ class RecurringTaskEndToEndTest {
         val target: String,
     )
 
-    private val healthCheckType = TaskType.json<Probe>("health-check", retryPolicy = NoRetryPolicy)
+    private val healthCheckType = TaskType.withJsonPayload<Probe>("health-check", retryPolicy = NoRetryPolicy)
     private val checked = CopyOnWriteArrayList<Instant>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()

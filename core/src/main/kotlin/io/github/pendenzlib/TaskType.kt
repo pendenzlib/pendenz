@@ -282,7 +282,7 @@ public class TaskType<P : Any>
             ): Builder<P> = Builder(name, payloadMapping)
 
             /** A task type whose payload is a `@Serializable` class stored as JSON in the column `payload`. */
-            public inline fun <reified P : Any> json(
+            public inline fun <reified P : Any> withJsonPayload(
                 name: String,
                 retryPolicy: RetryPolicy = ExponentialBackoffRetryPolicy(),
                 json: Json = Json,
@@ -320,7 +320,7 @@ public class TaskType<P : Any>
             @JvmStatic
             @JvmOverloads
             @Suppress("LongParameterList") // the mapping plus the aspects every task type has
-            public fun <P : Any> columns(
+            public fun <P : Any> withColumnPayload(
                 name: String,
                 columns: List<PayloadColumn>,
                 toColumnValues: (P) -> Map<String, Any?>,

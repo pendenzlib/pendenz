@@ -17,7 +17,7 @@ import io.github.pendenzlib.schema.ResourceRateTable
 import io.github.pendenzlib.schema.ResourceStartTable
 import io.github.pendenzlib.schema.TaskColumnMapping
 import io.github.pendenzlib.schema.TaskTable
-import io.github.pendenzlib.schema.requireApartFromQueueColumns
+import io.github.pendenzlib.schema.requireNoQueueColumnNames
 import io.github.pendenzlib.store.ClaimGroup
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.CycleRecurrenceStore
@@ -83,7 +83,7 @@ public class JdbcTaskStore<ID : Any>
         private val databaseTimeSql: String? = dialect.databaseTimeSql
 
         init {
-            requireApartFromQueueColumns(taskTable, payloadColumns)
+            requireNoQueueColumnNames(taskTable, payloadColumns)
             require(rateTable == null || limitTable != null) {
                 "rate limits use the claim lock of the resource limits; give a limitTable with the rateTable"
             }
@@ -139,7 +139,7 @@ public class JdbcTaskStore<ID : Any>
 
         override fun runAfterCommit(action: () -> Unit): Unit = connections.runAfterCommit(action)
 
-        override fun adopt(connection: Connection): StoreTransaction = JdbcStoreTransaction(connection)
+        override fun wrapConnection(connection: Connection): StoreTransaction = JdbcStoreTransaction(connection)
 
         override fun readDatabaseTime(transaction: StoreTransaction): Instant? =
             databaseTimeSql?.let { statement ->
@@ -377,16 +377,16 @@ public class JdbcTaskStore<ID : Any>
         ): Boolean =
             when (outcome) {
                 is TaskRunOutcome.Deferred, is TaskRunOutcome.Blocked -> {
-                    defer(transaction, id, expectedVersion, outcome, now)
+                    finishWithoutAttempt(transaction, id, expectedVersion, outcome, now)
                 }
 
                 else -> {
-                    settle(transaction, id, expectedVersion, outcome, now)
+                    finishAttempt(transaction, id, expectedVersion, outcome, now)
                 }
             }
 
         /** Writes an outcome that keeps the attempt the claim counted. */
-        private fun settle(
+        private fun finishAttempt(
             transaction: StoreTransaction,
             id: ID,
             expectedVersion: Long,
@@ -437,7 +437,7 @@ public class JdbcTaskStore<ID : Any>
         }
 
         /** Writes an outcome that takes the attempt back: the task waits for a time or behind a block. */
-        private fun defer(
+        private fun finishWithoutAttempt(
             transaction: StoreTransaction,
             id: ID,
             expectedVersion: Long,
@@ -461,13 +461,13 @@ public class JdbcTaskStore<ID : Any>
             } == 1
         }
 
-        override fun release(
+        override fun releaseClaim(
             transaction: StoreTransaction,
             id: ID,
             expectedVersion: Long,
         ): Boolean {
             val updated =
-                transaction.jdbc.update(sql.release) { bind ->
+                transaction.jdbc.update(sql.releaseClaim) { bind ->
                     bind.setString(TaskStatus.PENDING.name)
                     bind.setId(id)
                     bind.setLong(expectedVersion)
@@ -493,7 +493,7 @@ public class JdbcTaskStore<ID : Any>
             transaction.jdbc.runQuery(
                 sql.find,
                 { bind -> bind.setId(id) },
-            ) { resultSet -> if (resultSet.next()) resultSet.record() else null }
+            ) { resultSet -> if (resultSet.next()) resultSet.readRecord() else null }
 
         override fun search(
             transaction: StoreTransaction,
@@ -512,7 +512,7 @@ public class JdbcTaskStore<ID : Any>
                     bind.setId(it.id)
                 }
                 bind.setInt(query.limit)
-            }) { resultSet -> generateSequence { if (resultSet.next()) resultSet.record() else null }.toList() }
+            }) { resultSet -> generateSequence { if (resultSet.next()) resultSet.readRecord() else null }.toList() }
         }
 
         override fun readBacklog(
@@ -528,7 +528,7 @@ public class JdbcTaskStore<ID : Any>
                     buildList {
                         while (resultSet.next()) {
                             add(
-                                Backlog.Row(
+                                Backlog.BacklogCountRow(
                                     type = resultSet.getString(names.type),
                                     status = TaskStatus.valueOf(resultSet.getString(names.status)),
                                     count = resultSet.getLong(TaskSql.BACKLOG_COUNT_ALIAS),
@@ -541,7 +541,7 @@ public class JdbcTaskStore<ID : Any>
             return Backlog.of(rows)
         }
 
-        private fun ResultSet.record(): TaskRecord<ID> =
+        private fun ResultSet.readRecord(): TaskRecord<ID> =
             TaskRecord(
                 id = readId(),
                 type = getString(names.type),
@@ -638,7 +638,7 @@ public class JdbcTaskStore<ID : Any>
             limit: Int,
         ): Int =
             transaction.jdbc.update(sql.deleteFinished) { bind ->
-                bind.setExpiredParameters(transaction.jdbc, type, statuses, finishedBefore, limit)
+                bind.setRetentionParameters(transaction.jdbc, type, statuses, finishedBefore, limit)
             }
 
         override fun archiveFinished(
@@ -659,10 +659,10 @@ public class JdbcTaskStore<ID : Any>
         ): Int =
             transaction.jdbc.update(
                 sql.archiveFinished(archiveTable),
-            ) { bind -> bind.setExpiredParameters(transaction.jdbc, type, statuses, finishedBefore, limit) }
+            ) { bind -> bind.setRetentionParameters(transaction.jdbc, type, statuses, finishedBefore, limit) }
 
         /** The statement takes the finished statuses to remove as one array (ADR 0053). */
-        private fun SqlParameterBinder.setExpiredParameters(
+        private fun SqlParameterBinder.setRetentionParameters(
             connection: Connection,
             type: String,
             statuses: Set<TaskStatus>,
@@ -680,4 +680,65 @@ public class JdbcTaskStore<ID : Any>
         private fun ResultSet.readId(): ID = getObject(names.id, idType.javaType)
 
         private fun ResultSet.readIdOrNull(column: String): ID? = getObject(column, idType.javaType)
+
+        public companion object {
+            /**
+             * A builder for the optional tables and the dialect (ADR 0083); [payloadColumns] are the columns of every
+             * task type that uses the table. Unless set, the dialect is that of PostgreSQL and every table is null.
+             */
+            @JvmStatic
+            public fun <ID : Any> builder(
+                taskTable: TaskTable<ID>,
+                connectionProvider: ConnectionProvider,
+                payloadColumns: List<PayloadColumn>,
+            ): Builder<ID> = Builder(taskTable, connectionProvider, payloadColumns)
+        }
+
+        /** Builds a [JdbcTaskStore]; what is not set has the default named at [builder]. */
+        public class Builder<ID : Any> internal constructor(
+            private val taskTable: TaskTable<ID>,
+            private val connectionProvider: ConnectionProvider,
+            private val payloadColumns: List<PayloadColumn>,
+        ) {
+            private var dialect: SqlDialect = PostgresSqlDialect
+            private var cycleTable: CycleTable<ID>? = null
+            private var limitTable: ResourceLimitTable? = null
+            private var blockTable: ResourceBlockTable? = null
+            private var rateTable: ResourceRateTable? = null
+            private var startTable: ResourceStartTable? = null
+            private var recurrenceTable: CycleRecurrenceTable? = null
+            private var timeoutTable: ExecutionTimeoutTable? = null
+
+            public fun dialect(value: SqlDialect): Builder<ID> = apply { dialect = value }
+
+            public fun cycleTable(value: CycleTable<ID>?): Builder<ID> = apply { cycleTable = value }
+
+            public fun limitTable(value: ResourceLimitTable?): Builder<ID> = apply { limitTable = value }
+
+            public fun blockTable(value: ResourceBlockTable?): Builder<ID> = apply { blockTable = value }
+
+            public fun rateTable(value: ResourceRateTable?): Builder<ID> = apply { rateTable = value }
+
+            public fun startTable(value: ResourceStartTable?): Builder<ID> = apply { startTable = value }
+
+            public fun recurrenceTable(value: CycleRecurrenceTable?): Builder<ID> = apply { recurrenceTable = value }
+
+            public fun timeoutTable(value: ExecutionTimeoutTable?): Builder<ID> = apply { timeoutTable = value }
+
+            /** @throws IllegalArgumentException as the constructor does, for a table without the one it needs. */
+            public fun build(): JdbcTaskStore<ID> =
+                JdbcTaskStore(
+                    taskTable = taskTable,
+                    connections = connectionProvider,
+                    payloadColumns = payloadColumns,
+                    dialect = dialect,
+                    cycleTable = cycleTable,
+                    limitTable = limitTable,
+                    blockTable = blockTable,
+                    rateTable = rateTable,
+                    startTable = startTable,
+                    recurrenceTable = recurrenceTable,
+                    timeoutTable = timeoutTable,
+                )
+        }
     }

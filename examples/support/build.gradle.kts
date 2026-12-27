@@ -12,4 +12,6 @@ dependencies {
     implementation(libs.embedded.postgres)
     // The driver embedded-postgres brings along is older and has a known vulnerability
     runtimeOnly(libs.postgresql)
+
+    testImplementation(testFixtures(project(":pendenz-core")))
 }

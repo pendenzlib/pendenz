@@ -94,7 +94,7 @@ class ExpiredLockWriteTest {
     private val clock = MutableClock()
     private val inner = InMemoryTaskStore(IdType.BIGINT)
     private val store = Refusing(inner)
-    private val closeInvoiceType = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
+    private val closeInvoiceType = TaskType.withJsonPayload<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
     private val events = CopyOnWriteArrayList<String>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()

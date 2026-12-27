@@ -15,7 +15,7 @@ import java.util.concurrent.ConcurrentHashMap
  * first, and then written (ADR 0050). The promotion covers the whole
  * table, not the task types of the worker.
  *
- * When the write throws, a [PromotionPass] looks for the rows it is due
+ * When the write throws, a [PromotionRepairPassFactory] looks for the rows it is due
  * to. A row whose promotion throws is set aside here: it keeps its status
  * and is left out of the batches for [setAsideFor].
  */
@@ -106,7 +106,7 @@ internal class TaskPromoter<ID : Any>(
                 workerId,
                 id,
                 setAsideFor,
-                RefusedWriteDetector.findReportedFailure(error).toString(),
+                RefusedWriteDetector.resolveDatabaseFailure(error).toString(),
             )
         }
     }
@@ -117,7 +117,7 @@ internal class TaskPromoter<ID : Any>(
      * short [setAsideFor], and the rows set aside first would be back in
      * the batch of the very poll that follows.
      */
-    fun keepAsideFrom(
+    fun restartTimeAside(
         ids: Collection<ID>,
         now: Instant,
     ) {
@@ -139,7 +139,7 @@ internal class TaskPromoter<ID : Any>(
         batch: Int,
         now: Instant,
     ) {
-        if (!RefusedWriteDetector.hasState(failure, QUERY_CANCELLED_SQL_STATE)) {
+        if (!RefusedWriteDetector.hasSqlState(failure, QUERY_CANCELLED_SQL_STATE)) {
             log.warn("worker {} could not promote due tasks in its poll, promoting them in halves", workerId, failure)
             return
         }
@@ -151,7 +151,7 @@ internal class TaskPromoter<ID : Any>(
             timeoutTraceLoggedAt = now
             log.warn(message, workerId, batch, failure)
         } else {
-            log.warn("$message: {}", workerId, batch, RefusedWriteDetector.findReportedFailure(failure).toString())
+            log.warn("$message: {}", workerId, batch, RefusedWriteDetector.resolveDatabaseFailure(failure).toString())
         }
     }
 
@@ -188,7 +188,7 @@ internal class PromotionWriteException(
 }
 
 /** A poll failed at the promotion while the worker had [TaskPromoter.MAX_SET_ASIDE] rows set aside (ADR 0050). */
-internal class PromotionBoundException(
+internal class PromotionLimitException(
     cause: Exception,
 ) : RuntimeException(
         "the promotion of due tasks failed, and ${TaskPromoter.MAX_SET_ASIDE} rows that refuse their promotion are " +

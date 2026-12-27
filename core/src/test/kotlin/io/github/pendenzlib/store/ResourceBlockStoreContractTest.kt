@@ -306,7 +306,7 @@ abstract class ResourceBlockStoreContractTest : StoreContract() {
                 assertThat(queue.resources.readBlocks().map { it.name }).containsExactly("shop-1")
             }
 
-        private val syncType = TaskType.json<Sync>("sync-customer", retryPolicy = NoRetryPolicy)
+        private val syncType = TaskType.withJsonPayload<Sync>("sync-customer", retryPolicy = NoRetryPolicy)
 
         private val reportedIds = mutableSetOf<Long>()
 
@@ -560,7 +560,7 @@ abstract class ResourceBlockStoreContractTest : StoreContract() {
             }
 
         private val orderType =
-            TaskType.json<Order>(
+            TaskType.withJsonPayload<Order>(
                 "ship-order",
                 retryPolicy = NoRetryPolicy,
                 resource = TaskResourceAssignment.fixed("partner-api"),

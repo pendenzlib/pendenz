@@ -40,7 +40,7 @@ public interface CycleRecurrenceStore {
      * type with the creator [creatorPrefix] plus the type is PLANNED, ACTIVE or PAUSED. Locks nothing; the
      * planning reads again under the lock of the row.
      */
-    public fun readTypesToPlanFor(
+    public fun readTypesWithoutOpenCycle(
         transaction: StoreTransaction,
         types: Collection<String>,
         creatorPrefix: String,
@@ -53,20 +53,20 @@ public interface CycleRecurrenceStore {
      * throws when another transaction has locked the row through this function and committed since that
      * snapshot: the caller would not see the cycle the other one planned.
      */
-    public fun lockEnabled(
+    public fun lockEnabledRecurrence(
         transaction: StoreTransaction,
         type: String,
     ): CycleRecurrenceSetting?
 
     /**
-     * Runs [plan], the planning of the next cycle of [type], as one step: [lockEnabled], the read of the
+     * Runs [plan], the planning of the next cycle of [type], as one step: [lockEnabledRecurrence], the read of the
      * newest cycle and the insert of the planned one. No other planning for the type runs in between.
      *
      * A store on a database needs nothing for that: the lock of the row keeps others out until the
      * transaction of the caller ends, which is what the default relies on. A store without transactions,
      * as the in-memory store, holds its lock over [plan].
      */
-    public fun <T> runPlanning(
+    public fun <T> runExclusivePlanning(
         transaction: StoreTransaction,
         type: String,
         plan: () -> T,

@@ -319,10 +319,12 @@ public abstract interface class io/github/pendenzlib/RetryPolicy {
 }
 
 public final class io/github/pendenzlib/TaskContext {
+	public static final field Companion Lio/github/pendenzlib/TaskContext$Companion;
 	public fun <init> (Ljava/lang/Object;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;ILjava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/time/Instant;Ljava/time/Instant;Ljava/time/Instant;)V
 	public fun <init> (Ljava/lang/Object;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;ILjava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/time/Instant;Ljava/time/Instant;Ljava/time/Instant;Ljava/time/Instant;)V
 	public synthetic fun <init> (Ljava/lang/Object;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;ILjava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/time/Instant;Ljava/time/Instant;Ljava/time/Instant;Ljava/time/Instant;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun addProvenance (Ljava/lang/String;Ljava/lang/String;)V
+	public static final fun builder (Ljava/lang/Object;Ljava/lang/String;Ljava/time/Instant;)Lio/github/pendenzlib/TaskContext$Builder;
 	public final fun enqueue (Lio/github/pendenzlib/TaskType;Ljava/lang/Object;)V
 	public final fun enqueue (Lio/github/pendenzlib/TaskType;Ljava/lang/Object;Ljava/util/function/Consumer;)V
 	public final synthetic fun enqueue (Lio/github/pendenzlib/TaskType;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)V
@@ -344,6 +346,24 @@ public final class io/github/pendenzlib/TaskContext {
 	public final fun startCycle (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTaskDefinition;Ljava/util/function/Consumer;)V
 	public final synthetic fun startCycle (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTaskDefinition;Lkotlin/jvm/functions/Function1;)V
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/pendenzlib/TaskContext$Builder {
+	public final fun attempt (I)Lio/github/pendenzlib/TaskContext$Builder;
+	public final fun build ()Lio/github/pendenzlib/TaskContext;
+	public final fun correlationId (Ljava/lang/String;)Lio/github/pendenzlib/TaskContext$Builder;
+	public final fun createdAt (Ljava/time/Instant;)Lio/github/pendenzlib/TaskContext$Builder;
+	public final fun createdBy (Ljava/lang/String;)Lio/github/pendenzlib/TaskContext$Builder;
+	public final fun deadline (Ljava/time/Instant;)Lio/github/pendenzlib/TaskContext$Builder;
+	public final fun dueAt (Ljava/time/Instant;)Lio/github/pendenzlib/TaskContext$Builder;
+	public final fun lane (Ljava/lang/String;)Lio/github/pendenzlib/TaskContext$Builder;
+	public final fun parentId (Ljava/lang/Object;)Lio/github/pendenzlib/TaskContext$Builder;
+	public final fun priority (I)Lio/github/pendenzlib/TaskContext$Builder;
+	public final fun resource (Ljava/lang/String;)Lio/github/pendenzlib/TaskContext$Builder;
+}
+
+public final class io/github/pendenzlib/TaskContext$Companion {
+	public final fun builder (Ljava/lang/Object;Ljava/lang/String;Ljava/time/Instant;)Lio/github/pendenzlib/TaskContext$Builder;
 }
 
 public final class io/github/pendenzlib/TaskCursor {
@@ -404,7 +424,9 @@ public final class io/github/pendenzlib/TaskQuery$Companion {
 }
 
 public final class io/github/pendenzlib/TaskRecord {
+	public static final field Companion Lio/github/pendenzlib/TaskRecord$Companion;
 	public fun <init> (Ljava/lang/Object;Ljava/lang/String;Lio/github/pendenzlib/TaskStatus;Ljava/util/Map;Ljava/time/Instant;ILjava/lang/String;Ljava/lang/String;Ljava/time/Instant;JLjava/time/Instant;Ljava/lang/String;Ljava/lang/String;ILjava/time/Instant;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;Ljava/time/Instant;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;Ljava/lang/String;)V
+	public static final fun builder (Ljava/lang/Object;Ljava/lang/String;Lio/github/pendenzlib/TaskStatus;Ljava/time/Instant;)Lio/github/pendenzlib/TaskRecord$Builder;
 	public final fun getAttempts ()I
 	public final fun getCorrelationId ()Ljava/lang/String;
 	public final fun getCreatedAt ()Ljava/time/Instant;
@@ -432,6 +454,36 @@ public final class io/github/pendenzlib/TaskRecord {
 	public final fun getType ()Ljava/lang/String;
 	public final fun getVersion ()J
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/pendenzlib/TaskRecord$Builder {
+	public final fun attempts (I)Lio/github/pendenzlib/TaskRecord$Builder;
+	public final fun build ()Lio/github/pendenzlib/TaskRecord;
+	public final fun correlationId (Ljava/lang/String;)Lio/github/pendenzlib/TaskRecord$Builder;
+	public final fun createdBy (Ljava/lang/String;)Lio/github/pendenzlib/TaskRecord$Builder;
+	public final fun finishedAt (Ljava/time/Instant;)Lio/github/pendenzlib/TaskRecord$Builder;
+	public final fun idempotencyKey (Ljava/lang/String;)Lio/github/pendenzlib/TaskRecord$Builder;
+	public final fun lane (Ljava/lang/String;)Lio/github/pendenzlib/TaskRecord$Builder;
+	public final fun lastError (Ljava/lang/String;)Lio/github/pendenzlib/TaskRecord$Builder;
+	public final fun lockedBy (Ljava/lang/String;)Lio/github/pendenzlib/TaskRecord$Builder;
+	public final fun lockedUntil (Ljava/time/Instant;)Lio/github/pendenzlib/TaskRecord$Builder;
+	public final fun parentId (Ljava/lang/Object;)Lio/github/pendenzlib/TaskRecord$Builder;
+	public final fun payload (Ljava/util/Map;)Lio/github/pendenzlib/TaskRecord$Builder;
+	public final fun payloadVersion (I)Lio/github/pendenzlib/TaskRecord$Builder;
+	public final fun preview (Ljava/lang/String;)Lio/github/pendenzlib/TaskRecord$Builder;
+	public final fun priority (I)Lio/github/pendenzlib/TaskRecord$Builder;
+	public final fun provenance (Ljava/util/Map;)Lio/github/pendenzlib/TaskRecord$Builder;
+	public final fun resource (Ljava/lang/String;)Lio/github/pendenzlib/TaskRecord$Builder;
+	public final fun result (Ljava/lang/String;)Lio/github/pendenzlib/TaskRecord$Builder;
+	public final fun resumedAt (Ljava/time/Instant;)Lio/github/pendenzlib/TaskRecord$Builder;
+	public final fun resumedBy (Ljava/lang/String;)Lio/github/pendenzlib/TaskRecord$Builder;
+	public final fun runAt (Ljava/time/Instant;)Lio/github/pendenzlib/TaskRecord$Builder;
+	public final fun statusReason (Ljava/lang/String;)Lio/github/pendenzlib/TaskRecord$Builder;
+	public final fun version (J)Lio/github/pendenzlib/TaskRecord$Builder;
+}
+
+public final class io/github/pendenzlib/TaskRecord$Companion {
+	public final fun builder (Ljava/lang/Object;Ljava/lang/String;Lio/github/pendenzlib/TaskStatus;Ljava/time/Instant;)Lio/github/pendenzlib/TaskRecord$Builder;
 }
 
 public final class io/github/pendenzlib/TaskResultConfig {
@@ -534,18 +586,6 @@ public final class io/github/pendenzlib/TaskType {
 	public synthetic fun <init> (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadMapping;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/DuplicateKeyAction;Ljava/time/Duration;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public static final fun builder (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadCodec;)Lio/github/pendenzlib/TaskType$Builder;
 	public static final fun builder (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadMapping;)Lio/github/pendenzlib/TaskType$Builder;
-	public static final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/TaskType;
-	public static final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;)Lio/github/pendenzlib/TaskType;
-	public static final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;I)Lio/github/pendenzlib/TaskType;
-	public static final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;)Lio/github/pendenzlib/TaskType;
-	public static final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;)Lio/github/pendenzlib/TaskType;
-	public static final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;)Lio/github/pendenzlib/TaskType;
-	public static final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;I)Lio/github/pendenzlib/TaskType;
-	public static final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;)Lio/github/pendenzlib/TaskType;
-	public static final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/TaskType;
-	public static final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;)Lio/github/pendenzlib/TaskType;
-	public static final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/DuplicateKeyAction;)Lio/github/pendenzlib/TaskType;
-	public static final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/DuplicateKeyAction;Ljava/time/Duration;)Lio/github/pendenzlib/TaskType;
 	public final fun decode (Ljava/util/Map;I)Ljava/lang/Object;
 	public final fun encode (Ljava/lang/Object;)Ljava/util/Map;
 	public final fun getClaimBatchSize ()I
@@ -563,6 +603,18 @@ public final class io/github/pendenzlib/TaskType {
 	public final fun getVersion ()I
 	public final fun toBuilder ()Lio/github/pendenzlib/TaskType$Builder;
 	public fun toString ()Ljava/lang/String;
+	public static final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/TaskType;
+	public static final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;)Lio/github/pendenzlib/TaskType;
+	public static final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;I)Lio/github/pendenzlib/TaskType;
+	public static final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;)Lio/github/pendenzlib/TaskType;
+	public static final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;)Lio/github/pendenzlib/TaskType;
+	public static final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;)Lio/github/pendenzlib/TaskType;
+	public static final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;I)Lio/github/pendenzlib/TaskType;
+	public static final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;)Lio/github/pendenzlib/TaskType;
+	public static final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/TaskType;
+	public static final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;)Lio/github/pendenzlib/TaskType;
+	public static final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/DuplicateKeyAction;)Lio/github/pendenzlib/TaskType;
+	public static final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/DuplicateKeyAction;Ljava/time/Duration;)Lio/github/pendenzlib/TaskType;
 }
 
 public final class io/github/pendenzlib/TaskType$Builder {
@@ -585,19 +637,19 @@ public final class io/github/pendenzlib/TaskType$Builder {
 public final class io/github/pendenzlib/TaskType$Companion {
 	public final fun builder (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadCodec;)Lio/github/pendenzlib/TaskType$Builder;
 	public final fun builder (Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadMapping;)Lio/github/pendenzlib/TaskType$Builder;
-	public final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/TaskType;
-	public final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;)Lio/github/pendenzlib/TaskType;
-	public final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;I)Lio/github/pendenzlib/TaskType;
-	public final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;)Lio/github/pendenzlib/TaskType;
-	public final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;)Lio/github/pendenzlib/TaskType;
-	public final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;)Lio/github/pendenzlib/TaskType;
-	public final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;I)Lio/github/pendenzlib/TaskType;
-	public final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;)Lio/github/pendenzlib/TaskType;
-	public final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/TaskType;
-	public final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;)Lio/github/pendenzlib/TaskType;
-	public final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/DuplicateKeyAction;)Lio/github/pendenzlib/TaskType;
-	public final fun columns (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/DuplicateKeyAction;Ljava/time/Duration;)Lio/github/pendenzlib/TaskType;
-	public static synthetic fun columns$default (Lio/github/pendenzlib/TaskType$Companion;Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/DuplicateKeyAction;Ljava/time/Duration;ILjava/lang/Object;)Lio/github/pendenzlib/TaskType;
+	public final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/TaskType;
+	public final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;)Lio/github/pendenzlib/TaskType;
+	public final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;I)Lio/github/pendenzlib/TaskType;
+	public final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;)Lio/github/pendenzlib/TaskType;
+	public final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;)Lio/github/pendenzlib/TaskType;
+	public final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;)Lio/github/pendenzlib/TaskType;
+	public final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;I)Lio/github/pendenzlib/TaskType;
+	public final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;)Lio/github/pendenzlib/TaskType;
+	public final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/TaskType;
+	public final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;)Lio/github/pendenzlib/TaskType;
+	public final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/DuplicateKeyAction;)Lio/github/pendenzlib/TaskType;
+	public final fun withColumnPayload (Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/DuplicateKeyAction;Ljava/time/Duration;)Lio/github/pendenzlib/TaskType;
+	public static synthetic fun withColumnPayload$default (Lio/github/pendenzlib/TaskType$Companion;Ljava/lang/String;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lio/github/pendenzlib/RetryPolicy;ILjava/util/Map;Lio/github/pendenzlib/Retention;Lio/github/pendenzlib/resource/TaskResourceAssignment;ILio/github/pendenzlib/HoldOnEnqueueRule;Lkotlin/jvm/functions/Function1;Ljava/time/Duration;Lio/github/pendenzlib/DuplicateKeyAction;Ljava/time/Duration;ILjava/lang/Object;)Lio/github/pendenzlib/TaskType;
 }
 
 public final class io/github/pendenzlib/WorkerOptions {
@@ -713,6 +765,7 @@ public abstract interface class io/github/pendenzlib/connection/ConnectionProvid
 }
 
 public final class io/github/pendenzlib/connection/DataSourceConnectionProvider : io/github/pendenzlib/connection/ConnectionProvider {
+	public fun <init> (Ljavax/sql/DataSource;)V
 	public fun <init> (Ljavax/sql/DataSource;Lkotlinx/coroutines/CoroutineDispatcher;)V
 	public synthetic fun <init> (Ljavax/sql/DataSource;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun runInTransaction (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -841,7 +894,9 @@ public final class io/github/pendenzlib/cycle/CycleQuery$Companion {
 }
 
 public final class io/github/pendenzlib/cycle/CycleRecord {
+	public static final field Companion Lio/github/pendenzlib/cycle/CycleRecord$Companion;
 	public fun <init> (Ljava/lang/Object;Ljava/lang/String;Lio/github/pendenzlib/cycle/CycleStatus;Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;Ljava/time/Instant;JLjava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/AwaitedPredecessorEnd;Ljava/time/Instant;Z)V
+	public static final fun builder (Ljava/lang/Object;Ljava/lang/String;Lio/github/pendenzlib/cycle/CycleStatus;Ljava/time/Instant;)Lio/github/pendenzlib/cycle/CycleRecord$Builder;
 	public final fun getAwaitedPredecessorEnd ()Lio/github/pendenzlib/cycle/AwaitedPredecessorEnd;
 	public final fun getCreatedAt ()Ljava/time/Instant;
 	public final fun getCreatedBy ()Ljava/lang/String;
@@ -856,6 +911,23 @@ public final class io/github/pendenzlib/cycle/CycleRecord {
 	public final fun getType ()Ljava/lang/String;
 	public final fun getVersion ()J
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/pendenzlib/cycle/CycleRecord$Builder {
+	public final fun awaitedPredecessorEnd (Lio/github/pendenzlib/cycle/AwaitedPredecessorEnd;)Lio/github/pendenzlib/cycle/CycleRecord$Builder;
+	public final fun build ()Lio/github/pendenzlib/cycle/CycleRecord;
+	public final fun createdBy (Ljava/lang/String;)Lio/github/pendenzlib/cycle/CycleRecord$Builder;
+	public final fun description (Ljava/lang/String;)Lio/github/pendenzlib/cycle/CycleRecord$Builder;
+	public final fun finishedAt (Ljava/time/Instant;)Lio/github/pendenzlib/cycle/CycleRecord$Builder;
+	public final fun paused (Z)Lio/github/pendenzlib/cycle/CycleRecord$Builder;
+	public final fun predecessorId (Ljava/lang/Object;)Lio/github/pendenzlib/cycle/CycleRecord$Builder;
+	public final fun startedAt (Ljava/time/Instant;)Lio/github/pendenzlib/cycle/CycleRecord$Builder;
+	public final fun startsAt (Ljava/time/Instant;)Lio/github/pendenzlib/cycle/CycleRecord$Builder;
+	public final fun version (J)Lio/github/pendenzlib/cycle/CycleRecord$Builder;
+}
+
+public final class io/github/pendenzlib/cycle/CycleRecord$Companion {
+	public final fun builder (Ljava/lang/Object;Ljava/lang/String;Lio/github/pendenzlib/cycle/CycleStatus;Ljava/time/Instant;)Lio/github/pendenzlib/cycle/CycleRecord$Builder;
 }
 
 public abstract interface class io/github/pendenzlib/cycle/CycleRecurrence {
@@ -960,7 +1032,7 @@ public final class io/github/pendenzlib/cycle/CycleService {
 	public static synthetic fun replan$default (Lio/github/pendenzlib/cycle/CycleService;Ljava/sql/Connection;Ljava/lang/Object;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/AwaitedPredecessorEnd;ILjava/lang/Object;)Z
 	public final fun resume (Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun resume$default (Lio/github/pendenzlib/cycle/CycleService;Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun resumeHeld (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun resumeHeldTasks (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun setRecurrence (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleRecurrence;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun setRecurrence$default (Lio/github/pendenzlib/cycle/CycleService;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleRecurrence;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun start (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTaskDefinition;Lio/github/pendenzlib/cycle/CycleOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -972,7 +1044,7 @@ public final class io/github/pendenzlib/cycle/CycleService {
 }
 
 public abstract interface class io/github/pendenzlib/cycle/CycleSource {
-	public abstract fun plan (Lio/github/pendenzlib/cycle/CycleRecord;)Lio/github/pendenzlib/cycle/CyclePlan;
+	public abstract fun createPlan (Lio/github/pendenzlib/cycle/CycleRecord;)Lio/github/pendenzlib/cycle/CyclePlan;
 }
 
 public final class io/github/pendenzlib/cycle/CycleStatus : java/lang/Enum {
@@ -1204,17 +1276,17 @@ public abstract interface class io/github/pendenzlib/payload/PayloadMapping {
 
 public abstract interface class io/github/pendenzlib/payload/PayloadMigrator {
 	public static final field Companion Lio/github/pendenzlib/payload/PayloadMigrator$Companion;
-	public static fun json (Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadMigrator;
-	public static fun json (Lkotlinx/serialization/json/Json;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadMigrator;
-	public static fun json (Lkotlinx/serialization/json/Json;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadMigrator;
+	public static fun forJson (Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadMigrator;
+	public static fun forJson (Lkotlinx/serialization/json/Json;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadMigrator;
+	public static fun forJson (Lkotlinx/serialization/json/Json;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadMigrator;
 	public abstract fun migrate (Ljava/util/Map;)Ljava/util/Map;
 }
 
 public final class io/github/pendenzlib/payload/PayloadMigrator$Companion {
-	public final fun json (Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadMigrator;
-	public final fun json (Lkotlinx/serialization/json/Json;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadMigrator;
-	public final fun json (Lkotlinx/serialization/json/Json;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadMigrator;
-	public static synthetic fun json$default (Lio/github/pendenzlib/payload/PayloadMigrator$Companion;Lkotlinx/serialization/json/Json;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/github/pendenzlib/payload/PayloadMigrator;
+	public final fun forJson (Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadMigrator;
+	public final fun forJson (Lkotlinx/serialization/json/Json;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadMigrator;
+	public final fun forJson (Lkotlinx/serialization/json/Json;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/payload/PayloadMigrator;
+	public static synthetic fun forJson$default (Lio/github/pendenzlib/payload/PayloadMigrator$Companion;Lkotlinx/serialization/json/Json;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/github/pendenzlib/payload/PayloadMigrator;
 }
 
 public final class io/github/pendenzlib/payload/PayloadRow {
@@ -1823,11 +1895,11 @@ public final class io/github/pendenzlib/store/ClaimedTask {
 }
 
 public abstract interface class io/github/pendenzlib/store/CycleRecurrenceStore {
-	public abstract fun lockEnabled (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;)Lio/github/pendenzlib/cycle/CycleRecurrenceSetting;
+	public abstract fun lockEnabledRecurrence (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;)Lio/github/pendenzlib/cycle/CycleRecurrenceSetting;
 	public abstract fun readRecurrences (Lio/github/pendenzlib/store/StoreTransaction;)Ljava/util/List;
-	public abstract fun readTypesToPlanFor (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Ljava/lang/String;)Ljava/util/List;
+	public abstract fun readTypesWithoutOpenCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Ljava/lang/String;)Ljava/util/List;
 	public abstract fun removeRecurrence (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;)Z
-	public fun runPlanning (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
+	public fun runExclusivePlanning (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public abstract fun seedRecurrence (Lio/github/pendenzlib/store/StoreTransaction;Lio/github/pendenzlib/cycle/CycleRecurrenceSetting;)V
 	public abstract fun setRecurrence (Lio/github/pendenzlib/store/StoreTransaction;Lio/github/pendenzlib/cycle/CycleRecurrenceSetting;)V
 }
@@ -1837,7 +1909,7 @@ public abstract interface class io/github/pendenzlib/store/CycleStore {
 	public static final field PAUSED_REASON Ljava/lang/String;
 	public abstract fun callOffSuccessors (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/time/Instant;)Ljava/util/List;
 	public abstract fun cancelLane (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/time/Instant;)I
-	public abstract fun countLane (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;)Ljava/util/Map;
+	public abstract fun countTasksByStatus (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;)Ljava/util/Map;
 	public abstract fun deleteFinishedCycles (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/time/Instant;I)I
 	public abstract fun findCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;)Lio/github/pendenzlib/cycle/CycleRecord;
 	public fun findLatestCycleEnd (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/lang/String;)Ljava/time/Instant;
@@ -1850,14 +1922,14 @@ public abstract interface class io/github/pendenzlib/store/CycleStore {
 	public abstract fun lockCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;)Lio/github/pendenzlib/cycle/CycleRecord;
 	public abstract fun lockDueCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/time/Instant;)Lio/github/pendenzlib/cycle/CycleRecord;
 	public abstract fun lockPredecessor (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;)Lio/github/pendenzlib/cycle/CycleRecord;
-	public abstract fun pausePlannedCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Z)Z
 	public abstract fun readDueCycles (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Ljava/time/Instant;)Ljava/util/List;
-	public abstract fun releaseLane (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;)I
 	public abstract fun replanCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/AwaitedPredecessorEnd;)Z
-	public fun runPlannedCycleStart (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
+	public abstract fun resumeLaneAfterPause (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;)I
+	public fun runExclusiveCycleStart (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public abstract fun searchCycles (Lio/github/pendenzlib/store/StoreTransaction;Lio/github/pendenzlib/cycle/CycleQuery;)Ljava/util/List;
 	public abstract fun startPlannedCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/time/Instant;)Z
 	public abstract fun updateCycleStatus (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/util/Collection;Lio/github/pendenzlib/cycle/CycleStatus;Ljava/time/Instant;)Lio/github/pendenzlib/cycle/CycleStatus;
+	public abstract fun updatePausedMark (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Z)Z
 }
 
 public final class io/github/pendenzlib/store/CycleStore$Companion {
@@ -1960,7 +2032,7 @@ public final class io/github/pendenzlib/store/ResourceExclusion$Companion {
 }
 
 public abstract interface class io/github/pendenzlib/store/ResourceLimitStore {
-	public abstract fun lockClaims (Lio/github/pendenzlib/store/StoreTransaction;)V
+	public abstract fun acquireClaimLock (Lio/github/pendenzlib/store/StoreTransaction;)V
 	public abstract fun readLimits (Lio/github/pendenzlib/store/StoreTransaction;)Ljava/util/List;
 	public abstract fun removeLimit (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;)Z
 	public abstract fun seedLimit (Lio/github/pendenzlib/store/StoreTransaction;Lio/github/pendenzlib/resource/ResourceLimit;)V
@@ -2055,7 +2127,6 @@ public final class io/github/pendenzlib/store/TaskRunOutcome$Succeeded : io/gith
 }
 
 public abstract interface class io/github/pendenzlib/store/TaskStore {
-	public abstract fun adopt (Ljava/sql/Connection;)Lio/github/pendenzlib/store/StoreTransaction;
 	public abstract fun archiveFinished (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/time/Instant;ILjava/lang/String;)I
 	public fun archiveFinished (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/util/Set;Ljava/time/Instant;ILjava/lang/String;)I
 	public abstract fun claim (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;ILio/github/pendenzlib/store/StoreClaimRequest;)Ljava/util/List;
@@ -2084,7 +2155,7 @@ public abstract interface class io/github/pendenzlib/store/TaskStore {
 	public fun readDatabaseTime (Lio/github/pendenzlib/store/StoreTransaction;)Ljava/time/Instant;
 	public abstract fun readDueGroups (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Lio/github/pendenzlib/store/StoreClaimRequest;)Ljava/util/List;
 	public fun readIsolationLevel (Lio/github/pendenzlib/store/StoreTransaction;)Ljava/lang/Integer;
-	public abstract fun release (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;J)Z
+	public abstract fun releaseClaim (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;J)Z
 	public abstract fun resume (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/lang/String;Ljava/time/Instant;)Z
 	public abstract fun resumeLane (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;)I
 	public fun runAfterCommit (Lkotlin/jvm/functions/Function0;)V
@@ -2093,6 +2164,7 @@ public abstract interface class io/github/pendenzlib/store/TaskStore {
 	public abstract fun search (Lio/github/pendenzlib/store/StoreTransaction;Lio/github/pendenzlib/TaskQuery;)Ljava/util/List;
 	public abstract fun unlockCancelled (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/lang/String;)Z
 	public abstract fun unlockExpiredCancelled (Lio/github/pendenzlib/store/StoreTransaction;Ljava/time/Instant;)I
+	public abstract fun wrapConnection (Ljava/sql/Connection;)Lio/github/pendenzlib/store/StoreTransaction;
 }
 
 public final class io/github/pendenzlib/store/jdbc/CycleRecurrenceSql {
@@ -2100,9 +2172,9 @@ public final class io/github/pendenzlib/store/jdbc/CycleRecurrenceSql {
 	public static final field INTERVAL_MILLIS_ALIAS Ljava/lang/String;
 	public static final field INTERVAL_MONTHS_ALIAS Ljava/lang/String;
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public final fun getLockEnabled ()Ljava/lang/String;
+	public final fun getLockEnabledRecurrence ()Ljava/lang/String;
 	public final fun getReadRecurrences ()Ljava/lang/String;
-	public final fun getReadTypesToPlanFor ()Ljava/lang/String;
+	public final fun getReadTypesWithoutOpenCycle ()Ljava/lang/String;
 	public final fun getRemoveRecurrence ()Ljava/lang/String;
 	public final fun getSeedRecurrence ()Ljava/lang/String;
 	public final fun getSetRecurrence ()Ljava/lang/String;
@@ -2119,7 +2191,7 @@ public final class io/github/pendenzlib/store/jdbc/CycleSql {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function3;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public final fun getCallOffSuccessors ()Ljava/lang/String;
 	public final fun getCancelLane ()Ljava/lang/String;
-	public final fun getCountLane ()Ljava/lang/String;
+	public final fun getCountTasksByStatus ()Ljava/lang/String;
 	public final fun getDeleteFinishedCycles ()Ljava/lang/String;
 	public final fun getFindCycle ()Ljava/lang/String;
 	public final fun getFindLatestCycleEnd ()Ljava/lang/String;
@@ -2135,13 +2207,43 @@ public final class io/github/pendenzlib/store/jdbc/CycleSql {
 	public final fun getLockExpiredCycles ()Ljava/lang/String;
 	public final fun getLockFinishableCycles ()Ljava/lang/String;
 	public final fun getLockPredecessor ()Ljava/lang/String;
-	public final fun getPausePlannedCycle ()Ljava/lang/String;
 	public final fun getReadDueCycles ()Ljava/lang/String;
-	public final fun getReleaseLane ()Ljava/lang/String;
 	public final fun getReplanCycle ()Ljava/lang/String;
+	public final fun getResumeLaneAfterPause ()Ljava/lang/String;
 	public final fun getSearchCycles ()Lkotlin/jvm/functions/Function1;
 	public final fun getStartPlannedCycle ()Ljava/lang/String;
 	public final fun getUpdateCycleStatus ()Ljava/lang/String;
+	public final fun getUpdatePausedMark ()Ljava/lang/String;
+	public final fun toBuilder ()Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+}
+
+public final class io/github/pendenzlib/store/jdbc/CycleSql$Builder {
+	public final fun build ()Lio/github/pendenzlib/store/jdbc/CycleSql;
+	public final fun callOffSuccessors (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun cancelLane (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun countTasksByStatus (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun deleteFinishedCycles (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun findCycle (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun findLatestCycleEnd (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun findNewestCycle (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun finishCycles (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun finishedCycles (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun holdLane (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun insertCycle (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun insertCycleWithId (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun insertTasksFromQuery (Lkotlin/jvm/functions/Function3;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun lockCycle (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun lockDueCycle (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun lockExpiredCycles (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun lockFinishableCycles (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun lockPredecessor (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun readDueCycles (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun replanCycle (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun resumeLaneAfterPause (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun searchCycles (Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun startPlannedCycle (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun updateCycleStatus (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
+	public final fun updatePausedMark (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/CycleSql$Builder;
 }
 
 public final class io/github/pendenzlib/store/jdbc/CycleSql$Companion {
@@ -2162,6 +2264,7 @@ public final class io/github/pendenzlib/store/jdbc/ExecutionTimeoutSql$Companion
 }
 
 public final class io/github/pendenzlib/store/jdbc/JdbcTaskStore : io/github/pendenzlib/store/TaskStore {
+	public static final field Companion Lio/github/pendenzlib/store/jdbc/JdbcTaskStore$Companion;
 	public fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/connection/ConnectionProvider;Ljava/util/List;)V
 	public fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/connection/ConnectionProvider;Ljava/util/List;Lio/github/pendenzlib/store/jdbc/SqlDialect;)V
 	public fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/connection/ConnectionProvider;Ljava/util/List;Lio/github/pendenzlib/store/jdbc/SqlDialect;Lio/github/pendenzlib/schema/CycleTable;)V
@@ -2172,9 +2275,9 @@ public final class io/github/pendenzlib/store/jdbc/JdbcTaskStore : io/github/pen
 	public fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/connection/ConnectionProvider;Ljava/util/List;Lio/github/pendenzlib/store/jdbc/SqlDialect;Lio/github/pendenzlib/schema/CycleTable;Lio/github/pendenzlib/schema/ResourceLimitTable;Lio/github/pendenzlib/schema/ResourceBlockTable;Lio/github/pendenzlib/schema/ResourceRateTable;Lio/github/pendenzlib/schema/ResourceStartTable;Lio/github/pendenzlib/schema/CycleRecurrenceTable;)V
 	public fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/connection/ConnectionProvider;Ljava/util/List;Lio/github/pendenzlib/store/jdbc/SqlDialect;Lio/github/pendenzlib/schema/CycleTable;Lio/github/pendenzlib/schema/ResourceLimitTable;Lio/github/pendenzlib/schema/ResourceBlockTable;Lio/github/pendenzlib/schema/ResourceRateTable;Lio/github/pendenzlib/schema/ResourceStartTable;Lio/github/pendenzlib/schema/CycleRecurrenceTable;Lio/github/pendenzlib/schema/ExecutionTimeoutTable;)V
 	public synthetic fun <init> (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/connection/ConnectionProvider;Ljava/util/List;Lio/github/pendenzlib/store/jdbc/SqlDialect;Lio/github/pendenzlib/schema/CycleTable;Lio/github/pendenzlib/schema/ResourceLimitTable;Lio/github/pendenzlib/schema/ResourceBlockTable;Lio/github/pendenzlib/schema/ResourceRateTable;Lio/github/pendenzlib/schema/ResourceStartTable;Lio/github/pendenzlib/schema/CycleRecurrenceTable;Lio/github/pendenzlib/schema/ExecutionTimeoutTable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun adopt (Ljava/sql/Connection;)Lio/github/pendenzlib/store/StoreTransaction;
 	public fun archiveFinished (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/time/Instant;ILjava/lang/String;)I
 	public fun archiveFinished (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/util/Set;Ljava/time/Instant;ILjava/lang/String;)I
+	public static final fun builder (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/connection/ConnectionProvider;Ljava/util/List;)Lio/github/pendenzlib/store/jdbc/JdbcTaskStore$Builder;
 	public fun claim (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;ILio/github/pendenzlib/store/StoreClaimRequest;)Ljava/util/List;
 	public fun claimFromGroup (Lio/github/pendenzlib/store/StoreTransaction;Lio/github/pendenzlib/store/ClaimGroup;ILio/github/pendenzlib/store/StoreClaimRequest;)Ljava/util/List;
 	public fun countRunningPerResource (Lio/github/pendenzlib/store/StoreTransaction;Ljava/time/Instant;)Ljava/util/Map;
@@ -2201,7 +2304,7 @@ public final class io/github/pendenzlib/store/jdbc/JdbcTaskStore : io/github/pen
 	public fun readDatabaseTime (Lio/github/pendenzlib/store/StoreTransaction;)Ljava/time/Instant;
 	public fun readDueGroups (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Lio/github/pendenzlib/store/StoreClaimRequest;)Ljava/util/List;
 	public fun readIsolationLevel (Lio/github/pendenzlib/store/StoreTransaction;)Ljava/lang/Integer;
-	public fun release (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;J)Z
+	public fun releaseClaim (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;J)Z
 	public fun resume (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/lang/String;Ljava/time/Instant;)Z
 	public fun resumeLane (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;)I
 	public fun runAfterCommit (Lkotlin/jvm/functions/Function0;)V
@@ -2210,6 +2313,23 @@ public final class io/github/pendenzlib/store/jdbc/JdbcTaskStore : io/github/pen
 	public fun search (Lio/github/pendenzlib/store/StoreTransaction;Lio/github/pendenzlib/TaskQuery;)Ljava/util/List;
 	public fun unlockCancelled (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/lang/String;)Z
 	public fun unlockExpiredCancelled (Lio/github/pendenzlib/store/StoreTransaction;Ljava/time/Instant;)I
+	public fun wrapConnection (Ljava/sql/Connection;)Lio/github/pendenzlib/store/StoreTransaction;
+}
+
+public final class io/github/pendenzlib/store/jdbc/JdbcTaskStore$Builder {
+	public final fun blockTable (Lio/github/pendenzlib/schema/ResourceBlockTable;)Lio/github/pendenzlib/store/jdbc/JdbcTaskStore$Builder;
+	public final fun build ()Lio/github/pendenzlib/store/jdbc/JdbcTaskStore;
+	public final fun cycleTable (Lio/github/pendenzlib/schema/CycleTable;)Lio/github/pendenzlib/store/jdbc/JdbcTaskStore$Builder;
+	public final fun dialect (Lio/github/pendenzlib/store/jdbc/SqlDialect;)Lio/github/pendenzlib/store/jdbc/JdbcTaskStore$Builder;
+	public final fun limitTable (Lio/github/pendenzlib/schema/ResourceLimitTable;)Lio/github/pendenzlib/store/jdbc/JdbcTaskStore$Builder;
+	public final fun rateTable (Lio/github/pendenzlib/schema/ResourceRateTable;)Lio/github/pendenzlib/store/jdbc/JdbcTaskStore$Builder;
+	public final fun recurrenceTable (Lio/github/pendenzlib/schema/CycleRecurrenceTable;)Lio/github/pendenzlib/store/jdbc/JdbcTaskStore$Builder;
+	public final fun startTable (Lio/github/pendenzlib/schema/ResourceStartTable;)Lio/github/pendenzlib/store/jdbc/JdbcTaskStore$Builder;
+	public final fun timeoutTable (Lio/github/pendenzlib/schema/ExecutionTimeoutTable;)Lio/github/pendenzlib/store/jdbc/JdbcTaskStore$Builder;
+}
+
+public final class io/github/pendenzlib/store/jdbc/JdbcTaskStore$Companion {
+	public final fun builder (Lio/github/pendenzlib/schema/TaskTable;Lio/github/pendenzlib/connection/ConnectionProvider;Ljava/util/List;)Lio/github/pendenzlib/store/jdbc/JdbcTaskStore$Builder;
 }
 
 public final class io/github/pendenzlib/store/jdbc/PostgresSqlDialect : io/github/pendenzlib/store/jdbc/SqlDialect {
@@ -2235,7 +2355,7 @@ public final class io/github/pendenzlib/store/jdbc/ResourceBlockSql {
 
 public final class io/github/pendenzlib/store/jdbc/ResourceLimitSql {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public final fun getLockClaims ()Ljava/lang/String;
+	public final fun getAcquireClaimLock ()Ljava/lang/String;
 	public final fun getReadLimits ()Ljava/lang/String;
 	public final fun getRemoveLimit ()Ljava/lang/String;
 	public final fun getSeedLimit ()Ljava/lang/String;
@@ -2305,13 +2425,48 @@ public final class io/github/pendenzlib/store/jdbc/TaskSql {
 	public final fun getReadBacklog ()Ljava/lang/String;
 	public final fun getReadDueGroups ()Ljava/lang/String;
 	public final fun getReadFirstDueGroups ()Ljava/lang/String;
-	public final fun getRelease ()Ljava/lang/String;
+	public final fun getReleaseClaim ()Ljava/lang/String;
 	public final fun getReplaceWaiting ()Ljava/lang/String;
 	public final fun getResume ()Ljava/lang/String;
 	public final fun getResumeLane ()Ljava/lang/String;
 	public final fun getSearch ()Lkotlin/jvm/functions/Function1;
 	public final fun getUnlockCancelled ()Ljava/lang/String;
 	public final fun getUnlockExpiredCancelled ()Ljava/lang/String;
+	public final fun toBuilder ()Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+}
+
+public final class io/github/pendenzlib/store/jdbc/TaskSql$Builder {
+	public final fun archiveFinished (Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun build ()Lio/github/pendenzlib/store/jdbc/TaskSql;
+	public final fun claim (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun claimFromLane (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun claimWithoutLane (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun countRunningPerResource (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun defer (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun deleteFinished (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun extendCancelledTaskLock (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun extendLock (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun find (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun findClaimIndex (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun findIdByKey (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun finish (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun insert (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun insertWithId (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun lockDueIds (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun lockSchedule (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun lockTasksWithExpiredLock (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun move (Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun promote (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun readBacklog (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun readDueGroups (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun readFirstDueGroups (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun releaseClaim (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun replaceWaiting (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun resume (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun resumeLane (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun search (Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun unlockCancelled (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
+	public final fun unlockExpiredCancelled (Ljava/lang/String;)Lio/github/pendenzlib/store/jdbc/TaskSql$Builder;
 }
 
 public final class io/github/pendenzlib/store/jdbc/TaskSql$Companion {
@@ -2319,15 +2474,15 @@ public final class io/github/pendenzlib/store/jdbc/TaskSql$Companion {
 
 public final class io/github/pendenzlib/store/memory/InMemoryTaskStore : io/github/pendenzlib/store/CycleStore, io/github/pendenzlib/store/ResourceLimitStore, io/github/pendenzlib/store/TaskStore {
 	public fun <init> (Lio/github/pendenzlib/schema/IdType;)V
-	public fun adopt (Ljava/sql/Connection;)Lio/github/pendenzlib/store/StoreTransaction;
+	public fun acquireClaimLock (Lio/github/pendenzlib/store/StoreTransaction;)V
 	public fun archiveFinished (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/time/Instant;ILjava/lang/String;)I
 	public fun archiveFinished (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/util/Set;Ljava/time/Instant;ILjava/lang/String;)I
 	public fun callOffSuccessors (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/time/Instant;)Ljava/util/List;
 	public fun cancelLane (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/time/Instant;)I
 	public fun claim (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;ILio/github/pendenzlib/store/StoreClaimRequest;)Ljava/util/List;
 	public fun claimFromGroup (Lio/github/pendenzlib/store/StoreTransaction;Lio/github/pendenzlib/store/ClaimGroup;ILio/github/pendenzlib/store/StoreClaimRequest;)Ljava/util/List;
-	public fun countLane (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;)Ljava/util/Map;
 	public fun countRunningPerResource (Lio/github/pendenzlib/store/StoreTransaction;Ljava/time/Instant;)Ljava/util/Map;
+	public fun countTasksByStatus (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;)Ljava/util/Map;
 	public fun deleteFinished (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/time/Instant;I)I
 	public fun deleteFinished (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/util/Set;Ljava/time/Instant;I)I
 	public fun deleteFinishedCycles (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/time/Instant;I)I
@@ -2352,27 +2507,25 @@ public final class io/github/pendenzlib/store/memory/InMemoryTaskStore : io/gith
 	public fun insertCycle (Lio/github/pendenzlib/store/StoreTransaction;Lio/github/pendenzlib/store/NewCycle;)Ljava/lang/Object;
 	public fun insertTasksFromQuery (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Lio/github/pendenzlib/store/NewTask;Ljava/lang/String;)I
 	public fun isQueryInsertSupported ()Z
-	public fun lockClaims (Lio/github/pendenzlib/store/StoreTransaction;)V
 	public fun lockCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;)Lio/github/pendenzlib/cycle/CycleRecord;
 	public fun lockDueCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/time/Instant;)Lio/github/pendenzlib/cycle/CycleRecord;
 	public fun lockDueIds (Lio/github/pendenzlib/store/StoreTransaction;Ljava/time/Instant;ILjava/util/Collection;)Ljava/util/List;
 	public fun lockPredecessor (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;)Lio/github/pendenzlib/cycle/CycleRecord;
 	public fun lockTasksWithExpiredLock (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Ljava/time/Instant;ILjava/util/Collection;)Ljava/util/List;
 	public fun move (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/util/Collection;Lio/github/pendenzlib/TaskStatus;Ljava/lang/String;Ljava/time/Instant;)Lio/github/pendenzlib/TaskStatus;
-	public fun pausePlannedCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Z)Z
 	public fun promote (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Ljava/time/Instant;)I
 	public fun readBacklog (Lio/github/pendenzlib/store/StoreTransaction;Ljava/time/Instant;)Ljava/util/List;
 	public fun readDueCycles (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Ljava/time/Instant;)Ljava/util/List;
 	public fun readDueGroups (Lio/github/pendenzlib/store/StoreTransaction;Ljava/util/Collection;Lio/github/pendenzlib/store/StoreClaimRequest;)Ljava/util/List;
 	public fun readLimits (Lio/github/pendenzlib/store/StoreTransaction;)Ljava/util/List;
-	public fun release (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;J)Z
-	public fun releaseLane (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;)I
+	public fun releaseClaim (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;J)Z
 	public fun removeLimit (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;)Z
 	public fun replanCycle (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/time/Instant;Ljava/lang/Object;Lio/github/pendenzlib/cycle/AwaitedPredecessorEnd;)Z
 	public fun resume (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/lang/String;Ljava/time/Instant;)Z
 	public fun resumeLane (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;)I
+	public fun resumeLaneAfterPause (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;)I
+	public fun runExclusiveCycleStart (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public fun runInTransaction (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun runPlannedCycleStart (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public fun search (Lio/github/pendenzlib/store/StoreTransaction;Lio/github/pendenzlib/TaskQuery;)Ljava/util/List;
 	public fun searchCycles (Lio/github/pendenzlib/store/StoreTransaction;Lio/github/pendenzlib/cycle/CycleQuery;)Ljava/util/List;
 	public fun seedLimit (Lio/github/pendenzlib/store/StoreTransaction;Lio/github/pendenzlib/resource/ResourceLimit;)V
@@ -2381,5 +2534,7 @@ public final class io/github/pendenzlib/store/memory/InMemoryTaskStore : io/gith
 	public fun unlockCancelled (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/lang/String;)Z
 	public fun unlockExpiredCancelled (Lio/github/pendenzlib/store/StoreTransaction;Ljava/time/Instant;)I
 	public fun updateCycleStatus (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Ljava/util/Collection;Lio/github/pendenzlib/cycle/CycleStatus;Ljava/time/Instant;)Lio/github/pendenzlib/cycle/CycleStatus;
+	public fun updatePausedMark (Lio/github/pendenzlib/store/StoreTransaction;Ljava/lang/Object;Z)Z
+	public fun wrapConnection (Ljava/sql/Connection;)Lio/github/pendenzlib/store/StoreTransaction;
 }
 

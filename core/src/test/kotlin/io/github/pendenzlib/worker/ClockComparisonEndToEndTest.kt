@@ -35,7 +35,7 @@ class ClockComparisonEndToEndTest {
         val number: String,
     )
 
-    private val closeInvoiceType = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
+    private val closeInvoiceType = TaskType.withJsonPayload<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
     private lateinit var table: TaskTable<Long>
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()

@@ -25,7 +25,7 @@ class WrapFromJavaTest {
         List<String> greeted = new CopyOnWriteArrayList<>();
         Pendenz<Long> queue = Pendenz.builder(new TaskTable<>(IdType.BIGINT))
                 .inMemory()
-                .register(GREET_TYPE, JavaHandlers.<Long, Greeting>asTaskHandler((ctx, g) -> greeted.add(g.name())))
+                .register(GREET_TYPE, JavaHandlerUtils.<Long, Greeting>asTaskHandler((ctx, g) -> greeted.add(g.name())))
                 .build();
 
         try (PendenzJava<Long> pendenz = PendenzJava.wrap(queue)) {
@@ -48,7 +48,7 @@ class WrapFromJavaTest {
         List<String> threads = new CopyOnWriteArrayList<>();
         Pendenz<Long> queue = Pendenz.builder(new TaskTable<>(IdType.BIGINT))
                 .inMemory()
-                .register(GREET_TYPE, JavaHandlers.<Long, Greeting>asTaskHandler(
+                .register(GREET_TYPE, JavaHandlerUtils.<Long, Greeting>asTaskHandler(
                         (ctx, g) -> threads.add(Thread.currentThread().getName()), mail))
                 .build();
         try (PendenzJava<Long> pendenz = PendenzJava.wrap(queue)) {

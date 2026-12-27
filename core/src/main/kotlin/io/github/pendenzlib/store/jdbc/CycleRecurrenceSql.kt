@@ -16,10 +16,10 @@ import io.github.pendenzlib.store.CycleRecurrenceStore
  * @property seedRecurrence binds the same; inserts unless the type has a row.
  * @property removeRecurrence binds type.
  * @property readRecurrences binds nothing; returns every row, by type.
- * @property readTypesToPlanFor binds the types as a string array, then the prefix of the creator; returns the type
- *   column of those whose row is switched on and that have no cycle of their type, with the prefix and the
+ * @property readTypesWithoutOpenCycle binds the types as a string array, then the prefix of the creator; returns
+ *   the type column of those whose row is switched on and that have no cycle of their type, with the prefix and the
  *   type as creator, that has not ended, by type.
- * @property lockEnabled binds type; locks the row until the transaction ends if it is switched on, skipping a
+ * @property lockEnabledRecurrence binds type; locks the row until the transaction ends if it is switched on, skipping a
  *   row another transaction holds, and returns it. It writes the row without a change, so that under
  *   `REPEATABLE READ` a transaction that began to read before another one planned fails (ADR 0059).
  */
@@ -28,8 +28,8 @@ public class CycleRecurrenceSql(
     public val seedRecurrence: String,
     public val removeRecurrence: String,
     public val readRecurrences: String,
-    public val readTypesToPlanFor: String,
-    public val lockEnabled: String,
+    public val readTypesWithoutOpenCycle: String,
+    public val lockEnabledRecurrence: String,
 ) {
     public companion object {
         /** The column alias the interval is returned under, in milliseconds. */

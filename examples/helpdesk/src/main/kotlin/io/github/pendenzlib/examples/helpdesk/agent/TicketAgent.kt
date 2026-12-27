@@ -20,10 +20,10 @@ class TicketAgent(
     private val helpdesk: HelpdeskConnection,
     private val maxSteps: Int = DEFAULT_STEPS,
 ) {
-    private val tools: List<ToolDefinition> by lazy { helpdesk.tools() }
+    private val tools: List<ToolDefinition> by lazy { helpdesk.readTools() }
 
     fun triage(ticket: Ticket): Triage {
-        val messages = mutableListOf(ChatMessage.system(INSTRUCTIONS), ChatMessage.user(describe(ticket)))
+        val messages = mutableListOf(ChatMessage.system(INSTRUCTIONS), ChatMessage.user(formatTicket(ticket)))
         val outcomes = mutableListOf<ToolOutcome>()
         repeat(maxSteps) {
             val reply = model.complete(messages, tools)
@@ -31,7 +31,7 @@ class TicketAgent(
             val calls = reply.toolCalls.orEmpty()
             if (calls.isEmpty()) return Triage(ticket, outcomes, reply.content.orEmpty().trim())
             calls.forEach { call ->
-                val outcome = act(ticket, call)
+                val outcome = runToolCall(ticket, call)
                 outcomes += outcome
                 messages += ChatMessage.tool(call.id, outcome.answer)
             }
@@ -46,20 +46,20 @@ class TicketAgent(
      * idempotency key and correlation id are the agent's, stable across
      * runs whatever the model writes.
      */
-    private fun act(
+    private fun runToolCall(
         ticket: Ticket,
         call: ToolCall,
     ): ToolOutcome {
         val tool = call.function.name
         val arguments =
             runCatching { Json.parseToJsonElement(call.function.arguments.ifBlank { "{}" }).jsonObject }
-                .getOrElse { return refused(call, "the arguments are not a JSON object") }
+                .getOrElse { return createRefusal(call, "the arguments are not a JSON object") }
         val about = (arguments["payload"] as? JsonObject)?.get("ticketId")?.jsonPrimitive?.longOrNull
         if (about != null && about != ticket.id) {
-            return refused(call, "this conversation is about ticket #${ticket.id}, not #$about")
+            return createRefusal(call, "this conversation is about ticket #${ticket.id}, not #$about")
         }
         val stamped =
-            if (enqueues(tool)) {
+            if (isEnqueueTool(tool)) {
                 JsonObject(
                     arguments +
                         mapOf(
@@ -74,7 +74,7 @@ class TicketAgent(
     }
 
     /** Whether [tool] enqueues a task: only those take an idempotency key. */
-    private fun enqueues(tool: String): Boolean =
+    private fun isEnqueueTool(tool: String): Boolean =
         tools
             .firstOrNull { it.name == tool }
             ?.parameters
@@ -84,12 +84,12 @@ class TicketAgent(
             ?.containsKey("idempotencyKey") ==
             true
 
-    private fun refused(
+    private fun createRefusal(
         call: ToolCall,
         reason: String,
     ) = ToolOutcome(call.function.name, call.function.arguments, """{"error": "$reason"}""", isError = true)
 
-    private fun describe(ticket: Ticket): String =
+    private fun formatTicket(ticket: Ticket): String =
         """
         Ticket #${ticket.id} from ${ticket.customer}, priority ${ticket.priority}
         Subject: ${ticket.subject}

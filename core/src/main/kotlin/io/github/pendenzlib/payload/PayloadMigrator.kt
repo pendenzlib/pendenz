@@ -20,7 +20,7 @@ public fun interface PayloadMigrator {
          */
         @JvmStatic
         @JvmOverloads
-        public fun json(
+        public fun forJson(
             json: Json = Json,
             column: String = JsonPayloadMapping.DEFAULT_COLUMN,
             rewrite: (JsonObject) -> JsonObject,

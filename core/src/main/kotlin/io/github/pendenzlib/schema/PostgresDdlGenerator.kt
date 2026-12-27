@@ -29,7 +29,7 @@ public object PostgresDdlGenerator {
     public fun createTable(
         taskTable: TaskTable<*>,
         vararg types: TaskType<*>,
-    ): String = createTable(taskTable, payloadColumnsOf(types.toList()))
+    ): String = createTable(taskTable, resolvePayloadColumns(types.toList()))
 
     /**
      * A trigger that announces every task that becomes `PENDING`, by insert
@@ -45,7 +45,7 @@ public object PostgresDdlGenerator {
         val function = SqlIdentifierQuoter.quoteDerivedName(taskTable.name, "_notify")
         val trigger =
             SqlIdentifierQuoter.quoteColumn(
-                SqlIdentifierQuoter.fit("", taskTable.name.substringAfterLast('.'), "_notify"),
+                SqlIdentifierQuoter.createIdentifier("", taskTable.name.substringAfterLast('.'), "_notify"),
             )
         val channel = resolveNotifyChannel(taskTable)
         return """
@@ -172,7 +172,7 @@ public object PostgresDdlGenerator {
         val startedAt = SqlIdentifierQuoter.quoteColumn(columns.startedAt)
         val index =
             SqlIdentifierQuoter.quoteColumn(
-                SqlIdentifierQuoter.fit("", table.name.substringAfterLast('.'), "_started_idx"),
+                SqlIdentifierQuoter.createIdentifier("", table.name.substringAfterLast('.'), "_started_idx"),
             )
         return """
             |CREATE TABLE $quotedTable (
@@ -192,10 +192,10 @@ public object PostgresDdlGenerator {
     public fun createCycleTable(table: CycleTable<*>): String {
         val columns = QuotedCycleColumnMapping(table)
         val quotedTable = SqlIdentifierQuoter.quoteTable(table.name)
-        val statusCheck = CycleStatus.entries.sqlList()
+        val statusCheck = CycleStatus.entries.toSqlList()
         val index =
             SqlIdentifierQuoter.quoteColumn(
-                SqlIdentifierQuoter.fit("", table.name.substringAfterLast('.'), "_planned_idx"),
+                SqlIdentifierQuoter.createIdentifier("", table.name.substringAfterLast('.'), "_planned_idx"),
             )
         return """
             |CREATE TABLE $quotedTable (
@@ -272,7 +272,7 @@ public object PostgresDdlGenerator {
      */
     @JvmStatic
     public fun resolveNotifyChannel(taskTable: TaskTable<*>): String =
-        SqlIdentifierQuoter.fit("pendenz_", taskTable.name.replace(Regex("[^A-Za-z0-9_]"), "_"), "")
+        SqlIdentifierQuoter.createIdentifier("pendenz_", taskTable.name.replace(Regex("[^A-Za-z0-9_]"), "_"), "")
 
     /**
      * `CREATE TABLE` for the queue's columns and the given payload columns, followed by [createIndexes].
@@ -284,10 +284,10 @@ public object PostgresDdlGenerator {
         taskTable: TaskTable<*>,
         payloadColumns: Collection<PayloadColumn>,
     ): String {
-        requireApartFromQueueColumns(taskTable, payloadColumns)
+        requireNoQueueColumnNames(taskTable, payloadColumns)
         val columns = QuotedTaskColumnMapping(taskTable)
         val quotedTable = SqlIdentifierQuoter.quoteTable(taskTable.name)
-        val statusCheck = TaskStatus.entries.sqlList()
+        val statusCheck = TaskStatus.entries.toSqlList()
         val payload =
             payloadColumns.joinToString("") {
                 ",\n|    ${SqlIdentifierQuoter.quoteColumn(it.name)} ${it.sqlType.ddl}"
@@ -336,12 +336,13 @@ public object PostgresDdlGenerator {
         val quotedTable = SqlIdentifierQuoter.quoteTable(taskTable.name)
         val bareName = taskTable.name.substringAfterLast('.')
 
-        fun index(suffix: String) = SqlIdentifierQuoter.quoteColumn(SqlIdentifierQuoter.fit("", bareName, suffix))
+        fun quoteIndexName(suffix: String) =
+            SqlIdentifierQuoter.quoteColumn(SqlIdentifierQuoter.createIdentifier("", bareName, suffix))
 
-        fun inStates(states: Collection<TaskStatus>) =
+        fun createStatusCondition(states: Collection<TaskStatus>) =
             "${columns.status} IN (${states.joinToString { "'${it.name}'" }})"
 
-        fun inStates(vararg states: TaskStatus) = inStates(states.asList())
+        fun createStatusCondition(vararg states: TaskStatus) = createStatusCondition(states.asList())
         val claimColumns =
             listOf(
                 columns.status,
@@ -351,29 +352,29 @@ public object PostgresDdlGenerator {
                 columns.runAt,
                 columns.id,
             ).joinToString()
-        val due = inStates(TaskStatus.SCHEDULED)
-        val running = inStates(TaskStatus.RUNNING)
+        val due = createStatusCondition(TaskStatus.SCHEDULED)
+        val running = createStatusCondition(TaskStatus.RUNNING)
         // Cancelled while running, the handler not yet returned (ADR 0031). `locked_by`, not `locked_until`, in
         // the predicate: the heartbeat writes only `locked_until` and stays a HOT update.
-        val held = "${inStates(TaskStatus.CANCELLED)} AND ${columns.lockedBy} IS NOT NULL"
-        val finished = inStates(FINISHED_STATUSES)
+        val held = "${createStatusCondition(TaskStatus.CANCELLED)} AND ${columns.lockedBy} IS NOT NULL"
+        val finished = createStatusCondition(FINISHED_STATUSES)
         val creatorOrder = "${columns.createdBy}, ${columns.createdAt} DESC, ${columns.id} DESC"
         return """
-            |CREATE INDEX ${index("_claim_idx")} ON $quotedTable ($claimColumns) INCLUDE (${columns.resource});
-            |CREATE INDEX ${index("_due_idx")} ON $quotedTable (${columns.runAt}) WHERE $due;
-            |CREATE INDEX ${index("_running_idx")} ON $quotedTable (${columns.resource}) WHERE $running;
-            |CREATE INDEX ${index("_held_idx")} ON $quotedTable (${columns.resource}) WHERE $held;
-            |CREATE INDEX ${index("_lane_idx")}
+            |CREATE INDEX ${quoteIndexName("_claim_idx")} ON $quotedTable ($claimColumns) INCLUDE (${columns.resource});
+            |CREATE INDEX ${quoteIndexName("_due_idx")} ON $quotedTable (${columns.runAt}) WHERE $due;
+            |CREATE INDEX ${quoteIndexName("_running_idx")} ON $quotedTable (${columns.resource}) WHERE $running;
+            |CREATE INDEX ${quoteIndexName("_held_idx")} ON $quotedTable (${columns.resource}) WHERE $held;
+            |CREATE INDEX ${quoteIndexName("_lane_idx")}
             |    ON $quotedTable (${columns.lane}, ${columns.status}) WHERE ${columns.lane} IS NOT NULL;
-            |CREATE INDEX ${index(
+            |CREATE INDEX ${quoteIndexName(
             "_retention_idx",
         )} ON $quotedTable (${columns.type}, ${columns.finishedAt}) WHERE $finished;
-            |CREATE INDEX ${index(
+            |CREATE INDEX ${quoteIndexName(
             "_creator_idx",
         )} ON $quotedTable ($creatorOrder) WHERE ${columns.createdBy} IS NOT NULL;
-            |CREATE INDEX ${index("_correlation_idx")}
+            |CREATE INDEX ${quoteIndexName("_correlation_idx")}
             |    ON $quotedTable (${columns.correlationId}) WHERE ${columns.correlationId} IS NOT NULL;
-            |CREATE UNIQUE INDEX ${index(
+            |CREATE UNIQUE INDEX ${quoteIndexName(
             "_idempotency_idx",
         )} ON $quotedTable (${columns.type}, ${columns.idempotencyKey});
             """.trimMargin()
@@ -386,7 +387,7 @@ public object PostgresDdlGenerator {
  *
  * @throws IllegalArgumentException when two types declare one name with different types.
  */
-internal fun payloadColumnsOf(types: Collection<TaskType<*>>): List<PayloadColumn> {
+internal fun resolvePayloadColumns(types: Collection<TaskType<*>>): List<PayloadColumn> {
     if (types.isEmpty()) return listOf(PayloadColumn(JsonPayloadMapping.DEFAULT_COLUMN, SqlType.JSONB))
     val byName = LinkedHashMap<String, PayloadColumn>()
     types.flatMap { it.payloadMapping.columns }.forEach { column ->
@@ -400,7 +401,7 @@ internal fun payloadColumnsOf(types: Collection<TaskType<*>>): List<PayloadColum
 }
 
 /** A payload column named like a column of the queue would appear twice in the table and in every insert. */
-internal fun requireApartFromQueueColumns(
+internal fun requireNoQueueColumnNames(
     taskTable: TaskTable<*>,
     payloadColumns: Collection<PayloadColumn>,
 ) {
@@ -427,7 +428,7 @@ internal object SqlIdentifierQuoter {
         suffix: String,
     ): String {
         val schema = tableName.substringBeforeLast('.', "")
-        val name = fit("", tableName.substringAfterLast('.'), suffix)
+        val name = createIdentifier("", tableName.substringAfterLast('.'), suffix)
         return quoteTable(if (schema.isEmpty()) name else "$schema.$name")
     }
 
@@ -436,33 +437,33 @@ internal object SqlIdentifierQuoter {
      * it would be longer, [base] is cut and a hash of the whole [base] keeps the
      * name unique per table and the same wherever it is derived (ADR 0028).
      */
-    fun fit(
+    fun createIdentifier(
         prefix: String,
         base: String,
         suffix: String,
     ): String {
         val full = prefix + base + suffix
-        if (full.utf8Bytes() <= MAX_IDENTIFIER_BYTES) return full
-        val hash = "_" + sha256(base).take(HASH_LENGTH)
-        val budget = MAX_IDENTIFIER_BYTES - prefix.utf8Bytes() - hash.length - suffix.utf8Bytes()
+        if (full.calculateUtf8Size() <= MAX_IDENTIFIER_BYTES) return full
+        val hash = "_" + calculateSha256(base).take(HASH_LENGTH)
+        val budget = MAX_IDENTIFIER_BYTES - prefix.calculateUtf8Size() - hash.length - suffix.calculateUtf8Size()
         require(budget > 0) { "prefix and suffix leave no room for the table name: $prefix...$suffix" }
         return prefix + base.cutToBytes(budget) + hash + suffix
     }
 
-    private fun String.utf8Bytes(): Int = toByteArray(Charsets.UTF_8).size
+    private fun String.calculateUtf8Size(): Int = toByteArray(Charsets.UTF_8).size
 
     /** The longest prefix of whole code points that fits into [bytes] bytes of UTF-8. */
     private fun String.cutToBytes(bytes: Int): String {
         val cut = StringBuilder()
         for (codePoint in codePoints()) {
             val next = String(Character.toChars(codePoint))
-            if ((cut.toString() + next).utf8Bytes() > bytes) break
+            if ((cut.toString() + next).calculateUtf8Size() > bytes) break
             cut.append(next)
         }
         return cut.toString()
     }
 
-    private fun sha256(text: String): String =
+    private fun calculateSha256(text: String): String =
         MessageDigest
             .getInstance("SHA-256")
             .digest(text.toByteArray(Charsets.UTF_8))

@@ -30,7 +30,7 @@ class MetricsEndToEndTest {
         val number: String,
     )
 
-    private val sendInvoiceType = TaskType.json<Invoice>("send-invoice")
+    private val sendInvoiceType = TaskType.withJsonPayload<Invoice>("send-invoice")
     private val registry = SimpleMeterRegistry()
     private val metrics = PendenzMetrics<Long>(registry)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

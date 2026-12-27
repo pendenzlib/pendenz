@@ -62,7 +62,7 @@ public class TaskResultConfig<P : Any, R : Any>
     ) {
         public companion object {
             /** A `@Serializable` result stored as JSON, validated by [validator]. */
-            public inline fun <P : Any, reified R : Any> json(
+            public inline fun <P : Any, reified R : Any> forJson(
                 json: Json = Json,
                 validator: TaskResultValidator<P, R> = TaskResultValidator { _, _ -> TaskResultVerdict.Accept },
             ): TaskResultConfig<P, R> = TaskResultConfig(KotlinxJsonPayloadCodec.of<R>(json), validator)

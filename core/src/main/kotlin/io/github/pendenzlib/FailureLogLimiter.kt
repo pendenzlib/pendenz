@@ -18,12 +18,12 @@ internal class FailureLogLimiter(
     private val interval: Duration,
     private val nanoTime: () -> Long = System::nanoTime,
 ) {
-    private class Step(
+    private class StepLogState(
         var loggedAt: Long,
         var leftOut: Long = 0,
     )
 
-    private val steps = HashMap<String, Step>()
+    private val steps = HashMap<String, StepLogState>()
 
     /**
      * A failure of [step]. Returns how many failures were left out since the entry before when this one is
@@ -36,7 +36,7 @@ internal class FailureLogLimiter(
         val state = steps[step]
         return when {
             state == null -> {
-                steps[step] = Step(now)
+                steps[step] = StepLogState(now)
                 0
             }
 

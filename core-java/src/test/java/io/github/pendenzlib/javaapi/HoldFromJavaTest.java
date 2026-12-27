@@ -122,7 +122,7 @@ class HoldFromJavaTest {
             Long cycle = pendenz.cycles().start(
                     VETTED_TYPE, CycleTaskDefinition.of(List.of(new Greeting("Mallory"), new Greeting("Mike"))));
 
-            int resumed = pendenz.cycles().resumeHeld(cycle, UNKNOWN_SENDER, "manager");
+            int resumed = pendenz.cycles().resumeHeldTasks(cycle, UNKNOWN_SENDER, "manager");
 
             // Assert
             assertThat(resumed).isEqualTo(2);
@@ -136,7 +136,7 @@ class HoldFromJavaTest {
         try (PendenzJava<Long> pendenz = pendenz()) {
             Long cycle = pendenz.cycles().start(VETTED_TYPE, CycleTaskDefinition.of(List.of(new Greeting("Mallory"))));
 
-            int resumed = pendenz.cycles().resumeHeld(cycle, "address unclear", "manager");
+            int resumed = pendenz.cycles().resumeHeldTasks(cycle, "address unclear", "manager");
 
             // Assert
             assertThat(resumed).isZero();

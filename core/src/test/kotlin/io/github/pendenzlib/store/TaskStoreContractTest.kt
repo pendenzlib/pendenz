@@ -102,7 +102,7 @@ abstract class TaskStoreContractTest : StoreContract() {
             Operation.PAUSE_CYCLE -> cycles.pause(cycle)
             Operation.RESUME_CYCLE -> cycles.resume(cycle)
             Operation.CANCEL_CYCLE -> cycles.cancel(cycle)
-            Operation.RESUME_HELD -> cycles.resumeHeld(cycle, HELD_REASON, "grace")
+            Operation.RESUME_HELD -> cycles.resumeHeldTasks(cycle, HELD_REASON, "grace")
         }
     }
 
@@ -1532,7 +1532,7 @@ abstract class TaskStoreContractTest : StoreContract() {
                 store.runInTransaction { store.insert(it, pending("greet", "Ada")).id }
                 val claimed = store.runInTransaction { store.claim(it, "w1", setOf("greet"), 1, t0) }.single()
 
-                val released = store.runInTransaction { store.release(it, claimed.id, claimed.version) }
+                val released = store.runInTransaction { store.releaseClaim(it, claimed.id, claimed.version) }
 
                 // Assert
                 assertThat(released).isTrue()
@@ -1549,7 +1549,7 @@ abstract class TaskStoreContractTest : StoreContract() {
                 store.runInTransaction { store.insert(it, pending("greet", "Ada")).id }
                 val claimed = store.runInTransaction { store.claim(it, "w1", setOf("greet"), 1, t0) }.single()
 
-                val released = store.runInTransaction { store.release(it, claimed.id, claimed.version + 1) }
+                val released = store.runInTransaction { store.releaseClaim(it, claimed.id, claimed.version + 1) }
 
                 // Assert
                 assertThat(released).isFalse()
@@ -2509,7 +2509,7 @@ abstract class TaskStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `releaseLane - task with an error held by the pause - the reason cleared, the error stays`() =
+        fun `resumeLaneAfterPause - task with an error held by the pause - the reason cleared, the error stays`() =
             runBlocking<Unit> {
                 // Arrange
                 val cycleStore = store.cycles!!
@@ -2528,7 +2528,7 @@ abstract class TaskStoreContractTest : StoreContract() {
                 store.runInTransaction { cycleStore.holdLane(it, lane, CycleStore.PAUSED_REASON, t0) }
                 val paused = find(id)
 
-                store.runInTransaction { cycleStore.releaseLane(it, lane, CycleStore.PAUSED_REASON, t0) }
+                store.runInTransaction { cycleStore.resumeLaneAfterPause(it, lane, CycleStore.PAUSED_REASON, t0) }
 
                 // Assert
                 val record = find(id)

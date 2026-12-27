@@ -65,7 +65,7 @@ class WorkerEndToEndTest {
                 // Arrange
                 val started = CompletableDeferred<Unit>()
                 val completed = AtomicBoolean()
-                val type = TaskType.json<Greeting>("slow")
+                val type = TaskType.withJsonPayload<Greeting>("slow")
                 val pendenz =
                     pendenz {
                         register(type) { _, _ ->
@@ -93,7 +93,7 @@ class WorkerEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val started = CompletableDeferred<Unit>()
-                val type = TaskType.json<Greeting>("endless")
+                val type = TaskType.withJsonPayload<Greeting>("endless")
                 val pendenz =
                     pendenz {
                         register(type) { _, _ ->
@@ -121,7 +121,7 @@ class WorkerEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val stopping = AtomicBoolean(true)
-                val type = TaskType.json<Greeting>("handover")
+                val type = TaskType.withJsonPayload<Greeting>("handover")
                 val pendenz =
                     pendenz {
                         register(type) { _, _ ->
@@ -152,7 +152,7 @@ class WorkerEndToEndTest {
                 val mostRunning = AtomicLong()
                 // The first two handlers wait for each other, so a worker that ran one at a time would show 1
                 val firstTwo = CountDownLatch(2)
-                val type = TaskType.json<Greeting>("counted")
+                val type = TaskType.withJsonPayload<Greeting>("counted")
                 val pendenz =
                     pendenz {
                         register(type) { _, _ ->
@@ -180,7 +180,11 @@ class WorkerEndToEndTest {
         fun `worker - task type with retention - deletes the succeeded task after the period`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("fleeting", retention = Retention.delete(Duration.ofMillis(100)))
+                val type =
+                    TaskType.withJsonPayload<Greeting>(
+                        "fleeting",
+                        retention = Retention.delete(Duration.ofMillis(100)),
+                    )
                 val ran = AtomicInteger()
                 val pendenz = pendenz { register(type) { _, _ -> ran.incrementAndGet() } }
                 val id = pendenz.enqueue(type, Greeting("Ada"))
@@ -202,7 +206,7 @@ class WorkerEndToEndTest {
                 val archive = "${table.name}_archive"
                 db.sql("""CREATE TABLE "$archive" (LIKE "${table.name}" INCLUDING ALL EXCLUDING INDEXES)""")
                 val retention = Retention.archive(Duration.ofMillis(100), archive)
-                val type = TaskType.json<Greeting>("fleeting", retention = retention)
+                val type = TaskType.withJsonPayload<Greeting>("fleeting", retention = retention)
                 val pendenz = pendenz { register(type) { _, _ -> } }
                 val id = pendenz.enqueue(type, Greeting("Bob"))
 

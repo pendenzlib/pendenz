@@ -49,7 +49,7 @@ internal class InMemoryCycleRecurrenceStore(
             rows.values.toList()
         }
 
-    override fun readTypesToPlanFor(
+    override fun readTypesWithoutOpenCycle(
         transaction: StoreTransaction,
         types: Collection<String>,
         creatorPrefix: String,
@@ -60,12 +60,12 @@ internal class InMemoryCycleRecurrenceStore(
                 .map { it.type }
         }
 
-    override fun lockEnabled(
+    override fun lockEnabledRecurrence(
         transaction: StoreTransaction,
         type: String,
     ): CycleRecurrenceSetting? = runLocked(transaction) { rows[type]?.takeIf { it.enabled } }
 
-    override fun <T> runPlanning(
+    override fun <T> runExclusivePlanning(
         transaction: StoreTransaction,
         type: String,
         plan: () -> T,

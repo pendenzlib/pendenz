@@ -1,6 +1,7 @@
 package io.github.pendenzlib.spring.boot
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatCode
 import org.junit.jupiter.api.Test
 import org.springframework.boot.configurationmetadata.ConfigurationMetadataProperty
 import org.springframework.boot.configurationmetadata.ConfigurationMetadataRepositoryJsonBuilder
@@ -123,5 +124,18 @@ class PendenzPropertiesMetadataTest {
 
         // Assert
         assertThat(values).containsExactly("poll", "notify")
+    }
+
+    @Test
+    fun `metadata - classes of this library it names - exist`() {
+        // Arrange
+        val text = checkNotNull(javaClass.getResource("/META-INF/spring-configuration-metadata.json")).readText()
+
+        // Act
+        val classNames = Regex("""io\.github\.pendenzlib[\w.$]*""").findAll(text).map { it.value }.toSet()
+
+        // Assert
+        assertThat(classNames).contains("io.github.pendenzlib.spring.boot.PendenzProperties\$WorkerProperties")
+        assertThat(classNames).allSatisfy { name -> assertThatCode { Class.forName(name) }.doesNotThrowAnyException() }
     }
 }

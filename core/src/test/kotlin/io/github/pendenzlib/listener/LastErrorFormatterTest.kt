@@ -28,7 +28,7 @@ class LastErrorFormatterTest {
 
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
-    private val transferType = TaskType.json<Transfer>("transfer", retryPolicy = NoRetryPolicy)
+    private val transferType = TaskType.withJsonPayload<Transfer>("transfer", retryPolicy = NoRetryPolicy)
 
     /** What a driver might report: the value that broke the insert, quoted. */
     private val leakyFailure = IllegalStateException("insert failed for iban=DE89370400440532013000")
@@ -77,7 +77,7 @@ class LastErrorFormatterTest {
             runBlocking<Unit> {
                 // Arrange
                 val retriedType =
-                    TaskType.json<Transfer>(
+                    TaskType.withJsonPayload<Transfer>(
                         "transfer",
                         retryPolicy = ExponentialBackoffRetryPolicy(jitter = 0.0),
                     )
@@ -170,7 +170,7 @@ class LastErrorFormatterTest {
         fun `failed attempt - payload newer than the handler - last_error holds the description`() =
             runBlocking<Unit> {
                 // Arrange
-                val newerType = TaskType.json<Transfer>("transfer", version = 2)
+                val newerType = TaskType.withJsonPayload<Transfer>("transfer", version = 2)
                 val producer = pendenz { register(newerType) { _, _ -> } }
                 val consumer =
                     pendenz {

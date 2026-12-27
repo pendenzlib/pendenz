@@ -74,7 +74,7 @@ internal class HandlerFollowUpFactory<ID : Any>(
         requireNotSet("a follow-up", "id", options.id, "its id is generated")
         requireNotSet("a follow-up", "createdBy", options.createdBy, INHERITED)
         requireNotSet("a follow-up", "correlationId", options.correlationId, INHERITED)
-        ScheduleCreatorUtils.requireNotReserved("idempotencyKey", options.idempotencyKey)
+        ScheduleCreatorUtils.requireUnreservedPrefix("idempotencyKey", options.idempotencyKey)
         val lane = options.lane
         require(!CycleLaneCodec.isCycleLane(lane) || lane == parent.lane) {
             "lane '$lane' belongs to another cycle; a follow-up may only keep its parent's cycle lane"

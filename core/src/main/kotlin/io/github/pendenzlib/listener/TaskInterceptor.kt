@@ -45,14 +45,14 @@ internal class TaskInterceptorRunner<ID : Any>(
     private var thrown: Throwable? = null
 
     suspend fun run(): ValidatedTaskResult {
-        enter(0)
+        callInterceptor(0)
         validatedResult?.let { return it }
         // An interceptor caught what the handler threw and returned: the run still failed
         thrown?.let { throw it }
         error("the handler of task ${context.id} produced nothing")
     }
 
-    private suspend fun enter(index: Int) {
+    private suspend fun callInterceptor(index: Int) {
         if (index == interceptors.size) {
             runHandler()
             return
@@ -61,13 +61,15 @@ internal class TaskInterceptorRunner<ID : Any>(
         var calls = 0
         interceptor.intercept(context) {
             calls++
-            check(calls == 1) { "${describe(interceptor)} called proceed more than once for task ${context.id}" }
-            enter(index + 1)
+            check(
+                calls == 1,
+            ) { "${formatInterceptorName(interceptor)} called proceed more than once for task ${context.id}" }
+            callInterceptor(index + 1)
         }
         // Also when the interceptor caught the exception of a second call
         check(calls == 1) {
             val what = if (calls == 0) "returned without calling proceed" else "called proceed more than once"
-            "${describe(interceptor)} $what for task ${context.id}"
+            "${formatInterceptorName(interceptor)} $what for task ${context.id}"
         }
     }
 
@@ -81,5 +83,6 @@ internal class TaskInterceptorRunner<ID : Any>(
         }
     }
 
-    private fun describe(interceptor: TaskInterceptor<ID>): String = "interceptor ${interceptor::class.java.name}"
+    private fun formatInterceptorName(interceptor: TaskInterceptor<ID>): String =
+        "interceptor ${interceptor::class.java.name}"
 }

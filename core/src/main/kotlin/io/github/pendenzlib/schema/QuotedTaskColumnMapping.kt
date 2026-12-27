@@ -53,4 +53,4 @@ internal class QuotedCycleColumnMapping(
 }
 
 /** Enum constants as a list of SQL string literals, for `IN (...)` and `CHECK` constraints. */
-internal fun Iterable<Enum<*>>.sqlList(): String = joinToString(", ") { "'${it.name}'" }
+internal fun Iterable<Enum<*>>.toSqlList(): String = joinToString(", ") { "'${it.name}'" }

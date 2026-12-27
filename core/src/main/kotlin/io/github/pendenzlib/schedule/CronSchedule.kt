@@ -39,7 +39,7 @@ internal class CronSchedule(
         require(canFire()) { "cron expression '$expression' names a day that does not exist" }
     }
 
-    private fun parseField(field: Field): BooleanArray =
+    private fun parseField(field: CronFieldDefinition): BooleanArray =
         try {
             field.parse(fields[field.position])
         } catch (e: IllegalArgumentException) {
@@ -98,7 +98,7 @@ internal class CronSchedule(
     override fun toString(): String = "Schedule.cron(\"$expression\", $zone)"
 
     /** The range and names of one field. */
-    private class Field(
+    private class CronFieldDefinition(
         val name: String,
         val position: Int,
         val min: Int,
@@ -157,12 +157,18 @@ internal class CronSchedule(
 
         private val WHITESPACE = Regex("\\s+")
 
-        private val MINUTE = Field("minute", 0, 0, MINUTES_PER_HOUR - 1)
-        private val HOUR = Field("hour", 1, 0, HOURS_PER_DAY - 1)
-        private val DAY_OF_MONTH = Field("day of month", 2, 1, 31)
+        private val MINUTE = CronFieldDefinition("minute", 0, 0, MINUTES_PER_HOUR - 1)
+        private val HOUR = CronFieldDefinition("hour", 1, 0, HOURS_PER_DAY - 1)
+        private val DAY_OF_MONTH = CronFieldDefinition("day of month", 2, 1, 31)
         private val MONTH =
-            Field("month", 3, 1, 12, Month.entries.map { it.name.take(3) }, nameOffset = 1)
+            CronFieldDefinition("month", 3, 1, 12, Month.entries.map { it.name.take(3) }, nameOffset = 1)
         private val DAY_OF_WEEK =
-            Field("day of week", 4, 0, DAYS_PER_WEEK, listOf("SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"))
+            CronFieldDefinition(
+                "day of week",
+                4,
+                0,
+                DAYS_PER_WEEK,
+                listOf("SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"),
+            )
     }
 }

@@ -15,6 +15,9 @@ import io.github.pendenzlib.connection.ConnectionProvider
 import io.github.pendenzlib.cycle.AwaitedPredecessorEnd
 import io.github.pendenzlib.cycle.CycleRecurrence
 import io.github.pendenzlib.cycle.CycleSource
+import io.github.pendenzlib.javaapi.BlockingCallUtils.runBlockingUnchecked
+import io.github.pendenzlib.javaapi.BlockingCallUtils.runJdbcCall
+import io.github.pendenzlib.javaapi.BlockingCallUtils.stopAndJoin
 import io.github.pendenzlib.listener.CallerContextProvider
 import io.github.pendenzlib.listener.LastErrorFormatter
 import io.github.pendenzlib.listener.TaskInterceptor

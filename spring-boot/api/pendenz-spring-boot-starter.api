@@ -16,21 +16,21 @@ public abstract interface class io/github/pendenzlib/spring/boot/PendenzCustomiz
 
 public final class io/github/pendenzlib/spring/boot/PendenzProperties {
 	public fun <init> ()V
-	public final fun getHealth ()Lio/github/pendenzlib/spring/boot/PendenzProperties$Health;
+	public final fun getHealth ()Lio/github/pendenzlib/spring/boot/PendenzProperties$HealthProperties;
 	public final fun getIdType ()Lio/github/pendenzlib/spring/boot/PendenzProperties$IdType;
-	public final fun getMetrics ()Lio/github/pendenzlib/spring/boot/PendenzProperties$Metrics;
+	public final fun getMetrics ()Lio/github/pendenzlib/spring/boot/PendenzProperties$MetricsProperties;
 	public final fun getSchedules ()Ljava/util/Map;
 	public final fun getSchemaCheck ()Z
 	public final fun getTaskTable ()Ljava/lang/String;
 	public final fun getTransactionManager ()Ljava/lang/String;
-	public final fun getWorker ()Lio/github/pendenzlib/spring/boot/PendenzProperties$Worker;
+	public final fun getWorker ()Lio/github/pendenzlib/spring/boot/PendenzProperties$WorkerProperties;
 	public final fun setIdType (Lio/github/pendenzlib/spring/boot/PendenzProperties$IdType;)V
 	public final fun setSchemaCheck (Z)V
 	public final fun setTaskTable (Ljava/lang/String;)V
 	public final fun setTransactionManager (Ljava/lang/String;)V
 }
 
-public final class io/github/pendenzlib/spring/boot/PendenzProperties$Health {
+public final class io/github/pendenzlib/spring/boot/PendenzProperties$HealthProperties {
 	public fun <init> ()V
 	public final fun getPollTolerance ()Ljava/time/Duration;
 	public final fun setPollTolerance (Ljava/time/Duration;)V
@@ -44,13 +44,13 @@ public final class io/github/pendenzlib/spring/boot/PendenzProperties$IdType : j
 	public static fun values ()[Lio/github/pendenzlib/spring/boot/PendenzProperties$IdType;
 }
 
-public final class io/github/pendenzlib/spring/boot/PendenzProperties$Metrics {
+public final class io/github/pendenzlib/spring/boot/PendenzProperties$MetricsProperties {
 	public fun <init> ()V
 	public final fun getBacklogInterval ()Ljava/time/Duration;
 	public final fun setBacklogInterval (Ljava/time/Duration;)V
 }
 
-public final class io/github/pendenzlib/spring/boot/PendenzProperties$ScheduleSettings {
+public final class io/github/pendenzlib/spring/boot/PendenzProperties$ScheduleProperties {
 	public fun <init> ()V
 	public final fun getCron ()Ljava/lang/String;
 	public final fun getEnabled ()Z
@@ -68,7 +68,7 @@ public final class io/github/pendenzlib/spring/boot/PendenzProperties$WakeUpStra
 	public static fun values ()[Lio/github/pendenzlib/spring/boot/PendenzProperties$WakeUpStrategyType;
 }
 
-public final class io/github/pendenzlib/spring/boot/PendenzProperties$Worker {
+public final class io/github/pendenzlib/spring/boot/PendenzProperties$WorkerProperties {
 	public fun <init> ()V
 	public final fun getClockTolerance ()Ljava/time/Duration;
 	public final fun getCycleInterval ()Ljava/time/Duration;
@@ -119,26 +119,26 @@ public final class io/github/pendenzlib/spring/boot/ScheduleRegistration$Compani
 public final class io/github/pendenzlib/spring/boot/TaskRegistration {
 	public static final field Companion Lio/github/pendenzlib/spring/boot/TaskRegistration$Companion;
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Class;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public static final fun blocking (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskResultConfig;Lio/github/pendenzlib/javaapi/JavaResultHandler;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
-	public static final fun blocking (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskResultConfig;Ljava/lang/Class;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
-	public static final fun blocking (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/javaapi/JavaTaskHandler;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
-	public static final fun blocking (Lio/github/pendenzlib/TaskType;Ljava/lang/Class;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
 	public final fun getType ()Ljava/lang/String;
 	public static final fun of (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskHandler;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
 	public static final fun of (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskResultConfig;Lio/github/pendenzlib/ResultProducingTaskHandler;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
 	public static final fun of (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskResultConfig;Ljava/lang/Class;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
 	public static final fun of (Lio/github/pendenzlib/TaskType;Ljava/lang/Class;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
+	public static final fun ofBlocking (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskResultConfig;Lio/github/pendenzlib/javaapi/JavaResultHandler;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
+	public static final fun ofBlocking (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskResultConfig;Ljava/lang/Class;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
+	public static final fun ofBlocking (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/javaapi/JavaTaskHandler;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
+	public static final fun ofBlocking (Lio/github/pendenzlib/TaskType;Ljava/lang/Class;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/github/pendenzlib/spring/boot/TaskRegistration$Companion {
-	public final fun blocking (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskResultConfig;Lio/github/pendenzlib/javaapi/JavaResultHandler;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
-	public final fun blocking (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskResultConfig;Ljava/lang/Class;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
-	public final fun blocking (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/javaapi/JavaTaskHandler;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
-	public final fun blocking (Lio/github/pendenzlib/TaskType;Ljava/lang/Class;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
 	public final fun of (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskHandler;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
 	public final fun of (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskResultConfig;Lio/github/pendenzlib/ResultProducingTaskHandler;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
 	public final fun of (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskResultConfig;Ljava/lang/Class;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
 	public final fun of (Lio/github/pendenzlib/TaskType;Ljava/lang/Class;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
+	public final fun ofBlocking (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskResultConfig;Lio/github/pendenzlib/javaapi/JavaResultHandler;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
+	public final fun ofBlocking (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/TaskResultConfig;Ljava/lang/Class;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
+	public final fun ofBlocking (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/javaapi/JavaTaskHandler;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
+	public final fun ofBlocking (Lio/github/pendenzlib/TaskType;Ljava/lang/Class;)Lio/github/pendenzlib/spring/boot/TaskRegistration;
 }
 

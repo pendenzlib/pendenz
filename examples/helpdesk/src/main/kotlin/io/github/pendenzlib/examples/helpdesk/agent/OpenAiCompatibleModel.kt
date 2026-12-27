@@ -1,6 +1,6 @@
 package io.github.pendenzlib.examples.helpdesk.agent
 
-import io.github.pendenzlib.examples.support.ChatCompletions
+import io.github.pendenzlib.examples.support.ChatCompletionClient
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -11,7 +11,7 @@ import kotlinx.serialization.json.put
 
 /** A [ChatModel] behind an OpenAI-compatible chat completions API, with tool calling. */
 class OpenAiCompatibleModel(
-    private val endpoint: ChatCompletions,
+    private val endpoint: ChatCompletionClient,
 ) : ChatModel {
     override fun complete(
         messages: List<ChatMessage>,
@@ -61,8 +61,8 @@ class OpenAiCompatibleModel(
                 encodeDefaults = true
             }
 
-        /** The variables with the prefix `AGENT`; see [ChatCompletions.fromEnvironment]. */
+        /** The variables with the prefix `AGENT`; see [ChatCompletionClient.fromEnvironment]. */
         fun fromEnvironment(env: Map<String, String> = System.getenv()): OpenAiCompatibleModel =
-            OpenAiCompatibleModel(ChatCompletions.fromEnvironment("AGENT", env))
+            OpenAiCompatibleModel(ChatCompletionClient.fromEnvironment("AGENT", env))
     }
 }

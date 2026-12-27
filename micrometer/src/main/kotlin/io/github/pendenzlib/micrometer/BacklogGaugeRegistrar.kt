@@ -34,8 +34,8 @@ internal class BacklogGaugeRegistrar(
 
     fun update(backlog: List<Backlog>) {
         backlog.forEach { ofType ->
-            ofType.countByStatus.forEach { (status, count) -> getCountGauge(ofType.type, status).set(count) }
-            getOldestDueAtGauge(ofType.type).set(ofType.oldestDueAt)
+            ofType.countByStatus.forEach { (status, count) -> getCountValue(ofType.type, status).set(count) }
+            getOldestDueAtValue(ofType.type).set(ofType.oldestDueAt)
         }
         // A type that drained reports 0 instead of its last value, so a dashboard shows the drain.
         val present = backlog.map { it.type }.toSet()
@@ -43,7 +43,7 @@ internal class BacklogGaugeRegistrar(
         oldestDueAtByType.forEach { (type, due) -> if (type !in present) due.set(null) }
     }
 
-    private fun getCountGauge(
+    private fun getCountValue(
         type: String,
         status: TaskStatus,
     ): AtomicLong =
@@ -59,7 +59,7 @@ internal class BacklogGaugeRegistrar(
             }
         }
 
-    private fun getOldestDueAtGauge(type: String): AtomicReference<Instant?> =
+    private fun getOldestDueAtValue(type: String): AtomicReference<Instant?> =
         oldestDueAtByType.computeIfAbsent(type) {
             AtomicReference<Instant?>().also { state ->
                 TimeGauge

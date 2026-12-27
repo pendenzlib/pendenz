@@ -124,7 +124,7 @@ class IsolationLevelEndToEndTest {
         private val firstMayReturn = CompletableDeferred<Unit>()
 
         private fun typeOn(name: String) =
-            TaskType.json<Call>(
+            TaskType.withJsonPayload<Call>(
                 name,
                 retryPolicy = NoRetryPolicy,
                 resource = TaskResourceAssignment.fromPayload({ "partner-api" }),

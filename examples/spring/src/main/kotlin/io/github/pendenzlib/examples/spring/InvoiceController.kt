@@ -16,7 +16,7 @@ data class NewInvoice(
     val amount: BigDecimal,
 )
 
-data class Billed(
+data class BilledInvoice(
     val id: Long,
 )
 
@@ -24,13 +24,13 @@ data class Billed(
 @RestController
 @RequestMapping("/invoices")
 class InvoiceController(
-    private val invoices: Invoices,
+    private val invoices: InvoiceService,
 ) {
     @PostMapping
     fun bill(
         @RequestBody invoice: NewInvoice,
-    ): ResponseEntity<Billed> =
-        ResponseEntity.status(HttpStatus.CREATED).body(Billed(invoices.bill(invoice.customer, invoice.amount)))
+    ): ResponseEntity<BilledInvoice> =
+        ResponseEntity.status(HttpStatus.CREATED).body(BilledInvoice(invoices.bill(invoice.customer, invoice.amount)))
 
     @GetMapping("/{id}")
     fun show(
@@ -39,6 +39,6 @@ class InvoiceController(
         invoices.find(id)?.let { ResponseEntity.ok(it) } ?: ResponseEntity.notFound().build()
 
     @ExceptionHandler(InvalidInvoiceException::class)
-    fun invalid(exception: InvalidInvoiceException): ResponseEntity<Map<String, String?>> =
+    fun handleInvalidInvoice(exception: InvalidInvoiceException): ResponseEntity<Map<String, String?>> =
         ResponseEntity.badRequest().body(mapOf("error" to exception.message))
 }

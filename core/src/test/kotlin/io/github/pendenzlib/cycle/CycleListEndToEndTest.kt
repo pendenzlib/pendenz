@@ -15,7 +15,7 @@ import org.junit.jupiter.api.extension.RegisterExtension
 
 /** The list of cycles against PostgreSQL (ADR 0075): the mapping, the caller's transaction, rows written with SQL. */
 class CycleListEndToEndTest {
-    private val sendInvoiceType = TaskType.json<String>("send-invoice")
+    private val sendInvoiceType = TaskType.withJsonPayload<String>("send-invoice")
     private val customers = CycleTaskDefinition.of(listOf("Ada"))
     private val clock = MutableClock()
 

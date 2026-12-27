@@ -1,5 +1,6 @@
 package io.github.pendenzlib
 
+import io.github.pendenzlib.CancellationUtils.rethrowWhenStopped
 import io.github.pendenzlib.cycle.CycleRecurrenceSetting
 import io.github.pendenzlib.store.TaskStore
 import kotlinx.coroutines.sync.Mutex
@@ -73,7 +74,7 @@ internal class RuntimeSettingSeeder<ID : Any>(
      * failure is logged and the next call tries again.
      */
     @Suppress("TooGenericExceptionCaught") // a part of the maintenance that fails must not end the others
-    suspend fun insertRecurrencesOrLog() {
+    suspend fun insertRecurrencesAndLogFailure() {
         try {
             insertRecurrences()
         } catch (exception: Exception) {

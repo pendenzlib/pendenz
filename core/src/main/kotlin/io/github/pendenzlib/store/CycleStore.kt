@@ -137,7 +137,7 @@ public interface CycleStore<ID : Any> {
      * and decides on the row as it is after it. `Cycles.pause` relies on that: when this returns false it
      * pauses the started cycle.
      */
-    public fun pausePlannedCycle(
+    public fun updatePausedMark(
         transaction: StoreTransaction,
         id: ID,
         paused: Boolean,
@@ -153,7 +153,7 @@ public interface CycleStore<ID : Any> {
      * as the in-memory store, holds its lock over [start] and removes the tasks of a start that failed
      * (ADR 0057).
      */
-    public fun <T> runPlannedCycleStart(
+    public fun <T> runExclusiveCycleStart(
         transaction: StoreTransaction,
         id: ID,
         start: () -> T,
@@ -194,7 +194,7 @@ public interface CycleStore<ID : Any> {
     ): Int
 
     /** Gives back the tasks of [lane] that are held with exactly [reason]; returns how many. */
-    public fun releaseLane(
+    public fun resumeLaneAfterPause(
         transaction: StoreTransaction,
         lane: String,
         reason: String,
@@ -209,7 +209,7 @@ public interface CycleStore<ID : Any> {
     ): Int
 
     /** How many tasks of [lane] are in each status. */
-    public fun countLane(
+    public fun countTasksByStatus(
         transaction: StoreTransaction,
         lane: String,
     ): Map<TaskStatus, Int>

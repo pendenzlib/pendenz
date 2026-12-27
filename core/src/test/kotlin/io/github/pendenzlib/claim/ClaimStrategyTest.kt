@@ -38,7 +38,7 @@ class ClaimStrategyTest {
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val ran = CopyOnWriteArrayList<String>()
-    private val workType = TaskType.json<Item>("work")
+    private val workType = TaskType.withJsonPayload<Item>("work")
 
     @Nested
     inner class Fair {
@@ -163,7 +163,7 @@ class ClaimStrategyTest {
         fun `worker - type declares a batch size of three - one poll takes three from each lane in turn`() =
             runBlocking<Unit> {
                 // Arrange
-                val bulkType = TaskType.json<Item>("bulk", claimBatchSize = 3)
+                val bulkType = TaskType.withJsonPayload<Item>("bulk", claimBatchSize = 3)
                 val claimedOrder = CopyOnWriteArrayList<Long>()
                 val pendenz =
                     Pendenz.create {
@@ -204,7 +204,7 @@ class ClaimStrategyTest {
         fun `claim - type with a batch size of three and two lanes - takes three per lane per visit`() =
             runBlocking<Unit> {
                 // Arrange
-                val bulkType = TaskType.json<Item>("bulk", claimBatchSize = 3)
+                val bulkType = TaskType.withJsonPayload<Item>("bulk", claimBatchSize = 3)
                 val pendenz = bulkPendenz(bulkType)
                 listOf("a", "b").forEach { lane ->
                     repeat(4) {
@@ -225,7 +225,7 @@ class ClaimStrategyTest {
         fun `claim - batch larger than the free permits - takes only what fits, the next poll moves on`() =
             runBlocking<Unit> {
                 // Arrange
-                val bulkType = TaskType.json<Item>("bulk", claimBatchSize = 10)
+                val bulkType = TaskType.withJsonPayload<Item>("bulk", claimBatchSize = 10)
                 val pendenz = bulkPendenz(bulkType)
                 repeat(3) { pendenz.enqueue(bulkType, Item("a$it")) { lane = "a" } }
                 repeat(3) { pendenz.enqueue(bulkType, Item("b$it")) { lane = "b" } }

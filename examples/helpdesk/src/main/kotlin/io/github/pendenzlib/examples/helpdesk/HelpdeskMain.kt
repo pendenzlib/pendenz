@@ -25,15 +25,18 @@ private const val POLL_MILLIS = 100L
  */
 fun main() {
     val access = checkNotNull(DatabaseAccess.fromEnvironment()) { "${DatabaseAccess.URL} must name the database" }
-    access.dataSource().use { dataSource ->
+    access.createDataSource().use { dataSource ->
         access.migrate(dataSource, MIGRATIONS)
         runBlocking<Unit> {
             val service = coroutineContext.job
             Runtime.getRuntime().addShutdownHook(Thread { runBlocking { service.cancelAndJoin() } })
-            val pendenz = Helpdesk.pendenz(dataSource)
+            val pendenz = Helpdesk.createQueue(dataSource)
             // Handlers write with blocking JDBC, so the worker runs on the IO dispatcher
             pendenz.startWorker(this + Dispatchers.IO, WorkerOptions(pollInterval = Duration.ofMillis(POLL_MILLIS)))
-            Helpdesk.mcp(pendenz).serveStdio(UntilEnd(System.`in`) { service.cancel() }, System.out)
+            Helpdesk
+                .createMcpServer(
+                    pendenz,
+                ).serveStdio(EndReportingInputStream(System.`in`) { service.cancel() }, System.out)
             log.info("helpdesk serves MCP on standard input and output")
             awaitCancellation()
         }
@@ -41,7 +44,7 @@ fun main() {
 }
 
 /** Standard input that reports its end, when the agent host closes the stream. */
-private class UntilEnd(
+private class EndReportingInputStream(
     input: InputStream,
     private val ended: () -> Unit,
 ) : FilterInputStream(input) {

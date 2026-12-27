@@ -32,12 +32,12 @@ class ResourceLimitTest {
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val mailType =
-        TaskType.json<Mail>(
+        TaskType.withJsonPayload<Mail>(
             "mail",
             resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 2),
         )
     private val perCustomerType =
-        TaskType.json<Mail>(
+        TaskType.withJsonPayload<Mail>(
             "notify",
             resource =
                 TaskResourceAssignment.fromPayload(

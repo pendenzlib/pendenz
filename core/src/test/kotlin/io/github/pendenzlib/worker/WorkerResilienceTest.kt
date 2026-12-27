@@ -84,13 +84,13 @@ class WorkerResilienceTest {
         @Volatile
         var beforeNextRelease: (() -> Unit)? = null
 
-        override fun release(
+        override fun releaseClaim(
             transaction: StoreTransaction,
             id: Long,
             expectedVersion: Long,
         ): Boolean {
             beforeNextRelease?.also { beforeNextRelease = null }?.invoke()
-            return inner.release(transaction, id, expectedVersion)
+            return inner.releaseClaim(transaction, id, expectedVersion)
         }
 
         /** When set, a claim announces itself on [claimStarted] and then blocks until [claimMayFinish]. */
@@ -167,7 +167,7 @@ class WorkerResilienceTest {
 
     private val inner = InMemoryTaskStore(IdType.BIGINT)
     private val store = Misbehaving(inner)
-    private val greetType = TaskType.json<Greeting>("greet", retryPolicy = NoRetryPolicy)
+    private val greetType = TaskType.withJsonPayload<Greeting>("greet", retryPolicy = NoRetryPolicy)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()
 
@@ -290,7 +290,7 @@ class WorkerResilienceTest {
             runBlocking<Unit> {
                 // Arrange
                 val quickType =
-                    TaskType.json<Greeting>(
+                    TaskType.withJsonPayload<Greeting>(
                         "greet-quickly",
                         retryPolicy = NoRetryPolicy,
                         executionTimeout = 100.ms,
@@ -313,7 +313,11 @@ class WorkerResilienceTest {
             runBlocking<Unit> {
                 // Arrange
                 val patientType =
-                    TaskType.json<Greeting>("greet-patiently", retryPolicy = NoRetryPolicy, executionTimeout = 5_000.ms)
+                    TaskType.withJsonPayload<Greeting>(
+                        "greet-patiently",
+                        retryPolicy = NoRetryPolicy,
+                        executionTimeout = 5_000.ms,
+                    )
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -372,7 +376,7 @@ class WorkerResilienceTest {
             runBlocking<Unit> {
                 // Arrange
                 val retriedType =
-                    TaskType.json<Greeting>(
+                    TaskType.withJsonPayload<Greeting>(
                         "retried",
                         retryPolicy = ExponentialBackoffRetryPolicy(jitter = 0.0),
                     )
@@ -396,7 +400,7 @@ class WorkerResilienceTest {
         fun `runPending - result that is not JSON - the attempt fails instead of the write`() =
             runBlocking<Unit> {
                 // Arrange: a result codec that writes plain text
-                val textType = TaskType.json<Greeting>("text", retryPolicy = NoRetryPolicy)
+                val textType = TaskType.withJsonPayload<Greeting>("text", retryPolicy = NoRetryPolicy)
                 val plain =
                     TaskResultConfig<Greeting, Greeting>(
                         object : PayloadCodec<Greeting> {
@@ -608,7 +612,7 @@ class WorkerResilienceTest {
     @Nested
     inner class Maintenance {
         private val fleetingType =
-            TaskType.json<Greeting>(
+            TaskType.withJsonPayload<Greeting>(
                 "greet",
                 retryPolicy = NoRetryPolicy,
                 retention = Retention.delete(Duration.ZERO),
@@ -756,7 +760,11 @@ class WorkerResilienceTest {
             runBlocking<Unit> {
                 // Arrange
                 store.timeOutNextSweep.set(true)
-                val fleetingType = TaskType.json<Greeting>("greet", retention = Retention.delete(Duration.ZERO))
+                val fleetingType =
+                    TaskType.withJsonPayload<Greeting>(
+                        "greet",
+                        retention = Retention.delete(Duration.ZERO),
+                    )
                 val pendenz =
                     Pendenz.create {
                         store(store)

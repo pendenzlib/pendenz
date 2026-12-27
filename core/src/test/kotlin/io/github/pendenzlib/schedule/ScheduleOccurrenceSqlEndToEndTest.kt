@@ -33,9 +33,9 @@ class ScheduleOccurrenceSqlEndToEndTest {
         val title: String,
     )
 
-    private val reportType = TaskType.json<Report>("write-report")
-    private val mailType = TaskType.json<Report>("mail-report")
-    private val auditType = TaskType.json<Report>("audit-account")
+    private val reportType = TaskType.withJsonPayload<Report>("write-report")
+    private val mailType = TaskType.withJsonPayload<Report>("mail-report")
+    private val auditType = TaskType.withJsonPayload<Report>("audit-account")
 
     private lateinit var table: TaskTable<Long>
 

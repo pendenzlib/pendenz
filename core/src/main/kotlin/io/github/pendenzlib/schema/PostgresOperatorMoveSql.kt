@@ -59,7 +59,7 @@ internal class PostgresOperatorMoveSql(
      * Releases the row: PENDING when due, SCHEDULED when its run time lies ahead. The status reason is
      * cleared, the error is kept.
      */
-    fun createReleaseClause(): String =
+    fun createResumeClause(): String =
         listOf(
             "${columns.status} = CASE WHEN $runAt > $now THEN '${TaskStatus.SCHEDULED.name}' " +
                 "ELSE '${TaskStatus.PENDING.name}' END",

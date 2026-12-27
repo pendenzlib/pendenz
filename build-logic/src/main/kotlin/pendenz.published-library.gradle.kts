@@ -38,13 +38,36 @@ tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileKotlin") {
     }
 }
 
-// NameRulesTest reads the main sources as text, and a change to a name in a comment or a string
-// leaves the compiled classes alone; naming the sources as an input makes such a change rerun the tests.
+// NameRulesTest compares the sources with the list of names, so a line lost in the list alone has to
+// rerun the tests (ADR 0082).
 tasks.withType<Test>().configureEach {
     inputs
-        .dir(layout.projectDirectory.dir("src/main/kotlin"))
-        .withPropertyName("mainSources")
+        .files(fileTree("names"))
+        .withPropertyName("listOfNames")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // Only the order when both are asked for: a build alone does not write the list, so a missing line fails
+    mustRunAfter("namesDump")
+}
+
+val nameTool =
+    configurations.create("nameTool") {
+        isCanBeConsumed = false
+    }
+dependencies {
+    nameTool(testFixtures(project(":pendenz-core")))
+}
+
+// Writes names/<module>.txt, as apiDump writes the file of the public API.
+tasks.register<JavaExec>("namesDump") {
+    group = "verification"
+    description = "Writes the list of the types and functions of this module."
+    classpath = nameTool
+    mainClass.set("io.github.pendenzlib.testing.NamesDumpMainKt")
+    val sources = layout.projectDirectory.dir("src/main/kotlin")
+    val list = layout.projectDirectory.file("names/${project.name}.txt")
+    inputs.dir(sources).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(list)
+    args(sources.asFile.path, list.asFile.path)
 }
 
 // The version a running application can read from the jar, as the MCP server reports it to its clients

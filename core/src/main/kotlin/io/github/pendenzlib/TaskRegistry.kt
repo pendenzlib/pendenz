@@ -14,7 +14,7 @@ import java.time.Instant
 
 /** What is registered: task types and their handlers, looked up by type name, and the schedules. */
 internal class TaskRegistry<ID : Any>(
-    private val entries: Map<String, Registration<ID, *>>,
+    private val entries: Map<String, HandlerRegistration<ID, *>>,
     /** The schedules, each of a registered type (ADR 0033). */
     val schedules: List<RegisteredSchedule<*>> = emptyList(),
     /** What encloses every handler run, outermost first (ADR 0036). */
@@ -50,7 +50,7 @@ internal class TaskRegistry<ID : Any>(
      * Refuses [options] whose lock timeout a type's own `refusedWriteRetryPeriod`
      * does not fit: half the lock timeout bounds every repeated write (ADR 0048).
      */
-    fun requireFits(options: WorkerOptions) {
+    fun requireSufficientLockTimeout(options: WorkerOptions) {
         val longest = options.lockTimeout.dividedBy(2)
         types.forEach { type ->
             val retry = type.refusedWriteRetryPeriod
@@ -90,7 +90,7 @@ internal class TaskRegistry<ID : Any>(
      * stands in: the message is what it may have been meant to keep out.
      */
     @Suppress("TooGenericExceptionCaught") // whatever the description throws, the attempt must still be recorded
-    fun describe(
+    fun formatLastError(
         context: TaskContext<ID>,
         error: Throwable,
     ): String =
@@ -130,11 +130,11 @@ internal class TaskRegistry<ID : Any>(
         }
     }
 
-    private fun getRegistration(type: String): Registration<ID, *> =
+    private fun getRegistration(type: String): HandlerRegistration<ID, *> =
         entries[type] ?: error("no handler registered for task type '$type'")
 
     /** A task type with the code that runs it: a plain handler, or one that produces a validated result. */
-    class Registration<ID : Any, P : Any> private constructor(
+    class HandlerRegistration<ID : Any, P : Any> private constructor(
         val type: TaskType<P>,
         private val run: suspend (TaskContext<ID>, P) -> ValidatedTaskResult,
     ) {

@@ -45,7 +45,7 @@ pendenz.worker.parallelism=8
   blocking methods throw unchecked exceptions only, a failure of the
   database as `PendenzSqlException`, so the method rolls back by
   Spring's default rule ([Java](java.md)).
-- From Java, `TaskRegistration.blocking(sendInvoiceType, (ctx, payload) -> ...)`
+- From Java, `TaskRegistration.ofBlocking(sendInvoiceType, (ctx, payload) -> ...)`
   registers a blocking handler. A Kotlin handler that blocks its
   thread, in JDBC, in `Mono.block()` or in a blocking HTTP client, is
   registered the same way, as a `JavaTaskHandler`: the execution
@@ -95,7 +95,7 @@ pendenz.worker.parallelism=8
   and not at all on rollback ([ADR 0032](adr/0032-listener-events-after-the-commit.md)).
 - `TaskInterceptor` beans enclose every handler, in `@Order` order with
   the lowest outermost; `BlockingTaskInterceptor` beans enclose the
-  handlers of `TaskRegistration.blocking` on their thread. One
+  handlers of `TaskRegistration.ofBlocking` on their thread. One
   `CallerContextProvider` bean supplies actor and correlation id where a call
   leaves them out; two fail the start. The starter ships none of its
   own; with Spring Security it is a few lines:
@@ -153,7 +153,7 @@ import java.util.Map;
 
 public record SendInvoice(long invoiceId, String customer) {
 
-    public static final TaskType<SendInvoice> TYPE = TaskType.columns(
+    public static final TaskType<SendInvoice> TYPE = TaskType.withColumnPayload(
                     "send-invoice",
                     List.of(new PayloadColumn("invoice_id", SqlType.BIGINT), new PayloadColumn("customer", SqlType.TEXT)),
                     (SendInvoice invoice) -> Map.of("invoice_id", invoice.invoiceId(), "customer", invoice.customer()),
@@ -206,7 +206,7 @@ public class BillingQueue {
 
     @Bean
     TaskRegistration<Long> sendInvoice(MailService mail) {
-        return TaskRegistration.blocking(SendInvoice.TYPE, (context, invoice) -> mail.send(invoice.invoiceId()));
+        return TaskRegistration.ofBlocking(SendInvoice.TYPE, (context, invoice) -> mail.send(invoice.invoiceId()));
     }
 
     @Bean
@@ -376,7 +376,7 @@ class SendInvoiceHandler(private val billing: Billing) : TaskHandler<Long, SendI
 }
 ```
 
-From Java, `TaskRegistration.blocking(sendInvoiceType, SendInvoiceHandler.class)`
+From Java, `TaskRegistration.ofBlocking(sendInvoiceType, SendInvoiceHandler.class)`
 names a handler that implements `JavaTaskHandler`.
 
 ## Schedules

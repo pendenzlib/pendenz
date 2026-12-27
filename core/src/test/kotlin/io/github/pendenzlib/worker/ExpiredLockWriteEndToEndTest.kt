@@ -48,9 +48,13 @@ class ExpiredLockWriteEndToEndTest {
         val customer: String,
     )
 
-    private val closeInvoiceType = TaskType.json<CloseInvoice>("close-invoice", retryPolicy = NoRetryPolicy)
-    private val archiveInvoiceType = TaskType.json<CloseInvoice>("archive-invoice", retryPolicy = NoRetryPolicy)
-    private val sendReminderType = TaskType.json<Reminder>("send-reminder")
+    private val closeInvoiceType = TaskType.withJsonPayload<CloseInvoice>("close-invoice", retryPolicy = NoRetryPolicy)
+    private val archiveInvoiceType =
+        TaskType.withJsonPayload<CloseInvoice>(
+            "archive-invoice",
+            retryPolicy = NoRetryPolicy,
+        )
+    private val sendReminderType = TaskType.withJsonPayload<Reminder>("send-reminder")
 
     private lateinit var table: TaskTable<Long>
     private lateinit var pendenz: Pendenz<Long>

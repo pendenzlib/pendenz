@@ -35,9 +35,9 @@ class CycleTest {
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val sent = CopyOnWriteArrayList<Int>()
-    private val sendInvoiceType = TaskType.json<Invoice>("send-invoice")
+    private val sendInvoiceType = TaskType.withJsonPayload<Invoice>("send-invoice")
     private val perCustomerType =
-        TaskType.json<Invoice>(
+        TaskType.withJsonPayload<Invoice>(
             "send-invoice",
             resource = TaskResourceAssignment.fromPayload({ "customer:${it.number}" }),
         )
@@ -151,7 +151,10 @@ class CycleTest {
         fun `start - payloads and none for the cycle, type with a fixed resource - tasks without a resource`() =
             runBlocking<Unit> {
                 val fixedType =
-                    TaskType.json<Invoice>("send-invoice", resource = TaskResourceAssignment.fixed("mail-server"))
+                    TaskType.withJsonPayload<Invoice>(
+                        "send-invoice",
+                        resource = TaskResourceAssignment.fixed("mail-server"),
+                    )
                 val pendenz = pendenz(fixedType)
 
                 pendenz.cycles.start(fixedType, CycleTaskDefinition.of(invoices)) { resource = CycleResource.none() }
@@ -224,7 +227,7 @@ class CycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val fleetingType =
-                    TaskType.json<Invoice>(
+                    TaskType.withJsonPayload<Invoice>(
                         "send-invoice",
                         retention = Retention.delete(java.time.Duration.ofDays(7)),
                     )
@@ -265,7 +268,7 @@ class CycleTest {
         fun `runMaintenance - a follow-up of another type still pending - the cycle stays ACTIVE and counts it`() =
             runBlocking<Unit> {
                 // Arrange
-                val remindType = TaskType.json<Invoice>("remind")
+                val remindType = TaskType.withJsonPayload<Invoice>("remind")
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -290,7 +293,7 @@ class CycleTest {
         fun `runMaintenance - a task of the cycle FAILED, the others succeeded - the cycle is FINISHED`() =
             runBlocking<Unit> {
                 // Arrange
-                val fragileType = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
+                val fragileType = TaskType.withJsonPayload<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -312,7 +315,7 @@ class CycleTest {
     inner class RestartInACycle {
         /** A cycle of five invoices whose third fails, swept: FINISHED with one FAILED task. */
         private suspend fun finishedWithOneFailure(printerJammed: AtomicBoolean): Pair<Pendenz<Long>, Long> {
-            val fragileType = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
+            val fragileType = TaskType.withJsonPayload<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
             val pendenz =
                 Pendenz.create {
                     store(store)
@@ -380,7 +383,7 @@ class CycleTest {
         fun `restart - failed task of a CANCELLED cycle - returns false, task and cycle unchanged`() =
             runBlocking<Unit> {
                 // Arrange: the third invoice failed, the cycle was cancelled before the sweep finished it
-                val fragileType = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
+                val fragileType = TaskType.withJsonPayload<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -406,7 +409,7 @@ class CycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val printerJammed = AtomicBoolean(true)
-                val fragileType = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
+                val fragileType = TaskType.withJsonPayload<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -484,7 +487,7 @@ class CycleTest {
             runBlocking<Unit> {
                 // Arrange: the first invoice fails once and waits five minutes for its retry
                 val flakyType =
-                    TaskType.json<Invoice>(
+                    TaskType.withJsonPayload<Invoice>(
                         "flaky",
                         retryPolicy = ExponentialBackoffRetryPolicy(initialDelay = Duration.ofMinutes(5), jitter = 0.0),
                     )
@@ -512,7 +515,7 @@ class CycleTest {
             runBlocking<Unit> {
                 // Arrange: the invoice fails once and waits five minutes for its retry, then the cycle is paused
                 val flakyType =
-                    TaskType.json<Invoice>(
+                    TaskType.withJsonPayload<Invoice>(
                         "flaky",
                         retryPolicy = ExponentialBackoffRetryPolicy(initialDelay = Duration.ofMinutes(5), jitter = 0.0),
                     )
@@ -617,7 +620,7 @@ class CycleTest {
 
     @Nested
     inner class CycleOfATask {
-        private val sendReminderType = TaskType.json<Invoice>("send-reminder")
+        private val sendReminderType = TaskType.withJsonPayload<Invoice>("send-reminder")
 
         @Test
         fun `handler - task of a cycle - its context names the id of the cycle`() =

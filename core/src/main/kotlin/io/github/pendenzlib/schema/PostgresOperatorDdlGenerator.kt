@@ -32,23 +32,23 @@ public object PostgresOperatorDdlGenerator {
         val columns = QuotedTaskColumnMapping(taskTable)
         val quotedTable = SqlIdentifierQuoter.quoteTable(taskTable.name)
 
-        fun view(suffix: String) = SqlIdentifierQuoter.quoteDerivedName(taskTable.name, suffix)
+        fun quoteViewName(suffix: String) = SqlIdentifierQuoter.quoteDerivedName(taskTable.name, suffix)
         return """
-            |CREATE VIEW ${view("_failures")} AS
+            |CREATE VIEW ${quoteViewName("_failures")} AS
             |SELECT ${columns.type}, ${columns.lastError}, ${columns.statusReason}, count(*) AS task_count,
             |    min(${columns.finishedAt}) AS first_failed_at, max(${columns.finishedAt}) AS last_failed_at
             |FROM $quotedTable
             |WHERE ${columns.status} = '${TaskStatus.FAILED.name}'
             |GROUP BY ${columns.type}, ${columns.lastError}, ${columns.statusReason};
             |
-            |CREATE VIEW ${view("_stuck")} AS
+            |CREATE VIEW ${quoteViewName("_stuck")} AS
             |SELECT ${columns.id}, ${columns.type}, ${columns.lane}, ${columns.lockedBy}, ${columns.lockedUntil},
             |    now() - ${columns.lockedUntil} AS lock_overdue_duration, ${columns.attempts}
             |FROM $quotedTable
             |WHERE ${columns.status} = '${TaskStatus.RUNNING.name}'
             |  AND ${columns.lockedUntil} < now() - interval '${stuckTolerance.seconds} seconds';
             |
-            |CREATE VIEW ${view("_on_hold")} AS
+            |CREATE VIEW ${quoteViewName("_on_hold")} AS
             |SELECT ${columns.id}, ${columns.type}, ${columns.status}, ${columns.lane}, ${columns.priority},
             |    ${columns.attempts}, ${columns.statusReason}, ${columns.lastError}, ${columns.createdBy}, ${columns.createdAt}, ${columns.finishedAt},
             |    ${columns.preview}, ${columns.result}, ${columns.provenance}
@@ -81,21 +81,27 @@ public object PostgresOperatorDdlGenerator {
         taskTable: TaskTable<*>,
         cycleTable: CycleTable<*>? = null,
     ): String {
-        val functions = taskFunctions(taskTable, cycleTable)
-        return if (cycleTable == null) functions else functions + "\n\n" + cycleCancel(taskTable, cycleTable)
+        val functions = createTaskFunctions(taskTable, cycleTable)
+        return if (cycleTable ==
+            null
+        ) {
+            functions
+        } else {
+            functions + "\n\n" + createCycleCancelFunction(taskTable, cycleTable)
+        }
     }
 
-    private fun taskFunctions(
+    private fun createTaskFunctions(
         taskTable: TaskTable<*>,
         cycleTable: CycleTable<*>?,
     ): String {
-        val f = Fragments(taskTable)
-        val restart = if (cycleTable == null) f.restart() else f.restartInCycle(cycleTable)
-        return restart + "\n\n" + f.operatorFunctions() + "\n\n" + f.holdFunctions()
+        val f = OperatorFunctionSql(taskTable)
+        val restart = if (cycleTable == null) f.createRestartFunction() else f.createRestartInCycleFunction(cycleTable)
+        return restart + "\n\n" + f.createCompleteAndCancelFunctions() + "\n\n" + f.createHoldAndResumeFunctions()
     }
 
     /** The pieces every generated function is built from, for one mapping. */
-    private class Fragments(
+    private class OperatorFunctionSql(
         taskTable: TaskTable<*>,
     ) {
         private val columns = QuotedTaskColumnMapping(taskTable)
@@ -114,7 +120,7 @@ public object PostgresOperatorDdlGenerator {
                 "$TASK_ALIAS.${columns.version} = $arg.${PostgresOperatorMoveSql.VERSION_ALIAS}"
         val status = "$TASK_ALIAS.${columns.status}"
 
-        fun quotedFunction(suffix: String) = SqlIdentifierQuoter.quoteDerivedName(tableName, suffix)
+        fun quoteFunctionName(suffix: String) = SqlIdentifierQuoter.quoteDerivedName(tableName, suffix)
 
         /** The reason a function was called with, read where no column of the table can be meant (ADR 0056). */
         private val given = "$arg.${PostgresOperatorMoveSql.REASON_ALIAS}"
@@ -127,7 +133,7 @@ public object PostgresOperatorDdlGenerator {
 
         fun formatLiteral(status: TaskStatus) = "'${status.name}'"
 
-        fun formatStatusList(states: Set<TaskStatus>) = states.sortedBy { it.ordinal }.sqlList()
+        fun formatStatusList(states: Set<TaskStatus>) = states.sortedBy { it.ordinal }.toSqlList()
 
         /** The UPDATE of one move, the same SET clause and the same condition as the API's (ADR 0031). */
         fun createMoveUpdate(
@@ -145,9 +151,11 @@ public object PostgresOperatorDdlGenerator {
             """.trimMargin()
 
         /** `_restart` for a table without cycles: the move alone. */
-        fun restart(): String =
+        fun createRestartFunction(): String =
             """
-            |CREATE FUNCTION ${quotedFunction("_restart")}(task_id $id, expected_version bigint) RETURNS boolean AS $$
+            |CREATE FUNCTION ${quoteFunctionName(
+                "_restart",
+            )}(task_id $id, expected_version bigint) RETURNS boolean AS $$
             |BEGIN
             |${createMoveUpdate(TaskStatus.PENDING, TaskStatusTransitionUtils.restartableStatuses)}
             |    RETURN FOUND;
@@ -160,12 +168,12 @@ public object PostgresOperatorDdlGenerator {
          * that is no id names no cycle, as for the API, and the task is restarted as outside a cycle. The
          * variables are read through the label of their block, so that no column can be meant.
          */
-        fun restartInCycle(cycleTable: CycleTable<*>): String {
+        fun createRestartInCycleFunction(cycleTable: CycleTable<*>): String {
             val cycleColumns = QuotedCycleColumnMapping(cycleTable)
             val quotedCycleTable = SqlIdentifierQuoter.quoteTable(cycleTable.name)
             val cycleIdType = cycleTable.idType.sqlType
             return """
-                |CREATE FUNCTION ${quotedFunction(
+                |CREATE FUNCTION ${quoteFunctionName(
                 "_restart",
             )}(task_id $id, expected_version bigint) RETURNS boolean AS $$
                 |<<$VARIABLE_BLOCK_LABEL>>
@@ -202,15 +210,17 @@ public object PostgresOperatorDdlGenerator {
                 """.trimMargin()
         }
 
-        fun operatorFunctions(): String =
+        fun createCompleteAndCancelFunctions(): String =
             """
-            |CREATE FUNCTION ${quotedFunction("_complete")}(task_id $id, expected_version bigint) RETURNS boolean AS $$
+            |CREATE FUNCTION ${quoteFunctionName(
+                "_complete",
+            )}(task_id $id, expected_version bigint) RETURNS boolean AS $$
             |BEGIN
             |${createMoveUpdate(TaskStatus.SUCCEEDED, TaskStatusTransitionUtils.completableStatuses)}
             |    RETURN FOUND;
             |END $$ LANGUAGE plpgsql;
             |
-            |CREATE FUNCTION ${quotedFunction(
+            |CREATE FUNCTION ${quoteFunctionName(
                 "_cancel",
             )}(task_id $id, expected_version bigint, reason text) RETURNS boolean AS $$
             |BEGIN
@@ -219,9 +229,9 @@ public object PostgresOperatorDdlGenerator {
             |END $$ LANGUAGE plpgsql;
             """.trimMargin()
 
-        fun holdFunctions(): String =
+        fun createHoldAndResumeFunctions(): String =
             """
-            |CREATE FUNCTION ${quotedFunction(
+            |CREATE FUNCTION ${quoteFunctionName(
                 "_hold",
             )}(task_id $id, expected_version bigint, reason text) RETURNS boolean AS $$
             |BEGIN
@@ -234,12 +244,12 @@ public object PostgresOperatorDdlGenerator {
             |    RETURN FOUND;
             |END $$ LANGUAGE plpgsql;
             |
-            |CREATE FUNCTION ${quotedFunction(
+            |CREATE FUNCTION ${quoteFunctionName(
                 "_resume",
             )}(task_id $id, expected_version bigint, actor text) RETURNS boolean AS $$
             |BEGIN
             |    UPDATE $quotedTable AS $TASK_ALIAS
-            |    SET ${moves.createReleaseClause()},
+            |    SET ${moves.createResumeClause()},
             |        ${columns.resumedBy} = $arg.${PostgresOperatorMoveSql.ACTOR_ALIAS}, ${columns.resumedAt} = $arg.${PostgresOperatorMoveSql.NOW_ALIAS}
             |    FROM ${createArguments(more = listOf("actor AS ${PostgresOperatorMoveSql.ACTOR_ALIAS}"))}
             |    WHERE $guard AND $status = ${formatLiteral(TaskStatus.ON_HOLD)}
@@ -249,7 +259,7 @@ public object PostgresOperatorDdlGenerator {
             """.trimMargin()
     }
 
-    private fun cycleCancel(
+    private fun createCycleCancelFunction(
         taskTable: TaskTable<*>,
         cycleTable: CycleTable<*>,
     ): String {
@@ -258,8 +268,8 @@ public object PostgresOperatorDdlGenerator {
         val quotedTable = SqlIdentifierQuoter.quoteTable(taskTable.name)
         val quotedCycleTable = SqlIdentifierQuoter.quoteTable(cycleTable.name)
         val quotedFunction = SqlIdentifierQuoter.quoteDerivedName(cycleTable.name, "_cancel")
-        val cancellable = CycleStatusTransitionUtils.getSourcesOf(CycleStatus.CANCELLED).sqlList()
-        val tasks = TaskStatusTransitionUtils.cancellableStatuses.sortedBy { it.ordinal }.sqlList()
+        val cancellable = CycleStatusTransitionUtils.getSourcesOf(CycleStatus.CANCELLED).toSqlList()
+        val tasks = TaskStatusTransitionUtils.cancellableStatuses.sortedBy { it.ordinal }.toSqlList()
         val arg = PostgresOperatorMoveSql.ARGUMENTS_ALIAS
         val caller =
             listOf(

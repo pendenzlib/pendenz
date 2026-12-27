@@ -72,7 +72,7 @@ class WorkerStateTest {
 
     private val clock = MutableClock()
     private val store = StoreThatCanFail(InMemoryTaskStore(IdType.BIGINT))
-    private val greetType = TaskType.json<Greeting>("greet")
+    private val greetType = TaskType.withJsonPayload<Greeting>("greet")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()
     private val handlerStarted = CompletableDeferred<Unit>()

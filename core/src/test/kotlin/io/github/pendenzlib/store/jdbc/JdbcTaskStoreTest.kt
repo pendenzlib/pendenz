@@ -96,7 +96,7 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
         }
 
     @Test
-    fun `lockClaims - same table spelled with and without its schema - the second waits for the first`() =
+    fun `acquireClaimLock - same table spelled with and without its schema - the second waits for the first`() =
         runBlocking<Unit> {
             // Arrange: one deployment names the table bare, the other with its schema
             val bare = newStore()
@@ -111,11 +111,13 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
                 )
             db.dataSource.connection.use { first ->
                 first.autoCommit = false
-                bare.resourceLimits!!.lockClaims(bare.adopt(first))
+                bare.resourceLimits!!.acquireClaimLock(bare.wrapConnection(first))
 
                 // Act: on its own thread, so a lock that is not shared shows as a claim that does not wait
                 val second =
-                    async(Dispatchers.IO) { qualified.runInTransaction { qualified.resourceLimits!!.lockClaims(it) } }
+                    async(
+                        Dispatchers.IO,
+                    ) { qualified.runInTransaction { qualified.resourceLimits!!.acquireClaimLock(it) } }
 
                 // Assert: a fixed wait, to show the second does not get the lock while the first holds it
                 assertThat(withTimeoutOrNull(500) { second.await() }).isNull()

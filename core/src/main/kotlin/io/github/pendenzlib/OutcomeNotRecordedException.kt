@@ -41,7 +41,7 @@ public class OutcomeNotRecordedException(
                     is TaskRunOutcome.Retry -> TaskStatus.SCHEDULED.name
                     is TaskRunOutcome.Failed -> TaskStatus.FAILED.name
                 }
-            val reported = RefusedWriteDetector.findReportedFailure(failure)
+            val reported = RefusedWriteDetector.resolveDatabaseFailure(failure)
             val firstLine =
                 reported.message
                     .orEmpty()
@@ -77,11 +77,11 @@ internal object RefusedWriteDetector {
      * outside class 08, the connection exceptions, among the causes. Without
      * one the failure says nothing about the row that was written (ADR 0049).
      */
-    fun isAnswer(failure: Throwable): Boolean =
+    fun isDatabaseError(failure: Throwable): Boolean =
         findSqlExceptions(failure).any { it.sqlState?.startsWith(CONNECTION_CLASS) == false }
 
     /** Whether an [SQLException] among the causes carries this SQL [state]. */
-    fun hasState(
+    fun hasSqlState(
         failure: Throwable,
         state: String,
     ): Boolean = findSqlExceptions(failure).any { it.sqlState == state }
@@ -91,7 +91,7 @@ internal object RefusedWriteDetector {
      * causes, since a batch wraps the server's error in one that quotes the
      * statement. [failure] itself when there is none.
      */
-    fun findReportedFailure(failure: Throwable): Throwable = findSqlExceptions(failure).lastOrNull() ?: failure
+    fun resolveDatabaseFailure(failure: Throwable): Throwable = findSqlExceptions(failure).lastOrNull() ?: failure
 
     /** Outermost first; the linked exceptions of one follow it, before its own cause. */
     private fun findSqlExceptions(failure: Throwable): List<SQLException> =

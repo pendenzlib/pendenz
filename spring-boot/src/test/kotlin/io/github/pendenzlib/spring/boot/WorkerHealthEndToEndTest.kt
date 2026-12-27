@@ -529,7 +529,7 @@ class WorkerHealthEndToEndTest {
         val db = PostgresDatabase()
 
         val MAIL_TYPE: TaskType<Invoice> =
-            TaskType.json<Invoice>(
+            TaskType.withJsonPayload<Invoice>(
                 "send-mail",
                 retryPolicy = NoRetryPolicy,
                 resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 2),

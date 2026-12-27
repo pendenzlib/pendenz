@@ -11,7 +11,7 @@ import io.github.pendenzlib.Pendenz
  * [resolveActor] fills `createdBy` of `enqueue` and `cycles.start` and `actor` of
  * the operator moves and cycle moves; [resolveCorrelationId] fills
  * `correlationId` of `enqueue` and `cycles.start`. A value passed in the
- * call is never replaced. `resume` and `resumeHeld` require their actor and
+ * call is never replaced. `resume` and `resumeHeldTasks` require their actor and
  * do not ask. The filled actor is the one stored and
  * reported.
  *

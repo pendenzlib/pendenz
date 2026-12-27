@@ -868,8 +868,8 @@ produced the result, and a task type may compute a preview of what a
 task would do, stored at enqueue for the operator who resumes it:
 
 ```kotlin
-val scoreTicketType = TaskType.json<Ticket>("score-ticket", preview = { "Score ticket ${it.id}" })
-register(scoreTicketType, TaskResultConfig.json<Ticket, Score> { _, s -> if (s.value in 0..100) TaskResultVerdict.accept() else TaskResultVerdict.reject("out of range") }) { ctx, ticket ->
+val scoreTicketType = TaskType.withJsonPayload<Ticket>("score-ticket", preview = { "Score ticket ${it.id}" })
+register(scoreTicketType, TaskResultConfig.forJson<Ticket, Score> { _, s -> if (s.value in 0..100) TaskResultVerdict.accept() else TaskResultVerdict.reject("out of range") }) { ctx, ticket ->
     ctx.addProvenance("model", "claude-sonnet-5-5")
     model.score(ticket)
 }
@@ -884,7 +884,7 @@ it is resumed; `complete` and `cancel`, with a reason of its own,
 are the other two ways out:
 
 ```kotlin
-val refundType = TaskType.json<Refund>("refund", holdOnEnqueueRule = HoldOnEnqueueRule.of { createdBy, p -> "more than 1000".takeIf { p == null || p.amount > 1000 } })
+val refundType = TaskType.withJsonPayload<Refund>("refund", holdOnEnqueueRule = HoldOnEnqueueRule.of { createdBy, p -> "more than 1000".takeIf { p == null || p.amount > 1000 } })
 
 val pendenz = Pendenz.create {
     dataSource(dataSource)
@@ -899,7 +899,7 @@ pendenz.resume(id, actor = "manager")
 - An operator holds a task that waits to run with `hold(id, reason)`,
   and a handler hands its task over with `HandOverException`. All of
   them are `ON_HOLD`; the reason tells them apart.
-- `cycles.resumeHeld(cycleId, reason, actor)` resumes every task of an active
+- `cycles.resumeHeldTasks(cycleId, reason, actor)` resumes every task of an active
   cycle that is held with exactly this reason, in one statement.
   Follow-ups held with another reason stay held.
 - The payload of a rule is null for the tasks of a cycle started from a
@@ -923,8 +923,8 @@ skips tasks whose resource is full; an operator changes the limit with
 SQL, effective at the next poll:
 
 ```kotlin
-val sendInvoiceType = TaskType.columns<SendInvoice>(..., resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 4))
-val notifyType = TaskType.json<Notify>("notify", resource = TaskResourceAssignment.fromPayload({ "customer:${it.customerId}" }, "customer:%", 2))
+val sendInvoiceType = TaskType.withColumnPayload<SendInvoice>(..., resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 4))
+val notifyType = TaskType.withJsonPayload<Notify>("notify", resource = TaskResourceAssignment.fromPayload({ "customer:${it.customerId}" }, "customer:%", 2))
 ```
 
 Enable it with `enableResourceLimits()` on the builder and
@@ -989,7 +989,7 @@ length, across all workers
 ([ADR 0040](adr/0040-rate-limits-per-resource.md)):
 
 ```kotlin
-val syncCustomerType = TaskType.json<SyncCustomer>(
+val syncCustomerType = TaskType.withJsonPayload<SyncCustomer>(
     "sync-customer",
     resource = TaskResourceAssignment.fromPayload({ "partner:${it.partner}" }, "partner:%", maxStarts = 100, period = Duration.ofMinutes(1)),
 )
@@ -1200,7 +1200,7 @@ Every part the queue uses has a default and an interface (principle 1):
 | `CallerContextProvider` | none: actor and correlation id stay empty when a call leaves them out | `callerContextProvider(...)` |
 | `TaskListener` | none | `listener(...)`, several; Micrometer's in `pendenz-micrometer` |
 | `TaskStore` | `JdbcTaskStore` | `store(...)`; `inMemory()` for [tests](guide.md#test-without-a-database) |
-| `SqlDialect` | `PostgresSqlDialect` | `JdbcTaskStore(..., dialect = ...)` |
+| `SqlDialect` | `PostgresSqlDialect` | `JdbcTaskStore(..., dialect = ...)`, or `dialect(...)` on `JdbcTaskStore.builder`; `toBuilder()` of `TaskSql` and `CycleSql` replaces single statements |
 
 Interceptors, caller defaults and the error text are described in the
 [guide](guide.md#around-every-handler), listeners in
@@ -1300,6 +1300,7 @@ what the sections above describe.
 | cycle | a group of tasks started together; a circular reference is a "circular dependency" |
 | decision | what a handler reports by throwing: later, unavailable, hand over |
 | follow-up | a task a handler enqueues with its outcome |
+| expired | said of a lock whose time has passed; a task or a hold does not expire |
 | hold | a task kept in `ON_HOLD` until it is resumed; not a lock that is kept |
 | lane | the group of tasks a fair claim takes turns between |
 | move | a change of status by an operator, through the API or SQL |
@@ -1310,9 +1311,12 @@ what the sections above describe.
 | poll | one round of a worker: promote, record expired locks, claim |
 | promotion | the change from `SCHEDULED` to `PENDING` when the run time has come |
 | recurrence | the rule by which cycles of a type come again |
+| release | giving up a claim, so that the task can be claimed again; a hold is not released |
 | result | what a handler returns for a task and the `result` column stores |
+| resume | ending a hold or the pause of a cycle; said of nothing that is claimed |
 | run | one call of a handler for a claimed task, whether it counts as an attempt or not |
 | runtime setting | a row an operator can change while the queue runs: a limit, a rate, a recurrence, an execution timeout |
+| set aside | said of a row whose promotion or lock expiry failed: the worker skips it for a time and keeps its id in memory; the status does not change ([ADR 0050](adr/0050-a-promotion-that-fails.md)) |
 | successor | a cycle planned behind another by a rule |
 
 A name says what kind of call it is by its first word: `read` asks the

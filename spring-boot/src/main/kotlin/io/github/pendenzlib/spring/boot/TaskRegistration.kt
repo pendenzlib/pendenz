@@ -24,7 +24,7 @@ import org.springframework.beans.factory.BeanFactory
  *     TaskRegistration.of(SEND_INVOICE_TYPE) { _, invoice -> mail.send(invoice) }
  * ```
  *
- * [of] takes Kotlin handlers, which suspend; [blocking] takes handlers
+ * [of] takes Kotlin handlers, which suspend; [ofBlocking] takes handlers
  * written in Java, which run on `Dispatchers.IO`, enclosed on their thread
  * by the [BlockingTaskInterceptor] beans (ADR 0036).
  *
@@ -76,7 +76,7 @@ public class TaskRegistration<ID : Any> private constructor(
 
         /** A blocking handler for [type], as Java code writes it. */
         @JvmStatic
-        public fun <ID : Any, P : Any> blocking(
+        public fun <ID : Any, P : Any> ofBlocking(
             type: TaskType<P>,
             handler: JavaTaskHandler<ID, P>,
         ): TaskRegistration<ID> =
@@ -86,7 +86,7 @@ public class TaskRegistration<ID : Any> private constructor(
 
         /** A blocking handler for [type] that produces a result, stored and validated as [resultConfig] says. */
         @JvmStatic
-        public fun <ID : Any, P : Any, R : Any> blocking(
+        public fun <ID : Any, P : Any, R : Any> ofBlocking(
             type: TaskType<P>,
             resultConfig: TaskResultConfig<P, R>,
             handler: JavaResultHandler<ID, P, R>,
@@ -123,7 +123,7 @@ public class TaskRegistration<ID : Any> private constructor(
 
         /** The blocking handler bean of [handlerType] for [type], looked up when a task of the type first runs. */
         @JvmStatic
-        public fun <ID : Any, P : Any> blocking(
+        public fun <ID : Any, P : Any> ofBlocking(
             type: TaskType<P>,
             handlerType: Class<out JavaTaskHandler<ID, P>>,
         ): TaskRegistration<ID> =
@@ -133,9 +133,9 @@ public class TaskRegistration<ID : Any> private constructor(
                 builder.register(type, blocking.asTaskHandler(Dispatchers.IO, interceptors))
             }
 
-        /** Like [blocking] with a handler type, for a handler that produces a result. */
+        /** Like [ofBlocking] with a handler type, for a handler that produces a result. */
         @JvmStatic
-        public fun <ID : Any, P : Any, R : Any> blocking(
+        public fun <ID : Any, P : Any, R : Any> ofBlocking(
             type: TaskType<P>,
             resultConfig: TaskResultConfig<P, R>,
             handlerType: Class<out JavaResultHandler<ID, P, R>>,

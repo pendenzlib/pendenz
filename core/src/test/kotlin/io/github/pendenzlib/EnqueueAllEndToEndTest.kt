@@ -30,8 +30,8 @@ class EnqueueAllEndToEndTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()
-    private val importOrderType = TaskType.json<Order>("import-order")
-    private val confirmOrderType = TaskType.json<Order>("confirm-order")
+    private val importOrderType = TaskType.withJsonPayload<Order>("import-order")
+    private val confirmOrderType = TaskType.withJsonPayload<Order>("confirm-order")
 
     @AfterEach
     fun stopWorkers() =

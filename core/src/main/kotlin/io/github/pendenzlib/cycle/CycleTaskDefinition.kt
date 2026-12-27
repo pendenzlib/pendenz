@@ -75,7 +75,7 @@ public sealed class CycleTaskDefinition<P : Any> {
         public fun <P : Any> of(payloads: List<P>): CycleTaskDefinition<P> = Payloads(payloads)
 
         /** Refuses a resource for the whole cycle beside a query that gives each task its own. */
-        internal fun requireOneResource(
+        internal fun requireAtMostOneResource(
             tasks: CycleTaskDefinition<*>,
             resource: CycleResource,
         ) {
