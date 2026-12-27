@@ -112,6 +112,13 @@ Each criterion is answered, also when the answer is "nothing found".
   so; moving them to the test fixtures is the maintainer's choice.
 - KDoc states the contract, comments state the reason; neither
   repeats the code.
+- New and changed KDoc follows the section "KDoc" of CLAUDE.md. Read
+  it as a caller who has neither the code nor the ADR: is it
+  understood, does an option name its default value and unit, does an
+  exception the caller can cause have a `@throws`?
+- Each statement of that KDoc is compared with the code. The KDoc of
+  declarations the diff does not touch is searched for the behaviour
+  the change replaces.
 
 **Names** (ADR 0070 to ADR 0073, ADR 0082)
 - The lines the change adds to `*/names/*.txt` were read blind, or are
