@@ -59,7 +59,8 @@ public class TaskTable<ID : Any>
  * @property lockedBy id of the worker that holds the task, null when none.
  * @property lockedUntil until when that worker holds its lock, moved on by each heartbeat, null when none.
  *   See ADR 0027.
- * @property version optimistic lock, incremented on every write.
+ * @property version optimistic lock, incremented by every change of the row except one that only extends or
+ *   clears a lock.
  * @property createdAt when the row was inserted.
  * @property idempotencyKey the caller's key, unique per task type, null when none. See ADR 0009.
  * @property createdBy who or what enqueued the task, null when not given.

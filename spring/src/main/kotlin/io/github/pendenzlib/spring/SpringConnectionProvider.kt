@@ -1,5 +1,6 @@
 package io.github.pendenzlib.spring
 
+import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.connection.ConnectionProvider
 import io.github.pendenzlib.connection.DataSourceConnectionProvider
 import kotlinx.coroutines.CoroutineDispatcher
@@ -20,9 +21,9 @@ import javax.sql.DataSource
  *   thread with that transaction's connection. It neither commits nor
  *   rolls back nor marks the transaction rollback-only: an exception
  *   propagates, and the caller decides what becomes of the transaction.
- * - Inside a read-only transaction it joins for reading, such as `find`
- *   and `tasks`, and throws [IllegalStateException] for anything that
- *   writes. Inside a transaction that holds no connection of this data
+ * - Inside a read-only transaction it joins for reading, such as
+ *   [Pendenz.find] and [Pendenz.readTasks], and throws
+ *   [IllegalStateException] for anything that writes. Inside a transaction that holds no connection of this data
  *   source it throws as well, instead of working beside the caller's
  *   transaction.
  * - Outside a transaction, as on a worker, it runs a JDBC transaction of

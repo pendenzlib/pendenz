@@ -49,10 +49,14 @@ public fun interface TaskResultValidator<P : Any, R : Any> {
  * accepted. A rejected result moves the task to `FAILED` with the result
  * kept; the retry policy is not consulted.
  *
- * The [codec] must produce JSON: the column is `jsonb` (ADR 0020), and a
- * value PostgreSQL cannot parse makes recording the outcome fail, so the
- * task stays `RUNNING` until its lock times out and then runs again, to
- * the same end. The kotlinx and Jackson codecs produce JSON.
+ * The [codec] must produce JSON, as the kotlinx and Jackson codecs do: the
+ * column is `jsonb`, and PostgreSQL refuses a value it cannot parse. The
+ * result is then not stored and the attempt counts as failed, with an
+ * [OutcomeNotRecordedException] as its cause; [ExponentialBackoffRetryPolicy]
+ * gives up on it at once.
+ *
+ * @property codec turns the result into the JSON of the `result` column.
+ * @property validator accepts or refuses a result; accepts every result by default.
  */
 public class TaskResultConfig<P : Any, R : Any>
     @JvmOverloads

@@ -72,6 +72,15 @@ import javax.sql.DataSource
  * Everything replaceable is a method of the builder with a default: the
  * store, the connection provider, the clock, the worker id.
  *
+ * ```kotlin
+ * val pendenz = Pendenz.create {
+ *     dataSource(dataSource)
+ *     register(sendInvoiceType) { _, invoice -> mail.send(invoice) }
+ * }
+ * val worker = pendenz.startWorker(applicationScope) // worker.cancel() stops it
+ * pendenz.enqueue(sendInvoiceType, SendInvoice(42, "Globex"))
+ * ```
+ *
  * @param ID the id type of the table, see [io.github.pendenzlib.schema.IdType].
  */
 @Suppress(
@@ -103,7 +112,11 @@ public class Pendenz<ID : Any> private constructor(
      *
      * @param options the optional attributes of the task: run time, id, idempotency key, creator, lane,
      *   priority, resource and correlation id; see [EnqueueOptions].
-     * @return the task's id.
+     * @return the task's id; the id of the existing task when the idempotency key is taken.
+     * @throws IllegalArgumentException when [type] is not registered on this queue, or as another instance; when
+     *   the lane starts with `cycle:`; and when the creator or the idempotency key starts with a prefix the
+     *   queue reserves, such as `schedule:`.
+     * @throws IllegalStateException when the [HoldOnEnqueueRule] of [type] returns a reason that cannot be used.
      */
     public suspend fun <P : Any> enqueue(
         type: TaskType<P>,
@@ -131,6 +144,12 @@ public class Pendenz<ID : Any> private constructor(
      * it on rollback, together with whatever business change caused it.
      * The listener hears of it when this returns, before the caller's
      * commit (ADR 0032).
+     *
+     * @return the task's id; the id of the existing task when the idempotency key is taken.
+     * @throws IllegalArgumentException when [type] is not registered on this queue, or as another instance; when
+     *   the lane starts with `cycle:`; and when the creator or the idempotency key starts with a prefix the
+     *   queue reserves, such as `schedule:`.
+     * @throws IllegalStateException when the [HoldOnEnqueueRule] of [type] returns a reason that cannot be used.
      */
     public fun <P : Any> enqueue(
         connection: Connection,
@@ -180,6 +199,8 @@ public class Pendenz<ID : Any> private constructor(
      * @param createdBy who or what enqueues the list, for every request whose options name no creator;
      *   [CallerContextProvider.resolveActor] when omitted.
      * @return the tasks' ids, in the order of [requests].
+     * @throws IllegalArgumentException when [enqueue] would refuse one of the requests.
+     * @throws IllegalStateException when the [HoldOnEnqueueRule] of a type returns a reason that cannot be used.
      */
     public suspend fun enqueueAll(
         requests: List<EnqueueRequest<ID, *>>,
@@ -196,6 +217,9 @@ public class Pendenz<ID : Any> private constructor(
      * overload does in its own. Nothing is written when a request fails its
      * checks, so the caller's transaction holds the whole list or none of
      * it. The listener hears of the tasks when this returns (ADR 0032).
+     *
+     * @throws IllegalArgumentException when [enqueue] would refuse one of the requests.
+     * @throws IllegalStateException when the [HoldOnEnqueueRule] of a type returns a reason that cannot be used.
      */
     public fun enqueueAll(
         connection: Connection,
@@ -402,6 +426,8 @@ public class Pendenz<ID : Any> private constructor(
      * resumes, completes or cancels it. Returns whether it changed: false
      * for a task in another status and for an id that does not exist; a
      * task that is held already keeps its reason (ADR 0054).
+     *
+     * @throws IllegalArgumentException when [reason] is blank.
      */
     public suspend fun hold(
         id: ID,
@@ -422,10 +448,11 @@ public class Pendenz<ID : Any> private constructor(
     /**
      * Cancels a task in any status that is not finished, with [reason] in
      * the status reason column when one is given; without one the column keeps its
-     * text, and a blank one is refused as [hold] refuses it. A running one
-     * is cancelled at its next heartbeat and holds its resource slot until
-     * its handler has returned (ADR 0031). Returns false for a task that is
-     * finished and for an id that does not exist.
+     * text. A running one is cancelled at its next heartbeat and holds its
+     * resource slot until its handler has returned (ADR 0031). Returns false
+     * for a task that is finished and for an id that does not exist.
+     *
+     * @throws IllegalArgumentException when [reason] is blank.
      */
     public suspend fun cancel(
         id: ID,
@@ -854,9 +881,11 @@ public class Pendenz<ID : Any> private constructor(
 
         /**
          * Enqueue [payload] as a task of [type] at every fire time of [schedule],
-         * one occurrence at a time: the next is inserted when the last one has an
-         * outcome, or by the next check when it is cancelled or set aside. The
-         * occurrences are ordinary tasks created by `schedule:` and [name]. See ADR 0033.
+         * one occurrence at a time: the next is inserted when the last one has
+         * succeeded or failed for good, or by the next maintenance sweep when it was
+         * cancelled. An occurrence that is ON_HOLD stops the series until it is
+         * resumed, completed or cancelled. The occurrences are ordinary tasks created
+         * by `schedule:` and [name]. See ADR 0033.
          *
          * @param name unique within the queue; 1 to 100 letters, digits, `.`, `_` or `-`.
          * @param type must be registered on this builder, before or after this call.

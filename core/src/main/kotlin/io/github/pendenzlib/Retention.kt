@@ -13,7 +13,7 @@ public sealed class Retention {
         override fun toString(): String = "Retention.keep()"
     }
 
-    /** Finished rows are deleted [retentionPeriod] they finished. */
+    /** Finished rows are deleted once [retentionPeriod] has passed since they finished. */
     public class Delete(
         public val retentionPeriod: Duration,
     ) : Retention() {
@@ -25,8 +25,8 @@ public sealed class Retention {
     }
 
     /**
-     * Finished rows are moved to [archiveTable] [retentionPeriod] they finished. The archive
-     * table has the same columns in the same order as the task table.
+     * Finished rows are moved to [archiveTable] once [retentionPeriod] has passed since they finished.
+     * The archive table has the same columns in the same order as the task table.
      */
     public class Archive(
         public val retentionPeriod: Duration,

@@ -3,16 +3,44 @@ package io.github.pendenzlib
 import java.time.Instant
 
 /**
- * A task row, as read back: what `find` and `tasks` return. Part of the
- * read model of the API, not of the store SPI (ADR 0030).
+ * A task row, as read back: what [Pendenz.find] and [Pendenz.readTasks]
+ * return. It shows the row at the time of the read and does not follow
+ * later changes.
  *
- * One parameter per mapped column, by design.
- *
+ * @property id the row's id.
+ * @property type the name of the task type.
+ * @property status where the task stands, see [TaskStatus].
+ * @property payload the payload columns by name, as stored; [TaskType.decode] turns them into the payload.
+ * @property runAt when the task is due; for a retry or a deferral, the time of the next run.
+ * @property attempts how many attempts the task has used, the running one included; 0 before the first. A run
+ *   the handler deferred is not counted, and a restart keeps the number.
+ * @property lastError the text the last failed attempt left; a success clears it. Null when there is none.
+ * @property lockedBy the id of the worker that runs the task, null when none does. A cancelled task keeps it
+ *   until its handler has returned.
+ * @property lockedUntil when the lock of that worker expires unless a heartbeat extends it; null without a lock.
+ * @property version the optimistic lock: incremented by every change of the row except one that only extends or
+ *   clears a lock.
+ * @property createdAt when the task was inserted.
+ * @property idempotencyKey the key given at the enqueue, unique per task type; null when none was given.
+ * @property createdBy who or what enqueued the task, null when not given.
+ * @property payloadVersion the [TaskType.version] the payload was written with.
+ * @property finishedAt when the task became SUCCEEDED, FAILED or CANCELLED; null while it is not finished.
+ * @property lane the fairness group within the type, null for a single task; the tasks of a cycle share one.
+ * @property priority higher runs first.
+ * @property resource what the task runs against, for concurrency limits; null for none.
+ * @property parentId the task whose handler enqueued this one, null for a root.
+ * @property correlationId the chain this task belongs to, null when none was given.
+ * @property result what the handler produced, as JSON, also when the validator refused it; null when there is none.
+ * @property provenance what produced the result, as attached with [TaskContext.addProvenance]; empty when nothing was.
+ * @property preview what running the task would do, computed by [TaskType.preview] at the enqueue; null for none.
+ * @property statusReason why the task is held, cancelled or deferred, or why its result was refused; for a
+ *   PENDING task, why its handler reported the resource it waits for as unavailable. Null when no reason was
+ *   given, and in every other status.
  * @property resumedBy who resumed the task the last time it was held, and [resumedAt] when. Not a history: a
  *   later resume overwrites both, and they stay through a cancel and a restart until a repeated enqueue
  *   that replaces the task clears them (ADR 0044, ADR 0054).
  */
-@Suppress("LongParameterList")
+@Suppress("LongParameterList") // one parameter per mapped column, by design
 public class TaskRecord<ID : Any>(
     public val id: ID,
     public val type: String,
@@ -39,11 +67,6 @@ public class TaskRecord<ID : Any>(
     public val result: String?,
     public val provenance: Map<String, String>,
     public val preview: String?,
-    /**
-     * The reason given for the status of the task: why it is held, cancelled or deferred, or why its
-     * result was refused; for a `PENDING` task, why its handler reported the resource it waits for as
-     * unavailable (ADR 0078). Null when none was given, and in every other status (ADR 0056).
-     */
     public val statusReason: String?,
 ) {
     override fun toString(): String =
