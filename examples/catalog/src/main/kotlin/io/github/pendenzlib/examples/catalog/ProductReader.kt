@@ -1,6 +1,6 @@
 package io.github.pendenzlib.examples.catalog
 
-import io.github.pendenzlib.examples.catalog.JdbcUtils.query
+import io.github.pendenzlib.examples.catalog.JdbcUtils.runQuery
 import javax.sql.DataSource
 
 /** A product as the classification sees it. */
@@ -16,7 +16,7 @@ class ProductReader(
     private val dataSource: DataSource,
 ) {
     fun find(id: Long): Product? =
-        dataSource.query(
+        dataSource.runQuery(
             "SELECT id, name, description, recalled FROM product WHERE id = ?",
             { it.setLong(1, id) },
         ) { rs ->

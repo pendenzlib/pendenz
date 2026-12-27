@@ -4,7 +4,7 @@ import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.cycle.CycleTaskDefinition
-import io.github.pendenzlib.examples.catalog.JdbcUtils.query
+import io.github.pendenzlib.examples.catalog.JdbcUtils.runQuery
 import io.github.pendenzlib.examples.support.DatabaseAccess
 import io.github.pendenzlib.micrometer.PendenzMetrics
 import io.micrometer.core.instrument.Tags
@@ -206,7 +206,7 @@ private class CatalogOperator(
             FROM catalog_task t JOIN product p ON p.id = t.product_id
             WHERE t.status = 'FAILED' ORDER BY t.id
             """.trimIndent()
-        dataSource.query(query) { rs ->
+        dataSource.runQuery(query) { rs ->
             while (rs.next()) {
                 log.info(
                     "  #{} {} after {} attempt(s), {}: {}",
@@ -242,7 +242,7 @@ private class CatalogOperator(
 
     /** How many succeeded classifications match the expected category, and how many there are. */
     fun readAccuracy(): Pair<Int, Int> =
-        dataSource.query(
+        dataSource.runQuery(
             """
             SELECT count(*) FILTER (WHERE t.result ->> 'category' = p.expected_category) AS correct,
                    count(*) AS classified
@@ -263,7 +263,7 @@ private class CatalogOperator(
     private fun count(sql: String): Int {
         log.info("operator runs:\n{}", sql)
         val changed =
-            dataSource.query(sql) { rs ->
+            dataSource.runQuery(sql) { rs ->
                 rs.next()
                 rs.getInt(1)
             }

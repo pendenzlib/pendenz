@@ -13,17 +13,18 @@ class SourceFile(
     companion object {
         /**
          * The main sources of the module whose tests run, read from the directory Gradle runs them in. The
-         * build of every published module names this directory as an input of its tests.
+         * build of every module names this directory as an input of its tests.
          */
-        fun readMainSources(): List<SourceFile> {
-            val root = Path.of("src/main/kotlin")
-            return Files.walk(root).use { paths ->
+        fun readMainSources(): List<SourceFile> = readSources(Path.of("src/main/kotlin"))
+
+        /** The Kotlin files below [root], by path. */
+        fun readSources(root: Path): List<SourceFile> =
+            Files.walk(root).use { paths ->
                 paths
                     .filter { it.extension == "kt" }
                     .map { SourceFile(root.relativize(it).joinToString("/"), it.readLines()) }
                     .toList()
                     .sortedBy { it.path }
             }
-        }
     }
 }
