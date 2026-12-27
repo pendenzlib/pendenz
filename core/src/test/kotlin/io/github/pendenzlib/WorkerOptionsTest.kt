@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -17,22 +18,29 @@ class WorkerOptionsTest {
     fun `worker options - interval of zero - throws IllegalArgumentException naming it`(option: String) {
         val zero = Duration.ZERO
 
-        val attempt = {
-            when (option) {
-                "pollInterval" -> WorkerOptions(pollInterval = zero)
-                "heartbeatInterval" -> WorkerOptions(heartbeatInterval = zero)
-                else -> WorkerOptions(executionTimeout = zero)
+        val attempt =
+            ThrowingCallable {
+                when (option) {
+                    "pollInterval" -> WorkerOptions(pollInterval = zero)
+                    "heartbeatInterval" -> WorkerOptions(heartbeatInterval = zero)
+                    else -> WorkerOptions(executionTimeout = zero)
+                }
             }
-        }
 
-        assertThatThrownBy { attempt() }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining(option)
+        assertThatThrownBy(attempt).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining(option)
     }
 
     @Test
     fun `worker options - lock timeout below twice the heartbeat - throws IllegalArgumentException`() {
-        val attempt = { WorkerOptions(heartbeatInterval = Duration.ofSeconds(5), lockTimeout = Duration.ofSeconds(9)) }
+        val attempt =
+            ThrowingCallable {
+                WorkerOptions(
+                    heartbeatInterval = Duration.ofSeconds(5),
+                    lockTimeout = Duration.ofSeconds(9),
+                )
+            }
 
-        assertThatThrownBy { attempt() }
+        assertThatThrownBy(attempt)
             .isInstanceOf(
                 IllegalArgumentException::class.java,
             ).hasMessageContaining("twice")
@@ -42,9 +50,9 @@ class WorkerOptionsTest {
     inner class PromotionBatchSize {
         @Test
         fun `promotionBatchSize - zero - throws IllegalArgumentException naming it`() {
-            val attempt = { WorkerOptions(promotionBatchSize = 0) }
+            val attempt = ThrowingCallable { WorkerOptions(promotionBatchSize = 0) }
 
-            assertThatThrownBy { attempt() }
+            assertThatThrownBy(attempt)
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("promotionBatchSize")
         }
@@ -78,14 +86,15 @@ class WorkerOptionsTest {
     fun `worker options - interval of half a millisecond - throws IllegalArgumentException naming it`(option: String) {
         val halfAMillisecond = Duration.ofNanos(500_000)
 
-        val attempt = {
-            when (option) {
-                "maintenanceInterval" -> WorkerOptions(maintenanceInterval = halfAMillisecond)
-                else -> WorkerOptions(cycleInterval = halfAMillisecond)
+        val attempt =
+            ThrowingCallable {
+                when (option) {
+                    "maintenanceInterval" -> WorkerOptions(maintenanceInterval = halfAMillisecond)
+                    else -> WorkerOptions(cycleInterval = halfAMillisecond)
+                }
             }
-        }
 
-        assertThatThrownBy { attempt() }.isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining(option)
+        assertThatThrownBy(attempt).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining(option)
     }
 
     @ParameterizedTest
@@ -107,9 +116,9 @@ class WorkerOptionsTest {
     inner class CycleInterval {
         @Test
         fun `cycleInterval - a millisecond below zero - throws IllegalArgumentException naming it`() {
-            val building = { WorkerOptions(cycleInterval = Duration.ofMillis(-1)) }
+            val building = ThrowingCallable { WorkerOptions(cycleInterval = Duration.ofMillis(-1)) }
 
-            assertThatThrownBy { building() }
+            assertThatThrownBy(building)
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("cycleInterval")
         }
@@ -142,11 +151,15 @@ class WorkerOptionsTest {
     inner class RefusedWriteRetry {
         @Test
         fun `refusedWriteRetryPeriod - above half the lock timeout - throws IllegalArgumentException naming it`() {
-            val attempt = {
-                WorkerOptions(lockTimeout = Duration.ofSeconds(60), refusedWriteRetryPeriod = Duration.ofSeconds(31))
-            }
+            val attempt =
+                ThrowingCallable {
+                    WorkerOptions(
+                        lockTimeout = Duration.ofSeconds(60),
+                        refusedWriteRetryPeriod = Duration.ofSeconds(31),
+                    )
+                }
 
-            assertThatThrownBy { attempt() }
+            assertThatThrownBy(attempt)
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("refusedWriteRetryPeriod")
         }
@@ -196,9 +209,10 @@ class WorkerOptionsTest {
                 }
             val scope = CoroutineScope(Dispatchers.Default)
 
-            val attempt = { pendenz.startWorker(scope, WorkerOptions(lockTimeout = Duration.ofMinutes(1))) }
+            val attempt =
+                ThrowingCallable { pendenz.startWorker(scope, WorkerOptions(lockTimeout = Duration.ofMinutes(1))) }
 
-            assertThatThrownBy { attempt() }
+            assertThatThrownBy(attempt)
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("monthly-report")
         }
@@ -208,9 +222,9 @@ class WorkerOptionsTest {
     inner class ClockTolerance {
         @Test
         fun `clockTolerance - a millisecond below zero - throws IllegalArgumentException naming it`() {
-            val building = { WorkerOptions(clockTolerance = Duration.ofMillis(-1)) }
+            val building = ThrowingCallable { WorkerOptions(clockTolerance = Duration.ofMillis(-1)) }
 
-            assertThatThrownBy { building() }
+            assertThatThrownBy(building)
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("clockTolerance")
         }

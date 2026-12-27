@@ -12,6 +12,7 @@ import io.github.pendenzlib.testing.PostgresDatabase
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -615,9 +616,9 @@ class PostgresSchemaCheckTest {
 
         @Test
         fun `check - the catalog cannot be read - throws the SQLException of the connection`() {
-            val attempt = { PostgresSchemaCheck.check(unreachable(), queue()) }
+            val attempt = ThrowingCallable { PostgresSchemaCheck.check(unreachable(), queue()) }
 
-            assertThatThrownBy { attempt() }.isInstanceOf(SQLException::class.java).hasMessage("connection refused")
+            assertThatThrownBy(attempt).isInstanceOf(SQLException::class.java).hasMessage("connection refused")
         }
     }
 

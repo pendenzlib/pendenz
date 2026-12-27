@@ -692,7 +692,7 @@ class PlannedCycleTest {
 
     @Nested
     inner class RefusedPlans {
-        private fun planning(plan: suspend () -> Long): Throwable? = catchThrowable { runBlocking { plan() } }
+        private fun planning(plan: suspend () -> Unit): Throwable? = catchThrowable { runBlocking { plan() } }
 
         @Test
         fun `plan - type that is not registered - throws IllegalArgumentException, no row`() =

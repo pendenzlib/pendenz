@@ -2,6 +2,7 @@ package io.github.pendenzlib
 
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -119,34 +120,35 @@ class ExponentialBackoffRetryPolicyTest {
         @ParameterizedTest
         @ValueSource(strings = ["maxAttempts", "initialDelay", "multiplier", "jitter", "maxDelay"])
         fun `constructor - one value out of range - throws IllegalArgumentException naming it`(value: String) {
-            val attempt = {
-                when (value) {
-                    "maxAttempts" -> {
-                        ExponentialBackoffRetryPolicy(maxAttempts = 0)
-                    }
+            val attempt =
+                ThrowingCallable {
+                    when (value) {
+                        "maxAttempts" -> {
+                            ExponentialBackoffRetryPolicy(maxAttempts = 0)
+                        }
 
-                    "initialDelay" -> {
-                        ExponentialBackoffRetryPolicy(initialDelay = Duration.ofSeconds(-1))
-                    }
+                        "initialDelay" -> {
+                            ExponentialBackoffRetryPolicy(initialDelay = Duration.ofSeconds(-1))
+                        }
 
-                    "multiplier" -> {
-                        ExponentialBackoffRetryPolicy(multiplier = 0.5)
-                    }
+                        "multiplier" -> {
+                            ExponentialBackoffRetryPolicy(multiplier = 0.5)
+                        }
 
-                    "jitter" -> {
-                        ExponentialBackoffRetryPolicy(jitter = 1.5)
-                    }
+                        "jitter" -> {
+                            ExponentialBackoffRetryPolicy(jitter = 1.5)
+                        }
 
-                    else -> {
-                        ExponentialBackoffRetryPolicy(
-                            initialDelay = Duration.ofMinutes(2),
-                            maxDelay = Duration.ofMinutes(1),
-                        )
+                        else -> {
+                            ExponentialBackoffRetryPolicy(
+                                initialDelay = Duration.ofMinutes(2),
+                                maxDelay = Duration.ofMinutes(1),
+                            )
+                        }
                     }
                 }
-            }
 
-            assertThatThrownBy { attempt() }
+            assertThatThrownBy(attempt)
                 .isInstanceOf(
                     IllegalArgumentException::class.java,
                 ).hasMessageContaining(value)
