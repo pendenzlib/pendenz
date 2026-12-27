@@ -58,12 +58,12 @@ internal class TaskRunner<ID : Any>(
      * those in code (ADR 0060).
      */
     @Suppress("TooGenericExceptionCaught")
-    suspend fun runSafely(
+    suspend fun runAndLogFailure(
         task: ClaimedTask<ID>,
         fromTable: Duration? = null,
     ) {
         try {
-            execute(task, fromTable)
+            runWithHeartbeat(task, fromTable)
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Throwable) {
@@ -80,7 +80,7 @@ internal class TaskRunner<ID : Any>(
      * [Error] included, is a failed attempt for the retry policy (ADR 0026).
      */
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun execute(
+    private suspend fun runWithHeartbeat(
         task: ClaimedTask<ID>,
         fromTable: Duration?,
     ) = supervisorScope {
@@ -109,7 +109,10 @@ internal class TaskRunner<ID : Any>(
                     ?: evaluateFailure(task, context, exception)
             } catch (exception: UnsupportedPayloadVersionException) {
                 log.error("task {} cannot run on worker {}: {}", task.id, workerId, exception.message)
-                EndedRun(TaskRunOutcome.Failed(registry.describe(context, exception), context.provenance), exception)
+                EndedRun(
+                    TaskRunOutcome.Failed(registry.formatLastError(context, exception), context.provenance),
+                    exception,
+                )
             } catch (exception: CancellationException) {
                 // Being cancelled makes await() return before the handler has ended. A blocking handler
                 // cannot be interrupted, so wait for it; what it produced meanwhile is recorded, not lost.
@@ -143,7 +146,7 @@ internal class TaskRunner<ID : Any>(
         // The heartbeat keeps the lock while the outcome is written, so a retried write still finds the row ours
         heartbeat.isRecording = true
         try {
-            record(task, context, ended, startedAt)
+            recordOutcome(task, context, ended, startedAt)
         } finally {
             heartbeat.cancel()
         }
@@ -164,8 +167,8 @@ internal class TaskRunner<ID : Any>(
     private fun CoroutineScope.startHeartbeat(
         task: ClaimedTask<ID>,
         handler: Job,
-    ): Heartbeat {
-        val state = Heartbeat()
+    ): HeartbeatState {
+        val state = HeartbeatState()
         state.job =
             launch(HEARTBEAT_DISPATCHER) {
                 var stillOurs = true
@@ -204,7 +207,7 @@ internal class TaskRunner<ID : Any>(
         }
 
     /** The heartbeat's job and whether it found the row taken away. */
-    private class Heartbeat {
+    private class HeartbeatState {
         lateinit var job: Job
 
         @Volatile
@@ -221,7 +224,7 @@ internal class TaskRunner<ID : Any>(
      * at the same moment. What is written, and what happens when the write
      * fails, is the [OutcomeWriter]'s business.
      */
-    private suspend fun record(
+    private suspend fun recordOutcome(
         task: ClaimedTask<ID>,
         context: TaskContext<ID>,
         ended: EndedRun,
@@ -235,11 +238,11 @@ internal class TaskRunner<ID : Any>(
             return
         }
         recorded.reportTo(listener)
-        report(context, recorded.ended, Duration.between(startedAt, recorded.recordedAt))
+        reportOutcome(context, recorded.ended, Duration.between(startedAt, recorded.recordedAt))
     }
 
     /** Tells the listener how the run ended, once the outcome is written. */
-    private fun report(
+    private fun reportOutcome(
         context: TaskContext<ID>,
         ended: EndedRun,
         duration: Duration,
@@ -316,7 +319,7 @@ internal class TaskRunner<ID : Any>(
     private suspend fun release(task: ClaimedTask<ID>) {
         log.info("worker {} stopping, releasing task {} for another worker", workerId, task.id)
         val released =
-            withContext(NonCancellable) { store.runInTransaction { store.release(it, task.id, task.version) } }
+            withContext(NonCancellable) { store.runInTransaction { store.releaseClaim(it, task.id, task.version) } }
         if (released) {
             listener.onReleased(task.toContext())
         } else {
@@ -340,7 +343,7 @@ internal class TaskRunner<ID : Any>(
         decisionMapper.resolveOutcome(task, context, cause)?.let {
             return EndedRun(it.outcome, cause, it.resourceBlock, it.reason)
         }
-        val error = registry.describe(context, cause)
+        val error = registry.formatLastError(context, cause)
         val next = registry.calculateNextAttemptTime(task, clock.instant(), cause)
         log.debug("task {} attempt {} failed: {}", task.id, task.attempt, error)
         val provenance = context.provenance

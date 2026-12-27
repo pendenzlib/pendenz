@@ -58,22 +58,26 @@ internal class PostgresDueGroupSql(
             SELECT DISTINCT unnest(types) AS type FROM pendenz_walk_args
         ), pendenz_walk_lanes AS (
             SELECT step.* FROM pendenz_walk_args, pendenz_walk_handled CROSS JOIN LATERAL (
-        ${createStep("candidate.${columns.type} = pendenz_walk_handled.type AND candidate.${columns.lane} IS NOT NULL")}
+        ${createNextGroupSql(
+            "candidate.${columns.type} = pendenz_walk_handled.type AND candidate.${columns.lane} IS NOT NULL",
+        )}
             ) AS step
             UNION ALL
             SELECT step.* FROM pendenz_walk_args, pendenz_walk_lanes CROSS JOIN LATERAL (
-        ${createStep(
+        ${createNextGroupSql(
             "candidate.${columns.type} = pendenz_walk_lanes.${columns.type} AND " +
                 "(candidate.${columns.lane}, candidate.${columns.priority}) > (pendenz_walk_lanes.${columns.lane}, pendenz_walk_lanes.${columns.priority})",
         )}
             ) AS step
         ), pendenz_walk_singles AS (
             SELECT step.* FROM pendenz_walk_args, pendenz_walk_handled CROSS JOIN LATERAL (
-        ${createStep("candidate.${columns.type} = pendenz_walk_handled.type AND candidate.${columns.lane} IS NULL")}
+        ${createNextGroupSql(
+            "candidate.${columns.type} = pendenz_walk_handled.type AND candidate.${columns.lane} IS NULL",
+        )}
             ) AS step
             UNION ALL
             SELECT step.* FROM pendenz_walk_args, pendenz_walk_singles CROSS JOIN LATERAL (
-        ${createStep(
+        ${createNextGroupSql(
             "candidate.${columns.type} = pendenz_walk_singles.${columns.type} AND candidate.${columns.lane} IS NULL " +
                 "AND candidate.${columns.priority} > pendenz_walk_singles.${columns.priority}",
         )}
@@ -86,7 +90,7 @@ internal class PostgresDueGroupSql(
         """.trimIndent()
 
     // The lane leads the order also where it is null, as in the claim of a group without a lane (ADR 0028)
-    private fun createStep(position: String) =
+    private fun createNextGroupSql(position: String) =
         """
         |SELECT candidate.${columns.type}, candidate.${columns.lane}, candidate.${columns.priority}
         |FROM $quotedTable AS candidate
@@ -127,18 +131,18 @@ internal class PostgresDueGroupSql(
             WHERE index.indrelid = ${createLiteral(quotedTable)}::regclass
               AND index.indisvalid AND index.indpred IS NULL AND index.indnkeyatts >= 4
               AND method.amname = 'btree' AND head.is_ordered
-              AND head.names IN (${createNames(
+              AND head.names IN (${createNameArraySql(
                 status,
                 type,
                 lane,
                 priority,
-            )}, ${createNames(type, status, lane, priority)})
+            )}, ${createNameArraySql(type, status, lane, priority)})
             ORDER BY index_class.relname
             LIMIT 1
             """.trimIndent()
         }
 
-    private fun createNames(vararg names: String) = "ARRAY[${names.joinToString { createLiteral(it) }}]::name[]"
+    private fun createNameArraySql(vararg names: String) = "ARRAY[${names.joinToString { createLiteral(it) }}]::name[]"
 
     private fun createLiteral(text: String) = "'${text.replace("'", "''")}'"
 

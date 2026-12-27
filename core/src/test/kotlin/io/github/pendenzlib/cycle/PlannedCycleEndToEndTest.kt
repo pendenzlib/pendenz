@@ -69,7 +69,7 @@ class PlannedCycleEndToEndTest {
         retryPolicy: RetryPolicy = NoRetryPolicy,
         retention: Retention = Retention.Keep,
     ): TaskType<Invoice> =
-        TaskType.columns(
+        TaskType.withColumnPayload(
             name,
             columns,
             toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
@@ -592,7 +592,7 @@ class PlannedCycleEndToEndTest {
                 val tasks = db.createTable(IdType.UUID, "uuid_task")
                 val cycles = CycleTable(IdType.UUID, name = "${tasks.name}_cycle")
                 db.sql(PostgresDdlGenerator.createCycleTable(cycles))
-                val greetType = TaskType.json<String>("greet")
+                val greetType = TaskType.withJsonPayload<String>("greet")
                 val pendenz =
                     Pendenz.create(tasks) {
                         dataSource(db.dataSource)

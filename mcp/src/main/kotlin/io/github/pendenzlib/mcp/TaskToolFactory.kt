@@ -3,6 +3,12 @@ package io.github.pendenzlib.mcp
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.mcp.ToolJsonUtils.createObjectSchema
+import io.github.pendenzlib.mcp.ToolJsonUtils.createStringSchema
+import io.github.pendenzlib.mcp.ToolJsonUtils.getInt
+import io.github.pendenzlib.mcp.ToolJsonUtils.getString
+import io.github.pendenzlib.mcp.ToolJsonUtils.toDetailsJson
+import io.github.pendenzlib.mcp.ToolJsonUtils.toSummaryJson
 import io.github.pendenzlib.schema.IdType
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
@@ -50,7 +56,7 @@ internal class TaskToolFactory<ID : Any>(
     private val pendenz: Pendenz<ID>,
     private val idType: IdType<ID>,
     private val actor: String,
-    private val exposed: List<ExposedType<*>>,
+    private val exposed: List<ExposedTaskType<*>>,
     private val textFilterPair: AgentTextFilterPair,
     private val enqueueGate: EnqueueGate,
 ) {
@@ -59,7 +65,7 @@ internal class TaskToolFactory<ID : Any>(
             exposed.filter { it.type.preview != null }.map { createPreviewTool(it) } +
             listOf(getTaskTool, listTasksTool)
 
-    private fun <P : Any> createEnqueueTool(exposed: ExposedType<P>): McpToolDefinition =
+    private fun <P : Any> createEnqueueTool(exposed: ExposedTaskType<P>): McpToolDefinition =
         McpToolDefinition(
             name = exposed.type.name,
             description = exposed.description + ENQUEUE_NOTE,
@@ -85,14 +91,14 @@ internal class TaskToolFactory<ID : Any>(
                 ),
             isReadOnly = false,
         ) { args ->
-            runGuarded {
-                val payload = decode(exposed, args)
-                // Outside `runRefusable`: whatever the gate throws is a failure of the server, not of the input
+            runToolCall {
+                val payload = decodePayload(exposed, args)
+                // Outside `runRefusingInput`: whatever the gate throws is a failure of the server, not of the input
                 if (!enqueueGate.allows(exposed.type.name)) {
                     throw ToolInputException("task type '${exposed.type.name}' is not accepted at the moment")
                 }
                 val id =
-                    runRefusable {
+                    runRefusingInput {
                         runBlocking {
                             pendenz.enqueue(exposed.type, payload) {
                                 runAt = args.getString("runAt")?.let(::parseInstant)
@@ -100,7 +106,7 @@ internal class TaskToolFactory<ID : Any>(
                                     args
                                         .getString(
                                             "idempotencyKey",
-                                        )?.let { toOwnKey(it.requireLengthAtMost(maxKeyLength)) }
+                                        )?.let { toActorKey(it.requireLengthAtMost(maxKeyLength)) }
                                 createdBy = actor
                                 correlationId = args.getString("correlationId")?.requireLengthAtMost(MAX_COLUMN_LENGTH)
                             }
@@ -127,9 +133,9 @@ internal class TaskToolFactory<ID : Any>(
      * reach a task another creator enqueued under the same key nor take a key the
      * business process will use (ADR 0021, corrected on review).
      */
-    private fun toOwnKey(key: String): String = createKeyPrefix(actor) + key
+    private fun toActorKey(key: String): String = createIdempotencyKeyPrefix(actor) + key
 
-    private val maxKeyLength = getMaxKeyLength(actor)
+    private val maxKeyLength = getMaxIdempotencyKeyLength(actor)
 
     /** Checked here as well as by the schema, so a client that skips the schema gets a readable error too. */
     private fun String.requireLengthAtMost(length: Int): String {
@@ -137,17 +143,17 @@ internal class TaskToolFactory<ID : Any>(
         return this
     }
 
-    private fun <P : Any> createPreviewTool(exposed: ExposedType<P>): McpToolDefinition =
+    private fun <P : Any> createPreviewTool(exposed: ExposedTaskType<P>): McpToolDefinition =
         McpToolDefinition(
             name = "preview_${exposed.type.name}",
             description = "What a '${exposed.type.name}' task with this payload would do. Writes nothing.",
             inputSchema = createObjectSchema(required = listOf("payload"), "payload" to exposed.payloadSchema),
             isReadOnly = true,
         ) { args ->
-            runGuarded {
+            runToolCall {
                 val preview = checkNotNull(exposed.type.preview)
-                val payload = decode(exposed, args)
-                buildJsonObject { put("preview", runRefusable { preview(payload) }) }
+                val payload = decodePayload(exposed, args)
+                buildJsonObject { put("preview", runRefusingInput { preview(payload) }) }
             }
         }
 
@@ -165,7 +171,7 @@ internal class TaskToolFactory<ID : Any>(
                 ),
             isReadOnly = true,
         ) { args ->
-            runGuarded {
+            runToolCall {
                 val text = args.getString("id") ?: throw ToolInputException("id is missing")
                 val id = runCatching { idType.parse(text) }.getOrElse { throw ToolInputException("no task $text") }
                 val task = runBlocking { pendenz.find(id) }?.takeIf { it.createdBy == actor }
@@ -197,7 +203,7 @@ internal class TaskToolFactory<ID : Any>(
                 ),
             isReadOnly = true,
         ) { args ->
-            runGuarded {
+            runToolCall {
                 val query =
                     TaskQuery(
                         createdBy = actor,
@@ -219,8 +225,8 @@ internal class TaskToolFactory<ID : Any>(
         names.forEach { require(it.matches(TOOL_NAME_PATTERN)) { "'$it' is not a valid MCP tool name" } }
     }
 
-    private fun <P : Any> decode(
-        exposed: ExposedType<P>,
+    private fun <P : Any> decodePayload(
+        exposed: ExposedTaskType<P>,
         args: JsonObject,
     ): P {
         val payload = args["payload"] ?: throw ToolInputException("payload is missing")
@@ -240,7 +246,7 @@ internal class TaskToolFactory<ID : Any>(
      * The reason may quote what the agent sent, so the log has it as one
      * short line.
      */
-    private fun <T> runRefusable(block: () -> T): T =
+    private fun <T> runRefusingInput(block: () -> T): T =
         try {
             block()
         } catch (exception: IllegalArgumentException) {
@@ -266,7 +272,7 @@ internal class TaskToolFactory<ID : Any>(
      * names tables and hosts and quotes rows.
      */
     @Suppress("TooGenericExceptionCaught")
-    private fun runGuarded(block: () -> JsonObject): ToolReply =
+    private fun runToolCall(block: () -> JsonObject): ToolReply =
         try {
             ToolReply.ok(block())
         } catch (exception: ToolInputException) {
@@ -307,7 +313,9 @@ private const val MAX_COLUMN_LENGTH = 200
  * What the server puts in front of the idempotency keys of [actor]. A `:` in the name is written as `%3A` and
  * a `%` as `%25`, so the name ends at the second `:` and no two actors can store the same key (ADR 0021).
  */
-private fun createKeyPrefix(actor: String): String = "mcp:" + actor.replace("%", "%25").replace(":", "%3A") + ":"
+private fun createIdempotencyKeyPrefix(actor: String): String =
+    "mcp:" + actor.replace("%", "%25").replace(":", "%3A") + ":"
 
 /** What remains of the key column for a key of [actor] once its prefix is in front. */
-internal fun getMaxKeyLength(actor: String): Int = MAX_COLUMN_LENGTH - createKeyPrefix(actor).length
+internal fun getMaxIdempotencyKeyLength(actor: String): Int =
+    MAX_COLUMN_LENGTH - createIdempotencyKeyPrefix(actor).length

@@ -24,6 +24,8 @@ import io.github.pendenzlib.store.DueCycle
 import io.github.pendenzlib.store.ExecutionTimeoutStore
 import io.github.pendenzlib.store.ExpiredLock
 import io.github.pendenzlib.store.InsertedTask
+import io.github.pendenzlib.store.LikePatternUtils.createLikeRegex
+import io.github.pendenzlib.store.LikePatternUtils.escapeTrailingBackslash
 import io.github.pendenzlib.store.NewCycle
 import io.github.pendenzlib.store.NewTask
 import io.github.pendenzlib.store.OperatorMoveUtils
@@ -35,8 +37,6 @@ import io.github.pendenzlib.store.StoreClaimRequest
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskRunOutcome
 import io.github.pendenzlib.store.TaskStore
-import io.github.pendenzlib.store.createLikeRegex
-import io.github.pendenzlib.store.resolveLikePattern
 import java.sql.Connection
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicLong
@@ -54,7 +54,7 @@ import java.util.concurrent.atomic.AtomicLong
  * workers, one that polls between the two can claim the task once more
  * right after its report (ADR 0078).
  *
- * A connection handed to [adopt] is ignored, so code that enqueues inside
+ * A connection handed to [wrapConnection] is ignored, so code that enqueues inside
  * its own JDBC transaction runs unchanged. Like every store, it accepts
  * only its own transaction handles.
  *
@@ -72,23 +72,23 @@ public class InMemoryTaskStore<ID : Any>(
     private val limits = LinkedHashMap<String, Int>()
     private val blocks =
         InMemoryResourceBlockStore { transaction ->
-            require(transaction === NoTransaction) { formatForeignTransaction(transaction) }
+            require(transaction === NoTransaction) { formatForeignTransactionMessage(transaction) }
         }
     private val rates =
         InMemoryResourceRateStore { transaction ->
-            require(transaction === NoTransaction) { formatForeignTransaction(transaction) }
+            require(transaction === NoTransaction) { formatForeignTransactionMessage(transaction) }
         }
     private val recurrences =
         InMemoryCycleRecurrenceStore(lock, { transaction ->
             require(transaction === NoTransaction) {
-                formatForeignTransaction(transaction)
+                formatForeignTransactionMessage(transaction)
             }
         }) { type, createdBy ->
             cycleRows.values.any { it.type == type && it.createdBy == createdBy && !it.status.isFinal }
         }
     private val timeouts =
         InMemoryExecutionTimeoutStore { transaction ->
-            require(transaction === NoTransaction) { formatForeignTransaction(transaction) }
+            require(transaction === NoTransaction) { formatForeignTransactionMessage(transaction) }
         }
     private val sequence = AtomicLong()
 
@@ -126,18 +126,18 @@ public class InMemoryTaskStore<ID : Any>(
 
     override suspend fun <T> runInTransaction(block: (StoreTransaction) -> T): T = block(NoTransaction)
 
-    override fun adopt(connection: Connection): StoreTransaction = NoTransaction
+    override fun wrapConnection(connection: Connection): StoreTransaction = NoTransaction
 
     /** Runs [block] under the lock, after making sure [transaction] is this store's own handle (ADR 0006). */
     private inline fun <T> runLocked(
         transaction: StoreTransaction,
         block: () -> T,
     ): T {
-        require(transaction === NoTransaction) { formatForeignTransaction(transaction) }
+        require(transaction === NoTransaction) { formatForeignTransactionMessage(transaction) }
         return synchronized(lock, block)
     }
 
-    private fun formatForeignTransaction(transaction: StoreTransaction) =
+    private fun formatForeignTransactionMessage(transaction: StoreTransaction) =
         "transaction ${transaction::class.simpleName} is not from this store"
 
     private val archive = ArrayList<TaskRecord<ID>>()
@@ -159,7 +159,7 @@ public class InMemoryTaskStore<ID : Any>(
                     .firstOrNull { it.type == task.type && it.idempotencyKey == key }
                     ?.let { return InsertedTask(it.id, false, task.isReplacingWaiting && it.replaceIfWaiting(task)) }
             }
-            val id = task.id ?: idType.generate() ?: idType.fromSequence(sequence.incrementAndGet())
+            val id = task.id ?: idType.generate() ?: idType.createFromSequence(sequence.incrementAndGet())
             require(id !in rows) { "a task with id $id already exists" }
             rows[id] =
                 InMemoryRow(
@@ -194,7 +194,7 @@ public class InMemoryTaskStore<ID : Any>(
         transaction: StoreTransaction,
         ids: Collection<ID>,
         now: Instant,
-    ): Int = runLocked(transaction) { ids.mapNotNull { rows[it] }.promoteDue(now) }
+    ): Int = runLocked(transaction) { ids.mapNotNull { rows[it] }.promoteDueRows(now) }
 
     override fun lockTasksWithExpiredLock(
         transaction: StoreTransaction,
@@ -231,15 +231,18 @@ public class InMemoryTaskStore<ID : Any>(
         val wanted = limit.coerceAtLeast(0)
         for (row in this) {
             if (claimed.size >= wanted) break
-            if (row.mayRun(request.now)) claimed += row.claimFor(request.workerId, request.now, request.lockedUntil)
+            if (row.isWithinResourceLimit(request.now)) {
+                claimed +=
+                    row.claimForWorker(request.workerId, request.now, request.lockedUntil)
+            }
         }
         return claimed
     }
 
     /** Whether one more task of the row's resource may run; this store counts exactly, under its lock. */
-    private fun InMemoryRow<ID>.mayRun(now: Instant): Boolean {
+    private fun InMemoryRow<ID>.isWithinResourceLimit(now: Instant): Boolean {
         val resource = resource ?: return true
-        return countRunning(resource, now) < findLimit(resource)
+        return countRunning(resource, now) < resolveLimit(resource)
     }
 
     override fun countRunningPerResource(
@@ -265,10 +268,10 @@ public class InMemoryTaskStore<ID : Any>(
             (status == TaskStatus.CANCELLED && lockedUntil?.isAfter(now) == true)
 
     /** The longest matching limit, `LIKE` semantics with `%` and `_`; unlimited without a match. */
-    private fun findLimit(resource: String): Int =
+    private fun resolveLimit(resource: String): Int =
         limits.entries
             .filter { (pattern, _) -> patterns.getOrPut(pattern) { createLikeRegex(pattern) }.matches(resource) }
-            .maxByOrNull { resolveLikePattern(it.key).length }
+            .maxByOrNull { escapeTrailingBackslash(it.key).length }
             ?.value ?: Int.MAX_VALUE
 
     override fun readDueGroups(
@@ -277,7 +280,7 @@ public class InMemoryTaskStore<ID : Any>(
         request: StoreClaimRequest,
     ): List<ClaimGroup> =
         runLocked(transaction) {
-            findDueRows(request) { it.type in types && it.mayRun(request.now) }
+            findDueRows(request) { it.type in types && it.isWithinResourceLimit(request.now) }
                 .map { ClaimGroup(it.priority, it.type, it.lane) }
                 .distinct()
                 // Same order as PostgreSQL: nulls last, so the singles come after the lanes.
@@ -316,7 +319,7 @@ public class InMemoryTaskStore<ID : Any>(
         return filter.blockedPatterns.any { patterns.getOrPut(it) { createLikeRegex(it) }.matches(resource) }
     }
 
-    private fun InMemoryRow<ID>.claimFor(
+    private fun InMemoryRow<ID>.claimForWorker(
         workerId: String,
         now: Instant,
         lockedUntil: Instant,
@@ -420,40 +423,40 @@ public class InMemoryTaskStore<ID : Any>(
             row.provenance = outcome.provenance
             when (outcome) {
                 is TaskRunOutcome.Succeeded -> {
-                    row.settle(TaskStatus.SUCCEEDED, null, now, outcome.result)
+                    row.writeOutcome(TaskStatus.SUCCEEDED, null, now, outcome.result)
                 }
 
                 is TaskRunOutcome.Rejected -> {
-                    row.settle(TaskStatus.FAILED, null, now, outcome.result, outcome.reason)
+                    row.writeOutcome(TaskStatus.FAILED, null, now, outcome.result, outcome.reason)
                 }
 
                 is TaskRunOutcome.Failed -> {
-                    row.settle(TaskStatus.FAILED, outcome.error, now, null)
+                    row.writeOutcome(TaskStatus.FAILED, outcome.error, now, null)
                 }
 
                 is TaskRunOutcome.HandedOver -> {
-                    row.settle(TaskStatus.ON_HOLD, null, null, null, outcome.reason, true)
+                    row.writeOutcome(TaskStatus.ON_HOLD, null, null, null, outcome.reason, true)
                 }
 
                 is TaskRunOutcome.Retry -> {
-                    row.settle(TaskStatus.SCHEDULED, outcome.error, null, null)
+                    row.writeOutcome(TaskStatus.SCHEDULED, outcome.error, null, null)
                     row.runAt = outcome.runAt
                 }
 
                 is TaskRunOutcome.Deferred -> {
-                    row.settle(TaskStatus.SCHEDULED, null, null, null, outcome.reason, true)
+                    row.writeOutcome(TaskStatus.SCHEDULED, null, null, null, outcome.reason, true)
                     row.runAt = outcome.runAt.also { row.attempts-- }
                 }
 
                 is TaskRunOutcome.Blocked -> {
-                    row.settle(TaskStatus.PENDING, null, null, null, outcome.reason, true)
+                    row.writeOutcome(TaskStatus.PENDING, null, null, null, outcome.reason, true)
                     row.runAt = now.also { row.attempts-- }
                 }
             }
             true
         }
 
-    override fun release(
+    override fun releaseClaim(
         transaction: StoreTransaction,
         id: ID,
         expectedVersion: Long,
@@ -510,7 +513,7 @@ public class InMemoryTaskStore<ID : Any>(
                     .groupBy { it.type to it.status }
                     .map { (key, group) ->
                         val dueRunTimes = group.map { it.runAt }.filter { !it.isAfter(now) }
-                        Backlog.Row(key.first, key.second, group.size.toLong(), dueRunTimes.minOrNull())
+                        Backlog.BacklogCountRow(key.first, key.second, group.size.toLong(), dueRunTimes.minOrNull())
                     }
             Backlog.of(rows)
         }
@@ -561,7 +564,7 @@ public class InMemoryTaskStore<ID : Any>(
         actor: String,
         now: Instant,
     ) {
-        release(now)
+        resumeRow(now)
         resumedBy = actor
         resumedAt = now
     }
@@ -580,8 +583,8 @@ public class InMemoryTaskStore<ID : Any>(
     }
 
     /** Back to PENDING when due, to SCHEDULED when the run time lies ahead, as [OperatorMoveUtils] describes it. */
-    private fun InMemoryRow<ID>.release(now: Instant) {
-        status = OperatorMoveUtils.resolveReleaseStatus(runAt, now)
+    private fun InMemoryRow<ID>.resumeRow(now: Instant) {
+        status = OperatorMoveUtils.resolveResumeStatus(runAt, now)
         statusReason = null
         finishedAt = null
         unlock()
@@ -602,7 +605,7 @@ public class InMemoryTaskStore<ID : Any>(
         limit: Int,
     ): Int =
         runLocked(transaction) {
-            findExpired(type, statuses, finishedBefore, limit).onEach { rows.remove(it.id) }.size
+            findRowsPastRetention(type, statuses, finishedBefore, limit).onEach { rows.remove(it.id) }.size
         }
 
     override fun archiveFinished(
@@ -622,14 +625,14 @@ public class InMemoryTaskStore<ID : Any>(
         archiveTable: String,
     ): Int =
         runLocked(transaction) {
-            findExpired(type, statuses, finishedBefore, limit)
+            findRowsPastRetention(type, statuses, finishedBefore, limit)
                 .onEach {
                     rows.remove(it.id)
                     archive += it.toRecord()
                 }.size
         }
 
-    private fun findExpired(
+    private fun findRowsPastRetention(
         type: String,
         statuses: Set<TaskStatus>,
         finishedBefore: Instant,
@@ -646,7 +649,7 @@ public class InMemoryTaskStore<ID : Any>(
     ): ID =
         runLocked(transaction) {
             requirePredecessor(cycle.predecessorId)
-            val id = cycle.id ?: idType.generate() ?: idType.fromSequence(cycleSequence.incrementAndGet())
+            val id = cycle.id ?: idType.generate() ?: idType.createFromSequence(cycleSequence.incrementAndGet())
             require(id !in cycleRows) { "a cycle with id $id already exists" }
             cycleRows[id] =
                 InMemoryCycleRow(
@@ -738,7 +741,7 @@ public class InMemoryTaskStore<ID : Any>(
      * [start] calls the cycle source, code of the application. A source that waits for another thread
      * that uses this store does not return: that thread waits for the lock the start holds.
      */
-    override fun <T> runPlannedCycleStart(
+    override fun <T> runExclusiveCycleStart(
         transaction: StoreTransaction,
         id: ID,
         start: () -> T,
@@ -781,7 +784,7 @@ public class InMemoryTaskStore<ID : Any>(
                 }
         }
 
-    /** One process and one lock object: the row is read; [runPlannedCycleStart] holds the lock over a start. */
+    /** One process and one lock object: the row is read; [runExclusiveCycleStart] holds the lock over a start. */
     override fun lockDueCycle(
         transaction: StoreTransaction,
         id: ID,
@@ -801,7 +804,7 @@ public class InMemoryTaskStore<ID : Any>(
             true
         }
 
-    override fun pausePlannedCycle(
+    override fun updatePausedMark(
         transaction: StoreTransaction,
         id: ID,
         paused: Boolean,
@@ -894,7 +897,7 @@ public class InMemoryTaskStore<ID : Any>(
     override fun readLimits(transaction: StoreTransaction): List<ResourceLimit> =
         runLocked(transaction) { limits.map { ResourceLimit(it.key, it.value) }.sortedBy { it.name } }
 
-    override fun lockClaims(transaction: StoreTransaction) {
+    override fun acquireClaimLock(transaction: StoreTransaction) {
         // one process, one lock object: claims are exact without it
         runLocked(transaction) {}
     }
@@ -948,7 +951,7 @@ public class InMemoryTaskStore<ID : Any>(
                 .size
         }
 
-    override fun releaseLane(
+    override fun resumeLaneAfterPause(
         transaction: StoreTransaction,
         lane: String,
         reason: String,
@@ -957,7 +960,7 @@ public class InMemoryTaskStore<ID : Any>(
         runLocked(transaction) {
             rows.values
                 .filter { it.lane == lane && it.status == TaskStatus.ON_HOLD && it.statusReason == reason }
-                .onEach { it.release(now) }
+                .onEach { it.resumeRow(now) }
                 .size
         }
 
@@ -973,7 +976,7 @@ public class InMemoryTaskStore<ID : Any>(
                 .size
         }
 
-    override fun countLane(
+    override fun countTasksByStatus(
         transaction: StoreTransaction,
         lane: String,
     ): Map<TaskStatus, Int> =

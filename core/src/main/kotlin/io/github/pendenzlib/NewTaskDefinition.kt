@@ -24,41 +24,41 @@ internal class NewTaskDefinition<ID : Any>(
 )
 
 /**
- * The row for [payload] at [now]: status by hold rule and run time, resource by spec or type. A taken key
+ * The row for [payload] at [now]: status by hold rule and run time, resource by definition or type. A taken key
  * replaces a waiting row when the type says so and [replaceable] allows it (ADR 0044).
  */
 internal fun <ID : Any, P : Any> TaskType<P>.createNewTask(
     payload: P,
-    spec: NewTaskDefinition<ID>,
+    definition: NewTaskDefinition<ID>,
     now: Instant,
     replaceable: Boolean = true,
 ): NewTask<ID> {
-    val due = spec.runAt ?: now
-    val reason = holdOnEnqueueRule.evaluateChecked(spec.createdBy, payload)
+    val due = definition.runAt ?: now
+    val reason = holdOnEnqueueRule.evaluateChecked(definition.createdBy, payload)
     val status =
         when {
             reason != null -> TaskStatus.ON_HOLD
-            due.isDue(now) -> TaskStatus.PENDING
+            !due.isAfter(now) -> TaskStatus.PENDING
             else -> TaskStatus.SCHEDULED
         }
     return NewTask(
-        id = spec.id,
+        id = definition.id,
         type = name,
         payload = encode(payload),
         runAt = due,
         status = status,
         createdAt = now,
-        idempotencyKey = spec.idempotencyKey,
-        createdBy = spec.createdBy,
+        idempotencyKey = definition.idempotencyKey,
+        createdBy = definition.createdBy,
         payloadVersion = version,
-        lane = spec.lane,
-        priority = spec.priority,
-        resource = if (spec.isWithoutResource) null else spec.resource ?: resource.resolveResource(payload),
-        parentId = spec.parentId,
-        correlationId = spec.correlationId,
+        lane = definition.lane,
+        priority = definition.priority,
+        resource = if (definition.isWithoutResource) null else definition.resource ?: resource.resolveResource(payload),
+        parentId = definition.parentId,
+        correlationId = definition.correlationId,
         preview = preview?.invoke(payload),
         isReplacingWaiting =
-            replaceable && duplicateKeyAction == DuplicateKeyAction.REPLACE && spec.idempotencyKey != null,
+            replaceable && duplicateKeyAction == DuplicateKeyAction.REPLACE && definition.idempotencyKey != null,
         statusReason = reason,
     )
 }

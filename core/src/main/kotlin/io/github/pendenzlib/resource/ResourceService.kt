@@ -1,10 +1,10 @@
 package io.github.pendenzlib.resource
 
+import io.github.pendenzlib.store.LikePatternUtils.createExactLikePattern
 import io.github.pendenzlib.store.ResourceBlockStore
 import io.github.pendenzlib.store.ResourceLimitStore
 import io.github.pendenzlib.store.ResourceRateStore
 import io.github.pendenzlib.store.TaskStore
-import io.github.pendenzlib.store.createExactLikePattern
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant

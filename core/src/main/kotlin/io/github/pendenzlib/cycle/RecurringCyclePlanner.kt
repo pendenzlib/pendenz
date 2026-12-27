@@ -1,10 +1,10 @@
 package io.github.pendenzlib.cycle
 
+import io.github.pendenzlib.CancellationUtils.rethrowWhenStopped
 import io.github.pendenzlib.FailureLogLimiter
 import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.listener.QueueOperation
 import io.github.pendenzlib.listener.TaskListener
-import io.github.pendenzlib.rethrowWhenStopped
 import io.github.pendenzlib.store.CycleRecurrenceStore
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.NewCycle
@@ -47,7 +47,7 @@ internal class RecurringCyclePlanner<ID : Any>(
         if (sources.isEmpty()) return
         val types =
             store.runInReadTransaction { transaction ->
-                recurrences.readTypesToPlanFor(transaction, sources, RecurrenceCreatorUtils.CREATOR_PREFIX)
+                recurrences.readTypesWithoutOpenCycle(transaction, sources, RecurrenceCreatorUtils.CREATOR_PREFIX)
             }
         var failed = 0
         var first: Pair<String, Exception>? = null
@@ -93,7 +93,10 @@ internal class RecurringCyclePlanner<ID : Any>(
         withContext(NonCancellable) {
             val planned =
                 store.runInTransaction { transaction ->
-                    recurrences.runPlanning(transaction, type) { planNextCycle(transaction, recurrences, cycles, type) }
+                    recurrences.runExclusivePlanning(
+                        transaction,
+                        type,
+                    ) { planNextCycle(transaction, recurrences, cycles, type) }
                 }
                     ?: return@withContext
             store.runAfterCommit { listener.onCycleMoved(planned) }
@@ -112,9 +115,9 @@ internal class RecurringCyclePlanner<ID : Any>(
         cycles: CycleStore<ID>,
         type: String,
     ): CycleEvent<ID>? {
-        val setting = recurrences.lockEnabled(transaction, type) ?: return null
+        val setting = recurrences.lockEnabledRecurrence(transaction, type) ?: return null
         val recurrence = setting.toRecurrence()
-        val creator = RecurrenceCreatorUtils.createCreator(type)
+        val creator = RecurrenceCreatorUtils.formatCreator(type)
         val last = cycles.findNewestCycle(transaction, type, creator)
         if (last != null && !last.status.isFinal) return null
         val now = clock.instant()

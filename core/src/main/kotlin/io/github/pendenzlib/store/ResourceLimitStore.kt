@@ -33,5 +33,5 @@ public interface ResourceLimitStore {
      * Serialises claims across workers for the rest of the transaction, so
      * that two polls cannot both count below a limit and both claim.
      */
-    public fun lockClaims(transaction: StoreTransaction)
+    public fun acquireClaimLock(transaction: StoreTransaction)
 }

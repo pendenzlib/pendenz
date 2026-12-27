@@ -110,8 +110,8 @@ class PromotionTest {
     private val clock = MutableClock()
     private val inner = InMemoryTaskStore(IdType.BIGINT)
     private val store = Refusing(inner)
-    private val closeInvoiceType = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
-    private val archiveInvoiceType = TaskType.json<Invoice>("archive-invoice", retryPolicy = NoRetryPolicy)
+    private val closeInvoiceType = TaskType.withJsonPayload<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
+    private val archiveInvoiceType = TaskType.withJsonPayload<Invoice>("archive-invoice", retryPolicy = NoRetryPolicy)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()
 

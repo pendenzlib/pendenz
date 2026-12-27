@@ -90,7 +90,7 @@ public class TaskContext<ID : Any>
             type: TaskType<P>,
             payload: P,
         ) {
-            followUp(type, payload) {}
+            addFollowUp(type, payload) {}
         }
 
         /**
@@ -107,7 +107,7 @@ public class TaskContext<ID : Any>
             payload: P,
             configure: EnqueueOptions.Builder<ID>.() -> Unit,
         ) {
-            followUp(type, payload, configure)
+            addFollowUp(type, payload, configure)
         }
 
         /** Enqueues a follow-up with the attributes [configure] sets, for Java: `o -> o.runAt(inAWeek)`. */
@@ -116,11 +116,11 @@ public class TaskContext<ID : Any>
             payload: P,
             configure: Consumer<EnqueueOptions.Builder<ID>>,
         ) {
-            followUp(type, payload, configure::accept)
+            addFollowUp(type, payload, configure::accept)
         }
 
         /** Collects a follow-up whose options start with what it inherits; [set] may change them. */
-        private fun <P : Any> followUp(
+        private fun <P : Any> addFollowUp(
             type: TaskType<P>,
             payload: P,
             set: (EnqueueOptions.Builder<ID>) -> Unit,

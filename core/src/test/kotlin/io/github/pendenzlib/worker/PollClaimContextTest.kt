@@ -105,7 +105,7 @@ class PollClaimContextTest {
     private suspend fun <T> poll(use: (ClaimContext<Long>) -> T): T =
         store.runInTransaction { transaction: StoreTransaction ->
             val limits = store.resourceLimits!!
-            limits.lockClaims(transaction)
+            limits.acquireClaimLock(transaction)
             val tally =
                 ResourceLimitTracker(store.countRunningPerResource(transaction, now), limits.readLimits(transaction))
             use(

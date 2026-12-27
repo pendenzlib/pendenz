@@ -27,7 +27,7 @@ class InMemoryModeTest {
             runBlocking<Unit> {
                 // Arrange
                 val greeted = CopyOnWriteArrayList<String>()
-                val greetType = TaskType.json<Greeting>("greet")
+                val greetType = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz { register(greetType) { _, payload -> greeted += payload.name } }
                 pendenz.enqueue(greetType, Greeting("Ada"))
                 pendenz.enqueue(greetType, Greeting("Bob"))
@@ -42,7 +42,7 @@ class InMemoryModeTest {
         @Test
         fun `runPending - nothing due - returns 0`() =
             runBlocking<Unit> {
-                val pendenz = pendenz { register(TaskType.json<Greeting>("greet")) { _, _ -> } }
+                val pendenz = pendenz { register(TaskType.withJsonPayload<Greeting>("greet")) { _, _ -> } }
 
                 val ran = pendenz.runPending()
 
@@ -53,7 +53,7 @@ class InMemoryModeTest {
         fun `runPending - handler throws - records SCHEDULED with the error instead of throwing`() =
             runBlocking<Unit> {
                 // Arrange
-                val greetType = TaskType.json<Greeting>("greet")
+                val greetType = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz { register(greetType) { _, _ -> error("mail server down") } }
                 val id = pendenz.enqueue(greetType, Greeting("Cleo"))
 
@@ -73,7 +73,7 @@ class InMemoryModeTest {
                 val retries = CopyOnWriteArrayList<Instant>()
                 val fiveMinutes =
                     ExponentialBackoffRetryPolicy(maxAttempts = 3, initialDelay = Duration.ofMinutes(5), jitter = 0.0)
-                val greetType = TaskType.json<Greeting>("greet", retryPolicy = fiveMinutes)
+                val greetType = TaskType.withJsonPayload<Greeting>("greet", retryPolicy = fiveMinutes)
                 val pendenz =
                     pendenz {
                         register(greetType) { _, _ -> error("mail server down") }
@@ -109,7 +109,7 @@ class InMemoryModeTest {
         fun `readBacklog - task waiting for its next attempt - counted under SCHEDULED`() =
             runBlocking<Unit> {
                 // Arrange
-                val greetType = TaskType.json<Greeting>("greet")
+                val greetType = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz { register(greetType) { _, _ -> error("mail server down") } }
                 pendenz.enqueue(greetType, Greeting("Cleo"))
                 pendenz.runPending()
@@ -126,7 +126,7 @@ class InMemoryModeTest {
         fun `runPending - scheduled task before its run time - runs nothing, the task stays SCHEDULED`() =
             runBlocking<Unit> {
                 // Arrange
-                val greetType = TaskType.json<Greeting>("greet")
+                val greetType = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz { register(greetType) { _, _ -> } }
                 val id = pendenz.enqueue(greetType, Greeting("Dan")) { runAt = clock.now.plus(Duration.ofHours(1)) }
 
@@ -141,7 +141,7 @@ class InMemoryModeTest {
         fun `runPending - clock passed the run time of a scheduled task - runs it to SUCCEEDED`() =
             runBlocking<Unit> {
                 // Arrange
-                val greetType = TaskType.json<Greeting>("greet")
+                val greetType = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz { register(greetType) { _, _ -> } }
                 val id = pendenz.enqueue(greetType, Greeting("Dan")) { runAt = clock.now.plus(Duration.ofHours(1)) }
                 clock.advance(Duration.ofHours(1))
@@ -160,7 +160,7 @@ class InMemoryModeTest {
                 val calls = CopyOnWriteArrayList<Int>()
                 val fiveMinutes =
                     ExponentialBackoffRetryPolicy(maxAttempts = 3, initialDelay = Duration.ofMinutes(5), jitter = 0.0)
-                val flakyType = TaskType.json<Greeting>("flaky", retryPolicy = fiveMinutes)
+                val flakyType = TaskType.withJsonPayload<Greeting>("flaky", retryPolicy = fiveMinutes)
                 val pendenz =
                     pendenz {
                         register(flakyType) { ctx, _ ->
@@ -188,7 +188,7 @@ class InMemoryModeTest {
             runBlocking<Unit> {
                 // Arrange
                 val seen = CopyOnWriteArrayList<Pair<Instant, Instant>>()
-                val greetType = TaskType.json<Greeting>("greet")
+                val greetType = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz { register(greetType) { ctx, _ -> seen += ctx.dueAt to ctx.claimedAt } }
                 val dueAt = clock.now.plus(Duration.ofHours(1))
                 pendenz.enqueue(greetType, Greeting("Ada")) { runAt = dueAt }

@@ -39,7 +39,7 @@ class PostgresSchemaCheckTest {
 
     /** Its resource seeds a limit and a rate under its name when a worker starts. */
     private val closeInvoiceType =
-        TaskType.json<Invoice>(
+        TaskType.withJsonPayload<Invoice>(
             "close-invoice",
             resource =
                 TaskResourceAssignment.fixed(
@@ -51,7 +51,7 @@ class PostgresSchemaCheckTest {
         )
 
     /** A type without a resource, for the queues of a test that have the task table alone. */
-    private val archiveInvoiceType = TaskType.json<Invoice>("archive-invoice")
+    private val archiveInvoiceType = TaskType.withJsonPayload<Invoice>("archive-invoice")
 
     private lateinit var task: TaskTable<Long>
     private lateinit var cycles: CycleTable<Long>
@@ -212,7 +212,7 @@ class PostgresSchemaCheckTest {
         fun `check - fixed resource without a limit or a rate, narrow limit and rate tables - no finding`() {
             // Arrange: nothing seeds the name into these tables
             val unlimitedType =
-                TaskType.json<Invoice>(
+                TaskType.withJsonPayload<Invoice>(
                     "send-statement",
                     resource = TaskResourceAssignment.fixed("statement-printer"),
                 )
@@ -234,7 +234,10 @@ class PostgresSchemaCheckTest {
         ) {
             // Arrange: the resource itself has 11 characters and fits both widths
             val mailType =
-                TaskType.json<Invoice>("mail-invoice", resource = TaskResourceAssignment.fixed("mail_server"))
+                TaskType.withJsonPayload<Invoice>(
+                    "mail-invoice",
+                    resource = TaskResourceAssignment.fixed("mail_server"),
+                )
             db.sql("""ALTER TABLE "${blocks.name}" ALTER COLUMN name TYPE varchar($width)""")
 
             // Act
@@ -251,7 +254,7 @@ class PostgresSchemaCheckTest {
         fun `check - resource per payload seeds a limit under a pattern, limit table too narrow for it - an error`() {
             // Arrange
             val perCustomerType =
-                TaskType.json<Invoice>(
+                TaskType.withJsonPayload<Invoice>(
                     "mail-invoice",
                     resource =
                         TaskResourceAssignment.FromPayload(

@@ -1,11 +1,11 @@
 package io.github.pendenzlib.store.memory
 
 import io.github.pendenzlib.resource.ResourceRate
+import io.github.pendenzlib.store.LikePatternUtils.createLikeRegex
+import io.github.pendenzlib.store.LikePatternUtils.escapeTrailingBackslash
 import io.github.pendenzlib.store.ResourceExclusion
 import io.github.pendenzlib.store.ResourceRateStore
 import io.github.pendenzlib.store.StoreTransaction
-import io.github.pendenzlib.store.createLikeRegex
-import io.github.pendenzlib.store.resolveLikePattern
 import java.time.Instant
 import java.util.TreeMap
 
@@ -20,10 +20,10 @@ internal class InMemoryResourceRateStore(
     private val requireOwn: (StoreTransaction) -> Unit,
 ) : ResourceRateStore {
     private val rows = TreeMap<String, ResourceRate>()
-    private val starts = ArrayList<Start>()
+    private val starts = ArrayList<ResourceStartRow>()
     private val patterns = HashMap<String, Regex>()
 
-    private class Start(
+    private class ResourceStartRow(
         val resource: String,
         val startedAt: Instant,
     )
@@ -72,7 +72,7 @@ internal class InMemoryResourceRateStore(
         transaction: StoreTransaction,
         resources: List<String>,
         now: Instant,
-    ): Unit = runLocked(transaction) { resources.forEach { starts += Start(it, now) } }
+    ): Unit = runLocked(transaction) { resources.forEach { starts += ResourceStartRow(it, now) } }
 
     override fun deleteStartsBefore(
         transaction: StoreTransaction,
@@ -88,5 +88,5 @@ internal class InMemoryResourceRateStore(
     private fun findRate(resource: String): ResourceRate? =
         rows.values
             .filter { patterns.getOrPut(it.name) { createLikeRegex(it.name) }.matches(resource) }
-            .maxByOrNull { resolveLikePattern(it.name).length }
+            .maxByOrNull { escapeTrailingBackslash(it.name).length }
 }

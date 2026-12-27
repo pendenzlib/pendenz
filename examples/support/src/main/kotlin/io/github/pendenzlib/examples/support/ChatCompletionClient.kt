@@ -14,7 +14,7 @@ import java.time.Duration
  * JDK's own HTTP client: a local model in Ollama or LM Studio, or any cloud
  * provider with that API.
  */
-class ChatCompletions(
+class ChatCompletionClient(
     val baseUrl: String,
     val model: String,
     private val apiKey: String? = null,
@@ -57,8 +57,8 @@ class ChatCompletions(
         fun fromEnvironment(
             prefix: String,
             env: Map<String, String> = System.getenv(),
-        ): ChatCompletions =
-            ChatCompletions(
+        ): ChatCompletionClient =
+            ChatCompletionClient(
                 baseUrl = env["${prefix}_MODEL_URL"] ?: "http://localhost:11434/v1",
                 model = env["${prefix}_MODEL"] ?: "qwen3:8b",
                 apiKey = env["${prefix}_API_KEY"],

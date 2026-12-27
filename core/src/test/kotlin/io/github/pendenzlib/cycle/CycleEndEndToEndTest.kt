@@ -53,7 +53,7 @@ class CycleEndEndToEndTest {
 
     private val columns = listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT))
     private val sendInvoiceType =
-        TaskType.columns(
+        TaskType.withColumnPayload(
             "send-invoice",
             columns,
             toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
@@ -400,11 +400,11 @@ class CycleEndEndToEndTest {
                 lockDueCycle = lockDueCycle,
                 startPlannedCycle = startPlannedCycle,
                 replanCycle = replanCycle,
-                pausePlannedCycle = pausePlannedCycle,
+                updatePausedMark = updatePausedMark,
                 holdLane = holdLane,
-                releaseLane = releaseLane,
+                resumeLaneAfterPause = resumeLaneAfterPause,
                 cancelLane = cancelLane,
-                countLane = countLane,
+                countTasksByStatus = countTasksByStatus,
                 lockFinishableCycles = lockFinishableCycles,
                 finishCycles = finishCycles,
                 finishedCycles = finishedCycles,

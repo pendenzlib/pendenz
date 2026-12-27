@@ -48,9 +48,9 @@ import javax.sql.DataSource
 @ConditionalOnSingleCandidate(DataSource::class)
 @EnableConfigurationProperties(PendenzProperties::class)
 @Import(
-    PendenzAutoConfiguration.BigintQueue::class,
-    PendenzAutoConfiguration.UuidQueue::class,
-    PendenzAutoConfiguration.Worker::class,
+    PendenzAutoConfiguration.BigintQueueConfiguration::class,
+    PendenzAutoConfiguration.UuidQueueConfiguration::class,
+    PendenzAutoConfiguration.WorkerConfiguration::class,
     PendenzMetricsConfiguration::class,
     PendenzHealthConfiguration::class,
     PendenzNotifyConfiguration::class,
@@ -82,7 +82,7 @@ public class PendenzAutoConfiguration {
 
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnProperty(name = ["pendenz.id-type"], havingValue = "bigint", matchIfMissing = true)
-    internal class BigintQueue {
+    internal class BigintQueueConfiguration {
         @Bean
         @ConditionalOnMissingBean(TaskTable::class)
         fun pendenzTaskTable(properties: PendenzProperties): TaskTable<Long> =
@@ -111,7 +111,7 @@ public class PendenzAutoConfiguration {
 
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnProperty(name = ["pendenz.id-type"], havingValue = "uuid")
-    internal class UuidQueue {
+    internal class UuidQueueConfiguration {
         @Bean
         @ConditionalOnMissingBean(TaskTable::class)
         fun pendenzTaskTable(properties: PendenzProperties): TaskTable<UUID> =
@@ -140,7 +140,7 @@ public class PendenzAutoConfiguration {
 
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnBooleanProperty(name = ["pendenz.worker.enabled"], matchIfMissing = true)
-    internal class Worker {
+    internal class WorkerConfiguration {
         // No back-off: the worker is switched off with pendenz.worker.enabled=false, not replaced
         @Bean
         fun pendenzWorkerLifecycle(

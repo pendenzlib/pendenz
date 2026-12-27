@@ -224,12 +224,12 @@ internal class JdbcCycleStore<ID : Any>(
             bind.setId(id)
         } == 1
 
-    override fun pausePlannedCycle(
+    override fun updatePausedMark(
         transaction: StoreTransaction,
         id: ID,
         paused: Boolean,
     ): Boolean =
-        transaction.jdbc.update(sql.pausePlannedCycle) { bind ->
+        transaction.jdbc.update(sql.updatePausedMark) { bind ->
             bind.setBoolean(paused)
             bind.setId(id)
             bind.setBoolean(paused)
@@ -264,13 +264,13 @@ internal class JdbcCycleStore<ID : Any>(
         }
     }
 
-    override fun releaseLane(
+    override fun resumeLaneAfterPause(
         transaction: StoreTransaction,
         lane: String,
         reason: String,
         now: Instant,
     ): Int =
-        transaction.jdbc.update(sql.releaseLane) { bind ->
+        transaction.jdbc.update(sql.resumeLaneAfterPause) { bind ->
             bind.setInstant(now)
             bind.setString(reason)
             bind.setString(lane)
@@ -290,11 +290,11 @@ internal class JdbcCycleStore<ID : Any>(
         }
     }
 
-    override fun countLane(
+    override fun countTasksByStatus(
         transaction: StoreTransaction,
         lane: String,
     ): Map<TaskStatus, Int> =
-        transaction.jdbc.runQuery(sql.countLane, { bind -> bind.setString(lane) }) { resultSet ->
+        transaction.jdbc.runQuery(sql.countTasksByStatus, { bind -> bind.setString(lane) }) { resultSet ->
             buildMap {
                 while (resultSet.next()) {
                     put(

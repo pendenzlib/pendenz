@@ -8,7 +8,7 @@ import org.flywaydb.core.Flyway
 /**
  * Where an example's tables live: a database named by the environment, or
  * an embedded one. A process started by an example, such as the helpdesk
- * the agent starts, gets the same access through [environment].
+ * the agent starts, gets the same access through [toEnvironment].
  */
 data class DatabaseAccess(
     val jdbcUrl: String,
@@ -17,7 +17,7 @@ data class DatabaseAccess(
     /** A schema of its own, for tests that run side by side; the user's default schema when null. */
     val schema: String? = null,
 ) {
-    fun dataSource(poolSize: Int = DEFAULT_POOL_SIZE): HikariDataSource {
+    fun createDataSource(poolSize: Int = DEFAULT_POOL_SIZE): HikariDataSource {
         val config = HikariConfig()
         config.jdbcUrl = jdbcUrl
         config.username = user
@@ -44,7 +44,7 @@ data class DatabaseAccess(
     }
 
     /** The variables [fromEnvironment] reads back. */
-    fun environment(): Map<String, String> =
+    fun toEnvironment(): Map<String, String> =
         listOfNotNull(
             URL to jdbcUrl,
             USER to user,

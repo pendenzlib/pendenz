@@ -50,7 +50,7 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
 
   `toBuilder()` starts from an existing type, for a variant under
   another name with `name(...)` or to set the other aspects of a type
-  made with `TaskType.columns`, below. The 4 is a
+  made with `TaskType.withColumnPayload`, below. The 4 is a
   [limit](concepts.md#resource-limits) on how many tasks of the resource
   run at once, across all workers. It needs `enableResourceLimits()` on
   the builder of the queue and the limit table; without the call
@@ -89,7 +89,7 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   ([`guide.md`](guide.md)):
 
   ```java
-  TaskType<SendInvoice> sendInvoiceType = TaskType.columns(
+  TaskType<SendInvoice> sendInvoiceType = TaskType.withColumnPayload(
           "send-invoice",
           List.of(new PayloadColumn("invoice_id", SqlType.BIGINT), new PayloadColumn("customer", SqlType.TEXT)),
           p -> Map.of("invoice_id", p.invoiceId(), "customer", p.customer()),
@@ -102,7 +102,7 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   lambda's parameter:
 
   ```java
-  TaskType<SendInvoice> sendInvoiceType = TaskType.columns(
+  TaskType<SendInvoice> sendInvoiceType = TaskType.withColumnPayload(
                   "send-invoice",
                   List.of(new PayloadColumn("invoice_id", SqlType.BIGINT), new PayloadColumn("customer", SqlType.TEXT)),
                   (SendInvoice p) -> Map.of("invoice_id", p.invoiceId(), "customer", p.customer()),

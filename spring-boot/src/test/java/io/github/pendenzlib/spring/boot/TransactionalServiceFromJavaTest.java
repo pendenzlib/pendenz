@@ -83,7 +83,7 @@ class TransactionalServiceFromJavaTest {
 
         @Bean
         TaskRegistration<Long> sendInvoice() {
-            return TaskRegistration.blocking(Billing.SEND_INVOICE_TYPE, (ctx, invoice) -> {});
+            return TaskRegistration.ofBlocking(Billing.SEND_INVOICE_TYPE, (ctx, invoice) -> {});
         }
 
         @Bean

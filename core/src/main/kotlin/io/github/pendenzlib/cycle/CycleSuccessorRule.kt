@@ -30,9 +30,9 @@ internal object SuccessorCreatorUtils {
     const val CREATOR_PREFIX: String = "successor:"
 
     /** The creator of every cycle that a rule plans behind a cycle of the type [predecessor]. */
-    fun createCreator(predecessor: String): String = CREATOR_PREFIX + predecessor
+    fun formatCreator(predecessor: String): String = CREATOR_PREFIX + predecessor
 
-    fun requireNotReserved(
+    fun requireUnreservedPrefix(
         valueName: String,
         value: String?,
     ) {
@@ -44,10 +44,10 @@ internal object SuccessorCreatorUtils {
 
 /** The creators the queue writes by itself: no caller may pass one (ADR 0033, ADR 0059, ADR 0067). */
 internal object ReservedCreatorCheck {
-    fun requireNone(createdBy: String?) {
-        ScheduleCreatorUtils.requireNotReserved("createdBy", createdBy)
-        RecurrenceCreatorUtils.requireNotReserved("createdBy", createdBy)
-        SuccessorCreatorUtils.requireNotReserved("createdBy", createdBy)
+    fun requireNotReserved(createdBy: String?) {
+        ScheduleCreatorUtils.requireUnreservedPrefix("createdBy", createdBy)
+        RecurrenceCreatorUtils.requireUnreservedPrefix("createdBy", createdBy)
+        SuccessorCreatorUtils.requireUnreservedPrefix("createdBy", createdBy)
     }
 }
 
@@ -96,7 +96,7 @@ internal object CycleSuccessorRuleCheck {
     private fun requireNoCircle(rules: Map<String, List<CycleSuccessorRule>>) {
         val clear = HashSet<String>()
 
-        fun follow(
+        fun visitSuccessors(
             type: String,
             way: List<String>,
         ) {
@@ -105,9 +105,9 @@ internal object CycleSuccessorRuleCheck {
                 "the rules of cycleAfter() form a circle: $circle; the cycles would follow each other without end"
             }
             if (type in clear) return
-            rules[type].orEmpty().forEach { follow(it.type, way + type) }
+            rules[type].orEmpty().forEach { visitSuccessors(it.type, way + type) }
             clear += type
         }
-        rules.keys.forEach { follow(it, emptyList()) }
+        rules.keys.forEach { visitSuccessors(it, emptyList()) }
     }
 }

@@ -24,7 +24,7 @@ import java.util.UUID
 internal class PendenzMetricsConfiguration {
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnProperty(name = ["pendenz.id-type"], havingValue = "bigint", matchIfMissing = true)
-    class Bigint {
+    class BigintMetricsConfiguration {
         @Bean
         @ConditionalOnMissingBean(PendenzMetrics::class)
         fun pendenzMetrics(registry: MeterRegistry): PendenzMetrics<Long> = PendenzMetrics(registry)
@@ -32,7 +32,7 @@ internal class PendenzMetricsConfiguration {
 
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnProperty(name = ["pendenz.id-type"], havingValue = "uuid")
-    class Uuid {
+    class UuidMetricsConfiguration {
         @Bean
         @ConditionalOnMissingBean(PendenzMetrics::class)
         fun pendenzMetrics(registry: MeterRegistry): PendenzMetrics<UUID> = PendenzMetrics(registry)
@@ -42,7 +42,7 @@ internal class PendenzMetricsConfiguration {
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnProperty(name = ["pendenz.metrics.backlog-interval"])
     @ConditionalOnBooleanProperty(name = ["pendenz.worker.enabled"], matchIfMissing = true)
-    class Backlog {
+    class BacklogMetricsConfiguration {
         @Bean
         fun pendenzBacklogWatch(
             metrics: PendenzMetrics<*>,

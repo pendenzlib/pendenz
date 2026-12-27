@@ -54,7 +54,7 @@ class ExecutionTimeoutEndToEndTest {
     fun stopWorkers() = runBlocking<Unit> { workers.forEach { it.cancelAndJoin() } }
 
     private fun importOrders(inCode: Duration? = null): TaskType<Orders> =
-        TaskType.json<Orders>("import-orders", retryPolicy = NoRetryPolicy, executionTimeout = inCode)
+        TaskType.withJsonPayload<Orders>("import-orders", retryPolicy = NoRetryPolicy, executionTimeout = inCode)
 
     private fun queue(
         type: TaskType<Orders>,

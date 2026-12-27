@@ -29,19 +29,19 @@ class PostgresOperatorDdlGeneratorEndToEndTest {
         val name: String,
     )
 
-    private val greetType = TaskType.json<Greeting>("greet", retryPolicy = NoRetryPolicy)
+    private val greetType = TaskType.withJsonPayload<Greeting>("greet", retryPolicy = NoRetryPolicy)
     private val vettedType =
-        TaskType.json<Greeting>(
+        TaskType.withJsonPayload<Greeting>(
             "vetted",
             holdOnEnqueueRule = HoldOnEnqueueRule.always(SECOND_PAIR_OF_EYES),
         )
-    private val scoredType = TaskType.json<Greeting>("scored", retryPolicy = NoRetryPolicy)
+    private val scoredType = TaskType.withJsonPayload<Greeting>("scored", retryPolicy = NoRetryPolicy)
     private val shortNames =
-        TaskResultConfig.json<Greeting, Greeting> { _, greeting ->
+        TaskResultConfig.forJson<Greeting, Greeting> { _, greeting ->
             if (greeting.name.length <= SHORT) TaskResultVerdict.accept() else TaskResultVerdict.reject(NAME_TOO_LONG)
         }
     private val previewedType =
-        TaskType.json<Greeting>(
+        TaskType.withJsonPayload<Greeting>(
             "previewed",
             holdOnEnqueueRule =
                 HoldOnEnqueueRule.always(

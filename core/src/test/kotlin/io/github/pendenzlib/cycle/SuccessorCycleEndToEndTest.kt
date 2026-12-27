@@ -63,7 +63,7 @@ class SuccessorCycleEndToEndTest {
         name: String,
         retention: Retention = Retention.Keep,
     ): TaskType<Invoice> =
-        TaskType.columns(
+        TaskType.withColumnPayload(
             name,
             columns,
             toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
@@ -75,7 +75,7 @@ class SuccessorCycleEndToEndTest {
     private val sendInvoice = type("send-invoice")
     private val sendReminder = type("send-reminder")
     private val archive = type("archive-invoice")
-    private val startRunType = TaskType.json<InvoiceRun>("start-invoice-run", retryPolicy = NoRetryPolicy)
+    private val startRunType = TaskType.withJsonPayload<InvoiceRun>("start-invoice-run", retryPolicy = NoRetryPolicy)
     private val bySuccessor = "successor:send-invoice"
 
     private lateinit var suffix: String

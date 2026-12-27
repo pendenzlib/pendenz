@@ -33,7 +33,7 @@ class InvalidInvoiceException(
  * cannot be `@Transactional` with JDBC's transaction manager.
  */
 @Service
-class Invoices(
+class InvoiceService(
     private val repository: InvoiceRepository,
     private val pendenz: PendenzJava<Long>,
     private val mail: MailServer,
@@ -60,7 +60,7 @@ class Invoices(
      */
     fun send(id: Long) {
         if (repository.isSent(id)) return
-        mail.send(id, repository.customerOf(id))
+        mail.send(id, repository.readCustomer(id))
         repository.markSent(id)
     }
 }
@@ -102,7 +102,7 @@ class InvoiceRepository(
             }.optional()
             .orElse(null)
 
-    fun customerOf(id: Long): String =
+    fun readCustomer(id: Long): String =
         jdbc
             .sql("SELECT customer FROM invoice WHERE id = ?")
             .param(id)

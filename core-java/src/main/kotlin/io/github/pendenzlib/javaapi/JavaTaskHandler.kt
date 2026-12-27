@@ -73,7 +73,7 @@ internal suspend fun <T> runBlockingHandler(
     try {
         return runInterruptible(
             dispatcher,
-        ) { runWithInterruptUnwrapped(block).also { completed.set(CompletedCallResult(it)) } }
+        ) { runUnwrappingInterrupt(block).also { completed.set(CompletedCallResult(it)) } }
     } catch (exception: CancellationException) {
         return completed.get()?.value ?: throw exception
     }
@@ -87,7 +87,7 @@ internal suspend fun <T> runBlockingHandler(
  * clears it only for an interrupt of its own, so after one from elsewhere the thread would go back to its
  * pool interrupted and fail the next handler at its first wait.
  */
-private fun <T> runWithInterruptUnwrapped(block: () -> T): T =
+private fun <T> runUnwrappingInterrupt(block: () -> T): T =
     try {
         block()
     } catch (exception: UndeclaredThrowableException) {

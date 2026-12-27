@@ -71,7 +71,7 @@ class CustomMappingEndToEndTest {
             // Arrange
             val attempts = AtomicInteger()
             val immediately = ExponentialBackoffRetryPolicy(initialDelay = Duration.ZERO, jitter = 0.0)
-            val sendType = TaskType.json<Invoice>("send", retryPolicy = immediately)
+            val sendType = TaskType.withJsonPayload<Invoice>("send", retryPolicy = immediately)
             createTables(sendType)
             val pendenz =
                 queue {
@@ -93,7 +93,7 @@ class CustomMappingEndToEndTest {
         runBlocking<Unit> {
             // Arrange
             val sendType =
-                TaskType.json<Invoice>(
+                TaskType.withJsonPayload<Invoice>(
                     "send",
                     retryPolicy = NoRetryPolicy,
                     resource = TaskResourceAssignment.fixed("mail", maxRunning = 1),
@@ -132,7 +132,7 @@ class CustomMappingEndToEndTest {
     fun `planned cycle - renamed mapping - planned, changed, started and shown through the renamed columns`() =
         runBlocking<Unit> {
             // Arrange
-            val sendType = TaskType.json<Invoice>("send")
+            val sendType = TaskType.withJsonPayload<Invoice>("send")
             createTables(sendType)
             db.sql(PostgresDdlGenerator.createCycleProgressView(table, cycles))
             val pendenz =
@@ -164,7 +164,7 @@ class CustomMappingEndToEndTest {
     fun `task functions - columns named like their parameters and variables - every function changes its row`() =
         runBlocking<Unit> {
             // Arrange: two failed tasks of a finished cycle
-            val sendType = TaskType.json<Invoice>("send", retryPolicy = NoRetryPolicy)
+            val sendType = TaskType.withJsonPayload<Invoice>("send", retryPolicy = NoRetryPolicy)
             val pendenz = collidingQueue { register(sendType) { _, _ -> error("rejected by the mail server") } }
             pendenz.cycles.start(sendType, CycleTaskDefinition.of(listOf(Invoice("2026-0101"), Invoice("2026-0102"))))
             pendenz.runPending()
@@ -196,7 +196,7 @@ class CustomMappingEndToEndTest {
     fun `cycle cancel function - columns named like its parameters - cancels the cycle and its open tasks`() =
         runBlocking<Unit> {
             // Arrange
-            val sendType = TaskType.json<Invoice>("send")
+            val sendType = TaskType.withJsonPayload<Invoice>("send")
             val pendenz = collidingQueue { register(sendType) { _, _ -> } }
             val cycle =
                 pendenz.cycles.start(
@@ -229,7 +229,7 @@ class CustomMappingEndToEndTest {
             db.sql(PostgresDdlGenerator.createTable(tasks))
             db.sql(PostgresDdlGenerator.createCycleTable(runs))
             db.sql(PostgresOperatorDdlGenerator.createFunctions(tasks, runs))
-            val sendType = TaskType.json<Invoice>("send", retryPolicy = NoRetryPolicy)
+            val sendType = TaskType.withJsonPayload<Invoice>("send", retryPolicy = NoRetryPolicy)
             val pendenz =
                 Pendenz.create(tasks) {
                     dataSource(db.dataSource)
@@ -256,7 +256,7 @@ class CustomMappingEndToEndTest {
             val named = TaskTable(name = "$schema.Named", columnMapping = TaskColumnMapping(statusReason = "reason"))
             db.sql(PostgresDdlGenerator.createTable(named))
             db.sql(PostgresOperatorDdlGenerator.createFunctions(named))
-            val sendType = TaskType.json<Invoice>("send")
+            val sendType = TaskType.withJsonPayload<Invoice>("send")
             val pendenz =
                 Pendenz.create(named) {
                     dataSource(db.dataSource)

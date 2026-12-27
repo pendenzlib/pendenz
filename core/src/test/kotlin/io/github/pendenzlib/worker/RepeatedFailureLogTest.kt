@@ -60,7 +60,11 @@ class RepeatedFailureLogTest {
     }
 
     private val store = StoreThatCanFail(InMemoryTaskStore(IdType.BIGINT))
-    private val greetType = TaskType.json<Greeting>("greet", retention = Retention.delete(Duration.ofDays(7)))
+    private val greetType =
+        TaskType.withJsonPayload<Greeting>(
+            "greet",
+            retention = Retention.delete(Duration.ofDays(7)),
+        )
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()
     private val appender = ListAppender<ILoggingEvent>()

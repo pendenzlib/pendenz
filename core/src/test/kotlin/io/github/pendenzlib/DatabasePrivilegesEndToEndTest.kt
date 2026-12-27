@@ -46,7 +46,7 @@ class DatabasePrivilegesEndToEndTest {
         val number: Int,
     )
 
-    private val sendInvoiceType = TaskType.json<Invoice>("send-invoice")
+    private val sendInvoiceType = TaskType.withJsonPayload<Invoice>("send-invoice")
     private val mailServer = TaskResourceAssignment.fixed("mail-server")
     private val shortly = Duration.ofMillis(100)
 
@@ -134,7 +134,11 @@ class DatabasePrivilegesEndToEndTest {
         fun `retention that deletes - role that may also DELETE from the task table - removes the finished task`() =
             runBlocking<Unit> {
                 // Arrange
-                val fleetingType = TaskType.json<Invoice>("send-invoice", retention = Retention.delete(shortly))
+                val fleetingType =
+                    TaskType.withJsonPayload<Invoice>(
+                        "send-invoice",
+                        retention = Retention.delete(shortly),
+                    )
                 val asRole = roleWith(table.name to "SELECT, INSERT, UPDATE, DELETE")
                 val handled = AtomicBoolean()
                 val pendenz = queue(asRole) { register(fleetingType) { _, _ -> handled.set(true) } }
@@ -156,7 +160,11 @@ class DatabasePrivilegesEndToEndTest {
                 // Arrange
                 val archive = "${table.name}_archive"
                 db.sql("""CREATE TABLE "$archive" (LIKE "${table.name}" INCLUDING ALL EXCLUDING INDEXES)""")
-                val keptType = TaskType.json<Invoice>("send-invoice", retention = Retention.archive(shortly, archive))
+                val keptType =
+                    TaskType.withJsonPayload<Invoice>(
+                        "send-invoice",
+                        retention = Retention.archive(shortly, archive),
+                    )
                 val asRole = roleWith(table.name to "SELECT, INSERT, UPDATE, DELETE", archive to "INSERT")
                 val pendenz = queue(asRole) { register(keptType) { _, _ -> } }
 
@@ -213,7 +221,11 @@ class DatabasePrivilegesEndToEndTest {
         fun `retention - role that may also DELETE from the cycle table - removes the finished cycle with its tasks`() =
             runBlocking<Unit> {
                 // Arrange
-                val fleetingType = TaskType.json<Invoice>("send-invoice", retention = Retention.delete(shortly))
+                val fleetingType =
+                    TaskType.withJsonPayload<Invoice>(
+                        "send-invoice",
+                        retention = Retention.delete(shortly),
+                    )
                 val asRole =
                     roleWith(
                         table.name to "SELECT, INSERT, UPDATE, DELETE",
@@ -239,7 +251,7 @@ class DatabasePrivilegesEndToEndTest {
 
     @Nested
     inner class Resources {
-        private val sendMailType = TaskType.json<Invoice>("send-mail", resource = mailServer)
+        private val sendMailType = TaskType.withJsonPayload<Invoice>("send-mail", resource = mailServer)
 
         private fun Pendenz.Builder<Long>.enableResources() {
             enableResourceLimits(limitTable)
@@ -323,7 +335,7 @@ class DatabasePrivilegesEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val limitedType =
-                    TaskType.json<Invoice>(
+                    TaskType.withJsonPayload<Invoice>(
                         "send-mail",
                         resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 2),
                     )

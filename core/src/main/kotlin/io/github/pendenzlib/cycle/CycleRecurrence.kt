@@ -227,9 +227,9 @@ internal object RecurrenceCreatorUtils {
     const val CREATOR_PREFIX: String = "recurrence:"
 
     /** The creator of every cycle the recurrence of [type] plans; it finds them in the table. */
-    fun createCreator(type: String): String = CREATOR_PREFIX + type
+    fun formatCreator(type: String): String = CREATOR_PREFIX + type
 
-    fun requireNotReserved(
+    fun requireUnreservedPrefix(
         valueName: String,
         value: String?,
     ) {

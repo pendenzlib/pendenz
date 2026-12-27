@@ -41,7 +41,7 @@ private const val INITECH_INVOICE = 1003L
  * `PENDENZ_DB_PASSWORD`) when set, otherwise against an embedded PostgreSQL.
  */
 fun main() {
-    dataSource().use { runDemo(it) }
+    createDataSource().use { runDemo(it) }
 }
 
 /** The demo on [dataSource]: migrates, runs both rounds and stops its worker; the tables stay for a look. */
@@ -58,7 +58,7 @@ fun runDemo(dataSource: DataSource) =
         val pendenz =
             Pendenz.create(Billing.TABLE) {
                 dataSource(dataSource)
-                listener(LogEvents)
+                listener(LoggingTaskListener)
                 register(Billing.SEND_INVOICE_TYPE) { ctx, invoice -> mailServer.send(invoice, attempt = ctx.attempt) }
             }
         val options =
@@ -147,7 +147,7 @@ private class FlakyMailServer(
 }
 
 /** The listener hooks, used here for logging; Micrometer would plug in the same way. */
-private object LogEvents : TaskListener<Long> {
+private object LoggingTaskListener : TaskListener<Long> {
     override fun onRetryScheduled(
         task: TaskContext<Long>,
         error: Throwable,
@@ -165,13 +165,13 @@ private object LogEvents : TaskListener<Long> {
     ) = log.info("retention archived {} task(s) of type {}", taskCount, type)
 }
 
-private fun dataSource(): HikariDataSource {
+private fun createDataSource(): HikariDataSource {
     val access =
         DatabaseAccess.fromEnvironment() ?: run {
             log.info("PENDENZ_JDBC_URL not set, starting an embedded PostgreSQL")
             DatabaseAccess.embedded()
         }
-    return access.dataSource(POOL_SIZE)
+    return access.createDataSource(POOL_SIZE)
 }
 
 private fun printTable(
@@ -180,7 +180,7 @@ private fun printTable(
 ) {
     log.info(headline)
     val columns = "id, status, attempts, customer, created_by, last_error"
-    dataSource.forEachRow("SELECT $columns FROM billing_task ORDER BY id") { rs ->
+    dataSource.visitRows("SELECT $columns FROM billing_task ORDER BY id") { rs ->
         log.info(
             "  #{} {} attempts={} customer={} created_by={} {}",
             rs.getLong("id"),
@@ -195,14 +195,14 @@ private fun printTable(
 
 private fun printArchive(dataSource: DataSource) {
     val query = "SELECT id, status, finished_at FROM billing_task_archive ORDER BY id"
-    dataSource.forEachRow(query) { rs ->
+    dataSource.visitRows(query) { rs ->
         val finishedAt = rs.getTimestamp("finished_at")
         log.info("  archived #{} {} finished at {}", rs.getLong("id"), rs.getString("status"), finishedAt)
     }
 }
 
 /** Runs [query] and hands each row to [row]; closing the statement closes its result set too. */
-private fun DataSource.forEachRow(
+private fun DataSource.visitRows(
     query: String,
     row: (ResultSet) -> Unit,
 ) {

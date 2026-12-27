@@ -65,7 +65,7 @@ class PendenzMetricsTest {
     private val clock = MutableClock()
     private val registry = SimpleMeterRegistry()
     private val metrics = PendenzMetrics<Long>(registry, Tags.of("queue", "greetings"), clock)
-    private val greetType = TaskType.json<Greeting>("greet")
+    private val greetType = TaskType.withJsonPayload<Greeting>("greet")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     @AfterEach
@@ -95,7 +95,7 @@ class PendenzMetricsTest {
                 // Arrange
                 val backoff =
                     ExponentialBackoffRetryPolicy(maxAttempts = 2, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
-                val flakyType = TaskType.json<Greeting>("greet", retryPolicy = backoff)
+                val flakyType = TaskType.withJsonPayload<Greeting>("greet", retryPolicy = backoff)
                 val pendenz =
                     pendenz {
                         register(flakyType) { _, _ ->
@@ -118,7 +118,7 @@ class PendenzMetricsTest {
         fun `execution timer - attempts exhausted - records a failed run with the exception`() =
             runBlocking<Unit> {
                 // Arrange
-                val onceType = TaskType.json<Greeting>("greet", retryPolicy = NoRetryPolicy)
+                val onceType = TaskType.withJsonPayload<Greeting>("greet", retryPolicy = NoRetryPolicy)
                 val pendenz =
                     pendenz { register(onceType) { _, _ -> throw IllegalArgumentException("no such mailbox") } }
 
@@ -134,7 +134,7 @@ class PendenzMetricsTest {
             runBlocking<Unit> {
                 // Arrange
                 val inRange =
-                    TaskResultConfig.json<Greeting, Score> { _, score ->
+                    TaskResultConfig.forJson<Greeting, Score> { _, score ->
                         if (score.value in
                             0..100
                         ) {
@@ -373,7 +373,7 @@ class PendenzMetricsTest {
             runBlocking<Unit> {
                 // Arrange
                 val refundType =
-                    TaskType.json<Greeting>(
+                    TaskType.withJsonPayload<Greeting>(
                         "refund",
                         holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
                     )
@@ -389,11 +389,11 @@ class PendenzMetricsTest {
             }
 
         @Test
-        fun `resumeHeld - three held tasks of a cycle resumed at once - counts one resume_held operation`() =
+        fun `resumeHeldTasks - three held tasks of a cycle resumed at once - counts one resume_held operation`() =
             runBlocking<Unit> {
                 // Arrange
                 val refundType =
-                    TaskType.json<Greeting>(
+                    TaskType.withJsonPayload<Greeting>(
                         "refund",
                         holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
                     )
@@ -401,7 +401,7 @@ class PendenzMetricsTest {
                 val payloads = CycleTaskDefinition.of(listOf(Greeting("Ada"), Greeting("Bob"), Greeting("Cleo")))
                 val cycle = pendenz.cycles.start(refundType, payloads) { createdBy = "ada" }
 
-                pendenz.cycles.resumeHeld(cycle, "second pair of eyes", actor = "bob")
+                pendenz.cycles.resumeHeldTasks(cycle, "second pair of eyes", actor = "bob")
 
                 assertThat(count(PendenzMetrics.CYCLES, PendenzMetrics.OPERATION, "resume_held")).isEqualTo(1.0)
             }
@@ -410,7 +410,7 @@ class PendenzMetricsTest {
         fun `plan and replan - one plan, changed once - counts one plan and one replan operation`() =
             runBlocking<Unit> {
                 // Arrange
-                val greetType = TaskType.json<Greeting>("greet")
+                val greetType = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz =
                     pendenz {
                         register(greetType) { _, _ -> }
@@ -429,7 +429,7 @@ class PendenzMetricsTest {
         fun `pause and resume - planned cycle paused and resumed - counts one pause and one resume operation`() =
             runBlocking<Unit> {
                 // Arrange
-                val greetType = TaskType.json<Greeting>("greet")
+                val greetType = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz =
                     pendenz {
                         register(greetType) { _, _ -> }
@@ -450,7 +450,7 @@ class PendenzMetricsTest {
         fun `pass for cycles - planned cycle with a source of two tasks - counts one start and 2 enqueued`() =
             runBlocking<Unit> {
                 // Arrange
-                val greetType = TaskType.json<Greeting>("greet")
+                val greetType = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz =
                     pendenz {
                         register(greetType) { _, _ -> }
@@ -469,7 +469,7 @@ class PendenzMetricsTest {
         fun `cycles finished - one cycle without and one with a failed task - counts each under its failures tag`() =
             runBlocking<Unit> {
                 // Arrange
-                val invoiceType = TaskType.json<Greeting>("send-invoice", retryPolicy = NoRetryPolicy)
+                val invoiceType = TaskType.withJsonPayload<Greeting>("send-invoice", retryPolicy = NoRetryPolicy)
                 val pendenz =
                     pendenz {
                         register(invoiceType) { _, customer -> check(customer.name != "Cleo") { "no address on file" } }
@@ -528,7 +528,7 @@ class PendenzMetricsTest {
             runBlocking<Unit> {
                 // Arrange
                 val refundType =
-                    TaskType.json<Greeting>(
+                    TaskType.withJsonPayload<Greeting>(
                         "refund",
                         holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
                     )
@@ -569,7 +569,7 @@ class PendenzMetricsTest {
             runBlocking<Unit> {
                 // Arrange
                 val refundType =
-                    TaskType.json<Greeting>(
+                    TaskType.withJsonPayload<Greeting>(
                         "refund",
                         holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
                     )
@@ -599,7 +599,11 @@ class PendenzMetricsTest {
         fun `retention counter - a sweep removes two finished tasks - counts two for the type`() =
             runBlocking<Unit> {
                 // Arrange
-                val fleetingType = TaskType.json<Greeting>("greet", retention = Retention.delete(Duration.ofDays(1)))
+                val fleetingType =
+                    TaskType.withJsonPayload<Greeting>(
+                        "greet",
+                        retention = Retention.delete(Duration.ofDays(1)),
+                    )
                 val pendenz = pendenz { register(fleetingType) { _, _ -> } }
                 repeat(2) { pendenz.enqueue(fleetingType, Greeting("n$it")) }
                 pendenz.runPending()
@@ -646,7 +650,7 @@ class PendenzMetricsTest {
             runBlocking<Unit> {
                 // Arrange
                 val refundType =
-                    TaskType.json<Greeting>(
+                    TaskType.withJsonPayload<Greeting>(
                         "refund",
                         holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
                     )
@@ -671,7 +675,7 @@ class PendenzMetricsTest {
         fun `backlog gauge - a failed task beside a pending one - no series for FAILED, it is finished`() =
             runBlocking<Unit> {
                 // Arrange
-                val fragileType = TaskType.json<Greeting>("fragile", retryPolicy = NoRetryPolicy)
+                val fragileType = TaskType.withJsonPayload<Greeting>("fragile", retryPolicy = NoRetryPolicy)
                 val pendenz = pendenz { register(fragileType) { _, greeting -> check(greeting.name != "Mallory") } }
                 pendenz.enqueue(fragileType, Greeting("Mallory"))
                 pendenz.runPending()

@@ -5,13 +5,13 @@ import io.github.pendenzlib.resource.ResourceLimit
 import io.github.pendenzlib.resource.ResourceRate
 import io.github.pendenzlib.store.ClaimGroup
 import io.github.pendenzlib.store.ClaimedTask
+import io.github.pendenzlib.store.LikePatternUtils.createLikeRegex
+import io.github.pendenzlib.store.LikePatternUtils.escapeTrailingBackslash
+import io.github.pendenzlib.store.LikePatternUtils.findLiteralText
 import io.github.pendenzlib.store.ResourceExclusion
 import io.github.pendenzlib.store.StoreClaimRequest
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
-import io.github.pendenzlib.store.createLikeRegex
-import io.github.pendenzlib.store.findExactText
-import io.github.pendenzlib.store.resolveLikePattern
 import java.time.Instant
 
 /**
@@ -36,14 +36,15 @@ internal class PollClaimContext<ID : Any>(
     override fun claimFromGroup(
         group: ClaimGroup,
         limit: Int,
-    ): List<ClaimedTask<ID>> = take(limit) { n -> store.claimFromGroup(transaction, group, n, createClaimRequest()) }
+    ): List<ClaimedTask<ID>> =
+        claimCounted(limit) { n -> store.claimFromGroup(transaction, group, n, createClaimRequest()) }
 
     override fun claimOldest(limit: Int): List<ClaimedTask<ID>> =
-        take(limit) { n -> store.claim(transaction, types, n, createClaimRequest()) }
+        claimCounted(limit) { n -> store.claim(transaction, types, n, createClaimRequest()) }
 
     private fun createClaimRequest() = StoreClaimRequest(workerId, now, lockedUntil, resources.createExclusion())
 
-    private fun take(
+    private fun claimCounted(
         limit: Int,
         claim: (Int) -> List<ClaimedTask<ID>>,
     ): List<ClaimedTask<ID>> {
@@ -53,7 +54,7 @@ internal class PollClaimContext<ID : Any>(
         while (claimed.size < limit) {
             val next = claim(1)
             if (next.isEmpty()) break
-            next.forEach { task -> task.resource?.let(resources::countClaim) }
+            next.forEach { task -> task.resource?.let(resources::addClaim) }
             claimed += next
         }
         return claimed
@@ -79,9 +80,9 @@ internal class PollResourceState(
         get() = rateTracker?.starts.orEmpty()
 
     /** Counts a claimed task of [resource] against its limit and its rate. */
-    fun countClaim(resource: String) {
-        limitTracker?.countClaim(resource)
-        rateTracker?.countClaim(resource)
+    fun addClaim(resource: String) {
+        limitTracker?.addClaim(resource)
+        rateTracker?.addClaim(resource)
     }
 
     private val blockedExactly: Set<String>
@@ -89,14 +90,14 @@ internal class PollResourceState(
 
     init {
         // A name a handler reported is escaped in its row; it is compared as the exact name it stands for (ADR 0077)
-        val exactNames = blocked.associateWith { findExactText(it) }
+        val exactNames = blocked.associateWith { findLiteralText(it) }
         blockedExactly = exactNames.values.filterNotNull().toSet()
-        blockedPatterns = exactNames.filterValues { it == null }.keys.map { resolveLikePattern(it) }
+        blockedPatterns = exactNames.filterValues { it == null }.keys.map { escapeTrailingBackslash(it) }
     }
 
     fun createExclusion(): ResourceExclusion {
         val limits = limitTracker?.createExclusion() ?: ResourceExclusion.NONE
-        val used = rateTracker?.getExhausted().orEmpty()
+        val used = rateTracker?.getExhaustedResources().orEmpty()
         if (blockedExactly.isEmpty() && blockedPatterns.isEmpty() && used.isEmpty()) return limits
         return ResourceExclusion(
             limits.fullResources + used + blockedExactly,
@@ -116,12 +117,12 @@ internal class ResourceLimitTracker(
     limits: List<ResourceLimit>,
 ) {
     // As the statements of the claim need them: PostgreSQL refuses a pattern that ends in a single backslash
-    private val limits = limits.map { ResourceLimit(resolveLikePattern(it.name), it.maxRunning) }
+    private val limits = limits.map { ResourceLimit(escapeTrailingBackslash(it.name), it.maxRunning) }
     private val running = running.toMutableMap()
     private val patterns = this.limits.associate { it.name to createLikeRegex(it.name) }
     private val full = running.keys.filterTo(HashSet()) { isAtLimit(it) }
 
-    fun countClaim(resource: String) {
+    fun addClaim(resource: String) {
         running.merge(resource, 1, Int::plus)
         if (isAtLimit(resource)) full += resource
     }
@@ -149,7 +150,7 @@ internal class ResourceRateTracker(
     rates: List<ResourceRate>,
 ) {
     // Read as the store counts them, a single backslash at the end doubled
-    private val rates = rates.map { ResourceRate(resolveLikePattern(it.name), it.maxStarts, it.period) }
+    private val rates = rates.map { ResourceRate(escapeTrailingBackslash(it.name), it.maxStarts, it.period) }
     private val counted = starts.toMutableMap()
     private val patterns = this.rates.associate { it.name to createLikeRegex(it.name) }
     private val exhausted = counted.keys.filterTo(HashSet()) { isExhausted(it) }
@@ -159,7 +160,7 @@ internal class ResourceRateTracker(
     val starts: List<String>
         get() = added
 
-    fun countClaim(resource: String) {
+    fun addClaim(resource: String) {
         if (findRate(resource) == null) return
         added += resource
         counted.merge(resource, 1, Int::plus)
@@ -167,7 +168,7 @@ internal class ResourceRateTracker(
     }
 
     /** The resource values that used their rate. */
-    fun getExhausted(): Set<String> = exhausted.toSet()
+    fun getExhaustedResources(): Set<String> = exhausted.toSet()
 
     private fun isExhausted(resource: String): Boolean {
         val rate = findRate(resource) ?: return false

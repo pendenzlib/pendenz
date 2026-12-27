@@ -58,7 +58,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class SendInvoice(val invoiceId: Long, val customer: String)
 
-val sendInvoiceType = TaskType.json<SendInvoice>("send-invoice")
+val sendInvoiceType = TaskType.withJsonPayload<SendInvoice>("send-invoice")
 val taskTable = TaskTable(name = "billing_task")
 println(PostgresDdlGenerator.createTable(taskTable, sendInvoiceType)) // into your migration
 

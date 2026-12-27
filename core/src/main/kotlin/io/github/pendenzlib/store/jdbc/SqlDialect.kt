@@ -141,7 +141,7 @@ public interface SqlDialect {
  *   block it reported (ADR 0078), the new runAt, the reason for the status reason column, the
  *   provenance JSON or null, id, expected version, the RUNNING status; leaves the error column and takes back
  *   the attempt the claim counted (ADR 0035, ADR 0056).
- * @property release binds the PENDING status, id, expected version, the RUNNING status.
+ * @property releaseClaim binds the PENDING status, id, expected version, the RUNNING status.
  * @property find binds id; returns all mapped columns.
  * @property search takes the query and returns a statement that binds, for each filter the query sets, in this
  *   order: createdBy, the types as a string array, the statuses as a string array, correlationId, lane, parentId,
@@ -201,7 +201,7 @@ public class TaskSql
         public val unlockExpiredCancelled: String,
         public val finish: String,
         public val defer: String,
-        public val release: String,
+        public val releaseClaim: String,
         public val find: String,
         public val search: (query: TaskQuery) -> String,
         public val readBacklog: String,

@@ -11,7 +11,7 @@ import java.util.function.UnaryOperator
 /**
  * [PayloadMigrator] steps for JSON payloads, working on Jackson nodes so
  * that the class of the old version need not exist. The same shape as
- * `PayloadMigrator.json` of the core: mapper, column, then the rewrite.
+ * `PayloadMigrator.forJson` of the core: mapper, column, then the rewrite.
  * A step that fails, say because the stored document is not what it
  * expects, fails the task at once, without retries. See ADR 0010.
  */

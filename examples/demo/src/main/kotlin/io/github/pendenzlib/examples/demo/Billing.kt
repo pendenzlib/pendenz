@@ -25,7 +25,7 @@ object Billing {
     private const val MAX_ATTEMPTS = 3
 
     val SEND_INVOICE_TYPE =
-        TaskType.columns<SendInvoice>(
+        TaskType.withColumnPayload<SendInvoice>(
             "send-invoice",
             columns = listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),
             toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },

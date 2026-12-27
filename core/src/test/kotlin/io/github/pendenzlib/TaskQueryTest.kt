@@ -15,8 +15,8 @@ class TaskQueryTest {
         val number: Int,
     )
 
-    private val sendInvoiceType = TaskType.json<Invoice>("send-invoice")
-    private val sendReminderType = TaskType.json<Invoice>("send-reminder")
+    private val sendInvoiceType = TaskType.withJsonPayload<Invoice>("send-invoice")
+    private val sendReminderType = TaskType.withJsonPayload<Invoice>("send-reminder")
 
     private fun pendenz(): Pendenz<Long> =
         Pendenz.create {

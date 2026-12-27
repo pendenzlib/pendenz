@@ -1,5 +1,6 @@
 package io.github.pendenzlib.worker
 
+import io.github.pendenzlib.CancellationUtils.rethrowWhenStopped
 import io.github.pendenzlib.FINISHED_STATUSES
 import io.github.pendenzlib.FailureLogLimiter
 import io.github.pendenzlib.Retention
@@ -9,7 +10,6 @@ import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.cycle.CyclePass
 import io.github.pendenzlib.listener.TaskListener
-import io.github.pendenzlib.rethrowWhenStopped
 import io.github.pendenzlib.schedule.ScheduleOccurrencePlanner
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
@@ -74,8 +74,12 @@ internal class MaintenancePass<ID : Any>(
         checkSchedules()
         runAndLogFailure("clearing expired locks of cancelled tasks") { unlockExpiredCancelled() }
         runAndLogFailure("deleting expired resource blocks") { deleteExpiredBlocks() }
-        runAndLogFailure("deleting old resource starts") { deleteOldStarts() }
-        return registry.types.sumOf { type -> runAndLogFailure("retention of type ${type.name}") { apply(type) } ?: 0 }
+        runAndLogFailure("deleting old resource starts") { deleteOldResourceStarts() }
+        return registry.types.sumOf { type ->
+            runAndLogFailure("retention of type ${type.name}") {
+                applyRetention(type)
+            } ?: 0
+        }
     }
 
     /**
@@ -144,7 +148,7 @@ internal class MaintenancePass<ID : Any>(
      * Deletes the starts older than the longest window of all rates, or all
      * of them when there is no rate (ADR 0040); no poll counts them any more.
      */
-    private suspend fun deleteOldStarts() {
+    private suspend fun deleteOldResourceStarts() {
         val rates = store.resourceRates ?: return
         val deleted =
             store.runInTransaction { transaction ->
@@ -161,13 +165,13 @@ internal class MaintenancePass<ID : Any>(
      * left; returns how many tasks went. Cycle rows are logged but not
      * counted, the listener hears of tasks.
      */
-    private suspend fun apply(type: TaskType<*>): Int {
+    private suspend fun applyRetention(type: TaskType<*>): Int {
         val rules = store.createRetentionRules(type.name, type.retention, FINISHED_STATUSES)
         if (rules.isEmpty()) return 0
-        val removed = rules.sumOf { rule -> sweep(type.name, rule.retentionPeriod, "task(s)", rule.remove) }
+        val removed = rules.sumOf { rule -> removeInBatches(type.name, rule.retentionPeriod, "task(s)", rule.remove) }
         if (removed > 0) listener.onRetentionApplied(type.name, removed)
         store.cycles?.let { cycles ->
-            sweep(
+            removeInBatches(
                 type.name,
                 rules.minOf { it.retentionPeriod },
                 "cycle(s)",
@@ -176,7 +180,7 @@ internal class MaintenancePass<ID : Any>(
         return removed
     }
 
-    private suspend fun sweep(
+    private suspend fun removeInBatches(
         type: String,
         retentionPeriod: Duration,
         stepName: String,

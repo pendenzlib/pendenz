@@ -35,7 +35,7 @@ class TaskInterceptorTest {
     private val clock = MutableClock(Instant.parse("2026-11-06T09:00:00Z"))
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val calls = CopyOnWriteArrayList<String>()
-    private val sendType = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
+    private val sendType = TaskType.withJsonPayload<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
     private val inAnHour = Instant.parse("2026-11-06T10:00:00Z")
 
     @Nested

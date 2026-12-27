@@ -33,14 +33,14 @@ class PayloadVersioningTest {
     private fun json(document: String): Map<String, Any?> = mapOf("payload" to document)
 
     private val addCurrency =
-        PayloadMigrator.json { old -> JsonObject(old + ("currency" to JsonPrimitive("EUR"))) }
+        PayloadMigrator.forJson { old -> JsonObject(old + ("currency" to JsonPrimitive("EUR"))) }
 
     @Nested
     inner class Decode {
         @Test
         fun `decode - stored version older with an upgrade registered - upgrades before decoding`() {
             val type =
-                TaskType.json<SendInvoice>(
+                TaskType.withJsonPayload<SendInvoice>(
                     "send-invoice",
                     version = 2,
                     payloadMigrators = mapOf(1 to addCurrency),
@@ -54,7 +54,7 @@ class PayloadVersioningTest {
         @Test
         fun `decode - stored version equals the type's - decodes as is`() {
             val type =
-                TaskType.json<SendInvoice>(
+                TaskType.withJsonPayload<SendInvoice>(
                     "send-invoice",
                     version = 2,
                     payloadMigrators = mapOf(1 to addCurrency),
@@ -68,7 +68,7 @@ class PayloadVersioningTest {
         @Test
         fun `decode - stored version older with a gap in the upgrades - throws UnsupportedPayloadVersionException`() {
             val type =
-                TaskType.json<SendInvoice>(
+                TaskType.withJsonPayload<SendInvoice>(
                     "send-invoice",
                     version = 3,
                     payloadMigrators = mapOf(2 to addCurrency),
@@ -84,7 +84,13 @@ class PayloadVersioningTest {
         fun `decode - upgrade step throws - throws UnsupportedPayloadVersionException with that cause`() {
             // Arrange
             val broken = PayloadMigrator { error("currency table missing") }
-            val type = TaskType.json<SendInvoice>("send-invoice", version = 2, payloadMigrators = mapOf(1 to broken))
+            val type =
+                TaskType.withJsonPayload<SendInvoice>(
+                    "send-invoice",
+                    version = 2,
+                    payloadMigrators =
+                        mapOf(1 to broken),
+                )
 
             val thrown = catchThrowable { type.decode(json("""{"invoiceId":42}"""), storedVersion = 1) }
 
@@ -95,7 +101,7 @@ class PayloadVersioningTest {
 
         @Test
         fun `decode - stored version newer than the type - throws UnsupportedPayloadVersionException`() {
-            val type = TaskType.json<SendInvoice>("send-invoice", version = 1)
+            val type = TaskType.withJsonPayload<SendInvoice>("send-invoice", version = 1)
 
             assertThatThrownBy { type.decode(json("""{"invoiceId":42,"currency":"EUR"}"""), storedVersion = 2) }
                 .isInstanceOf(UnsupportedPayloadVersionException::class.java)
@@ -107,7 +113,7 @@ class PayloadVersioningTest {
         @Test
         fun `constructor - upgrade from a version at or above the type's - throws IllegalArgumentException`() {
             assertThatThrownBy {
-                TaskType.json<SendInvoice>(
+                TaskType.withJsonPayload<SendInvoice>(
                     "x",
                     version = 2,
                     payloadMigrators = mapOf(2 to addCurrency),
@@ -123,7 +129,7 @@ class PayloadVersioningTest {
             runBlocking<Unit> {
                 // Arrange
                 val shared = InMemoryTaskStore(IdType.BIGINT)
-                val v1Type = TaskType.json<SendInvoiceV1>("send-invoice", version = 1)
+                val v1Type = TaskType.withJsonPayload<SendInvoiceV1>("send-invoice", version = 1)
                 val producer =
                     Pendenz.create {
                         store(shared)
@@ -131,7 +137,7 @@ class PayloadVersioningTest {
                     }
                 val consumed = CopyOnWriteArrayList<SendInvoice>()
                 val v2Type =
-                    TaskType.json<SendInvoice>(
+                    TaskType.withJsonPayload<SendInvoice>(
                         "send-invoice",
                         version = 2,
                         payloadMigrators =
@@ -156,13 +162,13 @@ class PayloadVersioningTest {
             runBlocking<Unit> {
                 // Arrange
                 val shared = InMemoryTaskStore(IdType.BIGINT)
-                val v2Type = TaskType.json<SendInvoice>("send-invoice", version = 2)
+                val v2Type = TaskType.withJsonPayload<SendInvoice>("send-invoice", version = 2)
                 val producer =
                     Pendenz.create {
                         store(shared)
                         register(v2Type) { _, _ -> }
                     }
-                val v1Type = TaskType.json<SendInvoice>("send-invoice", version = 1)
+                val v1Type = TaskType.withJsonPayload<SendInvoice>("send-invoice", version = 1)
                 val consumer =
                     Pendenz.create {
                         store(shared)

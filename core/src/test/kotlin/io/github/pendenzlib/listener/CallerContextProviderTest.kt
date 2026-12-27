@@ -27,8 +27,8 @@ class CallerContextProviderTest {
     )
 
     private val store = InMemoryTaskStore(IdType.BIGINT)
-    private val placeType = TaskType.json<Order>("place-order", retryPolicy = NoRetryPolicy)
-    private val confirmType = TaskType.json<Order>("confirm-order", retryPolicy = NoRetryPolicy)
+    private val placeType = TaskType.withJsonPayload<Order>("place-order", retryPolicy = NoRetryPolicy)
+    private val confirmType = TaskType.withJsonPayload<Order>("confirm-order", retryPolicy = NoRetryPolicy)
     private val moves = CopyOnWriteArrayList<String>()
 
     /** What a request filter would have put on the thread: the signed-in user and the trace id. */

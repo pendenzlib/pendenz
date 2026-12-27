@@ -27,7 +27,7 @@ public sealed class IdType<ID : Any> {
     internal abstract fun generate(): ID?
 
     /** An id for a store without a database, derived from a counter. */
-    internal abstract fun fromSequence(sequence: Long): ID
+    internal abstract fun createFromSequence(sequence: Long): ID
 
     /**
      * The id written as [text], as `toString()` prints it: for ids that
@@ -45,7 +45,7 @@ public sealed class IdType<ID : Any> {
 
         override fun generate(): Long? = null
 
-        override fun fromSequence(sequence: Long): Long = sequence
+        override fun createFromSequence(sequence: Long): Long = sequence
 
         override fun parse(text: String): Long = requireNotNull(text.toLongOrNull()) { "'$text' is not a bigint id" }
 
@@ -60,7 +60,7 @@ public sealed class IdType<ID : Any> {
 
         override fun generate(): JavaUuid = JavaUuid.randomUUID()
 
-        override fun fromSequence(sequence: Long): JavaUuid = generate()
+        override fun createFromSequence(sequence: Long): JavaUuid = generate()
 
         /** UUID.fromString takes shortened groups such as `1-2-3-4-5`; an id is only ever the canonical form. */
         private val canonical = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")

@@ -31,7 +31,7 @@ internal class CyclePlanner<ID : Any>(
 ) {
     /** The row of a planned cycle, checked as far as that needs no read. */
     @Suppress("LongParameterList") // one parameter per aspect of a plan, by design
-    fun plan(
+    fun createPlannedCycle(
         type: TaskType<*>,
         startsAt: Instant?,
         predecessorId: ID?,
@@ -45,7 +45,7 @@ internal class CyclePlanner<ID : Any>(
         require(type.name in registry.cycleSources) {
             "task type '${type.name}' has no cycle source on this queue; register one with cycleSource()"
         }
-        ReservedCreatorCheck.requireNone(createdBy)
+        ReservedCreatorCheck.requireNotReserved(createdBy)
         return NewCycle(
             id = id,
             type = type.name,
@@ -72,7 +72,7 @@ internal class CyclePlanner<ID : Any>(
     }
 
     /** The change of a plan, checked as far as that needs no read. */
-    fun change(
+    fun createReplanRequest(
         id: ID,
         startsAt: Instant?,
         predecessorId: ID?,

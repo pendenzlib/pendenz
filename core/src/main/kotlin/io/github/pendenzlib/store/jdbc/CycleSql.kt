@@ -40,14 +40,14 @@ import io.github.pendenzlib.store.CycleStore
  * @property startPlannedCycle binds startedAt, then the id; moves a PLANNED cycle to ACTIVE.
  * @property replanCycle binds startsAt, predecessorId as the id type's Java object or null, awaitedPredecessorEnd, then
  *   the id; changes a cycle that is PLANNED.
- * @property pausePlannedCycle binds the mark as a boolean, the id, then the mark again; writes the mark of a
+ * @property updatePausedMark binds the mark as a boolean, the id, then the mark again; writes the mark of a
  *   cycle that is PLANNED and has the other value, a NULL counting as false, and increments the version. It
  *   waits for a transaction that holds a row that fits and reads the row again after it (ADR 0064).
  * @property holdLane binds now, the reason, lane, then the statuses to hold from as a string array.
- * @property releaseLane binds now (for the SCHEDULED or PENDING decision), the reason the tasks are held
+ * @property resumeLaneAfterPause binds now (for the SCHEDULED or PENDING decision), the reason the tasks are held
  *   with, lane.
  * @property cancelLane binds now, null, lane, then the statuses to cancel as a string array.
- * @property countLane binds lane; returns the task status column and a count column named `count`.
+ * @property countTasksByStatus binds lane; returns the task status column and a count column named `count`.
  * @property lockFinishableCycles binds the cycle statuses a cycle may finish from as an array, then the task
  *   statuses that keep a cycle from finishing as an array; locks the rows of the cycles in those statuses
  *   that have no such task until the transaction ends, skipping rows another transaction holds, and returns
@@ -91,11 +91,11 @@ public class CycleSql(
     public val lockDueCycle: String,
     public val startPlannedCycle: String,
     public val replanCycle: String,
-    public val pausePlannedCycle: String,
+    public val updatePausedMark: String,
     public val holdLane: String,
-    public val releaseLane: String,
+    public val resumeLaneAfterPause: String,
     public val cancelLane: String,
-    public val countLane: String,
+    public val countTasksByStatus: String,
     public val lockFinishableCycles: String,
     public val finishCycles: String,
     public val finishedCycles: String,

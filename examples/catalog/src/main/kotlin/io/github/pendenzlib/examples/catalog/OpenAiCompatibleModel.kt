@@ -1,6 +1,6 @@
 package io.github.pendenzlib.examples.catalog
 
-import io.github.pendenzlib.examples.support.ChatCompletions
+import io.github.pendenzlib.examples.support.ChatCompletionClient
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -9,7 +9,7 @@ import kotlinx.serialization.json.put
 
 /** A [CategoryModel] behind an OpenAI-compatible chat completions API. */
 class OpenAiCompatibleModel(
-    private val endpoint: ChatCompletions,
+    private val endpoint: ChatCompletionClient,
 ) : CategoryModel {
     override val name: String get() = endpoint.model
 
@@ -22,7 +22,10 @@ class OpenAiCompatibleModel(
                 "categories and nothing else: ${categories.joinToString(", ")}."
         val messages =
             JsonArray(
-                listOf(message("system", instructions), message("user", "${product.name}. ${product.description}")),
+                listOf(
+                    createMessage("system", instructions),
+                    createMessage("user", "${product.name}. ${product.description}"),
+                ),
             )
         val content =
             json
@@ -33,7 +36,7 @@ class OpenAiCompatibleModel(
         return content.orEmpty().trim().trimEnd('.')
     }
 
-    private fun message(
+    private fun createMessage(
         role: String,
         content: String,
     ) = buildJsonObject {
@@ -59,8 +62,8 @@ class OpenAiCompatibleModel(
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
 
-        /** The variables with the prefix `CATALOG`; see [ChatCompletions.fromEnvironment]. */
+        /** The variables with the prefix `CATALOG`; see [ChatCompletionClient.fromEnvironment]. */
         fun fromEnvironment(env: Map<String, String> = System.getenv()): OpenAiCompatibleModel =
-            OpenAiCompatibleModel(ChatCompletions.fromEnvironment("CATALOG", env))
+            OpenAiCompatibleModel(ChatCompletionClient.fromEnvironment("CATALOG", env))
     }
 }

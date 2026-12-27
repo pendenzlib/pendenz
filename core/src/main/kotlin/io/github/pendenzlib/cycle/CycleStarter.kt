@@ -33,12 +33,12 @@ internal class CycleStartRequest<ID : Any, P : Any>(
     val parentId: ID? = null,
 ) {
     init {
-        CycleTaskDefinition.requireOneResource(tasks, resource)
-        requireResourceOfQuery()
+        CycleTaskDefinition.requireAtMostOneResource(tasks, resource)
+        requireDecidedResource()
     }
 
     /** Refuses a query whose tasks would silently lose the resource the type derives from the payload (ADR 0074). */
-    private fun requireResourceOfQuery() {
+    private fun requireDecidedResource() {
         val isUndecided =
             tasks is CycleTaskDefinition.Query && tasks.resource == null && resource == CycleResource.Default
         require(!isUndecided || type.resource !is TaskResourceAssignment.FromPayload) {
@@ -143,7 +143,7 @@ internal class CycleStarter<ID : Any>(
         type: String,
         now: Instant,
     ): List<CycleEvent<ID>> {
-        val creator = SuccessorCreatorUtils.createCreator(type)
+        val creator = SuccessorCreatorUtils.formatCreator(type)
         return successors[type].orEmpty().map { rule ->
             val plan =
                 NewCycle(

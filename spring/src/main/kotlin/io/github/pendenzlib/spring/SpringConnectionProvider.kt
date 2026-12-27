@@ -61,14 +61,14 @@ public class SpringConnectionProvider
                     "the current transaction is read-only; Pendenz cannot write a task in it. " +
                         "Enqueue in a transaction that is not read-only"
                 }
-                runJoined(block)
+                runInActiveTransaction(block)
             } else {
                 dataSourceConnectionProvider.runInTransaction(block)
             }
 
         override suspend fun <T> runInReadTransaction(block: (Connection) -> T): T =
             if (TransactionSynchronizationManager.isActualTransactionActive()) {
-                runJoined(block)
+                runInActiveTransaction(block)
             } else {
                 dataSourceConnectionProvider.runInTransaction(block)
             }
@@ -88,7 +88,7 @@ public class SpringConnectionProvider
             }
         }
 
-        private fun <T> runJoined(block: (Connection) -> T): T {
+        private fun <T> runInActiveTransaction(block: (Connection) -> T): T {
             check(TransactionSynchronizationManager.hasResource(transactionalDataSource)) {
                 "a transaction is active on this thread but holds no connection of Pendenz' data source; " +
                     "it belongs to another transaction manager or data source, and Pendenz does not write beside it. " +

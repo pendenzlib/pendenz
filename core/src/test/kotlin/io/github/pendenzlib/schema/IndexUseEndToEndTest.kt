@@ -31,7 +31,7 @@ class IndexUseEndToEndTest {
     @BeforeEach
     fun createFilledTable() {
         table = db.createTable("indexed")
-        sql = PostgresSqlDialect.createTaskSql(table, payloadColumnsOf(emptyList()), null)
+        sql = PostgresSqlDialect.createTaskSql(table, resolvePayloadColumns(emptyList()), null)
         cycleSql = PostgresSqlDialect.createCycleSql(table, CycleTable(IdType.BIGINT, name = "${table.name}_cycle"))
         // A mix of states, lanes and creators, analysed, so the planner has statistics to weigh the indexes by
         db.sql(
@@ -86,7 +86,7 @@ class IndexUseEndToEndTest {
     fun `readFirstDueGroups - resource condition, vacuumed table - reads the claim index only`() {
         // Arrange
         val limits = ResourceLimitTable(name = "${table.name}_limit")
-        val limited = PostgresSqlDialect.createTaskSql(table, payloadColumnsOf(emptyList()), limits)
+        val limited = PostgresSqlDialect.createTaskSql(table, resolvePayloadColumns(emptyList()), limits)
         db.sql("""VACUUM "${table.name}"""")
         val none = emptyArray<String>()
 
@@ -113,7 +113,7 @@ class IndexUseEndToEndTest {
     fun `readFirstDueGroups - every due task on a full resource - claim index without a sort, plan is not compiled`() {
         // Arrange
         val limits = ResourceLimitTable(name = "${table.name}_limit")
-        val limited = PostgresSqlDialect.createTaskSql(table, payloadColumnsOf(emptyList()), limits)
+        val limited = PostgresSqlDialect.createTaskSql(table, resolvePayloadColumns(emptyList()), limits)
         db.sql("""UPDATE "${table.name}" SET status = 'PENDING', run_at = now(), resource = 'mail-server'""")
         db.sql("""VACUUM ANALYZE "${table.name}"""")
         val full = arrayOf("mail-server")
@@ -199,9 +199,9 @@ class IndexUseEndToEndTest {
     }
 
     @Test
-    fun `countLane - cycle progress - the lane index`() {
+    fun `countTasksByStatus - cycle progress - the lane index`() {
         // Act
-        val plan = plan(cycleSql.countLane, "cycle:3")
+        val plan = plan(cycleSql.countTasksByStatus, "cycle:3")
 
         // Assert
         assertThat(plan.indexes()).contains(index("_lane_idx"))

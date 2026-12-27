@@ -14,5 +14,5 @@ dependencies {
 }
 
 application {
-    mainClass.set("io.github.pendenzlib.examples.demo.MainKt")
+    mainClass.set("io.github.pendenzlib.examples.demo.DemoMainKt")
 }

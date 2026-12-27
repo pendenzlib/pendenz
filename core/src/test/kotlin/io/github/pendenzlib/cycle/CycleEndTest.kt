@@ -35,8 +35,8 @@ class CycleEndTest {
     private val events = CopyOnWriteArrayList<String>()
     private val ends = CopyOnWriteArrayList<FinishedCycle<Long>>()
     private val printerJams = AtomicBoolean(true)
-    private val sendInvoiceType = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
-    private val sendReminderType = TaskType.json<Invoice>("send-reminder", retryPolicy = NoRetryPolicy)
+    private val sendInvoiceType = TaskType.withJsonPayload<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
+    private val sendReminderType = TaskType.withJsonPayload<Invoice>("send-reminder", retryPolicy = NoRetryPolicy)
     private val threeInvoices = listOf(Invoice("Ada"), Invoice("Bob"), Invoice("jammed"))
 
     private val recording =

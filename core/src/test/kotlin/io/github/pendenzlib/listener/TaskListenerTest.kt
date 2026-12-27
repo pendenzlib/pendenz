@@ -141,7 +141,7 @@ class TaskListenerTest {
         fun `listener - task succeeds - sees enqueued, claimed and succeeded with the duration`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet")
+                val type = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz { register(type) { _, _ -> clock.advance(Duration.ofSeconds(2)) } }
 
                 // Act
@@ -159,7 +159,7 @@ class TaskListenerTest {
                 // Arrange
                 val backoff =
                     ExponentialBackoffRetryPolicy(maxAttempts = 2, initialDelay = Duration.ofMinutes(1), jitter = 0.0)
-                val type = TaskType.json<Greeting>("greet", retryPolicy = backoff)
+                val type = TaskType.withJsonPayload<Greeting>("greet", retryPolicy = backoff)
                 val pendenz = pendenz { register(type) { _, _ -> error("mail server down") } }
                 val id = pendenz.enqueue(type, Greeting("Bob"))
 
@@ -174,7 +174,7 @@ class TaskListenerTest {
         fun `listener - attempts exhausted - sees failed with the cause`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet", retryPolicy = NoRetryPolicy)
+                val type = TaskType.withJsonPayload<Greeting>("greet", retryPolicy = NoRetryPolicy)
                 val pendenz = pendenz { register(type) { _, _ -> error("mail server down") } }
                 val id = pendenz.enqueue(type, Greeting("Cleo"))
 
@@ -187,7 +187,11 @@ class TaskListenerTest {
         fun `listener - lock of a dead worker expired - sees a retry caused by the expired lock`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet", retryPolicy = ExponentialBackoffRetryPolicy(jitter = 0.0))
+                val type =
+                    TaskType.withJsonPayload<Greeting>(
+                        "greet",
+                        retryPolicy = ExponentialBackoffRetryPolicy(jitter = 0.0),
+                    )
                 val pendenz = pendenz { register(type) { _, _ -> } }
                 val id = pendenz.enqueue(type, Greeting("Dan"))
                 store.runInTransaction { store.claim(it, "dead-worker", setOf("greet"), 1, clock.now) }
@@ -205,7 +209,7 @@ class TaskListenerTest {
         fun `listener - retention sweep removes rows - sees the type and the count`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet", retention = Retention.delete(Duration.ZERO))
+                val type = TaskType.withJsonPayload<Greeting>("greet", retention = Retention.delete(Duration.ZERO))
                 val pendenz = pendenz { register(type) { _, _ -> } }
                 pendenz.enqueue(type, Greeting("Eve"))
                 pendenz.enqueue(type, Greeting("Fay"))
@@ -224,7 +228,7 @@ class TaskListenerTest {
         fun `listener - enqueue in a transaction of the queue - hears of the task after the commit`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet")
+                val type = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz(CommitRecording()) { register(type) { _, _ -> } }
 
                 val id = pendenz.enqueue(type, Greeting("Ada"))
@@ -236,7 +240,7 @@ class TaskListenerTest {
         fun `listener - store joined a transaction it does not commit - hears nothing until that commit`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet")
+                val type = TaskType.withJsonPayload<Greeting>("greet")
                 val joined = JoinedTransaction()
                 val pendenz = pendenz(joined) { register(type) { _, _ -> } }
                 val id = pendenz.enqueue(type, Greeting("Ada"))
@@ -254,7 +258,7 @@ class TaskListenerTest {
             runBlocking<Unit> {
                 // Arrange: the preview, computed at enqueue, refuses one payload after two were inserted
                 val type =
-                    TaskType.json<Greeting>("greet", preview = {
+                    TaskType.withJsonPayload<Greeting>("greet", preview = {
                         require(it.name != "Cleo") { "no preview for Cleo" }
                         "greets ${it.name}"
                     })
@@ -275,7 +279,7 @@ class TaskListenerTest {
         fun `listener - repeat under an idempotency key - hears of the stored task once`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet")
+                val type = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz { register(type) { _, _ -> } }
                 val id = pendenz.enqueue(type, Greeting("Ada")) { idempotencyKey = "welcome-ada" }
 
@@ -289,7 +293,7 @@ class TaskListenerTest {
             runBlocking<Unit> {
                 // Arrange
                 val refundType =
-                    TaskType.json<Greeting>(
+                    TaskType.withJsonPayload<Greeting>(
                         "refund",
                         holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
                     )
@@ -320,7 +324,7 @@ class TaskListenerTest {
         fun `listener - operator holds a pending task - hears the move with source, target, actor and reason`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet")
+                val type = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz { register(type) { _, _ -> } }
                 val id = pendenz.enqueue(type, Greeting("Ada"))
 
@@ -336,7 +340,7 @@ class TaskListenerTest {
         fun `listener - operator action on a held task - hears one move of that action`(action: QueueOperation) =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet")
+                val type = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz { register(type) { _, _ -> } }
                 val id = pendenz.enqueue(type, Greeting("Ada"))
                 pendenz.hold(id, "address unknown", actor = "ops")
@@ -357,7 +361,7 @@ class TaskListenerTest {
         fun `listener - operator move from a status it does not apply to - hears nothing`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet")
+                val type = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz { register(type) { _, _ -> } }
                 val id = pendenz.enqueue(type, Greeting("Ada"))
                 recording.events.clear()
@@ -371,7 +375,7 @@ class TaskListenerTest {
     @Nested
     inner class Cycles {
         private val refundType =
-            TaskType.json<Greeting>(
+            TaskType.withJsonPayload<Greeting>(
                 "refund",
                 holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
             )
@@ -395,7 +399,7 @@ class TaskListenerTest {
                 val pendenz = pendenz { register(refundType) { _, _ -> } }
                 val id = pendenz.cycles.start(refundType, payloads) { createdBy = "billing-run" }
 
-                pendenz.cycles.resumeHeld(id, "second pair of eyes", actor = "clerk")
+                pendenz.cycles.resumeHeldTasks(id, "second pair of eyes", actor = "clerk")
 
                 assertThat(recording.events.last()).isEqualTo("RESUME_HELD #$id ACTIVE -> ACTIVE by clerk: 3 tasks")
             }
@@ -404,7 +408,7 @@ class TaskListenerTest {
         fun `listener - cycle paused - hears one move from ACTIVE to PAUSED with the tasks set aside`() =
             runBlocking<Unit> {
                 // Arrange
-                val greetType = TaskType.json<Greeting>("greet")
+                val greetType = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz { register(greetType) { _, _ -> } }
                 val id = pendenz.cycles.start(greetType, payloads)
 
@@ -420,7 +424,7 @@ class TaskListenerTest {
         fun `listener - task cancelled while its handler runs - sees the outcome dropped`() =
             runBlocking<Unit> {
                 // Arrange: the handler's own run is cancelled by an operator before it ends
-                val type = TaskType.json<Greeting>("greet")
+                val type = TaskType.withJsonPayload<Greeting>("greet")
                 lateinit var pendenz: Pendenz<Long>
                 pendenz = pendenz { register(type) { ctx, _ -> pendenz.cancel(ctx.id) } }
                 val id = pendenz.enqueue(type, Greeting("Ada"))
@@ -434,7 +438,7 @@ class TaskListenerTest {
         fun `listener - worker stopped while a handler runs - sees the task released`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet")
+                val type = TaskType.withJsonPayload<Greeting>("greet")
                 val started = CompletableDeferred<Unit>()
                 val pendenz =
                     pendenz {
@@ -469,7 +473,7 @@ class TaskListenerTest {
                     object : TaskListener<Long> {
                         override fun onClaimed(task: TaskContext<Long>) = error("metrics backend down")
                     }
-                val type = TaskType.json<Greeting>("greet")
+                val type = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz =
                     Pendenz.create {
                         store(store)

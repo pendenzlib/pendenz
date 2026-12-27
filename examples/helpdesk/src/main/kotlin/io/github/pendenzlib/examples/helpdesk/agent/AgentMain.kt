@@ -54,11 +54,11 @@ fun runAgent(
     settleWithin: Duration = Duration.ofSeconds(SETTLE_SECONDS),
 ): AgentReport =
     HelpdeskConnection.start(database).use { helpdesk ->
-        val tickets = database.dataSource().use { TicketDesk(it).open() }
+        val tickets = database.createDataSource().use { TicketDesk(it).readOpenTickets() }
         log.info("{} open ticket(s) to triage", tickets.size)
         val agent = TicketAgent(model, helpdesk)
         val triages = tickets.map { agent.triage(it) }
-        val (tasks, settled) = settled(helpdesk, settleWithin)
+        val (tasks, settled) = awaitSettledTasks(helpdesk, settleWithin)
         AgentReport(triages, tasks, settled)
     }
 
@@ -66,7 +66,7 @@ fun runAgent(
  * The agent's tasks, up to a hundred, once none of them is still due or running, and whether that
  * happened before [within] ran out; asks the helpdesk through list_tasks.
  */
-private fun settled(
+private fun awaitSettledTasks(
     helpdesk: HelpdeskConnection,
     within: Duration,
 ): Pair<List<String>, Boolean> {
@@ -75,15 +75,20 @@ private fun settled(
         val answer = helpdesk.call("list_tasks", """{"limit": $MAX_TASKS}""")
         check(!answer.isError) { "the helpdesk could not list the agent's tasks: ${answer.answer}" }
         val tasks = Json.parseToJsonElement(answer.answer).jsonObject["tasks"] as JsonArray
-        val lines = tasks.map { it.jsonObject }.map { "#${it.text("id")} ${it.text("type")} ${it.text("status")}" }
-        val busy = tasks.any { it.jsonObject.text("status") in BUSY }
+        val lines =
+            tasks.map { it.jsonObject }.map {
+                "#${it.getText(
+                    "id",
+                )} ${it.getText("type")} ${it.getText("status")}"
+            }
+        val busy = tasks.any { it.jsonObject.getText("status") in BUSY }
         if (!busy) return lines to true
         if (Instant.now().isAfter(deadline)) return lines to false
         Thread.sleep(POLL_MILLIS)
     }
 }
 
-private fun kotlinx.serialization.json.JsonObject.text(key: String): String? = get(key)?.jsonPrimitive?.content
+private fun kotlinx.serialization.json.JsonObject.getText(key: String): String? = get(key)?.jsonPrimitive?.content
 
 private val BUSY = setOf("PENDING", "SCHEDULED", "RUNNING")
 private const val SETTLE_SECONDS = 30L

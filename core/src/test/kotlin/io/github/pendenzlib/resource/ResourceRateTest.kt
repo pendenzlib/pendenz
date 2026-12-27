@@ -33,7 +33,7 @@ class ResourceRateTest {
     private val oneMinute = Duration.ofMinutes(1)
     private val called = CopyOnWriteArrayList<Call>()
     private val callPartnerType =
-        TaskType.json<Call>(
+        TaskType.withJsonPayload<Call>(
             "call-partner",
             retryPolicy = NoRetryPolicy,
             resource =
@@ -151,7 +151,7 @@ class ResourceRateTest {
                 // Arrange
                 val retryAtOnce = RetryPolicy { failure -> if (failure.attempt < 2) failure.failedAt else null }
                 val flakyType =
-                    TaskType.json<Call>(
+                    TaskType.withJsonPayload<Call>(
                         "flaky",
                         retryPolicy = retryAtOnce,
                         resource = TaskResourceAssignment.fixed("partner-api"),
@@ -236,12 +236,12 @@ class ResourceRateTest {
             runBlocking<Unit> {
                 // Arrange
                 val seededType =
-                    TaskType.json<Call>(
+                    TaskType.withJsonPayload<Call>(
                         "seeded",
                         resource = TaskResourceAssignment.fixed("partner-api", maxStarts = 10, period = oneMinute),
                     )
                 val otherType =
-                    TaskType.json<Call>(
+                    TaskType.withJsonPayload<Call>(
                         "other",
                         resource = TaskResourceAssignment.fixed("mail-server", maxStarts = 3, period = oneMinute),
                     )
@@ -273,7 +273,7 @@ class ResourceRateTest {
                     override val resourceRates = null
                 }
             val quota = TaskResourceAssignment.fixed("partner-api", maxStarts = 1, period = oneMinute)
-            val ratedType = TaskType.json<Call>("rated", resource = quota)
+            val ratedType = TaskType.withJsonPayload<Call>("rated", resource = quota)
 
             val attempt = ThrowingCallable { Pendenz.create { store(withoutRates).register(ratedType) { _, _ -> } } }
 

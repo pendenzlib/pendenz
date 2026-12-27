@@ -26,7 +26,7 @@ internal class PendenzHealthConfiguration {
     /** Nested, because Spring creates every condition of a class at once, and this one is in `spring-boot-health`. */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnEnabledHealthIndicator("pendenz")
-    class Indicator {
+    class HealthIndicatorConfiguration {
         @Bean
         @ConditionalOnMissingBean(name = ["pendenzHealthIndicator"])
         fun pendenzHealthIndicator(

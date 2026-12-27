@@ -42,14 +42,14 @@ public class PostgresNotifyWorkerWakeUpStrategy private constructor(
 ) : WorkerWakeUpStrategy,
     AutoCloseable {
     private val log = LoggerFactory.getLogger(PostgresNotifyWorkerWakeUpStrategy::class.java)
-    private val waiters = ConcurrentHashMap.newKeySet<Waiter>()
+    private val waiters = ConcurrentHashMap.newKeySet<WaitingWorker>()
     private val running = AtomicBoolean(true)
 
     /** Swapped atomically, so close() and a connect() in flight cannot both miss a connection. */
     private val connection = AtomicReference<Connection?>(null)
-    private val thread = Thread(::listen, "pendenz-notify-$channel").apply { isDaemon = true }
+    private val thread = Thread(::listenUntilStopped, "pendenz-notify-$channel").apply { isDaemon = true }
 
-    private class Waiter(
+    private class WaitingWorker(
         val types: Set<String>,
         val woken: CompletableDeferred<Unit> = CompletableDeferred(),
     )
@@ -58,7 +58,7 @@ public class PostgresNotifyWorkerWakeUpStrategy private constructor(
         types: Set<String>,
         atMost: Duration,
     ) {
-        val waiter = Waiter(types)
+        val waiter = WaitingWorker(types)
         waiters += waiter
         try {
             withTimeoutOrNull(atMost.toMillis()) { waiter.woken.await() }
@@ -76,14 +76,14 @@ public class PostgresNotifyWorkerWakeUpStrategy private constructor(
 
     // The listening thread must survive every database failure and reconnect.
     @Suppress("TooGenericExceptionCaught")
-    private fun listen() {
+    private fun listenUntilStopped() {
         var backoff = INITIAL_BACKOFF
         var reconnecting = false
         while (running.get()) {
             try {
                 val pgConnection = connect() ?: return
                 // What was announced while no connection listened is lost; one poll of every worker finds it
-                if (reconnecting) wake(null)
+                if (reconnecting) wakeWaitingWorkers(null)
                 reconnecting = true
                 backoff = INITIAL_BACKOFF
                 receiveUntilStopped(pgConnection)
@@ -91,7 +91,7 @@ public class PostgresNotifyWorkerWakeUpStrategy private constructor(
                 if (!running.get()) return
                 log.warn("listener on {} lost its connection, retrying in {}: {}", channel, backoff, e.toString())
                 closeConnection()
-                if (!pause(backoff)) return
+                if (!sleepUnlessInterrupted(backoff)) return
                 backoff = minOf(backoff.multipliedBy(2), MAX_BACKOFF)
             }
         }
@@ -102,17 +102,17 @@ public class PostgresNotifyWorkerWakeUpStrategy private constructor(
         while (running.get()) {
             val notifications = pgConnection.getNotifications(RECEIVE_TIMEOUT_MILLIS)
             if (!notifications.isNullOrEmpty()) {
-                notifications.forEach { wake(it.parameter) }
+                notifications.forEach { wakeWaitingWorkers(it.parameter) }
                 lastSign = System.nanoTime()
             } else if (System.nanoTime() - lastSign >= livenessInterval.toNanos()) {
-                checkAlive()
+                checkConnection()
                 lastSign = System.nanoTime()
             }
         }
     }
 
     /** Reading notifications never writes to the socket, so only a round trip shows a connection that went dead. */
-    private fun checkAlive() {
+    private fun checkConnection() {
         val current = connection.get() ?: return
         if (running.get() && !current.isValid(LIVENESS_TIMEOUT_SECONDS)) {
             throw SQLException("connection did not answer within $LIVENESS_TIMEOUT_SECONDS s")
@@ -136,7 +136,7 @@ public class PostgresNotifyWorkerWakeUpStrategy private constructor(
     }
 
     /** Wakes every waiter that handles the announced type; an empty payload wakes everyone. */
-    private fun wake(type: String?) {
+    private fun wakeWaitingWorkers(type: String?) {
         waiters.forEach { waiter ->
             if (type.isNullOrEmpty() || type in waiter.types) waiter.woken.complete(Unit)
         }
@@ -146,7 +146,7 @@ public class PostgresNotifyWorkerWakeUpStrategy private constructor(
         runCatching { connection.getAndSet(null)?.close() }
     }
 
-    private fun pause(duration: Duration): Boolean =
+    private fun sleepUnlessInterrupted(duration: Duration): Boolean =
         try {
             Thread.sleep(duration.toMillis())
             true

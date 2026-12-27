@@ -40,7 +40,7 @@ public class PendenzMcp<ID : Any> internal constructor(
     pendenz: Pendenz<ID>,
     idType: IdType<ID>,
     actor: String,
-    exposed: List<ExposedType<*>>,
+    exposed: List<ExposedTaskType<*>>,
     private val serverName: String,
     textFilterPair: AgentTextFilterPair,
     enqueueGate: EnqueueGate,
@@ -72,7 +72,7 @@ public class PendenzMcp<ID : Any> internal constructor(
         output: OutputStream = System.out,
     ) {
         val spec = McpServer.sync(StdioServerTransportProvider(mapper, input, output))
-        configure(spec)
+        configureServer(spec)
         servers += spec.build()
     }
 
@@ -101,7 +101,7 @@ public class PendenzMcp<ID : Any> internal constructor(
                 .httpHeaderValidator(origins)
                 .build()
         val spec = McpServer.sync(transport)
-        configure(spec)
+        configureServer(spec)
         servers += spec.build()
         return transport
     }
@@ -112,7 +112,7 @@ public class PendenzMcp<ID : Any> internal constructor(
         servers.clear()
     }
 
-    private fun configure(spec: McpServer.SyncSpecification<*>) {
+    private fun configureServer(spec: McpServer.SyncSpecification<*>) {
         spec
             .serverInfo(serverName, VERSION)
             .capabilities(
@@ -136,13 +136,13 @@ public class PendenzMcp<ID : Any> internal constructor(
                             .readOnlyHint(tool.isReadOnly)
                             .build(),
                     ).build(),
-            ).callHandler { _, request -> respond(tool.call(arguments(request))) }
+            ).callHandler { _, request -> toCallToolResult(tool.call(parseArguments(request))) }
             .build()
 
-    private fun arguments(request: McpSchema.CallToolRequest): JsonObject =
+    private fun parseArguments(request: McpSchema.CallToolRequest): JsonObject =
         Json.parseToJsonElement(mapper.writeValueAsString(request.arguments().orEmpty())).jsonObject
 
-    private fun respond(reply: ToolReply): McpSchema.CallToolResult {
+    private fun toCallToolResult(reply: ToolReply): McpSchema.CallToolResult {
         val text = reply.body.toString()
         val result =
             McpSchema.CallToolResult
@@ -159,7 +159,7 @@ public class PendenzMcp<ID : Any> internal constructor(
         private val idType: IdType<ID>,
         private val actor: String,
     ) {
-        private val exposed = mutableListOf<ExposedType<*>>()
+        private val exposed = mutableListOf<ExposedTaskType<*>>()
         private var serverName = "pendenz"
         private var errorTextFilter = AgentErrorTextFilter.NOTHING
         private var reasonTextFilter = AgentReasonTextFilter.EVERYTHING
@@ -181,7 +181,12 @@ public class PendenzMcp<ID : Any> internal constructor(
             apply {
                 require(exposed.none { it.type.name == type.name }) { "task type '${type.name}' is exposed twice" }
                 val tool =
-                    ExposedType(type, description, parseSchemaObject(type, inputSchema), createDecoder(type, arguments))
+                    ExposedTaskType(
+                        type,
+                        description,
+                        parseSchemaObject(type, inputSchema),
+                        createPayloadDecoder(type, arguments),
+                    )
                 require(pendenz.isRegistered(type)) {
                     "task type '${type.name}' is not registered at the queue, or as another instance; " +
                         "register it on the queue's builder and expose the same instance"
@@ -240,7 +245,7 @@ public class PendenzMcp<ID : Any> internal constructor(
                 "the input schema of '${type.name}' is not a JSON object"
             }
 
-        private fun <P : Any> createDecoder(
+        private fun <P : Any> createPayloadDecoder(
             type: TaskType<P>,
             arguments: PayloadCodec<P>?,
         ): (String) -> P {
@@ -283,7 +288,7 @@ public class PendenzMcp<ID : Any> internal constructor(
             require(actor.isNotBlank()) { "the actor must not be blank" }
             // Stored as creator and in front of the agent's idempotency keys, both columns of 200 characters
             require(actor.length <= MAX_ACTOR_LENGTH) { "the actor is longer than $MAX_ACTOR_LENGTH characters" }
-            require(getMaxKeyLength(actor) >= MIN_KEY_LENGTH) {
+            require(getMaxIdempotencyKeyLength(actor) >= MIN_KEY_LENGTH) {
                 "the actor has too many ':' or '%', each stored as three characters in front of an idempotency " +
                     "key: fewer than $MIN_KEY_LENGTH of the column's 200 characters remain for the key"
             }
@@ -293,7 +298,7 @@ public class PendenzMcp<ID : Any> internal constructor(
 }
 
 /** A task type the application exposes, with what its tool needs. */
-internal class ExposedType<P : Any>(
+internal class ExposedTaskType<P : Any>(
     val type: TaskType<P>,
     val description: String,
     val payloadSchema: JsonObject,

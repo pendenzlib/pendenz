@@ -1,5 +1,6 @@
 package io.github.pendenzlib.examples.catalog
 
+import io.github.pendenzlib.examples.catalog.JdbcUtils.query
 import javax.sql.DataSource
 
 /** A product as the classification sees it. */
@@ -11,7 +12,7 @@ data class Product(
 )
 
 /** The product table, read with plain JDBC. */
-class Products(
+class ProductReader(
     private val dataSource: DataSource,
 ) {
     fun find(id: Long): Product? =

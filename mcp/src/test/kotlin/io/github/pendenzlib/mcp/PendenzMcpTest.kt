@@ -2,6 +2,7 @@ package io.github.pendenzlib.mcp
 
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskType
+import io.github.pendenzlib.mcp.ToolJsonUtils.getString
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.schema.IdType
@@ -33,7 +34,7 @@ class PendenzMcpTest {
         val name: String,
     )
 
-    private val greetType = TaskType.json<Greeting>("greet")
+    private val greetType = TaskType.withJsonPayload<Greeting>("greet")
     private val pendenz =
         Pendenz.create {
             inMemory()
@@ -50,7 +51,7 @@ class PendenzMcpTest {
         fun `tool - type with payload columns and no codec - throws IllegalArgumentException`() {
             // Arrange
             val columnsType =
-                TaskType.columns<Greeting>(
+                TaskType.withColumnPayload<Greeting>(
                     "greet-in-columns",
                     columns = listOf(PayloadColumn("name", SqlType.TEXT)),
                     toColumnValues = { mapOf("name" to it.name) },
@@ -71,7 +72,7 @@ class PendenzMcpTest {
 
         @Test
         fun `tool - type not registered at the queue - throws IllegalArgumentException naming it`() {
-            val strangerType = TaskType.json<Greeting>("stranger")
+            val strangerType = TaskType.withJsonPayload<Greeting>("stranger")
 
             val attempt =
                 ThrowingCallable {
@@ -119,7 +120,7 @@ class PendenzMcpTest {
         @Test
         fun `tool - type named like a fixed tool - throws IllegalArgumentException`() {
             // Arrange
-            val clashType = TaskType.json<Greeting>("get_task")
+            val clashType = TaskType.withJsonPayload<Greeting>("get_task")
 
             val attempt =
                 ThrowingCallable {

@@ -8,7 +8,7 @@ package io.github.pendenzlib.examples.catalog
  * - every [overloadedEvery]th product finds the model overloaded and is retried;
  * - every [garbledEvery]th product gets a garbled answer, which validation refuses.
  */
-class Disruptions(
+class FaultInjectingCategorizer(
     private val model: CategoryModel,
     private val overloadedEvery: Long = OVERLOADED_EVERY,
     private val garbledEvery: Long = GARBLED_EVERY,
@@ -19,13 +19,13 @@ class Disruptions(
         attempt: Int,
     ): String {
         val first = attempt == 1
-        if (first && product.id % overloadedEvery == 0L) throw ModelOverloaded()
+        if (first && product.id % overloadedEvery == 0L) throw ModelOverloadedException()
         if (first && product.id % garbledEvery == 0L) return GARBLED
         return model.categorise(product, Catalog.CATEGORIES)
     }
 
     /** What the model server says when it has too much to do; the retry policy deals with it. */
-    class ModelOverloaded : RuntimeException("the model server is overloaded (injected)")
+    class ModelOverloadedException : RuntimeException("the model server is overloaded (injected)")
 
     companion object {
         private const val OVERLOADED_EVERY = 11L

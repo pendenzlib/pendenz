@@ -33,7 +33,7 @@ import io.github.pendenzlib.TaskType
  * the same queue does not return: that thread waits for the lock.
  */
 public fun interface CycleSource<ID : Any, P : Any> {
-    public fun plan(cycle: CycleRecord<ID>): CyclePlan<P>
+    public fun createPlan(cycle: CycleRecord<ID>): CyclePlan<P>
 }
 
 /**
@@ -52,7 +52,7 @@ public class CyclePlan<P : Any>
         public val resource: CycleResource = CycleResource.Default,
     ) {
         init {
-            CycleTaskDefinition.requireOneResource(tasks, resource)
+            CycleTaskDefinition.requireAtMostOneResource(tasks, resource)
         }
 
         public companion object {
@@ -69,7 +69,7 @@ internal class RegisteredCycleSource<ID : Any, P : Any>(
 ) {
     /** Asks the source for the tasks of [cycle]: a start with the row's id, description and creator. */
     fun createStartRequest(cycle: CycleRecord<ID>): CycleStartRequest<ID, P> {
-        val plan = source.plan(cycle)
+        val plan = source.createPlan(cycle)
         return CycleStartRequest(
             type = type,
             tasks = plan.tasks,

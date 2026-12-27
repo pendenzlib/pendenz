@@ -22,19 +22,19 @@ internal object TransactionManagerCheck {
         manager: PlatformTransactionManager,
     ): DataSource {
         val bound =
-            checkNotNull(findBoundDataSource(manager)) {
+            checkNotNull(findManagedDataSource(manager)) {
                 "Pendenz cannot join the transactions of ${manager.javaClass.name}: it binds no JDBC connection " +
                     "Pendenz could use, as a JTA transaction manager does not. Use a DataSourceTransactionManager, " +
                     "JdbcTransactionManager or JpaTransactionManager, see ADR 0023."
             }
-        check(resolveTarget(bound) === resolveTarget(dataSource)) {
+        check(resolveTargetDataSource(bound) === resolveTargetDataSource(dataSource)) {
             "the transaction manager ${manager.javaClass.name} manages the data source $bound, but Pendenz was given " +
                 "$dataSource; an enqueue would not join its transactions. Give both the same data source."
         }
         return bound
     }
 
-    private fun findBoundDataSource(manager: PlatformTransactionManager): DataSource? =
+    private fun findManagedDataSource(manager: PlatformTransactionManager): DataSource? =
         when {
             isJpaPresent && JpaUtils.isJpa(manager) -> JpaUtils.getDataSource(manager)
             manager is ResourceTransactionManager -> manager.resourceFactory as? DataSource
@@ -42,7 +42,7 @@ internal object TransactionManagerCheck {
         }
 
     /** The data source behind the proxies Spring puts in front of one for transactions. */
-    private fun resolveTarget(dataSource: DataSource): DataSource =
+    private fun resolveTargetDataSource(dataSource: DataSource): DataSource =
         generateSequence(dataSource) {
             when (it) {
                 is TransactionAwareDataSourceProxy, is LazyConnectionDataSourceProxy -> it.targetDataSource

@@ -8,7 +8,7 @@ import io.github.pendenzlib.TaskContext
  * entry or a security context, is visible to the handler. Registered with
  * [PendenzJava.Builder.interceptor]; the first registered is the
  * outermost. It encloses the handlers registered through the facade, and
- * those the Spring starter registers with `TaskRegistration.blocking`; a
+ * those the Spring starter registers with `TaskRegistration.ofBlocking`; a
  * Kotlin [io.github.pendenzlib.listener.TaskInterceptor], registered on the same
  * builder, encloses every handler and the blocking interceptors.
  * See ADR 0036.
@@ -43,14 +43,14 @@ internal class BlockingTaskInterceptorRunner<ID : Any, R>(
 
     fun run(): R {
         if (interceptors.isEmpty()) return handler()
-        enter(0)
+        callInterceptor(0)
         completed?.let { return it.value }
         // An interceptor caught what the handler threw and returned: the run still failed
         thrown?.let { throw it }
         error("the handler of task ${context.id} produced nothing")
     }
 
-    private fun enter(index: Int) {
+    private fun callInterceptor(index: Int) {
         if (index == interceptors.size) {
             runHandler()
             return
@@ -59,13 +59,15 @@ internal class BlockingTaskInterceptorRunner<ID : Any, R>(
         var calls = 0
         interceptor.intercept(context) {
             calls++
-            check(calls == 1) { "${describe(interceptor)} called proceed more than once for task ${context.id}" }
-            enter(index + 1)
+            check(
+                calls == 1,
+            ) { "${formatInterceptorName(interceptor)} called proceed more than once for task ${context.id}" }
+            callInterceptor(index + 1)
         }
         // Also when the interceptor caught the exception of a second call
         check(calls == 1) {
             val what = if (calls == 0) "returned without calling proceed" else "called proceed more than once"
-            "${describe(interceptor)} $what for task ${context.id}"
+            "${formatInterceptorName(interceptor)} $what for task ${context.id}"
         }
     }
 
@@ -79,6 +81,6 @@ internal class BlockingTaskInterceptorRunner<ID : Any, R>(
         }
     }
 
-    private fun describe(interceptor: BlockingTaskInterceptor<ID>): String =
+    private fun formatInterceptorName(interceptor: BlockingTaskInterceptor<ID>): String =
         "interceptor ${interceptor::class.java.name}"
 }

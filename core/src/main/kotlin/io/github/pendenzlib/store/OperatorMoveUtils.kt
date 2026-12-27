@@ -3,7 +3,6 @@ package io.github.pendenzlib.store
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskStatusTransitionUtils
 import java.time.Instant
-import java.util.Collections
 
 /**
  * What a move by an operator, a cycle operation or a resume writes
@@ -28,7 +27,12 @@ internal object OperatorMoveUtils {
     val cancellableStatuses: Set<TaskStatus> = TaskStatusTransitionUtils.cancellableStatuses
 
     /** The states that keep a cycle from finishing: every one that is not finished. */
-    val unfinishedStatuses: Set<TaskStatus> = freeze(TaskStatus.entries.filter { !it.isFinished })
+    val unfinishedStatuses: Set<TaskStatus> =
+        TaskStatusTransitionUtils.toUnmodifiableSet(
+            TaskStatus.entries.filter {
+                !it.isFinished
+            },
+        )
 
     /** Whether a row in [status] with the lock holder [lockedBy] may be moved: not a cancelled one with a lock. */
     fun isMovable(
@@ -59,11 +63,8 @@ internal object OperatorMoveUtils {
     ): Instant = if (toStatus == TaskStatus.PENDING && runAt.isAfter(now)) now else runAt
 
     /** Where a released task goes: PENDING when due at [now], SCHEDULED when its run time lies ahead. */
-    fun resolveReleaseStatus(
+    fun resolveResumeStatus(
         runAt: Instant,
         now: Instant,
     ): TaskStatus = if (runAt.isAfter(now)) TaskStatus.SCHEDULED else TaskStatus.PENDING
-
-    private fun freeze(states: Collection<TaskStatus>): Set<TaskStatus> =
-        Collections.unmodifiableSet(states.toCollection(LinkedHashSet()))
 }

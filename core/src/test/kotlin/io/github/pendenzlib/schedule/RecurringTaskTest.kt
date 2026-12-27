@@ -38,10 +38,10 @@ class RecurringTaskTest {
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val sentAt = CopyOnWriteArrayList<Instant>()
     private val events = CopyOnWriteArrayList<String>()
-    private val digestType = TaskType.json<Digest>("send-digest", retryPolicy = NoRetryPolicy)
-    private val mailType = TaskType.json<Mail>("send-mail")
+    private val digestType = TaskType.withJsonPayload<Digest>("send-digest", retryPolicy = NoRetryPolicy)
+    private val mailType = TaskType.withJsonPayload<Mail>("send-mail")
     private val heldDigestType =
-        TaskType.json<Digest>(
+        TaskType.withJsonPayload<Digest>(
             "send-digest",
             holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
         )
@@ -142,7 +142,7 @@ class RecurringTaskTest {
             runBlocking<Unit> {
                 // Arrange
                 val retriedType =
-                    TaskType.json<Digest>(
+                    TaskType.withJsonPayload<Digest>(
                         "send-digest",
                         retryPolicy = ExponentialBackoffRetryPolicy(jitter = 0.0),
                     )
@@ -423,7 +423,11 @@ class RecurringTaskTest {
         fun `readSchedules - retention removed the successful occurrence - lastSuccess null`() =
             runBlocking<Unit> {
                 // Arrange
-                val deletedType = TaskType.json<Digest>("send-digest", retention = Retention.Delete(Duration.ZERO))
+                val deletedType =
+                    TaskType.withJsonPayload<Digest>(
+                        "send-digest",
+                        retention = Retention.Delete(Duration.ZERO),
+                    )
                 val pendenz = pendenz(type = deletedType)
                 pendenz.runPending()
                 clock.now = Instant.parse("2026-10-19T10:00:00Z")

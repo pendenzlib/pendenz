@@ -55,14 +55,14 @@ class HandlerCycleEndToEndTest {
     )
 
     private val sendInvoiceType =
-        TaskType.columns<SendInvoice>(
+        TaskType.withColumnPayload<SendInvoice>(
             "send-invoice",
             listOf(PayloadColumn("invoice_id", SqlType.BIGINT), PayloadColumn("customer", SqlType.TEXT)),
             toColumnValues = { mapOf("invoice_id" to it.invoiceId, "customer" to it.customer) },
             toPayload = { SendInvoice(it.getLong("invoice_id"), it.getString("customer")) },
         )
-    private val startRunType = TaskType.json<InvoiceRun>("start-invoice-run", retryPolicy = NoRetryPolicy)
-    private val auditType = TaskType.json<InvoiceRun>("audit-invoice-run", retryPolicy = NoRetryPolicy)
+    private val startRunType = TaskType.withJsonPayload<InvoiceRun>("start-invoice-run", retryPolicy = NoRetryPolicy)
+    private val auditType = TaskType.withJsonPayload<InvoiceRun>("audit-invoice-run", retryPolicy = NoRetryPolicy)
 
     private lateinit var table: TaskTable<Long>
     private lateinit var cycleTable: CycleTable<Long>

@@ -25,7 +25,7 @@ class HelpdeskConnection private constructor(
     private val mapper = McpJsonDefaults.getMapper()
 
     /** The helpdesk's tools, as the model is offered them. */
-    fun tools(): List<ToolDefinition> =
+    fun readTools(): List<ToolDefinition> =
         client.listTools().tools().map { tool ->
             ToolDefinition(
                 tool.name(),
@@ -73,7 +73,7 @@ class HelpdeskConnection private constructor(
                 ServerParameters
                     .builder(java)
                     .args("-cp", System.getProperty("java.class.path"), HELPDESK_MAIN)
-                    .env(database.environment())
+                    .env(database.toEnvironment())
                     .build()
             val transport = StdioClientTransport(parameters, McpJsonDefaults.getMapper())
             transport.setStdErrorHandler { line -> System.err.println("helpdesk | $line") }

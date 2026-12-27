@@ -2,9 +2,6 @@ package io.github.pendenzlib.store.memory
 
 import io.github.pendenzlib.TaskRecord
 import io.github.pendenzlib.TaskStatus
-import io.github.pendenzlib.cycle.AwaitedPredecessorEnd
-import io.github.pendenzlib.cycle.CycleRecord
-import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.store.NewTask
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicLong
@@ -76,7 +73,7 @@ internal class InMemoryRow<ID : Any>(
      * Writes an outcome's status, error, status reason, finish time and result, and gives up the lock.
      * A hand-over and a deferral did not fail and keep the error of an earlier attempt (ADR 0056).
      */
-    fun settle(
+    fun writeOutcome(
         status: TaskStatus,
         error: String?,
         finishedAt: Instant?,
@@ -127,42 +124,6 @@ internal class InMemoryRow<ID : Any>(
     }
 }
 
-/** A cycle as [InMemoryTaskStore] keeps it. */
-@Suppress("LongParameterList") // one parameter per column, by design
-internal class InMemoryCycleRow<ID : Any>(
-    val id: ID,
-    val type: String,
-    val description: String?,
-    val createdAt: Instant,
-    val createdBy: String?,
-    var status: CycleStatus,
-    var startsAt: Instant?,
-    var predecessorId: ID?,
-    var awaitedPredecessorEnd: AwaitedPredecessorEnd?,
-    var startedAt: Instant?,
-    var paused: Boolean,
-) {
-    var finishedAt: Instant? = null
-    var version: Long = 0
-
-    fun toRecord() =
-        CycleRecord(
-            id,
-            type,
-            status,
-            description,
-            createdAt,
-            createdBy,
-            finishedAt,
-            version,
-            startsAt,
-            predecessorId,
-            awaitedPredecessorEnd,
-            startedAt,
-            paused,
-        )
-}
-
 private fun InMemoryRow<*>.isDueForPromotion(now: Instant) = status == TaskStatus.SCHEDULED && !runAt.isAfter(now)
 
 /**
@@ -186,7 +147,7 @@ internal fun <ID : Any> Collection<InMemoryRow<ID>>.findDueIds(
  * many (ADR 0050). A row given twice is promoted and counted once, as a
  * statement with `= ANY (?)` does.
  */
-internal fun Collection<InMemoryRow<*>>.promoteDue(now: Instant): Int =
+internal fun Collection<InMemoryRow<*>>.promoteDueRows(now: Instant): Int =
     toSet().filter { it.isDueForPromotion(now) }.onEach { it.promote() }.size
 
 /**

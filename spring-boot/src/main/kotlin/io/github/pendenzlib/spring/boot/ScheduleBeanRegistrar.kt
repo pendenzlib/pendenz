@@ -14,7 +14,7 @@ import java.time.ZoneId
  */
 internal class ScheduleBeanRegistrar(
     beanFactory: ListableBeanFactory,
-    private val settings: Map<String, PendenzProperties.ScheduleSettings>,
+    private val settings: Map<String, PendenzProperties.ScheduleProperties>,
 ) {
     /** The beans by bean name, in the order they were declared. */
     private val registrations: Map<String, ScheduleRegistration> =
@@ -28,7 +28,7 @@ internal class ScheduleBeanRegistrar(
                 "the schedules are ${names.sorted()}"
         }
         registrations.forEach { (bean, registration) ->
-            val setting = settings[registration.name] ?: PendenzProperties.ScheduleSettings()
+            val setting = settings[registration.name] ?: PendenzProperties.ScheduleProperties()
             if (!setting.enabled) {
                 log.info(
                     "schedule '{}' of bean '{}' is switched off by {}",
@@ -50,7 +50,7 @@ internal class ScheduleBeanRegistrar(
      * The failure of `build()` with the bean named, when it concerns one of
      * the schedules registered here, such as one whose type is not registered.
      */
-    fun explain(failure: IllegalArgumentException): IllegalStateException? {
+    fun createExplainedFailure(failure: IllegalArgumentException): IllegalStateException? {
         val message = failure.message ?: return null
         val (bean, _) =
             registrations.entries.firstOrNull { message.contains("schedule '${it.value.name}'") } ?: return null
@@ -59,7 +59,7 @@ internal class ScheduleBeanRegistrar(
 
     private fun createSchedule(
         registration: ScheduleRegistration,
-        setting: PendenzProperties.ScheduleSettings,
+        setting: PendenzProperties.ScheduleProperties,
     ): Schedule {
         val property = "$PROPERTY_PREFIX.${registration.name}"
         val cron = setting.cron

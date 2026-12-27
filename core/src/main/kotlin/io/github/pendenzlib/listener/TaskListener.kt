@@ -209,79 +209,79 @@ internal class CompositeTaskListener<ID : Any>(
     override fun onEnqueued(
         id: ID,
         type: String,
-    ) = each { it.onEnqueued(id, type) }
+    ) = notifyEach { it.onEnqueued(id, type) }
 
-    override fun onClaimed(task: TaskContext<ID>) = each { it.onClaimed(task) }
+    override fun onClaimed(task: TaskContext<ID>) = notifyEach { it.onClaimed(task) }
 
     override fun onSucceeded(
         task: TaskContext<ID>,
         runDuration: Duration,
-    ) = each { it.onSucceeded(task, runDuration) }
+    ) = notifyEach { it.onSucceeded(task, runDuration) }
 
     override fun onRetryScheduled(
         task: TaskContext<ID>,
         error: Throwable,
         nextAttemptTime: Instant,
-    ) = each { it.onRetryScheduled(task, error, nextAttemptTime) }
+    ) = notifyEach { it.onRetryScheduled(task, error, nextAttemptTime) }
 
     override fun onFailed(
         task: TaskContext<ID>,
         error: Throwable,
-    ) = each { it.onFailed(task, error) }
+    ) = notifyEach { it.onFailed(task, error) }
 
     override fun onRejected(
         task: TaskContext<ID>,
         reason: String,
-    ) = each { it.onRejected(task, reason) }
+    ) = notifyEach { it.onRejected(task, reason) }
 
-    override fun onReleased(task: TaskContext<ID>) = each { it.onReleased(task) }
+    override fun onReleased(task: TaskContext<ID>) = notifyEach { it.onReleased(task) }
 
-    override fun onOutcomeDropped(task: TaskContext<ID>) = each { it.onOutcomeDropped(task) }
+    override fun onOutcomeDropped(task: TaskContext<ID>) = notifyEach { it.onOutcomeDropped(task) }
 
     override fun onExpiredLockNotRecorded(
         task: TaskContext<ID>,
         error: Throwable,
-    ) = each { it.onExpiredLockNotRecorded(task, error) }
+    ) = notifyEach { it.onExpiredLockNotRecorded(task, error) }
 
     override fun onRetentionApplied(
         type: String,
         taskCount: Int,
-    ) = each { it.onRetentionApplied(type, taskCount) }
+    ) = notifyEach { it.onRetentionApplied(type, taskCount) }
 
     override fun onHeld(
         id: ID,
         type: String,
         reason: String,
-    ) = each { it.onHeld(id, type, reason) }
+    ) = notifyEach { it.onHeld(id, type, reason) }
 
-    override fun onOperatorMove(move: OperatorMove<ID>) = each { it.onOperatorMove(move) }
+    override fun onOperatorMove(move: OperatorMove<ID>) = notifyEach { it.onOperatorMove(move) }
 
-    override fun onCycleStarted(event: CycleEvent<ID>) = each { it.onCycleStarted(event) }
+    override fun onCycleStarted(event: CycleEvent<ID>) = notifyEach { it.onCycleStarted(event) }
 
-    override fun onCycleMoved(event: CycleEvent<ID>) = each { it.onCycleMoved(event) }
+    override fun onCycleMoved(event: CycleEvent<ID>) = notifyEach { it.onCycleMoved(event) }
 
-    override fun onCycleFinished(cycle: FinishedCycle<ID>) = each { it.onCycleFinished(cycle) }
+    override fun onCycleFinished(cycle: FinishedCycle<ID>) = notifyEach { it.onCycleFinished(cycle) }
 
     override fun onDeferred(
         task: TaskContext<ID>,
         runAt: Instant,
         reason: String,
-    ) = each { it.onDeferred(task, runAt, reason) }
+    ) = notifyEach { it.onDeferred(task, runAt, reason) }
 
     override fun onHandedOver(
         task: TaskContext<ID>,
         reason: String,
-    ) = each { it.onHandedOver(task, reason) }
+    ) = notifyEach { it.onHandedOver(task, reason) }
 
     override fun onResourceBlocked(
         resource: String,
         blockedUntil: Instant,
         reason: String,
-    ) = each { it.onResourceBlocked(resource, blockedUntil, reason) }
+    ) = notifyEach { it.onResourceBlocked(resource, blockedUntil, reason) }
 
     // A listener must never take the worker down, whatever it throws.
     @Suppress("TooGenericExceptionCaught")
-    private inline fun each(notify: (TaskListener<ID>) -> Unit) {
+    private inline fun notifyEach(notify: (TaskListener<ID>) -> Unit) {
         listeners.forEach { listener ->
             try {
                 notify(listener)

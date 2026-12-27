@@ -22,7 +22,7 @@ object Billing {
 
     /** Stored as the column `invoice_id`, so SQL joins the tasks to their invoices. */
     val SEND_INVOICE_TYPE =
-        TaskType.columns<SendInvoice>(
+        TaskType.withColumnPayload<SendInvoice>(
             "send-invoice",
             columns = listOf(PayloadColumn("invoice_id", SqlType.BIGINT)),
             toColumnValues = { mapOf("invoice_id" to it.invoiceId) },

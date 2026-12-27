@@ -50,9 +50,9 @@ class PlannedCycleTest {
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val ran = CopyOnWriteArrayList<String>()
-    private val sendInvoiceType = TaskType.json<Invoice>("send-invoice")
-    private val sendReminderType = TaskType.json<Invoice>("send-reminder")
-    private val archiveType = TaskType.json<Invoice>("archive")
+    private val sendInvoiceType = TaskType.withJsonPayload<Invoice>("send-invoice")
+    private val sendReminderType = TaskType.withJsonPayload<Invoice>("send-reminder")
+    private val archiveType = TaskType.withJsonPayload<Invoice>("archive")
     private val invoices = (1..3).map { Invoice(it) }
     private val oneHour = Duration.ofHours(1)
 
@@ -353,7 +353,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val refundType =
-                    TaskType.json<Invoice>(
+                    TaskType.withJsonPayload<Invoice>(
                         "refund",
                         holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
                     )
@@ -430,7 +430,7 @@ class PlannedCycleTest {
         fun `pass - planned after a cycle with a FAILED task - starts once that cycle is FINISHED`() =
             runBlocking<Unit> {
                 // Arrange
-                val fragileType = TaskType.json<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
+                val fragileType = TaskType.withJsonPayload<Invoice>("send-invoice", retryPolicy = NoRetryPolicy)
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -699,7 +699,7 @@ class PlannedCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val unknownType = TaskType.json<Invoice>("send-statement")
+                val unknownType = TaskType.withJsonPayload<Invoice>("send-statement")
 
                 val thrown = planning { pendenz.cycles.plan(unknownType) }
 
@@ -714,7 +714,7 @@ class PlannedCycleTest {
         fun `plan - registered type without a cycle source - throws IllegalArgumentException, no row`() =
             runBlocking<Unit> {
                 // Arrange
-                val statementType = TaskType.json<Invoice>("send-statement")
+                val statementType = TaskType.withJsonPayload<Invoice>("send-statement")
                 val pendenz = pendenz { register(statementType) { _, _ -> } }
 
                 val thrown = planning { pendenz.cycles.plan(statementType) }
@@ -1438,7 +1438,7 @@ class PlannedCycleTest {
     @Nested
     inner class CycleRetention {
         private val weeklyType =
-            TaskType.json<Invoice>(
+            TaskType.withJsonPayload<Invoice>(
                 "send-invoice",
                 retention = Retention.delete(Duration.ofDays(7)),
             )

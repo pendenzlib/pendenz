@@ -74,7 +74,7 @@ ALTER TABLE billing_task_archive RENAME COLUMN approved_at TO resumed_at;
 
 Instead of the two renames, `TaskColumnMapping(resumedBy = "approved_by",
 resumedAt = "approved_at")` keeps the columns as they are. The reason
-`awaiting approval` is an example: it is what `cycles.resumeHeld` is called
+`awaiting approval` is an example: it is what `cycles.resumeHeldTasks` is called
 with for these rows, and a rule of this version writes the reason it
 returns. Rows that were `QUARANTINED` keep the reason they have, now in
 `status_reason`; those of a paused cycle carry `cycle paused` there and

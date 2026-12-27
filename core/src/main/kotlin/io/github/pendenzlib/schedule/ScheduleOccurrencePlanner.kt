@@ -39,7 +39,7 @@ internal class RegisteredSchedule<P : Any>(
      * schedule can be any function. The length depends on how fine its fire
      * times are: 20 characters for whole seconds, up to 30 with a fraction.
      */
-    fun calculateLongestKeyLength(startTime: Instant): Int? {
+    fun calculateLongestIdempotencyKeyLength(startTime: Instant): Int? {
         var referenceTime = startTime
         var longest: Int? = null
         repeat(KEY_SAMPLE_COUNT) {
@@ -68,7 +68,7 @@ internal class RegisteredSchedule<P : Any>(
         const val MAX_NAME_LENGTH = 100
 
         /**
-         * How many occurrences [calculateLongestKeyLength] looks at; enough for fire times that alternate
+         * How many occurrences [calculateLongestIdempotencyKeyLength] looks at; enough for fire times that alternate
          * in their fraction.
          */
         const val KEY_SAMPLE_COUNT = 10
@@ -83,7 +83,7 @@ internal class RegisteredSchedule<P : Any>(
 internal object ScheduleCreatorUtils {
     const val CREATOR_PREFIX: String = "schedule:"
 
-    fun requireNotReserved(
+    fun requireUnreservedPrefix(
         valueName: String,
         value: String?,
     ) {

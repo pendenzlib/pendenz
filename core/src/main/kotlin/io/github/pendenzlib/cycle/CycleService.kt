@@ -57,7 +57,7 @@ public class CycleService<ID : Any> internal constructor(
         options: CycleOptions<ID> = CycleOptions(),
     ): ID {
         val start = createStartRequest(type, tasks, options)
-        return operationRunner.runReported { transaction, events -> startInTransaction(transaction, events, start) }
+        return operationRunner.runWithEvents { transaction, events -> startInTransaction(transaction, events, start) }
     }
 
     /** Starts a cycle with the attributes [configure] sets on the builder of [CycleOptions]. */
@@ -82,7 +82,7 @@ public class CycleService<ID : Any> internal constructor(
         options: CycleOptions<ID> = CycleOptions(),
     ): ID {
         val start = createStartRequest(type, tasks, options)
-        return operationRunner.runReportedIn(
+        return operationRunner.runWithEventsOnConnection(
             connection,
         ) { transaction, events -> startInTransaction(transaction, events, start) }
     }
@@ -117,7 +117,7 @@ public class CycleService<ID : Any> internal constructor(
                 options.resource,
                 operationRunner.resolveCorrelationId(options.correlationId),
             )
-        ReservedCreatorCheck.requireNone(start.createdBy)
+        ReservedCreatorCheck.requireNotReserved(start.createdBy)
         return start
     }
 
@@ -159,8 +159,8 @@ public class CycleService<ID : Any> internal constructor(
         type: TaskType<*>,
         options: PlanOptions<ID> = PlanOptions(),
     ): ID {
-        val plan = createPlan(type, options)
-        return operationRunner.runReported {
+        val plan = createPlannedCycle(type, options)
+        return operationRunner.runWithEvents {
             transaction,
             events,
             ->
@@ -184,8 +184,8 @@ public class CycleService<ID : Any> internal constructor(
         type: TaskType<*>,
         options: PlanOptions<ID> = PlanOptions(),
     ): ID {
-        val plan = createPlan(type, options)
-        return operationRunner.runReportedIn(connection) { transaction, events ->
+        val plan = createPlannedCycle(type, options)
+        return operationRunner.runWithEventsOnConnection(connection) { transaction, events ->
             planner
                 .insert(transaction, plan)
                 .also {
@@ -206,12 +206,12 @@ public class CycleService<ID : Any> internal constructor(
     ): ID = plan(connection, type, PlanOptions<ID>().toBuilder().apply(configure).build())
 
     /** The plan of the overloads, checked, with the caller's identity read on the caller's thread. */
-    private fun createPlan(
+    private fun createPlannedCycle(
         type: TaskType<*>,
         options: PlanOptions<ID>,
     ): NewCycle<ID> {
         CycleStartReentryGuard.requireNotStarting(store, options.predecessorId, "cycles.plan behind it")
-        return planner.plan(
+        return planner.createPlannedCycle(
             type,
             options.startsAt,
             options.predecessorId,
@@ -246,14 +246,14 @@ public class CycleService<ID : Any> internal constructor(
         CycleStartReentryGuard.requireNotStarting(store, id, "cycles.replan")
         CycleStartReentryGuard.requireNotStarting(store, predecessorId, "cycles.replan of a cycle behind it")
         val change =
-            planner.change(
+            planner.createReplanRequest(
                 id,
                 startsAt,
                 predecessorId,
                 awaitedPredecessorEnd,
                 operationRunner.callerContextProvider.resolveActor(),
             )
-        return operationRunner.runReported { transaction, events ->
+        return operationRunner.runWithEvents { transaction, events ->
             planner.replan(transaction, change)?.also { events.addCycleMoved(it) } !=
                 null
         }
@@ -274,14 +274,14 @@ public class CycleService<ID : Any> internal constructor(
         CycleStartReentryGuard.requireNotStarting(store, id, "cycles.replan")
         CycleStartReentryGuard.requireNotStarting(store, predecessorId, "cycles.replan of a cycle behind it")
         val change =
-            planner.change(
+            planner.createReplanRequest(
                 id,
                 startsAt,
                 predecessorId,
                 awaitedPredecessorEnd,
                 operationRunner.callerContextProvider.resolveActor(),
             )
-        return operationRunner.runReportedIn(connection) { transaction, events ->
+        return operationRunner.runWithEventsOnConnection(connection) { transaction, events ->
             planner.replan(transaction, change)?.also { events.addCycleMoved(it) } !=
                 null
         }
@@ -355,7 +355,7 @@ public class CycleService<ID : Any> internal constructor(
 
     /** How many tasks of the cycle are in each status; statuses without tasks are absent. */
     public suspend fun readProgress(id: ID): Map<TaskStatus, Int> =
-        store.runInReadTransaction { cycleStore.countLane(it, CycleLaneCodec.encode(id)) }
+        store.runInReadTransaction { cycleStore.countTasksByStatus(it, CycleLaneCodec.encode(id)) }
 
     /**
      * Pauses a cycle. An ACTIVE cycle becomes PAUSED: its waiting tasks are
@@ -378,7 +378,7 @@ public class CycleService<ID : Any> internal constructor(
     ): Boolean {
         CycleStartReentryGuard.requireNotStarting(store, id, "cycles.pause")
         return setPausedMark(id, actor, QueueOperation.PAUSE_CYCLE, paused = true) ||
-            move(id, actor, QueueOperation.PAUSE_CYCLE, CycleStatus.PAUSED) { transaction, now ->
+            moveCycle(id, actor, QueueOperation.PAUSE_CYCLE, CycleStatus.PAUSED) { transaction, now ->
                 cycleStore.holdLane(transaction, CycleLaneCodec.encode(id), CycleStore.PAUSED_REASON, now)
             }
     }
@@ -396,14 +396,14 @@ public class CycleService<ID : Any> internal constructor(
         actor: String? = null,
     ): Boolean =
         setPausedMark(id, actor, QueueOperation.RESUME_CYCLE, paused = false) ||
-            move(
+            moveCycle(
                 id,
                 actor,
                 QueueOperation.RESUME_CYCLE,
                 CycleStatus.ACTIVE,
                 setOf(CycleStatus.PAUSED),
             ) { transaction, now ->
-                cycleStore.releaseLane(transaction, CycleLaneCodec.encode(id), CycleStore.PAUSED_REASON, now)
+                cycleStore.resumeLaneAfterPause(transaction, CycleLaneCodec.encode(id), CycleStore.PAUSED_REASON, now)
             }
 
     /**
@@ -425,7 +425,7 @@ public class CycleService<ID : Any> internal constructor(
         actor: String? = null,
     ): Boolean {
         CycleStartReentryGuard.requireNotStarting(store, id, "cycles.cancel")
-        return move(id, actor, QueueOperation.CANCEL_CYCLE, CycleStatus.CANCELLED) { transaction, now ->
+        return moveCycle(id, actor, QueueOperation.CANCEL_CYCLE, CycleStatus.CANCELLED) { transaction, now ->
             cycleStore.cancelLane(transaction, CycleLaneCodec.encode(id), now)
         }
     }
@@ -436,14 +436,14 @@ public class CycleService<ID : Any> internal constructor(
      * returns how many; a cycle in another status gets 0. Tasks held for
      * another reason stay held (ADR 0054).
      */
-    public suspend fun resumeHeld(
+    public suspend fun resumeHeldTasks(
         id: ID,
         reason: String,
         actor: String,
     ): Int =
-        operationRunner.runReported { transaction, events ->
-            val cycle = cycleStore.findCycle(transaction, id) ?: return@runReported 0
-            if (cycle.status != CycleStatus.ACTIVE) return@runReported 0
+        operationRunner.runWithEvents { transaction, events ->
+            val cycle = cycleStore.findCycle(transaction, id) ?: return@runWithEvents 0
+            if (cycle.status != CycleStatus.ACTIVE) return@runWithEvents 0
             val resumed = store.resumeLane(transaction, CycleLaneCodec.encode(id), reason, actor, clock.instant())
             if (resumed > 0) {
                 val event =
@@ -475,9 +475,9 @@ public class CycleService<ID : Any> internal constructor(
         paused: Boolean,
     ): Boolean {
         val who = operationRunner.resolveActor(actor)
-        return operationRunner.runReported { transaction, events ->
-            if (!cycleStore.pausePlannedCycle(transaction, id, paused)) return@runReported false
-            val type = cycleStore.findCycle(transaction, id)?.type ?: return@runReported true
+        return operationRunner.runWithEvents { transaction, events ->
+            if (!cycleStore.updatePausedMark(transaction, id, paused)) return@runWithEvents false
+            val type = cycleStore.findCycle(transaction, id)?.type ?: return@runWithEvents true
             val planned = CycleStatus.PLANNED
             val event = CycleEvent(id, type, operation, planned, planned, who, 0, 0)
             events.add { it.onCycleMoved(event) }
@@ -490,7 +490,7 @@ public class CycleService<ID : Any> internal constructor(
      * moves its tasks with [moveTasks], which returns how many, and reports both once committed (ADR 0032).
      */
     @Suppress("LongParameterList") // one parameter per aspect of the move
-    private suspend fun move(
+    private suspend fun moveCycle(
         id: ID,
         actor: String?,
         operation: QueueOperation,
@@ -499,12 +499,12 @@ public class CycleService<ID : Any> internal constructor(
         moveTasks: (StoreTransaction, Instant) -> Int,
     ): Boolean {
         val who = operationRunner.resolveActor(actor)
-        return operationRunner.runReported { transaction, events ->
-            val cycle = cycleStore.findCycle(transaction, id) ?: return@runReported false
+        return operationRunner.runWithEvents { transaction, events ->
+            val cycle = cycleStore.findCycle(transaction, id) ?: return@runWithEvents false
             val now = clock.instant()
             val left =
                 cycleStore.updateCycleStatus(transaction, id, fromStatuses, toStatus, now)
-                    ?: return@runReported false
+                    ?: return@runWithEvents false
             val event = CycleEvent(id, cycle.type, operation, left, toStatus, who, moveTasks(transaction, now), 0)
             events.add { it.onCycleMoved(event) }
             true

@@ -12,8 +12,8 @@ import org.junit.jupiter.params.provider.ValueSource
 
 /** The limits and the builder of [CycleQuery], through the cycles an in-memory queue returns (ADR 0075). */
 class CycleQueryTest {
-    private val sendInvoiceType = TaskType.json<String>("send-invoice")
-    private val sendReminderType = TaskType.json<String>("send-reminder")
+    private val sendInvoiceType = TaskType.withJsonPayload<String>("send-invoice")
+    private val sendReminderType = TaskType.withJsonPayload<String>("send-reminder")
     private val customers = CycleTaskDefinition.of(listOf("Ada"))
 
     private fun pendenz(): Pendenz<Long> =

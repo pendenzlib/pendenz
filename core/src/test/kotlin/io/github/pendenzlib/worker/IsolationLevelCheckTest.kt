@@ -59,7 +59,7 @@ class IsolationLevelCheckTest {
     }
 
     private val store = WithIsolationLevel(InMemoryTaskStore(IdType.BIGINT))
-    private val closeInvoiceType = TaskType.json<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
+    private val closeInvoiceType = TaskType.withJsonPayload<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
     private val pendenz =
         Pendenz.create {
             store(store)

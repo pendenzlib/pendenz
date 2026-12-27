@@ -33,9 +33,9 @@ class ResultEndToEndTest {
         val value: Int,
     )
 
-    private val scoreTicketType = TaskType.json<Ticket>("score-ticket", retryPolicy = NoRetryPolicy)
+    private val scoreTicketType = TaskType.withJsonPayload<Ticket>("score-ticket", retryPolicy = NoRetryPolicy)
     private val inRange =
-        TaskResultConfig.json<Ticket, Score> { _, score ->
+        TaskResultConfig.forJson<Ticket, Score> { _, score ->
             if (score.value in
                 0..100
             ) {
@@ -157,7 +157,7 @@ class ResultEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val previewedType =
-                    TaskType.json<Ticket>(
+                    TaskType.withJsonPayload<Ticket>(
                         "preview-ticket",
                         preview = { "ticket #${it.id}: ${it.text}" },
                     )

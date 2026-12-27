@@ -1,6 +1,6 @@
 package io.github.pendenzlib.worker
 
-import io.github.pendenzlib.rethrowWhenStopped
+import io.github.pendenzlib.CancellationUtils.rethrowWhenStopped
 import io.github.pendenzlib.store.TaskStore
 import org.slf4j.LoggerFactory
 import java.sql.Connection

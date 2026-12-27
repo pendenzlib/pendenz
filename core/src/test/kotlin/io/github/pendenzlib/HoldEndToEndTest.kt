@@ -36,12 +36,12 @@ class HoldEndToEndTest {
     )
 
     private val refundType =
-        TaskType.json<Refund>(
+        TaskType.withJsonPayload<Refund>(
             "refund",
             holdOnEnqueueRule = HoldOnEnqueueRule.always(SECOND_PAIR_OF_EYES),
         )
     private val bigRefundType =
-        TaskType.json<Refund>(
+        TaskType.withJsonPayload<Refund>(
             "big-refund",
             holdOnEnqueueRule =
                 HoldOnEnqueueRule.of { _, payload ->
@@ -51,7 +51,7 @@ class HoldEndToEndTest {
                     }
                 },
         )
-    private val payoutType = TaskType.json<Refund>("payout")
+    private val payoutType = TaskType.withJsonPayload<Refund>("payout")
 
     private lateinit var table: TaskTable<Long>
     private lateinit var cycleTable: CycleTable<Long>
@@ -223,7 +223,7 @@ class HoldEndToEndTest {
         fun `handler - throws HandOverException - the row is ON_HOLD with its reason and no finish time`() =
             runBlocking<Unit> {
                 // Arrange
-                val manualType = TaskType.json<Refund>("manual-refund")
+                val manualType = TaskType.withJsonPayload<Refund>("manual-refund")
                 val pendenz = pendenz { register(manualType) { _, _ -> throw HandOverException("IBAN looks wrong") } }
                 startWorker(pendenz)
 
@@ -241,7 +241,7 @@ class HoldEndToEndTest {
     @Nested
     inner class Cycles {
         @Test
-        fun `resumeHeld - cycle of a type that holds - one call resumes all, the worker runs them`() =
+        fun `resumeHeldTasks - cycle of a type that holds - one call resumes all, the worker runs them`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
@@ -250,7 +250,7 @@ class HoldEndToEndTest {
                 val cycle = pendenz.cycles.start(refundType, CycleTaskDefinition.of(payloads)) { createdBy = "ada" }
 
                 // Act
-                val resumed = pendenz.cycles.resumeHeld(cycle, SECOND_PAIR_OF_EYES, actor = "bob")
+                val resumed = pendenz.cycles.resumeHeldTasks(cycle, SECOND_PAIR_OF_EYES, actor = "bob")
 
                 // Assert
                 assertThat(resumed).isEqualTo(5)
@@ -264,7 +264,7 @@ class HoldEndToEndTest {
             }
 
         @Test
-        fun `resumeHeld - another reason - returns 0 and the rows stay ON_HOLD`() =
+        fun `resumeHeldTasks - another reason - returns 0 and the rows stay ON_HOLD`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
@@ -275,7 +275,7 @@ class HoldEndToEndTest {
                     )
 
                 // Act
-                val resumed = pendenz.cycles.resumeHeld(cycle, "address unclear", actor = "bob")
+                val resumed = pendenz.cycles.resumeHeldTasks(cycle, "address unclear", actor = "bob")
 
                 // Assert
                 assertThat(resumed).isZero()

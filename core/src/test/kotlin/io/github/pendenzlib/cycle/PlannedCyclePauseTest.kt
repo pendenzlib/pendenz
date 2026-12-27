@@ -37,9 +37,9 @@ class PlannedCyclePauseTest {
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val ran = CopyOnWriteArrayList<String>()
     private val events = CopyOnWriteArrayList<String>()
-    private val sendInvoiceType = TaskType.json<Invoice>("send-invoice")
-    private val sendReminderType = TaskType.json<Invoice>("send-reminder")
-    private val archiveType = TaskType.json<Invoice>("archive")
+    private val sendInvoiceType = TaskType.withJsonPayload<Invoice>("send-invoice")
+    private val sendReminderType = TaskType.withJsonPayload<Invoice>("send-reminder")
+    private val archiveType = TaskType.withJsonPayload<Invoice>("archive")
     private val invoices = (1..3).map { Invoice(it) }
     private val oneHour = Duration.ofHours(1)
 

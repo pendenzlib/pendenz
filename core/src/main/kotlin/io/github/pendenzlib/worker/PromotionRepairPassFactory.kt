@@ -19,16 +19,16 @@ import java.time.Instant
  * A pass sets aside at most [TaskPromoter.MAX_PROMOTED_PER_PASS] rows and ends when the
  * worker has [TaskPromoter.MAX_SET_ASIDE] set aside.
  */
-internal class PromotionPass<ID : Any>(
+internal class PromotionRepairPassFactory<ID : Any>(
     private val store: TaskStore<ID>,
     private val promoter: TaskPromoter<ID>,
     private val clock: Clock,
 ) {
     /** What decides about the passes of one poll, which may be repeated several times. */
-    fun createRepair(): Repair = Repair()
+    fun createRunner(): PromotionRepairPassRunner = PromotionRepairPassRunner()
 
     /** The passes that follow one poll and its repetitions. */
-    inner class Repair {
+    inner class PromotionRepairPassRunner {
         private var passes = 0
         private var lastPromoted = 0
 
@@ -43,7 +43,7 @@ internal class PromotionPass<ID : Any>(
          * bound, or an earlier pass of this poll promoted nothing or was
          * the last of [TaskPromoter.MAX_PASSES_IN_A_ROW].
          */
-        suspend fun runAfterFailedPoll(failure: Exception): Boolean {
+        suspend fun runPass(failure: Exception): Boolean {
             val now = clock.instant()
             // Taken before anything can throw, so the ids are not kept when no pass follows
             val batch = promoter.takeFailedBatch()
@@ -51,20 +51,20 @@ internal class PromotionPass<ID : Any>(
             val mayFollow = passes == 0 || (lastPromoted > 0 && passes < TaskPromoter.MAX_PASSES_IN_A_ROW)
             val noPass =
                 when {
-                    !RefusedWriteDetector.isAnswer(failure) -> failure
-                    promoter.isAtBound -> PromotionBoundException(failure)
+                    !RefusedWriteDetector.isDatabaseError(failure) -> failure
+                    promoter.isAtBound -> PromotionLimitException(failure)
                     !mayFollow -> failure
                     else -> null
                 }
             if (noPass != null) throw noPass
             promoter.logFailedPoll(failure, batch.size, now)
-            val pass = Pass(now)
+            val pass = PromotionRepairPass(now)
             try {
                 pass.promote(batch)
             } finally {
                 // Also the rows of the passes before: several passes in a row can outlast a short time aside
                 setAside += pass.setAside
-                promoter.keepAsideFrom(setAside, clock.instant())
+                promoter.restartTimeAside(setAside, clock.instant())
             }
             passes++
             lastPromoted = pass.promoted
@@ -73,7 +73,7 @@ internal class PromotionPass<ID : Any>(
     }
 
     /** One pass over the batch of a failed poll. */
-    private inner class Pass(
+    private inner class PromotionRepairPass(
         private val now: Instant,
     ) {
         var promoted = 0
@@ -88,13 +88,13 @@ internal class PromotionPass<ID : Any>(
          */
         suspend fun promote(ids: List<ID>): Boolean =
             if (ids.size <= 1) {
-                tryPromote(ids)
+                promoteWithinLimits(ids)
             } else {
                 val middle = ids.size / 2
-                tryPromote(ids.subList(0, middle)) && tryPromote(ids.subList(middle, ids.size))
+                promoteWithinLimits(ids.subList(0, middle)) && promoteWithinLimits(ids.subList(middle, ids.size))
             }
 
-        private suspend fun tryPromote(ids: List<ID>): Boolean =
+        private suspend fun promoteWithinLimits(ids: List<ID>): Boolean =
             when {
                 ids.isEmpty() -> {
                     true
@@ -110,12 +110,12 @@ internal class PromotionPass<ID : Any>(
                 }
 
                 else -> {
-                    write(ids)
+                    promoteInTransaction(ids)
                 }
             }
 
         @Suppress("TooGenericExceptionCaught") // whatever the store throws, the pass must decide about the rows
-        private suspend fun write(ids: List<ID>): Boolean =
+        private suspend fun promoteInTransaction(ids: List<ID>): Boolean =
             try {
                 // The transaction runs to its end even when the worker is being cancelled, like the poll's
                 promoted +=
@@ -128,7 +128,7 @@ internal class PromotionPass<ID : Any>(
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
-                if (!RefusedWriteDetector.isAnswer(exception)) throw exception
+                if (!RefusedWriteDetector.isDatabaseError(exception)) throw exception
                 if (ids.size == 1) {
                     promoter.setAside(ids.single(), now, exception)
                     setAside += ids.single()

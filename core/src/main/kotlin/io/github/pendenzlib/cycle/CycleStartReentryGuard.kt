@@ -17,13 +17,13 @@ package io.github.pendenzlib.cycle
  * outer one does, has that work refused too while it runs there.
  */
 internal object CycleStartReentryGuard {
-    private class Start(
+    private class StartingCycle(
         val store: Any,
         val id: Any,
     )
 
     /** More than one when a source runs a pass that asks another source. */
-    private val current = ThreadLocal<List<Start>>()
+    private val current = ThreadLocal<List<StartingCycle>>()
 
     /** Runs [sourceCall], the call of the source of cycle [id] of [store], with the cycle marked for this thread. */
     fun <T> runSourceCall(
@@ -32,7 +32,7 @@ internal object CycleStartReentryGuard {
         sourceCall: () -> T,
     ): T {
         val before = current.get()
-        current.set(before.orEmpty() + Start(store, id))
+        current.set(before.orEmpty() + StartingCycle(store, id))
         try {
             return sourceCall()
         } finally {

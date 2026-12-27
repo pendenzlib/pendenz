@@ -40,7 +40,7 @@ class ExecutionTimeoutTest {
     fun stopWorkers() = runBlocking<Unit> { workers.forEach { it.cancelAndJoin() } }
 
     private fun importOrders(inCode: Duration? = null): TaskType<Orders> =
-        TaskType.json<Orders>("import-orders", retryPolicy = NoRetryPolicy, executionTimeout = inCode)
+        TaskType.withJsonPayload<Orders>("import-orders", retryPolicy = NoRetryPolicy, executionTimeout = inCode)
 
     private fun queue(
         type: TaskType<Orders>,
@@ -161,7 +161,7 @@ class ExecutionTimeoutTest {
                 // Arrange
                 val store = InMemoryTaskStore(IdType.BIGINT)
                 val type = importOrders()
-                val exportOrdersType = TaskType.json<Orders>("export-orders")
+                val exportOrdersType = TaskType.withJsonPayload<Orders>("export-orders")
                 val pendenz =
                     Pendenz.create {
                         store(store)
@@ -252,7 +252,7 @@ class ExecutionTimeoutTest {
         fun `setExecutionTimeout - type that is not registered - IllegalArgumentException naming the type`() {
             // Arrange
             val pendenz = queue(importOrders()) { _, _ -> }
-            val exportOrdersType = TaskType.json<Orders>("export-orders")
+            val exportOrdersType = TaskType.withJsonPayload<Orders>("export-orders")
 
             // Act
             val outcome = runCatching { runBlocking { pendenz.setExecutionTimeout(exportOrdersType, tenSeconds) } }

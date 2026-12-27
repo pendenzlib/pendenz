@@ -21,7 +21,7 @@ class LongTableNameEndToEndTest {
         val name: String,
     )
 
-    private val greetType = TaskType.json<Greeting>("greet")
+    private val greetType = TaskType.withJsonPayload<Greeting>("greet")
 
     @Test
     fun `generated DDL - table name of sixty characters - every index and view exists, an enqueue succeeds`() =

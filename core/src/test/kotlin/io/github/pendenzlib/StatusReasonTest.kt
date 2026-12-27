@@ -29,11 +29,11 @@ class StatusReasonTest {
 
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
-    private val postType = TaskType.json<Invoice>("post-invoice", retryPolicy = retryAfterAMinute)
-    private val sumType = TaskType.json<Invoice>("sum-invoice", retryPolicy = retryAfterAMinute)
-    private val sumOnceType = TaskType.json<Invoice>("sum-invoice-once", retryPolicy = NoRetryPolicy)
+    private val postType = TaskType.withJsonPayload<Invoice>("post-invoice", retryPolicy = retryAfterAMinute)
+    private val sumType = TaskType.withJsonPayload<Invoice>("sum-invoice", retryPolicy = retryAfterAMinute)
+    private val sumOnceType = TaskType.withJsonPayload<Invoice>("sum-invoice-once", retryPolicy = NoRetryPolicy)
     private val positive =
-        TaskResultConfig.json<Invoice, Total> { _, total ->
+        TaskResultConfig.forJson<Invoice, Total> { _, total ->
             if (total.cents > 0) TaskResultVerdict.accept() else TaskResultVerdict.reject(NOT_POSITIVE)
         }
 
@@ -195,7 +195,7 @@ class StatusReasonTest {
         fun `retry later - on the first run - SCHEDULED with the reason, no attempt and no error`() =
             runBlocking<Unit> {
                 // Arrange
-                val exportType = TaskType.json<Invoice>("export-invoice")
+                val exportType = TaskType.withJsonPayload<Invoice>("export-invoice")
                 val inAnHour = clock.now.plus(Duration.ofHours(1))
                 val pendenz =
                     pendenz { register(exportType) { _, _ -> throw RetryLaterException(inAnHour, EXPORT_NOT_READY) } }

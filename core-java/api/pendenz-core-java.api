@@ -35,7 +35,7 @@ public final class io/github/pendenzlib/javaapi/CyclesJava {
 	public final fun resume (Ljava/lang/Object;)Z
 	public final fun resume (Ljava/lang/Object;Ljava/lang/String;)Z
 	public static synthetic fun resume$default (Lio/github/pendenzlib/javaapi/CyclesJava;Ljava/lang/Object;Ljava/lang/String;ILjava/lang/Object;)Z
-	public final fun resumeHeld (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)I
+	public final fun resumeHeldTasks (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)I
 	public final fun setRecurrence (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleRecurrence;)V
 	public final fun setRecurrence (Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleRecurrence;Z)V
 	public static synthetic fun setRecurrence$default (Lio/github/pendenzlib/javaapi/CyclesJava;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleRecurrence;ZILjava/lang/Object;)V

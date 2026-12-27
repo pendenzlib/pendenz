@@ -53,10 +53,10 @@ class HandlerCycleTest {
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val events = CopyOnWriteArrayList<String>()
     private val contexts = CopyOnWriteArrayList<TaskContext<Long>>()
-    private val startRunType = TaskType.json<InvoiceRun>("start-invoice-run", retryPolicy = NoRetryPolicy)
-    private val sendInvoiceType = TaskType.json<Invoice>("send-invoice")
+    private val startRunType = TaskType.withJsonPayload<InvoiceRun>("start-invoice-run", retryPolicy = NoRetryPolicy)
+    private val sendInvoiceType = TaskType.withJsonPayload<Invoice>("send-invoice")
     private val heldWithoutReasonType =
-        TaskType.json<Invoice>(
+        TaskType.withJsonPayload<Invoice>(
             "vet-invoice",
             holdOnEnqueueRule =
                 HoldOnEnqueueRule.of {
@@ -230,7 +230,7 @@ class HandlerCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val payOutType =
-                    TaskType.json<Invoice>(
+                    TaskType.withJsonPayload<Invoice>(
                         "pay-out",
                         holdOnEnqueueRule =
                             HoldOnEnqueueRule.of { creator, _ ->
@@ -283,7 +283,7 @@ class HandlerCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val retriedType =
-                    TaskType.json<InvoiceRun>(
+                    TaskType.withJsonPayload<InvoiceRun>(
                         "start-with-retry",
                         retryPolicy = RetryPolicy { it.failedAt },
                     )
@@ -310,7 +310,7 @@ class HandlerCycleTest {
             runBlocking<Unit> {
                 // Arrange
                 val refused =
-                    TaskResultConfig.json<InvoiceRun, Invoice> {
+                    TaskResultConfig.forJson<InvoiceRun, Invoice> {
                         _,
                         _,
                         ->
@@ -380,7 +380,7 @@ class HandlerCycleTest {
         fun `context startCycle - type that is not registered - the attempt fails naming the type`() =
             runBlocking<Unit> {
                 // Arrange
-                val unknownType = TaskType.json<Invoice>("archive-invoice")
+                val unknownType = TaskType.withJsonPayload<Invoice>("archive-invoice")
                 val pendenz = pendenz { ctx, _ -> ctx.startCycle(unknownType, october) }
                 val starting = pendenz.enqueue(startRunType, InvoiceRun("October"))
 

@@ -34,7 +34,7 @@ public sealed class TaskResourceAssignment<in P : Any> {
         ) : TaskResourceAssignment<Any>() {
             init {
                 require(name.isNotBlank()) { "resource name must not be blank" }
-                requireRatePair(maxStarts, period)
+                requireCompleteRate(maxStarts, period)
             }
 
             override val defaultLimit: ResourceLimit? = maxRunning?.let { ResourceLimit(name, it) }
@@ -57,7 +57,7 @@ public sealed class TaskResourceAssignment<in P : Any> {
             private val deriveResource: (P) -> String? = resolveResource
 
             init {
-                requireRatePair(maxStarts, period)
+                requireCompleteRate(maxStarts, period)
                 require((pattern == null) == (maxRunning == null && maxStarts == null)) {
                     "a pattern goes with a limit or a rate to seed: either needs the pattern, the pattern needs one"
                 }
@@ -107,7 +107,7 @@ public sealed class TaskResourceAssignment<in P : Any> {
     }
 }
 
-private fun requireRatePair(
+private fun requireCompleteRate(
     maxStarts: Int?,
     period: Duration?,
 ) = require((maxStarts == null) == (period == null)) {

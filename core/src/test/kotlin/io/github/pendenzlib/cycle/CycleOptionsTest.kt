@@ -21,8 +21,8 @@ class CycleOptionsTest {
 
     private val clock = MutableClock()
     private val store = InMemoryTaskStore(IdType.BIGINT)
-    private val sendInvoiceType = TaskType.json<Invoice>("send-invoice")
-    private val sendReminderType = TaskType.json<Invoice>("send-reminder")
+    private val sendInvoiceType = TaskType.withJsonPayload<Invoice>("send-invoice")
+    private val sendReminderType = TaskType.withJsonPayload<Invoice>("send-reminder")
     private val october = CycleTaskDefinition.of(listOf(Invoice(41), Invoice(42)))
     private val nextWeek = clock.now.plus(Duration.ofDays(7))
 

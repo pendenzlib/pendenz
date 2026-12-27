@@ -72,7 +72,7 @@ class RepeatedRunEndToEndTest {
     }
 
     private val twoAttempts = RetryPolicy { failure -> failure.failedAt.plusMillis(20).takeIf { failure.attempt < 2 } }
-    private val sendInvoiceType = TaskType.json<SendInvoice>("send-invoice", retryPolicy = twoAttempts)
+    private val sendInvoiceType = TaskType.withJsonPayload<SendInvoice>("send-invoice", retryPolicy = twoAttempts)
 
     private lateinit var table: TaskTable<Long>
     private lateinit var invoices: String

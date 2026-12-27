@@ -37,7 +37,7 @@ class StatusReasonEndToEndTest {
         fun `resume - held task that waited for its next attempt - the row keeps the error and loses the reason`() =
             runBlocking<Unit> {
                 // Arrange
-                val postType = TaskType.json<Invoice>("post-invoice", retryPolicy = retryAfterAMinute)
+                val postType = TaskType.withJsonPayload<Invoice>("post-invoice", retryPolicy = retryAfterAMinute)
                 val pendenz = pendenz { register(postType) { _, _ -> error("ledger unreachable") } }
                 val id = pendenz.enqueue(postType, Invoice("R-1"))
                 pendenz.runPending()
@@ -58,7 +58,7 @@ class StatusReasonEndToEndTest {
         fun `resume - row set ON_HOLD by SQL without a reason - read without one and resumed`() =
             runBlocking<Unit> {
                 // Arrange
-                val postType = TaskType.json<Invoice>("post-invoice")
+                val postType = TaskType.withJsonPayload<Invoice>("post-invoice")
                 val pendenz = pendenz { register(postType) { _, _ -> } }
                 val id = pendenz.enqueue(postType, Invoice("R-1"))
                 db.sql("""UPDATE "${table.name}" SET status = 'ON_HOLD', version = version + 1 WHERE id = $id""")
@@ -82,7 +82,7 @@ class StatusReasonEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val inAnHour = clock.now.plus(Duration.ofHours(1))
-                val postType = TaskType.json<Invoice>("post-invoice", retryPolicy = retryAfterAMinute)
+                val postType = TaskType.withJsonPayload<Invoice>("post-invoice", retryPolicy = retryAfterAMinute)
                 val pendenz =
                     pendenz {
                         register(postType) { ctx, _ ->
@@ -113,7 +113,7 @@ class StatusReasonEndToEndTest {
                 val archive = "${table.name}_archive"
                 db.sql("""CREATE TABLE "$archive" (LIKE "${table.name}" INCLUDING ALL EXCLUDING INDEXES)""")
                 val refundType =
-                    TaskType.json<Invoice>(
+                    TaskType.withJsonPayload<Invoice>(
                         "refund-invoice",
                         holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
                         retention = Retention.archive(Duration.ofDays(1), archive),
@@ -141,7 +141,7 @@ class StatusReasonEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 db.sql("""ALTER TABLE "${table.name}" ALTER COLUMN status_reason TYPE varchar(20)""")
-                val checkType = TaskType.json<Invoice>("check-invoice", retryPolicy = NoRetryPolicy)
+                val checkType = TaskType.withJsonPayload<Invoice>("check-invoice", retryPolicy = NoRetryPolicy)
                 val pendenz =
                     pendenz {
                         register(
@@ -166,7 +166,7 @@ class StatusReasonEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 db.sql("""ALTER TABLE "${table.name}" ALTER COLUMN status_reason TYPE varchar(20)""")
-                val checkType = TaskType.json<Invoice>("check-invoice", retryPolicy = NoRetryPolicy)
+                val checkType = TaskType.withJsonPayload<Invoice>("check-invoice", retryPolicy = NoRetryPolicy)
                 val pendenz =
                     pendenz { register(checkType) { _, _ -> throw HandOverException("total does not match") } }
                 val id = pendenz.enqueue(checkType, Invoice("R-1"))

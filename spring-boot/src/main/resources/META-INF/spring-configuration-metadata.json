@@ -7,21 +7,21 @@
     },
     {
       "name": "pendenz.worker",
-      "type": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "type": "io.github.pendenzlib.spring.boot.PendenzProperties$WorkerProperties",
       "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties",
       "sourceMethod": "getWorker()",
       "description": "Whether this node runs a worker, and how."
     },
     {
       "name": "pendenz.metrics",
-      "type": "io.github.pendenzlib.spring.boot.PendenzProperties$Metrics",
+      "type": "io.github.pendenzlib.spring.boot.PendenzProperties$MetricsProperties",
       "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties",
       "sourceMethod": "getMetrics()",
       "description": "Metrics, used when pendenz-micrometer is on the classpath."
     },
     {
       "name": "pendenz.health",
-      "type": "io.github.pendenzlib.spring.boot.PendenzProperties$Health",
+      "type": "io.github.pendenzlib.spring.boot.PendenzProperties$HealthProperties",
       "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties",
       "sourceMethod": "getHealth()",
       "description": "The worker's component of the health endpoint, used when the actuator is on the classpath."
@@ -58,109 +58,109 @@
     {
       "name": "pendenz.worker.enabled",
       "type": "java.lang.Boolean",
-      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$WorkerProperties",
       "description": "Whether this node runs a worker. Off for nodes that only enqueue, and in tests, which call runPending() instead.",
       "defaultValue": true
     },
     {
       "name": "pendenz.worker.parallelism",
       "type": "java.lang.Integer",
-      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$WorkerProperties",
       "description": "How many tasks the worker runs at the same time.",
       "defaultValue": 4
     },
     {
       "name": "pendenz.worker.poll-interval",
       "type": "java.time.Duration",
-      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$WorkerProperties",
       "description": "How long the worker waits when a poll found no task.",
       "defaultValue": "500ms"
     },
     {
       "name": "pendenz.worker.heartbeat-interval",
       "type": "java.time.Duration",
-      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$WorkerProperties",
       "description": "How often a running task refreshes its lock.",
       "defaultValue": "5s"
     },
     {
       "name": "pendenz.worker.lock-timeout",
       "type": "java.time.Duration",
-      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$WorkerProperties",
       "description": "After how long without a heartbeat another worker may take a task over.",
       "defaultValue": "60s"
     },
     {
       "name": "pendenz.worker.execution-timeout",
       "type": "java.time.Duration",
-      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$WorkerProperties",
       "description": "How long a single handler may run before it is cancelled.",
       "defaultValue": "10m"
     },
     {
       "name": "pendenz.worker.shutdown-timeout",
       "type": "java.time.Duration",
-      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$WorkerProperties",
       "description": "How long a stopping worker lets running handlers finish before it cancels them and releases their tasks. Must be below spring.lifecycle.timeout-per-shutdown-phase.",
       "defaultValue": "20s"
     },
     {
       "name": "pendenz.worker.maintenance-interval",
       "type": "java.time.Duration",
-      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$WorkerProperties",
       "description": "How often the worker runs its maintenance sweep: the schedule check and retention. Zero means no maintenance on this worker.",
       "defaultValue": "1m"
     },
     {
       "name": "pendenz.worker.cycle-interval",
       "type": "java.time.Duration",
-      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$WorkerProperties",
       "description": "How often the worker runs its pass for cycles: it finishes the cycles whose tasks are all finished and starts the planned cycles that are due. Unset, the default, is the maintenance interval. Zero means no pass on this worker."
     },
     {
       "name": "pendenz.worker.clock-tolerance",
       "type": "java.time.Duration",
-      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$WorkerProperties",
       "description": "How far the clock of the queue may differ from the time of the database before the worker logs a warning. Unset, the default, is a tenth of the lock timeout."
     },
     {
       "name": "pendenz.worker.failure-log-interval",
       "type": "java.time.Duration",
-      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$WorkerProperties",
       "description": "How often a step the worker repeats, such as the poll or a part of the maintenance sweep, writes its log entry while it keeps failing; failures in between are counted and named in the next entry. Zero logs every failure. At most one day.",
       "defaultValue": "1m"
     },
     {
       "name": "pendenz.worker.retention-batch-size",
       "type": "java.lang.Integer",
-      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$WorkerProperties",
       "description": "How many rows one retention statement removes at most.",
       "defaultValue": 1000
     },
     {
       "name": "pendenz.worker.refused-write-retry-period",
       "type": "java.time.Duration",
-      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$WorkerProperties",
       "description": "How long the write of an outcome is repeated when the database refuses it, before the attempt is recorded as failed. At most half the lock timeout. Unset, the default, is 300 ms or half the lock timeout where that is shorter."
     },
     {
       "name": "pendenz.worker.promotion-batch-size",
       "type": "java.lang.Integer",
-      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$WorkerProperties",
       "description": "How many due tasks one poll moves to PENDING at most, the longest due first. Lower it when a batch takes longer than the statement timeout of the database.",
       "defaultValue": 10000
     },
     {
       "name": "pendenz.worker.wake-up-strategy",
       "type": "io.github.pendenzlib.spring.boot.PendenzProperties$WakeUpStrategyType",
-      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$WorkerProperties",
       "description": "What wakes the worker before its poll interval has passed.",
       "defaultValue": "poll"
     },
     {
       "name": "pendenz.health.poll-tolerance",
       "type": "java.time.Duration",
-      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Health",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$HealthProperties",
       "description": "For how long, beyond one poll interval, the polls of a worker may fail or not return before the health endpoint reports it as DOWN. See ADR 0079.",
       "defaultValue": "1m"
     },
@@ -173,12 +173,12 @@
     {
       "name": "pendenz.metrics.backlog-interval",
       "type": "java.time.Duration",
-      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Metrics",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$MetricsProperties",
       "description": "How often the backlog and schedule gauges are refreshed. Unset, the default, leaves them off."
     },
     {
       "name": "pendenz.schedules",
-      "type": "java.util.Map<java.lang.String,io.github.pendenzlib.spring.boot.PendenzProperties$ScheduleSettings>",
+      "type": "java.util.Map<java.lang.String,io.github.pendenzlib.spring.boot.PendenzProperties$ScheduleProperties>",
       "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties",
       "description": "Per schedule declared by a ScheduleRegistration bean, keyed by its name: enabled (default true) switches it off, cron with zone replaces when it fires. A name that matches no such bean fails startup."
     },
@@ -195,7 +195,7 @@
     {
       "name": "pendenz.worker.refused-write-retry",
       "type": "java.time.Duration",
-      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$WorkerProperties",
       "description": "Renamed; the starter no longer reads this key. See ADR 0072.",
       "deprecation": {
         "level": "error",
@@ -205,7 +205,7 @@
     {
       "name": "pendenz.worker.notify",
       "type": "java.lang.Boolean",
-      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$Worker",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$WorkerProperties",
       "description": "Renamed; the starter no longer reads this key. See ADR 0072.",
       "deprecation": {
         "level": "error",

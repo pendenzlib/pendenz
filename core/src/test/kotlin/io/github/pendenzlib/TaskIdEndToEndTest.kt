@@ -48,7 +48,7 @@ class TaskIdEndToEndTest {
         fun `enqueue - no id given - the database assigns the next identity value`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet")
+                val type = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz(db.createTable(IdType.BIGINT)) { register(type) { _, _ -> } }
 
                 // Act
@@ -64,7 +64,7 @@ class TaskIdEndToEndTest {
         fun `enqueue - caller supplies the id - stores the task under that id`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet")
+                val type = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz(db.createTable(IdType.BIGINT)) { register(type) { _, _ -> } }
 
                 // Act
@@ -79,7 +79,7 @@ class TaskIdEndToEndTest {
         fun `enqueue - caller supplies an id twice - the second enqueue fails with SQLException`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet")
+                val type = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz(db.createTable(IdType.BIGINT)) { register(type) { _, _ -> } }
                 pendenz.enqueue(type, Greeting("Dan")) { id = 1L }
 
@@ -98,7 +98,7 @@ class TaskIdEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val seen = CopyOnWriteArrayList<UUID>()
-                val type = TaskType.json<Greeting>("greet")
+                val type = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz(db.createTable(IdType.UUID)) { register(type) { ctx, _ -> seen += ctx.id } }
 
                 // Act
@@ -114,7 +114,7 @@ class TaskIdEndToEndTest {
         fun `enqueue - caller supplies the UUID - stores the task under that id`() =
             runBlocking<Unit> {
                 // Arrange
-                val type = TaskType.json<Greeting>("greet")
+                val type = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz(db.createTable(IdType.UUID)) { register(type) { _, _ -> } }
                 val chosen = UUID.fromString("7d3f0a5e-2c1b-4e8a-9f6d-0b1c2d3e4f50")
 
@@ -132,7 +132,7 @@ class TaskIdEndToEndTest {
                 // Arrange
                 val table = db.createTable(IdType.UUID)
                 val seen = CopyOnWriteArrayList<UUID>()
-                val type = TaskType.json<Greeting>("greet")
+                val type = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz(table) { register(type) { ctx, _ -> seen += ctx.id } }
                 val c = table.columnMapping
 
@@ -152,7 +152,7 @@ class TaskIdEndToEndTest {
             runBlocking<Unit> {
                 // Arrange: the ids of the batch and of the row set aside are bound as arrays of uuid
                 val table = db.createTable(IdType.UUID)
-                val type = TaskType.json<Greeting>("greet")
+                val type = TaskType.withJsonPayload<Greeting>("greet")
                 val pendenz = pendenz(table) { register(type) { _, _ -> } }
                 val inAnHour = Instant.now().plusSeconds(3600)
                 val refused = pendenz.enqueue(type, Greeting("Hal")) { runAt = inAnHour }

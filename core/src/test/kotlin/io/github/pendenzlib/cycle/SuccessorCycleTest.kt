@@ -39,10 +39,10 @@ class SuccessorCycleTest {
     private val store = InMemoryTaskStore(IdType.BIGINT)
     private val ran = CopyOnWriteArrayList<String>()
     private val events = CopyOnWriteArrayList<String>()
-    private val scanType = TaskType.json<Repository>("scan-repositories")
-    private val trendsType = TaskType.json<Repository>("compute-trends")
-    private val reportType = TaskType.json<Repository>("publish-report")
-    private val startScanType = TaskType.json<Repository>("start-scan", retryPolicy = NoRetryPolicy)
+    private val scanType = TaskType.withJsonPayload<Repository>("scan-repositories")
+    private val trendsType = TaskType.withJsonPayload<Repository>("compute-trends")
+    private val reportType = TaskType.withJsonPayload<Repository>("publish-report")
+    private val startScanType = TaskType.withJsonPayload<Repository>("start-scan", retryPolicy = NoRetryPolicy)
     private val repositories = listOf(Repository("pendenz"), Repository("pruefstand"))
     private val bySuccessor = "successor:scan-repositories"
 

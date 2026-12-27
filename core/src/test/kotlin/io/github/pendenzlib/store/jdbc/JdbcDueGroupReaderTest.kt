@@ -373,7 +373,7 @@ class JdbcDueGroupReaderTest {
                 unlockExpiredCancelled = unlockExpiredCancelled,
                 finish = finish,
                 defer = defer,
-                release = release,
+                releaseClaim = releaseClaim,
                 find = find,
                 search = search,
                 readBacklog = readBacklog,

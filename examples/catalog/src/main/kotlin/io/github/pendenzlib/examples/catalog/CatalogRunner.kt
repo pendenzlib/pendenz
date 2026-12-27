@@ -4,6 +4,7 @@ import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.cycle.CycleTaskDefinition
+import io.github.pendenzlib.examples.catalog.JdbcUtils.query
 import io.github.pendenzlib.examples.support.DatabaseAccess
 import io.github.pendenzlib.micrometer.PendenzMetrics
 import io.micrometer.core.instrument.Tags
@@ -22,7 +23,7 @@ import javax.sql.DataSource
 private val log = LoggerFactory.getLogger("catalog")
 
 /** How the run paces itself; the defaults suit a person watching, tests shorten them. */
-data class RunSettings(
+data class RunOptions(
     /** How many generated products the catalogue gets, besides the three troublesome ones. */
     val products: Int = DEFAULT_PRODUCTS,
     val pollInterval: Duration = Duration.ofMillis(DEFAULT_POLL_MILLIS),
@@ -71,20 +72,25 @@ data class CatalogReport(
 fun runCatalog(
     database: DatabaseAccess,
     model: CategoryModel,
-    settings: RunSettings = RunSettings(),
+    options: RunOptions = RunOptions(),
 ): CatalogReport =
     runBlocking {
-        database.dataSource(POOL_SIZE).use { dataSource ->
+        database.createDataSource(POOL_SIZE).use { dataSource ->
             // The catalogue: generated products and three troublesome ones
-            database.migrate(dataSource, MIGRATIONS, mapOf("products" to settings.products.toString()))
+            database.migrate(dataSource, MIGRATIONS, mapOf("products" to options.products.toString()))
             val registry = SimpleMeterRegistry()
             val metrics = PendenzMetrics<Long>(registry, Tags.of("queue", "catalog"))
-            val pendenz = catalogQueue(dataSource, model, metrics)
+            val pendenz = CatalogQueueFactory.createCatalogQueue(dataSource, model, metrics)
             // The handler asks the model over blocking HTTP, so the worker runs on the IO dispatcher
-            val worker = pendenz.startWorker(this + Dispatchers.IO, WorkerOptions(pollInterval = settings.pollInterval))
-            val watch = metrics.watchBacklog(pendenz, this, settings.pollInterval)
+            val worker = pendenz.startWorker(this + Dispatchers.IO, WorkerOptions(pollInterval = options.pollInterval))
+            val watch = metrics.watchBacklog(pendenz, this, options.pollInterval)
             try {
-                Run(pendenz, dataSource, registry, settings).play().also { log.info("meters: {}", registry.summary()) }
+                CatalogRunner(
+                    pendenz,
+                    dataSource,
+                    registry,
+                    options,
+                ).run().also { log.info("meters: {}", registry.formatSummary()) }
             } finally {
                 watch.cancelAndJoin()
                 worker.cancelAndJoin()
@@ -92,15 +98,15 @@ fun runCatalog(
         }
     }
 
-private class Run(
+private class CatalogRunner(
     private val pendenz: Pendenz<Long>,
     private val dataSource: DataSource,
     private val registry: SimpleMeterRegistry,
-    private val settings: RunSettings,
+    private val options: RunOptions,
 ) {
-    private val operator = Operator(dataSource)
+    private val operator = CatalogOperator(dataSource)
 
-    suspend fun play(): CatalogReport {
+    suspend fun run(): CatalogReport {
         val cycle =
             pendenz.cycles.start(
                 Catalog.CLASSIFY_TYPE,
@@ -109,7 +115,7 @@ private class Run(
                 description = "Categorise the catalogue"
                 createdBy = "catalog-run"
             }
-        val tasks = progress(cycle).values.sum()
+        val tasks = readProgress(cycle).values.sum()
         log.info(
             "cycle {} started with {} tasks; limits in {}: {}",
             cycle,
@@ -118,60 +124,60 @@ private class Run(
             pendenz.resources.readLimits(),
         )
 
-        val pauseAt = (tasks * settings.pauseAt).toInt()
-        waitUntil(cycle, "pausing at $pauseAt") { done(it) >= pauseAt }
+        val pauseAt = (tasks * options.pauseAt).toInt()
+        waitUntil(cycle, "pausing at $pauseAt") { countDone(it) >= pauseAt }
         check(pendenz.cycles.pause(cycle, actor = OPERATOR)) { "cycle $cycle could not be paused" }
-        val setAside = progress(cycle)[TaskStatus.ON_HOLD] ?: 0
+        val setAside = readProgress(cycle)[TaskStatus.ON_HOLD] ?: 0
         log.info("operator paused the cycle: {} waiting tasks set aside, the running one finishes", setAside)
-        delay(settings.pauseFor.toMillis())
+        delay(options.pauseFor.toMillis())
         logProgress(cycle, "while paused")
         check(pendenz.cycles.resume(cycle, actor = OPERATOR)) { "cycle $cycle could not be resumed" }
         log.info("operator resumed the cycle")
 
-        waitUntil(cycle, "waiting for the rest") { active(it) == 0 }
+        waitUntil(cycle, "waiting for the rest") { countActive(it) == 0 }
         logProgress(cycle, "the model is through; these failed")
         operator.showFailed()
         val restarted = operator.repairAndRestart()
 
-        waitUntil(cycle, "after the operator's restart") { active(it) == 0 }
+        waitUntil(cycle, "after the operator's restart") { countActive(it) == 0 }
         logProgress(cycle, "final")
-        val (correct, classified) = operator.accuracy()
+        val (correct, classified) = operator.readAccuracy()
         log.info("{} of {} classified products got the expected category", correct, classified)
         return CatalogReport(
             tasks = tasks,
-            statuses = progress(cycle),
+            statuses = readProgress(cycle),
             setAsideByPause = setAside,
             restartedByOperator = restarted,
-            retries = registry.retries(),
+            retries = registry.countRetries(),
             correct = correct,
             classified = classified,
         )
     }
 
-    private suspend fun progress(cycle: Long): Map<TaskStatus, Int> = pendenz.cycles.readProgress(cycle)
+    private suspend fun readProgress(cycle: Long): Map<TaskStatus, Int> = pendenz.cycles.readProgress(cycle)
 
-    private fun done(progress: Map<TaskStatus, Int>): Int =
+    private fun countDone(progress: Map<TaskStatus, Int>): Int =
         progress.filterKeys { it !in ACTIVE && it != TaskStatus.ON_HOLD }.values.sum()
 
-    private fun active(progress: Map<TaskStatus, Int>): Int = progress.filterKeys { it in ACTIVE }.values.sum()
+    private fun countActive(progress: Map<TaskStatus, Int>): Int = progress.filterKeys { it in ACTIVE }.values.sum()
 
-    /** Polls the cycle's progress until [reached], logging how far it got every [RunSettings.progressEvery]. */
+    /** Polls the cycle's progress until [reached], logging how far it got every [RunOptions.progressEvery]. */
     private suspend fun waitUntil(
         cycle: Long,
         stage: String,
         reached: (Map<TaskStatus, Int>) -> Boolean,
     ) {
-        val deadline = Instant.now().plus(settings.settleWithin)
+        val deadline = Instant.now().plus(options.settleWithin)
         var nextLog = Instant.now()
         while (true) {
-            val progress = progress(cycle)
+            val progress = readProgress(cycle)
             if (reached(progress)) return
-            check(Instant.now().isBefore(deadline)) { "the cycle did not get there within ${settings.settleWithin}" }
+            check(Instant.now().isBefore(deadline)) { "the cycle did not get there within ${options.settleWithin}" }
             if (!Instant.now().isBefore(nextLog)) {
-                log.info("{} of {} done, {}", done(progress), progress.values.sum(), stage)
-                nextLog = Instant.now().plus(settings.progressEvery)
+                log.info("{} of {} done, {}", countDone(progress), progress.values.sum(), stage)
+                nextLog = Instant.now().plus(options.progressEvery)
             }
-            delay(settings.pollInterval.toMillis())
+            delay(options.pollInterval.toMillis())
         }
     }
 
@@ -179,7 +185,7 @@ private class Run(
         cycle: Long,
         headline: String,
     ) {
-        val progress = progress(cycle).entries.sortedBy { it.key }.joinToString { "${it.key} ${it.value}" }
+        val progress = readProgress(cycle).entries.sortedBy { it.key }.joinToString { "${it.key} ${it.value}" }
         log.info("{}: {}", headline, progress)
     }
 
@@ -190,7 +196,7 @@ private class Run(
 }
 
 /** What an operator does with SQL once the model is through; every statement is logged as it runs. */
-private class Operator(
+private class CatalogOperator(
     private val dataSource: DataSource,
 ) {
     fun showFailed() {
@@ -235,7 +241,7 @@ private class Operator(
     }
 
     /** How many succeeded classifications match the expected category, and how many there are. */
-    fun accuracy(): Pair<Int, Int> =
+    fun readAccuracy(): Pair<Int, Int> =
         dataSource.query(
             """
             SELECT count(*) FILTER (WHERE t.result ->> 'category' = p.expected_category) AS correct,
@@ -266,11 +272,11 @@ private class Operator(
     }
 }
 
-private fun SimpleMeterRegistry.retries(): Long =
+private fun SimpleMeterRegistry.countRetries(): Long =
     find(PendenzMetrics.EXECUTION).tags("outcome", "retry").timers().sumOf { it.count() }
 
 /** The execution timer's runs per outcome and the mean wait from due to claim, for the closing summary. */
-internal fun SimpleMeterRegistry.summary(): String {
+internal fun SimpleMeterRegistry.formatSummary(): String {
     val outcomes =
         find(PendenzMetrics.EXECUTION)
             .timers()
