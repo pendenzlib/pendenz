@@ -23,6 +23,7 @@ import java.io.IOException
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 
 /** Interceptors around the handler (ADR 0036), through the in-memory mode. */
 class TaskInterceptorTest {
@@ -159,13 +160,18 @@ class TaskInterceptorTest {
         fun `interceptor - swallows the handler's exception - the attempt fails with that exception`() =
             runBlocking<Unit> {
                 // Arrange
-                val swallowing = TaskInterceptor<Long> { _, proceed -> runCatching { proceed() } }
+                val swallowed = AtomicReference<Throwable>()
+                val swallowing =
+                    TaskInterceptor<Long> { _, proceed ->
+                        swallowed.set(runCatching { proceed() }.exceptionOrNull())
+                    }
                 val pendenz = pendenz(handler = { _, _ -> throw IOException("mailbox full") }, swallowing)
                 val id = pendenz.enqueue(sendType, Invoice("2026-0042"))
 
                 pendenz.runPending()
 
                 // Assert
+                assertThat(swallowed.get()).isInstanceOf(IOException::class.java)
                 val task = pendenz.find(id)!!
                 assertThat(task.status).isEqualTo(TaskStatus.FAILED)
                 assertThat(task.lastError).contains("IOException", "mailbox full")
@@ -192,10 +198,11 @@ class TaskInterceptorTest {
         fun `interceptor - calls proceed twice - a failed attempt, the handler runs once`() =
             runBlocking<Unit> {
                 // Arrange
+                val refusal = AtomicReference<Throwable>()
                 val repeating =
                     TaskInterceptor<Long> { _, proceed ->
                         proceed()
-                        runCatching { proceed() }
+                        refusal.set(runCatching { proceed() }.exceptionOrNull())
                     }
                 val pendenz = pendenz(handler = { _, _ -> calls += "handler" }, repeating)
                 val id = pendenz.enqueue(sendType, Invoice("2026-0042"))
@@ -203,6 +210,7 @@ class TaskInterceptorTest {
                 pendenz.runPending()
 
                 // Assert
+                assertThat(refusal.get()).hasMessageContaining("more than once")
                 val task = pendenz.find(id)!!
                 assertThat(task.status).isEqualTo(TaskStatus.FAILED)
                 assertThat(task.lastError).contains("called proceed more than once")

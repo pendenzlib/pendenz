@@ -1022,16 +1022,18 @@ abstract class CycleStoreContractTest : StoreContract() {
                 val lane = CycleLaneCodec.encode(november)
                 val before = insert(pending("invoice", "Ada").inLane(lane))
 
-                runCatching {
-                    store.runInTransaction { transaction ->
-                        cycleStore.runPlannedCycleStart(transaction, november) {
-                            store.insert(transaction, pending("invoice", "Bob").inLane(lane))
-                            error("the source of the invoices is down")
+                val failure =
+                    runCatching {
+                        store.runInTransaction { transaction ->
+                            cycleStore.runPlannedCycleStart(transaction, november) {
+                                store.insert(transaction, pending("invoice", "Bob").inLane(lane))
+                                error("the source of the invoices is down")
+                            }
                         }
-                    }
-                }
+                    }.exceptionOrNull()
 
                 // Assert
+                assertThat(failure).hasMessageContaining("is down")
                 val left = store.runInTransaction { store.search(it, TaskQuery(lane = lane)) }
                 assertThat(left.map { it.id }).containsExactly(before)
             }
@@ -1044,18 +1046,20 @@ abstract class CycleStoreContractTest : StoreContract() {
                 val lane = CycleLaneCodec.encode(november)
                 val successor = AtomicReference<Long>()
 
-                runCatching {
-                    store.runInTransaction { transaction ->
-                        cycleStore.runPlannedCycleStart(transaction, november) {
-                            cycleStore.lockDueCycle(transaction, november, t1)
-                            store.insert(transaction, pending("invoice", "Ada").inLane(lane))
-                            successor.set(cycleStore.insertCycle(transaction, behind(november)))
-                            error("the source of the invoices is down")
+                val failure =
+                    runCatching {
+                        store.runInTransaction { transaction ->
+                            cycleStore.runPlannedCycleStart(transaction, november) {
+                                cycleStore.lockDueCycle(transaction, november, t1)
+                                store.insert(transaction, pending("invoice", "Ada").inLane(lane))
+                                successor.set(cycleStore.insertCycle(transaction, behind(november)))
+                                error("the source of the invoices is down")
+                            }
                         }
-                    }
-                }
+                    }.exceptionOrNull()
 
                 // Assert
+                assertThat(failure).hasMessageContaining("is down")
                 assertThat(store.runInTransaction { cycleStore.countLane(it, lane) }).isEmpty()
                 assertThat(cycle(november)!!.status).isEqualTo(CycleStatus.PLANNED)
                 assertThat(cycle(successor.get())).isNull()

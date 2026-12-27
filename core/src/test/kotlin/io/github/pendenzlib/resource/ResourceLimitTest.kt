@@ -111,10 +111,12 @@ class ResourceLimitTest {
                             }
                     }
                 val pendenz = Pendenz.create { store(flaky).register(mailType) { _, _ -> } }
-                runCatching { pendenz.runPending() }
+                val firstFailure = runCatching { pendenz.runPending() }.exceptionOrNull()
 
                 pendenz.runPending()
 
+                // Assert
+                assertThat(firstFailure).hasMessageContaining("pool exhausted")
                 assertThat(pendenz.resources.readLimits()).containsExactly(ResourceLimit("mail-server", 2))
             }
 

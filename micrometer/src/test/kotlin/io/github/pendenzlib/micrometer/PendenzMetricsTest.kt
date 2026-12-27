@@ -37,6 +37,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable
 import org.awaitility.kotlin.atMost
 import org.awaitility.kotlin.await
 import org.awaitility.kotlin.untilAsserted
@@ -635,9 +636,9 @@ class PendenzMetricsTest {
         fun `watchBacklog - interval of zero - throws IllegalArgumentException instead of reading in a loop`() {
             val pendenz = pendenz { register(greetType) { _, _ -> } }
 
-            val attempt = { metrics.watchBacklog(pendenz, scope, Duration.ZERO) }
+            val attempt = ThrowingCallable { metrics.watchBacklog(pendenz, scope, Duration.ZERO) }
 
-            assertThatThrownBy { attempt() }.isInstanceOf(IllegalArgumentException::class.java)
+            assertThatThrownBy(attempt).isInstanceOf(IllegalArgumentException::class.java)
         }
 
         @Test
