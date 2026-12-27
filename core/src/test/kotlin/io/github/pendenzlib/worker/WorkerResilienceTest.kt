@@ -286,6 +286,22 @@ class WorkerResilienceTest {
             }
 
         @Test
+        fun `worker - handler that suspends, then blocks past the execution timeout - its result is recorded`() =
+            runBlocking<Unit> {
+                // Arrange: once it has suspended, the timeout is reported although the handler returned a result
+                val pendenz =
+                    pendenz { _, _ ->
+                        delay(1)
+                        Thread.sleep(300)
+                    }
+                val id = pendenz.enqueue(greetType, Greeting("Bea"))
+
+                startWorker(pendenz, executionTimeout = Duration.ofMillis(50))
+
+                awaitStatus(pendenz, id, TaskStatus.SUCCEEDED)
+            }
+
+        @Test
         fun `worker - type's own timeout shorter than the worker's - cancelled after the type's, attempt fails`() =
             runBlocking<Unit> {
                 // Arrange

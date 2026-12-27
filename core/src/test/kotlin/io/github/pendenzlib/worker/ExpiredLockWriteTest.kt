@@ -199,6 +199,7 @@ class ExpiredLockWriteTest {
                 val recorded = pendenz.find(recordable)!!
                 assertThat(recorded.status).isEqualTo(TaskStatus.FAILED)
                 assertThat(recorded.lastError).contains("lock expired", "dead-worker")
+                assertThat(events).containsExactly("not recorded: deadlock detected", "failed LockExpiredException")
             }
 
         @Test

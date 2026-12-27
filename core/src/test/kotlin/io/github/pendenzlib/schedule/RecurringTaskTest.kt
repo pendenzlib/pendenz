@@ -122,6 +122,20 @@ class RecurringTaskTest {
             }
 
         @Test
+        fun `runPending - occurrence has run - the listener hears of the next one`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                pendenz.runPending()
+                clock.now = Instant.parse("2026-10-19T10:00:00Z")
+                events.clear()
+
+                pendenz.runPending()
+
+                assertThat(events).containsExactly("enqueued send-digest #${store.getTasks().last().id}")
+            }
+
+        @Test
         fun `occurrence - handler fails with no retry left - FAILED, and the next one is scheduled anyway`() =
             runBlocking<Unit> {
                 // Arrange

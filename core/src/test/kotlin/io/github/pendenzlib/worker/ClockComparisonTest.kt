@@ -1,5 +1,6 @@
 package io.github.pendenzlib.worker
 
+import ch.qos.logback.classic.Level
 import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskStatus
@@ -9,6 +10,7 @@ import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
+import io.github.pendenzlib.testing.LogRecorder
 import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.awaitStatus
 import kotlinx.coroutines.CancellationException
@@ -27,6 +29,9 @@ import org.awaitility.kotlin.untilAsserted
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.RegisterExtension
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import java.sql.SQLException
 import java.time.Duration
 import java.time.Instant
@@ -76,6 +81,10 @@ class ClockComparisonTest {
 
         fun timesAsked(): Int = calls.count { it == ASKED_FOR_TIME }
     }
+
+    @JvmField
+    @RegisterExtension
+    val log = LogRecorder()
 
     private val clock = MutableClock()
     private val store = WithDatabaseTime(InMemoryTaskStore(IdType.BIGINT)).also { it.clock = clock }
@@ -222,6 +231,44 @@ class ClockComparisonTest {
                 startWorker()
 
                 awaitStatus(pendenz, id, TaskStatus.SUCCEEDED)
+            }
+
+        @ParameterizedTest
+        @CsvSource("PT1H, ahead of", "PT-1H, behind")
+        fun `worker - clock an hour off at every comparison - one warning with the hour and the direction`(
+            difference: Duration,
+            direction: String,
+        ) = runBlocking<Unit> {
+            store.answer = { clock.now.minus(difference) }
+
+            startWorker(maintenanceInterval = Duration.ofMillis(20))
+
+            // Assert
+            await atMost Duration.ofSeconds(10) untilAsserted {
+                assertThat(store.timesAsked()).isGreaterThanOrEqualTo(5)
+            }
+            val warning = log.getEntries("the clock of worker").single()
+            assertThat(warning.level).isEqualTo(Level.WARN)
+            assertThat(warning.formattedMessage).contains("is PT1H $direction the database's")
+        }
+
+        @Test
+        fun `worker - clock an hour ahead, then right again - one line at INFO that says so`() =
+            runBlocking<Unit> {
+                // Arrange
+                store.answer = { clock.now.minus(Duration.ofHours(1)) }
+                startWorker(maintenanceInterval = Duration.ofMillis(20))
+                await atMost Duration.ofSeconds(10) untilAsserted {
+                    assertThat(log.getEntries("ahead of the database's")).hasSize(1)
+                }
+
+                store.answer = { clock.now }
+
+                // Assert
+                await atMost Duration.ofSeconds(10) untilAsserted {
+                    assertThat(log.getEntries("of the database's again")).hasSize(1)
+                }
+                assertThat(log.getEntries("of the database's again").single().level).isEqualTo(Level.INFO)
             }
 
         @Test

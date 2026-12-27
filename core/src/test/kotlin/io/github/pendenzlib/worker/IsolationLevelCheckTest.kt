@@ -1,5 +1,6 @@
 package io.github.pendenzlib.worker
 
+import ch.qos.logback.classic.Level
 import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskStatus
@@ -11,6 +12,7 @@ import io.github.pendenzlib.store.StoreClaimRequest
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
+import io.github.pendenzlib.testing.LogRecorder
 import io.github.pendenzlib.testing.awaitStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -21,7 +23,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.RegisterExtension
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import java.sql.Connection
 import java.sql.SQLException
@@ -57,6 +61,10 @@ class IsolationLevelCheckTest {
             return inner.readDueGroups(transaction, types, request)
         }
     }
+
+    @JvmField
+    @RegisterExtension
+    val log = LogRecorder()
 
     private val store = WithIsolationLevel(InMemoryTaskStore(IdType.BIGINT))
     private val closeInvoiceType = TaskType.withJsonPayload<Invoice>("close-invoice", retryPolicy = NoRetryPolicy)
@@ -99,6 +107,35 @@ class IsolationLevelCheckTest {
             runOnWorker()
 
             assertThat(store.calls).containsOnlyOnce(READ_LEVEL)
+        }
+
+    @ParameterizedTest
+    @CsvSource(
+        "${Connection.TRANSACTION_REPEATABLE_READ}, REPEATABLE READ",
+        "${Connection.TRANSACTION_SERIALIZABLE}, SERIALIZABLE",
+    )
+    fun `worker - transactions above READ COMMITTED - one warning that names the level`(
+        level: Int,
+        name: String,
+    ) = runBlocking<Unit> {
+        store.answer = { level }
+
+        runOnWorker()
+
+        // Assert
+        val warning = log.getEntries("the queue is written for READ COMMITTED").single()
+        assertThat(warning.level).isEqualTo(Level.WARN)
+        assertThat(warning.formattedMessage).contains("run at $name,")
+    }
+
+    @Test
+    fun `worker - transactions at READ COMMITTED - no warning`() =
+        runBlocking<Unit> {
+            store.answer = { Connection.TRANSACTION_READ_COMMITTED }
+
+            runOnWorker()
+
+            assertThat(log.getEntries("the queue is written for READ COMMITTED")).isEmpty()
         }
 
     @Test
