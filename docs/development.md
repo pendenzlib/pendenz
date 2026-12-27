@@ -21,7 +21,9 @@ coverage. `./gradlew dokkaGenerate` writes the API reference to
 `*/build/dokka/html`; CI uploads it as an artifact. Public API changes
 show up as a diff in `*/api/*.api`; regenerate with `./gradlew apiDump` in
 a run of its own, since Gradle 9 refuses `apiDump` and `apiCheck` in the
-same invocation.
+same invocation. A type or function that is added or renamed, also a
+private one, shows up in `*/names/*.txt`, which `./gradlew namesDump`
+writes ([ADR 0082](adr/0082-the-names-the-checks-do-not-reach.md)).
 
 ## Tests
 

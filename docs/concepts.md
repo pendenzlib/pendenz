@@ -1200,7 +1200,7 @@ Every part the queue uses has a default and an interface (principle 1):
 | `CallerContextProvider` | none: actor and correlation id stay empty when a call leaves them out | `callerContextProvider(...)` |
 | `TaskListener` | none | `listener(...)`, several; Micrometer's in `pendenz-micrometer` |
 | `TaskStore` | `JdbcTaskStore` | `store(...)`; `inMemory()` for [tests](guide.md#test-without-a-database) |
-| `SqlDialect` | `PostgresSqlDialect` | `JdbcTaskStore(..., dialect = ...)` |
+| `SqlDialect` | `PostgresSqlDialect` | `JdbcTaskStore(..., dialect = ...)`, or `dialect(...)` on `JdbcTaskStore.builder`; `toBuilder()` of `TaskSql` and `CycleSql` replaces single statements |
 
 Interceptors, caller defaults and the error text are described in the
 [guide](guide.md#around-every-handler), listeners in
@@ -1300,6 +1300,7 @@ what the sections above describe.
 | cycle | a group of tasks started together; a circular reference is a "circular dependency" |
 | decision | what a handler reports by throwing: later, unavailable, hand over |
 | follow-up | a task a handler enqueues with its outcome |
+| expired | said of a lock whose time has passed; a task or a hold does not expire |
 | hold | a task kept in `ON_HOLD` until it is resumed; not a lock that is kept |
 | lane | the group of tasks a fair claim takes turns between |
 | move | a change of status by an operator, through the API or SQL |
@@ -1310,9 +1311,12 @@ what the sections above describe.
 | poll | one round of a worker: promote, record expired locks, claim |
 | promotion | the change from `SCHEDULED` to `PENDING` when the run time has come |
 | recurrence | the rule by which cycles of a type come again |
+| release | giving up a claim, so that the task can be claimed again; a hold is not released |
 | result | what a handler returns for a task and the `result` column stores |
+| resume | ending a hold or the pause of a cycle; said of nothing that is claimed |
 | run | one call of a handler for a claimed task, whether it counts as an attempt or not |
 | runtime setting | a row an operator can change while the queue runs: a limit, a rate, a recurrence, an execution timeout |
+| set aside | said of a row whose promotion or lock expiry failed: the worker skips it for a time and keeps its id in memory; the status does not change ([ADR 0050](adr/0050-a-promotion-that-fails.md)) |
 | successor | a cycle planned behind another by a rule |
 
 A name says what kind of call it is by its first word: `read` asks the

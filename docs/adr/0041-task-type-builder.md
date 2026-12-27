@@ -94,3 +94,7 @@ TaskType.builder("send-invoice", mapping)        // any PayloadMapping, e.g. Col
 4. `toBuilder()` with `name(...)` builds a variant under another name.
 5. Validation stays in the constructor, which `build()` calls.
 6. The constructors stay; a new aspect is added to both.
+
+Note of 2026-12-27: [ADR 0082](0082-the-names-the-checks-do-not-reach.md) renames
+`TaskType.json` and `TaskType.columns` to
+`TaskType.withJsonPayload` and `TaskType.withColumnPayload`, in this order.

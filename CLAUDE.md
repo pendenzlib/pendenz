@@ -44,7 +44,8 @@ with `git add -f`. Versioned files never link to anything in it.
 
 The rules hold for every visibility. ADR 0070 (types and functions) and
 ADR 0071 (properties, parameters and constants) give the lists and the
-reasons; `NameRulesTest` checks what the source text shows exactly.
+reasons, ADR 0082 the rules for nested types, files and first words;
+`NameRulesTest` checks what the source text shows exactly.
 
 - A type name is a noun phrase in the singular. Its last word comes from
   one of the two lists of ADR 0070: what the type does (`Policy`,
@@ -54,13 +55,24 @@ reasons; `NameRulesTest` checks what the source text shows exactly.
   `Produced`. An object without state that groups functions ends in
   `Utils`. An implementation carries the whole name of what it
   implements: `ExponentialBackoffRetryPolicy`.
+- A nested type follows the same rules and is understood without its
+  outer type: `WorkerPollState`, not `State`. Excepted are `Builder` and
+  a variant that extends its outer type (`Retention.Keep`).
+- A file has the name of one of its types. A function that belongs to no
+  type stands in an object ending in `Utils`; the file of a `main` ends
+  in `Main` or has the name of its type.
 - A function begins with a verb that says what kind of call it is:
   `read` for the database, `get` for what is held already, `find` for
   what may be missing, `create` for a new object or SQL text, `resolve`
   for a value derived from the arguments. Five forms have no verb: the
   setters of a builder, the functions of a companion object that create
   the type (`of`), conversions with `to`/`as`, callbacks with `on`, and
-  `@Bean` functions.
+  `@Bean` functions. The verbs are listed in `NameRules.VERBS`; a new one
+  is added there and to the table of ADR 0070. `Or` joins no two
+  behaviours; the only `Or` is `...OrNull`.
+- `names/<module>.txt` lists the types and functions of a module.
+  `./gradlew namesDump` writes it. Before a commit adds lines to it, they
+  are read blind, as the skill `name-review` describes.
 - A public yes/no begins with `is`. A point in time is a participle with
   `At`, `Until` or `Before`, or a noun with `Time`; a count ends in
   `Count`, `Size` or `Limit` or begins with `max`/`min`. No preposition

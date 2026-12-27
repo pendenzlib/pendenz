@@ -15,7 +15,8 @@ change of the API and is the maintainer's decision.
    implementation": the two lists of last words, the table of verbs,
    the forms by kind of value, the words with a fixed meaning, and
    what stays as it is. ADR 0072 and ADR 0073 where the module has
-   configuration keys, meters, tools or a schema.
+   configuration keys, meters, tools or a schema. ADR 0082 for nested
+   types, files, first words and the lists in `*/names/*.txt`.
 2. The sources of the package or the module, main code only. Tests
    are read only for the names of test classes that follow a class.
 3. For each name, the KDoc and the callers, so that the proposal says
@@ -58,7 +59,31 @@ file and line:
   meaning `docs/concepts.md` gives it? Does the same thing have the
   same word in the other places?
 
-## 4. Report
+## 4. Reading blind
+
+Whoever chose a name, or has read its KDoc, reads it with that knowledge.
+A reader without it finds others (ADR 0082). For the names a change adds,
+the lines `git diff '*/names/*'` shows, or for a whole module:
+
+1. Write the signatures alone, one per line, without code, KDoc and
+   file names: `TYPE name : supertypes` and
+   `FUN [container] name(parameters): result`.
+2. Put in front of them two sentences on what the library is, and the
+   task: for every line one line `name | OK or UNCLEAR | what it is or
+   does, at most 15 words | if UNCLEAR: why`.
+3. Give the text to a process of its own, started in an empty directory,
+   without tools and without the instructions of this repository:
+   `claude -p --safe-mode --tools "" --no-session-persistence < input`.
+   An agent started inside the session has its context and is no blind
+   reader.
+4. Compare each answer with the code. A guess that differs and an
+   `UNCLEAR` are findings, reported with the name, the guess and what the
+   code does.
+
+The reader does not find everything: a name it guesses right can still
+be poor. The questions above are asked as well.
+
+## 5. Report
 
 1. The names that break a rule, each with the rule, the file and
    line, and a proposal. A proposal that needs a new last word or a

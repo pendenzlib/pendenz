@@ -1150,6 +1150,21 @@ Note of 2026-12-22: [ADR 0073](0073-the-default-names-of-the-schema.md) renames 
 [ADR 0072](0072-the-names-of-configuration-keys-metrics-and-tools.md)
 decides the names of metrics, properties and tools.
 
+Note of 2026-12-27:
+[ADR 0082](0082-the-names-the-checks-do-not-reach.md) is implemented.
+`NameRulesTest` checks nested types, the names of files and the first word
+of a function; `NameRules.VERBS` holds the first words. Six verbs join the
+table above:
+
+| Verb | The call |
+|---|---|
+| `acquire` | takes a lock of the database that is no row lock: `acquireClaimLock` |
+| `assign` | writes values into objects given: `assignReturnedIds` |
+| `escape` | makes a text safe for a syntax: `escapeTrailingBackslash` |
+| `notify` | calls listeners: `notifyEach` |
+| `sleep` | waits for a time: `sleepUnlessInterrupted` |
+| `visit` | walks a graph: `visitSuccessors` |
+
 Note of 2026-12-26: [ADR 0079](0079-the-health-of-a-worker.md) adds
 `Indicator` to the last words, for an implementation of Spring Boot's
 `HealthIndicator`.

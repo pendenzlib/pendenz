@@ -187,3 +187,21 @@ The maintainer accepted the ADR with all of its proposals.
    application.
 6. `CycleEvent` gets none. Not taken: one, so that the rule needs no
    judgement of how many values a caller leaves out.
+
+## Noted during implementation (2026-12-27)
+
+- `DataSourceConnectionProvider` has `@JvmOverloads` on its constructor,
+  which this ADR does not name. `JdbcTaskStore.builder` takes a connection
+  provider, and Java had to pass the coroutine dispatcher.
+- The setters call their parameter `value`, as those of `TaskType.Builder`.
+- The rule is in `ConstructorRules`, a test fixture of the core, and every
+  published module has a `ConstructorRulesTest`. It reads primary
+  constructors; a long secondary one is not found.
+- The bound finds six types on the sources before the change, the six this
+  ADR names.
+- One more test sets every statement of `TaskSql` and `CycleSql` through
+  its setter and reads it back, since a setter that writes the wrong one of
+  55 strings compiles.
+- The names were read blind. The reader marked setters that carry the name
+  of the property they set, `startTable`, `blockTable`, `readBacklog`,
+  `move` and `finishedCycles`; they keep it.

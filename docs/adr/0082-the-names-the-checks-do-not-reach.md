@@ -630,3 +630,56 @@ The maintainer accepted the ADR with all of its proposals.
    already in use, such as `lock` for `acquire`.
 10. The examples follow the rules without the lists of last words. Not
     taken: only the names reported today change.
+
+## Noted during implementation (2026-12-27)
+
+### Differences from the text
+
+- **The file of a `main` function** may have the name of its type instead
+  of ending in `Main`. `ShopApplication.kt` holds the application class of
+  Spring Boot and its `main`, the form Spring Initializr writes.
+- **A migration of Flyway** may be a plural: in `V2__operator_functions`
+  the words behind the version describe the change.
+- **Local functions and the members of an anonymous object** are neither
+  checked for their first word nor listed. `visitSuccessors` is one, so
+  `visit` is in the list of verbs without a line in the list of names.
+- **A name that stands twice**, such as a private function of two files
+  outside a type, is one line in the list, as overloads are. A second one
+  shows in no diff of the list.
+- The preposition alone, `during`, keeps its own message and is not
+  reported a second time as a missing verb.
+
+### Decided without asking
+
+- `InMemoryRow.release`, which ends a hold, is `resumeRow`; it was not in
+  the tables and is against the rule for `release` and `resume`.
+- `toUnmodifiableSet` stood in two files. It is one function in
+  `TaskStatusTransitionUtils`.
+- Names in the examples that the tables leave open:
+  `DatabaseAccess.environment` is `toEnvironment`, `HelpdeskConnection.tools`
+  is `readTools`, `OpenAiCompatibleModel.message` is `createMessage`,
+  `InvoiceController.invalid` is `handleInvalidInvoice`, `TicketDesk.open`
+  is `readOpenTickets`, `DataSource.query` is `runQuery`, `forEachRow` is
+  `visitRows`, `ChatCompletions` is `ChatCompletionClient` and
+  `RunSettings` is `RunOptions`.
+- The rules are in `NameRules`, the reader of declarations in
+  `DeclaredNameReader` and the list in `NameList`, all test fixtures of the
+  core. `namesDump` runs `NamesDumpMain` from there.
+- The test of an example keeps its own verbs, between one and four each.
+
+### Counter-check
+
+Run on the sources before the renames, the new rules report 75 names in
+the published modules and 59 in the examples, `freeze`, `keepOrGiveBack`,
+`Repair`, `Backlog.Row`, `Due.kt`, `ForeignCancellation.kt`, `Products` and
+`Disruptions` among them. As this ADR says, they do not report
+`createState`. The case for the class names in the metadata fails with one
+old name in the file.
+
+### Found and not changed
+
+- `formatForLog` stands in the core and in `pendenz-mcp`, which cannot see
+  the internal one.
+- The bean names of the nested configurations were not tried.
+- ADRs that show code with the old names keep it. ADR 0013 and ADR 0041,
+  which decided two of the renamed functions, have a note.

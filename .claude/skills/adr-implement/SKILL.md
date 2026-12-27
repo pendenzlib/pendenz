@@ -97,6 +97,11 @@ a checklist.
   and behaviour, rather than followed by a note that it describes a
   step on the way.
 
+- `./gradlew namesDump` writes the lists of names. The lines a commit
+  adds are read blind before it, as the skill `name-review` describes
+  under "Reading blind"; a name the reader marked is changed, or the
+  commit message says why it stays (ADR 0082).
+
 ## 7. Documentation
 
 Checked for every ADR, changed where the behaviour shows:
