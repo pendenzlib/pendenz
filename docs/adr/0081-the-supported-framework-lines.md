@@ -204,3 +204,27 @@ The maintainer took the proposal of the draft for each.
    only at night.
 5. Boot 4.0 is accepted at startup, and nothing is logged.
 6. Patches of the floor lines arrive through Renovate.
+
+Noted during implementation:
+
+- The second run of the starter takes its versions from Boot 4.2's own
+  dependency management, `spring-boot-dependencies` as an enforced
+  platform, instead of a list of versions in the catalog. It therefore
+  runs with everything that line pins, Testcontainers and HikariCP
+  included. Added to a copy of the runtime classpath, as the other second
+  runs are built, the platform had no effect and the tests ran on 4.1
+  unnoticed; the run has a configuration of its own, and its classpath was
+  read once to confirm 4.2.1.
+- The floor of serialization is now in the line `coroutines-latest` is
+  in, 1.11. The Renovate rule that covered both libraries is two rules,
+  or it would have switched off `coroutines-latest` as well.
+- Hibernate is held at 7.4 by a Renovate rule, the line both supported
+  Boot lines pin. The draft did not say how it is held.
+- The Renovate rules were not run through Renovate's validator; whether
+  patches arrive shows with its next run.
+- The counter-check: with language level 2.4 the consumer compiles with
+  Kotlin 2.3.21 and is refused with 2.2.21. `compatibility/` therefore
+  notices a language level two steps above the floor, not one.
+- The two runs of the starter's 100 tests take about as long as each
+  other, 14 seconds of test time each on the maintainer's machine.
+- No source file of a module changed, and no API file.

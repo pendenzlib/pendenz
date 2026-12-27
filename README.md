@@ -115,12 +115,14 @@ names differ in places, see the [changelog](CHANGELOG.md).
 |---|---|---|
 | Java | 17 or later | 17, 21, 25 |
 | PostgreSQL | the majors the [PostgreSQL project supports](https://www.postgresql.org/support/versioning/), today 15 to 19 | 15, 16, 17, 18, 19 |
-| Kotlin, for Kotlin applications | 2.2 or later, with kotlinx-coroutines 1.10.2 and kotlinx-serialization 1.9.0 or later | the oldest and the newest of the two libraries |
-| Spring, optional | Spring Boot 4, or Spring Framework 6.2 or 7 without Boot | Boot 4.0, Framework 6.2 and 7 |
+| Kotlin, for Kotlin applications | 2.3 or later, with kotlinx-coroutines 1.10.2 and kotlinx-serialization 1.11.0 or later | the oldest and the newest of the two libraries |
+| Spring, optional | Spring Boot 4.1 or later, or Spring Framework 7 without Boot, in the lines with open-source support | Boot 4.1 and 4.2, Framework 7.0 and 7.1 |
 
 Every build runs the tests on PostgreSQL 17, a nightly one on the other
 majors. A major whose support ends at the PostgreSQL project is no longer
-supported here either. Spring Boot 4 brings the Kotlin versions above.
+supported here either, and the same holds for a line of Spring
+([ADR 0081](docs/adr/0081-the-supported-framework-lines.md)). Spring Boot 4.1
+and later bring the Kotlin versions above.
 
 ## Why
 
@@ -254,7 +256,7 @@ Around that:
 | `postgres-notify` | `pendenz-postgres-notify` | Wakes workers through `LISTEN`/`NOTIFY` instead of waiting for the poll interval. |
 | `mcp` | `pendenz-mcp` | An MCP server over the task types you expose, so AI agents enqueue and follow tasks as tools. On the Java MCP SDK; opens no port of its own. |
 | `micrometer` | `pendenz-micrometer` | Micrometer meters from the listener events, and gauges for the backlog per type and status with the age of the oldest due task. |
-| `spring` | `pendenz-spring` | A connection provider that joins Spring transactions, checked against the transaction manager at construction. Spring Framework 6.2 and 7. |
+| `spring` | `pendenz-spring` | A connection provider that joins Spring transactions, checked against the transaction manager at construction. Spring Framework 7. |
 | `spring-boot` | `pendenz-spring-boot-starter` | Spring Boot 4 auto-configuration: queue beans for Kotlin and Java, handlers as `TaskRegistration` beans, a worker in the lifecycle, startup checks, metrics, health and `LISTEN`/`NOTIFY` when their modules are present. |
 
 ## Examples

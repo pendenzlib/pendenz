@@ -2,10 +2,13 @@
 
 Two modules, both optional ([ADR 0023](adr/0023-spring-boot-starter.md)):
 
-- `pendenz-spring-boot-starter`: auto-configuration for Spring Boot 4.
+- `pendenz-spring-boot-starter`: auto-configuration for Spring Boot 4.1
+  and later.
 - `pendenz-spring`: the transaction-joining connection provider alone, for
-  Spring Framework 6.2 or 7 without Boot.
+  Spring Framework 7 without Boot.
 
+Supported are the lines of both that have open-source support
+([ADR 0081](adr/0081-the-supported-framework-lines.md)).
 Spring Boot 3 is not supported: it pins Kotlin and kotlinx versions below
 the ones Pendenz is built against
 ([ADR 0024](adr/0024-kotlin-library-versions.md)).
