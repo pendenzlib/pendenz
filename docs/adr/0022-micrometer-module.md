@@ -252,3 +252,7 @@ increase says that a task needs a person.
 Note of 2026-12-22: [ADR 0072](0072-the-names-of-configuration-keys-metrics-and-tools.md)
 renames the counter `pendenz.tasks.operator` to
 `pendenz.tasks.operations` and the tag `action` to `operation`.
+
+Note of 2026-12-27: [ADR 0081](0081-the-supported-framework-lines.md) raises
+the line the module is compiled against from 1.16 to 1.17 and says how
+the next one is raised.

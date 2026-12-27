@@ -142,3 +142,7 @@ the floor, so POM and Gradle module metadata name `kotlin-stdlib` 2.2.21,
 and the consumer resolves its classpath as an application would, without
 forcing anything. Counterproof: without the setting, the consumer fails
 on the 2.4 standard library's metadata.
+
+Note of 2026-12-27: [ADR 0081](0081-the-supported-framework-lines.md) raises
+the floor to what Spring Boot 4.1 pins: coroutines 1.10.2, serialization
+1.11.0 and Kotlin 2.3. The next raise follows the rule given there.

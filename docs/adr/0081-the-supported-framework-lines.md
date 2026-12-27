@@ -1,6 +1,6 @@
 # The supported framework lines
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-27
 
 ## Context
@@ -191,19 +191,16 @@ below 2.5 is removed.
   in the catalog, `renovate.json` and the build files change with the
   implementation.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-27)
 
-Each with the proposal this draft follows.
+The maintainer took the proposal of the draft for each.
 
-1. Spring Framework 6.2: dropped, 7.0 is the minimum (proposed); or kept
-   as the compile version; or kept as a third test run only.
-2. The other floors: Boot 4.1 with Kotlin 2.3 and serialization 1.11,
-   and Micrometer 1.17 (proposed); or left where they are.
-3. The next raise: by rule, without an ADR (proposed); or an ADR each
-   time.
-4. The starter on the newest Boot line: a second test run in every build
-   (proposed); or only in the nightly workflow; or not at all.
-5. Boot 4.0 at startup: accepted, nothing logged (proposed); or a warning
-   in the log; or refused.
-6. Renovate: patches of the floor lines arrive on their own (proposed);
-   or stay switched off.
+1. Spring Framework 6.2 is dropped, 7.0 is the minimum; it is neither
+   the compile version nor a further test run.
+2. The other floors rise to Boot 4.1 with Kotlin 2.3 and serialization
+   1.11, and to Micrometer 1.17.
+3. The next raise follows the rule above, without an ADR.
+4. The starter runs its tests on the newest Boot line in every build, not
+   only at night.
+5. Boot 4.0 is accepted at startup, and nothing is logged.
+6. Patches of the floor lines arrive through Renovate.
