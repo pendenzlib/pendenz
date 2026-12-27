@@ -47,7 +47,7 @@ public final class io/github/pendenzlib/javaapi/CyclesJava {
 	public static synthetic fun start$default (Lio/github/pendenzlib/javaapi/CyclesJava;Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Lio/github/pendenzlib/cycle/CycleTaskDefinition;Lio/github/pendenzlib/cycle/CycleOptions;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
-public final class io/github/pendenzlib/javaapi/JavaHandlers {
+public final class io/github/pendenzlib/javaapi/JavaHandlerUtils {
 	public static final fun asResultHandler (Lio/github/pendenzlib/javaapi/JavaResultHandler;)Lio/github/pendenzlib/ResultProducingTaskHandler;
 	public static final fun asResultHandler (Lio/github/pendenzlib/javaapi/JavaResultHandler;Ljava/util/concurrent/Executor;)Lio/github/pendenzlib/ResultProducingTaskHandler;
 	public static final fun asResultHandler (Lio/github/pendenzlib/javaapi/JavaResultHandler;Lkotlinx/coroutines/CoroutineDispatcher;)Lio/github/pendenzlib/ResultProducingTaskHandler;

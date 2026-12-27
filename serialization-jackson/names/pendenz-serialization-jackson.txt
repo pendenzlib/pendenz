@@ -1,5 +1,5 @@
 JacksonPayloadCodec
-JacksonPayloadCodec.defaultMapper
+JacksonPayloadCodec.createDefaultMapper
 JacksonPayloadCodec.of
 JacksonPayloadCodec.requireNoDefaultTyping
 JacksonPayloadMigratorFactory

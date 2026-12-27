@@ -8,12 +8,14 @@ object DeclaredNameReader {
     private val typeHeader =
         Regex("""(?<!:)\b(companion\s+object|class|interface|object|typealias)\b[ \t]*([A-Za-z_]\w*)?""")
     private val functionHeader = Regex("""\bfun\s+(?!interface\b)""")
+    private val fileClassName = Regex("""@file:JvmName\("(\w+)"\)""")
     private val identifier = Regex("""[A-Za-z_]\w*""")
     private val constructorStart =
         Regex("""\s*((public|internal|private|protected)\s+|@\w+(\s*\([^()]*\))?\s+)*(constructor\s*)?\(""")
     private val modifierWord =
         Regex(
-            """@[\w.:]+(\s*\([^()]*\))?|\b(public|internal|private|protected|override|suspend|inline|open|""" +
+            """@[\w.:]+(\s*\(([^()]|\([^()]*\))*\))?|\b(public|internal|private|protected|""" +
+                """override|suspend|inline|open|""" +
                 """abstract|final|operator|infix|tailrec|external|data|sealed|enum|annotation|value|inner|fun)\b""",
         )
     private val modifiersAtEnd = Regex("""((${modifierWord.pattern})\s+)+$""")
@@ -26,6 +28,12 @@ object DeclaredNameReader {
         val types = readTypes(code.text)
         return (createTypeNames(code, types) + createFunctionNames(code, types)).sortedBy { it.line }
     }
+
+    /** The name `@file:JvmName` gives the class of the top-level functions, with its line; null without one. */
+    fun readFileClassName(source: SourceFile): Pair<Int, String>? =
+        source.lines.withIndex().firstNotNullOfOrNull { (index, line) ->
+            fileClassName.matchAt(line, 0)?.let { index + 1 to it.groupValues[1] }
+        }
 
     /** A type as it stands in the text; [body] is empty when it has none. */
     private class TypeDeclaration(
@@ -104,10 +112,38 @@ object DeclaredNameReader {
         text: String,
         start: Int,
     ): Pair<Int, String>? {
-        val index = if (text.startsWith("<", start)) findClose(text, start) + 1 else start
-        val open = text.indexOf('(', index).takeIf { it >= 0 } ?: return null
-        val name = identifier.findAll(text.substring(index, open)).lastOrNull() ?: return null
-        return index + name.range.first to name.value
+        val open = findParameterList(text, start) ?: return null
+        val name = identifier.findAll(text.substring(start, open)).last()
+        return start + name.range.first to name.value
+    }
+
+    /**
+     * The `(` of the parameter list of the function declared from [start], after `fun`: the first one behind a
+     * name. Brackets in front of it belong to type parameters or to a receiver, as in `(() -> Unit).runTwice()`.
+     */
+    fun findParameterList(
+        text: String,
+        start: Int,
+    ): Int? {
+        var index = start
+        while (index < text.length) {
+            val char = text[index]
+            when {
+                char == '(' && index > start && (text[index - 1].isLetterOrDigit() || text[index - 1] in "_`") -> {
+                    return index
+                }
+
+                char == '(' || char == '<' -> {
+                    index = findClose(text, index)
+                }
+
+                char in "{}=" -> {
+                    return null
+                }
+            }
+            index++
+        }
+        return null
     }
 
     private fun readModifiers(
@@ -176,14 +212,14 @@ object DeclaredNameReader {
         return findClose(text, constructor.range.last) + 1
     }
 
-    /** The `{` that opens the body, or the end of the line that ends a type without one. */
+    /** The `{` that opens the body, or what ends a type without one: its line, a `}` or a `;`. */
     private fun findSupertypesEnd(
         text: String,
         start: Int,
     ): Int {
         var index = start
         var last = ' '
-        while (index < text.length && text[index] != '{') {
+        while (index < text.length && text[index] !in "{};") {
             val char = text[index]
             if (char == '\n' && last !in ",:" && !isContinued(text, index)) return index
             if (char == '(' || char == '<') index = findClose(text, index)

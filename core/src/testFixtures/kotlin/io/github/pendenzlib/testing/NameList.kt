@@ -10,7 +10,7 @@ import kotlin.io.path.writeLines
 /**
  * The list of the types and functions of a module, `names/<module>.txt`: a name that is added or changed is
  * a line in a diff (ADR 0082). It holds every visibility, without overrides, parameters and properties;
- * overloads are one line.
+ * overloads are one line. A class that `@file:JvmName` names for Java is a line as well.
  */
 object NameList {
     /** The lines the list has for [sources], sorted. */
@@ -19,6 +19,7 @@ object NameList {
             .flatMap { DeclaredNameReader.readNames(it) }
             .filter { "override" !in it.modifiers }
             .map { it.qualifiedName }
+            .plus(sources.mapNotNull { DeclaredNameReader.readFileClassName(it)?.second })
             .distinct()
             .sorted()
 

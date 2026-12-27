@@ -264,6 +264,8 @@ object NameRules {
         )
     private val secondaryConstructor = Regex("""\bconstructor\s*\(""")
 
+    private val innermostBrackets = Regex("""<[^<>()]*>|\([^<>()]*\)""")
+
     /** The prefix Flyway reads the version of a migration from; the words behind it describe the change. */
     private val migrationName = Regex("""V\d+__""")
     private val identifier = Regex("""[A-Za-z_][A-Za-z0-9_]*""")
@@ -279,7 +281,7 @@ object NameRules {
                 names.mapNotNull { name -> checkType(name)?.let { name.line to it } } +
                     names.mapNotNull { name -> checkFirstWord(name, VERBS)?.let { name.line to it } } +
                     values.distinctBy { it.first }.map { (offset, reason) -> code.getLine(offset) to reason }
-            formatFindings(source, findings) + checkFile(source, names)
+            formatFindings(source, findings) + checkFile(source, names) + checkFileClassName(source)
         }
 
     /**
@@ -295,7 +297,7 @@ object NameRules {
             val findings =
                 names.mapNotNull { name -> checkPlural(name)?.let { name.line to it } } +
                     names.mapNotNull { name -> checkFirstWord(name, VERBS + verbs)?.let { name.line to it } }
-            formatFindings(source, findings) + checkFile(source, names)
+            formatFindings(source, findings) + checkFile(source, names) + checkFileClassName(source)
         }
 
     private fun formatFindings(
@@ -343,7 +345,18 @@ object NameRules {
 
     /** Whether the type extends or implements the type it stands in, as `Retention.Keep` does. */
     private fun isVariantOfOuterType(type: DeclaredName): Boolean =
-        identifier.findAll(type.supertypes).any { it.value == type.outerTypes.last() }
+        type.supertypes
+            .replace("->", "")
+            .let { removeBrackets(it) }
+            .split(",")
+            .map { it.substringBefore(" by ").trim(':', ' ', '\n') }
+            .any { it.substringAfterLast(".") == type.outerTypes.last() }
+
+    /** Leaves out type arguments and constructor arguments, which name other types than the supertypes. */
+    private fun removeBrackets(supertypes: String): String {
+        val shorter = supertypes.replace(innermostBrackets, "")
+        return if (shorter == supertypes) supertypes else removeBrackets(shorter)
+    }
 
     private fun checkPlural(type: DeclaredName): String? {
         val lastWord = type.name.split(wordBoundary).last()
@@ -368,7 +381,7 @@ object NameRules {
 
             hasNoVerbByForm(function, words.first()) || words.first() in verbs -> null
 
-            else -> "the function ${function.name} begins with ${words.first()}, which is no verb of ADR 0070"
+            else -> "the function ${function.name} begins with ${words.first()}, which is not in NameRules.VERBS"
         }
     }
 
@@ -376,7 +389,8 @@ object NameRules {
         function: DeclaredName,
         firstWord: String,
     ): Boolean =
-        function.isInCompanion ||
+        // A private one creates the type for no caller
+        (function.isInCompanion && "private" !in function.modifiers) ||
             "Builder" in function.outerTypes ||
             "@Bean" in function.modifiers ||
             firstWord in WORDS_WITHOUT_VERB ||
@@ -385,6 +399,14 @@ object NameRules {
             function.name in FUNCTION_PREPOSITIONS ||
             (function.name == "main" && function.isTopLevel) ||
             function.qualifiedName in EXCEPTED_FUNCTION_NAMES
+
+    /** `@file:JvmName` names a class of functions for Java, which follows the rule for a group of functions. */
+    private fun checkFileClassName(source: SourceFile): List<String> =
+        DeclaredNameReader
+            .readFileClassName(source)
+            ?.takeIf { (_, name) -> !name.endsWith("Utils") }
+            ?.let { (line, name) -> listOf("${source.path}:$line: the class $name of a file does not end in Utils") }
+            .orEmpty()
 
     /** A file has the name of one of its types; the file of a `main` may end in `Main` instead. */
     private fun checkFile(
@@ -479,13 +501,10 @@ object NameRules {
                 text: String,
                 start: Int,
             ): FunctionDeclaration? {
-                var index = start
-                if (text.startsWith("<", index)) index = ParameterList.findClose(text, index, '<', '>') + 1
-                val open = text.indexOf('(', index).takeIf { it >= 0 } ?: return null
-                val header = text.substring(index, open)
-                if (header.isBlank() || header.contains('{') || header.contains('=')) return null
+                val open = DeclaredNameReader.findParameterList(text, start) ?: return null
+                val header = text.substring(start, open)
                 val name = identifier.findAll(header).lastOrNull() ?: return null
-                return FunctionDeclaration(name.value, index + name.range.first, open + 1)
+                return FunctionDeclaration(name.value, start + name.range.first, open + 1)
             }
         }
     }

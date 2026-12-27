@@ -163,6 +163,34 @@ class NameRulesTest {
             assertThat(findings).describedAs(declaration).isEmpty()
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = ["Comparable<Backlog>", "CountedRows(Backlog.EMPTY)", "Backlog.CountedRows()"])
+        fun `nested type - outer type only as an argument or a qualifier of the supertype - one finding`(
+            supertype: String,
+        ) {
+            // Act
+            val findings = NameRules.findViolations(listOf(sample("class Backlog { class Row : $supertype }")))
+
+            // Assert
+            assertThat(findings)
+                .describedAs(supertype)
+                .singleElement()
+                .asString()
+                .contains("Backlog.Row has no word")
+        }
+
+        @Test
+        fun `nested type - outer type with type arguments beside an interface - no finding`() {
+            // Arrange
+            val source = sample("sealed class Retention<T>(val days: Int) { class Keep : Rule<T>, Retention<T>(1) }")
+
+            // Act
+            val findings = NameRules.findViolations(listOf(source))
+
+            // Assert
+            assertThat(findings).isEmpty()
+        }
+
         @Test
         fun `nested type - Kind in another type than TaskStatus - one finding`() {
             // Act
@@ -233,7 +261,7 @@ class NameRulesTest {
 
             // Assert
             assertThat(findings).containsExactly(
-                "worker/SampleTask.kt:4: the function $name begins with $name, which is no verb of ADR 0070",
+                "worker/SampleTask.kt:4: the function $name begins with $name, which is not in NameRules.VERBS",
             )
         }
 
@@ -258,6 +286,7 @@ class NameRulesTest {
                 "class Builder { fun table(name: String): Builder = this }",
                 "@Bean fun taskQueue(): Any = TODO()",
                 "@Bean(\"queue\") internal fun taskQueue(): Any = TODO()",
+                "@Bean @Deprecated(\"old\", ReplaceWith(\"other()\")) fun taskQueue(): Any = TODO()",
                 "override fun close() {}",
                 "private inline fun toPayload() {}",
                 "fun asPayload() {}",
@@ -272,6 +301,35 @@ class NameRulesTest {
 
             // Assert
             assertThat(findings).describedAs(member).isEmpty()
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = ["(() -> Unit)", "Map<String, (Int) -> Unit>", "<P : Comparable<P>> P"])
+        fun `first word - receiver with brackets - one finding with the name of the function`(receiver: String) {
+            // Arrange
+            val source = sample("internal class TaskStore { fun $receiver.freeze() {} }")
+
+            // Act
+            val findings = NameRules.findViolations(listOf(source))
+
+            // Assert
+            assertThat(findings)
+                .describedAs(receiver)
+                .singleElement()
+                .asString()
+                .contains("the function freeze begins")
+        }
+
+        @Test
+        fun `first word - private function of a companion object - one finding`() {
+            // Arrange
+            val source = sample("class TaskCodec {", "companion object { private fun defaultMapper() {} }", "}")
+
+            // Act
+            val findings = NameRules.findViolations(listOf(source))
+
+            // Assert
+            assertThat(findings).singleElement().asString().contains("the function defaultMapper begins with default")
         }
 
         @Test
@@ -326,6 +384,27 @@ class NameRulesTest {
             // Act
             val findings =
                 findInFile("worker/HandlerRunner.kt", "class RunResult", "class HandlerRunner", "fun runHandler() {}")
+
+            // Assert
+            assertThat(findings).isEmpty()
+        }
+
+        @Test
+        fun `file - class for Java that JvmName gives a plural - one finding`() {
+            // Act
+            val findings = findInFile("JavaTaskHandler.kt", "@file:JvmName(\"JavaHandlers\")", "class JavaTaskHandler")
+
+            // Assert
+            assertThat(findings).containsExactly(
+                "JavaTaskHandler.kt:1: the class JavaHandlers of a file does not end in Utils",
+            )
+        }
+
+        @Test
+        fun `file - class for Java that JvmName ends in Utils - no finding`() {
+            // Act
+            val findings =
+                findInFile("JavaTaskHandler.kt", "@file:JvmName(\"JavaHandlerUtils\")", "class JavaTaskHandler")
 
             // Assert
             assertThat(findings).isEmpty()
@@ -394,18 +473,24 @@ class NameRulesTest {
             assertThat(findings).isEmpty()
         }
 
-        @Test
-        fun `example - verb of the application, listed and not - one finding when it is not listed`() {
-            // Arrange
-            val sources = listOf(sample("class TicketDesk {", "    fun escalateTicket() {}", "}"))
+        private val escalation = listOf(sample("class TicketDesk {", "    fun escalateTicket() {}", "}"))
 
+        @Test
+        fun `example - verb of the application, not listed - one finding`() {
             // Act
-            val unlisted = NameRules.findExampleViolations(sources, emptySet())
-            val listed = NameRules.findExampleViolations(sources, setOf("escalate"))
+            val findings = NameRules.findExampleViolations(escalation, emptySet())
 
             // Assert
-            assertThat(unlisted).singleElement().asString().contains("begins with escalate")
-            assertThat(listed).isEmpty()
+            assertThat(findings).singleElement().asString().contains("begins with escalate")
+        }
+
+        @Test
+        fun `example - verb of the application, listed - no finding`() {
+            // Act
+            val findings = NameRules.findExampleViolations(escalation, setOf("escalate"))
+
+            // Assert
+            assertThat(findings).isEmpty()
         }
     }
 
@@ -432,6 +517,21 @@ class NameRulesTest {
 
             // Assert
             assertThat(lines).containsExactly("PollTracker", "PollTracker.createWorkerState", "PollTracker.of")
+        }
+
+        @Test
+        fun `list - one JvmName on two files - the class for Java is one line`() {
+            // Arrange
+            val sources =
+                listOf("JavaTaskHandler", "JavaResultHandler").map {
+                    SourceFile("$it.kt", listOf("@file:JvmName(\"JavaHandlerUtils\")", "class $it"))
+                }
+
+            // Act
+            val lines = NameList.createLines(sources)
+
+            // Assert
+            assertThat(lines).containsExactly("JavaHandlerUtils", "JavaResultHandler", "JavaTaskHandler")
         }
 
         @Test

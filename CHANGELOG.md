@@ -595,6 +595,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   | `TaskType.json`, `TaskType.columns` | `withJsonPayload`, `withColumnPayload` |
   | `TaskResult.json`, `PayloadUpgrade.json` | `TaskResultConfig.forJson`, `PayloadMigrator.forJson` |
   | `TaskRegistration.blocking` (Spring Boot starter) | `ofBlocking` |
+  | `JavaHandlers`, the class for Java | `JavaHandlerUtils` |
   | `PendenzProperties.Worker`, `PendenzProperties.Metrics` (Spring Boot starter) | `WorkerProperties`, `MetricsProperties` |
 
   A store, a dialect or a connection provider of an application:

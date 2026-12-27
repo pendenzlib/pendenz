@@ -29,6 +29,7 @@ CyclesJava.resume
 CyclesJava.resumeHeldTasks
 CyclesJava.setRecurrence
 CyclesJava.start
+JavaHandlerUtils
 JavaResultHandler
 JavaResultHandler.handle
 JavaTaskHandler

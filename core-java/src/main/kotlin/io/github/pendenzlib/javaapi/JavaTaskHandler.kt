@@ -1,5 +1,5 @@
-// One class for Java, JavaHandlers.asTaskHandler and JavaHandlers.asResultHandler, not one per file
-@file:JvmName("JavaHandlers")
+// One class for Java, JavaHandlerUtils.asTaskHandler and JavaHandlerUtils.asResultHandler, not one per file
+@file:JvmName("JavaHandlerUtils")
 @file:JvmMultifileClass
 
 package io.github.pendenzlib.javaapi

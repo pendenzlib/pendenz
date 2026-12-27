@@ -37,7 +37,7 @@ public class JacksonPayloadCodec<P : Any> private constructor(
         @JvmOverloads
         public fun <P : Any> of(
             payloadClass: Class<P>,
-            mapper: ObjectMapper = defaultMapper(),
+            mapper: ObjectMapper = createDefaultMapper(),
         ): JacksonPayloadCodec<P> =
             JacksonPayloadCodec(requireNoDefaultTyping(mapper), mapper.constructType(payloadClass))
 
@@ -50,7 +50,7 @@ public class JacksonPayloadCodec<P : Any> private constructor(
         @JvmOverloads
         public fun <P : Any> of(
             payloadType: TypeReference<P>,
-            mapper: ObjectMapper = defaultMapper(),
+            mapper: ObjectMapper = createDefaultMapper(),
         ): JacksonPayloadCodec<P> =
             JacksonPayloadCodec(requireNoDefaultTyping(mapper), mapper.constructType(payloadType))
 
@@ -64,6 +64,6 @@ public class JacksonPayloadCodec<P : Any> private constructor(
             return mapper
         }
 
-        private fun defaultMapper(): ObjectMapper = JsonMapper.builder().build()
+        private fun createDefaultMapper(): ObjectMapper = JsonMapper.builder().build()
     }
 }

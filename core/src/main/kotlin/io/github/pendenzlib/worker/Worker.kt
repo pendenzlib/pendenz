@@ -83,7 +83,7 @@ internal class Worker<ID : Any>(
         )
     private val isolationLevelCheck = IsolationLevelCheck(workerId, store)
     private val promoter = TaskPromoter(workerId, store, options.promotionBatchSize, options.lockTimeout)
-    private val promotionPass = PromotionRepairPassFactory(store, promoter, clock)
+    private val promotionRepairPassFactory = PromotionRepairPassFactory(store, promoter, clock)
     private val expiredLockRecorder = ExpiredLockRecorder(workerId, store, registry, listener)
     private val timeoutReader = ExecutionTimeoutReader(workerId, store, registry)
 
@@ -173,7 +173,7 @@ internal class Worker<ID : Any>(
     /**
      * One poll, in one transaction, repeated after a pass that repaired
      * what it failed at. A poll that fails at the promotion is followed by
-     * a [PromotionRepairPassFactory], as often as that pass allows (ADR 0050); one that
+     * a repair pass, as often as its [PromotionRepairPassFactory.PromotionRepairPassRunner] allows (ADR 0050); one that
      * fails while it records expired locks and got an answer of the
      * database, once by an [ExpiredLockPass] (ADR 0049). Any other failure
      * is the caller's, and so is one of a pass. A worker that is stopping
@@ -181,7 +181,7 @@ internal class Worker<ID : Any>(
      */
     @Suppress("TooGenericExceptionCaught") // the markers of the two steps may be anywhere among the causes
     internal suspend fun pollWithRepeats(limit: Int): PollClaimResult<ID> {
-        val promotions = promotionPass.createRunner()
+        val promotionRepairPassRunner = promotionRepairPassFactory.createRunner()
         var expiredLocksRecorded = false
         while (true) {
             try {
@@ -195,7 +195,7 @@ internal class Worker<ID : Any>(
                 val repeat =
                     when {
                         promotionFailure != null -> {
-                            promotions.runPass(promotionFailure)
+                            promotionRepairPassRunner.runPass(promotionFailure)
                         }
 
                         expiredLockFailure == null || expiredLocksRecorded ||
