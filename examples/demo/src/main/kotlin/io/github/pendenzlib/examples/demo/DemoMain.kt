@@ -59,7 +59,7 @@ fun runDemo(dataSource: DataSource) =
             Pendenz.create(Billing.TABLE) {
                 dataSource(dataSource)
                 listener(LoggingTaskListener)
-                register(Billing.SEND_INVOICE_TYPE) { ctx, invoice -> mailServer.send(invoice, attempt = ctx.attempt) }
+                Billing.registerHandlers(this, mailServer)
             }
         val options =
             WorkerOptions(
@@ -136,8 +136,8 @@ private fun count(
 /** Sends mail, except to the customer whose server is down. */
 private class FlakyMailServer(
     @Volatile var brokenFor: String?,
-) {
-    fun send(
+) : MailServer {
+    override fun send(
         invoice: SendInvoice,
         attempt: Int,
     ) {
