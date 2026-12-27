@@ -11,8 +11,9 @@ import java.time.Instant
  *
  * @property runAt when the task is due; now when null.
  * @property id the id to store the task under; generated when null.
- * @property idempotencyKey a key unique per task type. A repeat enqueue with the same key inserts nothing
- *   and returns the existing task's id; see ADR 0009.
+ * @property idempotencyKey a key unique per task type. A repeat enqueue with the same key inserts no second
+ *   task and returns the existing task's id. The existing task stays as it is, or takes the new values while
+ *   it waits, as [TaskType.duplicateKeyAction] says; see ADR 0009.
  * @property createdBy who or what enqueues: a user, a system, an agent. Stored for operators and handlers.
  *   [CallerContextProvider.resolveActor] when null.
  * @property lane the fairness group within the type, for example a tenant; single tasks leave it null. Lanes

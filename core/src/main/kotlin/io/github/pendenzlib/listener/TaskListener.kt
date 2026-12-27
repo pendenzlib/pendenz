@@ -36,9 +36,10 @@ import java.time.Instant
 @Suppress("TooManyFunctions") // one method per event in a task's life, the events dictate the count
 public interface TaskListener<ID : Any> {
     /**
-     * `enqueue` stored the task [id]. A repeat under an idempotency key
-     * stores nothing and fires nothing (ADR 0009, ADR 0032). Tasks of a
-     * cycle are reported by [onCycleStarted] instead.
+     * [Pendenz.enqueue] stored the new task [id]. A repeat under a taken
+     * idempotency key does not fire this, also when it replaced the waiting
+     * task; [onHeld] fires when the rule of the type holds the replaced
+     * task. Tasks of a cycle are reported by [onCycleStarted] instead.
      */
     public fun onEnqueued(
         id: ID,

@@ -7,22 +7,22 @@ import java.time.Duration
 /**
  * How a worker polls and runs tasks.
  *
- * @property parallelism how many tasks one worker runs at the same time.
- * @property pollInterval how long to wait when no task was found.
- * @property heartbeatInterval how often a running task refreshes its lock.
+ * @property parallelism how many tasks one worker runs at the same time; 4 by default.
+ * @property pollInterval how long to wait when no task was found; 500 ms by default.
+ * @property heartbeatInterval how often a running task refreshes its lock; 5 seconds by default.
  * @property lockTimeout how long other workers wait for this worker's heartbeat before they take its tasks
  *   over, at least twice [heartbeatInterval]; each claim and heartbeat writes now plus this value into the row.
- *   See ADR 0027.
+ *   60 seconds by default. See ADR 0027.
  * @property executionTimeout how long a single handler may run before it is cancelled, for task types that do not
  *   set their own `TaskType.executionTimeout` (ADR 0039) and have no row in the execution timeout table
- *   (ADR 0060).
+ *   (ADR 0060); 10 minutes by default.
  * @property shutdownTimeout how long a stopping worker lets running handlers finish before cancelling them
- *   and releasing their tasks; zero cancels at once. See ADR 0005.
+ *   and releasing their tasks; zero cancels at once. 30 seconds by default. See ADR 0005.
  * @property maintenanceInterval how often the worker runs its maintenance sweep beside the claim loop: the
  *   schedule check and the retention rules of its task types. The first sweep comes one
- *   interval after the start; zero means no maintenance on this worker, which then still checks the
- *   schedules at its start. See ADR 0011, ADR 0029 and ADR 0033.
- * @property retentionBatchSize how many rows one retention statement removes at most.
+ *   interval after the start, one minute by default; zero means no maintenance on this worker, which then
+ *   still checks the schedules at its start. See ADR 0011, ADR 0029 and ADR 0033.
+ * @property retentionBatchSize how many rows one retention statement removes at most; 1000 by default.
  * @property wakeUpStrategy how the worker waits when a poll found nothing; polling by default. See ADR 0014.
  * @property claimStrategy which due tasks a poll takes; fair across lanes by default. See ADR 0015.
  * @property refusedWriteRetryPeriod how long the write of an outcome is repeated when the database refuses it, before
@@ -30,7 +30,7 @@ import java.time.Duration
  *   never more than half of [lockTimeout]. Zero writes once. Not given, or null, it is 300 ms, or half of
  *   [lockTimeout] where that is shorter. See ADR 0048.
  * @property promotionBatchSize how many due tasks one poll moves to `PENDING` at most, the longest due first.
- *   A poll that moved that many is followed by the next one without waiting. See ADR 0050.
+ *   A poll that moved that many is followed by the next one without waiting. 10,000 by default. See ADR 0050.
  * @property cycleInterval how often the worker runs its pass for cycles beside the claim loop and the
  *   maintenance sweep: it finishes the cycles whose tasks are all finished and starts the planned cycles that
  *   are due. Null, the default, means [maintenanceInterval]; zero means no pass on this worker. The first pass
@@ -44,7 +44,8 @@ import java.time.Duration
  * @property failureLogInterval how often a step the worker repeats, the poll, the wait for work, a part of the
  *   maintenance sweep or of the pass for cycles, writes its entry while it keeps failing. Failures in between
  *   are counted, and the next entry says how many; a line at INFO says when the step runs again. Elapsed
- *   time, not the clock of the queue. Zero logs every failure; at most one day. See ADR 0065.
+ *   time, not the clock of the queue. Zero logs every failure; one minute by default, at most one day.
+ *   See ADR 0065.
  */
 @Suppress("LongParameterList") // one parameter per knob, by design
 public class WorkerOptions(

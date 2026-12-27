@@ -169,6 +169,7 @@ public class PendenzJava<ID : Any> private constructor(
     /** Reads a task back, empty when there is none. */
     public fun find(id: ID): Optional<TaskRecord<ID>> = Optional.ofNullable(runBlockingUnchecked { pendenz.find(id) })
 
+    /** Reads a task back without blocking the caller, empty when there is none. See [Pendenz.find]. */
     public fun findAsync(id: ID): CompletableFuture<Optional<TaskRecord<ID>>> {
         checkOpen()
         return calls.future { Optional.ofNullable(pendenz.find(id)) }
@@ -194,12 +195,17 @@ public class PendenzJava<ID : Any> private constructor(
         actor: String,
     ): Boolean = runBlockingUnchecked { pendenz.resume(id, actor) }
 
+    /** Restarts a finished task, to run now; returns whether it changed. See [Pendenz.restart]. */
     @JvmOverloads
     public fun restart(
         id: ID,
         actor: String? = null,
     ): Boolean = runBlockingUnchecked { pendenz.restart(id, actor) }
 
+    /**
+     * Marks a failed or held task as SUCCEEDED without running it; returns whether it changed. See
+     * [Pendenz.complete].
+     */
     @JvmOverloads
     public fun complete(
         id: ID,
@@ -259,7 +265,10 @@ public class PendenzJava<ID : Any> private constructor(
     public fun runPending(options: WorkerOptions = WorkerOptions()): Int =
         runBlockingUnchecked { pendenz.runPending(options) }
 
-    /** Applies retention once and returns how many rows went. See [Pendenz.runMaintenance]. */
+    /**
+     * Runs the schedule check, the retention rules and the pass for cycles once; returns how many rows the
+     * retention deleted or archived. See [Pendenz.runMaintenance].
+     */
     @JvmOverloads
     public fun runMaintenance(options: WorkerOptions = WorkerOptions()): Int =
         runBlockingUnchecked { pendenz.runMaintenance(options) }
@@ -318,6 +327,7 @@ public class PendenzJava<ID : Any> private constructor(
         private val registrations = mutableListOf<(CoroutineDispatcher, List<BlockingTaskInterceptor<ID>>) -> Unit>()
         private val interceptors = mutableListOf<BlockingTaskInterceptor<ID>>()
 
+        /** Use this data source, one connection and transaction per operation. See [Pendenz.Builder.dataSource]. */
         public fun dataSource(dataSource: DataSource): Builder<ID> = apply { inner.dataSource(dataSource) }
 
         /** Use connections from an existing transaction manager, such as Spring's through `pendenz-spring`. */
@@ -328,8 +338,10 @@ public class PendenzJava<ID : Any> private constructor(
         public fun connectionProvider(provider: BlockingConnectionProvider): Builder<ID> =
             apply { inner.connectionProvider(provider.asConnectionProvider()) }
 
+        /** Replace the storage implementation entirely; no data source is needed then. See [Pendenz.Builder.store]. */
         public fun store(store: TaskStore<ID>): Builder<ID> = apply { inner.store(store) }
 
+        /** Keep tasks in memory instead of a database, for tests. See [Pendenz.Builder.inMemory]. */
         public fun inMemory(): Builder<ID> = apply { inner.inMemory() }
 
         /** Enable cycles in [cycleTable]. */
@@ -386,10 +398,16 @@ public class PendenzJava<ID : Any> private constructor(
             enabled: Boolean = true,
         ): Builder<ID> = apply { inner.cycleRecurrence(type, recurrence, enabled) }
 
+        /** Use this clock instead of the system clock in UTC, for example in tests. See [Pendenz.Builder.clock]. */
         public fun clock(clock: Clock): Builder<ID> = apply { inner.clock(clock) }
 
+        /**
+         * Name under which this process locks tasks; host and a random suffix by default. See
+         * [Pendenz.Builder.workerId].
+         */
         public fun workerId(workerId: String): Builder<ID> = apply { inner.workerId(workerId) }
 
+        /** Add a hook for metrics or logs; may be called several times. See [Pendenz.Builder.listener]. */
         public fun listener(listener: TaskListener<ID>): Builder<ID> = apply { inner.listener(listener) }
 
         /**

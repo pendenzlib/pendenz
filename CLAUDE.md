@@ -88,6 +88,30 @@ reasons, ADR 0082 the rules for nested types, files and first words;
   build descriptions only by hand: search for the old name in all of
   them.
 
+### KDoc
+
+The rules hold for new and changed KDoc.
+
+- KDoc says what a caller needs to use the declaration: what it does, what
+  it returns, when it refuses, the default. How it works inside belongs in a
+  comment or in `docs/concepts.md`.
+- The text is understood without opening an ADR. An ADR is named only where
+  it explains more than the text, at most once per declaration or
+  `@property`.
+- Public declarations have KDoc. Excepted are overrides, `build()`, and
+  builder setters and constants whose name says everything.
+- An option names its default value and unit, not only the constant.
+- An exception a caller can cause by its arguments or by the state of the
+  queue has a `@throws`.
+- A function of the Java facade says in one sentence what it does and links
+  to its counterpart in `core`.
+- Names of the API are links (`[Pendenz.readTasks]`), not backticks, wherever
+  the module can see them: Dokka checks links only.
+- Constructor properties are described with `@property`, not inline.
+- A change in behaviour searches the KDoc for the old behaviour, as a rename
+  searches for the old name. After a rename, the sentences around the
+  changed links are read again.
+
 ## Tests
 
 Principle: every change in behaviour comes with a test. Tests exercise
