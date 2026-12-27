@@ -20,6 +20,7 @@ import org.junit.jupiter.api.extension.RegisterExtension
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
+import java.sql.Connection
 import java.sql.SQLException
 import java.time.Duration
 import javax.sql.DataSource
@@ -461,6 +462,39 @@ class PostgresSchemaCheckTest {
             assertThat(finding.message).contains(missing.name, "does not exist", "PostgresDdlGenerator.createTable")
         }
 
+        @ParameterizedTest
+        @CsvSource("limit, max_running", "block, reason", "rate, max_starts", "start, resource")
+        fun `check - table of the resources without one of its columns - an error naming the column`(
+            table: String,
+            column: String,
+        ) {
+            // Arrange
+            db.sql("""ALTER TABLE "${nameOf(table)}" DROP COLUMN $column""")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, queue())
+
+            // Assert
+            assertThat(findings.map { Triple(it.severity, it.table, it.column) })
+                .containsExactly(Triple(Severity.ERROR, nameOf(table), column))
+        }
+
+        @Test
+        fun `check - connection it read the catalog on - is closed`() {
+            // Arrange
+            val opened = mutableListOf<Connection>()
+            val recording =
+                object : DataSource by db.dataSource {
+                    override fun getConnection(): Connection = db.dataSource.connection.also { opened += it }
+                }
+
+            // Act
+            PostgresSchemaCheck.check(recording, queue())
+
+            // Assert
+            assertThat(opened.map { it.isClosed }).isNotEmpty().containsOnly(true)
+        }
+
         @Test
         fun `check - task table without the status reason column - an error naming the column`() {
             // Arrange
@@ -673,6 +707,26 @@ class PostgresSchemaCheckTest {
 
             // Assert
             assertThat(findings).describedAs("locked_by narrowed in the %s schema", narrowed).hasSize(expected)
+        }
+
+        @Test
+        fun `check - column that only the table of that name in a later schema has - an error for the column`() {
+            // Arrange
+            val (first, second) = listOf(db.uniqueName("first"), db.uniqueName("second"))
+            val unqualified = TaskTable(name = db.uniqueName("shared_name"))
+            listOf(first, second).forEach { schema ->
+                db.sql("CREATE SCHEMA $schema")
+                val qualified = TaskTable(name = "$schema.${unqualified.name}")
+                db.sql(PostgresDdlGenerator.createTable(qualified, archiveInvoiceType))
+            }
+            db.sql("""ALTER TABLE $first."${unqualified.name}" DROP COLUMN preview""")
+            val onThePath = db.dataSourceAs(searchPath = "$first,$second")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(onThePath, single(unqualified))
+
+            // Assert
+            assertThat(findings.map { it.column }).containsExactly("preview")
         }
     }
 

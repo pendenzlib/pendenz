@@ -467,6 +467,16 @@ class HandlerDecisionTest {
             }
 
         @Test
+        fun `block - called by an operator - the listener hears onResourceBlocked`() =
+            runBlocking<Unit> {
+                val pendenz = pendenz { _, _ -> }
+
+                pendenz.resources.block("partner-api", inAnHour, "maintenance at the partner")
+
+                assertThat(events).containsExactly("blocked partner-api until $inAnHour: maintenance at the partner")
+            }
+
+        @Test
         fun `block - LIKE pattern - every matching resource waits, others run`() =
             runBlocking<Unit> {
                 // Arrange

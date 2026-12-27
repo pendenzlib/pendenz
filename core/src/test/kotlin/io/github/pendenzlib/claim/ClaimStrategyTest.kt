@@ -240,6 +240,20 @@ class ClaimStrategyTest {
                 assertThat(second).containsExactly("b0", "b1")
             }
 
+        @Test
+        fun `claim - batch of three, five free permits and two lanes of three - takes five`() =
+            runBlocking<Unit> {
+                // Arrange
+                val bulkType = TaskType.withJsonPayload<Item>("bulk", claimBatchSize = 3)
+                val pendenz = bulkPendenz(bulkType)
+                repeat(3) { pendenz.enqueue(bulkType, Item("a$it")) { lane = "a" } }
+                repeat(3) { pendenz.enqueue(bulkType, Item("b$it")) { lane = "b" } }
+
+                val claimed = claim(FairClaimStrategy(), mapOf("bulk" to 3), limit = 5)
+
+                assertThat(claimed).containsExactly("a0", "a1", "a2", "b0", "b1")
+            }
+
         private fun bulkPendenz(bulkType: TaskType<Item>): Pendenz<Long> =
             Pendenz
                 .create {

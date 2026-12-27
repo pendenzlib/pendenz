@@ -3,6 +3,7 @@ package io.github.pendenzlib
 import io.github.pendenzlib.schema.ExecutionTimeoutTable
 import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
+import io.github.pendenzlib.testing.LogRecorder
 import io.github.pendenzlib.testing.PostgresDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import java.sql.SQLException
 import java.time.Duration
@@ -36,6 +38,10 @@ class ExecutionTimeoutEndToEndTest {
     data class Orders(
         val partner: String,
     )
+
+    @JvmField
+    @RegisterExtension
+    val log = LogRecorder()
 
     private val tenSeconds = Duration.ofSeconds(10)
     private lateinit var table: TaskTable<Long>
@@ -218,6 +224,27 @@ class ExecutionTimeoutEndToEndTest {
             pendenz.runPending()
 
             assertThat(pendenz.find(id)!!.status).describedAs(interval).isEqualTo(TaskStatus.SUCCEEDED)
+        }
+
+        @ParameterizedTest
+        @CsvSource("1 month, has months or years", "0, is below 1 ms")
+        fun `runPending - unusable row, two tasks due - one warning with the type and the reason`(
+            interval: String,
+            reason: String,
+        ) = runBlocking<Unit> {
+            // Arrange
+            withoutCheck()
+            insertRow(interval)
+            val type = importOrders()
+            val pendenz = queue(type) { _, _ -> }
+            repeat(2) { pendenz.enqueue(type, Orders("Nordwind")) }
+
+            // Act
+            pendenz.runPending()
+
+            // Assert
+            val warning = log.getEntries("skips the execution timeout of task type import-orders").single()
+            assertThat(warning.formattedMessage).contains(reason)
         }
 
         @Test

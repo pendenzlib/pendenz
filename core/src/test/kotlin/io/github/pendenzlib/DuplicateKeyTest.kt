@@ -338,6 +338,40 @@ class DuplicateKeyTest {
 
                 assertThat(pendenz.find(waiting)!!.payload["payload"].toString()).contains("stock")
             }
+
+        @Test
+        fun `follow-up - replaces a resumed task of a type that holds - ON_HOLD again, with the event`() =
+            runBlocking<Unit> {
+                // Arrange
+                val heldType =
+                    TaskType.withJsonPayload<Reindex>(
+                        "reindex-product",
+                        holdOnEnqueueRule = HoldOnEnqueueRule.always("second pair of eyes"),
+                        duplicateKeyAction = DuplicateKeyAction.REPLACE,
+                    )
+                val importType = TaskType.withJsonPayload<Reindex>("import-product")
+                val pendenz =
+                    pendenz {
+                        register(heldType) { _, _ -> }
+                        register(importType) { context, payload ->
+                            context.enqueue(heldType, payload) { idempotencyKey = payload.product }
+                        }
+                    }
+                val waiting =
+                    pendenz.enqueue(heldType, Reindex("P-42", listOf("price"))) {
+                        runAt = later()
+                        idempotencyKey = "P-42"
+                    }
+                pendenz.resume(waiting, "ops@example.com")
+                pendenz.enqueue(importType, Reindex("P-42", listOf("stock")))
+                events.clear()
+
+                pendenz.runPending()
+
+                // Assert
+                assertThat(pendenz.find(waiting)!!.status).isEqualTo(TaskStatus.ON_HOLD)
+                assertThat(events).containsExactly("held reindex-product: second pair of eyes")
+            }
     }
 
     private val oneRetryAfterAMinute =

@@ -2,6 +2,7 @@ package io.github.pendenzlib
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -162,6 +163,26 @@ class WorkerOptionsTest {
             assertThatThrownBy(attempt)
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("refusedWriteRetryPeriod")
+        }
+
+        @Test
+        fun `runPending - type's refusedWriteRetryPeriod above half the lock timeout - throws, naming the type`() {
+            // Arrange
+            val type = TaskType.withJsonPayload<String>("greet", refusedWriteRetryPeriod = Duration.ofSeconds(31))
+            val pendenz =
+                Pendenz.create {
+                    inMemory()
+                    register(type) { _, _ -> }
+                }
+
+            val attempt =
+                ThrowingCallable {
+                    runBlocking { pendenz.runPending(WorkerOptions(lockTimeout = Duration.ofSeconds(60))) }
+                }
+
+            assertThatThrownBy(attempt)
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageContaining("refusedWriteRetryPeriod of task type 'greet'")
         }
 
         @Test

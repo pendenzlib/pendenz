@@ -472,13 +472,24 @@ class OutcomeWriteEndToEndTest {
     @Nested
     inner class Schedules {
         @Test
-        fun `outcome write - occurrences of a schedule refused, no sweep - the next occurrence runs, FAILED too`() =
+        fun `outcome write - occurrences refused, no sweep - the next one is reported and runs, FAILED too`() =
             runBlocking<Unit> {
                 // Arrange: the worker runs no maintenance, so only the outcome's own write can add an occurrence
                 val closeMonthType = TaskType.withJsonPayload<CloseInvoice>("close-month")
+                val heard = CopyOnWriteArrayList<Long>()
                 val pendenz =
                     Pendenz.create(table) {
                         dataSource(db.dataSource)
+                        listener(
+                            object : TaskListener<Long> {
+                                override fun onEnqueued(
+                                    id: Long,
+                                    type: String,
+                                ) {
+                                    heard += id
+                                }
+                            },
+                        )
                         register(notifyCustomerType) { _, _ -> }
                         register(
                             closeMonthType,
@@ -496,13 +507,11 @@ class OutcomeWriteEndToEndTest {
 
                 // Assert
                 await atMost Duration.ofSeconds(10) untilAsserted {
-                    val statuses =
-                        runBlocking {
-                            pendenz.readTasks(
-                                TaskQuery(createdBy = "schedule:close-month"),
-                            )
-                        }.map { it.status }
-                    assertThat(statuses.count { it == TaskStatus.FAILED }).isGreaterThanOrEqualTo(2)
+                    val failed =
+                        runBlocking { pendenz.readTasks(TaskQuery(createdBy = "schedule:close-month")) }
+                            .filter { it.status == TaskStatus.FAILED }
+                    assertThat(failed).hasSizeGreaterThanOrEqualTo(2)
+                    assertThat(heard).containsAll(failed.map { it.id })
                 }
             }
     }

@@ -185,6 +185,25 @@ abstract class ResourceLimitStoreContractTest : StoreContract() {
             }
 
         @Test
+        fun `claim - pattern paused by a limit of zero, a shorter one above zero - only the other resource runs`() =
+            runBlocking<Unit> {
+                // Arrange
+                val limits = store.resourceLimits!!
+                val free =
+                    store.runInTransaction { transaction ->
+                        limits.setLimit(transaction, ResourceLimit("partner:%", 0))
+                        limits.setLimit(transaction, ResourceLimit("p%", 5))
+                        store.insert(transaction, pending("greet", "Ada").against("partner:acme"))
+                        store.insert(transaction, pending("greet", "Bob").against("mail-server")).id
+                    }
+                val request = terms(paused = listOf("partner:%"), other = listOf("p%"))
+
+                val claimed = store.runInTransaction { store.claim(it, setOf("greet"), 10, request) }
+
+                assertThat(claimed.map { it.id }).containsExactly(free)
+            }
+
+        @Test
         fun `countRunningPerResource - running and pending tasks - counts the running ones per resource`() =
             runBlocking<Unit> {
                 // Arrange
@@ -198,6 +217,19 @@ abstract class ResourceLimitStoreContractTest : StoreContract() {
                 val running = store.runInTransaction { store.countRunningPerResource(it, t0) }
 
                 assertThat(running).containsExactlyInAnyOrderEntriesOf(mapOf("mail-server" to 2, "crm" to 1))
+            }
+
+        @Test
+        fun `countRunningPerResource - running task without a resource - is not counted`() =
+            runBlocking<Unit> {
+                // Arrange
+                store.runInTransaction { store.insert(it, pending("greet", "Ada").against("crm")) }
+                store.runInTransaction { store.insert(it, pending("greet", "Bob")) }
+                store.runInTransaction { store.claim(it, "w1", setOf("greet"), 2, t0) }
+
+                val running = store.runInTransaction { store.countRunningPerResource(it, t0) }
+
+                assertThat(running).containsExactlyEntriesOf(mapOf("crm" to 1))
             }
 
         @Test
@@ -267,6 +299,34 @@ abstract class ResourceLimitStoreContractTest : StoreContract() {
                 // Assert
                 assertThat(removed).isTrue()
                 assertThat(store.runInTransaction { limits.readLimits(it) }).isEmpty()
+            }
+
+        @Test
+        fun `setLimit - name with a row - the row holds the new limit`() =
+            runBlocking<Unit> {
+                // Arrange
+                val limits = store.resourceLimits!!
+                store.runInTransaction { limits.setLimit(it, ResourceLimit("mail-server", 2)) }
+
+                store.runInTransaction { limits.setLimit(it, ResourceLimit("mail-server", 5)) }
+
+                assertThat(store.runInTransaction { limits.readLimits(it) })
+                    .containsExactly(ResourceLimit("mail-server", 5))
+            }
+
+        @Test
+        fun `removeLimit - rows of two names - the other row stays`() =
+            runBlocking<Unit> {
+                // Arrange
+                val limits = store.resourceLimits!!
+                store.runInTransaction { transaction ->
+                    limits.setLimit(transaction, ResourceLimit("mail-server", 2))
+                    limits.setLimit(transaction, ResourceLimit("ledger", 1))
+                }
+
+                store.runInTransaction { limits.removeLimit(it, "mail-server") }
+
+                assertThat(store.runInTransaction { limits.readLimits(it) }).containsExactly(ResourceLimit("ledger", 1))
             }
 
         @Test

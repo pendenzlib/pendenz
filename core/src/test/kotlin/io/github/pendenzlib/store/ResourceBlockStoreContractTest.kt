@@ -106,6 +106,33 @@ abstract class ResourceBlockStoreContractTest : StoreContract() {
             }
 
         @Test
+        fun `block - name blocked twice, the second time later - the row holds the second report`() =
+            runBlocking<Unit> {
+                // Arrange
+                store.runInTransaction { blocks.block(it, "partner-api", t0.plusSeconds(3600), "hourly quota", t0) }
+
+                store.runInTransaction { blocks.block(it, "partner-api", t0.plusSeconds(7200), "daily quota", t1) }
+
+                // Assert
+                val block = store.runInTransaction { blocks.readBlocks(it) }.single()
+                assertThat(block.blockedUntil).isEqualTo(t0.plusSeconds(7200))
+                assertThat(block.reason).isEqualTo("daily quota")
+                assertThat(block.blockedAt).isEqualTo(t1)
+            }
+
+        @Test
+        fun `readBlocks - two blocks, not inserted by name - lists them by name`() =
+            runBlocking<Unit> {
+                // Arrange
+                store.runInTransaction { blocks.block(it, "partner-api", t1, "quota", t0) }
+                store.runInTransaction { blocks.block(it, "ledger", t1, "closing", t0) }
+
+                val listed = store.runInTransaction { blocks.readBlocks(it) }
+
+                assertThat(listed.map { it.name }).containsExactly("ledger", "partner-api")
+            }
+
+        @Test
         fun `readActiveBlocks - one block ahead, one ending now - only the one ahead`() =
             runBlocking<Unit> {
                 // Arrange

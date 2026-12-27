@@ -396,6 +396,39 @@ abstract class CycleStoreContractTest : StoreContract() {
             }
 
         @Test
+        fun `holdLane - waiting task - its version is raised by one`() =
+            runBlocking<Unit> {
+                // Arrange
+                val lane = CycleLaneCodec.encode(startCycle())
+                val id = store.runInTransaction { store.insert(it, pending("invoice", "Ada").inLane(lane)).id }
+
+                store.runInTransaction { cycleStore.holdLane(it, lane, CycleStore.PAUSED_REASON, t0) }
+
+                assertThat(store.runInTransaction { store.find(it, id) }!!.version).isOne()
+            }
+
+        @Test
+        fun `resumeLaneAfterPause - task of the pause that was cancelled and keeps the reason - stays CANCELLED`() =
+            runBlocking<Unit> {
+                // Arrange
+                val lane = CycleLaneCodec.encode(startCycle())
+                val id = store.runInTransaction { store.insert(it, pending("invoice", "Ada").inLane(lane)).id }
+                store.runInTransaction { transaction ->
+                    cycleStore.holdLane(transaction, lane, CycleStore.PAUSED_REASON, t0)
+                    store.move(transaction, id, setOf(TaskStatus.ON_HOLD), TaskStatus.CANCELLED, null, t0)
+                }
+
+                val released =
+                    store.runInTransaction {
+                        cycleStore.resumeLaneAfterPause(it, lane, CycleStore.PAUSED_REASON, t1)
+                    }
+
+                // Assert
+                assertThat(released).isZero()
+                assertThat(store.runInTransaction { store.find(it, id) }!!.status).isEqualTo(TaskStatus.CANCELLED)
+            }
+
+        @Test
         fun `resumeLaneAfterPause - one task due, one with a run time ahead - PENDING and SCHEDULED, run times kept`() =
             runBlocking<Unit> {
                 // Arrange
@@ -591,6 +624,19 @@ abstract class CycleStoreContractTest : StoreContract() {
             }
 
         @Test
+        fun `finishCycles - another cycle was finished before - returns the new one alone`() =
+            runBlocking<Unit> {
+                // Arrange
+                startCycle()
+                store.runInTransaction { cycleStore.finishCycles(it, t0) }
+                val second = startCycle()
+
+                val finished = store.runInTransaction { cycleStore.finishCycles(it, t1) }
+
+                assertThat(finished.map { it.id }).containsExactly(second)
+            }
+
+        @Test
         fun `finishCycles - one cycle with only finished tasks, one with an open task - returns the first only`() =
             runBlocking<Unit> {
                 // Arrange
@@ -620,6 +666,32 @@ abstract class CycleStoreContractTest : StoreContract() {
                         listOf(done, open).map { cycleStore.findCycle(transaction, it)!!.status }
                     }
                 assertThat(statuses).containsExactly(CycleStatus.FINISHED, CycleStatus.ACTIVE)
+            }
+
+        @Test
+        fun `deleteFinishedCycles - expired cycle of another type - keeps it`() =
+            runBlocking<Unit> {
+                // Arrange
+                val october = startCycle()
+                store.runInTransaction { cycleStore.finishCycles(it, t0) }
+
+                val deleted = store.runInTransaction { cycleStore.deleteFinishedCycles(it, "reminder-run", t1, 10) }
+
+                // Assert
+                assertThat(deleted).isZero()
+                assertThat(store.runInTransaction { cycleStore.findCycle(it, october) }).isNotNull()
+            }
+
+        @Test
+        fun `deleteFinishedCycles - three expired and limit 2 - deletes two`() =
+            runBlocking<Unit> {
+                // Arrange
+                repeat(3) { startCycle() }
+                store.runInTransaction { cycleStore.finishCycles(it, t0) }
+
+                val deleted = store.runInTransaction { cycleStore.deleteFinishedCycles(it, "invoice-run", t1, 2) }
+
+                assertThat(deleted).isEqualTo(2)
             }
 
         @Test
@@ -894,9 +966,11 @@ abstract class CycleStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `lockDueCycle - predecessor has not ended - null`() =
+        fun `lockDueCycle - predecessor has not ended, another cycle has and another plan is due - null`() =
             runBlocking<Unit> {
                 // Arrange
+                cycleIn(CycleStatus.FINISHED)
+                plan()
                 val october = cycleIn(CycleStatus.ACTIVE)
                 val november = plan(predecessorId = october, awaitedPredecessorEnd = AwaitedPredecessorEnd.ANY)
 
@@ -923,6 +997,41 @@ abstract class CycleStoreContractTest : StoreContract() {
                 val locked = store.runInTransaction { cycleStore.lockDueCycle(it, 999_999L, t1) }
 
                 assertThat(locked).isNull()
+            }
+
+        /** The version tells a reader that the row has changed, so no write may leave it alone. */
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = ["start", "replan", "change of status", "finish"])
+        fun `cycle write - cycle that the write changes - its version is raised by one`(write: String) =
+            runBlocking<Unit> {
+                // Arrange
+                val id = if (write == "finish") cycleIn(CycleStatus.ACTIVE) else plan(startsAt = t0)
+                val before = cycle(id)!!.version
+
+                // Act
+                store.runInTransaction { transaction ->
+                    when (write) {
+                        "start" -> {
+                            cycleStore.startPlannedCycle(transaction, id, t1)
+                        }
+
+                        "replan" -> {
+                            cycleStore.replanCycle(transaction, id, t1, null, null)
+                        }
+
+                        "change of status" -> {
+                            val from = setOf(CycleStatus.PLANNED)
+                            cycleStore.updateCycleStatus(transaction, id, from, CycleStatus.CANCELLED, t1)
+                        }
+
+                        else -> {
+                            cycleStore.finishCycles(transaction, t1)
+                        }
+                    }
+                }
+
+                // Assert
+                assertThat(cycle(id)!!.version).isEqualTo(before + 1)
             }
 
         @Test

@@ -213,6 +213,17 @@ class ChainingTest {
                         clock(clock)
                         register(sendInvoiceType) { ctx, invoice -> ctx.enqueue(vettedType, Reminder(invoice.number)) }
                         register(vettedType) { _, _ -> }
+                        listener(
+                            object : TaskListener<Long> {
+                                override fun onHeld(
+                                    id: Long,
+                                    type: String,
+                                    reason: String,
+                                ) {
+                                    events += "held $type #$id: $reason"
+                                }
+                            },
+                        )
                     }
                 pendenz.enqueue(sendInvoiceType, Invoice(7)) { createdBy = "billing" }
 
@@ -222,6 +233,7 @@ class ChainingTest {
                 val followUp = store.getTasks().single { it.type == "vetted-remind" }
                 assertThat(followUp.status).isEqualTo(TaskStatus.ON_HOLD)
                 assertThat(followUp.statusReason).isEqualTo("second pair of eyes")
+                assertThat(events).containsExactly("held vetted-remind #${followUp.id}: second pair of eyes")
             }
 
         @Test

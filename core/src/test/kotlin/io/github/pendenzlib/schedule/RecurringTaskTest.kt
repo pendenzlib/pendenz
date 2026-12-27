@@ -122,6 +122,20 @@ class RecurringTaskTest {
             }
 
         @Test
+        fun `runPending - occurrence has run - the listener hears of the next one`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                pendenz.runPending()
+                clock.now = Instant.parse("2026-10-19T10:00:00Z")
+                events.clear()
+
+                pendenz.runPending()
+
+                assertThat(events).containsExactly("enqueued send-digest #${store.getTasks().last().id}")
+            }
+
+        @Test
         fun `occurrence - handler fails with no retry left - FAILED, and the next one is scheduled anyway`() =
             runBlocking<Unit> {
                 // Arrange
@@ -187,6 +201,21 @@ class RecurringTaskTest {
                 assertThat(store.getTasks().map { it.status to it.runAt }).containsExactly(
                     TaskStatus.SUCCEEDED to Instant.parse("2026-10-19T10:00:00Z"),
                     TaskStatus.SCHEDULED to Instant.parse("2026-10-19T14:00:00Z"),
+                )
+            }
+
+        @Test
+        fun `occurrence - type that holds - the listener hears that it was enqueued, then why it is held`() =
+            runBlocking<Unit> {
+                val pendenz = pendenz(type = heldDigestType)
+
+                pendenz.runPending()
+
+                // Assert
+                val id = store.getTasks().single().id
+                assertThat(events).containsExactly(
+                    "enqueued send-digest #$id",
+                    "held send-digest #$id: second pair of eyes",
                 )
             }
 
@@ -552,6 +581,14 @@ class RecurringTaskTest {
                         type: String,
                     ) {
                         events += "enqueued $type #$id"
+                    }
+
+                    override fun onHeld(
+                        id: Long,
+                        type: String,
+                        reason: String,
+                    ) {
+                        events += "held $type #$id: $reason"
                     }
                 },
             )

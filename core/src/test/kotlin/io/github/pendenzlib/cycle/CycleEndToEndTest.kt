@@ -455,6 +455,34 @@ class CycleEndToEndTest {
             }
 
         @Test
+        fun `progress view - another number of tasks in each status - counts each status, first due and last end`() =
+            runBlocking<Unit> {
+                // Arrange: two PENDING tasks, three SCHEDULED ones and so on, a minute apart
+                val pendenz = pendenz { _, _ -> }
+                val none = """SELECT id, customer FROM "$invoices" WHERE false"""
+                val id = pendenz.cycles.start(sendInvoiceType, CycleTaskDefinition.query(none))
+                TaskStatus.entries.forEachIndexed { index, status ->
+                    db.sql(
+                        """
+                        INSERT INTO "${table.name}" (task_type, status, lane, run_at, finished_at)
+                        SELECT 'send-invoice', '${status.name}', 'cycle:$id', '2026-10-01 08:00:00+00'::timestamptz + at,
+                            CASE WHEN '${status.name}' = 'FAILED' THEN '2026-10-02 08:00:00+00'::timestamptz + at END
+                        FROM (SELECT i * interval '1 minute' AS at FROM generate_series(0, ${index + 1}) AS i) AS times
+                        """.trimIndent(),
+                    )
+                }
+                val columns = TaskStatus.entries.joinToString(" || ',' || ") { "${it.name.lowercase()}_count" }
+                val times = "oldest_due_at = '2026-10-01 08:00:00+00' AND last_finished_at = '2026-10-02 08:06:00+00'"
+                val view = "${cycleTable.name}_progress"
+
+                // Act
+                val counts = db.string("""SELECT $columns || ' ' || ($times) FROM "$view" WHERE id = $id""")
+
+                // Assert
+                assertThat(counts).isEqualTo("2,3,4,5,6,7,8 true")
+            }
+
+        @Test
         fun `progress view - only task SCHEDULED with a run time that has passed - no oldest due time`() =
             runBlocking<Unit> {
                 // Arrange

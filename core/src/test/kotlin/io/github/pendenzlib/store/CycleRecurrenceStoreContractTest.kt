@@ -203,6 +203,28 @@ abstract class CycleRecurrenceStoreContractTest : StoreContract() {
             }
 
         @Test
+        fun `setRecurrence - row that is on, set again as off with another zone - the row holds the new values`() =
+            runBlocking<Unit> {
+                // Arrange
+                set(CycleRecurrenceSetting("invoice-run", true, null, "0 3 * * *", "Europe/Berlin"))
+
+                set(CycleRecurrenceSetting("invoice-run", false, null, "0 3 * * *", "Europe/London"))
+
+                assertThat(rows()).containsExactly("invoice-run false null 0 3 * * * Europe/London")
+            }
+
+        @Test
+        fun `removeRecurrence - rows of two types - the row of the other type stays`() =
+            runBlocking<Unit> {
+                // Arrange
+                set(every("invoice-run"), every("reminder-run"))
+
+                store.runInTransaction { recurrences.removeRecurrence(it, "invoice-run") }
+
+                assertThat(rows()).containsExactly("reminder-run true PT2H null null")
+            }
+
+        @Test
         fun `removeRecurrence - type with and without a row - true, then false, and the row is gone`() =
             runBlocking<Unit> {
                 // Arrange
@@ -426,6 +448,24 @@ abstract class CycleRecurrenceStoreContractTest : StoreContract() {
                 assertThat(
                     store.runInTransaction { cycleStore.findCycle(it, open) }!!.status,
                 ).isEqualTo(CycleStatus.ACTIVE)
+            }
+
+        @Test
+        fun `findLatestCycleEnd - a cycle of another type ended later - the end of the type asked for`() =
+            runBlocking<Unit> {
+                // Arrange
+                val creator = "recurrence:invoice-run"
+                val own = cycle("invoice-run", creator, t0)
+                val other = cycle("reminder-run", creator, t0)
+                val active = setOf(CycleStatus.ACTIVE)
+                store.runInTransaction { transaction ->
+                    cycleStore.updateCycleStatus(transaction, own, active, CycleStatus.FINISHED, t0)
+                    cycleStore.updateCycleStatus(transaction, other, active, CycleStatus.FINISHED, t1)
+                }
+
+                val end = store.runInTransaction { cycleStore.findLatestCycleEnd(it, "invoice-run", creator) }
+
+                assertThat(end).isEqualTo(t0)
             }
 
         @Test

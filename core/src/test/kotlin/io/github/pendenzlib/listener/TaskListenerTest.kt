@@ -20,6 +20,7 @@ import io.github.pendenzlib.testing.claim
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
@@ -220,6 +221,20 @@ class TaskListenerTest {
 
                 assertThat(recording.events).contains("retention greet removed 2")
             }
+
+        @Test
+        fun `listener - retention sweep finds nothing to remove - hears no retention`() =
+            runBlocking<Unit> {
+                // Arrange
+                val type = TaskType.withJsonPayload<Greeting>("greet", retention = Retention.delete(Duration.ofDays(7)))
+                val pendenz = pendenz { register(type) { _, _ -> } }
+                pendenz.enqueue(type, Greeting("Ida"))
+                pendenz.runPending()
+
+                pendenz.runMaintenance()
+
+                assertThat(recording.events).noneMatch { it.startsWith("retention") }
+            }
     }
 
     @Nested
@@ -358,6 +373,21 @@ class TaskListenerTest {
             }
 
         @Test
+        fun `listener - operator restarts a cancelled task - hears the move with source, target and actor`() =
+            runBlocking<Unit> {
+                // Arrange
+                val type = TaskType.withJsonPayload<Greeting>("greet")
+                val pendenz = pendenz { register(type) { _, _ -> } }
+                val id = pendenz.enqueue(type, Greeting("Ada"))
+                pendenz.cancel(id)
+                recording.events.clear()
+
+                pendenz.restart(id, actor = "ops")
+
+                assertThat(recording.events).containsExactly("RESTART #$id CANCELLED -> PENDING by ops: null")
+            }
+
+        @Test
         fun `listener - operator move from a status it does not apply to - hears nothing`() =
             runBlocking<Unit> {
                 // Arrange
@@ -432,6 +462,27 @@ class TaskListenerTest {
                 pendenz.runPending()
 
                 assertThat(recording.events).contains("dropped #$id")
+            }
+
+        @Test
+        fun `listener - task cancelled while its handler waits - the handler is cancelled, the outcome dropped`() =
+            runBlocking<Unit> {
+                // Arrange
+                val type = TaskType.withJsonPayload<Greeting>("greet")
+                lateinit var pendenz: Pendenz<Long>
+                pendenz =
+                    pendenz {
+                        register(type) { ctx, _ ->
+                            pendenz.cancel(ctx.id)
+                            delay(5_000)
+                            recording.events += "ran to its end"
+                        }
+                    }
+                val id = pendenz.enqueue(type, Greeting("Hal"))
+
+                pendenz.runPending(WorkerOptions(heartbeatInterval = Duration.ofMillis(20)))
+
+                assertThat(recording.events).containsOnlyOnce("dropped #$id").doesNotContain("ran to its end")
             }
 
         @Test

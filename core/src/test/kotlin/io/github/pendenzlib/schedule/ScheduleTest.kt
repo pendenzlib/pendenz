@@ -187,6 +187,15 @@ class ScheduleTest {
 
             assertThat(next).isEqualTo(at("2028-02-29T00:00:00Z"))
         }
+
+        @Test
+        fun `cron - 29 February, 2100 between two leap years - found eight years ahead`() {
+            val leapDay = Schedule.cron("0 0 29 2 *", ZoneOffset.UTC)
+
+            val next = leapDay.calculateNextFireTime(at("2096-02-29T00:00:00Z"))
+
+            assertThat(next).isEqualTo(at("2104-02-29T00:00:00Z"))
+        }
     }
 
     @Nested
