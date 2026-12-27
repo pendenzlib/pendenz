@@ -373,6 +373,21 @@ class TaskListenerTest {
             }
 
         @Test
+        fun `listener - operator restarts a cancelled task - hears the move with source, target and actor`() =
+            runBlocking<Unit> {
+                // Arrange
+                val type = TaskType.withJsonPayload<Greeting>("greet")
+                val pendenz = pendenz { register(type) { _, _ -> } }
+                val id = pendenz.enqueue(type, Greeting("Ada"))
+                pendenz.cancel(id)
+                recording.events.clear()
+
+                pendenz.restart(id, actor = "ops")
+
+                assertThat(recording.events).containsExactly("RESTART #$id CANCELLED -> PENDING by ops: null")
+            }
+
+        @Test
         fun `listener - operator move from a status it does not apply to - hears nothing`() =
             runBlocking<Unit> {
                 // Arrange

@@ -22,6 +22,27 @@ class OperatorInterventionsTest {
 
     private val greetType = TaskType.withJsonPayload<Greeting>("greet", retryPolicy = NoRetryPolicy)
 
+    @Test
+    fun `operator action - id of no task - returns false for each action`() =
+        runBlocking<Unit> {
+            // Arrange
+            val pendenz = pendenz()
+            val unknown = 999_999L
+
+            // Act
+            val changed =
+                listOf(
+                    pendenz.resume(unknown, actor = "ops"),
+                    pendenz.restart(unknown),
+                    pendenz.complete(unknown),
+                    pendenz.hold(unknown, "address unknown"),
+                    pendenz.cancel(unknown),
+                )
+
+            // Assert
+            assertThat(changed).containsOnly(false)
+        }
+
     @Nested
     inner class Restart {
         @Test

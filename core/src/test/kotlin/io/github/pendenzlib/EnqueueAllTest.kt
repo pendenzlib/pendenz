@@ -12,6 +12,8 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -225,6 +227,45 @@ class EnqueueAllTest {
                 assertThat(store.getTasks()).isEmpty()
             }
 
+        @ParameterizedTest
+        @ValueSource(strings = ["schedule:nightly", "recurrence:invoice-run", "successor:invoice-run"])
+        fun `enqueueAll - creator the queue reserves, for the call or a request - throws, stores nothing`(
+            creator: String,
+        ) {
+            // Arrange
+            val pendenz = pendenz()
+            val plain = EnqueueRequest<Long, Order>(importOrderType, Order("A-1001"))
+            val named =
+                EnqueueRequest<Long, Order>(importOrderType, Order("A-1002"), EnqueueOptions(createdBy = creator))
+
+            // Act
+            val refusals =
+                listOf(
+                    runCatching { runBlocking { pendenz.enqueueAll(listOf(plain), createdBy = creator) } },
+                    runCatching { runBlocking { pendenz.enqueueAll(listOf(plain, named)) } },
+                ).map { it.exceptionOrNull() }
+
+            // Assert
+            assertThat(refusals).allSatisfy {
+                assertThat(it).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining(creator)
+            }
+            assertThat(store.getTasks()).isEmpty()
+        }
+
+        @Test
+        fun `enqueueAll - idempotency key with the schedule prefix - throws IllegalArgumentException`() {
+            // Arrange
+            val pendenz = pendenz()
+            val options = EnqueueOptions<Long>(idempotencyKey = "schedule:nightly:1")
+            val requests = listOf(EnqueueRequest(importOrderType, Order("A-1001"), options))
+
+            val attempt = ThrowingCallable { runBlocking { pendenz.enqueueAll(requests) } }
+
+            assertThatThrownBy(attempt)
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageContaining("idempotencyKey")
+        }
+
         @Test
         fun `enqueueAll - request in a cycle's lane - throws IllegalArgumentException, stores nothing`() =
             runBlocking<Unit> {
@@ -276,9 +317,44 @@ class EnqueueAllTest {
                 assertThat(ids[0]).isEqualTo(existing)
                 assertThat(events).containsExactly("enqueued ${ids[1]} refund", "held ${ids[1]} refund: more than 1000")
             }
+
+        @Test
+        fun `enqueueAll - key of a stored refund, the new one over the limit - keeps the stored one, hears nothing`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                pendenz.enqueue(refundType, Refund("A-1001", 40)) { idempotencyKey = "A-1001" }
+                events.clear()
+
+                pendenz.enqueueAll(listOf(refund(refundType, amount = 4000)))
+
+                assertThat(events).isEmpty()
+            }
+
+        @Test
+        fun `enqueueAll - waiting refund replaced by one over the limit - hears of the hold alone`() =
+            runBlocking<Unit> {
+                // Arrange
+                val replacingType = refundType.toBuilder().duplicateKeyAction(DuplicateKeyAction.REPLACE).build()
+                val pendenz = pendenz(refunds = replacingType)
+                val id = pendenz.enqueue(replacingType, Refund("A-1001", 40)) { idempotencyKey = "A-1001" }
+                events.clear()
+
+                pendenz.enqueueAll(listOf(refund(replacingType, amount = 4000)))
+
+                assertThat(events).containsExactly("held $id refund: more than 1000")
+            }
+
+        private fun refund(
+            type: TaskType<Refund>,
+            amount: Int,
+        ) = EnqueueRequest<Long, Refund>(type, Refund("A-1001", amount), EnqueueOptions(idempotencyKey = "A-1001"))
     }
 
-    private fun pendenz(defaults: CallerContextProvider = CallerContextProvider.NONE): Pendenz<Long> =
+    private fun pendenz(
+        defaults: CallerContextProvider = CallerContextProvider.NONE,
+        refunds: TaskType<Refund> = refundType,
+    ): Pendenz<Long> =
         Pendenz.create {
             store(store)
             clock(clock)
@@ -302,6 +378,6 @@ class EnqueueAllTest {
                 },
             )
             register(importOrderType) { _, _ -> }
-            register(refundType) { _, _ -> }
+            register(refunds) { _, _ -> }
         }
 }
