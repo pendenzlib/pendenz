@@ -15,7 +15,10 @@ import io.github.pendenzlib.schema.TaskColumnMapping
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.store.ClaimGroup
 import io.github.pendenzlib.store.NewTask
+import io.github.pendenzlib.store.ResourceExclusion
+import io.github.pendenzlib.store.StoreClaimRequest
 import io.github.pendenzlib.testing.PostgresDatabase
+import io.github.pendenzlib.testing.createJdbcStore
 import io.github.pendenzlib.testing.readDueGroups
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
@@ -151,6 +154,65 @@ class JdbcDueGroupReaderTest {
 
                 assertThat(groups).hasSize(251)
             }
+
+        @ParameterizedTest
+        @ValueSource(booleans = [true, false])
+        fun `readDueGroups - with and without the claim index - lists the groups with a task that may run, in order`(
+            hasIndex: Boolean,
+        ) = runBlocking<Unit> {
+            // Arrange
+            val table = if (hasIndex) db.createTable() else createTableWithoutClaimIndex()
+            val store = db.createJdbcStore(table)
+            val exclusion =
+                ResourceExclusion(
+                    fullResources = setOf("mail-server"),
+                    pausedPatterns = listOf("partner:%"),
+                    otherPatterns = listOf("p%", "partner:vip-%"),
+                    blockedPatterns = listOf("ledger:%"),
+                )
+            store.runInTransaction { transaction ->
+                store.insertAll(
+                    transaction,
+                    listOf(
+                        task("b"),
+                        task("b"),
+                        task("a"),
+                        task(null),
+                        task("a", priority = 5),
+                        task(null, priority = 5),
+                        task("a", type = "remind"),
+                        task(null, type = "remind", priority = 5),
+                        task("not asked for", type = "invoice"),
+                        task(null, type = "invoice", priority = 9),
+                        task("not due", runAt = now.plusSeconds(60)),
+                        task("finished", status = TaskStatus.SUCCEEDED),
+                        task("full", resource = "mail-server"),
+                        task("paused", resource = "partner:acme"),
+                        task("blocked", resource = "ledger:2026"),
+                        task("c", resource = "partner:vip-1"),
+                        task("d", resource = "search-index"),
+                    ),
+                )
+            }
+
+            val groups =
+                store.runInTransaction {
+                    val request = StoreClaimRequest("w1", now, now.plusSeconds(60), exclusion)
+                    store.readDueGroups(it, listOf("remind", "greet"), request)
+                }
+
+            assertThat(groups).containsExactly(
+                ClaimGroup(5, "greet", "a"),
+                ClaimGroup(5, "greet", null),
+                ClaimGroup(5, "remind", null),
+                ClaimGroup(0, "greet", "a"),
+                ClaimGroup(0, "greet", "b"),
+                ClaimGroup(0, "greet", "c"),
+                ClaimGroup(0, "greet", "d"),
+                ClaimGroup(0, "greet", null),
+                ClaimGroup(0, "remind", "a"),
+            )
+        }
 
         @Test
         fun `readDueGroups - no claim index, read twice - one INFO entry that names the table and the columns`() =
@@ -324,6 +386,26 @@ class JdbcDueGroupReaderTest {
         change: TaskSql.() -> TaskSql = { this },
     ): JdbcTaskStore<Long> =
         JdbcTaskStore(this, DataSourceConnectionProvider(dataSource), payloadColumns, ChangedDialect(change))
+
+    @Suppress("LongParameterList") // one parameter per column a group depends on
+    private fun task(
+        lane: String?,
+        type: String = "greet",
+        priority: Int = 0,
+        resource: String? = null,
+        runAt: Instant = now,
+        status: TaskStatus = TaskStatus.PENDING,
+    ) = NewTask<Long>(
+        null,
+        type,
+        mapOf("payload" to "{}"),
+        runAt,
+        status,
+        now,
+        lane = lane,
+        priority = priority,
+        resource = resource,
+    )
 
     private suspend fun JdbcTaskStore<Long>.insertInLanes(count: Int) {
         val payload = mapOf("payload" to """{"name":"Ada"}""")

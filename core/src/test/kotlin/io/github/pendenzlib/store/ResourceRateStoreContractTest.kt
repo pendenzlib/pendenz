@@ -121,6 +121,34 @@ abstract class ResourceRateStoreContractTest : StoreContract() {
             }
 
         @Test
+        fun `setRate - name with a row - the row holds the new starts and window`() =
+            runBlocking<Unit> {
+                // Arrange
+                store.runInTransaction { rates.setRate(it, ResourceRate("partner-api", 10, minute)) }
+
+                store.runInTransaction { rates.setRate(it, ResourceRate("partner-api", 30, Duration.ofHours(1))) }
+
+                val listed = store.runInTransaction { rates.readRates(it) }
+                assertThat(listed).containsExactly(ResourceRate("partner-api", 30, Duration.ofHours(1)))
+            }
+
+        @Test
+        fun `removeRate - three rates, not inserted by name - the other two stay, listed by name`() =
+            runBlocking<Unit> {
+                // Arrange
+                store.runInTransaction { transaction ->
+                    listOf("partner-api", "mail-server", "ledger").forEach {
+                        rates.setRate(transaction, ResourceRate(it, 10, minute))
+                    }
+                }
+
+                store.runInTransaction { rates.removeRate(it, "mail-server") }
+
+                assertThat(store.runInTransaction { rates.readRates(it) }.map { it.name })
+                    .containsExactly("ledger", "partner-api")
+            }
+
+        @Test
         fun `removeRate - existing rate and a name without one - true, then false`() =
             runBlocking<Unit> {
                 // Arrange

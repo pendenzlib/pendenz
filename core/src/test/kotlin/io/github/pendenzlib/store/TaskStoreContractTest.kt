@@ -201,6 +201,42 @@ abstract class TaskStoreContractTest : StoreContract() {
             }
 
         @Test
+        fun `insert - two waiting tasks of two types under one key, replacing one - changes that type's task alone`() =
+            runBlocking<Unit> {
+                // Arrange
+                val later = t1.plusSeconds(60)
+                val (greeting, reminder) =
+                    store.runInTransaction { transaction ->
+                        listOf("greet", "remind").map { type ->
+                            store.insert(transaction, pending(type, "Ada", t1, TaskStatus.SCHEDULED).withKey("t-1")).id
+                        }
+                    }
+
+                val returned =
+                    store.runInTransaction { store.insert(it, replacing("remind", "Bob", later).withKey("t-1")) }
+
+                // Assert
+                assertThat(returned.id).isEqualTo(reminder)
+                val runTimes =
+                    store.runInTransaction { transaction ->
+                        listOf(greeting, reminder).map { store.find(transaction, it)!!.runAt }
+                    }
+                assertThat(runTimes).containsExactly(t1, later)
+            }
+
+        @Test
+        fun `insert - two tasks of two types under one key, the key used again - the id of the type's own task`() =
+            runBlocking<Unit> {
+                // Arrange
+                store.runInTransaction { store.insert(it, pending("greet", "Ada").withKey("t-1")) }
+                val reminder = store.runInTransaction { store.insert(it, pending("remind", "Ada").withKey("t-1")).id }
+
+                val returned = store.runInTransaction { store.insert(it, pending("remind", "Bob").withKey("t-1")) }
+
+                assertThat(returned.id).isEqualTo(reminder)
+            }
+
+        @Test
         fun `insert - no key twice - inserts two tasks`() =
             runBlocking<Unit> {
                 val first = store.runInTransaction { store.insert(it, pending("greet", "Ada")).id }
@@ -608,6 +644,54 @@ abstract class TaskStoreContractTest : StoreContract() {
                 assertThat(claimed.map { it.id }).containsExactly(first)
                 assertThat(claimed.single().lane).isEqualTo("cycle-1")
                 assertThat(store.runInTransaction { store.find(it, single) }!!.status).isEqualTo(TaskStatus.PENDING)
+            }
+
+        @Test
+        fun `claimFromGroup - older tasks of another lane, priority and type - takes the task of the group alone`() =
+            runBlocking<Unit> {
+                // Arrange
+                val member =
+                    store.runInTransaction { transaction ->
+                        store.insertAll(
+                            transaction,
+                            listOf(
+                                pending("greet", "Ada").inLane("tenant-b", priority = 5),
+                                pending("greet", "Bob").inLane("tenant-a", priority = 1),
+                                pending("greet", "Cleo").inLane(null, priority = 5),
+                                pending("remind", "Dan").inLane("tenant-a", priority = 5),
+                            ),
+                        )
+                        store.insert(transaction, pending("greet", "Eve", t1).inLane("tenant-a", priority = 5)).id
+                    }
+
+                val claimed =
+                    store.runInTransaction {
+                        store.claimFromGroup(it, "w1", ClaimGroup(5, "greet", "tenant-a"), 10, t1)
+                    }
+
+                assertThat(claimed.map { it.id }).containsExactly(member)
+            }
+
+        @Test
+        fun `claimFromGroup - group without a lane, older singles of another priority and type - left out`() =
+            runBlocking<Unit> {
+                // Arrange
+                val member =
+                    store.runInTransaction { transaction ->
+                        store.insertAll(
+                            transaction,
+                            listOf(
+                                pending("greet", "Ada").inLane(null, priority = 1),
+                                pending("remind", "Bob").inLane(null, priority = 5),
+                            ),
+                        )
+                        store.insert(transaction, pending("greet", "Cleo", t1).inLane(null, priority = 5)).id
+                    }
+
+                val claimed =
+                    store.runInTransaction { store.claimFromGroup(it, "w1", ClaimGroup(5, "greet", null), 10, t1) }
+
+                assertThat(claimed.map { it.id }).containsExactly(member)
             }
 
         @Test
@@ -1028,6 +1112,55 @@ abstract class TaskStoreContractTest : StoreContract() {
             }
 
         @Test
+        fun `lockTasksWithExpiredLock - cancelled task whose lock has expired - returns nothing`() =
+            runBlocking<Unit> {
+                cancelledRunningTask()
+
+                val expired =
+                    store.runInTransaction { store.lockTasksWithExpiredLock(it, setOf("greet"), t1.plusSeconds(1), 10) }
+
+                assertThat(expired).isEmpty()
+            }
+
+        @Test
+        fun `unlockCancelled - two cancelled tasks, the second asked for by another worker - clears the first alone`() =
+            runBlocking<Unit> {
+                // Arrange
+                val (first, second) = listOf(cancelledRunningTask("Ada"), cancelledRunningTask("Bob"))
+
+                // Act
+                val unlocked =
+                    store.runInTransaction { transaction ->
+                        listOf(
+                            store.unlockCancelled(transaction, first, "w1"),
+                            store.unlockCancelled(transaction, second, "w2"),
+                        )
+                    }
+
+                // Assert
+                assertThat(unlocked).containsExactly(true, false)
+                val holders =
+                    store.runInTransaction { transaction ->
+                        listOf(first, second).map { store.find(transaction, it)!!.lockedBy }
+                    }
+                assertThat(holders).containsExactly(null, "w1")
+            }
+
+        @Test
+        fun `unlockExpiredCancelled - running task whose lock has expired - keeps its lock`() =
+            runBlocking<Unit> {
+                // Arrange
+                val running = store.runInTransaction { store.insert(it, pending("greet", "Ada")).id }
+                store.runInTransaction { store.claim(it, "dead-worker", setOf("greet"), 1, t0, lockedUntil = t1) }
+
+                val cleared = store.runInTransaction { store.unlockExpiredCancelled(it, t1.plusSeconds(1)) }
+
+                // Assert
+                assertThat(cleared).isZero()
+                assertThat(store.runInTransaction { store.find(it, running) }!!.lockedBy).isEqualTo("dead-worker")
+            }
+
+        @Test
         fun `unlockExpiredCancelled - one lock expired, one still held - clears the expired one only`() =
             runBlocking<Unit> {
                 // Arrange
@@ -1147,6 +1280,7 @@ abstract class TaskStoreContractTest : StoreContract() {
                 assertThat(record.runAt).isEqualTo(t0.plusSeconds(3600))
                 assertThat(record.statusReason).isEqualTo("quota used up")
                 assertThat(record.attempts).isZero()
+                assertThat(record.version).isEqualTo(claimed.version + 1)
                 assertThat(record.lockedBy).isNull()
                 assertThat(record.finishedAt).isNull()
             }
@@ -1188,6 +1322,37 @@ abstract class TaskStoreContractTest : StoreContract() {
                 assertThat(record.runAt).isEqualTo(t0)
                 assertThat(record.lastError).isEqualTo("gave up")
                 assertThat(record.finishedAt).isEqualTo(t1)
+            }
+
+        @Test
+        fun `finish - deferral of a restarted task that had a result - the result is cleared`() =
+            runBlocking<Unit> {
+                // Arrange: rejected with a result, restarted by an operator, claimed again
+                val id = store.runInTransaction { store.insert(it, pending("greet", "Ada")).id }
+                val first = store.runInTransaction { store.claim(it, "w1", setOf("greet"), 1, t0) }.single()
+                val rejected = TaskRunOutcome.Rejected("""{"sentences":0}""", "empty")
+                store.runInTransaction { store.finish(it, id, first.version, rejected, t0) }
+                store.runInTransaction { store.move(it, id, setOf(TaskStatus.FAILED), TaskStatus.PENDING, null, t0) }
+                val second = store.runInTransaction { store.claim(it, "w1", setOf("greet"), 1, t0) }.single()
+
+                store.runInTransaction { store.finish(it, id, second.version, TaskRunOutcome.Deferred(t1, QUOTA), t0) }
+
+                assertThat(store.runInTransaction { store.find(it, id) }!!.result).isNull()
+            }
+
+        @Test
+        fun `finish - deferral with a version that moved on - returns false, the task stays RUNNING`() =
+            runBlocking<Unit> {
+                // Arrange
+                store.runInTransaction { store.insert(it, pending("greet", "Ada")) }
+                val claimed = store.runInTransaction { store.claim(it, "w1", setOf("greet"), 1, t0) }.single()
+                val deferred = TaskRunOutcome.Deferred(t1, QUOTA)
+
+                val applied = store.runInTransaction { store.finish(it, claimed.id, claimed.version + 1, deferred, t0) }
+
+                // Assert
+                assertThat(applied).isFalse()
+                assertThat(statusOf(claimed.id)).isEqualTo(TaskStatus.RUNNING)
             }
 
         @Test
@@ -1262,6 +1427,18 @@ abstract class TaskStoreContractTest : StoreContract() {
                 // Assert
                 assertThat(removed).isEqualTo(1)
                 assertThat(store.runInTransaction { store.find(it, id) }).isNull()
+            }
+
+        @Test
+        fun `deleteFinished - no finish time, created after the cut-off - stays`() =
+            runBlocking<Unit> {
+                // Arrange
+                val cancelled = pending("greet", "Ada", status = TaskStatus.CANCELLED)
+                store.runInTransaction { store.insert(it, cancelled) }
+
+                val removed = store.runInTransaction { store.deleteFinished(it, "greet", t0.minusSeconds(1), 100) }
+
+                assertThat(removed).isZero()
             }
 
         @Test
@@ -1425,6 +1602,34 @@ abstract class TaskStoreContractTest : StoreContract() {
             }
 
         @Test
+        fun `archiveFinished - another type, a younger task and one without a finish time - moves none of them`() =
+            runBlocking<Unit> {
+                // Arrange: the task without a finish time was created at t0, after the cut-off
+                val archive = createArchiveTable()
+                finished("remind", "Ada", at = t0.minusSeconds(60))
+                finished("greet", "Bob", at = t1)
+                store.runInTransaction { store.insert(it, pending("greet", "Cleo", status = TaskStatus.CANCELLED)) }
+
+                val moved =
+                    store.runInTransaction { store.archiveFinished(it, "greet", t0.minusSeconds(1), 100, archive) }
+
+                assertThat(moved).isZero()
+            }
+
+        @Test
+        fun `archiveFinished - limit below the expired count - moves only that many`() =
+            runBlocking<Unit> {
+                // Arrange
+                val archive = createArchiveTable()
+                repeat(3) { finished("greet", guest(it), at = t1) }
+
+                val moved =
+                    store.runInTransaction { store.archiveFinished(it, "greet", t1.plusSeconds(1), 2, archive) }
+
+                assertThat(moved).isEqualTo(2)
+            }
+
+        @Test
         fun `archiveFinished - expired task - is moved to the archive table with its columns`() =
             runBlocking<Unit> {
                 // Arrange
@@ -1574,6 +1779,18 @@ abstract class TaskStoreContractTest : StoreContract() {
                 // Arrange
                 val older = store.runInTransaction { store.insert(it, task("greet", createdAt = t0)).id }
                 val newer = store.runInTransaction { store.insert(it, task("remind", createdAt = t1)).id }
+
+                val found = store.runInTransaction { store.search(it, TaskQuery()) }
+
+                assertThat(found.map { it.id }).containsExactly(newer, older)
+            }
+
+        @Test
+        fun `search - no filter, the older task inserted last - newest by creation first, not by id`() =
+            runBlocking<Unit> {
+                // Arrange
+                val newer = store.runInTransaction { store.insert(it, task("greet", createdAt = t1)).id }
+                val older = store.runInTransaction { store.insert(it, task("greet", createdAt = t0)).id }
 
                 val found = store.runInTransaction { store.search(it, TaskQuery()) }
 
@@ -2036,6 +2253,23 @@ abstract class TaskStoreContractTest : StoreContract() {
             }
 
         @Test
+        fun `resume - two held tasks, one named - the other stays ON_HOLD`() =
+            runBlocking<Unit> {
+                // Arrange
+                val (first, second) =
+                    store.runInTransaction { transaction ->
+                        listOf("Ada", "Bob").map {
+                            store.insert(transaction, pending("refund", it, status = TaskStatus.ON_HOLD)).id
+                        }
+                    }
+
+                store.runInTransaction { store.resume(it, first, "grace", t1) }
+
+                assertThat(listOf(statusOf(first), statusOf(second)))
+                    .containsExactly(TaskStatus.PENDING, TaskStatus.ON_HOLD)
+            }
+
+        @Test
         fun `resume - held task with a later run time - SCHEDULED with that run time`() =
             runBlocking<Unit> {
                 // Arrange
@@ -2116,6 +2350,21 @@ abstract class TaskStoreContractTest : StoreContract() {
                         listOf(withReason, without).map { store.find(transaction, it)!!.statusReason }
                     }
                 assertThat(reasons).containsExactly("duplicate claim", HELD_REASON)
+            }
+
+        @Test
+        fun `resumeLane - held task that was cancelled and keeps the reason - stays CANCELLED`() =
+            runBlocking<Unit> {
+                // Arrange
+                val held = pending("refund", "Ada", status = TaskStatus.ON_HOLD).inLane("batch-7")
+                val id = store.runInTransaction { store.insert(it, held).id }
+                store.runInTransaction { store.move(it, id, setOf(TaskStatus.ON_HOLD), TaskStatus.CANCELLED, null, t0) }
+
+                val resumed = store.runInTransaction { store.resumeLane(it, "batch-7", HELD_REASON, "grace", t1) }
+
+                // Assert
+                assertThat(resumed).isZero()
+                assertThat(statusOf(id)).isEqualTo(TaskStatus.CANCELLED)
             }
 
         @Test

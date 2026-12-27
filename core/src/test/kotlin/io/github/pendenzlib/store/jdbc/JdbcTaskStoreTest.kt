@@ -13,9 +13,11 @@ import io.github.pendenzlib.store.NewTask
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.TaskStoreContractTest
 import io.github.pendenzlib.testing.PostgresDatabase
+import io.github.pendenzlib.testing.claim
 import io.github.pendenzlib.testing.createJdbcStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.assertj.core.api.Assertions.assertThat
@@ -29,6 +31,7 @@ import java.time.Instant
 
 class JdbcTaskStoreTest : TaskStoreContractTest() {
     private lateinit var table: TaskTable<Long>
+    private val now = Instant.parse("2026-10-25T09:00:00Z")
     private val jsonColumn = listOf(PayloadColumn("payload", SqlType.JSONB))
 
     override fun newStore(): TaskStore<Long> {
@@ -67,6 +70,21 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
             val thrown = catchThrowable { runBlocking { store.runInTransaction { store.insert(it, task).id } } }
 
             assertThat(thrown).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("amount")
+        }
+
+    @Test
+    fun `insertAll - one payload with a column the store does not have - throws, stores none`() =
+        runBlocking<Unit> {
+            // Arrange
+            val store = newStore()
+            val payloads = listOf(mapOf("payload" to "{}"), mapOf("payload" to "{}", "amount" to 42))
+            val tasks = payloads.map { NewTask<Long>(null, "refund", it, now, TaskStatus.PENDING, now) }
+
+            val thrown = catchThrowable { runBlocking { store.runInTransaction { store.insertAll(it, tasks) } } }
+
+            // Assert
+            assertThat(thrown).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("amount")
+            assertThat(db.count("""SELECT count(*) FROM "${table.name}"""")).isZero()
         }
 
     @Test
@@ -160,6 +178,56 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
         }
 
     @Test
+    fun `claim - the oldest due row locked by another transaction - claims the next without waiting`() =
+        runBlocking<Unit> {
+            // Arrange
+            val store = newStore()
+            val (held, free) = store.insertTwo(TaskStatus.PENDING)
+
+            val claimed =
+                whileRowIsHeld(held) {
+                    store.runInTransaction { store.claim(it, "w1", setOf("greet"), 2, now) }.map { it.id }
+                }
+
+            assertThat(claimed).describedAs("claim waited for the locked row").containsExactly(free)
+        }
+
+    @Test
+    fun `lockTasksWithExpiredLock - a row locked by another transaction - returns the other without waiting`() =
+        runBlocking<Unit> {
+            // Arrange
+            val store = newStore()
+            val (held, free) = store.insertTwo(TaskStatus.PENDING)
+            store.runInTransaction { store.claim(it, "dead-worker", setOf("greet"), 2, now, now.plusSeconds(60)) }
+
+            val expired =
+                whileRowIsHeld(held) {
+                    store
+                        .runInTransaction {
+                            store.lockTasksWithExpiredLock(it, setOf("greet"), now.plusSeconds(61), 10, emptyList())
+                        }.map { it.task.id }
+                }
+
+            assertThat(expired).describedAs("the read waited for the locked row").containsExactly(free)
+        }
+
+    @Test
+    fun `archiveFinished - a row locked by another transaction - moves the other without waiting`() =
+        runBlocking<Unit> {
+            // Arrange
+            val store = newStore()
+            val archive = createArchiveTable()
+            val (held, _) = store.insertTwo(TaskStatus.SUCCEEDED)
+
+            val moved =
+                whileRowIsHeld(held) {
+                    store.runInTransaction { store.archiveFinished(it, "greet", now.plusSeconds(1), 10, archive) }
+                }
+
+            assertThat(moved).describedAs("archiving waited for the locked row").isOne()
+        }
+
+    @Test
     fun `finishCycles - cycle with an open task beside a finishable one - only the finishable row is locked`() =
         runBlocking<Unit> {
             // Arrange
@@ -196,6 +264,30 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
                 }
 
             assertThat(free).containsExactly(true, false)
+        }
+
+    private suspend fun TaskStore<Long>.insertTwo(status: TaskStatus): List<Long> =
+        runInTransaction { transaction ->
+            List(2) { insert(transaction, NewTask(null, "greet", mapOf("payload" to "{}"), now, status, now)).id }
+        }
+
+    /** What [action] returns while another transaction holds the row lock of the task [id]; null when it waits. */
+    private suspend fun <T> whileRowIsHeld(
+        id: Long,
+        action: suspend () -> T,
+    ): T? =
+        coroutineScope {
+            db.dataSource.connection.use { operator ->
+                operator.autoCommit = false
+                operator.createStatement().use {
+                    it.execute("""SELECT 1 FROM "${table.name}" WHERE id = $id FOR UPDATE""")
+                }
+                val acting = async(Dispatchers.IO) { action() }
+                val result = withTimeoutOrNull(5_000) { acting.await() }
+                operator.rollback()
+                acting.await()
+                result
+            }
         }
 
     /** Whether another transaction gets the lock of the cycle row [id] at once. */
