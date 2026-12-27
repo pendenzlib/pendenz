@@ -62,6 +62,7 @@ dependency-management = "1.1.7"
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+kotlinx-coroutines-slf4j = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-slf4j", version.ref = "coroutines" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 kotlinx-coroutines-core-latest = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines-latest" }
 kotlinx-serialization-json-latest = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization-latest" }

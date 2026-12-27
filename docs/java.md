@@ -272,14 +272,17 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   [`guide.md`](guide.md#around-every-handler).
 
   ```java
-  .interceptor((ctx, proceed) -> {
-      MDC.put("task.id", String.valueOf(ctx.getId()));
-      try {
-          proceed.proceed();
-      } finally {
-          MDC.remove("task.id");
-      }
-  })
+  PendenzJava<Long> pendenz = PendenzJava.builder()
+          .dataSource(dataSource)
+          .interceptor((ctx, proceed) -> {
+              MDC.put("task.id", String.valueOf(ctx.getId()));
+              try {
+                  proceed.proceed();
+              } finally {
+                  MDC.remove("task.id");
+              }
+          })
+          .build();
   ```
 - `callerContextProvider(CallerContextProvider)` on the builder supplies
   actor and correlation id where a call leaves them out; a Java class

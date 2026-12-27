@@ -25,6 +25,30 @@ same invocation. A type or function that is added or renamed, also a
 private one, shows up in `*/names/*.txt`, which `./gradlew namesDump`
 writes ([ADR 0082](adr/0082-the-names-the-checks-do-not-reach.md)).
 
+## Examples in the documentation
+
+The build compiles every Kotlin and Java block of `README.md` and of the
+pages directly under `docs/`, against the modules as they are.
+`documentation/` holds what the examples take from the application around
+them, such as `dataSource` or `sendInvoiceType`; the task `writeExamples`
+writes a source file per block. The file is named after the page and the
+line where the block begins, and its lines have the numbers of the page:
+an error in `guide_352.kt:355` is in line 355 of `docs/guide.md`.
+
+`./gradlew :documentation:classes` compiles the examples alone. Nothing
+is run. A new example that uses a name the application does not have yet
+gets it in `documentation/src/main`.
+
+A block is compiled as the body of a function, or as a whole file if it is
+Java and begins with `package`. A comment on the line before it, which the
+rendered page does not show, says otherwise:
+
+| Comment | Meaning |
+|---|---|
+| `<!-- example: builder -->` | the lines belong into `Pendenz.create { ... }` |
+| `<!-- example: file -->` | the declarations stand at the top level of a file |
+| `<!-- example: not compiled, REASON -->` | the block is left out |
+
 ## Tests
 
 The tests run on the JDK 17 toolchain. `-Ppendenz.testJdk=21` or `=25`

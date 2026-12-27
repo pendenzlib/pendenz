@@ -88,6 +88,7 @@ repository. A Gradle build that names the checkout with
 modules of the checkout in place of the dependency, without a
 substitution rule:
 
+<!-- example: not compiled, a Gradle build file -->
 ```kotlin
 dependencies {
     implementation("io.github.pendenzlib:pendenz-core:0.6.0-SNAPSHOT")

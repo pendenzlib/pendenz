@@ -129,6 +129,7 @@ pendenz.worker.parallelism=8
 The starter brings `pendenz-core-java` with it, so one dependency beside
 the JDBC driver is enough:
 
+<!-- example: not compiled, a Gradle build file -->
 ```kotlin
 implementation("io.github.pendenzlib:pendenz-spring-boot-starter:0.6.0-SNAPSHOT")
 ```
@@ -366,6 +367,7 @@ this order: name the handler's bean type, and the handler is looked up
 when it first runs; take the dependency as an `ObjectProvider`; or mark it
 `@Lazy`.
 
+<!-- example: file -->
 ```kotlin
 @Bean
 fun sendInvoiceHandler(): TaskRegistration<Long> = TaskRegistration.of(sendInvoiceType, SendInvoiceHandler::class.java)

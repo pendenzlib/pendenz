@@ -31,9 +31,10 @@ or change settings on GitHub are done by the maintainer, not by an AI tool.
       `git diff vA.B.C -- '*.api'`, with the last release as `vA.B.C`.
 - [ ] `docs/upgrading.md` has the SQL for every change of the schema since
       the last release.
-- [ ] The Kotlin and Java examples in `README.md` and `docs/` that changed
-      since the last release compile. No test covers them; the SQL recipes
-      have one.
+- [ ] The examples in `README.md` and `docs/` that changed since the last
+      release do what the text around them says. The build compiles the
+      Kotlin and Java ones and runs the SQL recipes; what an example does
+      when it runs is not tested.
 - [ ] The table "Requirements" in `README.md` matches the version catalog
       and the workflows.
 

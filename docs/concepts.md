@@ -205,9 +205,12 @@ The query yields the payload columns of the type in their declared
 order. For a JSON type that is one column, the document:
 
 ```kotlin
-CycleTaskDefinition.query(
-    "SELECT jsonb_build_object('customerId', c.id) AS payload FROM customer c WHERE c.active",
-    resource = "'customer:' || (q.payload->>'customerId')",
+pendenz.cycles.start(
+    notifyType,
+    CycleTaskDefinition.query(
+        "SELECT jsonb_build_object('customerId', c.id) AS payload FROM customer c WHERE c.active",
+        resource = "'customer:' || (q.payload->>'customerId')",
+    ),
 )
 ```
 
@@ -391,6 +394,7 @@ builder and asked when the cycle starts. The lambda above answers with
 the tasks alone. A `CycleSource` answers with a `CyclePlan`, which adds a
 priority and a resource to them:
 
+<!-- example: builder -->
 ```kotlin
 cycleSource(
     sendInvoiceType,
@@ -414,7 +418,10 @@ val january = pendenz.cycles.plan(sendInvoiceType) {
     description = "January invoices"
 }
 jdbc.update("INSERT INTO invoice_run (cycle_id, period) VALUES (?, ?)", january, LocalDate.of(2027, 1, 1))
+```
 
+<!-- example: builder -->
+```kotlin
 cycleSource(sendInvoiceType) { cycle ->
     CycleTaskDefinition.query(
         "SELECT i.id, c.name FROM invoice i JOIN customer c ON c.id = i.customer_id " +
@@ -793,6 +800,7 @@ written until the task's outcome is recorded; then the follow-ups go into
 the same transaction, with the task as their parent and the chain's
 correlation id, so a crash can neither lose them nor double them:
 
+<!-- example: builder -->
 ```kotlin
 register(sendInvoiceType) { ctx, invoice ->
     mail.send(invoice)
@@ -867,6 +875,7 @@ the handler enqueued are not written. Handlers attach provenance, the code or mo
 produced the result, and a task type may compute a preview of what a
 task would do, stored at enqueue for the operator who resumes it:
 
+<!-- example: builder -->
 ```kotlin
 val scoreTicketType = TaskType.withJsonPayload<Ticket>("score-ticket", preview = { "Score ticket ${it.id}" })
 register(scoreTicketType, TaskResultConfig.forJson<Ticket, Score> { _, s -> if (s.value in 0..100) TaskResultVerdict.accept() else TaskResultVerdict.reject("out of range") }) { ctx, ticket ->
@@ -923,7 +932,7 @@ skips tasks whose resource is full; an operator changes the limit with
 SQL, effective at the next poll:
 
 ```kotlin
-val sendInvoiceType = TaskType.withColumnPayload<SendInvoice>(..., resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 4))
+val sendInvoiceType = TaskType.withJsonPayload<SendInvoice>("send-invoice", resource = TaskResourceAssignment.fixed("mail-server", maxRunning = 4))
 val notifyType = TaskType.withJsonPayload<Notify>("notify", resource = TaskResourceAssignment.fromPayload({ "customer:${it.customerId}" }, "customer:%", 2))
 ```
 
@@ -999,12 +1008,15 @@ A type that needs both gives both, here one call at a time and at most
 ten a minute per partner:
 
 ```kotlin
-resource = TaskResourceAssignment.fromPayload(
-    { "partner:${it.partner}" },
-    "partner:%",
-    maxRunning = 1,
-    maxStarts = 10,
-    period = Duration.ofMinutes(1),
+val syncCustomerType = TaskType.withJsonPayload<SyncCustomer>(
+    "sync-customer",
+    resource = TaskResourceAssignment.fromPayload(
+        { "partner:${it.partner}" },
+        "partner:%",
+        maxRunning = 1,
+        maxStarts = 10,
+        period = Duration.ofMinutes(1),
+    ),
 )
 ```
 
@@ -1054,6 +1066,7 @@ without asking the retry policy
 | `ResourceUnavailableException(until, reason, resource)` | no task of the resource is claimed before `until`; the task itself waits as `PENDING` with the reason in `status_reason`; the attempt does not count |
 | `HandOverException(reason)` | `ON_HOLD` with the reason in `status_reason`, until an operator resumes, completes or cancels it |
 
+<!-- example: builder -->
 ```kotlin
 register(syncCustomerType) { _, sync ->
     val response = partnerApi.push(sync)
@@ -1076,6 +1089,7 @@ register(syncCustomerType) { _, sync ->
   created. `dueAt` does not serve: it is the run time, which every
   deferral moves.
 
+  <!-- example: builder -->
   ```kotlin
   register(syncCustomerType) { ctx, sync ->
       val response = partnerApi.push(sync)

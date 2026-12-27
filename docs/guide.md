@@ -492,6 +492,7 @@ becomes `FAILED` with the handler's error. The context in a
   the timeout interrupt the thread instead, for code that honours an
   interrupt:
 
+  <!-- example: builder -->
   ```kotlin
   // inside a suspending handler
   register(countStarsType) { _, repository -> runInterruptible(Dispatchers.IO) { github.countStars(repository) } }
