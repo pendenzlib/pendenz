@@ -79,6 +79,19 @@ class PostgresOperatorDdlGeneratorEndToEndTest {
     }
 
     private val t get() = "\"${table.name}\""
+    private val c get() = "\"${cycleTable.name}\""
+
+    /** A row as SQL writes it, with version 0; [lane] is an SQL expression. */
+    private fun insertTask(
+        status: TaskStatus,
+        lane: String = "NULL",
+    ): Long =
+        db.long(
+            """
+            INSERT INTO $t (task_type, status, run_at, payload, lane)
+            VALUES ('greet', '${status.name}', now(), '{"name":"Ada"}', $lane) RETURNING id
+            """.trimIndent(),
+        )
 
     private fun call(
         function: String,
@@ -456,6 +469,45 @@ class PostgresOperatorDdlGeneratorEndToEndTest {
             }
 
         @Test
+        fun `cycle cancel - cycle in any status - cancels only one that has not ended`() {
+            // Arrange
+            val ids =
+                CycleStatus.entries.associateWith {
+                    db.long("""INSERT INTO $c (task_type, status) VALUES ('greet', '${it.name}') RETURNING id""")
+                }
+
+            // Act
+            val cancelled = ids.filter { (_, id) -> call("${cycleTable.name}_cancel", "$id, 0") == 1L }.keys
+
+            // Assert
+            assertThat(cancelled).containsExactly(CycleStatus.PLANNED, CycleStatus.ACTIVE, CycleStatus.PAUSED)
+        }
+
+        @Test
+        fun `cycle cancel - tasks in every status, another cycle with one - cancels its own unfinished tasks`() =
+            runBlocking<Unit> {
+                // Arrange
+                val cycle = pendenz.cycles.start(greetType, CycleTaskDefinition.of(emptyList()))
+                val other = pendenz.cycles.start(greetType, CycleTaskDefinition.of(listOf(Greeting("Ada"))))
+                val ids = TaskStatus.entries.associateWith { insertTask(it, "'cycle:$cycle'") }
+
+                // Act
+                call("${cycleTable.name}_cancel", "$cycle, 0")
+
+                // Assert
+                val changed = ids.filterValues { pendenz.find(it)!!.version == 1L }.keys
+                assertThat(changed).containsExactlyInAnyOrder(
+                    TaskStatus.PENDING,
+                    TaskStatus.SCHEDULED,
+                    TaskStatus.ON_HOLD,
+                    TaskStatus.RUNNING,
+                )
+                assertThat(changed.map { pendenz.find(ids.getValue(it))!!.status }).containsOnly(TaskStatus.CANCELLED)
+                assertThat(pendenz.cycles.readProgress(other)).containsExactlyEntriesOf(mapOf(TaskStatus.PENDING to 1))
+                assertThat(pendenz.cycles.find(cycle)!!.version).isOne()
+            }
+
+        @Test
         fun `cycle cancel - stale version - returns false, cycle and tasks unchanged`() =
             runBlocking<Unit> {
                 // Arrange
@@ -496,6 +548,81 @@ class PostgresOperatorDdlGeneratorEndToEndTest {
             }
     }
 
+    /** Which row a function for tasks changes, and from which statuses. */
+    @Nested
+    inner class TaskFunctionConditions {
+        @ParameterizedTest
+        @EnumSource(TaskFunction::class)
+        fun `task function - task in any status - changes it only from a source status of the move`(
+            function: TaskFunction,
+        ) {
+            // Arrange
+            val ids = TaskStatus.entries.associateWith { insertTask(it) }
+
+            // Act
+            val changed = ids.filter { (_, id) -> call(function, id, version = 0) == 1L }.keys
+
+            // Assert
+            assertThat(changed).containsExactlyInAnyOrderElementsOf(function.fromStatuses)
+        }
+
+        @ParameterizedTest
+        @EnumSource(TaskFunction::class)
+        fun `task function - two tasks alike, one named - the other keeps its status and version`(
+            function: TaskFunction,
+        ) = runBlocking<Unit> {
+            // Arrange
+            val status = function.fromStatuses.first()
+            val named = insertTask(status)
+            val other = insertTask(status)
+
+            // Act
+            call(function, named, version = 0)
+
+            // Assert
+            val record = pendenz.find(other)!!
+            assertThat(record.status).isEqualTo(status)
+            assertThat(record.version).isZero()
+        }
+
+        @ParameterizedTest
+        @EnumSource(TaskFunction::class)
+        fun `task function - version the task does not have - returns false`(function: TaskFunction) {
+            // Arrange
+            val id = insertTask(function.fromStatuses.first())
+
+            // Act
+            val changed = call(function, id, version = 1)
+
+            // Assert
+            assertThat(changed).isZero()
+        }
+
+        @Test
+        fun `restart - task of an active cycle beside a cancelled cycle - returns true`() {
+            // Arrange: the cancelled cycle and its task are the first rows of their tables
+            val cancelled = insertCycle(CycleStatus.CANCELLED)
+            val active = insertCycle(CycleStatus.ACTIVE)
+            insertTask(TaskStatus.CANCELLED, "'cycle:$cancelled'")
+            val failed = insertTask(TaskStatus.FAILED, "'cycle:$active'")
+
+            // Act
+            val restarted = call(TaskFunction.RESTART, failed, version = 0)
+
+            // Assert
+            assertThat(restarted).isOne()
+        }
+
+        private fun insertCycle(status: CycleStatus): Long =
+            db.long("""INSERT INTO $c (task_type, status) VALUES ('greet', '${status.name}') RETURNING id""")
+
+        private fun call(
+            function: TaskFunction,
+            id: Long,
+            version: Long,
+        ): Long = call(table.name + function.suffix, "$id, $version${function.lastArgument}")
+    }
+
     /** Each operator function beside the API call it mirrors (ADR 0031). */
     @Nested
     inner class SameRowAsTheApi {
@@ -503,6 +630,13 @@ class PostgresOperatorDdlGeneratorEndToEndTest {
             when (move) {
                 Move.RESTART, Move.COMPLETE -> {
                     pendenz.enqueue(greetType, Greeting("Mallory")).also { pendenz.runPending() }
+                }
+
+                Move.RESTART_CANCELLED -> {
+                    val ahead = Instant.now().plusSeconds(3600)
+                    pendenz
+                        .enqueue(greetType, Greeting("Ada")) { runAt = ahead }
+                        .also { pendenz.cancel(it, reason = "not this month") }
                 }
 
                 Move.HOLD, Move.CANCEL, Move.CANCEL_WITH_REASON -> {
@@ -536,7 +670,7 @@ class PostgresOperatorDdlGeneratorEndToEndTest {
             id: Long,
         ): Boolean =
             when (move) {
-                Move.RESTART -> {
+                Move.RESTART, Move.RESTART_CANCELLED -> {
                     pendenz.restart(id)
                 }
 
@@ -567,7 +701,7 @@ class PostgresOperatorDdlGeneratorEndToEndTest {
             version: Long,
         ): Long =
             when (move) {
-                Move.RESTART -> {
+                Move.RESTART, Move.RESTART_CANCELLED -> {
                     call("${table.name}_restart", "$id, $version")
                 }
 
@@ -598,6 +732,7 @@ class PostgresOperatorDdlGeneratorEndToEndTest {
             val now = Instant.now()
             return listOf(
                 task.status,
+                task.version,
                 task.lastError,
                 task.statusReason,
                 task.lockedBy,
@@ -629,8 +764,25 @@ class PostgresOperatorDdlGeneratorEndToEndTest {
             }
     }
 
+    enum class TaskFunction(
+        val suffix: String,
+        val lastArgument: String,
+        val fromStatuses: Set<TaskStatus>,
+    ) {
+        RESTART("_restart", "", setOf(TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED)),
+        COMPLETE("_complete", "", setOf(TaskStatus.ON_HOLD, TaskStatus.FAILED)),
+        HOLD("_hold", ", 'address unclear'", setOf(TaskStatus.PENDING, TaskStatus.SCHEDULED)),
+        RESUME("_resume", ", 'bob'", setOf(TaskStatus.ON_HOLD)),
+        CANCEL(
+            "_cancel",
+            ", NULL",
+            setOf(TaskStatus.PENDING, TaskStatus.SCHEDULED, TaskStatus.ON_HOLD, TaskStatus.RUNNING),
+        ),
+    }
+
     enum class Move {
         RESTART,
+        RESTART_CANCELLED,
         COMPLETE,
         COMPLETE_HELD,
         HOLD,

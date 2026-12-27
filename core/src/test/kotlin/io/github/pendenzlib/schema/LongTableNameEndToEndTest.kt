@@ -60,6 +60,21 @@ class LongTableNameEndToEndTest {
         assertThat(channel.toByteArray(Charsets.UTF_8).size).isLessThanOrEqualTo(63)
     }
 
+    @Test
+    fun `generated DDL - name of two-byte letters, too long with a suffix - every index and view exists`() {
+        // Arrange: 30 letters of two bytes each and what makes the name unique, 63 bytes at most
+        val unique = db.uniqueSuffix()
+        val table = TaskTable(name = unique.padEnd(unique.length + (63 - unique.length) / 2, 'ä'))
+
+        // Act
+        db.sql(PostgresDdlGenerator.createTable(table, greetType))
+        db.sql(PostgresOperatorDdlGenerator.createViews(table))
+
+        // Assert
+        assertThat(db.count("SELECT count(*) FROM pg_indexes WHERE tablename = '${table.name}'")).isEqualTo(10)
+        assertThat(db.count("SELECT count(*) FROM pg_views WHERE viewname LIKE '$unique%'")).isEqualTo(3)
+    }
+
     /** Sixty characters, unique per call, as a long but legal table name. */
     private fun longName(): String {
         val unique = db.uniqueSuffix()

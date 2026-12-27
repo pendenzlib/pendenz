@@ -349,6 +349,27 @@ class IndexUseEndToEndTest {
     }
 
     @Test
+    fun `deleteStartsBefore - maintenance sweep, 100 of 5000 starts old - the index on the start time`() {
+        // Arrange
+        val starts = ResourceStartTable(name = "${table.name}_start")
+        db.sql(PostgresDdlGenerator.createResourceStartTable(starts))
+        db.sql(
+            """
+            INSERT INTO "${starts.name}" (resource, started_at)
+            SELECT 'mail-server', now() - i * interval '1 minute' FROM generate_series(1, 5000) AS i
+            """.trimIndent(),
+        )
+        db.sql("""ANALYZE "${starts.name}"""")
+        val rateSql = PostgresSqlDialect.createResourceRateSql(ResourceRateTable(name = "${table.name}_rate"), starts)
+
+        // Act
+        val plan = plan(rateSql.deleteStartsBefore, now.minusSeconds(4900 * 60))
+
+        // Assert
+        assertThat(plan.indexes()).contains("${starts.name}_started_idx")
+    }
+
+    @Test
     fun `search - tasks of one creator - the creator index in order, no sort`() {
         // Act
         val plan = plan(sql.search(TaskQuery(createdBy = "agent-7")), "agent-7", 20)
