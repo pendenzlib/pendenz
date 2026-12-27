@@ -86,3 +86,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0078](0078-a-task-behind-the-block-it-reported.md) | A task behind the block it reported | accepted |
 | [0079](0079-the-health-of-a-worker.md) | The health of a worker | accepted |
 | [0080](0080-the-isolation-level-of-a-transaction.md) | The isolation level of a transaction | accepted |
+| [0081](0081-the-supported-framework-lines.md) | The supported framework lines | accepted |

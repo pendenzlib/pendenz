@@ -45,11 +45,14 @@ protecting a living worker and the expired lock relieving a dead one.
 The libraries are compiled against the oldest kotlinx-coroutines,
 kotlinx-serialization and Kotlin language level that a supported Spring
 Boot line pins, so they run under its dependency management unchanged
-([ADR 0024](adr/0024-kotlin-library-versions.md)). The build proves both
+([ADR 0024](adr/0024-kotlin-library-versions.md)). When the open-source
+support of that line ends, the versions move to the next one
+([ADR 0081](adr/0081-the-supported-framework-lines.md)). The build proves both
 ends: `core` and `core-java` run their tests a second time with the
 newest kotlinx releases, and `compatibility/` compiles a small consumer
 with that oldest Kotlin compiler against the built jars. `pendenz-spring`
-runs its tests on Spring Framework 6.2 and 7.
+and the starter run their tests on the oldest supported line of Spring
+Framework and Spring Boot and on the newest.
 
 ## Known vulnerabilities
 

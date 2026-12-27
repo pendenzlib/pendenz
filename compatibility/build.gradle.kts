@@ -20,7 +20,7 @@ dependencies {
     kotlinFloorCompiler(libs.kotlin.compiler.floor)
 }
 
-val consumer = layout.projectDirectory.dir("src/kotlin22")
+val consumer = layout.projectDirectory.dir("src/kotlin-floor")
 
 val compileWithKotlinFloor =
     tasks.register<JavaExec>("compileWithKotlinFloor") {

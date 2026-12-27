@@ -384,6 +384,13 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Changed
 
+- **The supported framework lines** (ADR 0081): Spring Boot 4.1 and later
+  for `pendenz-spring-boot-starter`, Spring Framework 7 for
+  `pendenz-spring`, which no longer supports 6.2, and Micrometer 1.17 and
+  later for `pendenz-micrometer`. The modules are compiled for Kotlin 2.3
+  and need kotlinx-serialization 1.11.0 or later; kotlinx-coroutines stays
+  at 1.10.2 or later. Spring Boot 4.0 is not refused at startup, but no
+  longer tested.
 - **The transactions the library opens run at `READ COMMITTED`**
   (ADR 0080), whatever the default of the pool or the database is: with
   `dataSource(...)` and with `SpringConnectionProvider` outside a Spring

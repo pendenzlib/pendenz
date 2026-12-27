@@ -128,7 +128,7 @@ Each criterion is answered, also when the answer is "nothing found".
   form of the medium.
 - A renamed name is searched in strings, resources, Markdown, KDoc,
   test names and build descriptions, and in
-  `compatibility/src/kotlin22/Consumer.kt`, which no IDE indexes.
+  `compatibility/src/kotlin-floor/Consumer.kt`, which no IDE indexes.
 - `NameRulesTest` passes; it checks only what the text shows exactly.
 
 **API and Java use**

@@ -25,3 +25,32 @@ dependencies {
     testImplementation(libs.awaitility.kotlin)
     testImplementation(libs.postgresql)
 }
+
+// The same tests once more on the newest Spring Boot line, so the starter compiled against the oldest
+// supported one is shown to work on both (ADR 0081). The platform is enforced, as Spring Boot's
+// dependency management is in an application: Spring, Micrometer and the Kotlin libraries follow it.
+val latestSpringBootTestRuntimeClasspath: Configuration =
+    configurations.create("latestSpringBootTestRuntimeClasspath") {
+        isCanBeConsumed = false
+        extendsFrom(configurations.testRuntimeClasspath.get())
+        attributes.addAllLater(configurations.testRuntimeClasspath.get().attributes)
+    }
+
+dependencies {
+    latestSpringBootTestRuntimeClasspath(enforcedPlatform(libs.spring.boot.dependencies.latest))
+}
+
+val testOnLatestSpringBoot =
+    tasks.register<Test>("testOnLatestSpringBoot") {
+        description = "Runs the tests on the newest Spring Boot line."
+        group = "verification"
+        testClassesDirs =
+            sourceSets.test
+                .get()
+                .output.classesDirs
+        classpath = sourceSets.test.get().output + sourceSets.main.get().output + latestSpringBootTestRuntimeClasspath
+        // The copy does not carry the build dependencies, such as the jars of other projects.
+        dependsOn(configurations.testRuntimeClasspath)
+    }
+
+tasks.check { dependsOn(testOnLatestSpringBoot) }

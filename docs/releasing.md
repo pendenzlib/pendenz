@@ -17,7 +17,7 @@ or change settings on GitHub are done by the maintainer, not by an AI tool.
 - [ ] No Dependabot alert is open, or each open one is dismissed with a
       reason.
 - [ ] The oldest supported lines of Spring Boot, Spring Framework and
-      Micrometer are still the ones to build on (ADR 0022 to 0024). A line
+      Micrometer are still the ones to build on (ADR 0081). A line
       whose open-source support has ended is raised, or kept on purpose.
 - [ ] No ADR is `proposed` whose change is already in `main`.
 - [ ] No known defect loses work, runs it more often than documented or

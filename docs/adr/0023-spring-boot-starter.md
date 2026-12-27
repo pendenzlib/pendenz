@@ -395,3 +395,8 @@ renames the properties `pendenz.table` to `pendenz.task-table` and
 Note of 2026-12-26: [ADR 0079](0079-the-health-of-a-worker.md) adds a
 health indicator for the worker, configured when `spring-boot-health` is
 on the classpath, and logs a worker that ended by itself.
+
+Note of 2026-12-27: [ADR 0081](0081-the-supported-framework-lines.md) drops
+Spring Framework 6.2. `pendenz-spring` is compiled against 7.0 and tested
+on 7.0 and 7.1, the starter compiled against Boot 4.1 and tested on 4.1
+and 4.2.
