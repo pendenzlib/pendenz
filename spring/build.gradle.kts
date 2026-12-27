@@ -22,27 +22,31 @@ dependencies {
     testRuntimeOnly(libs.logback.classic)
 }
 
-// The same tests once more on Spring Framework 7 with the Hibernate line it runs with,
-// so the module compiled against 6.2 is shown to work on both (ADR 0023).
-val spring7TestRuntimeClasspath: Configuration =
+// The same tests once more on the newest Spring Framework line, so the module compiled against the
+// oldest supported one is shown to work on both (ADR 0081).
+val latestSpringTestRuntimeClasspath: Configuration =
     configurations.testRuntimeClasspath.get().copyRecursive().apply {
         resolutionStrategy.eachDependency {
-            if (requested.group == "org.springframework") useVersion(libs.versions.spring7.get())
-            if (requested.group == "org.hibernate.orm") useVersion(libs.versions.hibernate7.get())
+            if (requested.group == "org.springframework") {
+                useVersion(
+                    libs.versions.spring.latest
+                        .get(),
+                )
+            }
         }
     }
 
-val testOnSpring7 =
-    tasks.register<Test>("testOnSpring7") {
-        description = "Runs the tests on Spring Framework 7."
+val testOnLatestSpring =
+    tasks.register<Test>("testOnLatestSpring") {
+        description = "Runs the tests on the newest Spring Framework line."
         group = "verification"
         testClassesDirs =
             sourceSets.test
                 .get()
                 .output.classesDirs
-        classpath = sourceSets.test.get().output + sourceSets.main.get().output + spring7TestRuntimeClasspath
+        classpath = sourceSets.test.get().output + sourceSets.main.get().output + latestSpringTestRuntimeClasspath
         // The copy does not carry the build dependencies, such as the jars of other projects.
         dependsOn(configurations.testRuntimeClasspath)
     }
 
-tasks.check { dependsOn(testOnSpring7) }
+tasks.check { dependsOn(testOnLatestSpring) }
