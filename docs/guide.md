@@ -1387,6 +1387,10 @@ val sendInvoiceType = TaskType.withJsonPayload<SendInvoice>("send-invoice", rete
 val archiveOrderType = TaskType.withJsonPayload<ArchiveOrder>("archive-order", retention = Retention.archive(Duration.ofDays(7), "order_task_archive"))
 ```
 
+In Kotlin, import `io.github.pendenzlib.Retention` by its name. With
+`import io.github.pendenzlib.*` alone, `Retention` is the annotation
+`kotlin.annotation.Retention`, and the calls do not compile.
+
 `Retention.byStatus` gives each of the three statuses a rule of its
 own, for example to drop successes soon, keep failures until an operator
 has looked at them, and keep cancellations, with who cancelled, for a
