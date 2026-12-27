@@ -117,6 +117,27 @@ class ExponentialBackoffRetryPolicyTest {
 
     @Nested
     inner class Configuration {
+        @Test
+        fun `constructor - every value at its lower bound - one attempt without a delay is accepted`() {
+            val policy =
+                ExponentialBackoffRetryPolicy(
+                    maxAttempts = 1,
+                    initialDelay = Duration.ZERO,
+                    multiplier = 1.0,
+                    maxDelay = Duration.ZERO,
+                    jitter = 0.0,
+                )
+
+            assertThat(policy.calculateNextAttemptTime(failed(1))).isNull()
+        }
+
+        @Test
+        fun `constructor - jitter at its upper bound of one - is accepted`() {
+            val policy = ExponentialBackoffRetryPolicy(jitter = 1.0)
+
+            assertThat(policy.jitter).isEqualTo(1.0)
+        }
+
         @ParameterizedTest
         @ValueSource(strings = ["maxAttempts", "initialDelay", "multiplier", "jitter", "maxDelay"])
         fun `constructor - one value out of range - throws IllegalArgumentException naming it`(value: String) {

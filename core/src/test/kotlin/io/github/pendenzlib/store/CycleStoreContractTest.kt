@@ -925,6 +925,41 @@ abstract class CycleStoreContractTest : StoreContract() {
                 assertThat(locked).isNull()
             }
 
+        /** The version tells a reader that the row has changed, so no write may leave it alone. */
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = ["start", "replan", "change of status", "finish"])
+        fun `cycle write - cycle that the write changes - its version is raised by one`(write: String) =
+            runBlocking<Unit> {
+                // Arrange
+                val id = if (write == "finish") cycleIn(CycleStatus.ACTIVE) else plan(startsAt = t0)
+                val before = cycle(id)!!.version
+
+                // Act
+                store.runInTransaction { transaction ->
+                    when (write) {
+                        "start" -> {
+                            cycleStore.startPlannedCycle(transaction, id, t1)
+                        }
+
+                        "replan" -> {
+                            cycleStore.replanCycle(transaction, id, t1, null, null)
+                        }
+
+                        "change of status" -> {
+                            val from = setOf(CycleStatus.PLANNED)
+                            cycleStore.updateCycleStatus(transaction, id, from, CycleStatus.CANCELLED, t1)
+                        }
+
+                        else -> {
+                            cycleStore.finishCycles(transaction, t1)
+                        }
+                    }
+                }
+
+                // Assert
+                assertThat(cycle(id)!!.version).isEqualTo(before + 1)
+            }
+
         @Test
         fun `startPlannedCycle - planned cycle - true, ACTIVE with the start time, the plan stays readable`() =
             runBlocking<Unit> {

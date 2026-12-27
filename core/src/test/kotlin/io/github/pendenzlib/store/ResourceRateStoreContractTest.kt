@@ -104,19 +104,19 @@ abstract class ResourceRateStoreContractTest : StoreContract() {
             }
 
         @Test
-        fun `deleteStartsBefore - one start at the instant, one after - deletes the one at the instant`() =
+        fun `deleteStartsBefore - one start at the instant, two after - deletes the one at the instant`() =
             runBlocking<Unit> {
                 // Arrange
                 store.runInTransaction { rates.setRate(it, ResourceRate("partner-api", 10, Duration.ofHours(1))) }
                 store.runInTransaction { rates.recordStarts(it, listOf("partner-api"), t0) }
-                store.runInTransaction { rates.recordStarts(it, listOf("partner-api"), t1) }
+                store.runInTransaction { rates.recordStarts(it, listOf("partner-api", "partner-api"), t1) }
 
                 val deleted = store.runInTransaction { rates.deleteStartsBefore(it, t0) }
 
                 // Assert
                 assertThat(deleted).isOne()
                 assertThat(store.runInTransaction { rates.countStartsPerResource(it, t1) }).containsExactlyEntriesOf(
-                    mapOf("partner-api" to 1),
+                    mapOf("partner-api" to 2),
                 )
             }
 

@@ -191,6 +191,21 @@ class RecurringTaskTest {
             }
 
         @Test
+        fun `occurrence - type that holds - the listener hears that it was enqueued, then why it is held`() =
+            runBlocking<Unit> {
+                val pendenz = pendenz(type = heldDigestType)
+
+                pendenz.runPending()
+
+                // Assert
+                val id = store.getTasks().single().id
+                assertThat(events).containsExactly(
+                    "enqueued send-digest #$id",
+                    "held send-digest #$id: second pair of eyes",
+                )
+            }
+
+        @Test
         fun `occurrence - type that holds - the held occurrence keeps the series waiting past its fire times`() =
             runBlocking<Unit> {
                 // Arrange
@@ -552,6 +567,14 @@ class RecurringTaskTest {
                         type: String,
                     ) {
                         events += "enqueued $type #$id"
+                    }
+
+                    override fun onHeld(
+                        id: Long,
+                        type: String,
+                        reason: String,
+                    ) {
+                        events += "held $type #$id: $reason"
                     }
                 },
             )

@@ -236,6 +236,9 @@ abstract class TaskStoreContractTest : StoreContract() {
                     .describedAs("payload after a repeat on %s", status)
                     .contains(if (waiting) "Bob" else "Ada")
                 assertThat(record.status).isEqualTo(if (waiting) TaskStatus.SCHEDULED else status)
+                assertThat(
+                    record.version,
+                ).describedAs("version after a repeat on %s", status).isEqualTo(if (waiting) 1 else 0)
             }
 
         @Test
@@ -464,6 +467,7 @@ abstract class TaskStoreContractTest : StoreContract() {
                 assertThat(record.lockedBy).isEqualTo("w1")
                 assertThat(record.lockedUntil).isEqualTo(t1)
                 assertThat(record.version).isEqualTo(claimed.single().version)
+                assertThat(record.version).isEqualTo(1)
                 assertThat(store.runInTransaction { store.find(it, later) }!!.status).isEqualTo(TaskStatus.PENDING)
             }
 
@@ -1035,11 +1039,16 @@ abstract class TaskStoreContractTest : StoreContract() {
 
                 // Assert
                 assertThat(cleared).isEqualTo(1)
-                val owners =
+                val locks =
                     store.runInTransaction { transaction ->
-                        listOf(expired, held).map { store.find(transaction, it)!!.lockedBy }
+                        listOf(expired, held).map { id ->
+                            store.find(transaction, id)!!.let {
+                                it.lockedBy to
+                                    it.lockedUntil
+                            }
+                        }
                     }
-                assertThat(owners).containsExactly(null, "w1")
+                assertThat(locks).containsExactly(null to null, "w1" to t1.plusSeconds(60))
             }
     }
 
@@ -1794,6 +1803,21 @@ abstract class TaskStoreContractTest : StoreContract() {
             assertThat(record.status).isEqualTo(TaskStatus.PENDING)
             assertThat(record.finishedAt).isNull()
         }
+
+        @Test
+        fun `move - running task to CANCELLED - keeps the lock and raises the version by one`() =
+            runBlocking<Unit> {
+                // Arrange
+                val id = store.runInTransaction { store.insert(it, pending("greet", "Ada")).id }
+                val claimed = store.runInTransaction { store.claim(it, "w1", setOf("greet"), 1, t0) }.single()
+
+                store.runInTransaction { store.move(it, id, setOf(TaskStatus.RUNNING), TaskStatus.CANCELLED, null, t0) }
+
+                // Assert
+                val record = store.runInTransaction { store.find(it, id) }!!
+                assertThat(record.lockedBy).isEqualTo("w1")
+                assertThat(record.version).isEqualTo(claimed.version + 1)
+            }
 
         @Test
         fun `move - cancelled task that still has its lock - changes nothing and returns null`() =

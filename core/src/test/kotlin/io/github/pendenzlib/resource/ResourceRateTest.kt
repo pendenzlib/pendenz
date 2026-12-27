@@ -305,6 +305,45 @@ class ResourceRateTest {
         }
 
         @Test
+        fun `fromPayload - maxStarts without period - throws IllegalArgumentException naming both`() {
+            val attempt =
+                ThrowingCallable {
+                    TaskResourceAssignment.fromPayload<Call>({ it.partner }, "partner:%", maxRunning = 1, maxStarts = 1)
+                }
+
+            assertThatThrownBy(attempt)
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageContaining("maxStarts")
+                .hasMessageContaining("period")
+        }
+
+        @Test
+        fun `fromPayload - pattern with a rate alone - declares the rate and no limit`() {
+            val assignment =
+                TaskResourceAssignment.fromPayload<Call>(
+                    { it.partner },
+                    "partner:%",
+                    maxStarts = 1,
+                    period = oneMinute,
+                )
+
+            // Assert
+            assertThat(assignment.defaultRate).isEqualTo(ResourceRate("partner:%", 1, oneMinute))
+            assertThat(assignment.defaultLimit).isNull()
+        }
+
+        @Test
+        fun `resource rate - window of one millisecond - is accepted, one with a fraction of it is not`() {
+            val shortest = ResourceRate("partner-api", 1, Duration.ofMillis(1))
+
+            // Assert
+            assertThat(shortest.period).isEqualTo(Duration.ofMillis(1))
+            assertThatThrownBy { ResourceRate("partner-api", 1, Duration.ofMillis(1).plusNanos(1)) }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageContaining("whole milliseconds")
+        }
+
+        @Test
         fun `resource rate - zero starts or a window below a millisecond - throws IllegalArgumentException`() {
             val zeroStarts = ThrowingCallable { ResourceRate("partner-api", 0, oneMinute) }
             val tinyWindow = ThrowingCallable { ResourceRate("partner-api", 1, Duration.ofNanos(1)) }
