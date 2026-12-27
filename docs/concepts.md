@@ -394,6 +394,7 @@ builder and asked when the cycle starts. The lambda above answers with
 the tasks alone. A `CycleSource` answers with a `CyclePlan`, which adds a
 priority and a resource to them:
 
+<!-- example: builder -->
 ```kotlin
 cycleSource(
     sendInvoiceType,
@@ -419,6 +420,7 @@ val january = pendenz.cycles.plan(sendInvoiceType) {
 jdbc.update("INSERT INTO invoice_run (cycle_id, period) VALUES (?, ?)", january, LocalDate.of(2027, 1, 1))
 ```
 
+<!-- example: builder -->
 ```kotlin
 cycleSource(sendInvoiceType) { cycle ->
     CycleTaskDefinition.query(
@@ -798,6 +800,7 @@ written until the task's outcome is recorded; then the follow-ups go into
 the same transaction, with the task as their parent and the chain's
 correlation id, so a crash can neither lose them nor double them:
 
+<!-- example: builder -->
 ```kotlin
 register(sendInvoiceType) { ctx, invoice ->
     mail.send(invoice)
@@ -872,6 +875,7 @@ the handler enqueued are not written. Handlers attach provenance, the code or mo
 produced the result, and a task type may compute a preview of what a
 task would do, stored at enqueue for the operator who resumes it:
 
+<!-- example: builder -->
 ```kotlin
 val scoreTicketType = TaskType.withJsonPayload<Ticket>("score-ticket", preview = { "Score ticket ${it.id}" })
 register(scoreTicketType, TaskResultConfig.forJson<Ticket, Score> { _, s -> if (s.value in 0..100) TaskResultVerdict.accept() else TaskResultVerdict.reject("out of range") }) { ctx, ticket ->
@@ -1062,6 +1066,7 @@ without asking the retry policy
 | `ResourceUnavailableException(until, reason, resource)` | no task of the resource is claimed before `until`; the task itself waits as `PENDING` with the reason in `status_reason`; the attempt does not count |
 | `HandOverException(reason)` | `ON_HOLD` with the reason in `status_reason`, until an operator resumes, completes or cancels it |
 
+<!-- example: builder -->
 ```kotlin
 register(syncCustomerType) { _, sync ->
     val response = partnerApi.push(sync)
@@ -1084,6 +1089,7 @@ register(syncCustomerType) { _, sync ->
   created. `dueAt` does not serve: it is the run time, which every
   deferral moves.
 
+  <!-- example: builder -->
   ```kotlin
   register(syncCustomerType) { ctx, sync ->
       val response = partnerApi.push(sync)

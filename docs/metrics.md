@@ -6,6 +6,7 @@ Metrics and logs hook in through a `TaskListener` with empty defaults;
 implement what you need and register it with `listener(...)` on the
 builder. Exceptions thrown by a listener are logged and swallowed.
 
+<!-- example: file -->
 ```kotlin
 object InvoiceMetrics : TaskListener<Long> {
     override fun onSucceeded(task: TaskContext<Long>, runDuration: Duration) = timer.record(runDuration)
