@@ -1,7 +1,8 @@
 import org.jlleitschuh.gradle.ktlint.tasks.KtLintCheckTask
 
 // Compiles the Kotlin and Java examples of the README and of docs/ against the modules, so an
-// example that no longer fits the API fails the build. Not published, and nothing here is run.
+// example that no longer fits the API fails the build, and checks the links between the Markdown
+// files. Not published, and nothing here is run.
 plugins {
     id("pendenz.kotlin-common")
     id("pendenz.kotlin-serialization")
@@ -101,3 +102,13 @@ tasks.compileJava { options.compilerArgs.add("-Xlint:-try") }
 tasks.withType<KtLintCheckTask>().matching { it.name == "runKtlintCheckOverMainSourceSet" }.configureEach {
     setSource(layout.projectDirectory.dir("src/main/kotlin"))
 }
+
+val checkLinks =
+    tasks.register<MarkdownLinkCheckTask>("checkLinks") {
+        description = "Checks the links between the Markdown files of the repository."
+        group = "verification"
+        // CLAUDE.local.md is a file of one machine and not part of the repository
+        pages.from(rootProject.fileTree(".") { include("*.md", "docs/**/*.md").exclude("CLAUDE.local.md") })
+    }
+
+tasks.check { dependsOn(checkLinks) }

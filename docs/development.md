@@ -49,6 +49,14 @@ rendered page does not show, says otherwise:
 | `<!-- example: file -->` | the declarations stand at the top level of a file |
 | `<!-- example: not compiled, REASON -->` | the block is left out |
 
+## Links in the documentation
+
+The build also checks the links in the Markdown files at the root and under
+`docs/`: the file a link names exists, and the page has the heading behind
+the `#`. A renamed heading therefore fails the build until the links to it
+follow. `./gradlew :documentation:checkLinks` checks the links alone. Links
+to other sites are not followed, so the build needs no network for them.
+
 ## Tests
 
 The tests run on the JDK 17 toolchain. `-Ppendenz.testJdk=21` or `=25`
