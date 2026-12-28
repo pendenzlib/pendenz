@@ -199,3 +199,9 @@ attempt cannot be written is set aside and reported.
 Changed with [ADR 0050](0050-a-promotion-that-fails.md) (2026-11-28):
 `TaskStore.expiredLocks` takes a fifth parameter, the ids of the rows
 the worker has set aside, and leaves them out.
+
+Changed with [ADR 0085](0085-a-payload-larger-than-the-memory.md)
+(2026-12-28): a payload that does not fit into the memory is a failed
+attempt too. The claim leaves out a large payload, and the worker reads
+it after the claim is committed. The rows with an expired lock are read
+without their payload.

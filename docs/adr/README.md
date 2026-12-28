@@ -90,4 +90,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0082](0082-the-names-the-checks-do-not-reach.md) | The names the checks do not reach | accepted |
 | [0083](0083-builders-for-long-constructors.md) | Builders for long constructors | accepted |
 | [0084](0084-the-time-limit-of-a-workers-transaction.md) | The time limit of a worker's transaction | accepted |
-| [0085](0085-a-payload-larger-than-the-memory.md) | A payload larger than the memory | proposed |
+| [0085](0085-a-payload-larger-than-the-memory.md) | A payload larger than the memory | accepted |

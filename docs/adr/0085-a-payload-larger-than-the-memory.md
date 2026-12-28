@@ -1,6 +1,6 @@
 # A payload larger than the memory
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-28
 
 ## Context
@@ -343,29 +343,28 @@ run once more by hand with the implementation.
   worker needs" in `docs/guide.md`, the stores in `docs/concepts.md`, the
   KDoc of `TaskInterceptor`, the changelog, a note in ADR 0026.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-28)
 
-Each with the proposal this draft follows.
+All as proposed.
 
-1. Leave out and read apart, without a limit on the size (proposed); or a
-   limit that refuses at the enqueue and fails at the claim; or both.
-2. The bound is 100,000 bytes (proposed). At 10,000 a poll holds less, and
-   more tasks pay for the second read; at 1,000,000 a worker with a
+1. A large payload is left out and read apart, without a limit on the
+   size. Not taken: a limit that refuses at the enqueue and fails at the
+   claim, alone or beside it.
+2. The bound is 100,000 bytes. Not taken: 10,000, with which more tasks
+   pay for the second read; 1,000,000, with which a worker with a
    parallelism of 50 holds 50 MB per poll.
-3. The bound is a constant (proposed); or an option of the worker.
+3. The bound is a constant. Not taken: an option of the worker.
 4. A read that fails otherwise than by the memory is repeated for up to
-   half the lock timeout (proposed); or it is a failed attempt at once,
-   which is simpler and costs an attempt for each short fault.
-5. The execution timeout begins after the read (proposed); or before it,
-   which bounds the read and fails tasks with a short timeout that run
-   today.
-6. The interceptors run after the read (proposed); or around it, so that
-   they see a read that fails.
-7. Expired locks never return a payload (proposed); or they follow the
-   bound, which leaves up to 10 MB per poll.
-8. `readPayload` is abstract (proposed); or it has a default that throws,
-   which a store that wraps another by hand meets only at its first large
-   payload.
-9. A custom dialect has to return `payload_left_out` (proposed); or a
-   missing column counts as `false`, which hides a statement that was not
-   adapted.
+   half the lock timeout. Not taken: a failed attempt at once, which costs
+   an attempt for each short fault.
+5. The execution timeout begins after the read. Not taken: before it,
+   which bounds the read and fails tasks with a short timeout that ran
+   before.
+6. The interceptors run after the read. Not taken: around it, so that they
+   see a read that fails.
+7. Expired locks never return a payload. Not taken: the bound for them as
+   well, which leaves up to 10 MB per poll.
+8. `readPayload` is abstract. Not taken: a default that throws, which a
+   store that wraps another by hand meets only at its first large payload.
+9. A custom dialect has to return `payload_left_out`. Not taken: a missing
+   column counts as `false`, which hides a statement that was not adapted.
