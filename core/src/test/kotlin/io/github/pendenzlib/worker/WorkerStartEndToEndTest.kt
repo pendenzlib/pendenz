@@ -373,6 +373,24 @@ class WorkerStartEndToEndTest {
             }
 
         @Test
+        fun `start - the recurrence table is locked beyond the time limit - the task runs, and the row follows`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queueWithRecurrence()
+                val id = pendenz.enqueue(reminderType, Reminder("Ada"))
+
+                // Act
+                runBehindLock(recurrences) {
+                    startWorker(pendenz)
+
+                    // Assert
+                    awaitStatus(pendenz, id, TaskStatus.SUCCEEDED)
+                    awaitFailures(1)
+                }
+                await atMost Duration.ofSeconds(10) untilAsserted { assertThat(rowsOf(recurrences)).isEqualTo(1) }
+            }
+
+        @Test
         fun `start - runMaintenance of the same queue waits for the recurrence table - the task runs`() =
             runBlocking<Unit> {
                 // Arrange

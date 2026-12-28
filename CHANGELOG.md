@@ -1241,6 +1241,11 @@ Before 1.0, a minor version may break the API; every break is named here.
   Declared recurrences are inserted beside the polls. Two workers that
   started at once and inserted the same new names in different orders ended
   with a deadlock in one of them.
+- **Declared limits are inserted again when their transaction was rolled
+  back** (ADR 0086). With `SpringConnectionProvider`, a `runPending` in a
+  transaction of the application that rolled back left the tables empty,
+  and later workers of the same queue object ran without the limits. The
+  same held for declared recurrences and `runMaintenance`.
 - **A connection that goes silent no longer stops a worker for good**
   (ADR 0084). The driver waits without a limit unless `socketTimeout` is
   set: a poll that waited on such a connection claimed nothing more, and

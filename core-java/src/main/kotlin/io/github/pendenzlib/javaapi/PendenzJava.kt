@@ -259,7 +259,10 @@ public class PendenzJava<ID : Any> private constructor(
     /**
      * Runs every due task and returns how many ran, blocking the calling
      * thread until they have; Java handlers run on their dispatcher, the IO
-     * pool by default. See [Pendenz.runPending].
+     * pool by default. Throws and runs no task when the limits, rates or recurrences declared in code cannot be
+     * inserted. See [Pendenz.runPending].
+     *
+     * @throws IllegalArgumentException when the options do not fit the registered task types
      */
     @JvmOverloads
     public fun runPending(options: WorkerOptions = WorkerOptions()): Int =

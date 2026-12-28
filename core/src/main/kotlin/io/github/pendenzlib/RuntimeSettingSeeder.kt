@@ -13,7 +13,7 @@ import org.slf4j.LoggerFactory
  * only where a table has no row yet, so that a change by an operator
  * survives a restart: the limits and rates of the task types (ADR 0017,
  * ADR 0040) and the recurrences of the builder (ADR 0059). Each of the
- * two is done once per queue, once it has worked.
+ * two is done once per queue, once it has worked and is committed.
  *
  * Rows go in the order of their names, so that two queues that insert the
  * same new names at once wait for each other and do not deadlock. Every
@@ -56,7 +56,8 @@ internal class RuntimeSettingSeeder<ID : Any>(
                     if (rates != null) defaultRates.forEach { rates.seedRate(transaction, it) }
                 }
             }
-            limitsSeeded = true
+            // Inside a transaction of the application only its commit makes the rows last (ADR 0086)
+            store.runAfterCommit { limitsSeeded = true }
         }
     }
 
@@ -71,7 +72,7 @@ internal class RuntimeSettingSeeder<ID : Any>(
                     declaredRecurrences.sortedBy { it.type }.forEach { recurrences.seedRecurrence(transaction, it) }
                 }
             }
-            recurrencesSeeded = true
+            store.runAfterCommit { recurrencesSeeded = true }
         }
     }
 

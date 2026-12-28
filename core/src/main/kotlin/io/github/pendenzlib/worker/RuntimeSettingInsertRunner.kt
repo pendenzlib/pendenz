@@ -21,7 +21,7 @@ internal class RuntimeSettingInsertRunner(
     private val failureLogLimiter = FailureLogLimiter(options.failureLogInterval)
 
     suspend fun insertLimitsAndRates() =
-        runUntilSuccess("the declared limits and rates", "it claims no task before") {
+        runUntilSuccess("the declared limits and rates", "it claims no task until then") {
             seeder.insertLimitsAndRates(options)
         }
 

@@ -685,6 +685,12 @@ public class Pendenz<ID : Any> private constructor(
      *
      * Meant for tests, with [Builder.inMemory] and a controlled [Clock], and
      * for driving the queue from a scheduler of your own instead of a worker.
+     *
+     * The limits, rates and recurrences declared in code are inserted first. Unlike a worker, which repeats that, the
+     * call throws what the store throws when it fails, a [java.sql.SQLException] with the JDBC store, and runs no
+     * task.
+     *
+     * @throws IllegalArgumentException when the options do not fit the registered task types
      */
     public suspend fun runPending(options: WorkerOptions = WorkerOptions()): Int {
         seeder.insertAll(options)
