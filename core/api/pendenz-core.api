@@ -684,6 +684,7 @@ public final class io/github/pendenzlib/WorkerOptions {
 	public final fun getRefusedWriteRetryPeriod ()Ljava/time/Duration;
 	public final fun getRetentionBatchSize ()I
 	public final fun getShutdownTimeout ()Ljava/time/Duration;
+	public final fun getTransactionTimeLimit ()Lio/github/pendenzlib/connection/TransactionTimeLimit;
 	public final fun getTransactionTimeout ()Ljava/time/Duration;
 	public final fun getWakeUpStrategy ()Lio/github/pendenzlib/WorkerWakeUpStrategy;
 	public final fun toBuilder ()Lio/github/pendenzlib/WorkerOptions$Builder;

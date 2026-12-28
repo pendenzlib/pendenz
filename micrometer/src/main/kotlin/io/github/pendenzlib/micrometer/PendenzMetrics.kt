@@ -2,6 +2,7 @@ package io.github.pendenzlib.micrometer
 
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskContext
+import io.github.pendenzlib.connection.TransactionTimeLimit
 import io.github.pendenzlib.cycle.CycleEvent
 import io.github.pendenzlib.cycle.FinishedCycle
 import io.github.pendenzlib.listener.OperatorMove
@@ -217,6 +218,9 @@ public class PendenzMetrics<ID : Any>
          * scope ends or the returned job is cancelled. A failed query is
          * logged and the gauges keep their last values. Scrapes read those
          * values and never touch the database.
+         *
+         * A read on a connection that has gone silent holds the refresh and the end of [scope], unless the
+         * scope carries a [TransactionTimeLimit].
          */
         @JvmOverloads
         public fun watchBacklog(

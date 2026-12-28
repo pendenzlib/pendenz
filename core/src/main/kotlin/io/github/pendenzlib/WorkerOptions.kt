@@ -84,8 +84,12 @@ public class WorkerOptions(
     /** The tolerance of the clock comparison: [clockTolerance], or a tenth of [lockTimeout] when that is not given. */
     internal val allowedClockDifference: Duration = clockTolerance ?: lockTimeout.dividedBy(CLOCK_TOLERANCE_DIVISOR)
 
-    /** The limit of the worker's own transactions, from [transactionTimeout] or its default; null for none. */
-    internal val transactionTimeLimit: TransactionTimeLimit? =
+    /**
+     * The limit of the worker's own transactions: [transactionTimeout], or its default when that is not given;
+     * null when it is zero. In the coroutine context of a call of the application, such as the refresh of the
+     * backlog gauges, it limits that call as well.
+     */
+    public val transactionTimeLimit: TransactionTimeLimit? =
         (transactionTimeout ?: resolveDefaultTransactionTimeout(lockTimeout))
             .takeIf { it > Duration.ZERO }
             ?.let { TransactionTimeLimit(it) }

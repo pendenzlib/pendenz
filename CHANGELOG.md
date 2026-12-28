@@ -15,7 +15,8 @@ Before 1.0, a minor version may break the API; every break is named here.
   in its own transactions for a statement, a lock or an answer of the
   database. The default is a third of the lock timeout, zero turns it
   off. A `ConnectionProvider` finds the limit as `TransactionTimeLimit` in
-  the coroutine context.
+  the coroutine context; `WorkerOptions.transactionTimeLimit` is the one
+  in effect.
 - **Builders for long constructors** (ADR 0083): `JdbcTaskStore.builder`,
   `TaskContext.builder`, `TaskRecord.builder` and `CycleRecord.builder`
   take the required values and name each other one with a setter.
@@ -404,6 +405,9 @@ Before 1.0, a minor version may break the API; every break is named here.
   sets three timeouts in the round trip that sets its isolation level. The
   start of a planned cycle, an outcome that starts a cycle and calls of
   the application have no limit.
+- With the Spring Boot starter, a read for the backlog gauges has the same
+  limit (ADR 0084). On a table whose backlog takes longer to count, the
+  gauges keep their last values until `transaction-timeout` is raised.
 - A wait for a lock that reached its `lock_timeout`, SQL state `55P03`, no
   longer sets a task aside or halves a promotion, and the write of an
   outcome that ended with it is repeated until the lock is released
