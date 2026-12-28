@@ -80,9 +80,35 @@ without it.
 the limit table renamed away for 3 s: 6 attempts failed, and the task ran
 66 to 194 ms after the table was back, median 76 ms of 5 runs.
 
-Not measured: a database that restarts for real, a role without `INSERT`,
-and the insert under a time limit after this decision. That a time limit
-ends the insert with an exception was measured for ADR 0084.
+### Measured in the review
+
+2026-12-28, PostgreSQL 17, a prototype of the decision that is not kept.
+
+**The limit table locked by another session.** With the default options an
+attempt ended with `55P03` after 10.0 s, and the worker went on. With a
+`transactionTimeout` of 2 s two attempts ended after 1.0 s each, and the
+task ran after the release. A stop during an attempt took 9.0 s, until the
+attempt had ended.
+
+**A role without `INSERT` on the limit table**, the row of the limit in
+place: every attempt failed with `42501`, and the task stayed `PENDING`.
+After the `GRANT` it ran, without a new start.
+
+**A connection provider that opens its transactions at
+`REPEATABLE READ`**, two workers that start at once and declare 20 limits
+in the same order, 10 pairs. With the code of today one worker of every
+pair ended with `40001`, `could not serialize access due to concurrent
+update`. With the prototype each of these inserts was repeated once, and
+no worker ended.
+
+**The code of today beside the prototype**, which inserts by name. Both
+register 9 types in the reverse order of their names, 20 pairs: every pair
+had a deadlock. In 14 the worker of today ended, in 6 the prototype
+repeated its insert.
+
+Not measured: a database that restarts for real, a connection that does
+not answer during the insert, the lock inside the process described under
+"The recurrences", and a pool with one connection.
 
 ## Decision
 
@@ -108,7 +134,11 @@ The claim waits because a resource without a row is unlimited (ADR 0017).
 A worker that polled before the insert would exceed the limit its own code
 declares, as measured.
 
-A stop ends the wait at once. A `CancellationException` that is not the
+A stop ends the pause between two attempts at once. An attempt that is
+under way runs to its end, as every transaction of a worker does, and the
+stop waits for it: up to 10 s behind a lock and up to 21 s on a connection
+that does not answer, with the default options and the time limit below.
+Today that wait has no end. A `CancellationException` that is not the
 worker's own stop, such as the timeout of a connection provider, counts as
 a failure and is repeated.
 
@@ -119,11 +149,18 @@ same repeats. No claim reads them; only the pass for cycles does, and it
 plans nothing for a type without a row. A worker whose recurrences cannot
 be inserted runs its tasks and reports the failure in its log.
 
+Today one lock inside the process guards both inserts of a queue object.
+Each gets a lock of its own. Otherwise a call of `runMaintenance` that
+waits for the recurrence table would hold back the limits of a worker that
+starts at the same time.
+
 ### The order of the inserts
 
 Limits are inserted in the order of their names, then rates in the order
 of their names, and recurrences in the order of their task types. Two
 workers that start at once then wait for each other and do not deadlock.
+At `REPEATABLE READ` the one that waited fails with `40001` whatever the
+order is, and repeats its insert.
 When two types declare a limit for one resource, the one registered first
 is inserted, as today.
 
@@ -146,7 +183,10 @@ takes a new one.
   limits with the rates and the recurrences are one step each. The entry
   for the limits says that the worker claims no task until they are
   inserted.
-- The success after a failure is logged at `INFO`.
+- The success after failures that were left out is logged at `INFO` with
+  their number, as in ADR 0065. After a single failure, which has its
+  entry, the line `worker ... started` says that the limits are in; for
+  the recurrences there is no line then.
 - The worker stays in `getWorkerStates()`, and `openPollDuration` grows
   from its start, as ADR 0079 decided for everything before the first
   poll. The health endpoint answers `DOWN` once no poll has succeeded for
@@ -165,6 +205,12 @@ takes a new one.
   `startWorker` and `runWorker`.
 - **The checks of the starter at startup** still fail the startup of the
   application for a missing table or column.
+- **Where the time limit does not reach**, the insert still waits for a
+  lock or a silent connection without an end: with
+  `transactionTimeout = 0`, with a `BlockingConnectionProvider`, and with
+  a provider of an application that does not read the limit (ADR 0084).
+  Nothing is logged then; `openPollDuration` and the health endpoint show
+  it for the limits.
 - **The insert needs the privilege `INSERT`**, also when every row exists.
 - **Once per queue object.** After a success, a later worker of the same
   `Pendenz` inserts nothing.
@@ -193,6 +239,14 @@ On PostgreSQL, through `startWorker`:
 - two queues that declare the same limits in opposite orders start at
   once, repeated for several pairs: no transaction ends with `40P01`; the
   same for rates and for recurrences;
+- two workers with a provider at `REPEATABLE READ` declare the same limits
+  and start at once, repeated for several pairs: both are running, and
+  every limit is in its table;
+- the recurrence table is locked while `runMaintenance` waits for it: a
+  worker of the same queue object that starts then runs its task;
+- `runPending` with a locked limit table and `runMaintenance` with a
+  locked recurrence table: `runPending` throws once its time limit is
+  over, `runMaintenance` returns;
 - two types declare different limits for one resource: the limit of the
   type registered first is in the table.
 
@@ -200,17 +254,21 @@ With a store of the test that throws:
 
 - a stop while the worker waits for its next attempt: the job ends, and no
   further attempt is made;
+- a stop during an attempt: the job ends once the attempt has, and no
+  further attempt is made;
 - a `CancellationException` that is not the worker's: the insert is
   repeated;
 - an `Error`: the worker ends with it, after one attempt;
-- failures within one `failureLogInterval` write one entry, and the
-  success after them one more;
+- several failures within one `failureLogInterval` write one entry, and
+  the success after them one more; the success after a single failure
+  writes none;
 - `runPending`: throws the exception, after one attempt.
 
 In `core-java`, written in Java: a `WorkerHandle` whose first insert fails
 is running, and its task runs later. In the starter: the health component
 is `DOWN` while the limits cannot be inserted and `UP` afterwards, without
-a restart of the context.
+a restart of the context; it is `UP` while only the recurrences cannot be
+inserted.
 
 ## Rejected alternatives
 
@@ -223,8 +281,8 @@ a restart of the context.
   without it, and would also start a worker again after an `Error`, for
   example an `OutOfMemoryError`. That is a different question: the state
   of the process is unknown then.
-- **Repeat only what is known to pass**, such as class `08`, `40P01` and
-  `57P03`. A missing privilege or a renamed table would still end the
+- **Repeat only what is known to pass**, such as class `08`, `40P01`,
+  `40001` and `57P03`. A missing privilege or a renamed table would still end the
   worker, although an operator can repair both while the process runs, and
   a poll with the same failure goes on. A connection provider of an
   application may also wrap the exception.
@@ -261,6 +319,16 @@ a restart of the context.
 - **Recurrences that cannot be inserted do not change the health.** The
   worker polls and is `UP`; its log has an `ERROR` once per
   `failureLogInterval`. Today the worker is `DOWN` and runs nothing.
+- **A stop can wait for an attempt**, up to 10 s behind a lock and up to
+  21 s on a silent connection with the default options.
+- **The recurrences can take a second connection beside the poll.** Behind
+  a lock an attempt holds it for up to 10 s. With a pool of one connection
+  the poll waits that long, or fails at the timeout of the pool.
+- **The change to this version can itself meet the deadlock.** The version
+  before inserts in the order of registration and this one by name. When
+  both start at once and declare names that are new to the table, one of
+  the two transactions is rolled back. This version repeats it; a worker
+  of the version before ends.
 - **One limit that is refused holds back every task type** of the worker,
   as today, and now with an entry every minute.
 - While the insert fails, the worker runs no maintenance and no pass for
@@ -281,7 +349,8 @@ a restart of the context.
 - Documents that change: the KDoc of `runWorker` and `startWorker` in both
   facades, `docs/guide.md` (missing privileges, "Whether a worker works",
   the time limit), `docs/spring.md` (health), `CHANGELOG.md`, and notes in
-  ADR 0079 and ADR 0084.
+  ADR 0059, whose text says that `runWorker` throws when the recurrences
+  cannot be inserted, ADR 0079 and ADR 0084.
 
 ## Open decisions
 
@@ -290,7 +359,7 @@ Each with the proposal this draft follows.
 1. Who repeats: the worker in the core (proposed), or the Java facade and
    the starter, which start an ended worker again.
 2. What is repeated: every `Exception` (proposed), or only states known to
-   pass.
+   pass, among them `40P01` and `40001`.
 3. For how long: until it succeeds or the worker is stopped (proposed), or
    up to a number of attempts or a duration, after which the worker ends.
 4. The pause: `pollInterval` (proposed), a growing pause, or an option of
