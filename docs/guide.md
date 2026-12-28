@@ -1211,7 +1211,7 @@ of `lockTimeout` unless it is set, 20 seconds with the defaults
 | What takes longer than the limit | What ends it | The worker |
 |---|---|---|
 | a statement | the server, SQL state `57014` | the step fails; it is tried again |
-| a wait for a lock, from nine tenths of the limit on | the server, `55P03` | the step fails and is tried again; an outcome until the lock is released |
+| a wait for a lock, from half of the limit on | the server, `55P03` | the step fails and is tried again; an outcome, and the return of a task by a stopped worker, until the lock is released |
 | a pause between two statements | the server, which ends the session, `25P03` | the step fails; it is tried again |
 | an answer that does not come, one second beyond the limit | the driver, which closes the connection | the step fails; it is tried again on a new connection |
 
@@ -1222,6 +1222,11 @@ of `lockTimeout` unless it is set, 20 seconds with the defaults
 - It does not hold for the start of a planned cycle, for an outcome that
   starts a cycle and for the insert of the limits, rates and recurrences
   declared in code. `socketTimeout` covers these.
+- A statement that works for more than half of the limit and then waits
+  for a lock can end with `57014` instead of `55P03`. An outcome is then
+  recorded as a failed attempt after half the lock timeout, although the
+  handler succeeded. A trigger on the task table that takes long can lead
+  there; a larger `transactionTimeout` leaves it more time.
 - A `55P03` that comes before the wait has reached its limit, from
   `NOWAIT` in a trigger for example, counts as a failure of the row like
   any other answer of the database.

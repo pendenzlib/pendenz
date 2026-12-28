@@ -563,3 +563,5 @@ nothing about the outcome ([ADR 0084](0084-the-time-limit-of-a-workers-transacti
 Narrowed on 2026-12-28: this holds for a wait that lasted as long as its
 `lock_timeout`. A `55P03` that comes at once, from `NOWAIT` in a trigger
 for example, is treated as before.
+
+The time of such waits does not count towards half the lock timeout.

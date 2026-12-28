@@ -251,7 +251,7 @@ The provider does this, in this order:
    |---|---|
    | `statement_timeout` | the limit |
    | `idle_in_transaction_session_timeout` | the limit |
-   | `lock_timeout` | nine tenths of the `statement_timeout` in effect |
+   | `lock_timeout` | half of the `statement_timeout` in effect (nine tenths until the general review, see the end) |
 
    A smaller value of the session stays, for each of the three:
 
@@ -319,6 +319,8 @@ no longer holds:
   lock timeout ends the repeats only after another failure (this changes
   ADR 0048). Today the write waits for the lock just as long.
 - **The row alone**, written after another failure, has one try as today.
+- **The release of a claim** when a worker stops is repeated like an
+  outcome (added after the general review, see the end).
 
 This also holds for a `lock_timeout` the application has set itself.
 
@@ -618,3 +620,51 @@ log entry about auto-commit. The one of the outcome does not end there,
 because the worker cannot be stopped, and was ended after 40 s. The sixth,
 a session with a `lock_timeout` below the limit, passes in both; it holds
 that the narrower rule still covers such a session.
+
+## Noted in the general review (2026-12-28)
+
+A review of the diff by a reader without this document found three cases.
+Each was run against the code before and after this ADR.
+
+- **A stopped worker did not give its tasks back.** The release of a claim
+  had one try. With the table locked for longer than the limit, the task
+  stayed `RUNNING` until its lock expired, which counts as a failed
+  attempt; before, the release waited and the task became `PENDING`. The
+  decision named the repeats of an outcome only. The release is now
+  repeated in the same way, and the stop waits for it, as before this ADR.
+  A release right after a claim that fails for another reason is logged.
+  It used to be thrown, which ended a scope of the application that has a
+  plain `Job`.
+- **A wait for a lock could end as a slow statement.** `lock_timeout`
+  counts from the begin of the wait and `statement_timeout` from the begin
+  of the statement. With nine tenths of the limit for the wait, one that
+  began after a tenth ended with `57014`: an outcome whose trigger worked
+  for 0.5 s of a limit of 2 s and then waited was recorded as a failed
+  attempt, although the handler had succeeded. A wait may now take half of
+  the limit, 10 s with the defaults.
+- **A wait for a lock used up the repeats after another failure.** The half
+  of the lock timeout for which an outcome is repeated counted from the
+  first try, so one deadlock after a long wait ended the repeats. This was
+  so before this ADR as well. The time of the waits no longer counts.
+
+`LockWaitRetryRunner` holds the repeats, for `OutcomeWriter`, `TaskRunner`
+and `ClaimReleaseWriter`, which was split from `Worker`.
+
+What stays:
+
+- A statement that works or waits for other locks for more than half of
+  the limit before a wait for a lock can still end with `57014`. The
+  server does not say what a statement was doing at that moment, so it
+  counts as a slow statement.
+- A wait of more than half of the limit is given up and started again,
+  behind the sessions that wait for the same lock by then. A write that
+  is repeated logs one `WARN` per try, about one in 15 s with the
+  defaults instead of one in 20 s.
+- A `55P03` that comes at once is taken for a wait from half of the limit
+  on, not from nine tenths on.
+
+The numbers for `lock_timeout` under "Measured before the decision" are
+those of nine tenths.
+
+Counter-check: with the four changes taken back, the five new tests fail,
+and so do the two that hold the value of `lock_timeout`.
