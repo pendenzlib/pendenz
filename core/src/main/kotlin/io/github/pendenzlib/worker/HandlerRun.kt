@@ -1,0 +1,61 @@
+package io.github.pendenzlib.worker
+
+import io.github.pendenzlib.HandlerFollowUpFactory
+import io.github.pendenzlib.TaskContext
+import io.github.pendenzlib.TaskRegistry
+import io.github.pendenzlib.ValidatedTaskResult
+import io.github.pendenzlib.store.ClaimedTask
+import io.github.pendenzlib.store.CycleStore
+import io.github.pendenzlib.toContext
+import kotlinx.coroutines.withTimeout
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+
+/**
+ * One run of the handler of [task]: its payload, when it began, its [context] and what it returned. A payload
+ * the claim left out is read first, and the run begins, with its execution timeout, once it is there (ADR 0085).
+ */
+internal class HandlerRun<ID : Any>(
+    private val task: ClaimedTask<ID>,
+    private val timeout: Duration,
+    private val registry: TaskRegistry<ID>,
+    private val clock: Clock,
+    private val cycles: CycleStore<ID>?,
+    private val payloadReader: LeftOutPayloadReader<ID>,
+) {
+    /** When the run began; before the read of a payload that was left out, when that began. */
+    @Volatile
+    var startedAt: Instant = clock.instant()
+        private set
+
+    /** What the handler gets, with the deadline of the run. */
+    @Volatile
+    var context: TaskContext<ID> = createContext()
+        private set
+
+    /**
+     * What the handler returned, kept even if a cancellation or timeout is noticed only afterwards:
+     * a blocking handler cannot be interrupted, and work that was done is recorded, not thrown away.
+     */
+    @Volatile
+    var validatedResult: ValidatedTaskResult? = null
+        private set
+
+    /** Runs the handler once and returns its result; null, without a run, when the row moved on before the read. */
+    suspend fun run(): ValidatedTaskResult? {
+        val payload = if (task.isPayloadLeftOut) payloadReader.read(task) ?: return null else task.payload
+        if (task.isPayloadLeftOut) {
+            startedAt = clock.instant()
+            context = createContext()
+        }
+        return withTimeout(timeout.toMillis()) {
+            registry.run(task, payload, context).also { validatedResult = it }
+        }
+    }
+
+    private fun createContext(): TaskContext<ID> =
+        task.toContext(startedAt.plus(timeout)).also {
+            it.followUpFactory = HandlerFollowUpFactory(registry, clock, cycles)
+        }
+}

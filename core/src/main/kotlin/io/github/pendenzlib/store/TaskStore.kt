@@ -284,6 +284,17 @@ public interface TaskStore<ID : Any> {
         expectedVersion: Long,
     ): Boolean
 
+    /**
+     * The payload columns of a task this worker claimed, by column name; null when the row is no longer `RUNNING`
+     * with [expectedVersion]. The worker asks for a task whose claim left the payload out, see
+     * [ClaimedTask.isPayloadLeftOut]; a store that returns every payload with the claim is not asked.
+     */
+    public fun readPayload(
+        transaction: StoreTransaction,
+        id: ID,
+        expectedVersion: Long,
+    ): Map<String, Any?>?
+
     /** Reads one task, mainly for operations and tests. */
     public fun find(
         transaction: StoreTransaction,
@@ -546,6 +557,11 @@ public class ClaimGroup(
  *
  * @property runAt the run time the task was due at, as it stood before the claim.
  * @property claimedAt the `now` the claim was made with.
+ * @property payload the column values, see [io.github.pendenzlib.payload.PayloadMapping]; empty when
+ *   [isPayloadLeftOut].
+ * @property isPayloadLeftOut whether the store left out the payload because of its size, or because nobody
+ *   needs it. The worker then reads it with [TaskStore.readPayload] before it calls the handler. False for a store
+ *   that returns every payload. See ADR 0085.
  */
 @Suppress("LongParameterList") // one parameter per column the handler may need, by design
 public class ClaimedTask<ID : Any>(
@@ -564,12 +580,14 @@ public class ClaimedTask<ID : Any>(
     public val runAt: Instant,
     public val claimedAt: Instant,
     public val createdAt: Instant,
+    public val isPayloadLeftOut: Boolean,
 )
 
 /**
  * A running task whose lock expired: its worker stopped confirming the lock (ADR 0026).
  *
- * @property task the row as a claim returns it; its `claimedAt` is the `now` the expiry was found with.
+ * @property task the row as a claim returns it, with or without its payload;
+ *   its `claimedAt` is the `now` the expiry was found with.
  * @property lockedBy the worker that held the lock, null when the row named none.
  * @property lockedUntil the deadline that passed.
  */

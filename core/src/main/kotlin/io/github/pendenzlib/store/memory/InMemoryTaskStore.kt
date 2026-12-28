@@ -355,7 +355,17 @@ public class InMemoryTaskStore<ID : Any>(
             dueAt,
             claimedAt,
             createdAt,
+            isPayloadLeftOut = false,
         )
+
+    override fun readPayload(
+        transaction: StoreTransaction,
+        id: ID,
+        expectedVersion: Long,
+    ): Map<String, Any?>? =
+        runLocked(transaction) {
+            rows[id]?.takeIf { it.status == TaskStatus.RUNNING && it.version == expectedVersion }?.payload
+        }
 
     override fun extendLock(
         transaction: StoreTransaction,
