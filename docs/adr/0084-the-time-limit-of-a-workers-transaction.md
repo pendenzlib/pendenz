@@ -520,3 +520,47 @@ All as proposed.
 9. A Java provider gets no limit, and its KDoc says so.
 10. With a driver without a network limit the transaction runs, with one
     `WARN`.
+
+## Noted during implementation
+
+Different from the text above:
+
+- **The limits are set with `SHOW` and `SET LOCAL`, not with
+  `SELECT set_config(...)`.** The `SELECT` is a query, and after one
+  PostgreSQL refuses `SET TRANSACTION ISOLATION LEVEL`. A provider that
+  wraps `DataSourceConnectionProvider` and sets another level as its first
+  statement, which ADR 0080 allows, failed at every poll; an existing
+  test found it. The first round trip now sets the level, shows the
+  three values of the session and sets the three limits. Where a value of
+  the session is shorter, a second round trip sets the limits again with
+  it. The values in effect are those of the decision.
+- **The cost is lower.** Measured on 2026-12-28 against PostgreSQL 17, one
+  connection, a transaction of one `SELECT 1` through the provider, median
+  of 3,000: 304 µs without a limit, 379 µs with it, 477 µs where the
+  session has a shorter `statement_timeout`. One worker with a
+  parallelism of 8 and 2,000 tasks with an empty handler, five runs each:
+  a median of 1,447 tasks per second without the limit (1,342 to 1,458)
+  and 1,389 with it (1,360 to 1,442).
+- **The contract test of the stores covers a transaction that commits,
+  not one that throws.** The in-memory store has no rollback.
+
+Decided without asking:
+
+- `TimeLimitedTaskStore`, internal, wraps the store of the queue and sets
+  the element around each call. The parts of a worker that also run a
+  query of the application, `CyclePass` and `OutcomeWriter`, hold both
+  stores.
+- `ConnectionTimeLimiter`, internal, applies the limit to a connection.
+- `RefusedWriteDetector.isDatabaseError` is now `isRowError`, because an
+  answer with `55P03` or `25P03` is an error of the database and not of
+  the row. `isLockWaitError` is new.
+- `TransactionTimeLimit` refuses a duration of zero or less: no element
+  means no limit.
+- A limit beyond what an `integer` of milliseconds holds, about 24 days,
+  is cut to it.
+
+Counter-check: with the limit ignored in the provider 15 of the new tests
+fail, with the rule for `55P03` left out 3, and with a limit for the steps
+that have none 3, one of them an older test of a slow query. The test of
+a connection with a shorter network timeout passes in each case; it holds
+behaviour that has not changed.

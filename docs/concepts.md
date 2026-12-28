@@ -501,8 +501,8 @@ plan another cycle behind it: the start holds that cycle's row, and
 such a call throws `IllegalStateException`. A source that throws, or a
 query the database refuses, leaves its cycle `PLANNED`; the other due cycles start, the pass logs one line at
 `ERROR` with the number of failed starts and the first of them, and the
-next pass tries again. Nothing of Pendenz bounds the query of a source;
-a `statement_timeout` of the application does. A worker that is stopped
+next pass tries again. Nothing of Pendenz bounds the query of a source,
+nor does the `transactionTimeout` of the worker; a `statement_timeout` of the application does. A worker that is stopped
 during a start leaves the cycle `PLANNED`. Retention never removes a
 planned cycle and keeps a finished cycle that a planned cycle names. The
 in-memory store cannot run a query: there a source returns
@@ -1296,6 +1296,12 @@ handler that ignores the cancellation, say one blocked in a socket read,
 is waited for and its outcome recorded, since the work was done; its
 heartbeat has stopped, though, so past the lock timeout the next worker
 counts the attempt as failed and the late outcome is dropped.
+
+A stop also waits for a transaction that is under way.
+`transactionTimeout` bounds each wait for the database in it, except for
+an outcome that waits behind a lock and for a transaction in which the
+query of a cycle runs
+([guide](guide.md#when-the-database-does-not-answer)).
 
 ## Words in names
 

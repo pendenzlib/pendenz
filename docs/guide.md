@@ -669,7 +669,9 @@ How long it repeats depends on the failure. A write the database
 refuses, SQL state class 22, 23 or 42, does not change by waiting and
 is repeated for `refusedWriteRetryPeriod`, 300 ms by default. Any other
 failure, such as a lost connection, is repeated for half the lock
-timeout.
+timeout. A write that waited too long for a lock, SQL state `55P03`, is
+repeated until the lock is released
+([ADR 0084](adr/0084-the-time-limit-of-a-workers-transaction.md)).
 
 | The attempt | The write | Repeated for | Recorded then | `last_error` |
 |---|---|---|---|---|
@@ -776,7 +778,7 @@ and polls again at once:
 |---|---|---|
 | is refused, SQL state class 22, 23 or 42 | written again with the class name `io.github.pendenzlib.LockExpiredException` as the text | the status the retry policy chose |
 | the second write fails too, or the database answers with another error, such as `P0001` of a trigger | set aside for one lock timeout, then tried again | stays `RUNNING` |
-| fails without an answer of the database | nothing is set aside; the next poll tries again | stays `RUNNING` |
+| fails without an answer of the database, or because a wait for a lock (`55P03`) or an idle transaction (`25P03`) reached its limit | nothing is set aside; the next poll tries again | stays `RUNNING` |
 
 A row that is set aside is logged at ERROR and reported to
 `TaskListener.onExpiredLockNotRecorded` with the exception of the
@@ -808,9 +810,9 @@ transaction of its own, down to single rows, and polls again:
 
 | The promotion of a row | Then | The row |
 |---|---|---|
-| throws with an answer of the database, whatever its SQL state | set aside for one lock timeout, then part of a batch again | keeps its status and its run time |
+| throws with an answer of the database, whatever its SQL state except the two below | set aside for one lock timeout, then part of a batch again | keeps its status and its run time |
 | is held by another transaction at that moment | skipped; a later poll reads it again | keeps its status |
-| fails without an answer of the database | the pass ends and the poll fails; rows set aside before stay so | keeps its status |
+| fails without an answer of the database, or because a wait for a lock (`55P03`) or an idle transaction (`25P03`) reached its limit | the pass ends and the poll fails; rows set aside before stay so | keeps its status |
 
 A row that is set aside is logged at ERROR, with the stack trace the
 first time and with the message of the database when it is refused
@@ -837,7 +839,8 @@ and up to one lock timeout between them. A limit of 1 on a resource per
 customer states the same rule without a refused write, see
 [`concepts.md`](concepts.md#resource-limits).
 
-When the database cancels the promotion at its statement timeout, the
+When the database cancels the promotion at its statement timeout, which
+is `transactionTimeout` unless the session has a shorter one, the
 WARN entry of the poll names `promotionBatchSize`: a batch then takes
 longer than the timeout allows, and a smaller batch size ends that.
 
@@ -940,6 +943,7 @@ pendenz.startWorker(applicationScope, WorkerOptions(parallelism = 8, executionTi
 | `cycleInterval` | `maintenanceInterval` | how often the pass for cycles runs: it finishes the cycles whose tasks are all finished, plans the next cycle of every recurrence ([ADR 0059](adr/0059-recurring-cycles.md)) and starts the planned cycles that are due; zero turns it off on this worker, any other value is at least 1 ms ([ADR 0057](adr/0057-planned-cycles.md)) |
 | `clockTolerance` | a tenth of `lockTimeout` | how far the clock of the queue may differ from the time of the database before the worker logs a warning; compared at the start of the worker and every `maintenanceInterval` ([ADR 0058](adr/0058-the-clocks-of-a-worker-and-its-database.md)) |
 | `failureLogInterval` | 1 min | how often a step the worker repeats writes its log entry while it keeps failing; zero logs every failure, the most is a day ([ADR 0065](adr/0065-the-log-of-a-step-that-keeps-failing.md)) |
+| `transactionTimeout` | a third of `lockTimeout`, at least 1 s where half of it is not shorter | how long the worker waits in its own transactions for a statement, a lock or an answer of the database before it gives up and tries again; at most half `lockTimeout`, zero turns the limit off, see [below](#when-the-database-does-not-answer) ([ADR 0084](adr/0084-the-time-limit-of-a-workers-transaction.md)) |
 | `retentionBatchSize` | 1000 | rows one retention statement removes at most |
 | `promotionBatchSize` | 10 000 | due tasks one poll moves to `PENDING` at most, the longest due first; a full batch is followed by the next poll at once ([ADR 0050](adr/0050-a-promotion-that-fails.md)) |
 | `wakeUpStrategy` | `WorkerWakeUpStrategy.POLLING` | how the worker waits; `PostgresNotifyWorkerWakeUpStrategy` wakes it on commit ([ADR 0014](adr/0014-wait-instead-of-poll.md)) |
@@ -1198,39 +1202,62 @@ ALTER ROLE reporting SET idle_in_transaction_session_timeout = '5min';
 
 A database that refuses a connection makes a poll fail, and the worker
 polls again. A connection that goes silent, because a host or a firewall
-between the two drops it without closing it, makes nothing fail: the
-PostgreSQL driver waits for the answer without a limit unless
-`socketTimeout` is set. The worker then claims nothing more, and it does
-not end when it is stopped.
+between the two drops it without closing it, does not fail by itself: the
+PostgreSQL driver waits for the answer without a limit. The worker
+therefore limits its own transactions with `transactionTimeout`, a third
+of `lockTimeout` unless it is set, 20 seconds with the defaults
+([ADR 0084](adr/0084-the-time-limit-of-a-workers-transaction.md)):
 
-Measured with a connection that went silent during a poll, while new
-connections worked again after a second: without `socketTimeout` the
-worker had run nothing 30 seconds later and had not ended five seconds
-after its cancellation. With `socketTimeout=3` it ran the next task
-after 2.2 seconds.
+| What takes longer than the limit | What ends it | The worker |
+|---|---|---|
+| a statement | the server, SQL state `57014` | the step fails; it is tried again |
+| a wait for a lock, from nine tenths of the limit on | the server, `55P03` | the step fails and is tried again; an outcome until the lock is released |
+| a pause between two statements | the server, which ends the session, `25P03` | the step fails; it is tried again |
+| an answer that does not come, one second beyond the limit | the driver, which closes the connection | the step fails; it is tried again on a new connection |
+
+- The limit holds for the poll, the heartbeats, the write of an outcome,
+  the maintenance sweep and the pass for cycles. Shorter values of
+  `statement_timeout`, `lock_timeout`,
+  `idle_in_transaction_session_timeout` and `socketTimeout` stay.
+- It does not hold for the start of a planned cycle, for an outcome that
+  starts a cycle and for the insert of the limits, rates and recurrences
+  declared in code. `socketTimeout` covers these.
+- It does not hold for calls of the application, such as `enqueue`. In a
+  transaction of the application its own settings apply.
+- A step whose statement always takes longer than the limit fails each
+  time. A poll on a table without the generated indexes can be one; the
+  log names SQL state `57014`. The index, or a larger `transactionTimeout`,
+  ends that. Zero turns the limit off.
+- A `ConnectionProvider` of the application finds the limit as
+  `TransactionTimeLimit` in the coroutine context; one that wraps
+  `DataSourceConnectionProvider` has nothing to do. A
+  `BlockingConnectionProvider` written in Java does not see it and sets
+  limits of its own.
+
+The opening of a connection is not covered: a server that accepts a
+connection and never answers the login holds the worker. A pool has a
+timeout for it; without a pool `loginTimeout` of the driver, in seconds,
+is one:
 
 ```text
-jdbc:postgresql://db.example.com/billing?socketTimeout=30&tcpKeepAlive=true
+jdbc:postgresql://db.example.com/billing?loginTimeout=10&socketTimeout=300&tcpKeepAlive=true
 ```
 
 - `socketTimeout` is in seconds and holds for every statement of the
   connection. It is longer than the longest one, which can be the query
-  of a cycle or a statement of the retention.
-- A heartbeat and the write of an outcome wait in the same way. With a
-  `socketTimeout` below `lockTimeout` minus twice `heartbeatInterval`,
-  50 seconds with the defaults, a heartbeat that got no answer fails
-  early enough for the next one to renew the lock. Where the statements
-  of the application need longer, the queue gets a data source of its
-  own.
+  of a cycle. Where the statements of the application need longer, the
+  queue gets a data source of its own.
 - [`getWorkerStates()`](#whether-a-worker-works) shows a poll that waits
   as an open poll.
 
 With `enableResourceLimits`, the poll holds an advisory lock of
 PostgreSQL until its transaction ends, and every other worker of the
 table waits for it. When the host of a worker disappears in that moment,
-the server keeps the session, and with it the lock, until it notices;
-with the TCP settings of Linux that can take two hours. A limit on the
-role of the queue ends it earlier:
+the server ends the session, and with it the lock, at the limit. With
+`transactionTimeout` at zero, or with a provider that sets no limit, the
+server keeps both until it notices; with the TCP settings of Linux that
+can take two hours. A limit on the role of the queue ends it earlier
+there:
 
 ```sql
 ALTER ROLE billing_queue SET idle_in_transaction_session_timeout = '1min';
