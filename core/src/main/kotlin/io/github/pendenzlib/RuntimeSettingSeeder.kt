@@ -4,8 +4,6 @@ import io.github.pendenzlib.CancellationUtils.rethrowWhenStopped
 import io.github.pendenzlib.cycle.CycleRecurrenceSetting
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.TimeLimitedTaskStore
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import org.slf4j.LoggerFactory
 
 /**
@@ -18,6 +16,9 @@ import org.slf4j.LoggerFactory
  * Rows go in the order of their names, so that two queues that insert the
  * same new names at once wait for each other and do not deadlock. Every
  * transaction has the time limit of the worker's own (ADR 0084, ADR 0086).
+ *
+ * No lock guards it: calls that meet each insert what is missing, and the database keeps one row per name. A lock
+ * held while the insert waits for another transaction could block that transaction's next call for good.
  */
 internal class RuntimeSettingSeeder<ID : Any>(
     private val store: TaskStore<ID>,
@@ -25,10 +26,6 @@ internal class RuntimeSettingSeeder<ID : Any>(
     private val declaredRecurrences: List<CycleRecurrenceSetting>,
 ) {
     private val log = LoggerFactory.getLogger(RuntimeSettingSeeder::class.java)
-
-    // One each: a wait for the recurrence table must not hold back the limits of a worker that starts (ADR 0086)
-    private val limitSeeding = Mutex()
-    private val recurrenceSeeding = Mutex()
 
     @Volatile
     private var limitsSeeded = false
@@ -45,35 +42,29 @@ internal class RuntimeSettingSeeder<ID : Any>(
     suspend fun insertLimitsAndRates(options: WorkerOptions) {
         val limits = store.resourceLimits ?: return
         if (limitsSeeded) return
-        limitSeeding.withLock {
-            if (limitsSeeded) return
-            val defaults = registry.types.mapNotNull { it.resource.defaultLimit }.sortedBy { it.name }
-            val defaultRates = registry.types.mapNotNull { it.resource.defaultRate }.sortedBy { it.name }
-            val rates = store.resourceRates
-            if (defaults.isNotEmpty() || (rates != null && defaultRates.isNotEmpty())) {
-                TimeLimitedTaskStore.of(store, options).runInTransaction { transaction ->
-                    defaults.forEach { limits.seedLimit(transaction, it) }
-                    if (rates != null) defaultRates.forEach { rates.seedRate(transaction, it) }
-                }
+        val defaults = registry.types.mapNotNull { it.resource.defaultLimit }.sortedBy { it.name }
+        val defaultRates = registry.types.mapNotNull { it.resource.defaultRate }.sortedBy { it.name }
+        val rates = store.resourceRates
+        if (defaults.isNotEmpty() || (rates != null && defaultRates.isNotEmpty())) {
+            TimeLimitedTaskStore.of(store, options).runInTransaction { transaction ->
+                defaults.forEach { limits.seedLimit(transaction, it) }
+                if (rates != null) defaultRates.forEach { rates.seedRate(transaction, it) }
             }
-            // Inside a transaction of the application only its commit makes the rows last (ADR 0086)
-            store.runAfterCommit { limitsSeeded = true }
         }
+        // Inside a transaction of the application only its commit makes the rows last (ADR 0086)
+        store.runAfterCommit { limitsSeeded = true }
     }
 
     suspend fun insertRecurrences(options: WorkerOptions) {
         if (recurrencesSeeded) return
-        recurrenceSeeding.withLock {
-            if (recurrencesSeeded) return
-            if (declaredRecurrences.isNotEmpty()) {
-                // The builder refuses a declared recurrence on a store without the table
-                val recurrences = checkNotNull(store.cycleRecurrences) { "recurring cycles are not enabled" }
-                TimeLimitedTaskStore.of(store, options).runInTransaction { transaction ->
-                    declaredRecurrences.sortedBy { it.type }.forEach { recurrences.seedRecurrence(transaction, it) }
-                }
+        if (declaredRecurrences.isNotEmpty()) {
+            // The builder refuses a declared recurrence on a store without the table
+            val recurrences = checkNotNull(store.cycleRecurrences) { "recurring cycles are not enabled" }
+            TimeLimitedTaskStore.of(store, options).runInTransaction { transaction ->
+                declaredRecurrences.sortedBy { it.type }.forEach { recurrences.seedRecurrence(transaction, it) }
             }
-            store.runAfterCommit { recurrencesSeeded = true }
         }
+        store.runAfterCommit { recurrencesSeeded = true }
     }
 
     /**
