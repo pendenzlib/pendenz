@@ -647,6 +647,14 @@ Each was run against the code before and after this ADR.
   first try, so one deadlock after a long wait ended the repeats. This was
   so before this ADR as well. The time of the waits no longer counts.
 
+A second review, of these fixes, found that the repeated release of tasks
+claimed just before the stop ran ahead of the stop of the handlers. A lock
+on one such row kept `shutdownTimeout` from beginning, and no handler was
+stopped until the row was free, as it was before this ADR. The release now
+runs beside the handlers. Measured with a `shutdownTimeout` of 200 ms: the
+handler was stopped after 0.2 s, where it was still running after 5 s. The
+worker itself ends only when the row is free.
+
 `LockWaitRetryRunner` holds the repeats, for `OutcomeWriter`, `TaskRunner`
 and `ClaimReleaseWriter`, which was split from `Worker`.
 
@@ -667,4 +675,5 @@ The numbers for `lock_timeout` under "Measured before the decision" are
 those of nine tenths.
 
 Counter-check: with the four changes taken back, the five new tests fail,
-and so do the two that hold the value of `lock_timeout`.
+and so do the two that hold the value of `lock_timeout`. The test of
+the second review fails with the release ahead of the stop.
