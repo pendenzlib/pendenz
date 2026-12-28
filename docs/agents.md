@@ -64,6 +64,13 @@ servletContext.addServlet("mcp", mcp.createServlet()).addMapping("/mcp")        
   that should reach it, as in
   `mcp.createServlet("/mcp", listOf("https://ops.example.com"))`.
 
+- The server limits neither how often an agent calls a tool nor the size
+  of a payload. `enqueueGate` is asked before every enqueue, so a gate
+  that counts can refuse an agent that enqueues too much. The size of a
+  request is limited in front of the servlet, and that of a payload by a
+  codec given as `arguments` or by the table
+  ([guide](guide.md#how-large-a-payload-may-be)).
+
 [`examples/helpdesk`](../examples/helpdesk) is a ticket agent that works
 for a helpdesk this way, see [`examples.md`](examples.md#helpdesk).
 

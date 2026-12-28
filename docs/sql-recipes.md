@@ -43,6 +43,18 @@ FROM invoice i JOIN customer c ON c.id = i.customer_id
 WHERE i.sent_at IS NULL;
 ```
 
+An insert passes by the code of the task type:
+
+- The hold rule is not asked. A task that needs a second pair of eyes is
+  inserted with the status `ON_HOLD` and a `status_reason`; with
+  `PENDING` it runs. Whoever may insert into the table can therefore run
+  every registered type.
+- `payload_version` is 1 unless the insert names it. For a type with a
+  higher version, the insert names the version its values are written in;
+  otherwise the migrator of the type treats them as version 1.
+- `resource`, `preview` and `created_by` stay empty unless they are
+  given, so a limit on the resource of the type does not count the task.
+
 ## Restart a failed task
 
 ```sql
