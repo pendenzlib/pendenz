@@ -294,6 +294,49 @@ zero logs every failure
 replaces polling; beside it `pendenz.worker.wake-up-strategy` stays `poll`,
 since `notify` adds a second such bean and the startup fails.
 
+### A second queue that only enqueues
+
+A node that runs some task types and only enqueues others needs
+[two queues on one table](guide.md#enqueue-in-one-process-work-in-another).
+The starter configures the first, from the `TaskRegistration` beans. The
+application declares the second as a bean that is no default candidate:
+
+```kotlin
+@Configuration
+class EnqueueOnlyConfiguration {
+    @Bean(defaultCandidate = false)
+    @Qualifier("enqueueOnly")
+    fun enqueueOnly(table: TaskTable<Long>, connections: ConnectionProvider): PendenzJava<Long> =
+        PendenzJava.wrap(
+            Pendenz.create(table) {
+                connectionProvider(connections)
+                register(sendInvoiceType) { _, _ -> error("this queue runs no worker") }
+            },
+        )
+}
+
+@Service
+class InvoiceSender(@Qualifier("enqueueOnly") private val enqueueOnly: PendenzJava<Long>) {
+    @Transactional
+    fun send(invoice: Invoice) {
+        enqueueOnly.enqueue(sendInvoiceType, SendInvoice(invoice.id, invoice.customer))
+    }
+}
+```
+
+`TaskTable` and `ConnectionProvider` are the starter's beans; with the
+connection provider the second queue joins the same Spring transactions.
+The starter applies its other beans, such as listeners, a
+`CallerContextProvider` and customizers, to its own queue only.
+
+Without `defaultCandidate = false` the starter leaves its own bean out,
+and the application starts without an error:
+
+| The second queue as an ordinary bean of type | What happens |
+|---|---|
+| `Pendenz` | it is the only queue: the starter's worker claims the tasks that were only to be enqueued and fails them, and the types of the `TaskRegistration` beans are not registered |
+| `PendenzJava` | the worker runs the starter's queue, but an injected `PendenzJava` is the second one and refuses the types of the `TaskRegistration` beans |
+
 ## Health
 
 With the actuator on the classpath, `/actuator/health` has a component

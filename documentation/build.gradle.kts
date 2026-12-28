@@ -36,6 +36,7 @@ val writeExamples =
                 // By name: with the asterisk alone the annotation of the same name in Kotlin wins
                 "io.github.pendenzlib.Retention",
                 "io.github.pendenzlib.claim.*",
+                "io.github.pendenzlib.connection.ConnectionProvider",
                 "io.github.pendenzlib.cycle.*",
                 "io.github.pendenzlib.javaapi.*",
                 "io.github.pendenzlib.listener.*",
@@ -60,7 +61,9 @@ val writeExamples =
                 "kotlinx.serialization.json.*",
                 "org.assertj.core.api.Assertions.assertThat",
                 "org.slf4j.MDC",
+                "org.springframework.beans.factory.annotation.Qualifier",
                 "org.springframework.context.annotation.Bean",
+                "org.springframework.context.annotation.Configuration",
                 "org.springframework.scheduling.support.CronExpression",
                 "org.springframework.stereotype.Component",
                 "org.springframework.stereotype.Service",
