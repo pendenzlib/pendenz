@@ -713,3 +713,8 @@ sets `READ COMMITTED` for the transactions the library opens. What the
 note above rejects is the same for a transaction the library joins.
 The lock goes on writing the row, for joined transactions and for a
 provider of an application.
+
+Note of 2026-12-28: `runWorker` no longer throws when the declared
+recurrences cannot be inserted. The worker repeats the insert beside its
+polls until it succeeds; `runPending` still throws
+([ADR 0086](0086-the-start-of-a-worker.md)).

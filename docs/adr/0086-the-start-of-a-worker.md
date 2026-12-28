@@ -1,6 +1,6 @@
 # The start of a worker
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-28
 
 ## Context
@@ -160,9 +160,8 @@ Limits are inserted in the order of their names, then rates in the order
 of their names, and recurrences in the order of their task types. Two
 workers that start at once then wait for each other and do not deadlock.
 At `REPEATABLE READ` the one that waited fails with `40001` whatever the
-order is, and repeats its insert.
-When two types declare a limit for one resource, the one registered first
-is inserted, as today.
+order is, and repeats its insert. When two types declare a limit for one
+resource, the one registered first is inserted, as today.
 
 ### The time limit
 
@@ -352,25 +351,16 @@ inserted.
   ADR 0059, whose text says that `runWorker` throws when the recurrences
   cannot be inserted, ADR 0079 and ADR 0084.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-28)
 
-Each with the proposal this draft follows.
+All as proposed.
 
-1. Who repeats: the worker in the core (proposed), or the Java facade and
-   the starter, which start an ended worker again.
-2. What is repeated: every `Exception` (proposed), or only states known to
-   pass, among them `40P01` and `40001`.
-3. For how long: until it succeeds or the worker is stopped (proposed), or
-   up to a number of attempts or a duration, after which the worker ends.
-4. The pause: `pollInterval` (proposed), a growing pause, or an option of
-   its own.
-5. The claim before the limits are in: it waits (proposed), or the worker
-   polls without them.
-6. The recurrences: beside the poll (proposed), or before it like the
-   limits, which keeps one step and holds back every task for a fault of
-   the recurrence table.
-7. The time limit of the insert: that of the worker's other transactions
-   (proposed), or none, as ADR 0084 decided.
-8. The order of the inserts: by name (proposed), or as registered, where
-   the repeat resolves the deadlock after the second PostgreSQL waits by
-   default before it looks for one.
+1. The worker in the core repeats the insert.
+2. It repeats after every `Exception`.
+3. It repeats until the insert succeeds or the worker is stopped.
+4. The pause between two attempts is `pollInterval`.
+5. The claim waits until the limits and rates are in their tables.
+6. The recurrences are inserted beside the poll and do not hold it back.
+7. The insert has the time limit of the worker's other transactions. This
+   changes ADR 0084.
+8. The inserts run in the order of the names.

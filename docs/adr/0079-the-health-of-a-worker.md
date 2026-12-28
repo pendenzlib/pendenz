@@ -410,3 +410,9 @@ decision:
   so up to two intervals passed after a failed poll, and one failure could
   be reported as `DOWN`. It waits for the rest of the interval now, which
   is the upper bound `WorkerWakeUpStrategy` promises.
+
+Note of 2026-12-28: a limit, rate or recurrence that cannot be inserted no
+longer ends the worker, which repeats the insert. Until the limits and
+rates are in their tables the worker has an open poll and is reported
+after the tolerance. An `Error` still ends it
+([ADR 0086](0086-the-start-of-a-worker.md)).
