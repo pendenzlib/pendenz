@@ -84,22 +84,73 @@ connection and never answers, `DataSource.getConnection()` of the driver
 had not returned after 12 s. With `loginTimeout=2` it failed after
 2.0 s.
 
+**The idle limit** ends the session: after a pause beyond it the next
+statement failed with `25P03`, and the connection was closed.
+
 **Cost**, one open connection to a local server, a transaction of one
-`SELECT 1`, median of 3,000, the variants in turn:
+`SELECT 1`, median of 3,000, the variants in turn. All but the first
+also set the network limit:
 
 | First statement | Median |
 |---|---|
-| the isolation level, as today | 246 µs |
-| with `SET LOCAL` of two settings | 269 µs |
-| with `SET LOCAL` of two settings, and the network limit | 268 µs |
-| with two settings that keep a smaller one, and the network limit | 336 µs |
+| the isolation level, as today | 257 µs |
+| with `SET LOCAL` of the three settings below | 294 µs |
+| with the three settings, a smaller one of the session kept | 443 µs |
 
-The statement that keeps a smaller value was run in sessions with
-`statement_timeout` at 0, 500 ms, 5 s, 2 min and 1 h and a limit of
-20 s: it gave 20 s, 500 ms, 5 s, 20 s and 20 s, and each session had
-its own value again after the commit.
+### Measured in the review
 
-Not measured: a pooler between the driver and the server, a statement of
+Measured on 2026-12-28 in the same way, the rules below with a prototype
+of them in the worker and in `DataSourceConnectionProvider`. One run per
+case.
+
+**A lock on the table is not a failure of a row.** `CREATE INDEX` takes a
+`SHARE` lock, under which due tasks can be read and not promoted. 1,000
+due tasks, the lock held for 12 s:
+
+| Limit | After the release |
+|---|---|
+| none | all promoted after 68 ms |
+| `statement_timeout` 500 ms | 7 still `SCHEDULED` after 6 s, set aside for a minute by the repair pass of ADR 0050 |
+| with `lock_timeout` 450 ms, and `55P03` not taken for a failure of a row | all promoted after 40 ms |
+
+The same lock for 3.3 s while a handler ends, `lockTimeout` 4 s, a limit
+of 1 s:
+
+| Limit | Runs of the handler | Attempts |
+|---|---|---|
+| none | 1 | 1 |
+| `statement_timeout` alone | 2 | 2 |
+| with `lock_timeout`, the write repeated after `55P03` | 1 | 1 |
+
+In the second row the repeats of the write ended at half the lock
+timeout, and the worker recorded a failed attempt for a handler that had
+succeeded (ADR 0048).
+
+**The start.** The table of the limits locked for 2 s while a worker
+started, with a limit of 500 ms for the insert of the declared limits:
+the worker ended with `57014` and ran nothing. Without a limit it ran its
+task after the release.
+
+**Which limit ends a wait for a lock**, with a limit of 1 s:
+
+| `statement_timeout` / `lock_timeout` of the session | In the transaction | Ends with |
+|---|---|---|
+| 0 / 0 | 1 s / 900 ms | `55P03` after 902 ms |
+| 300 ms / 0 | 300 ms / 270 ms | `55P03` after 272 ms |
+| 0 / 200 ms | 1 s / 200 ms | `55P03` after 200 ms |
+| 1 h / 1 h | 1 s / 900 ms | `55P03` after 900 ms |
+
+**The way through a wrapper.** A provider written as
+`ConnectionProvider by inner` that overrides `runInTransaction`: a new
+overload with a default goes to `inner` and passes the override by
+(shown with an interface of the same form). With the limit in the
+coroutine context, the override ran and the limit was in effect, also in
+`runInReadTransaction`.
+
+**A trigger that waits for a lock for one row**, held for 6 s: no other
+task ran meanwhile, with and without the limits.
+
+Not measured: the rule for `25P03`, a pooler between the driver and the server, a statement of
 the queue that takes longer than the proposed limit, the throughput of a
 worker with the limits, and a host that is switched off. The proxy
 stands for the last one.
@@ -107,29 +158,29 @@ stands for the last one.
 ## Decision
 
 A transaction that a worker opens for itself has a time limit, a third
-of the lock timeout and at least one second unless set. The server ends a statement or an idle
-transaction that reaches it, and the client gives up one second later,
-when no answer has come.
+of the lock timeout unless set. The server ends a wait for a lock, a
+statement or an idle transaction that reaches it, and the client gives
+up one second later, when no answer has come. A wait for a lock that ends
+this way is not taken for a failure of the rows in the transaction.
 
 ### The option
 
 `WorkerOptions.transactionTimeout`, a `Duration`, null by default.
 
-- Null means a third of `lockTimeout`, and at least one second: 20 s
-  with the defaults, one second for a `lockTimeout` of 500 ms.
+- Null means a third of `lockTimeout`: 20 s with the defaults. It is at
+  least one second, and never more than half of `lockTimeout`: 1 s for a
+  `lockTimeout` of 2.5 s, 250 ms for one of 500 ms.
 - Zero turns the limit off.
 - Any other value is at least 1 ms and at most half of `lockTimeout`;
   the options refuse others when they are built.
 
-The lower bound of the default keeps a short lock timeout, as tests use
-it, from ending polls that are only slow for a moment. Below a
-`lockTimeout` of three seconds it leaves less room for a second try.
-
-A third leaves that room (derived, with the defaults). A
+A third leaves room for a second try (derived, with the defaults). A
 heartbeat that hangs fails 21 s after it began, and the next one begins
 5 s later, 31 s after the last renewal of a lock that holds for 60 s. A
 write of an outcome that hangs once is repeated, because its repeats
-end at half the lock timeout (ADR 0048).
+end at half the lock timeout (ADR 0048). The second of the default keeps
+a short lock timeout, as tests use it, from ending polls that are only
+slow for a moment; below three seconds it leaves less of that room.
 
 The value limits each statement and each pause between two statements,
 not the sum of a transaction. A poll whose statements are all slow can
@@ -141,33 +192,51 @@ take longer than the limit.
   expired locks;
 - both heartbeats, the write of an outcome, the write of the row alone
   after it, and the release of a claim;
-- what a worker does at its start: the settings declared in code, the
-  comparison of the clocks, the isolation level, the schedules;
+- the comparison of the clocks, the check of the isolation level and the
+  schedules at the start of a worker;
 - every part of the maintenance sweep;
 - the pass for cycles, except the start of a planned cycle.
 
 `runPending` and `runMaintenance` take the same options and limit the
 same steps.
 
-Two transactions of a worker have no limit, because a query of the
-application runs in them, whose duration the library cannot judge:
+Three steps of a worker have no limit. In the first two runs a
+query of the application, whose duration the library cannot judge:
 
 - the start of a planned cycle (ADR 0057);
 - the write of an outcome with which a handler starts a cycle
-  (ADR 0047).
+  (ADR 0047);
+- the insert of the limits, rates and recurrences declared in code, at
+  the start. A failure there ends the worker today, and the lifecycle of
+  `pendenz-spring-boot` does not start it again. With a limit, a table
+  that is locked for a while would end the worker.
+
+Other code of the application does run in limited transactions: a
+`ClaimStrategy` in the poll, a retry policy where an expired lock is
+recorded. A pause in it counts towards the idle limit.
 
 ### How the limit reaches the connection
 
-`TaskStore` and `ConnectionProvider` each get an overload:
+The worker puts the limit into the coroutine context of the one call:
 
 ```kotlin
-public suspend fun <T> runInTransaction(timeout: Duration, block: (Connection) -> T): T = runInTransaction(block)
+public class TransactionTimeLimit(public val duration: Duration) :
+    AbstractCoroutineContextElement(TransactionTimeLimit) {
+    public companion object Key : CoroutineContext.Key<TransactionTimeLimit>
+}
 ```
 
-The default ignores the limit, so a store or a provider of an
-application compiles and works as before. `JdbcTaskStore` hands the
-limit on. `DataSourceConnectionProvider` applies it, and so does
-`SpringConnectionProvider` where it opens the transaction itself.
+`runInTransaction` and `runInReadTransaction` keep their signatures. The
+element is set around the call and not around the worker, so a handler
+and what it calls do not see it. A store or a provider that wraps another
+one passes it on without doing anything.
+
+`DataSourceConnectionProvider` reads the element and applies it, and
+`SpringConnectionProvider` does where it opens the transaction itself. A
+provider of an application can read it; one that does not works as
+before, without a limit. `BlockingConnectionProvider` of the Java facade
+has no coroutine context and does not see it. Its KDoc says so, and that
+the provider sets limits of its own.
 
 The provider does this, in this order:
 
@@ -175,19 +244,35 @@ The provider does this, in this order:
    second with `Connection.setNetworkTimeout`, unless the connection has
    a smaller one. This sends nothing.
 2. It extends the first statement of the transaction, which sets the
-   isolation level (ADR 0080), by `statement_timeout` and
-   `idle_in_transaction_session_timeout`, both for this transaction
-   only. A smaller value of the session stays:
+   isolation level (ADR 0080), by three settings that hold for this
+   transaction only:
+
+   | Setting | Value |
+   |---|---|
+   | `statement_timeout` | the limit |
+   | `idle_in_transaction_session_timeout` | the limit |
+   | `lock_timeout` | nine tenths of the `statement_timeout` in effect |
+
+   A smaller value of the session stays, for each of the three:
 
    ```sql
    SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
-   SELECT set_config('statement_timeout', least(nullif(extract(epoch from
-              current_setting('statement_timeout')::interval) * 1000, 0), 20000)::bigint::text, true),
-          set_config('idle_in_transaction_session_timeout', least(nullif(extract(epoch from
-              current_setting('idle_in_transaction_session_timeout')::interval) * 1000, 0), 20000)::bigint::text, true);
+   SELECT set_config('statement_timeout', s::bigint::text, true),
+          set_config('idle_in_transaction_session_timeout', i::bigint::text, true),
+          set_config('lock_timeout', least(l, greatest(s * 0.9, 1))::bigint::text, true)
+   FROM (SELECT
+       least(nullif(extract(epoch from
+           current_setting('statement_timeout')::interval) * 1000, 0), 20000) AS s,
+       least(nullif(extract(epoch from
+           current_setting('idle_in_transaction_session_timeout')::interval) * 1000, 0), 20000) AS i,
+       nullif(extract(epoch from
+           current_setting('lock_timeout')::interval) * 1000, 0) AS l) AS own;
    ```
 
-   Both go to the server in one round trip, as the first does today.
+   Both statements go to the server in one round trip, as the first does
+   today. `lock_timeout` is the smaller one so that a wait for a lock
+   ends with a state of its own, `55P03`, and not with that of a slow
+   statement.
 3. It runs the block and commits.
 4. It puts the network limit back to what it was. That fails on a
    connection the driver has closed, and the failure is ignored.
@@ -199,12 +284,14 @@ limit on the server still applies, and the provider logs one line at
 
 ### What happens at the limit
 
-The step fails as it does today for any other error of the database, and
-no new handling is added:
-
-- **The database answers** with `57014`: the transaction is rolled back
-  and the connection goes back to its pool. A promotion that is ended
-  this way is repeated in halves (ADR 0050).
+- **A wait for a lock ends** with `55P03`: the transaction is rolled back
+  and the connection goes back to its pool. What the worker does next is
+  below.
+- **A slow statement ends** with `57014`, and the connection goes back
+  as well. The step fails as it does today at a `statement_timeout` of
+  the application: a promotion is repeated in halves (ADR 0050).
+- **An idle transaction ends** with its session, and the next statement
+  fails with `25P03`. A pool replaces the connection.
 - **No answer comes**: the driver closes the connection and throws with
   a state of class `08`. A pool replaces the connection.
 - **The poll** is logged at `ERROR` at most once per
@@ -213,8 +300,29 @@ no new handling is added:
 - **A heartbeat** is logged at `WARN` and repeated after
   `heartbeatInterval`.
 - **An outcome** is written again for up to half the lock timeout, then
-  the row alone (ADR 0048). Neither state is a refusal, so
-  `refusedWriteRetryPeriod` does not end the repeats.
+  the row alone (ADR 0048), unless it waited for a lock. None of the
+  states is a refusal, so `refusedWriteRetryPeriod` does not end the
+  repeats.
+
+### A wait for a lock is no failure of a row
+
+Today every answer of the database with an SQL state outside class `08`
+counts as one that can come from the row. For `55P03` and `25P03` that
+no longer holds:
+
+- **The poll** fails without a pass. No task is set aside and no expired
+  lock is tried one by one (this changes ADR 0049 and ADR 0050).
+- **A pass that is under way** ends, as it does when the database does
+  not answer.
+- **An outcome** that failed with `55P03` is written again for as long as
+  it fails with it, with the pauses of ADR 0048, at most 5 s. Half the
+  lock timeout ends the repeats only after another failure (this changes
+  ADR 0048). Today the write waits for the lock just as long.
+- **The row alone**, written after another failure, has one try as today.
+
+This also holds for a `lock_timeout` the application has set itself.
+
+### A commit without an answer
 
 When the answer to a commit is lost, the client cannot tell whether it
 took place. Today a connection that breaks at that moment has the same
@@ -231,6 +339,9 @@ effect. Read from the code:
 - **Calls of the application**: `enqueue`, the operator calls, the reads
   and `cycles.start` have no limit of the library. They run while a
   request of the application waits, and the application limits them.
+- **A lock that is held** still stops what needs it: a table lock the
+  polls and the outcomes, a lock that a trigger waits for the poll that
+  promotes the row. The worker goes on once it is released.
 - **A transaction the provider joins** keeps the settings of the
   application, also for `runPending` inside it.
 - **The opening of a connection** belongs to the `DataSource`. A login
@@ -262,12 +373,25 @@ Against PostgreSQL, without the proxy:
 - a session holds the claim lock for several limits: no session of the
   worker is left waiting on the server, and a task runs after the
   release;
+- the table under a `SHARE` lock for several limits: after the release
+  every due task runs, none waits for the end of a time aside, and an
+  expired lock is recorded;
+- the same lock while a handler ends, for longer than half the lock
+  timeout: the task ends `SUCCEEDED` with one attempt;
+- a promotion and an outcome that a trigger ends with `57014`: halves and
+  the row alone, as today;
+- the limit table locked for longer than the limit at the start: the
+  worker runs its task after the release;
+- a provider written with `by` that overrides `runInTransaction`: its
+  override runs in the poll of a worker, and the limit is in effect;
+- a transaction that a handler opens has no limit;
 - a transaction of the provider stays idle beyond its limit with the
   claim lock: another worker claims;
 - a planned cycle and a cycle started by a handler, each with a query
   that takes longer than the limit: both start;
 - `DataSourceConnectionProvider`: the limit inside the transaction,
-  smaller settings of the session and of the connection kept, and both
+  also in `runInReadTransaction`, smaller settings of the session and of
+  the connection kept, a wait for a lock that ends with `55P03`, and all
   as before afterwards; a connection that refuses `setNetworkTimeout`
   runs the block;
 - `SpringConnectionProvider`: the same outside a transaction; inside one
@@ -275,13 +399,12 @@ Against PostgreSQL, without the proxy:
 
 Without a database:
 
-- `WorkerOptions`: the default follows `lockTimeout` and stays at one
-  second below three seconds of it, zero is accepted,
-  half the lock timeout is accepted and a value above it refused, on the
-  builder as well;
-- a store that does not override the overload runs a worker as before;
-- the contract test of both stores: the overload commits, and rolls back
-  when the block throws.
+- `WorkerOptions`: the default is a third of `lockTimeout`, one second at
+  2.5 s and half of it at 500 ms; zero is accepted, half the lock timeout
+  is accepted and a value above it refused, on the builder as well;
+- a store that ignores the element runs a worker as before, the in-memory
+  store among them;
+- a Java provider runs a worker as before.
 
 ## Rejected alternatives
 
@@ -295,11 +418,21 @@ Without a database:
   and worker (derived), until the connections of the server are used up.
 - **The limits of the server alone.** They end a wait for a lock and a
   slow statement. An answer that never arrives still blocks the client.
+- **`statement_timeout` without `lock_timeout`.** One setting less. A
+  wait for a lock then has the state of a slow statement, and the
+  measurement shows healthy tasks set aside and a handler that ran twice.
+- **An overload of `runInTransaction` with the limit** on `TaskStore` and
+  `ConnectionProvider`. The limit is visible in the signature. A wrapper
+  of an application written with `by` is passed by without a sign, and
+  `runInReadTransaction` needs an overload as well.
+- **Ending the repeats of an outcome behind a lock** at the lock timeout.
+  It bounds a stop. The success of the handler is then lost, and the
+  handler runs again.
 - **`lock_timeout` in place of `statement_timeout`.** It ends the wait
   for a lock and not a slow statement. The client would give up on such a
   statement while the server goes on with it.
 - **`transaction_timeout`.** One setting for the whole transaction in
-  place of two. PostgreSQL has it from version 17 on, and the library
+  place of three. PostgreSQL has it from version 17 on, and the library
   supports 15 and 16.
 - **A coroutine timeout around the step.** It cancels the coroutine and
   not the thread that waits in the driver. The step would return only
@@ -308,7 +441,7 @@ Without a database:
   needs a thread or a timer per transaction and leaves the session on
   the server, as the network limit does.
 - **A limit for every transaction of the provider**, as a parameter of
-  its constructor. No overload on two interfaces. It would end the query
+  its constructor. No element in the context. It would end the query
   of a cycle and calls of the application, which the provider cannot
   tell from a poll.
 
@@ -320,36 +453,52 @@ Without a database:
 - Workers that wait for the claim lock of a host that disappeared get it
   after 20 s with the defaults, in place of the time the server needs to
   notice (derived).
-- A stop can take longer than `shutdownTimeout` by the time a write of
-  an outcome takes at its limits. With the defaults that is about 63 s
-  (derived: two tries of 21 s and the write of the row alone). Today it
-  has no bound.
+- A stop during a silent connection can take longer than
+  `shutdownTimeout` by the time a write of an outcome takes at its
+  limits. With the defaults that is about 63 s (derived: two tries of
+  21 s and the write of the row alone), and 21 s more for the next
+  occurrence of a schedule. Today it has no bound.
+- A stop still has no bound while a lock on the table is held, during the
+  start of a planned cycle and during the write of an outcome that starts
+  a cycle. On a silent connection the last two hang as today, and so does
+  the insert of declared settings at the start.
 - **A step whose statement takes longer than the limit now fails each
   time.** A poll that needs 25 s, on a table without the generated
   indexes for example, claims today and would claim nothing, with an
   entry at `ERROR`. The application adds the index, or sets
   `transactionTimeout` to zero. ADR 0050 measured 85 ms for a
-  promotion of 10,000 tasks on a table with the indexes.
+  promotion of 10,000 tasks on a table with the indexes. An outcome with
+  such a statement, in a trigger for example, is recorded as a failed
+  attempt although the handler succeeded.
 - A change of the table that holds its lock for longer than the limit
   makes polls, heartbeats and outcomes fail and repeat where they wait
-  today. The locks of running tasks are not renewed in either case.
-- Every limited transaction costs 90 µs more on a local server, 22 µs
+  today. The locks of running tasks are not renewed in either case. After
+  the release an outcome follows within its pause, at most 5 s later.
+- A poll that fails behind the claim lock rolls its promotion back and
+  repeats it, up to 10,000 rows each time (read from the code).
+- An application with a `lock_timeout` of its own: a row whose promotion
+  always reaches it, behind a trigger for example, is no longer set aside
+  and fails every poll until the lock is released.
+- Every limited transaction costs 186 µs more on a local server, 37 µs
   if smaller settings were not kept, and no further round trip.
-- Louder: polls and heartbeats that hang today log their failure.
-- A provider of an application has no limit until it implements the
-  overload.
+- Louder: polls and heartbeats that hang today log their failure. An
+  outcome behind a lock logs one `WARN` per try, about one in 20 s and
+  task with the defaults.
+- A provider of an application that opens its own connections, a Java
+  provider included, has no limit until it sets one.
 - A database behind a dialect of an application that does not know the
-  two settings refuses the transactions of a worker with
+  settings refuses the transactions of a worker with
   `DataSourceConnectionProvider`. With the option at zero they run as
   today.
 - Public API added: `WorkerOptions.transactionTimeout` with its builder
-  setter, and one overload each on `TaskStore` and `ConnectionProvider`.
-  With Spring Boot the key is `pendenz.worker.transaction-timeout`.
-  Nothing is removed.
-- ADR 0017, ADR 0048 and ADR 0080 get a note. Documents: the table of
-  worker options and "When the database does not answer" in
-  `docs/guide.md`, the stop of a worker in `docs/concepts.md`,
-  `docs/spring.md`, the KDoc of both interfaces, the changelog.
+  setter, and `TransactionTimeLimit`. With Spring Boot the key is
+  `pendenz.worker.transaction-timeout`. Nothing is removed, and no
+  interface changes.
+- ADR 0017, ADR 0048, ADR 0049, ADR 0050 and ADR 0080 get a note.
+  Documents: the table of worker options and "When the database does not
+  answer" in `docs/guide.md`, the stop of a worker in `docs/concepts.md`,
+  `docs/spring.md`, the KDoc of `ConnectionProvider`, `TaskStore` and
+  `BlockingConnectionProvider`, the changelog.
 
 ## Open decisions
 
@@ -359,18 +508,25 @@ Each with the proposal this draft follows.
    (proposed); off by default; only documented.
 2. **Where the limit acts**: on the server and on the network
    (proposed); on one of the two.
-3. **The default**: a third of `lockTimeout`, at least one second
-   (proposed); a third without a lower bound; a fixed duration such as
-   30 s, which does not follow a short lock timeout.
-4. **The upper bound**: half of `lockTimeout`, and zero for off
-   (proposed); no upper bound, which allows a poll of several minutes
-   and gives up the second try of a heartbeat.
-5. **A smaller setting of the session**: is kept, for 68 µs per
+3. **The value**: a third of `lockTimeout` by default, at most half of
+   it, zero for off (proposed); a fixed default such as 30 s, which does
+   not follow a short lock timeout; no upper bound, which gives up the
+   second try of a heartbeat.
+4. **A smaller setting of the session**: is kept, for 149 µs per
    transaction (proposed); is overwritten by `SET LOCAL`.
-6. **The maintenance sweep and the pass for cycles**: the same limit as
-   the poll (proposed); no limit; an option of their own.
-7. **A driver without a network limit**: one `WARN`, and the
-   transaction runs (proposed); the transaction fails.
-8. **The names**: `transactionTimeout` and an overload of
-   `runInTransaction` (proposed); `databaseTimeout`; a function of its
-   own such as `runInLimitedTransaction`.
+5. **The steps**: the sweep and the pass for cycles have the limit of the
+   poll, the insert of declared settings has none (proposed); a limit for
+   the insert as well, with a start that is repeated, which is a decision
+   of its own.
+6. **A wait for a lock**: is no failure of a row, which changes ADR 0049
+   and ADR 0050 (proposed); is treated as today.
+7. **An outcome behind a lock**: is written again until the lock is
+   released (proposed); until the lock timeout has passed.
+8. **The way to the provider, and the names**: the element
+   `TransactionTimeLimit` in the coroutine context, and
+   `transactionTimeout` as the option (proposed); an overload of
+   `runInTransaction`.
+9. **A Java provider**: gets no limit, and its KDoc says so (proposed); a
+   method of its own on `BlockingConnectionProvider`.
+10. **A driver without a network limit**: one `WARN`, and the transaction
+    runs (proposed); the transaction fails.
