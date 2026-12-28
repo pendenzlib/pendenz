@@ -413,7 +413,8 @@ Before 1.0, a minor version may break the API; every break is named here.
   value and `TaskSql` takes `readPayload` after `releaseClaim`. The claim
   statements and `lockTasksWithExpiredLock` return a column
   `payload_left_out`; `false` is right for a dialect that returns every
-  payload. A payload column of that name is refused.
+  payload. A column of that name, of the payload or of the queue, is
+  refused.
 - **A worker gives up on a transaction of its own that waits too long for
   the database** (ADR 0084), 20 seconds with the defaults, and tries the
   step again. A step whose statement always takes longer, such as a poll

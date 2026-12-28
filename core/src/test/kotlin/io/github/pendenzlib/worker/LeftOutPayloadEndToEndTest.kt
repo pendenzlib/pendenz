@@ -23,8 +23,11 @@ import io.github.pendenzlib.testing.awaitStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
@@ -67,6 +70,32 @@ class LeftOutPayloadEndToEndTest {
         ): Map<String, Any?>? {
             beforeRead(transaction, readCount.incrementAndGet())
             return inner.readPayload(transaction, id, expectedVersion)
+        }
+    }
+
+    /**
+     * Runs a transaction on the calling thread, without switching the dispatcher, and [afterRead] once a
+     * transaction that called [markPayloadRead] is committed, with the coroutine that asked for it. The mark
+     * belongs to the thread, so that the poll beside the read does not take it.
+     */
+    private class CallingThreadConnectionProvider(
+        private val afterRead: (reader: Job) -> Unit,
+    ) : ConnectionProvider {
+        private val isPayloadRead = ThreadLocal.withInitial { false }
+
+        fun markPayloadRead() = isPayloadRead.set(true)
+
+        override suspend fun <T> runInTransaction(block: (Connection) -> T): T {
+            val result =
+                db.dataSource.connection.use { connection ->
+                    connection.autoCommit = false
+                    block(connection).also { connection.commit() }
+                }
+            if (isPayloadRead.get()) {
+                isPayloadRead.remove()
+                afterRead(currentCoroutineContext().job)
+            }
+            return result
         }
     }
 
@@ -374,6 +403,61 @@ class LeftOutPayloadEndToEndTest {
             }
 
         @Test
+        fun `read - task cancelled at its end, provider on the calling thread - CANCELLED, the handler does not run`() =
+            runBlocking<Unit> {
+                // Arrange
+                val operator = queue(observe())
+                val id = operator.enqueue(sendLetterType, large)
+                val connections =
+                    CallingThreadConnectionProvider { reader ->
+                        runBlocking { operator.cancel(id) }
+                        awaitCancellation(reader)
+                    }
+                val store = observe(connections) { _, _ -> connections.markPayloadRead() }
+
+                // Act
+                queue(store).runPending(options.toBuilder().transactionTimeout(Duration.ZERO).build())
+
+                // Assert
+                assertThat(readRow()).isEqualTo("CANCELLED 1")
+                assertThat(store.readCount).hasValue(1)
+                assertThat(handled).isEmpty()
+            }
+
+        @Test
+        fun `stop - at the end of a read, provider on the calling thread - PENDING again, the handler does not run`() =
+            runBlocking<Unit> {
+                // Arrange
+                val worker = AtomicReference<Job>()
+                val connections =
+                    CallingThreadConnectionProvider { reader ->
+                        worker.get().cancel()
+                        awaitCancellation(reader)
+                    }
+                val store = observe(connections) { _, _ -> connections.markPayloadRead() }
+                val pendenz = queue(store)
+                worker.set(
+                    pendenz.startWorker(
+                        CoroutineScope(SupervisorJob() + Dispatchers.Default),
+                        options
+                            .toBuilder()
+                            .shutdownTimeout(Duration.ZERO)
+                            .transactionTimeout(Duration.ZERO)
+                            .build(),
+                    ),
+                )
+
+                // Act
+                pendenz.enqueue(sendLetterType, large)
+
+                // Assert
+                await atMost Duration.ofSeconds(10) untilAsserted { assertThat(worker.get().isCompleted).isTrue() }
+                assertThat(readRow()).isEqualTo("PENDING 1")
+                assertThat(store.readCount).hasValue(1)
+                assertThat(handled).isEmpty()
+            }
+
+        @Test
         fun `stop - while a read is repeated - PENDING again with the attempt counted`() =
             runBlocking<Unit> {
                 // Arrange
@@ -391,6 +475,10 @@ class LeftOutPayloadEndToEndTest {
 
                 assertThat(readRow()).isEqualTo("PENDING 1")
             }
+    }
+
+    private fun awaitCancellation(reader: Job) {
+        await atMost Duration.ofSeconds(10) untilAsserted { assertThat(reader.isCancelled).isTrue() }
     }
 
     private fun noConnection() = SQLTransientConnectionException("Connection is not available, request timed out")

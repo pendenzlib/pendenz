@@ -7,6 +7,8 @@ import io.github.pendenzlib.ValidatedTaskResult
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.toContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 import java.time.Clock
 import java.time.Duration
@@ -46,6 +48,8 @@ internal class HandlerRun<ID : Any>(
     suspend fun run(): ValidatedTaskResult? {
         val payload = if (task.isPayloadLeftOut) payloadReader.read(task) ?: return null else task.payload
         if (task.isPayloadLeftOut) {
+            // Neither the read nor withTimeout has to notice a cancellation, and the handler must not begin after one
+            currentCoroutineContext().ensureActive()
             startedAt = clock.instant()
             context = createContext()
         }

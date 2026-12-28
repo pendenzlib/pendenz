@@ -8,6 +8,7 @@ import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.schema.ResourceLimitTable
+import io.github.pendenzlib.schema.TaskColumnMapping
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.store.ClaimGroup
 import io.github.pendenzlib.store.ClaimedTask
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.sql.SQLException
 import java.time.Instant
 
@@ -486,6 +488,22 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
             val provider = DataSourceConnectionProvider(db.dataSource)
 
             val attempt = ThrowingCallable { JdbcTaskStore(TaskTable(IdType.BIGINT, "refund"), provider, clashing) }
+
+            assertThatThrownBy(attempt)
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageContaining("payload_left_out")
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = ["payload_left_out", "Payload_Left_Out"])
+        fun `construction - queue column named like the column of the claim - throws IllegalArgumentException`(
+            name: String,
+        ) {
+            // Arrange
+            val table = TaskTable(name = "refund", columnMapping = TaskColumnMapping(lane = name))
+            val provider = DataSourceConnectionProvider(db.dataSource)
+
+            val attempt = ThrowingCallable { JdbcTaskStore(table, provider, columns) }
 
             assertThatThrownBy(attempt)
                 .isInstanceOf(IllegalArgumentException::class.java)

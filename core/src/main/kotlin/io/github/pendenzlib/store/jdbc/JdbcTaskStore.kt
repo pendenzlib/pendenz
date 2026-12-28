@@ -58,8 +58,8 @@ import java.time.OffsetDateTime
  *   (ADR 0060).
  * @param recurrenceTable the recurrence table mapping of the cycles, or null when recurring cycles are not
  *   enabled (ADR 0059); needs [cycleTable].
- * @throws IllegalArgumentException when a payload column has the name of a column of the queue or the name
- *   `payload_left_out`, which the claim returns itself.
+ * @throws IllegalArgumentException when a payload column has the name of a column of the queue, or a column
+ *   of either kind the name `payload_left_out`, which the claim returns itself.
  */
 @Suppress("TooManyFunctions", "LongParameterList") // one function per store operation, one parameter per table
 public class JdbcTaskStore<ID : Any>
@@ -86,8 +86,9 @@ public class JdbcTaskStore<ID : Any>
         init {
             requireNoQueueColumnNames(taskTable, payloadColumns)
             // The driver finds a column of a result whatever its case
-            require(payloadColumns.none { it.name.equals(TaskSql.PAYLOAD_LEFT_OUT_ALIAS, ignoreCase = true) }) {
-                "the claim returns a column ${TaskSql.PAYLOAD_LEFT_OUT_ALIAS} of its own; rename the payload column"
+            val columnNames = names.columnNames + payloadColumns.map { it.name }
+            require(columnNames.none { it.equals(TaskSql.PAYLOAD_LEFT_OUT_ALIAS, ignoreCase = true) }) {
+                "the claim returns a column ${TaskSql.PAYLOAD_LEFT_OUT_ALIAS} of its own; rename the one in the table"
             }
             require(rateTable == null || limitTable != null) {
                 "rate limits use the claim lock of the resource limits; give a limitTable with the rateTable"
