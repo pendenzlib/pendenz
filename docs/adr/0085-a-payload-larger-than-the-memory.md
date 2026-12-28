@@ -368,3 +368,51 @@ All as proposed.
    store that wraps another by hand meets only at its first large payload.
 9. A custom dialect has to return `payload_left_out`. Not taken: a missing
    column counts as `false`, which hides a statement that was not adapted.
+
+## Noted during implementation (2026-12-28)
+
+Different from the text above:
+
+- **A store does not read the payload columns of a row whose payload was
+  left out.** The driver refuses to convert a null without a type into a
+  number, which a payload column of type `integer` met in the read of
+  expired locks. `ClaimedTask.payload` is empty then.
+- **A provider that ends a read with a `CancellationException` of its own**,
+  a timeout for example, has its read repeated like after any other
+  failure. The write of an outcome does not do that.
+
+Decided without asking:
+
+- Every `text` and `jsonb` column is cast to `text` for the size, so that a
+  column of the application that is an enum or `json` is measured as well.
+  A table without a column of these two types gets no comparison of sizes,
+  and the claim never leaves its payload out.
+- The name `payload_left_out` is refused whatever its case, because the
+  driver finds a column of a result that way. It is public as
+  `TaskSql.PAYLOAD_LEFT_OUT_ALIAS`, beside the other aliases.
+- `isPayloadLeftOut` has no default, so that the compiler reports a custom
+  store that does not set it.
+- `LeftOutPayloadReader`, internal, reads and repeats. `HandlerRun`,
+  internal, holds the payload, the begin, the context and the result of one
+  run; it was split from `TaskRunner`, which had grown past the limits of
+  detekt.
+- A read that finds the row moved on is logged at `WARN`, as a handler that
+  is cancelled for the same reason.
+
+The cases with a small heap, run again with the implementation, each with
+two workers in a row for 12 s; no worker ended:
+
+| Table | Result |
+|---|---|
+| one payload of 60 MB, 3 small tasks | small ones `SUCCEEDED`; the large one `FAILED` after 5 attempts with `java.lang.OutOfMemoryError: Java heap space` |
+| 4 payloads of 30 MB, 20 small tasks | all `SUCCEEDED`; two large ones in the second attempt, two in the third |
+| 100 expired locks with 1 MB each, 3 small tasks | all `SUCCEEDED` |
+| one payload of 60 MB, heap of 1 GB | `SUCCEEDED` |
+
+Counter-check: with the bound raised so that nothing is left out, every
+end-to-end test fails and five of the cases of the store above the bound.
+Three end-to-end tests passed at first, because they did not check that a
+read took place; they do now. With the read of the first draft, in a read
+transaction, without repeats and within the execution timeout, the tests of
+the replica, the timeout, the repeats and the cancel fail, and the test of
+the locked table does not end.

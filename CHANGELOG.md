@@ -10,6 +10,10 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Added
 
+- `TaskStore.readPayload`, `ClaimedTask.isPayloadLeftOut`,
+  `TaskSql.readPayload` with its builder method and
+  `TaskSql.PAYLOAD_LEFT_OUT_ALIAS` (ADR 0085): how a worker reads a payload
+  that the claim left out because of its size.
 - `WorkerOptions.transactionTimeout`, with its builder method and
   `pendenz.worker.transaction-timeout` (ADR 0084): how long a worker waits
   in its own transactions for a statement, a lock or an answer of the
@@ -397,6 +401,19 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Changed
 
+- **A payload that does not fit into the memory is a failed attempt** (ADR
+  0085). Before, the `OutOfMemoryError` rolled the claim back and ended
+  every worker that met the task. A claim leaves out a payload of more
+  than 100,000 bytes, and the worker reads it in a second transaction
+  before the handler, the interceptors and the execution timeout begin.
+  Expired locks are read without their payload.
+- Breaking for custom stores and dialects (ADR 0085): a `TaskStore`
+  implements `readPayload`, also one that wraps another store and forwards
+  its calls by hand. `ClaimedTask` takes `isPayloadLeftOut` as its last
+  value and `TaskSql` takes `readPayload` after `releaseClaim`. The claim
+  statements and `lockTasksWithExpiredLock` return a column
+  `payload_left_out`; `false` is right for a dialect that returns every
+  payload. A payload column of that name is refused.
 - **A worker gives up on a transaction of its own that waits too long for
   the database** (ADR 0084), 20 seconds with the defaults, and tries the
   step again. A step whose statement always takes longer, such as a poll

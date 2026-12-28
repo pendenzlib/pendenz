@@ -1256,6 +1256,12 @@ Both interfaces are public so that a second database can be proven
 outside the core. Before 1.0 they may still break, as [ADR 0035](adr/0035-decisions-a-handler-reports.md) and
 [ADR 0050](adr/0050-a-promotion-that-fails.md) broke them; every break is named in the CHANGELOG.
 
+A store may leave the payload out of a claim and says so with
+`isPayloadLeftOut`; the worker then asks for it with `readPayload` once the
+claim is committed. The JDBC store does so above 100,000 bytes, the
+in-memory store never
+([ADR 0085](adr/0085-a-payload-larger-than-the-memory.md)).
+
 ## Operating with SQL
 
 `PostgresOperatorDdlGenerator.createViews` generates three views for operators: failed

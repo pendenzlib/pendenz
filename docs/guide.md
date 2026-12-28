@@ -1289,20 +1289,30 @@ locks expired, and a second worker ran all four tasks again. With five
 connections each task ran once. A pool that the handlers share is
 therefore larger than the `parallelism` of the worker; `parallelism`
 plus four leaves one for each of the parts above and one for the
-heartbeats and outcomes. `PostgresNotifyWorkerWakeUpStrategy` keeps a
+heartbeats, the outcomes and the reads of
+[large payloads](#how-large-a-payload-may-be). `PostgresNotifyWorkerWakeUpStrategy` keeps a
 further one open.
 
 ### How large a payload may be
 
-The library sets no limit on the size of a payload. The worker reads the
-payloads of up to `parallelism` tasks in one poll. When they do not fit
-into the memory, the `OutOfMemoryError` ends the worker, the claim is
-rolled back, and no attempt is counted: the task stays `PENDING`, and the
-next worker meets it again.
+The library sets no limit on the size of a payload. A poll returns the
+payloads of up to `parallelism` tasks. One of more than 100,000 bytes, as
+text and over all payload columns, is left out there; the worker reads it
+in a transaction of its own before it calls the handler
+([ADR 0085](adr/0085-a-payload-larger-than-the-memory.md)):
 
-Measured with a payload of 60 MB and a heap of 96 MB: the worker ended,
-the one started after it ended as well, and three small tasks behind the
-large one did not run.
+- A payload that does not fit into the memory is a failed attempt with the
+  `OutOfMemoryError` in `last_error`. The retry policy decides, and the
+  task ends `FAILED`. Other tasks run meanwhile.
+- A read that fails for another reason is repeated for up to half the lock
+  timeout, 30 seconds with the default, and is then a failed attempt.
+- The execution timeout and the interceptors begin after the read.
+
+Measured with a payload of 60 MB and a heap of 96 MB: the task ended
+`FAILED` after five attempts, three small tasks behind it succeeded, and
+the worker went on. Each of these attempts fills the memory once, and
+other parts of the application in the same JVM can meet the error at that
+moment. Payloads above the bound also cost a second transaction per run.
 
 - A payload with a reference keeps rows small, see
   [Sensitive data](#sensitive-data).
@@ -1314,8 +1324,10 @@ large one did not run.
   ALTER TABLE billing_task ADD CHECK (octet_length(payload::text) <= 100000);
   ```
 
-- A task that is in the table already is cancelled
-  [with SQL](sql-recipes.md#cancel-a-task).
+- A text of more than 1 GB cannot be built by PostgreSQL. The poll that
+  meets such a task fails each time, and no other task runs until it is
+  cancelled [with SQL](sql-recipes.md#cancel-a-task). The `CHECK` refuses
+  it at the insert.
 
 ## Around every handler
 
@@ -1339,7 +1351,8 @@ val pendenz = Pendenz.create(TaskTable(name = "billing_task")) {
 
 The first interceptor registered is the outermost. They run inside the
 execution timeout and before the outcome is written; what one throws
-counts as if the handler had thrown it. An interceptor sees the task's
+counts as if the handler had thrown it. A
+[large payload](#how-large-a-payload-may-be) is read before them. An interceptor sees the task's
 context, not its payload, and calls `proceed` exactly once: a run it
 skips, or runs twice, is a failed attempt. `runPending()` goes through
 the same interceptors
