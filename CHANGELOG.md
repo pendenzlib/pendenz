@@ -420,7 +420,8 @@ Before 1.0, a minor version may break the API; every break is named here.
   step again. A step whose statement always takes longer, such as a poll
   on a large table without the generated indexes, fails each time until
   `transactionTimeout` is raised or set to zero. Each such transaction
-  sets three timeouts in the round trip that sets its isolation level. The
+  sets three timeouts in the round trip that sets its isolation level.
+  `runPending` and `runMaintenance` limit the same steps. The
   start of a planned cycle, an outcome that starts a cycle and calls of
   the application have no limit.
 - With the Spring Boot starter, a read for the backlog gauges has the same
@@ -457,6 +458,12 @@ Before 1.0, a minor version may break the API; every break is named here.
   not work** (ADR 0079), where it answered 200. A fault of a table meets
   the workers of all instances at once. `management.health.pendenz.enabled=false`
   switches the component off.
+- **`runWorker` no longer throws when a limit, rate or recurrence declared
+  in code cannot be inserted** (ADR 0086). An application that ended its
+  process on that exception finds the failure in the log and in
+  `getWorkerStates()`. The rows are inserted in the order of their names;
+  a process of the version before that starts at the same moment and
+  inserts the same new names in another order can end with a deadlock.
 - **A worker that ended by itself is logged at `ERROR`** by `PendenzJava`
   and the Spring Boot starter (ADR 0079). The exception went to the
   handler for uncaught exceptions of the thread before.
@@ -1228,6 +1235,12 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Fixed
 
+- **A fault of the database at the start no longer ends a worker**
+  (ADR 0086). The insert of the limits and rates declared in code is
+  repeated until it succeeds, and the worker claims no task before.
+  Declared recurrences are inserted beside the polls. Two workers that
+  started at once and inserted the same new names in different orders ended
+  with a deadlock in one of them.
 - **A connection that goes silent no longer stops a worker for good**
   (ADR 0084). The driver waits without a limit unless `socketTimeout` is
   set: a poll that waited on such a connection claimed nothing more, and

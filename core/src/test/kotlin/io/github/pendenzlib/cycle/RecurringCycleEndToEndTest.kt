@@ -12,7 +12,6 @@ import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.PostgresDatabase
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -755,24 +754,6 @@ class RecurringCycleEndToEndTest {
 
                 // Assert
                 assertThat(thrown.exceptionOrNull()).hasStackTraceContaining("anchor")
-            }
-
-        @Test
-        fun `worker - table without the anchor column, recurrence declared - ends with a failure naming the column`() =
-            runBlocking<Unit> {
-                // Arrange
-                withoutTheAnchor()
-                val pendenz = declaring()
-                val failures = CopyOnWriteArrayList<Throwable>()
-                val failing =
-                    CoroutineScope(scope.coroutineContext + CoroutineExceptionHandler { _, e -> failures += e })
-
-                // Act
-                workers += pendenz.startWorker(failing, WorkerOptions(pollInterval = Duration.ofMillis(20)))
-
-                // Assert
-                await atMost Duration.ofSeconds(10) untilAsserted { assertThat(failures).hasSize(1) }
-                assertThat(failures.single()).hasStackTraceContaining("anchor")
             }
 
         @Test

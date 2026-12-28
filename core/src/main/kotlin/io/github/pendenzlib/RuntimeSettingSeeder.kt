@@ -3,6 +3,7 @@ package io.github.pendenzlib
 import io.github.pendenzlib.CancellationUtils.rethrowWhenStopped
 import io.github.pendenzlib.cycle.CycleRecurrenceSetting
 import io.github.pendenzlib.store.TaskStore
+import io.github.pendenzlib.store.TimeLimitedTaskStore
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.slf4j.LoggerFactory
@@ -12,8 +13,11 @@ import org.slf4j.LoggerFactory
  * only where a table has no row yet, so that a change by an operator
  * survives a restart: the limits and rates of the task types (ADR 0017,
  * ADR 0040) and the recurrences of the builder (ADR 0059). Each of the
- * two is done once per queue, once it has worked; a failed attempt is
- * tried again by the next start.
+ * two is done once per queue, once it has worked.
+ *
+ * Rows go in the order of their names, so that two queues that insert the
+ * same new names at once wait for each other and do not deadlock. Every
+ * transaction has the time limit of the worker's own (ADR 0084, ADR 0086).
  */
 internal class RuntimeSettingSeeder<ID : Any>(
     private val store: TaskStore<ID>,
@@ -21,7 +25,10 @@ internal class RuntimeSettingSeeder<ID : Any>(
     private val declaredRecurrences: List<CycleRecurrenceSetting>,
 ) {
     private val log = LoggerFactory.getLogger(RuntimeSettingSeeder::class.java)
-    private val seeding = Mutex()
+
+    // One each: a wait for the recurrence table must not hold back the limits of a worker that starts (ADR 0086)
+    private val limitSeeding = Mutex()
+    private val recurrenceSeeding = Mutex()
 
     @Volatile
     private var limitsSeeded = false
@@ -29,22 +36,22 @@ internal class RuntimeSettingSeeder<ID : Any>(
     @Volatile
     private var recurrencesSeeded = false
 
-    /** For a worker and `runPending`: a failure is the caller's. */
-    suspend fun insertAll() {
-        insertLimitsAndRates()
-        insertRecurrences()
+    /** For `runPending`: a failure is the caller's. */
+    suspend fun insertAll(options: WorkerOptions) {
+        insertLimitsAndRates(options)
+        insertRecurrences(options)
     }
 
-    private suspend fun insertLimitsAndRates() {
+    suspend fun insertLimitsAndRates(options: WorkerOptions) {
         val limits = store.resourceLimits ?: return
         if (limitsSeeded) return
-        seeding.withLock {
+        limitSeeding.withLock {
             if (limitsSeeded) return
-            val defaults = registry.types.mapNotNull { it.resource.defaultLimit }
-            val defaultRates = registry.types.mapNotNull { it.resource.defaultRate }
+            val defaults = registry.types.mapNotNull { it.resource.defaultLimit }.sortedBy { it.name }
+            val defaultRates = registry.types.mapNotNull { it.resource.defaultRate }.sortedBy { it.name }
             val rates = store.resourceRates
             if (defaults.isNotEmpty() || (rates != null && defaultRates.isNotEmpty())) {
-                store.runInTransaction { transaction ->
+                TimeLimitedTaskStore.of(store, options).runInTransaction { transaction ->
                     defaults.forEach { limits.seedLimit(transaction, it) }
                     if (rates != null) defaultRates.forEach { rates.seedRate(transaction, it) }
                 }
@@ -53,15 +60,15 @@ internal class RuntimeSettingSeeder<ID : Any>(
         }
     }
 
-    private suspend fun insertRecurrences() {
+    suspend fun insertRecurrences(options: WorkerOptions) {
         if (recurrencesSeeded) return
-        seeding.withLock {
+        recurrenceSeeding.withLock {
             if (recurrencesSeeded) return
             if (declaredRecurrences.isNotEmpty()) {
                 // The builder refuses a declared recurrence on a store without the table
                 val recurrences = checkNotNull(store.cycleRecurrences) { "recurring cycles are not enabled" }
-                store.runInTransaction { transaction ->
-                    declaredRecurrences.forEach { recurrences.seedRecurrence(transaction, it) }
+                TimeLimitedTaskStore.of(store, options).runInTransaction { transaction ->
+                    declaredRecurrences.sortedBy { it.type }.forEach { recurrences.seedRecurrence(transaction, it) }
                 }
             }
             recurrencesSeeded = true
@@ -74,9 +81,9 @@ internal class RuntimeSettingSeeder<ID : Any>(
      * failure is logged and the next call tries again.
      */
     @Suppress("TooGenericExceptionCaught") // a part of the maintenance that fails must not end the others
-    suspend fun insertRecurrencesAndLogFailure() {
+    suspend fun insertRecurrencesAndLogFailure(options: WorkerOptions) {
         try {
-            insertRecurrences()
+            insertRecurrences(options)
         } catch (exception: Exception) {
             rethrowWhenStopped(exception)
             log.error(

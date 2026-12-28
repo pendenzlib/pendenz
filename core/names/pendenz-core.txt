@@ -833,6 +833,10 @@ RetentionRule
 RetryLaterException
 RetryPolicy
 RetryPolicy.calculateNextAttemptTime
+RuntimeSettingInsertRunner
+RuntimeSettingInsertRunner.insertLimitsAndRates
+RuntimeSettingInsertRunner.insertRecurrences
+RuntimeSettingInsertRunner.runUntilSuccess
 RuntimeSettingSeeder
 RuntimeSettingSeeder.insertAll
 RuntimeSettingSeeder.insertLimitsAndRates

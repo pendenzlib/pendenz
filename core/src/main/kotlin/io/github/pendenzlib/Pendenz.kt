@@ -52,9 +52,11 @@ import io.github.pendenzlib.store.jdbc.JdbcTaskStore
 import io.github.pendenzlib.store.memory.InMemoryTaskStore
 import io.github.pendenzlib.worker.DatabaseClockReader
 import io.github.pendenzlib.worker.MaintenancePass
+import io.github.pendenzlib.worker.RuntimeSettingInsertRunner
 import io.github.pendenzlib.worker.Worker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.net.InetAddress
 import java.sql.Connection
@@ -642,13 +644,26 @@ public class Pendenz<ID : Any> private constructor(
     /**
      * Runs a worker until the calling coroutine is cancelled. It is in [getWorkerStates] until this call returns
      * or throws.
+     *
+     * A failure of the database does not end the worker: the step that failed is logged and repeated. So is the insert
+     * of the limits and rates declared in code, before which the worker claims no task (ADR 0086); it is tried again
+     * after each [WorkerOptions.pollInterval], 500 ms by default. An [Error] ends the worker and is thrown here.
+     * A stop waits for a transaction that is under way and for running handlers.
+     *
+     * @throws IllegalArgumentException when the options do not fit the registered task types
      */
     public suspend fun runWorker(options: WorkerOptions = WorkerOptions()) {
         val worker = Worker(workerId, store, registry, clock, options, listener)
         runningWorkers += worker
         try {
-            seeder.insertAll()
-            worker.run()
+            val settingRunner = RuntimeSettingInsertRunner(workerId, seeder, options)
+            // A resource without a row is unlimited, so no task is claimed before (ADR 0086)
+            settingRunner.insertLimitsAndRates()
+            coroutineScope {
+                // No claim reads them, so they do not hold the polls back
+                launch { settingRunner.insertRecurrences() }
+                worker.run()
+            }
         } finally {
             runningWorkers -= worker
         }
@@ -672,7 +687,7 @@ public class Pendenz<ID : Any> private constructor(
      * for driving the queue from a scheduler of your own instead of a worker.
      */
     public suspend fun runPending(options: WorkerOptions = WorkerOptions()): Int {
-        seeder.insertAll()
+        seeder.insertAll(options)
         return Worker(workerId, store, registry, clock, options, listener).runPending()
     }
 
@@ -691,12 +706,17 @@ public class Pendenz<ID : Any> private constructor(
      */
     public suspend fun runMaintenance(options: WorkerOptions = WorkerOptions()): Int {
         val removed = MaintenancePass(store, registry, clock, options, listener).run()
-        seeder.insertRecurrencesAndLogFailure()
+        seeder.insertRecurrencesAndLogFailure(options)
         CyclePass(store, registry, clock, options, listener).run()
         return removed
     }
 
-    /** Starts a worker in [scope] and returns its job; cancel the job to stop. */
+    /**
+     * Starts a worker in [scope] and returns its job; cancel the job to stop. The worker outlives failures of the
+     * database, also at its start; see [runWorker].
+     *
+     * @throws IllegalArgumentException when the options do not fit the registered task types
+     */
     public fun startWorker(
         scope: CoroutineScope,
         options: WorkerOptions = WorkerOptions(),

@@ -14,8 +14,13 @@ import io.github.pendenzlib.WorkerWakeUpStrategy
 import io.github.pendenzlib.claim.ClaimContext
 import io.github.pendenzlib.claim.ClaimRequest
 import io.github.pendenzlib.claim.ClaimStrategy
+import io.github.pendenzlib.claim.FairClaimStrategy
+import io.github.pendenzlib.cycle.CycleRecurrence
+import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.resource.TaskResourceAssignment
+import io.github.pendenzlib.schema.CycleRecurrenceTable
+import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.TaskTable
@@ -259,36 +264,65 @@ class WorkerHealthEndToEndTest {
     }
 
     @Nested
-    inner class EndedWorker {
+    inner class FailingStart {
         @Test
-        fun `health - the insert of a declared limit is refused - DOWN, and one entry at ERROR`() {
+        fun `health - the insert of a declared limit is refused, then allowed - DOWN, then UP without a restart`() {
             // Arrange
             refuseInserts()
 
             // Act
             app.run { context ->
                 // Assert
-                awaitHealth(context, Status.DOWN, "worker ended")
-                val logged = appender.list.toList().single()
-                assertThat(logged.level).isEqualTo(Level.ERROR)
-                assertThat(logged.throwableProxy.message).contains("limits are closed")
+                awaitHealth(context, Status.DOWN, "no successful poll")
+                assertThat(context.health().details.toString()).doesNotContain("limits are closed")
+                allowInserts()
+                awaitSuccessfulPoll(context)
+                assertThat(appender.list).isEmpty()
             }
         }
 
         @Test
-        fun `health - a poll throws an error - DOWN`() {
+        fun `health - only the insert of a declared recurrence is refused - UP beyond the tolerance`() {
+            // Arrange
+            val cycles = db.uniqueName("health_cycle")
+            val recurrences = db.uniqueName("health_recurrence")
+            db.sql(PostgresDdlGenerator.createCycleTable(CycleTable(cycles)))
+            db.sql(PostgresDdlGenerator.createCycleRecurrenceTable(CycleRecurrenceTable(recurrences)))
+            db.sql("ALTER TABLE $recurrences ADD CONSTRAINT closed CHECK (task_type = 'none')")
+
+            // Act
+            app
+                .withUserConfiguration(MailRecurrence::class.java)
+                .withPropertyValues("test.cycles=$cycles", "test.recurrences=$recurrences")
+                .run { context ->
+                    // Assert
+                    awaitSuccessfulPoll(context)
+                    // A fixed wait, since it shows that the health does not turn after the tolerance of 200 ms
+                    Thread.sleep(1_000)
+                    assertThat(context.health().status).isEqualTo(Status.UP)
+                    assertThat(db.count("SELECT count(*) FROM $recurrences")).isZero()
+                }
+        }
+    }
+
+    @Nested
+    inner class EndedWorker {
+        @Test
+        fun `health - a poll throws an error - DOWN, and one entry at ERROR`() {
             app.withUserConfiguration(ErrorInPoll::class.java).run { context ->
                 awaitHealth(context, Status.DOWN, "worker ended")
+                val logged = appender.list.toList().single()
+                assertThat(logged.level).isEqualTo(Level.ERROR)
+                assertThat(logged.throwableProxy.message).contains("com/example/Weights")
             }
         }
 
         @Test
         fun `health - context started again after the worker had ended - UP`() {
-            // Arrange
-            refuseInserts()
-            app.run { context ->
+            app.withUserConfiguration(ErrorInPoll::class.java).run { context ->
+                // Arrange
                 awaitHealth(context, Status.DOWN, "worker ended")
-                allowInserts()
+                context.getBean(ClaimStrategyWithoutItsLibrary::class.java).isLost = false
 
                 // Act
                 context.stop()
@@ -438,6 +472,21 @@ class WorkerHealthEndToEndTest {
             )
     }
 
+    /** The mails also go out every night, declared on the builder. */
+    @Configuration(proxyBeanMethods = false)
+    class MailRecurrence {
+        @Bean
+        fun recurrence(environment: Environment): PendenzCustomizer<Long> =
+            PendenzCustomizer { builder ->
+                builder.enableCycles(CycleTable(environment.getRequiredProperty("test.cycles")))
+                builder.enableRecurringCycles(
+                    CycleRecurrenceTable(environment.getRequiredProperty("test.recurrences")),
+                )
+                builder.cycleSource(MAIL_TYPE) { CycleTaskDefinition.of(listOf(Invoice("2026-0101"))) }
+                builder.cycleRecurrence(MAIL_TYPE, CycleRecurrence.cron("0 3 * * *"))
+            }
+    }
+
     /** Its claims fail, as those against a table without a privilege would. */
     private class FailingClaimStrategy : ClaimStrategy {
         override fun <ID : Any> claim(
@@ -452,18 +501,24 @@ class WorkerHealthEndToEndTest {
         fun claimStrategy(): ClaimStrategy = FailingClaimStrategy()
     }
 
-    /** Ends the worker, which outlives every exception and no error. */
-    private class ClaimStrategyWithoutItsLibrary : ClaimStrategy {
+    /** Ends the worker, which outlives every exception and no error, while it [isLost]. */
+    class ClaimStrategyWithoutItsLibrary : ClaimStrategy {
+        @Volatile
+        var isLost = true
+
         override fun <ID : Any> claim(
             claimContext: ClaimContext<ID>,
             request: ClaimRequest,
-        ): List<ClaimedTask<ID>> = throw NoClassDefFoundError("com/example/Weights")
+        ): List<ClaimedTask<ID>> {
+            if (isLost) throw NoClassDefFoundError("com/example/Weights")
+            return FairClaimStrategy().claim(claimContext, request)
+        }
     }
 
     @Configuration(proxyBeanMethods = false)
     class ErrorInPoll {
         @Bean
-        fun claimStrategy(): ClaimStrategy = ClaimStrategyWithoutItsLibrary()
+        fun claimStrategy(): ClaimStrategyWithoutItsLibrary = ClaimStrategyWithoutItsLibrary()
     }
 
     /** Starts a coroutine beside the wait, supervised, and that coroutine throws. */
