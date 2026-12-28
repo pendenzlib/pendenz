@@ -415,6 +415,42 @@ hold rule and its payload version are applied at the enqueue. With
 Spring Boot, `pendenz.worker.enabled=false` is such a process; without
 the key the starter starts a worker ([Spring](spring.md#the-worker)).
 
+A process can also run some types itself and leave others to another
+process. A worker claims every type registered on its queue, so such a
+process has two queues on the same table: one with the types it runs,
+which starts the worker, and one with the types it only enqueues, which
+starts none:
+
+```kotlin
+val taskTable = TaskTable(name = "billing_task")
+
+val pendenz = Pendenz.create(taskTable) {
+    dataSource(dataSource)
+    register(sendReminderType) { _, reminder -> mail.send(reminder) }
+}
+val enqueueOnly = Pendenz.create(taskTable) {
+    dataSource(dataSource)
+    register(sendInvoiceType) { _, _ -> error("this queue runs no worker") }
+}
+val worker = pendenz.startWorker(applicationScope)
+```
+
+Both take the caller's connection, so tasks of both commit or roll back
+with one business change. The worker leaves the tasks of `enqueueOnly`
+alone, also one whose lock has expired: without another process whose
+worker has the type registered, they stay in the table.
+
+A handler of the first queue cannot enqueue a type of the second as a
+[follow-up](concepts.md#chaining): `context.enqueue` refuses a type that
+is not registered on its own queue, and the attempt fails. A call of
+`enqueueOnly.enqueue` in the handler commits on its own and not with the
+outcome of the task. The enqueued task stays when the attempt fails, and
+the next attempt enqueues it again unless it has an
+[idempotency key](#idempotency), for example one with the id of the
+running task. The Spring Boot starter configures one queue, and only
+where the application has no bean of type `Pendenz`: the second queue
+is built by the application and held in a bean of another type.
+
 ## When a handler fails
 
 Whatever a handler throws is a failed attempt, and the task type's
