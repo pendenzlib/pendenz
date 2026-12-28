@@ -70,6 +70,15 @@ private fun restoreAutoCommit(
     }
 }
 
+/** As many threads as `Dispatchers.IO` has by default. */
+private const val CONNECTION_THREAD_COUNT = 64
+
+/**
+ * Threads of their own beside those of `Dispatchers.IO`: handlers that block all of those would otherwise keep
+ * the heartbeats of their own tasks from the database (ADR 0005).
+ */
+private val CONNECTION_DISPATCHER = Dispatchers.IO.limitedParallelism(CONNECTION_THREAD_COUNT)
+
 /** The first statement of a transaction the library opens; it holds for that transaction only (ADR 0080). */
 private const val SET_READ_COMMITTED_SQL = "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"
 
@@ -82,12 +91,16 @@ private const val SET_READ_COMMITTED_SQL = "SET TRANSACTION ISOLATION LEVEL READ
  * [Connection.setTransactionIsolation] and [Connection.setReadOnly] throw
  * there. A provider that wraps this one runs `SET TRANSACTION ISOLATION
  * LEVEL` or `SET TRANSACTION READ ONLY` as its first statement instead.
+ *
+ * @param dispatcher where the transactions run; by default up to 64 threads that handlers on
+ *   `Dispatchers.IO` do not take. On a dispatcher whose threads handlers can block, a heartbeat
+ *   waits for them, and the lock of a running task can expire.
  */
 public class DataSourceConnectionProvider
     @JvmOverloads
     constructor(
         private val dataSource: DataSource,
-        private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+        private val dispatcher: CoroutineDispatcher = CONNECTION_DISPATCHER,
     ) : ConnectionProvider {
         // Anything thrown by the block must roll back the transaction before it propagates.
         @Suppress("TooGenericExceptionCaught")

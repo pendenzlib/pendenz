@@ -1186,6 +1186,13 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Fixed
 
+- **Handlers that block every thread of `Dispatchers.IO` no longer lose
+  their locks.** The Java facade runs handlers there by default, and the
+  connection providers ran the heartbeats' writes there too: with 64
+  blocked threads no lock was renewed, and another worker ran the tasks
+  a second time. `DataSourceConnectionProvider` and
+  `SpringConnectionProvider` now have threads of their own unless they
+  are given a dispatcher (ADR 0005).
 - **Resource limits and rates are no longer exceeded on sessions that
   default to `REPEATABLE READ`** (ADR 0080), where queues with different
   task types on one resource claimed beside each other. On such sessions,

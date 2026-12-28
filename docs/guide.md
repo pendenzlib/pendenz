@@ -1194,6 +1194,94 @@ ALTER ROLE reporting SET idle_in_transaction_session_timeout = '5min';
   of the application is, when that transaction waits longer than the
   setting between two statements.
 
+### When the database does not answer
+
+A database that refuses a connection makes a poll fail, and the worker
+polls again. A connection that goes silent, because a host or a firewall
+between the two drops it without closing it, makes nothing fail: the
+PostgreSQL driver waits for the answer without a limit unless
+`socketTimeout` is set. The worker then claims nothing more, and it does
+not end when it is stopped.
+
+Measured with a connection that went silent during a poll, while new
+connections worked again after a second: without `socketTimeout` the
+worker had run nothing 30 seconds later and had not ended five seconds
+after its cancellation. With `socketTimeout=3` it ran the next task
+after 2.2 seconds.
+
+```text
+jdbc:postgresql://db.example.com/billing?socketTimeout=30&tcpKeepAlive=true
+```
+
+- `socketTimeout` is in seconds and holds for every statement of the
+  connection. It is longer than the longest one, which can be the query
+  of a cycle or a statement of the retention.
+- A heartbeat and the write of an outcome wait in the same way. With a
+  `socketTimeout` below `lockTimeout` minus twice `heartbeatInterval`,
+  50 seconds with the defaults, a heartbeat that got no answer fails
+  early enough for the next one to renew the lock. Where the statements
+  of the application need longer, the queue gets a data source of its
+  own.
+- [`getWorkerStates()`](#whether-a-worker-works) shows a poll that waits
+  as an open poll.
+
+With `enableResourceLimits`, the poll holds an advisory lock of
+PostgreSQL until its transaction ends, and every other worker of the
+table waits for it. When the host of a worker disappears in that moment,
+the server keeps the session, and with it the lock, until it notices;
+with the TCP settings of Linux that can take two hours. A limit on the
+role of the queue ends it earlier:
+
+```sql
+ALTER ROLE billing_queue SET idle_in_transaction_session_timeout = '1min';
+```
+
+The [notes on this setting](#when-a-transaction-stays-open) hold for
+every transaction of that role. An advisory lock needs no privilege on
+the table: a role that may connect to the database can take the same
+lock and stop the claims of a queue with resource limits.
+
+### How many connections a worker needs
+
+The poll, the maintenance sweep and the pass for cycles take one
+connection each while they run, and so do each heartbeat, each write of
+an outcome and each handler that asks the pool for one.
+
+A handler that holds a connection for its whole run takes it from the
+heartbeats. Measured with four such handlers that ran longer than the
+lock timeout: with a pool of four connections no heartbeat got one, the
+locks expired, and a second worker ran all four tasks again. With five
+connections each task ran once. A pool that the handlers share is
+therefore larger than the `parallelism` of the worker; `parallelism`
+plus four leaves one for each of the parts above and one for the
+heartbeats and outcomes. `PostgresNotifyWorkerWakeUpStrategy` keeps a
+further one open.
+
+### How large a payload may be
+
+The library sets no limit on the size of a payload. The worker reads the
+payloads of up to `parallelism` tasks in one poll. When they do not fit
+into the memory, the `OutOfMemoryError` ends the worker, the claim is
+rolled back, and no attempt is counted: the task stays `PENDING`, and the
+next worker meets it again.
+
+Measured with a payload of 60 MB and a heap of 96 MB: the worker ended,
+the one started after it ended as well, and three small tasks behind the
+large one did not run.
+
+- A payload with a reference keeps rows small, see
+  [Sensitive data](#sensitive-data).
+- Where the content comes from outside, its size is checked before the
+  enqueue. A `CHECK` on the column covers SQL as well; it refuses the
+  insert:
+
+  ```sql
+  ALTER TABLE billing_task ADD CHECK (octet_length(payload::text) <= 100000);
+  ```
+
+- A task that is in the table already is cancelled
+  [with SQL](sql-recipes.md#cancel-a-task).
+
 ## Around every handler
 
 An interceptor encloses every handler run: a logging context, a span, an
@@ -1809,7 +1897,7 @@ the type.
 
 ### Who may do what
 
-The queue records who called and refuses nobody
+The queue takes the name of the caller and refuses nobody
 ([ADR 0052](adr/0052-permissions-belong-to-the-application.md)). Whether
 a user may resume, restart or cancel a task is checked by the code
 that calls the queue, which knows the user, the session and the roles:

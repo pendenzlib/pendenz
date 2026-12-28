@@ -39,6 +39,8 @@ import javax.sql.DataSource
  * database error during an enqueue still ends the caller's transaction.
  * The task type and the payload are checked before the first statement.
  *
+ * @param dispatcher where the transactions of its own run; by default up to 64 threads that handlers on
+ *   `Dispatchers.IO` do not take, as in [DataSourceConnectionProvider].
  * @throws IllegalStateException when [transactionManager] is no
  *   `DataSourceTransactionManager`, `JdbcTransactionManager` or
  *   `JpaTransactionManager` over [dataSource], so that joining its
@@ -49,7 +51,7 @@ public class SpringConnectionProvider
     constructor(
         dataSource: DataSource,
         transactionManager: PlatformTransactionManager,
-        dispatcher: CoroutineDispatcher = Dispatchers.IO,
+        dispatcher: CoroutineDispatcher = CONNECTION_DISPATCHER,
     ) : ConnectionProvider {
         /** The key the transaction manager binds its connection under. */
         private val transactionalDataSource: DataSource = TransactionManagerCheck.check(dataSource, transactionManager)
@@ -109,3 +111,9 @@ public class SpringConnectionProvider
                 (dataSource as? TransactionAwareDataSourceProxy)?.targetDataSource ?: dataSource
         }
     }
+
+/** As many threads as `Dispatchers.IO` has by default. */
+private const val CONNECTION_THREAD_COUNT = 64
+
+/** Threads of their own beside those of `Dispatchers.IO`, for the reason the core's provider has them (ADR 0005). */
+private val CONNECTION_DISPATCHER = Dispatchers.IO.limitedParallelism(CONNECTION_THREAD_COUNT)

@@ -420,7 +420,7 @@ private class CancelledTaskLockExtender<ID : Any>(
 /**
  * Where heartbeats run: a few threads of the IO pool kept for them, so a
  * handler blocking the worker's dispatcher cannot starve its own lock.
- * The store's connection provider may still move the write elsewhere.
+ * The connection provider moves the write elsewhere; the default one has threads of its own as well.
  */
 private const val HEARTBEAT_THREAD_COUNT = 8
 private val HEARTBEAT_DISPATCHER = Dispatchers.IO.limitedParallelism(HEARTBEAT_THREAD_COUNT)

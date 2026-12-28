@@ -84,3 +84,13 @@ its own lock from being renewed until another worker took the task. The
 heartbeat now runs on a few threads of the IO pool kept for heartbeats,
 whatever dispatcher the worker runs on. Handlers that block should still
 run on an IO dispatcher, as the Java facade's do.
+
+Amended (2026-12-28): the heartbeat's thread was its own, its write was
+not. The connection providers ran their transactions on
+`Dispatchers.IO`, where blocking handlers run too. Measured with 64
+handlers that blocked there for longer than the lock timeout: no lock
+was renewed, and a second worker ran all 64 tasks again; with 48
+handlers none ran twice. `DataSourceConnectionProvider` and
+`SpringConnectionProvider` now run their transactions on up to 64
+threads beside those of `Dispatchers.IO`. A dispatcher given to their
+constructor is used as before.
