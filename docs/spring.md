@@ -289,6 +289,10 @@ unset, it is a tenth of the lock timeout
 failing, the poll for one, writes its log entry, one minute by default;
 zero logs every failure
 ([guide](guide.md#when-a-step-of-the-worker-keeps-failing)).
+`pendenz.worker.transaction-timeout` is how long the worker waits in its
+own transactions for the database before it gives up and tries again;
+unset, it is a third of the lock timeout, and zero turns the limit off
+([guide](guide.md#when-the-database-does-not-answer)).
 `pendenz.worker.enabled=false` runs a node that only enqueues. A
 `ClaimStrategy` bean replaces the default `FairClaimStrategy`, as a `WorkerWakeUpStrategy` bean
 replaces polling; beside it `pendenz.worker.wake-up-strategy` stays `poll`,
@@ -521,6 +525,8 @@ assertThat(pendenz.find(id)?.status).isEqualTo(TaskStatus.SUCCEEDED)
 - With `pendenz-micrometer` on the classpath and a `MeterRegistry`, the
   metrics listener is registered; `pendenz.metrics.backlog-interval`
   turns on the backlog gauges and the gauges per schedule. See [`metrics.md`](metrics.md).
+  A read for them takes at most `pendenz.worker.transaction-timeout`; one
+  that takes longer is logged, and the gauges keep their last values.
 - With `pendenz-postgres-notify` on the classpath,
   `pendenz.worker.wake-up-strategy=notify` wakes the worker through
   `LISTEN`/`NOTIFY`; the default is `poll`.
@@ -546,7 +552,8 @@ It joins a running transaction on the calling thread without deciding its
 outcome, refuses to write in a read-only transaction but reads in one,
 refuses transactions over another data source, and runs transactions of
 its own otherwise. Those run at `READ COMMITTED`; a transaction it joins
-keeps its level ([guide](guide.md#the-isolation-level-of-the-transactions)).
+keeps its level ([guide](guide.md#the-isolation-level-of-the-transactions))
+and its timeouts.
 It checks at
 construction that the transaction manager manages the data source; JTA is
 not supported.

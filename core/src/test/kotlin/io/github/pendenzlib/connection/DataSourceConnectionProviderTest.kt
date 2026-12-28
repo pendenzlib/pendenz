@@ -22,6 +22,7 @@ class DataSourceConnectionProviderTest {
             when (method.name) {
                 "rollback" -> throw SQLException("connection lost")
                 "getAutoCommit" -> true
+                "isClosed" -> false
                 "createStatement" -> statement
                 else -> null
             }

@@ -2,6 +2,7 @@ package io.github.pendenzlib
 
 import io.github.pendenzlib.claim.ClaimStrategy
 import io.github.pendenzlib.claim.FairClaimStrategy
+import io.github.pendenzlib.connection.TransactionTimeLimit
 import java.time.Duration
 
 /**
@@ -46,6 +47,11 @@ import java.time.Duration
  *   are counted, and the next entry says how many; a line at INFO says when the step runs again. Elapsed
  *   time, not the clock of the queue. Zero logs every failure; one minute by default, at most one day.
  *   See ADR 0065.
+ * @property transactionTimeout how long the worker waits in its own transactions for a statement, a lock or an
+ *   answer of the database before it gives up and tries again; at most half of [lockTimeout]. Zero turns the limit
+ *   off. Null, the default, means a third of [lockTimeout], 20 seconds with its default, and at least one second
+ *   where half of [lockTimeout] is not shorter. The start of a planned cycle and an outcome that starts a cycle have
+ *   no limit, because a query of the application runs in them. See ADR 0084.
  */
 @Suppress("LongParameterList") // one parameter per knob, by design
 public class WorkerOptions(
@@ -64,6 +70,7 @@ public class WorkerOptions(
     public val cycleInterval: Duration? = null,
     public val clockTolerance: Duration? = null,
     public val failureLogInterval: Duration = DEFAULT_FAILURE_LOG_INTERVAL,
+    public val transactionTimeout: Duration? = null,
 ) {
     /** What the caller gave, null for the default: a builder keeps a given value and lets the default follow. */
     private val givenRefusedWriteRetryPeriod: Duration? = refusedWriteRetryPeriod
@@ -76,6 +83,16 @@ public class WorkerOptions(
 
     /** The tolerance of the clock comparison: [clockTolerance], or a tenth of [lockTimeout] when that is not given. */
     internal val allowedClockDifference: Duration = clockTolerance ?: lockTimeout.dividedBy(CLOCK_TOLERANCE_DIVISOR)
+
+    /**
+     * The limit of the worker's own transactions: [transactionTimeout], or its default when that is not given;
+     * null when it is zero. In the coroutine context of a call of the application, such as the refresh of the
+     * backlog gauges, it limits that call as well.
+     */
+    public val transactionTimeLimit: TransactionTimeLimit? =
+        (transactionTimeout ?: resolveDefaultTransactionTimeout(lockTimeout))
+            .takeIf { it > Duration.ZERO }
+            ?.let { TransactionTimeLimit(it) }
 
     init {
         require(parallelism >= 1) { "parallelism must be at least 1" }
@@ -103,6 +120,14 @@ public class WorkerOptions(
         }
         require(clockTolerance == null || !clockTolerance.isNegative) {
             "clockTolerance must not be negative, was $clockTolerance"
+        }
+        // Below a millisecond the limit would round to zero, which the database takes for none
+        require(transactionTimeout == null || transactionTimeout.isZero || transactionTimeout.toMillis() >= 1) {
+            "transactionTimeout must be zero or at least 1 ms, was $transactionTimeout"
+        }
+        // A heartbeat that hangs until the limit must leave the next one time to renew the lock
+        require(transactionTimeout == null || transactionTimeout <= lockTimeout.dividedBy(2)) {
+            "transactionTimeout must be at most half the lockTimeout, was $transactionTimeout and $lockTimeout"
         }
         require(retentionBatchSize >= 1) { "retentionBatchSize must be at least 1" }
         require(promotionBatchSize >= 1) { "promotionBatchSize must be at least 1, was $promotionBatchSize" }
@@ -142,6 +167,7 @@ public class WorkerOptions(
         private var cycleInterval = options.cycleInterval
         private var clockTolerance = options.clockTolerance
         private var failureLogInterval = options.failureLogInterval
+        private var transactionTimeout = options.transactionTimeout
 
         // Null unless given: the default follows the lock timeout this builder ends up with
         private var refusedWriteRetryPeriod: Duration? = options.givenRefusedWriteRetryPeriod
@@ -183,6 +209,9 @@ public class WorkerOptions(
         /** How often a step that keeps failing writes its entry; zero logs every failure (ADR 0065). */
         public fun failureLogInterval(value: Duration): Builder = apply { failureLogInterval = value }
 
+        /** How long the worker waits for the database; null is a third of the lock timeout, zero is none (ADR 0084). */
+        public fun transactionTimeout(value: Duration?): Builder = apply { transactionTimeout = value }
+
         public fun build(): WorkerOptions =
             WorkerOptions(
                 parallelism = parallelism,
@@ -200,6 +229,7 @@ public class WorkerOptions(
                 cycleInterval = cycleInterval,
                 clockTolerance = clockTolerance,
                 failureLogInterval = failureLogInterval,
+                transactionTimeout = transactionTimeout,
             )
     }
 
@@ -241,6 +271,18 @@ public class WorkerOptions(
 
         /** The part of [lockTimeout] that is the default of [clockTolerance]: a tenth. */
         private const val CLOCK_TOLERANCE_DIVISOR = 10L
+
+        /** The part of [lockTimeout] that is the default of [transactionTimeout]: a third. */
+        private const val TRANSACTION_TIMEOUT_DIVISOR = 3L
+
+        /** Shorter only where half the lock timeout is: a slow moment must not end the polls of a short one. */
+        private val MIN_DEFAULT_TRANSACTION_TIMEOUT: Duration = Duration.ofSeconds(1)
+
+        private fun resolveDefaultTransactionTimeout(lockTimeout: Duration): Duration =
+            minOf(
+                maxOf(lockTimeout.dividedBy(TRANSACTION_TIMEOUT_DIVISOR), MIN_DEFAULT_TRANSACTION_TIMEOUT),
+                lockTimeout.dividedBy(2),
+            )
 
         /** The default of [refusedWriteRetryPeriod] where half the lock timeout is not shorter. */
         @JvmField

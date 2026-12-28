@@ -2,6 +2,7 @@ package io.github.pendenzlib.connection
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import java.sql.Connection
@@ -27,6 +28,11 @@ import javax.sql.DataSource
  * what is out of date: resource limits and rates can be exceeded, at
  * `SERIALIZABLE` beside a queue at another level. A provider that opens
  * transactions of its own sets the level; see ADR 0080.
+ *
+ * A worker limits how long its own transactions wait for the database. A
+ * provider that opens transactions of its own finds the limit as
+ * [TransactionTimeLimit] in the coroutine context; one that does not look
+ * for it works without a limit.
  */
 public interface ConnectionProvider {
     /** Runs [block] with a connection inside a transaction and returns its result. */
@@ -54,14 +60,15 @@ public interface ConnectionProvider {
 
 /**
  * Puts auto-commit back. The connection is closed right after, so a failure here must not hide what
- * happened in the transaction; a pool resets the flag on return anyway.
+ * happened in the transaction; a pool resets the flag on return anyway. A connection that is closed
+ * already, as the driver does when its network timeout is over, has nothing to put back.
  */
 private fun restoreAutoCommit(
     connection: Connection,
     autoCommit: Boolean,
 ) {
     try {
-        connection.autoCommit = autoCommit
+        if (!connection.isClosed) connection.autoCommit = autoCommit
     } catch (exception: SQLException) {
         LoggerFactory
             .getLogger(
@@ -92,6 +99,11 @@ private const val SET_READ_COMMITTED_SQL = "SET TRANSACTION ISOLATION LEVEL READ
  * there. A provider that wraps this one runs `SET TRANSACTION ISOLATION
  * LEVEL` or `SET TRANSACTION READ ONLY` as its first statement instead.
  *
+ * With a [TransactionTimeLimit] in the coroutine context it sets
+ * `statement_timeout`, `idle_in_transaction_session_timeout` and
+ * `lock_timeout` for the transaction and [Connection.setNetworkTimeout] until
+ * its end. Shorter values of the session and of the connection stay.
+ *
  * @param dispatcher where the transactions run; by default up to 64 threads that handlers on
  *   `Dispatchers.IO` do not take. On a dispatcher whose threads handlers can block, a heartbeat
  *   waits for them, and the lock of a running task can expire.
@@ -102,19 +114,31 @@ public class DataSourceConnectionProvider
         private val dataSource: DataSource,
         private val dispatcher: CoroutineDispatcher = CONNECTION_DISPATCHER,
     ) : ConnectionProvider {
+        private val timeLimiter = ConnectionTimeLimiter()
+
         // Anything thrown by the block must roll back the transaction before it propagates.
         @Suppress("TooGenericExceptionCaught")
         override suspend fun <T> runInTransaction(block: (Connection) -> T): T =
             withContext(dispatcher) {
+                val limit = currentCoroutineContext()[TransactionTimeLimit]
                 dataSource.connection.use { connection ->
+                    // Before the first statement, so that it, the commit and the rollback are limited as well
+                    val previousNetworkTimeout = limit?.let { timeLimiter.applyNetworkTimeout(connection, it) }
                     val previousAutoCommit = connection.autoCommit
                     connection.autoCommit = false
+                    var lockWaitEndsAt: Long? = null
                     try {
-                        connection.createStatement().use { it.execute(SET_READ_COMMITTED_SQL) }
+                        if (limit == null) {
+                            connection.createStatement().use { it.execute(SET_READ_COMMITTED_SQL) }
+                        } else {
+                            lockWaitEndsAt =
+                                timeLimiter.startLimitedTransaction(connection, SET_READ_COMMITTED_SQL, limit)
+                        }
                         val result = block(connection)
                         connection.commit()
                         result
                     } catch (exception: Throwable) {
+                        lockWaitEndsAt?.let { timeLimiter.markLockWaitAtLimit(exception, it) }
                         // The block's failure is the one to report; a failed rollback travels along with it
                         try {
                             connection.rollback()
@@ -124,6 +148,7 @@ public class DataSourceConnectionProvider
                         throw exception
                     } finally {
                         restoreAutoCommit(connection, previousAutoCommit)
+                        previousNetworkTimeout?.let { timeLimiter.restoreNetworkTimeout(connection, it) }
                     }
                 }
             }

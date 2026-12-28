@@ -552,3 +552,16 @@ transaction for a provenance that is refused.
 What stays: a `last_error` column that refuses the text of an
 `OutcomeNotRecordedException`, for example `varchar(100)`, still ends
 the task by its expired lock.
+
+## Amended by ADR 0084 (2026-12-28)
+
+A write of an outcome that ended because it waited for a lock, SQL state
+`55P03`, is repeated until the lock is released, also beyond half the
+lock timeout. The row alone is not written after it: the wait says
+nothing about the outcome ([ADR 0084](0084-the-time-limit-of-a-workers-transaction.md)).
+
+Narrowed on 2026-12-28: this holds for a wait that lasted as long as its
+`lock_timeout`. A `55P03` that comes at once, from `NOWAIT` in a trigger
+for example, is treated as before.
+
+The time of such waits does not count towards half the lock timeout.

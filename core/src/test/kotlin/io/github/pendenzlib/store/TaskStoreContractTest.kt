@@ -4,6 +4,7 @@ import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskStatusTransitionUtils
+import io.github.pendenzlib.connection.TransactionTimeLimit
 import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.testing.StoreContract
@@ -14,6 +15,7 @@ import io.github.pendenzlib.testing.lockDueIdsAndPromote
 import io.github.pendenzlib.testing.lockTasksWithExpiredLock
 import io.github.pendenzlib.testing.readDueGroups
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable
@@ -26,6 +28,7 @@ import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.MethodSource
 import org.junit.jupiter.params.provider.ValueSource
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 
@@ -158,6 +161,20 @@ abstract class TaskStoreContractTest : StoreContract() {
                 val record = store.runInTransaction { store.find(it, 404L) }
 
                 assertThat(record).isNull()
+            }
+    }
+
+    @Nested
+    inner class TimeLimit {
+        @Test
+        fun `runInTransaction - time limit in the context - stores the task, a read with a limit finds it`() =
+            runBlocking<Unit> {
+                val limit = TransactionTimeLimit(Duration.ofSeconds(20))
+
+                val id =
+                    withContext(limit) { store.runInTransaction { store.insert(it, pending("invoice", "Ada")).id } }
+
+                assertThat(withContext(limit) { store.runInReadTransaction { store.find(it, id) } }).isNotNull()
             }
     }
 

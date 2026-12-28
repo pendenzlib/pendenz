@@ -39,6 +39,15 @@ val metrics = PendenzMetrics<Long>(meterRegistry, Tags.of("queue", "billing"))
 metrics.watchBacklog(pendenz, applicationScope, interval = Duration.ofSeconds(30))  // the worker's scope
 ```
 
+A connection that goes silent during such a read holds the refresh, and a
+scope that is cancelled waits for it. A `TransactionTimeLimit` in the scope
+ends the read, as it does for the transactions of a worker
+([ADR 0084](adr/0084-the-time-limit-of-a-workers-transaction.md)):
+`applicationScope + TransactionTimeLimit(Duration.ofSeconds(20))`. The
+Spring Boot starter sets the limit of its worker. The variant with an
+executor, for Java, takes none; there `socketTimeout` of the driver is the
+limit.
+
 The gauge `pendenz.tasks.backlog` has one series per task type and
 status that is not finished: `FAILED`, `SUCCEEDED` and `CANCELLED` tasks
 are not part of the backlog

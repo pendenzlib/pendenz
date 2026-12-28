@@ -302,7 +302,10 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   `BlockingConnectionProvider` and goes to the builder's
   `connectionProvider(...)`; the queue calls it on the caller's thread.
   It opens its transactions at `READ COMMITTED`, see
-  [`guide.md`](guide.md#the-isolation-level-of-the-transactions).
+  [`guide.md`](guide.md#the-isolation-level-of-the-transactions), and
+  limits itself how long they wait for the database: the
+  `transactionTimeout` of the worker does not reach it, see
+  [`guide.md`](guide.md#when-the-database-does-not-answer).
   A checked exception it throws reaches the caller of the facade as
   described above.
 - `handlerExecutor(...)` on the builder takes an `Executor` and applies to every handler,

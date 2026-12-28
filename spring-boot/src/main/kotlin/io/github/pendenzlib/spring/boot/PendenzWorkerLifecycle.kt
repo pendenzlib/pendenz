@@ -15,6 +15,7 @@ import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
 import org.springframework.context.SmartLifecycle
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * Runs one worker from the context's start until its stop, in a
@@ -62,7 +63,9 @@ internal class PendenzWorkerLifecycle(
     override fun start() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineName("pendenz-worker"))
         val job = pendenz.startWorker(scope + createExceptionHandler(scope), options)
-        backgroundJobs.forEach { it.start(scope) }
+        // A stop waits for the jobs as well, so a silent connection must not hold them (ADR 0084)
+        val jobScope = scope + (options.transactionTimeLimit ?: EmptyCoroutineContext)
+        backgroundJobs.forEach { it.start(jobScope) }
         val started = StartedWorker(scope, job)
         worker = started
         job.invokeOnCompletion { exception ->
@@ -107,7 +110,10 @@ internal class PendenzWorkerLifecycle(
     override fun getPhase(): Int = PendenzAutoConfiguration.WORKER_PHASE
 }
 
-/** Something that runs in the worker's scope and ends with it, such as the backlog refresh of ADR 0022. */
+/**
+ * Something that runs in the worker's scope and ends with it, such as the backlog refresh of ADR 0022. The scope
+ * carries the time limit of the worker's transactions.
+ */
 internal fun interface WorkerBackgroundJob {
     fun start(scope: CoroutineScope)
 }

@@ -84,6 +84,7 @@ public final class io/github/pendenzlib/spring/boot/PendenzProperties$WorkerProp
 	public final fun getRefusedWriteRetryPeriod ()Ljava/time/Duration;
 	public final fun getRetentionBatchSize ()I
 	public final fun getShutdownTimeout ()Ljava/time/Duration;
+	public final fun getTransactionTimeout ()Ljava/time/Duration;
 	public final fun getWakeUpStrategy ()Lio/github/pendenzlib/spring/boot/PendenzProperties$WakeUpStrategyType;
 	public final fun setClockTolerance (Ljava/time/Duration;)V
 	public final fun setCycleInterval (Ljava/time/Duration;)V
@@ -99,6 +100,7 @@ public final class io/github/pendenzlib/spring/boot/PendenzProperties$WorkerProp
 	public final fun setRefusedWriteRetryPeriod (Ljava/time/Duration;)V
 	public final fun setRetentionBatchSize (I)V
 	public final fun setShutdownTimeout (Ljava/time/Duration;)V
+	public final fun setTransactionTimeout (Ljava/time/Duration;)V
 	public final fun setWakeUpStrategy (Lio/github/pendenzlib/spring/boot/PendenzProperties$WakeUpStrategyType;)V
 }
 

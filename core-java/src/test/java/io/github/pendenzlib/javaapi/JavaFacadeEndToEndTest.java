@@ -167,6 +167,25 @@ class JavaFacadeEndToEndTest {
                 assertThat(provider.transactions.get()).isGreaterThanOrEqualTo(2);
             }
         }
+
+        @Test
+        void runPending_blockingProviderAndTransactionTimeout_runsTheTask() {
+            // Arrange
+            WorkerOptions options =
+                    WorkerOptions.builder().transactionTimeout(Duration.ofSeconds(5)).build();
+            try (PendenzJava<Long> pendenz = PendenzJava.builder(table)
+                    .connectionProvider(new CountingProvider())
+                    .register(GREET_TYPE, (ctx, p) -> {})
+                    .build()) {
+                Long id = pendenz.enqueue(GREET_TYPE, new Greeting("Bob"));
+
+                // Act
+                pendenz.runPending(options);
+
+                // Assert
+                assertThat(pendenz.find(id).orElseThrow().getStatus()).isEqualTo(TaskStatus.SUCCEEDED);
+            }
+        }
     }
 
     private PendenzJava<Long> pendenz(JavaTaskHandler<Long, Greeting> handler) {

@@ -13,6 +13,7 @@ import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schedule.ScheduleOccurrencePlanner
 import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
+import io.github.pendenzlib.store.TimeLimitedTaskStore
 import kotlinx.coroutines.delay
 import org.slf4j.LoggerFactory
 import java.time.Clock
@@ -29,12 +30,13 @@ private const val SWEEP_STEP_NAME = "the sweep"
  * so that a large backlog never holds one long lock.
  */
 internal class MaintenancePass<ID : Any>(
-    private val store: TaskStore<ID>,
+    unlimitedStore: TaskStore<ID>,
     private val registry: TaskRegistry<ID>,
     private val clock: Clock,
     private val options: WorkerOptions,
     private val listener: TaskListener<ID>,
 ) {
+    private val store = TimeLimitedTaskStore.of(unlimitedStore, options)
     private val log = LoggerFactory.getLogger(MaintenancePass::class.java)
     private val occurrences = ScheduleOccurrencePlanner(store, registry.schedules)
     private val failureLogLimiter = FailureLogLimiter(options.failureLogInterval)

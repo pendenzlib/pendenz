@@ -10,6 +10,7 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import java.time.Duration
 
@@ -275,6 +276,56 @@ class WorkerOptionsTest {
             val rebuilt = options.toBuilder().parallelism(2).build()
 
             assertThat(rebuilt.clockTolerance).isEqualTo(Duration.ofSeconds(2))
+        }
+    }
+
+    @Nested
+    inner class TransactionTimeout {
+        @ParameterizedTest
+        @CsvSource("PT60S,PT20S", "PT2.5S,PT1S", "PT0.5S,PT0.25S")
+        fun `transactionTimeout - not set - a third of the lock timeout, at least 1 s, at most half of it`(
+            lockTimeout: String,
+            expected: String,
+        ) {
+            val options =
+                WorkerOptions(heartbeatInterval = Duration.ofMillis(100), lockTimeout = Duration.parse(lockTimeout))
+
+            assertThat(options.transactionTimeout).isNull()
+            assertThat(options.transactionTimeLimit?.duration).isEqualTo(Duration.parse(expected))
+        }
+
+        @Test
+        fun `transactionTimeout - zero - no limit`() {
+            val options = WorkerOptions(transactionTimeout = Duration.ZERO)
+
+            assertThat(options.transactionTimeLimit).isNull()
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = ["PT0.001S", "PT30S"])
+        fun `transactionTimeout - a millisecond and half the lock timeout - the options carry it`(given: String) {
+            val options = WorkerOptions(transactionTimeout = Duration.parse(given))
+
+            assertThat(options.transactionTimeLimit?.duration).isEqualTo(Duration.parse(given))
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = ["PT-1S", "PT0.0009S", "PT30.001S"])
+        fun `transactionTimeout - below a millisecond or above half the lock timeout - throws naming it`(
+            given: String,
+        ) {
+            assertThatThrownBy { WorkerOptions.builder().transactionTimeout(Duration.parse(given)).build() }
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageContaining("transactionTimeout")
+        }
+
+        @Test
+        fun `toBuilder - options with a transaction timeout of 2 s - the built options keep it`() {
+            val options = WorkerOptions.builder().transactionTimeout(Duration.ofSeconds(2)).build()
+
+            val rebuilt = options.toBuilder().parallelism(2).build()
+
+            assertThat(rebuilt.transactionTimeout).isEqualTo(Duration.ofSeconds(2))
         }
     }
 
