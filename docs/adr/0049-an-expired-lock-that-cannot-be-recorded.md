@@ -402,3 +402,7 @@ from the row. The poll fails without a pass, and a pass under way ends
 Narrowed on 2026-12-28: this holds for a wait that lasted as long as its
 `lock_timeout`. A `55P03` that comes at once, from `NOWAIT` in a trigger
 for example, is treated as before.
+
+Changed with ADR 0085 (2026-12-28): the read of expired locks returns no
+payload, so the known limit about the rows set aside concerns their number
+and their row locks, no longer the size of their payloads.

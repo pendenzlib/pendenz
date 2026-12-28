@@ -137,17 +137,19 @@ the bound all payload columns are left out. A further column of the
 result, `payload_left_out`, says so. `ClaimedTask` gets
 `isPayloadLeftOut`.
 
-The text of each column is made once, for the size and for the result:
+The text of each column is made once, for the size and for the result.
+The review of the implementation replaced the first form of the statement,
+see the last section; it is now:
 
 ```sql
 WITH candidates AS (...),
-claimed AS (UPDATE billing_task AS task SET ... RETURNING task.id, ..., task.payload)
+claimed AS (UPDATE billing_task AS task SET ...
+            RETURNING task.id, ..., task.payload::text AS payload)
 SELECT claimed.id, ...,
-       CASE WHEN measured.size <= 100000 THEN texts.payload END AS payload,
-       measured.size > 100000 AS payload_left_out
-FROM claimed,
-     LATERAL (SELECT claimed.payload::text AS payload OFFSET 0) AS texts,
-     LATERAL (SELECT coalesce(octet_length(texts.payload), 0) AS size OFFSET 0) AS measured
+       CASE WHEN coalesce(octet_length(claimed.payload), 0) <= 100000
+            THEN claimed.payload END AS payload,
+       coalesce(octet_length(claimed.payload), 0) > 100000 AS payload_left_out
+FROM claimed
 ```
 
 One poll then returns at most `parallelism` times 100,000 bytes of
@@ -316,8 +318,13 @@ run once more by hand with the implementation.
 - A task whose payload exceeds the bound costs one more transaction, and
   one more connection for its duration: 1,501 µs instead of 782 µs at
   100 KB, 6,418 µs instead of 3,371 µs at 1 MB.
-- Any other claim compares the size: 26 µs more for a task of 300 B,
-  93 µs for one of 90 KB, 3 ms for 20 tasks of 90 KB in three columns.
+- Any other claim compares the size: about 40 µs more for a task of
+  200 B, 60 µs for one of 10 KB, 140 µs for one of 90 KB, measured with
+  the search for due tasks in the review of the implementation.
+- The server keeps the text of the claimed payloads until the statement
+  ends, in a temporary file where it exceeds `work_mem`. With a
+  `temp_file_limit` below the text of one poll the claim fails, and the
+  queue stops as it does for a text above 1 GB.
 - Each attempt at a payload that does not fit fills the memory of the
   process once. Other parts of the application in the same JVM can meet
   an `OutOfMemoryError` at that moment.
@@ -416,3 +423,64 @@ read took place; they do now. With the read of the first draft, in a read
 transaction, without repeats and within the execution timeout, the tests of
 the replica, the timeout, the repeats and the cancel fail, and the test of
 the locked table does not end.
+
+## Noted in the review of the implementation (2026-12-28)
+
+No difference between the behaviour and the decision was found.
+
+Changed:
+
+- **The claim statement.** The first form made the text and the size in two
+  `LATERAL` subqueries with `OFFSET 0`. The costs given for it, 26 µs for a
+  small task, were measured without the search for due tasks; with it they
+  were 85 µs. The text is now made in the `RETURNING` list. One claimed
+  task with the commit, median in µs of 1,215 runs, of 340 for 90 KB:
+
+  | Payload | Before this ADR | Two subqueries | One subquery | In `RETURNING` |
+  |---|---|---|---|---|
+  | 200 B | 593 | 678 | 653 | 635 |
+  | 10 KB | 592 | 685 | 663 | 649 |
+  | 90 KB | 785 | 918 | 895 | 922 |
+
+  A worker with a parallelism of 8, an empty handler and a pool of
+  connections, in tasks per second, each the median of 3 runs, measured
+  twice. The two series ran apart, each with its own runs of the state
+  before:
+
+  | Payload | Before this ADR | Two subqueries | In `RETURNING` |
+  |---|---|---|---|
+  | 200 B | 1,179 and 1,184 | 1,090 and 1,104 | 1,152 and 1,166 |
+  | 10 KB | 1,121 and 1,125 | 993 and 1,001 | 1,030 and 1,032 |
+
+  | Payload | Before this ADR | One subquery | In `RETURNING` |
+  |---|---|---|---|
+  | 200 B | 1,146 and 1,166 | 1,055 and 1,074 | 1,137 and 1,173 |
+  | 10 KB | 1,081 and 1,095 | 996 and 1,017 | 1,035 and 1,038 |
+
+- **The price of that form.** PostgreSQL keeps the rows of `claimed` until
+  the statement ends, now with the text. A claim of 4 payloads of 30 MB took
+  367 ms instead of 239 ms on the server. With `temp_file_limit` at 50 MB
+  it failed with `temporary file size exceeds temp_file_limit`, where both
+  forms with a subquery succeeded. The limit is off in PostgreSQL unless it
+  is set. The guide names it.
+- A test covers a read that a provider cancels by itself. It fails when
+  every `CancellationException` ends the read.
+- The KDoc of `claim`, `claimFromGroup` and `lockTasksWithExpiredLock` says
+  that a payload may be left out, that of `onOutcomeDropped`,
+  `onRetryScheduled` and `onFailed` that the handler may not have run.
+- ADR 0036, ADR 0049 and ADR 0084 have a note.
+
+The cases with a small heap were run again with the new statement: no
+worker ended, the payload of 60 MB was `FAILED` after 5 attempts, and all
+other tasks were `SUCCEEDED`.
+
+Left as it is:
+
+- A read that keeps failing logs one `WARN` with its stack trace per try,
+  for up to half the lock timeout, as the write of an outcome does.
+- `LeftOutPayloadReader` and `OutcomeWriter` repeat in a similar way and
+  give up by different rules; they stay apart.
+- Suspected, not tried: `runPending` inside a transaction of the
+  application repeats a read that the database refused, although that
+  transaction can no longer succeed, for up to half the lock timeout. The
+  write of an outcome has the same limit.
