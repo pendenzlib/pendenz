@@ -579,6 +579,44 @@ class TransactionTimeoutEndToEndTest {
             }
 
         @Test
+        fun `stop - row locked right after its claim, handler running - the handler ends before the row is free`() =
+            runBlocking<Unit> {
+                db.dataSource.connection.use { holder ->
+                    // Arrange
+                    holder.autoCommit = false
+                    val hasStarted = CompletableDeferred<Unit>()
+                    val hasEnded = CompletableDeferred<Unit>()
+                    val pendenz =
+                        createStoppingAtClaim(
+                            scope,
+                            isLastClaim = { hasStarted.isCompleted },
+                            handler = {
+                                hasStarted.complete(Unit)
+                                try {
+                                    awaitCancellation()
+                                } finally {
+                                    hasEnded.complete(Unit)
+                                }
+                            },
+                        ) { execute(holder, """SELECT 1 FROM "${table.name}" WHERE id = $it FOR UPDATE""") }
+                    val running = pendenz.enqueue(sendLetterType, Letter("Ada"))
+                    val worker =
+                        startWorker(pendenz, options.toBuilder().shutdownTimeout(Duration.ofMillis(50)).build())
+                    hasStarted.await()
+
+                    // Act
+                    val claimed = pendenz.enqueue(sendLetterType, Letter("Grace"))
+
+                    // Assert
+                    await atMost Duration.ofSeconds(10) untilAsserted { assertThat(hasEnded.isCompleted).isTrue() }
+                    awaitStatus(pendenz, running, TaskStatus.PENDING)
+                    holder.rollback()
+                    worker.join()
+                    assertThat(pendenz.find(claimed)!!.status).isEqualTo(TaskStatus.PENDING)
+                }
+            }
+
+        @Test
         fun `stop - the release right after a claim fails - the scope of the application stays active`() =
             runBlocking<Unit> {
                 // Arrange
@@ -593,18 +631,24 @@ class TransactionTimeoutEndToEndTest {
                 assertThat(application.isActive).isTrue()
             }
 
-        /** A queue whose worker in [workerScope] is cancelled once it has claimed a task, after [action]. */
+        /**
+         * A queue whose worker in [workerScope] is cancelled once it has made the claim that [isLastClaim], after
+         * [action] with the id of the task.
+         */
         private fun createStoppingAtClaim(
             workerScope: CoroutineScope,
-            action: () -> Unit,
+            isLastClaim: () -> Boolean = { true },
+            handler: suspend () -> Unit = {},
+            action: (Long) -> Unit,
         ): Pendenz<Long> =
             Pendenz.create {
                 store(store)
-                    .register(sendLetterType) { _, _ -> }
+                    .register(sendLetterType) { _, _ -> handler() }
                     .listener(
                         object : TaskListener<Long> {
                             override fun onClaimed(task: TaskContext<Long>) {
-                                action()
+                                if (!isLastClaim()) return
+                                action(task.id)
                                 workerScope.coroutineContext.job.children
                                     .forEach { it.cancel() }
                             }

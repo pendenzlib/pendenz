@@ -17,6 +17,7 @@ import io.github.pendenzlib.toContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
@@ -133,7 +134,11 @@ internal class Worker<ID : Any>(
             val polled = pollAndLogFailure(reserved)
             // A worker that was cancelled during the poll would not run what it has just claimed
             val isStopping = !currentCoroutineContext().isActive
-            if (isStopping) claimReleaseWriter.release(polled.tasks)
+            if (isStopping) {
+                // Beside the handlers: a lock in its way must not delay their stop, which waits for both. Undispatched,
+                // so that it has begun before the stop can cancel it
+                handlers.launch(start = CoroutineStart.UNDISPATCHED) { claimReleaseWriter.release(polled.tasks) }
+            }
             val claimed = if (isStopping) emptyList() else polled.tasks
             repeat(reserved - claimed.size) { permits.release() }
             claimed.forEach { task ->
@@ -337,11 +342,16 @@ internal class Worker<ID : Any>(
         val running = supervisor.children.toList()
         if (running.isNotEmpty()) {
             val timeout = options.shutdownTimeout
-            log.info("worker {} stopping, waiting up to {} for {} running task(s)", workerId, timeout, running.size)
+            log.info(
+                "worker {} stopping, waiting up to {} for {} handler(s) and release(s)",
+                workerId,
+                timeout,
+                running.size,
+            )
             val finished = withTimeoutOrNull(timeout.toMillis()) { running.joinAll() } != null
             if (!finished) {
                 val stillRunning = running.count { it.isActive }
-                log.warn("worker {} cancelling {} task(s) still running after {}", workerId, stillRunning, timeout)
+                log.warn("worker {} cancelling {} of them, still running after {}", workerId, stillRunning, timeout)
             }
         }
         supervisor.cancelAndJoin()
