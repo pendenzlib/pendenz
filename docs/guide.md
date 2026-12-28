@@ -447,9 +447,10 @@ is not registered on its own queue, and the attempt fails. A call of
 outcome of the task. The enqueued task stays when the attempt fails, and
 the next attempt enqueues it again unless it has an
 [idempotency key](#idempotency), for example one with the id of the
-running task. The Spring Boot starter configures one queue, and only
-where the application has no bean of type `Pendenz`: the second queue
-is built by the application and held in a bean of another type.
+running task. With the Spring Boot starter, an ordinary bean of type
+`Pendenz` or `PendenzJava` for the second queue replaces the starter's
+own; [Spring](spring.md#a-second-queue-that-only-enqueues) shows how to
+declare it beside that one.
 
 ## When a handler fails
 
