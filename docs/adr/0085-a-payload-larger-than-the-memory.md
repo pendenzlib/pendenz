@@ -143,13 +143,13 @@ see the last section; it is now:
 
 ```sql
 WITH candidates AS (...),
-claimed AS (UPDATE billing_task AS task SET ...
-            RETURNING task.id, ..., task.payload::text AS payload)
+claimed AS (UPDATE billing_task AS task SET ... RETURNING task.id, ..., task.payload)
 SELECT claimed.id, ...,
-       CASE WHEN coalesce(octet_length(claimed.payload), 0) <= 100000
-            THEN claimed.payload END AS payload,
-       coalesce(octet_length(claimed.payload), 0) > 100000 AS payload_left_out
-FROM claimed
+       CASE WHEN coalesce(octet_length(texts.payload), 0) <= 100000
+            THEN texts.payload END AS payload,
+       coalesce(octet_length(texts.payload), 0) > 100000 AS payload_left_out
+FROM claimed,
+     LATERAL (SELECT claimed.payload::text AS payload OFFSET 0) AS texts
 ```
 
 One poll then returns at most `parallelism` times 100,000 bytes of
@@ -253,6 +253,8 @@ PostgreSQL store:
 - characters of several bytes count with their bytes;
 - a payload column that is null counts as empty;
 - expired locks are returned without a payload;
+- a payload larger than the `temp_file_limit` of the server is claimed and
+  left out;
 - a payload column named `payload_left_out` is refused.
 
 End to end:
@@ -303,6 +305,11 @@ run once more by hand with the implementation.
 - **The size repeated in the expression of each column.** The statement
   keeps its form with `RETURNING`. 20 rows of 90 KB in three columns take
   19,394 µs instead of 8,363 µs.
+- **The text made in the `RETURNING` list of the claim.** It needs no
+  subquery and costs 18 µs less for a small task. PostgreSQL keeps the
+  returned rows until the statement ends, then with the text, in a
+  temporary file where they exceed `work_mem`. With a `temp_file_limit`
+  below the text of one poll the claim fails, and the queue stops.
 - **Smaller claims after an error.** The worker would catch the error in
   the poll and claim half as many. A single payload that does not fit
   would still fail at a claim of one, and no attempt would be counted.
@@ -318,13 +325,10 @@ run once more by hand with the implementation.
 - A task whose payload exceeds the bound costs one more transaction, and
   one more connection for its duration: 1,501 µs instead of 782 µs at
   100 KB, 6,418 µs instead of 3,371 µs at 1 MB.
-- Any other claim compares the size: about 40 µs more for a task of
-  200 B, 60 µs for one of 10 KB, 140 µs for one of 90 KB, measured with
-  the search for due tasks in the review of the implementation.
-- The server keeps the text of the claimed payloads until the statement
-  ends, in a temporary file where it exceeds `work_mem`. With a
-  `temp_file_limit` below the text of one poll the claim fails, and the
-  queue stops as it does for a text above 1 GB.
+- Any other claim compares the size: about 60 µs more for a task of
+  200 B, 70 µs for one of 10 KB, 110 µs for one of 90 KB, measured with
+  the search for due tasks in the review of the implementation. A worker
+  with an empty handler ran 7 to 8 % fewer tasks per second.
 - Each attempt at a payload that does not fit fills the memory of the
   process once. Other parts of the application in the same JVM can meet
   an `OutOfMemoryError` at that moment.
@@ -433,8 +437,9 @@ Changed:
 - **The claim statement.** The first form made the text and the size in two
   `LATERAL` subqueries with `OFFSET 0`. The costs given for it, 26 µs for a
   small task, were measured without the search for due tasks; with it they
-  were 85 µs. The text is now made in the `RETURNING` list. One claimed
-  task with the commit, median in µs of 1,215 runs, of 340 for 90 KB:
+  were 85 µs. Two other forms were compared: one subquery for the text, and
+  the text made in the `RETURNING` list. One claimed task with the commit,
+  median in µs of 1,215 runs, of 340 for 90 KB:
 
   | Payload | Before this ADR | Two subqueries | One subquery | In `RETURNING` |
   |---|---|---|---|---|
@@ -457,12 +462,14 @@ Changed:
   | 200 B | 1,146 and 1,166 | 1,055 and 1,074 | 1,137 and 1,173 |
   | 10 KB | 1,081 and 1,095 | 996 and 1,017 | 1,035 and 1,038 |
 
-- **The price of that form.** PostgreSQL keeps the rows of `claimed` until
-  the statement ends, now with the text. A claim of 4 payloads of 30 MB took
-  367 ms instead of 239 ms on the server. With `temp_file_limit` at 50 MB
-  it failed with `temporary file size exceeds temp_file_limit`, where both
-  forms with a subquery succeeded. The limit is off in PostgreSQL unless it
-  is set. The guide names it.
+- **One subquery was chosen.** The text in `RETURNING` was committed first
+  and taken back. It costs the least up to 10 KB, but PostgreSQL keeps the
+  rows of `claimed` until the statement ends, then with the text. A claim of 4
+  payloads of 30 MB took 367 ms on the server instead of 230 ms with one
+  subquery, and with `temp_file_limit` at 50 MB it failed with `temporary
+  file size exceeds temp_file_limit`, where both forms with a subquery
+  succeeded. The limit is off in PostgreSQL unless it is set. A test claims
+  under such a limit; it fails with the text in `RETURNING`.
 - A test covers a read that a provider cancels by itself. It fails when
   every `CancellationException` ends the read.
 - The KDoc of `claim`, `claimFromGroup` and `lockTasksWithExpiredLock` says

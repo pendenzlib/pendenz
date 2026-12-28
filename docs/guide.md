@@ -1328,10 +1328,6 @@ moment. Payloads above the bound also cost a second transaction per run.
   meets such a task fails each time, and no other task runs until it is
   cancelled [with SQL](sql-recipes.md#cancel-a-task). The `CHECK` refuses
   it at the insert.
-- The server keeps the text of the payloads of one poll until the claim
-  ends, in a temporary file where it exceeds `work_mem`. Where
-  `temp_file_limit` is set and smaller, the poll fails in the same way.
-  It has to be larger than `parallelism` times the largest payload.
 
 ## Around every handler
 
