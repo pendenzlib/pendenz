@@ -106,9 +106,7 @@ register 9 types in the reverse order of their names, 20 pairs: every pair
 had a deadlock. In 14 the worker of today ended, in 6 the prototype
 repeated its insert.
 
-Not measured: a database that restarts for real, a connection that does
-not answer during the insert, the lock inside the process described under
-"The recurrences", and a pool with one connection.
+Not measured: a database that restarts for real, a connection that not answer during the insert, and a pool with one connection.
 
 ## Decision
 
@@ -149,10 +147,11 @@ same repeats. No claim reads them; only the pass for cycles does, and it
 plans nothing for a type without a row. A worker whose recurrences cannot
 be inserted runs its tasks and reports the failure in its log.
 
-Today one lock inside the process guards both inserts of a queue object.
-Each gets a lock of its own. Otherwise a call of `runMaintenance` that
-waits for the recurrence table would hold back the limits of a worker that
-starts at the same time.
+No lock inside the process guards the inserts. Calls of one queue object
+that meet each insert what is missing, as two processes do, and
+`ON CONFLICT DO NOTHING` keeps one row per name. (Changed on 2026-12-28,
+see "Noted in the general review"; before that each of the two inserts had
+a lock of its own.)
 
 ### The order of the inserts
 
@@ -372,10 +371,6 @@ All as proposed.
   functions take the `WorkerOptions` for the time limit. A blind reading
   found the class and its two functions clear. Two parameters of the third
   one were not, and are `description` and `failureEffect` now.
-- **A wait inside the process comes on top of the time limit.** A call
-  that finds another one inserting the same rows waits for it first. With
-  `runPending` beside a worker behind the same locked table, the call can
-  therefore take longer than one limit.
 - **A worker stopped during its first insert keeps an open poll** until
   the attempt has ended. ADR 0079 says that a stopped worker has none; that
   begins with the poll loop. The health endpoint of the starter is not
@@ -422,5 +417,28 @@ Left as it is:
 
 - A stop during an attempt that then fails can write one more entry at
   `ERROR` that speaks of a retry. A poll does the same.
-- Calls of one queue object wait for each other's insert. When one of them
-  has no time limit, the others wait as long as it does.
+
+## Noted in the general review (2026-12-28)
+
+One finding, which exists only because of the fix before it:
+
+- **Two calls of one queue object could block each other for good.** An
+  insert guarded by a lock inside the process counted as done after the
+  commit only. A call in a transaction of the application inserted the
+  limits. A second call took the lock and waited in the database for the
+  first transaction, which then called the queue again and waited for the
+  lock. PostgreSQL sees one half of this circle. In a test with
+  `SpringConnectionProvider` both calls hung until it gave up after 14 s.
+
+The lock is removed. It saved inserts of rows that exist and was not
+needed for a correct result: several processes never had it. Without it
+the second call waits for the first transaction, which goes on.
+
+What this costs:
+
+- Workers of one queue object that start at once each send the inserts
+  once.
+- With a provider that opens transactions at `REPEATABLE READ`, two calls
+  of `runPending` of one queue object that meet at the first insert can
+  end with `40001` in one of them, as two processes can. A worker repeats
+  the insert.
