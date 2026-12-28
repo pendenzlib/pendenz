@@ -364,3 +364,33 @@ All as proposed.
 7. The insert has the time limit of the worker's other transactions. This
    changes ADR 0084.
 8. The inserts run in the order of the names.
+
+## Noted during implementation
+
+- **The repeats are in `RuntimeSettingInsertRunner`**, an internal class
+  of the worker package. `RuntimeSettingSeeder` still inserts; its
+  functions take the `WorkerOptions` for the time limit. A blind reading
+  found the class and its two functions clear. Two parameters of the third
+  one were not, and are `description` and `failureEffect` now.
+- **A wait inside the process comes on top of the time limit.** A call
+  that finds another one inserting the same rows waits for it first. With
+  `runPending` beside a worker behind the same locked table, the call can
+  therefore take longer than one limit.
+- **A worker stopped during its first insert keeps an open poll** until
+  the attempt has ended. ADR 0079 says that a stopped worker has none; that
+  begins with the poll loop. The health endpoint of the starter is not
+  affected, it answers `UNKNOWN` for a context that is stopping.
+- **The tests of an ended worker use an `Error`.** The test of the starter
+  that starts its context again after the worker had ended, and the one of
+  the log entry, ended the worker with a refused limit before.
+- **`docs/spring.md` has a row for the recurrences**: the component stays
+  `UP`, and the failure is in the log.
+- **Counter-check.** With the code before the decision every new test of a
+  changed behaviour failed. The test of `runPending` behind a locked table
+  did not end there; that of `runMaintenance` behind one was not run by
+  itself. Three new tests pass on both sides and hold what stays: an
+  `Error` ends the worker, `runPending` throws after one attempt, and the
+  limit of the type registered first is inserted.
+- Not tested: a connection that does not answer during the insert. The
+  limit on the network is that of ADR 0084 and is tested there for the
+  poll, the heartbeat, the outcome and the sweep.
