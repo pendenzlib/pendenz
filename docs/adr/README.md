@@ -89,4 +89,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0081](0081-the-supported-framework-lines.md) | The supported framework lines | accepted |
 | [0082](0082-the-names-the-checks-do-not-reach.md) | The names the checks do not reach | accepted |
 | [0083](0083-builders-for-long-constructors.md) | Builders for long constructors | accepted |
-| [0084](0084-the-time-limit-of-a-workers-transaction.md) | The time limit of a worker's transaction | proposed |
+| [0084](0084-the-time-limit-of-a-workers-transaction.md) | The time limit of a worker's transaction | accepted |

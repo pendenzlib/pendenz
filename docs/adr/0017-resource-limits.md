@@ -196,3 +196,7 @@ Note of 2026-12-26: the count under the claim lock needs
 `READ COMMITTED`. With `REPEATABLE READ` as the default of the
 sessions a limit was exceeded; [ADR 0080](0080-the-isolation-level-of-a-transaction.md)
 sets the level for the transactions the library opens.
+
+Note of 2026-12-28: a poll waits for the claim lock for a limited time,
+and a poll that is idle beyond the limit loses it with its session
+([ADR 0084](0084-the-time-limit-of-a-workers-transaction.md)).

@@ -689,3 +689,11 @@ most once per `WorkerOptions.failureLogInterval`
 ([ADR 0065](0065-the-log-of-a-step-that-keeps-failing.md)). The
 entries of this ADR, `could not promote due tasks in its poll` and
 those of a row that is set aside, are not limited by that decision.
+
+## Amended by ADR 0084 (2026-12-28)
+
+A promotion that ended with `55P03`, a wait for a lock, or `25P03`, an
+idle transaction, is not halved, and no task is set aside for it. A row
+whose promotion always waits for a lock, behind a trigger for example,
+makes the poll fail until the lock is released
+([ADR 0084](0084-the-time-limit-of-a-workers-transaction.md)).

@@ -420,3 +420,7 @@ tests.
   throws**, for the same reason as `setTransactionIsolation`. The KDoc
   and the changelog named only the latter. `SET TRANSACTION READ ONLY`
   is accepted there.
+
+Note of 2026-12-28: for the transactions of a worker the first statement
+also sets time limits, in the same round trip
+([ADR 0084](0084-the-time-limit-of-a-workers-transaction.md)).

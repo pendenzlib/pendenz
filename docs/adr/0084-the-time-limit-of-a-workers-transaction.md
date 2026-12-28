@@ -1,6 +1,6 @@
 # The time limit of a worker's transaction
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-28
 
 ## Context
@@ -500,33 +500,23 @@ Without a database:
   `docs/spring.md`, the KDoc of `ConnectionProvider`, `TaskStore` and
   `BlockingConnectionProvider`, the changelog.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-28)
 
-Each with the proposal this draft follows.
+All as proposed.
 
-1. **Whether the library limits its own transactions**: yes, by default
-   (proposed); off by default; only documented.
-2. **Where the limit acts**: on the server and on the network
-   (proposed); on one of the two.
-3. **The value**: a third of `lockTimeout` by default, at most half of
-   it, zero for off (proposed); a fixed default such as 30 s, which does
-   not follow a short lock timeout; no upper bound, which gives up the
-   second try of a heartbeat.
-4. **A smaller setting of the session**: is kept, for 149 µs per
-   transaction (proposed); is overwritten by `SET LOCAL`.
-5. **The steps**: the sweep and the pass for cycles have the limit of the
-   poll, the insert of declared settings has none (proposed); a limit for
-   the insert as well, with a start that is repeated, which is a decision
-   of its own.
-6. **A wait for a lock**: is no failure of a row, which changes ADR 0049
-   and ADR 0050 (proposed); is treated as today.
-7. **An outcome behind a lock**: is written again until the lock is
-   released (proposed); until the lock timeout has passed.
-8. **The way to the provider, and the names**: the element
-   `TransactionTimeLimit` in the coroutine context, and
-   `transactionTimeout` as the option (proposed); an overload of
-   `runInTransaction`.
-9. **A Java provider**: gets no limit, and its KDoc says so (proposed); a
-   method of its own on `BlockingConnectionProvider`.
-10. **A driver without a network limit**: one `WARN`, and the transaction
-    runs (proposed); the transaction fails.
+1. The library limits the transactions of a worker, by default.
+2. The limit acts on the server and on the network.
+3. The default is a third of `lockTimeout`, the largest value half of it,
+   and zero turns the limit off.
+4. A smaller setting of the session is kept.
+5. The sweep and the pass for cycles have the limit of the poll; the
+   insert of declared settings has none.
+6. A wait for a lock is no failure of a row. This changes ADR 0049 and
+   ADR 0050.
+7. An outcome behind a lock is written again until the lock is released.
+   This changes ADR 0048.
+8. The limit reaches the provider as the element `TransactionTimeLimit`
+   of the coroutine context; the option is `transactionTimeout`.
+9. A Java provider gets no limit, and its KDoc says so.
+10. With a driver without a network limit the transaction runs, with one
+    `WARN`.
