@@ -4,6 +4,7 @@ import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
+import io.github.pendenzlib.connection.TransactionTimeLimit
 import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.schema.CycleTable
@@ -121,6 +122,37 @@ class SpringConnectionProviderTest {
                     release.countDown()
                 }
             }
+    }
+
+    /** The time limit a worker gives its transactions (ADR 0084). */
+    @Nested
+    inner class TimeLimit {
+        private val provider = SpringConnectionProvider(dataSource, transactionManager)
+        private val limit = TransactionTimeLimit(Duration.ofSeconds(20))
+
+        private fun readTimeout(connection: Connection): String =
+            connection.createStatement().use { statement ->
+                statement.executeQuery("SELECT current_setting('statement_timeout')").use { rows ->
+                    check(rows.next()) { "no setting" }
+                    rows.getString(1)
+                }
+            }
+
+        @Test
+        fun `transaction - none of Spring, limit in the context - the limit is in effect`() =
+            runBlocking<Unit> {
+                val timeout = withContext(limit) { provider.runInTransaction { readTimeout(it) } }
+
+                assertThat(timeout).isEqualTo("20s")
+            }
+
+        @Test
+        fun `transaction - inside one of Spring, limit in the context - keeps the setting of the application`() {
+            val timeout =
+                inTransaction { runBlocking { withContext(limit) { provider.runInTransaction { readTimeout(it) } } } }
+
+            assertThat(timeout).isEqualTo("0")
+        }
     }
 
     /** The isolation level of own and of joined transactions (ADR 0080). */

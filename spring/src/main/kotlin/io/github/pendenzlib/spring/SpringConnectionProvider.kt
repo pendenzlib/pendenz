@@ -28,7 +28,8 @@ import javax.sql.DataSource
  *   transaction.
  * - Outside a transaction, as on a worker, it runs a JDBC transaction of
  *   its own on [dispatcher], bypassing the transaction manager, as the
- *   core's [DataSourceConnectionProvider] does.
+ *   core's [DataSourceConnectionProvider] does. The time limit of a worker
+ *   (ADR 0084) holds there and not in a transaction it joins.
  * - Listener events of an operation that joined a Spring transaction are
  *   delivered after that transaction commits, and dropped when it rolls
  *   back (ADR 0032).

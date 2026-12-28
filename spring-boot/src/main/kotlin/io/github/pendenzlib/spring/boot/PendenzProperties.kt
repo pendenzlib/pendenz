@@ -73,6 +73,12 @@ public class PendenzProperties {
         /** How often a step that keeps failing writes its log entry; zero logs every failure. See ADR 0065. */
         public var failureLogInterval: Duration = WorkerOptions.DEFAULT_FAILURE_LOG_INTERVAL
 
+        /**
+         * How long the worker waits in its own transactions for a statement, a lock or an answer; unset, a third of
+         * the lock timeout; zero, no limit. See ADR 0084.
+         */
+        public var transactionTimeout: Duration? = null
+
         /** Unset, the default, is 300 ms or half the lock timeout where that is shorter. See ADR 0048. */
         public var refusedWriteRetryPeriod: Duration? = null
 
@@ -105,6 +111,7 @@ public class PendenzProperties {
                 cycleInterval = cycleInterval,
                 clockTolerance = clockTolerance,
                 failureLogInterval = failureLogInterval,
+                transactionTimeout = transactionTimeout,
             )
 
         private companion object {

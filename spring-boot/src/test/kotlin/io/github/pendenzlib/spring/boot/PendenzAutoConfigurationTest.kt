@@ -618,6 +618,19 @@ class PendenzAutoConfigurationTest {
         }
 
         @Test
+        fun `worker - transaction timeout above half the lock timeout - startup fails naming the bound value`() {
+            // Arrange
+            val app = app.withPropertyValues("pendenz.worker.transaction-timeout=31s")
+
+            // Act
+            app.run { context ->
+                // Assert: the lock timeout is left at its 60 seconds
+                assertThat(context).hasFailed()
+                assertThat(context.failureChain()).contains("transactionTimeout", "PT31S")
+            }
+        }
+
+        @Test
         fun `worker - clock tolerance below zero - startup fails naming the option`() {
             // Arrange
             val app = app.withPropertyValues("pendenz.worker.clock-tolerance=-1s")

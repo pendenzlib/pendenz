@@ -131,6 +131,12 @@
       "defaultValue": "1m"
     },
     {
+      "name": "pendenz.worker.transaction-timeout",
+      "type": "java.time.Duration",
+      "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$WorkerProperties",
+      "description": "How long the worker waits in its own transactions for a statement, a lock or an answer of the database before it gives up and tries again. At most half the lock timeout. Zero means no limit. Unset, the default, is a third of the lock timeout and at least one second where half the lock timeout is not shorter."
+    },
+    {
       "name": "pendenz.worker.retention-batch-size",
       "type": "java.lang.Integer",
       "sourceType": "io.github.pendenzlib.spring.boot.PendenzProperties$WorkerProperties",
