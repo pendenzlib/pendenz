@@ -1163,6 +1163,10 @@ succeeds ([ADR 0086](adr/0086-the-start-of-a-worker.md)):
   the health endpoint of the starter turns `DOWN` after its tolerance.
 - One limit that is refused holds back every task type of the worker:
   the limits and rates go in one transaction.
+- Each attempt has the limit of `transactionTimeout`. With that at zero,
+  or with a provider that sets no limit, an insert behind a lock waits
+  until the lock is released. Nothing is logged then; `openPollDuration`
+  shows it.
 
 Recurrences declared on the builder are inserted beside the polls, with
 the same repeats. While that fails, tasks run, no cycle is planned for a
@@ -1170,7 +1174,9 @@ type without a row, and the failure is in the log alone; the health does
 not change.
 
 `runPending` throws when one of these inserts fails. `runMaintenance`
-inserts the recurrences only and logs a failure.
+inserts the recurrences only and logs a failure. Called in a transaction
+of the application that is rolled back, either leaves the insert to the
+next call or worker.
 
 ### When a transaction stays open
 

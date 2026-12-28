@@ -387,10 +387,40 @@ All as proposed.
   `UP`, and the failure is in the log.
 - **Counter-check.** With the code before the decision every new test of a
   changed behaviour failed. The test of `runPending` behind a locked table
-  did not end there; that of `runMaintenance` behind one was not run by
-  itself. Three new tests pass on both sides and hold what stays: an
-  `Error` ends the worker, `runPending` throws after one attempt, and the
-  limit of the type registered first is inserted.
+  and that of `runMaintenance` behind one did not end there. Three new
+  tests pass on both sides and hold what stays: an `Error` ends the
+  worker, `runPending` throws after one attempt, and the limit of the type
+  registered first is inserted.
 - Not tested: a connection that does not answer during the insert. The
   limit on the network is that of ADR 0084 and is tested there for the
   poll, the heartbeat, the outcome and the sweep.
+
+## Noted in the review of the implementation (2026-12-28)
+
+One fault, older than this decision, that broke its rule:
+
+- **A rolled back insert counted as done.** The queue object remembered
+  the insert as soon as the call returned. With `SpringConnectionProvider`
+  a `runPending` inside a transaction of the application joins it. In a
+  test that rolled this transaction back, the limit table stayed empty, a
+  worker of the same queue object inserted nothing, and 10 tasks ran at
+  once with a limit of 2. The insert is remembered after the commit now,
+  through `TaskStore.runAfterCommit`. A worker that starts while such a
+  transaction is open inserts the rows itself; it waits for the
+  transaction and repeats the insert if the wait reaches the time limit.
+  The same held for the recurrences and `runMaintenance`.
+
+Added besides:
+
+- the KDoc of `runPending` in both facades says that the call throws when
+  the insert fails;
+- the guide says where an attempt has no time limit, and that nothing is
+  logged then; ADR 0065 has a note on the two further steps;
+- a test of the time limit of the recurrences beside the polls.
+
+Left as it is:
+
+- A stop during an attempt that then fails can write one more entry at
+  `ERROR` that speaks of a retry. A poll does the same.
+- Calls of one queue object wait for each other's insert. When one of them
+  has no time limit, the others wait as long as it does.
