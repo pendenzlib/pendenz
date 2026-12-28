@@ -206,8 +206,11 @@ Around that:
 
 - **Your schema.** Payload in one JSON column or in typed columns SQL can
   join, versioned, with upgrades for rows an older class wrote; `bigint`
-  or `uuid` ids; generated DDL for your migration tool.
-  [Guide](docs/guide.md), [Payload versions](docs/guide.md#payload-versions)
+  or `uuid` ids; generated DDL for your migration tool; a check that
+  finds tables and columns that are missing and columns too narrow for
+  what the queue writes.
+  [Guide](docs/guide.md), [Payload versions](docs/guide.md#payload-versions),
+  [Schema check](docs/guide.md#check-the-schema-against-the-queue)
 - **Your transaction.** Enqueue with your connection, or inside a Spring
   `@Transactional` method; the task commits or rolls back with the
   business change; a list of tasks goes in as one batch.
@@ -224,9 +227,18 @@ Around that:
   optimistic versions so an operator's SQL always wins. A handler defers
   its task, blocks a resource until a given time or hands the task over
   to an operator by throwing. [Concepts](docs/concepts.md#workers-and-claiming)
-- **Operating with SQL.** Generated views for failures, stuck tasks and
-  everything on hold; functions to restart, complete, hold, resume
-  and cancel. [SQL recipes](docs/sql-recipes.md)
+- **Several instances.** Workers in several JVMs share one table without a
+  leader; when one dies, another takes its tasks over once their locks
+  have expired. A process can also enqueue only and leave the work to
+  others. [Concepts](docs/concepts.md#workers-and-claiming),
+  [Enqueue only](docs/guide.md#enqueue-in-one-process-work-in-another)
+- **Operating with SQL or from code.** Generated views for failures, stuck
+  tasks and everything on hold; functions to restart, complete, hold,
+  resume and cancel. The API has the same actions, and lists tasks and
+  cycles with filters and pages for a screen of your own. Limits, rates,
+  execution timeouts and the rules of recurring cycles can live in tables
+  and change without a deploy. [SQL recipes](docs/sql-recipes.md),
+  [From code](docs/guide.md#read-and-steer-from-code)
 - **Whole datasets.** Cycles from a SQL query, started by the
   application or by a task's handler, or planned for a time or behind
   another cycle, by a call or by a rule for every cycle of a type,
@@ -238,13 +250,17 @@ Around that:
   [Concepts](docs/concepts.md#held-tasks-and-permissions)
 - **Recurring tasks.** Schedules with intervals, daily times or cron, one
   occurrence ahead as an ordinary row, without a leader among instances.
-  [Concepts](docs/concepts.md#recurring-tasks)
+  Whole cycles recur too, by cron, at a fixed interval or a set time after
+  the last one ended. [Concepts](docs/concepts.md#recurring-tasks),
+  [Recurring cycles](docs/concepts.md#recurring-cycles)
 - **Agents.** Registered task types as MCP tools; what an agent creates
   can wait on hold for an operator. [Agents](docs/agents.md)
 - **Observable and testable.** A listener for metrics and logs, a
-  Micrometer module, interceptors around every handler run for logging
-  context and spans, an in-memory mode that runs handlers in the test.
-  [Metrics](docs/metrics.md), [Interceptors](docs/guide.md#around-every-handler),
+  Micrometer module, the state of each running worker for a health check,
+  interceptors around every handler run for logging context and spans, an
+  in-memory mode that runs handlers in the test.
+  [Metrics](docs/metrics.md), [Health](docs/guide.md#whether-a-worker-works),
+  [Interceptors](docs/guide.md#around-every-handler),
   [Guide](docs/guide.md#test-without-a-database)
 
 ## Modules
