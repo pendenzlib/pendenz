@@ -155,7 +155,8 @@ public interface TaskStore<ID : Any> {
      * could not record and has set aside (ADR 0049, ADR 0050). The rows
      * stay locked for this transaction and are skipped by every other one,
      * but are not changed: the worker records each as a failed attempt
-     * through [finish] (ADR 0026).
+     * through [finish] (ADR 0026). It does not use their payload, and the
+     * store may leave that out ([ClaimedTask.isPayloadLeftOut]).
      */
     public fun lockTasksWithExpiredLock(
         transaction: StoreTransaction,
@@ -180,7 +181,7 @@ public interface TaskStore<ID : Any> {
      * Claims up to [limit] due pending tasks of one [group], oldest first, on [request]; tasks due at the same
      * instant come in no promised order. The store does not
      * count what it claims against resource limits; with limits, the caller claims one task per call and
-     * excludes what became full (ADR 0029).
+     * excludes what became full (ADR 0029). A large payload may be left out as in [claim].
      */
     public fun claimFromGroup(
         transaction: StoreTransaction,
@@ -192,7 +193,8 @@ public interface TaskStore<ID : Any> {
     /**
      * Claims up to [limit] due pending tasks of the given types, highest priority and oldest first, whatever
      * their lane, on [request]; tasks due at the same instant come in no promised order. Every claim clears
-     * the status reason, which a task has while it waits behind the block it reported (ADR 0078).
+     * the status reason, which a task has while it waits behind the block it reported (ADR 0078). The store may
+     * leave out a large payload and says so with [ClaimedTask.isPayloadLeftOut]; the worker then calls [readPayload].
      */
     public fun claim(
         transaction: StoreTransaction,

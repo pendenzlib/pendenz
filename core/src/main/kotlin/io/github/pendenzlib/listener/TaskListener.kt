@@ -61,7 +61,8 @@ public interface TaskListener<ID : Any> {
      * The handler threw and the retry policy scheduled another attempt at [nextAttemptTime]. Also fires when
      * the task's lock expired because its worker died; [error] is then a [LockExpiredException] (ADR 0026).
      * And when a handler ended without failing but its outcome could not be written; [error] is then an
-     * [OutcomeNotRecordedException] (ADR 0048).
+     * [OutcomeNotRecordedException] (ADR 0048). And when a large payload could not be read, before the handler;
+     * [error] is then what the read threw.
      */
     public fun onRetryScheduled(
         task: TaskContext<ID>,
@@ -83,7 +84,8 @@ public interface TaskListener<ID : Any> {
     /**
      * The handler threw and the row is `FAILED`: attempts exhausted, or the failure is not retryable.
      * Also fires for an expired lock, with a [LockExpiredException] as [error] (ADR 0026), and for an
-     * outcome that could not be written, with an [OutcomeNotRecordedException] (ADR 0048).
+     * outcome that could not be written, with an [OutcomeNotRecordedException] (ADR 0048), and for a large
+     * payload that could not be read, with what the read threw.
      */
     public fun onFailed(
         task: TaskContext<ID>,
@@ -97,7 +99,11 @@ public interface TaskListener<ID : Any> {
      */
     public fun onReleased(task: TaskContext<ID>) {}
 
-    /** The handler finished, but the row had been changed meanwhile, so the outcome was dropped. */
+    /**
+     * The row had been changed since the claim, by the cancel of an operator for example, so the run left no
+     * outcome. The handler has finished, or it never ran, because the change was found while a large payload was
+     * read ([io.github.pendenzlib.store.ClaimedTask.isPayloadLeftOut]).
+     */
     public fun onOutcomeDropped(task: TaskContext<ID>) {}
 
     /**

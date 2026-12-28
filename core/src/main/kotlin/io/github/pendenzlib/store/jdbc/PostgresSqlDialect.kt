@@ -664,40 +664,40 @@ public object PostgresSqlDialect : SqlDialect {
                 taskColumns.createdAt,
             )
         private val payloadNames = payloadColumns.map { SqlIdentifierQuoter.quoteColumn(it.name) }
-        private val claimed = (claimedColumns + payloadNames).joinToString(", ") { "task.$it" }
+        private val payloadTexts =
+            payloadColumns
+                .filter { it.sqlType == SqlType.TEXT || it.sqlType == SqlType.JSONB }
+                .map { SqlIdentifierQuoter.quoteColumn(it.name) }
+
+        /** The text of a payload column is made here, once; [selectClaimed] measures and returns it. */
+        private val claimed =
+            claimedColumns.joinToString(", ") { "task.$it" } +
+                payloadNames.joinToString("") { if (it in payloadTexts) ", task.$it::text AS $it" else ", task.$it" }
         private val claimedWithoutPayload =
             claimedColumns.joinToString(", ") { "task.$it" } +
                 payloadNames.joinToString("") { ", NULL AS $it" } +
                 ", true AS ${TaskSql.PAYLOAD_LEFT_OUT_ALIAS}"
-        private val selectClaimed = createClaimedSelect(payloadColumns)
+        private val selectClaimed = createClaimedSelect()
 
         /**
          * What a claim returns of the rows in `claimed`: the payload columns are null when their text has more than
-         * [MAX_CLAIMED_PAYLOAD_BYTES_PER_TASK] (ADR 0085). `OFFSET 0` keeps the planner from putting the text of a
-         * column into each expression that names it, which would make it again for each.
+         * [MAX_CLAIMED_PAYLOAD_BYTES_PER_TASK] (ADR 0085).
          */
-        private fun createClaimedSelect(payloadColumns: List<PayloadColumn>): String {
+        private fun createClaimedSelect(): String {
             val columns = claimedColumns.joinToString(", ") { "claimed.$it" }
-            val texts =
-                payloadColumns
-                    .filter { it.sqlType == SqlType.TEXT || it.sqlType == SqlType.JSONB }
-                    .map { SqlIdentifierQuoter.quoteColumn(it.name) }
-            if (texts.isEmpty()) {
+            if (payloadTexts.isEmpty()) {
                 val values = payloadNames.joinToString("") { ", claimed.$it" }
                 return "SELECT $columns$values, false AS ${TaskSql.PAYLOAD_LEFT_OUT_ALIAS} FROM claimed"
             }
+            val size = payloadTexts.joinToString(" + ") { "coalesce(octet_length(claimed.$it), 0)::bigint" }
             val payload =
                 payloadNames.joinToString(", ") {
-                    val source = if (it in texts) "texts" else "claimed"
-                    "CASE WHEN measured.size <= $MAX_CLAIMED_PAYLOAD_BYTES_PER_TASK THEN $source.$it END AS $it"
+                    "CASE WHEN $size <= $MAX_CLAIMED_PAYLOAD_BYTES_PER_TASK THEN claimed.$it END AS $it"
                 }
-            val size = texts.joinToString(" + ") { "coalesce(octet_length(texts.$it), 0)::bigint" }
             return """
                 SELECT $columns, $payload,
-                       measured.size > $MAX_CLAIMED_PAYLOAD_BYTES_PER_TASK AS ${TaskSql.PAYLOAD_LEFT_OUT_ALIAS}
-                FROM claimed,
-                     LATERAL (SELECT ${texts.joinToString(", ") { "claimed.$it::text AS $it" }} OFFSET 0) AS texts,
-                     LATERAL (SELECT $size AS size OFFSET 0) AS measured
+                       $size > $MAX_CLAIMED_PAYLOAD_BYTES_PER_TASK AS ${TaskSql.PAYLOAD_LEFT_OUT_ALIAS}
+                FROM claimed
                 """.trimIndent()
         }
 

@@ -20,6 +20,7 @@ import io.github.pendenzlib.store.jdbc.JdbcTaskStore
 import io.github.pendenzlib.store.jdbc.jdbc
 import io.github.pendenzlib.testing.PostgresDatabase
 import io.github.pendenzlib.testing.awaitStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -268,6 +269,21 @@ class LeftOutPayloadEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val store = observe { _, read -> if (read == 1) throw noConnection() }
+                val pendenz = queue(store)
+                pendenz.enqueue(sendLetterType, large)
+
+                pendenz.runPending(options)
+
+                // Assert
+                assertThat(readRow()).isEqualTo("SUCCEEDED 1")
+                assertThat(store.readCount).hasValue(2)
+            }
+
+        @Test
+        fun `read - cancelled once by the provider while the worker runs - SUCCEEDED in the first attempt`() =
+            runBlocking<Unit> {
+                // Arrange
+                val store = observe { _, read -> if (read == 1) throw CancellationException("pool restarted") }
                 val pendenz = queue(store)
                 pendenz.enqueue(sendLetterType, large)
 
