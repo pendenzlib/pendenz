@@ -29,16 +29,18 @@ attempt. Neither applies here, because the claim is not committed.
 
 A second statement reads payloads as well. The poll records expired locks
 as failed attempts and reads up to 100 rows for it, with the columns of a
-claim. Only the call of the handler uses the payload of a `ClaimedTask`;
-the retry policy and the listener get a `TaskContext`, which has none. So
-these payloads are read for nothing (read from the code).
+claim. In the library only the call of the handler uses the payload of a
+`ClaimedTask`; the retry policy and the listener get a `TaskContext`,
+which has none. So these payloads are read for nothing (read from the
+code).
 
 ### Measured before the decision
 
 On 2026-12-28 against PostgreSQL 17 on the same machine. A worker with the
 default parallelism of 4 ran in a JVM of its own with a heap of 96 MB,
-twice in a row for 7 s each. "Prototype" is the decision below for one
-`jsonb` column.
+twice in a row for 7 s each. "Prototype" leaves out and reads apart as
+decided below, for one `jsonb` column; it had neither the column
+`payload_left_out` nor the repeats of the read.
 
 | Table | Today | Prototype |
 |---|---|---|
@@ -51,35 +53,75 @@ In the third case the PostgreSQL driver caught the error while it fetched
 the rows and threw a `PSQLException`. The poll failed with it at every
 interval.
 
-The time of a claim of one task, in its transaction and with the time
-limit of ADR 0084, one connection, the median of 500 runs, of 150 from
-500 KB on. The payload is a JSON document with one text of random
-hexadecimal numbers:
+In twelve further runs of the first two cases, six each, the worker ended
+every time, 659 to 694 ms after the start of its process.
 
-| Payload | Today | Size compared in the claim | Left out and read apart |
+What it costs to read a payload apart: one task claimed in a transaction
+with the time limit of ADR 0084, one connection, the median of 500 runs,
+of 150 from 500 KB on. The payload is a JSON document with one text of
+random hexadecimal numbers. The second column runs the claim without the
+payload and a second transaction that reads it:
+
+| Payload | Read with the claim | Left out and read apart |
+|---|---|---|
+| 200 B | 558 µs | 1,053 µs |
+| 2 KB | 524 µs | 996 µs |
+| 10 KB | 527 µs | 988 µs |
+| 50 KB | 638 µs | 1,225 µs |
+| 100 KB | 782 µs | 1,501 µs |
+| 500 KB | 1,885 µs | 3,634 µs |
+| 1 MB | 3,371 µs | 6,418 µs |
+
+What it costs to compare the size, for payloads below the bound: the
+`UPDATE` with its result and the commit alone, without the search for due
+tasks, the median of 300 runs, of 100 for 20 rows of 90 KB. "Once" is the
+statement of the decision, "each time" one that repeats the size in the
+expression of every column. Three columns are two of `jsonb` and one of
+`text`, with a third of the size each:
+
+| Rows, columns, payload | Today | Each time | Once |
 |---|---|---|---|
-| 200 B | 558 µs | 572 µs | 1,053 µs |
-| 2 KB | 524 µs | 550 µs | 996 µs |
-| 10 KB | 527 µs | 554 µs | 988 µs |
-| 50 KB | 638 µs | 723 µs | 1,225 µs |
-| 100 KB | 782 µs | 916 µs | 1,501 µs |
-| 500 KB | 1,885 µs | 2,427 µs | 3,634 µs |
-| 1 MB | 3,371 µs | 4,562 µs | 6,418 µs |
+| 1 row, 1 column, 300 B | 289 µs | 297 µs | 315 µs |
+| 1 row, 1 column, 10 KB | 327 µs | 411 µs | 364 µs |
+| 1 row, 1 column, 90 KB | 563 µs | 1,037 µs | 656 µs |
+| 20 rows, 1 column, 300 B | 309 µs | 333 µs | 333 µs |
+| 20 rows, 1 column, 10 KB | 1,280 µs | 2,762 µs | 1,146 µs |
+| 20 rows, 1 column, 90 KB | 5,385 µs | 14,658 µs | 6,806 µs |
+| 1 row, 3 columns, 300 B | 235 µs | 264 µs | 264 µs |
+| 1 row, 3 columns, 10 KB | 305 µs | 484 µs | 352 µs |
+| 1 row, 3 columns, 90 KB | 563 µs | 1,294 µs | 645 µs |
+| 20 rows, 3 columns, 300 B | 272 µs | 335 µs | 316 µs |
+| 20 rows, 3 columns, 10 KB | 1,492 µs | 4,569 µs | 2,361 µs |
+| 20 rows, 3 columns, 90 KB | 5,343 µs | 19,394 µs | 8,363 µs |
 
-The second column makes the text of the document once, in a subquery. With
-the expression written twice, in the condition and in the result, 1 MB
-took 5,878 µs.
+"Once" is below "today" for 20 rows of 10 KB in one column; the cause was
+not looked for.
 
-Not measured: a payload in several typed columns, a claim of several
-tasks, the throughput of a whole worker, a database across a network, and
-the end of the 60 MB task as `FAILED` after its fifth attempt, which
-follows from the retry policy.
+What a fault during the read does when the read is part of the run like
+the handler, as the first draft had it. One task with 200 KB in
+`runPending`, with a retry policy that gives up at once. In none of the
+cases did the handler run:
+
+| Case | Outcome |
+|---|---|
+| the read goes to a replica that has not seen the claim | `FAILED` after 1 attempt |
+| the pool gives no connection once | `FAILED` after 1 attempt |
+| 500 ms until there is a connection, execution timeout 300 ms | `FAILED` after 1 attempt |
+| an operator cancels between the claim and the read | outcome dropped, the retry policy was asked |
+
+The replica was simulated by an empty table under the same name, and the
+other faults by a `ConnectionProvider`. A simulated `OutOfMemoryError` at
+every read, with a policy of five attempts, ended `FAILED` after five.
+
+Not measured: the throughput of a whole worker and a database across a
+network.
 
 ## Decision
 
 A claim leaves out a payload of more than 100,000 bytes. The worker reads
-it after the claim is committed, inside the run of the task, where a
-failure is a failed attempt. The read of expired locks returns no payload.
+it after the claim is committed, before it calls the handler. A payload
+that does not fit into the memory is then a failed attempt. The read of
+expired locks returns no payload.
 
 There is no limit on the size of a payload: one that fits into the memory
 runs as today.
@@ -90,31 +132,68 @@ The three claim statements compare the size of the payload with a bound of
 100,000 bytes and return null for it above the bound. The size is the
 number of bytes of the text the driver would receive: `octet_length` of a
 `text` column and of the text of a `jsonb` column, added up over the
-payload columns of the table. Above the bound all payload columns are left
-out. A further column of the result, `payload_left_out`, says so.
-`ClaimedTask` gets `isPayloadLeftOut`.
+payload columns of the table. Columns of other types do not count. Above
+the bound all payload columns are left out. A further column of the
+result, `payload_left_out`, says so. `ClaimedTask` gets
+`isPayloadLeftOut`.
 
-One poll then holds at most `parallelism` times 100,000 bytes of payload,
-400 KB with the default.
+The text of each column is made once, for the size and for the result:
 
-### The run reads what was left out
+```sql
+WITH candidates AS (...),
+claimed AS (UPDATE billing_task AS task SET ... RETURNING task.id, ..., task.payload)
+SELECT claimed.id, ...,
+       CASE WHEN measured.size <= 100000 THEN texts.payload END AS payload,
+       measured.size > 100000 AS payload_left_out
+FROM claimed,
+     LATERAL (SELECT claimed.payload::text AS payload OFFSET 0) AS texts,
+     LATERAL (SELECT coalesce(octet_length(texts.payload), 0) AS size OFFSET 0) AS measured
+```
 
-The worker reads the payload where it calls the handler: with the
-heartbeat running, and within the execution timeout. The statement selects
-the payload columns by id, version and the status `RUNNING`, in a read
-transaction of the worker with the limit of ADR 0084.
+One poll then returns at most `parallelism` times 100,000 bytes of
+payload, 400 KB with the default. That is the size of the text in the
+result; the memory it takes in the JVM is a multiple of it, for the
+buffers of the driver and for strings with two bytes per character.
 
-- **It does not fit.** The error, or the exception into which the driver
-  turned it, is a failed attempt like one of the handler (ADR 0026). The
-  retry policy decides, and the task ends `FAILED`.
-- **The row has moved on**, by the cancel of an operator for example. The
-  read finds nothing, the handler is not called, and the write of the
-  outcome finds the same and drops it, as today.
+A payload column of the application named `payload_left_out` would appear
+twice in the result. The store refuses it when it is created, as it
+refuses the name of a column of the queue.
+
+### The worker reads what was left out
+
+After the claim is committed the worker starts the heartbeat, reads the
+payload and then runs the task as today. The statement selects the payload
+columns by id, version and the status `RUNNING`.
+
+- **Where it reads.** In a transaction that may write, the path of the
+  claim, with the limit of ADR 0084. A `ConnectionProvider` may send read
+  transactions to a replica, and one that lags has not seen the claim.
+- **The execution timeout begins after the read.** So do the deadline in
+  the `TaskContext` and the duration the listener gets. Today the payload
+  is read before both as well.
+- **The interceptors run after the read.** One that holds a transaction of
+  its own then does not hold a second connection during the read. It does
+  not see a read that fails.
+
+What can happen:
+
+- **It does not fit.** An `Error`, or an exception with an
+  `OutOfMemoryError` among its causes, as the driver throws it, is a
+  failed attempt at once, like one of the handler (ADR 0026). The retry
+  policy decides, and the task ends `FAILED`. The read is not repeated,
+  because each try fills the memory again.
+- **It fails otherwise**, because the pool gives no connection for
+  example. The read is repeated with the pauses of ADR 0048 for up to half
+  the lock timeout, 30 s with the default, like the write of an outcome.
+  After that it is a failed attempt.
 - **It waited for a lock up to the limit.** The read is repeated until the
-  lock is released, as an outcome is (ADR 0084). The execution timeout
-  bounds it.
-- **It fails otherwise**, because the connection was lost for example.
-  That is a failed attempt.
+  lock is released, as an outcome is (ADR 0084).
+- **The row has moved on**, by the cancel of an operator for example. The
+  read finds nothing. The run ends there: the lock a cancelled task keeps
+  is released, the listener gets `onOutcomeDropped`, and neither the
+  handler nor the retry policy is called.
+- **The worker stops.** The task is released for another worker, as one
+  whose handler is cancelled. The attempt stays counted, as it does there.
 
 `runPending` runs its tasks the same way.
 
@@ -125,13 +204,14 @@ The statement for expired locks returns the payload columns as null and
 
 ### The stores
 
-`TaskStore` gets `readPayload(transaction, id, expectedVersion)`, which
-returns the column values, or null when the row has moved on. Its default
-throws `UnsupportedOperationException`: a store that returns every payload
-with the claim is never asked. `TaskSql` gets the statement `readPayload`.
+`TaskStore` gets the abstract function
+`readPayload(transaction, id, expectedVersion)`, which returns the column
+values, or null when the row has moved on. `TaskSql` gets the statement
+`readPayload`.
 
 The in-memory store never leaves a payload out. Its payloads are in the
-memory already, and the claim copies a reference.
+memory already, and the claim copies a reference. It answers `readPayload`
+all the same.
 
 ### What stays as it is
 
@@ -147,14 +227,20 @@ memory already, and the claim copies a reference.
 - **Reads of the application**, `find` and `readTasks`, return payloads of
   any size.
 - **A document whose text exceeds what PostgreSQL builds**, 1 GB, fails
-  inside the claim, where its size is computed, as it does today.
+  inside the claim, where its size is computed. As today, it is claimed
+  again at every poll and stops the queue; the `CHECK` in the guide
+  refuses it.
+- **A provider that applies no limit** (ADR 0084) can wait for the read
+  without end, as it can for a claim today.
 - **The result of a handler** is not concerned; a claim does not read it.
 
 ### Tests
 
 Contract test, both stores:
 
-- a claim of a payload below the bound returns it.
+- a claim of a payload below the bound returns it;
+- `readPayload` returns what was enqueued, and null after a cancel and for
+  another version.
 
 PostgreSQL store:
 
@@ -163,22 +249,32 @@ PostgreSQL store:
 - text and `jsonb` columns whose sizes exceed the bound only together are
   left out;
 - characters of several bytes count with their bytes;
-- `readPayload` returns what was enqueued; null after a cancel and for
-  another version;
-- expired locks are returned without a payload.
+- a payload column that is null counts as empty;
+- expired locks are returned without a payload;
+- a payload column named `payload_left_out` is refused.
 
 End to end:
 
 - a task with a large payload reaches its handler with the payload it was
   enqueued with, by a worker and by `runPending`;
-- a store whose `readPayload` throws an `OutOfMemoryError`: the task is
-  `SCHEDULED` with one attempt and the error, and a small task enqueued
-  after it is `SUCCEEDED`;
-- a cancel between the claim and the read: the handler is not called, and
-  the task stays `CANCELLED`;
+- a store whose `readPayload` throws an `OutOfMemoryError`, and one that
+  throws an exception with it as the cause: the task is `SCHEDULED` with
+  one attempt and the error, `readPayload` was called once, and a small
+  task enqueued after it is `SUCCEEDED`;
+- a read that fails once with another exception: `SUCCEEDED` in the first
+  attempt;
+- a read that fails for longer than half the lock timeout: one failed
+  attempt;
+- a provider whose read transactions see no claim: `SUCCEEDED`;
+- a read that takes longer than the execution timeout: `SUCCEEDED`, and
+  the deadline in the context lies the whole timeout after the read;
+- a cancel between the claim and the read: neither the handler nor the
+  retry policy is called, the listener gets `onOutcomeDropped`, and the
+  task stays `CANCELLED` without a lock;
 - the table locked during the read for several limits: `SUCCEEDED` in the
   first attempt after the release;
-- a read that outlasts the execution timeout is a failed attempt.
+- a worker stopped during the read: the task is `PENDING` with one
+  attempt, as after the stop of a handler.
 
 The test build has no JVM with a small heap. The cases measured above are
 run once more by hand with the implementation.
@@ -198,6 +294,13 @@ run once more by hand with the implementation.
   hundredth of the memory.
 - **Every payload read apart.** One rule less, and no comparison of sizes.
   A claim of a small task takes 1,053 µs instead of 558 µs.
+- **The read as a part of the run, like the handler.** The first draft had
+  it: any failure a failed attempt, within the execution timeout. The
+  faults in the last table above then cost an attempt, where today the
+  claim is rolled back and repeated.
+- **The size repeated in the expression of each column.** The statement
+  keeps its form with `RETURNING`. 20 rows of 90 KB in three columns take
+  19,394 µs instead of 8,363 µs.
 - **Smaller claims after an error.** The worker would catch the error in
   the poll and claim half as many. A single payload that does not fit
   would still fail at a claim of one, and no attempt would be counted.
@@ -208,27 +311,37 @@ run once more by hand with the implementation.
 ## Consequences
 
 - One row with a payload that does not fit no longer stops the queue. It
-  ends `FAILED` with the error in `last_error`, where operators look.
+  ends `FAILED` with the error in `last_error`, where operators look. The
+  exception is a text above 1 GB, see "What stays as it is".
 - A task whose payload exceeds the bound costs one more transaction, and
   one more connection for its duration: 1,501 µs instead of 782 µs at
-  100 KB, 6,418 µs instead of 3,371 µs at 1 MB. Any other claim takes 14
-  to 27 µs longer up to 10 KB, 85 µs at 50 KB.
+  100 KB, 6,418 µs instead of 3,371 µs at 1 MB.
+- Any other claim compares the size: 26 µs more for a task of 300 B,
+  93 µs for one of 90 KB, 3 ms for 20 tasks of 90 KB in three columns.
 - Each attempt at a payload that does not fit fills the memory of the
   process once. Other parts of the application in the same JVM can meet
   an `OutOfMemoryError` at that moment.
-- A failure of the database between the claim and the read costs an
-  attempt. With `NoRetryPolicy` the task is then `FAILED` although its
-  handler did not run. Today the claim would have been rolled back.
+- While the read is repeated, the task holds its place in the worker, up
+  to half the lock timeout. A fault that lasts longer costs an attempt.
+  With a retry policy that gives up at once the task is then `FAILED`
+  although its handler did not run; today the claim would have been rolled
+  back.
+- A `ClaimStrategy` of an application gets `ClaimedTask`s. One that reads
+  their payload finds it empty above the bound and `isPayloadLeftOut`
+  true.
 - Public API added: `ClaimedTask.isPayloadLeftOut`, `TaskStore.readPayload`
   and `TaskSql.readPayload` with its builder setter.
-- Breaks: the constructors of `ClaimedTask` and `TaskSql` get a parameter.
+- Breaks: a custom store has to implement `readPayload`, also one that
+  wraps another store and forwards its calls by hand.
+  The constructors of `ClaimedTask` and `TaskSql` get a parameter.
   The claim statements and the statement for expired locks of a custom
   dialect have to return the column `payload_left_out`; `false` is right
-  for one that returns every payload.
+  for one that returns every payload. An application whose payload column
+  is named `payload_left_out` has to rename it.
 - No change to the schema.
 - Documents: "How large a payload may be" and "How many connections a
   worker needs" in `docs/guide.md`, the stores in `docs/concepts.md`, the
-  changelog, a note in ADR 0026.
+  KDoc of `TaskInterceptor`, the changelog, a note in ADR 0026.
 
 ## Open decisions
 
@@ -240,13 +353,19 @@ Each with the proposal this draft follows.
    more tasks pay for the second read; at 1,000,000 a worker with a
    parallelism of 50 holds 50 MB per poll.
 3. The bound is a constant (proposed); or an option of the worker.
-4. A read that fails otherwise than by a lock is a failed attempt
-   (proposed); or it is repeated for half the lock timeout, as an outcome
-   is, so that `NoRetryPolicy` does not lose a task to a lost connection.
-5. Expired locks never return a payload (proposed); or they follow the
+4. A read that fails otherwise than by the memory is repeated for up to
+   half the lock timeout (proposed); or it is a failed attempt at once,
+   which is simpler and costs an attempt for each short fault.
+5. The execution timeout begins after the read (proposed); or before it,
+   which bounds the read and fails tasks with a short timeout that run
+   today.
+6. The interceptors run after the read (proposed); or around it, so that
+   they see a read that fails.
+7. Expired locks never return a payload (proposed); or they follow the
    bound, which leaves up to 10 MB per poll.
-6. `readPayload` has a default that throws (proposed); or it is abstract,
-   so that every custom store decides at compile time.
-7. A custom dialect has to return `payload_left_out` (proposed); or a
+8. `readPayload` is abstract (proposed); or it has a default that throws,
+   which a store that wraps another by hand meets only at its first large
+   payload.
+9. A custom dialect has to return `payload_left_out` (proposed); or a
    missing column counts as `false`, which hides a statement that was not
    adapted.
