@@ -427,6 +427,26 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
             }
 
         @Test
+        fun `claim - payload larger than the temporary files the server allows - claimed, left out`() =
+            runBlocking<Unit> {
+                // Arrange
+                insertLetter(document(2_000_000), "x".repeat(2_000_000))
+
+                // Act
+                val claimed =
+                    letterStore
+                        .runInTransaction { transaction ->
+                            transaction.jdbc.createStatement().use {
+                                it.execute("SET LOCAL work_mem = '64kB'; SET LOCAL temp_file_limit = '1MB'")
+                            }
+                            letterStore.claim(transaction, "w1", setOf("letter"), 1, now)
+                        }.single()
+
+                // Assert
+                assertThat(claimed.isPayloadLeftOut).isTrue()
+            }
+
+        @Test
         fun `readPayload - payload the claim left out - returns every column that has a value`() =
             runBlocking<Unit> {
                 // Arrange
