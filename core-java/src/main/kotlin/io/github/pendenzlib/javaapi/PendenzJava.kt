@@ -259,7 +259,10 @@ public class PendenzJava<ID : Any> private constructor(
     /**
      * Runs every due task and returns how many ran, blocking the calling
      * thread until they have; Java handlers run on their dispatcher, the IO
-     * pool by default. See [Pendenz.runPending].
+     * pool by default. Throws and runs no task when the limits, rates or recurrences declared in code cannot be
+     * inserted. See [Pendenz.runPending].
+     *
+     * @throws IllegalArgumentException when the options do not fit the registered task types
      */
     @JvmOverloads
     public fun runPending(options: WorkerOptions = WorkerOptions()): Int =
@@ -288,8 +291,12 @@ public class PendenzJava<ID : Any> private constructor(
     public fun getWorkerStates(): List<WorkerState> = pendenz.getWorkerStates()
 
     /**
-     * Starts a worker on this queue's own threads. Close the handle, or this queue, to stop it. A worker that ends
-     * without that is logged at `ERROR` with its exception and is not started again (ADR 0079).
+     * Starts a worker on this queue's own threads. Close the handle, or this queue, to stop it. The worker outlives
+     * failures of the database, also at its start; one that ends by an [Error] is logged at `ERROR` and is not started
+     * again. See [Pendenz.startWorker].
+     *
+     * @throws IllegalArgumentException when the options do not fit the registered task types
+     * @throws IllegalStateException when this queue is closed
      */
     @JvmOverloads
     public fun startWorker(options: WorkerOptions = WorkerOptions()): WorkerHandle {

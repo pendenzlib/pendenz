@@ -350,8 +350,9 @@ With the actuator on the classpath, `/actuator/health` has a component
 | Situation | Status |
 |---|---|
 | the polls succeed, or the worker waits or has every slot taken | `UP` |
-| the worker ended by itself, for example because a limit declared in code could not be inserted | `DOWN` |
-| no poll has succeeded for `pendenz.health.poll-tolerance`, one minute by default, and one poll interval | `DOWN` |
+| the worker ended by itself, by an `Error` in one of its steps | `DOWN` |
+| no poll has succeeded for `pendenz.health.poll-tolerance`, one minute by default, and one poll interval, also because a limit declared in code [cannot be inserted](guide.md#what-a-worker-inserts-at-its-start) | `DOWN` |
+| only the recurrences declared on the builder cannot be inserted | `UP`; the failure is in the log |
 | the context has not started the worker yet or has stopped it | `UNKNOWN` |
 
 Tasks that failed and a long backlog do not change the status; the

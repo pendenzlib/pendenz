@@ -410,3 +410,8 @@ Nothing was found that differs from the decision. Checked and left:
 
 The general review of the diff, by a reader who knows neither the
 decision nor the code, found nothing in this change.
+
+Note of 2026-12-28: a worker repeats two further steps, the insert of the
+limits and rates and that of the recurrences declared in code. They follow
+the same rule until they have succeeded
+([ADR 0086](0086-the-start-of-a-worker.md)).

@@ -349,10 +349,11 @@ on where it is missing: a call of the application throws the
 `SQLException` of the database, a poll that fails claims nothing and
 is logged at `ERROR` every poll interval, and a part of the
 maintenance sweep or of the pass for cycles that fails is logged at
-`ERROR` while the other parts run. A limit, rate or recurrence
-declared in code that cannot be inserted ends `runWorker` with the
-exception of the database before the first poll; see
-[whether a worker works](#whether-a-worker-works).
+`ERROR` while the other parts run. A worker whose limits or rates
+declared in code cannot be inserted claims no task and tries the insert
+again until it succeeds; see
+[what a worker inserts at its start](#what-a-worker-inserts-at-its-start).
+The insert needs the privilege also when every row exists.
 
 ## Register handlers and start a worker
 
@@ -1141,13 +1142,41 @@ val stuck = pendenz.getWorkerStates().filter { it.openPollDuration - it.pollInte
 - The call sends no statement and answers also while the database does
   not. `runPending` starts no worker and is not in the list.
 
-A worker ends by itself in two cases: a limit, rate or recurrence
-declared in code cannot be inserted at its start, or an `Error` is thrown
-in one of its steps. It is not started again. `PendenzJava` and the
-Spring Boot starter log its end at `ERROR` with the exception; in Kotlin
-the exception is that of the coroutine and goes where the scope sends it.
-The starter reports all of this in the
-[health endpoint](spring.md#health).
+A worker ends by itself only when an `Error` is thrown in one of its
+steps. It is not started again. `PendenzJava` and the Spring Boot starter
+log its end at `ERROR` with the exception; in Kotlin the exception is that
+of the coroutine and goes where the scope sends it. The starter reports
+all of this in the [health endpoint](spring.md#health).
+
+### What a worker inserts at its start
+
+Before its first poll a worker inserts the limits and rates that task
+types declare in code, where the tables have no row yet. A resource
+without a row is unlimited, so the worker claims no task before. When the
+insert fails, it is logged at `ERROR`, at most once per
+`failureLogInterval`, and tried again after each `pollInterval` until it
+succeeds ([ADR 0086](adr/0086-the-start-of-a-worker.md)):
+
+- The process needs no restart when the database is back, a privilege is
+  granted or a missing table is there. `runWorker` does not throw.
+- Until then `openPollDuration` grows from the start of the worker, and
+  the health endpoint of the starter turns `DOWN` after its tolerance.
+- One limit that is refused holds back every task type of the worker:
+  the limits and rates go in one transaction.
+- Each attempt has the limit of `transactionTimeout`. With that at zero,
+  or with a provider that sets no limit, an insert behind a lock waits
+  until the lock is released. Nothing is logged then; `openPollDuration`
+  shows it.
+
+Recurrences declared on the builder are inserted beside the polls, with
+the same repeats. While that fails, tasks run, no cycle is planned for a
+type without a row, and the failure is in the log alone; the health does
+not change.
+
+`runPending` throws when one of these inserts fails. `runMaintenance`
+inserts the recurrences only and logs a failure. Called in a transaction
+of the application that is rolled back, either leaves the insert to the
+next call or worker.
 
 ### When a transaction stays open
 
@@ -1219,9 +1248,8 @@ of `lockTimeout` unless it is set, 20 seconds with the defaults
   the maintenance sweep and the pass for cycles. Shorter values of
   `statement_timeout`, `lock_timeout`,
   `idle_in_transaction_session_timeout` and `socketTimeout` stay.
-- It does not hold for the start of a planned cycle, for an outcome that
-  starts a cycle and for the insert of the limits, rates and recurrences
-  declared in code. `socketTimeout` covers these.
+- It does not hold for the start of a planned cycle and for an outcome
+  that starts a cycle. `socketTimeout` covers these.
 - A statement that works for more than half of the limit and then waits
   for a lock can end with `57014` instead of `55P03`. An outcome is then
   recorded as a failed attempt after half the lock timeout, although the

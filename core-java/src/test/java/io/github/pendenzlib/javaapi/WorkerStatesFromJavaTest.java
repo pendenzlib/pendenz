@@ -16,13 +16,21 @@ import io.github.pendenzlib.claim.ClaimRequest;
 import io.github.pendenzlib.claim.ClaimStrategy;
 import io.github.pendenzlib.javaapi.GreetingCodec.Greeting;
 import io.github.pendenzlib.resource.TaskResourceAssignment;
+import io.github.pendenzlib.schema.PostgresDdlGenerator;
+import io.github.pendenzlib.schema.ResourceLimitTable;
+import io.github.pendenzlib.schema.TaskTable;
 import io.github.pendenzlib.store.ClaimedTask;
+import io.github.pendenzlib.testing.PostgresDatabase;
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
+import javax.sql.DataSource;
 import kotlin.Unit;
 import kotlin.coroutines.Continuation;
 import kotlin.coroutines.CoroutineContext;
@@ -33,10 +41,14 @@ import kotlinx.coroutines.Job;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.slf4j.LoggerFactory;
 
 /** What the workers of a facade say about their polls, and the log of one that ended by itself (ADR 0079). */
 class WorkerStatesFromJavaTest {
+
+    @RegisterExtension
+    static final PostgresDatabase db = new PostgresDatabase();
 
     static final TaskType<Greeting> GREET_TYPE = new TaskType<>("greet", GreetingCodec.INSTANCE);
     static final Duration TEN_SECONDS = Duration.ofSeconds(10);
@@ -52,11 +64,30 @@ class WorkerStatesFromJavaTest {
         }
     }
 
-    /** A provider whose own timeout cancels every call, which is no stop of the worker. */
+    /** A provider whose own timeout cancels every call while it is cancelling, which is no stop of the worker. */
     static final class CancelledConnectionProvider implements BlockingConnectionProvider {
+        private final DataSource dataSource;
+        final AtomicInteger cancelledCount = new AtomicInteger();
+        volatile boolean isCancelling;
+
+        CancelledConnectionProvider(DataSource dataSource) {
+            this.dataSource = dataSource;
+        }
+
         @Override
         public <T> T runInTransaction(Function<Connection, T> block) {
-            throw new CancellationException("no connection within a second");
+            if (isCancelling) {
+                cancelledCount.incrementAndGet();
+                throw new CancellationException("no connection within a second");
+            }
+            try (Connection connection = dataSource.getConnection()) {
+                connection.setAutoCommit(false);
+                T result = block.apply(connection);
+                connection.commit();
+                return result;
+            } catch (SQLException exception) {
+                throw new IllegalStateException(exception);
+            }
         }
     }
 
@@ -129,25 +160,34 @@ class WorkerStatesFromJavaTest {
     }
 
     @Test
-    void startWorker_connectionProviderCancelledAtTheStart_oneEntryAtError() {
+    void startWorker_connectionProviderCancelledAtTheStart_workerGoesOnAndTheTaskRunsLater() {
         // Arrange
         TaskType<Greeting> limitedType = GREET_TYPE.toBuilder()
                 .resource(TaskResourceAssignment.fixed("mail-server", 4))
                 .build();
-        try (PendenzJava<Long> pendenz = PendenzJava.builder()
-                .connectionProvider(new CancelledConnectionProvider())
-                .enableResourceLimits()
-                .register(limitedType, (ctx, p) -> {})
+        TaskTable<Long> table = db.createTable("java_start");
+        ResourceLimitTable limitTable = new ResourceLimitTable(table.getName() + "_limit");
+        db.sql(PostgresDdlGenerator.createResourceLimitTable(limitTable));
+        CancelledConnectionProvider provider = new CancelledConnectionProvider(db.getDataSource());
+        CountDownLatch greeted = new CountDownLatch(1);
+        try (PendenzJava<Long> pendenz = PendenzJava.builder(table)
+                .connectionProvider(provider)
+                .enableResourceLimits(limitTable)
+                .register(limitedType, (ctx, p) -> greeted.countDown())
                 .build()) {
+            pendenz.enqueue(limitedType, new Greeting("Ada"));
+            provider.isCancelling = true;
 
             // Act
-            pendenz.startWorker();
+            WorkerHandle worker = pendenz.startWorker(
+                    WorkerOptions.builder().pollInterval(Duration.ofMillis(20)).build());
 
             // Assert
-            await().atMost(TEN_SECONDS).untilAsserted(() -> assertThat(appender.list)
-                    .singleElement()
-                    .extracting(ILoggingEvent::getLevel)
-                    .isEqualTo(Level.ERROR));
+            await().atMost(TEN_SECONDS).untilAsserted(() -> assertThat(provider.cancelledCount).hasValueGreaterThan(1));
+            assertThat(worker.isRunning()).isTrue();
+            provider.isCancelling = false;
+            await().atMost(TEN_SECONDS).untilAsserted(() -> assertThat(greeted.getCount()).isZero());
+            assertThat(appender.list).isEmpty();
         }
     }
 

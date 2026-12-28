@@ -682,3 +682,8 @@ Extended with ADR 0085 (2026-12-28): the read of a payload that the claim
 left out is a transaction of the worker too. It has the limit, and one that
 waited for a lock is repeated until the lock is released, as the write of
 an outcome is.
+
+Note of 2026-12-28: the insert of the limits, rates and recurrences
+declared in code has the limit as well, since a failure of it no longer
+ends the worker. This changes decision 5
+([ADR 0086](0086-the-start-of-a-worker.md)).
