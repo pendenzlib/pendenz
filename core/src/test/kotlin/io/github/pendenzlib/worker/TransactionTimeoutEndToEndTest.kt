@@ -6,12 +6,14 @@ import ch.qos.logback.core.read.ListAppender
 import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.Retention
+import io.github.pendenzlib.TaskContext
 import io.github.pendenzlib.TaskStatus
 import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.connection.ConnectionProvider
 import io.github.pendenzlib.connection.DataSourceConnectionProvider
 import io.github.pendenzlib.connection.TransactionTimeLimit
+import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.resource.TaskResourceAssignment
@@ -31,8 +33,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -189,15 +194,15 @@ class TransactionTimeoutEndToEndTest {
         }
 
     /** Runs [action] while another session holds [lockStatement]. */
-    private suspend fun runBehindLock(
+    private suspend fun <T> runBehindLock(
         lockStatement: String,
-        action: suspend () -> Unit,
-    ) = db.dataSource.connection.use { holder ->
-        holder.autoCommit = false
-        execute(holder, lockStatement)
-        action()
-        holder.rollback()
-    }
+        action: suspend () -> T,
+    ): T =
+        db.dataSource.connection.use { holder ->
+            holder.autoCommit = false
+            execute(holder, lockStatement)
+            action().also { holder.rollback() }
+        }
 
     private fun awaitLockWaits(
         store: SilencingTaskStore,
@@ -350,6 +355,14 @@ class TransactionTimeoutEndToEndTest {
     inner class HeldLocks {
         private val store by lazy { SilencingTaskStore(createJdbcStore()) }
 
+        /** One task at a time, so no poll of the worker records the expired lock of its own task meanwhile. */
+        private val shortLock =
+            options
+                .toBuilder()
+                .parallelism(1)
+                .lockTimeout(Duration.ofSeconds(2))
+                .build()
+
         @Test
         fun `poll - due tasks behind a table lock for several limits - none is set aside, all run`() =
             runBlocking<Unit> {
@@ -439,7 +452,7 @@ class TransactionTimeoutEndToEndTest {
         @Test
         fun `outcome - table lock held for longer than half the lock timeout - SUCCEEDED after one attempt`() =
             runBlocking<Unit> {
-                // Arrange: one task at a time, so no poll of this worker records the expired lock meanwhile
+                // Arrange
                 val runs = AtomicInteger()
                 val isLocked = CompletableDeferred<Unit>()
                 val pendenz =
@@ -447,12 +460,6 @@ class TransactionTimeoutEndToEndTest {
                         runs.incrementAndGet()
                         isLocked.await()
                     }
-                val shortLock =
-                    options
-                        .toBuilder()
-                        .parallelism(1)
-                        .lockTimeout(Duration.ofSeconds(2))
-                        .build()
                 val id = pendenz.enqueue(sendLetterType, Letter("Ada"))
                 startWorker(pendenz, shortLock)
                 await atMost Duration.ofSeconds(10) untilAsserted { assertThat(runs).hasValue(1) }
@@ -467,6 +474,142 @@ class TransactionTimeoutEndToEndTest {
                 // Assert
                 assertThat(awaitStatus(pendenz, id, TaskStatus.SUCCEEDED).attempts).isEqualTo(1)
                 assertThat(runs).hasValue(1)
+            }
+
+        @Test
+        fun `outcome - works, then waits for a row lock for several limits - SUCCEEDED after one attempt`() =
+            runBlocking<Unit> {
+                // Arrange: the work and nine tenths of the limit together are longer than the limit
+                val stock = db.uniqueName("stock")
+                db.sql("CREATE TABLE $stock (id int)")
+                db.sql("INSERT INTO $stock VALUES (1)")
+                createUpdateTrigger(
+                    "NEW.status = 'SUCCEEDED'",
+                    "PERFORM pg_sleep(0.08); PERFORM 1 FROM $stock FOR UPDATE; RETURN NEW;",
+                )
+                val pendenz = queue(store)
+
+                // Act
+                val id =
+                    runBehindLock("SELECT 1 FROM $stock FOR UPDATE") {
+                        val id = pendenz.enqueue(sendLetterType, Letter("Ada"))
+                        startWorker(pendenz, shortLock)
+                        // Longer than the second after which the write would be given up; it shows that it is not
+                        delay(2_500)
+                        id
+                    }
+
+                assertThat(awaitStatus(pendenz, id, TaskStatus.SUCCEEDED).attempts).isEqualTo(1)
+            }
+
+        @Test
+        fun `outcome - deadlock after a lock wait longer than half the lock timeout - SUCCEEDED after one attempt`() =
+            runBlocking<Unit> {
+                // Arrange
+                val isLocked = CompletableDeferred<Unit>()
+                val hasStarted = CompletableDeferred<Unit>()
+                val pendenz =
+                    queue(store) {
+                        hasStarted.complete(Unit)
+                        isLocked.await()
+                    }
+                val writes = db.uniqueName("writes")
+                db.sql("CREATE SEQUENCE $writes")
+                createUpdateTrigger(
+                    "NEW.status = 'SUCCEEDED'",
+                    "IF nextval(''$writes'') = 1 THEN RAISE EXCEPTION USING ERRCODE = ''40P01''; END IF; RETURN NEW;",
+                )
+                val id = pendenz.enqueue(sendLetterType, Letter("Ada"))
+                startWorker(pendenz, shortLock)
+                hasStarted.await()
+
+                // Act
+                runBehindLock(shareLock()) {
+                    isLocked.complete(Unit)
+                    // Longer than the second for which a write is repeated after another failure than a lock wait
+                    delay(1_500)
+                }
+
+                assertThat(awaitStatus(pendenz, id, TaskStatus.SUCCEEDED).attempts).isEqualTo(1)
+            }
+
+        @Test
+        fun `stop - table locked for several limits, handler running - the task is PENDING afterwards`() =
+            runBlocking<Unit> {
+                // Arrange
+                val hasStarted = CompletableDeferred<Unit>()
+                val pendenz =
+                    queue(store) {
+                        hasStarted.complete(Unit)
+                        awaitCancellation()
+                    }
+                val id = pendenz.enqueue(sendLetterType, Letter("Ada"))
+                val worker = startWorker(pendenz, options.toBuilder().shutdownTimeout(Duration.ofMillis(50)).build())
+                hasStarted.await()
+
+                // Act
+                runBehindLock(shareLock()) {
+                    worker.cancel()
+                    awaitLockWaits(store, 3)
+                }
+
+                // Assert
+                worker.join()
+                assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.PENDING)
+            }
+
+        @Test
+        fun `stop - table locked for several limits right after a claim - the task is PENDING afterwards`() =
+            runBlocking<Unit> {
+                db.dataSource.connection.use { holder ->
+                    // Arrange
+                    holder.autoCommit = false
+                    val pendenz = createStoppingAtClaim(scope) { execute(holder, shareLock()) }
+                    val id = pendenz.enqueue(sendLetterType, Letter("Ada"))
+
+                    // Act
+                    val worker = startWorker(pendenz)
+                    awaitLockWaits(store, 3)
+                    holder.rollback()
+
+                    // Assert
+                    worker.join()
+                    assertThat(pendenz.find(id)!!.status).isEqualTo(TaskStatus.PENDING)
+                }
+            }
+
+        @Test
+        fun `stop - the release right after a claim fails - the scope of the application stays active`() =
+            runBlocking<Unit> {
+                // Arrange
+                val application = CoroutineScope(Job() + Dispatchers.Default)
+                createUpdateTrigger("NEW.status = 'PENDING'", "RAISE EXCEPTION USING ERRCODE = ''23514'';")
+                val pendenz = createStoppingAtClaim(application) {}
+                pendenz.enqueue(sendLetterType, Letter("Ada"))
+
+                // Act
+                pendenz.startWorker(application, options).join()
+
+                assertThat(application.isActive).isTrue()
+            }
+
+        /** A queue whose worker in [workerScope] is cancelled once it has claimed a task, after [action]. */
+        private fun createStoppingAtClaim(
+            workerScope: CoroutineScope,
+            action: () -> Unit,
+        ): Pendenz<Long> =
+            Pendenz.create {
+                store(store)
+                    .register(sendLetterType) { _, _ -> }
+                    .listener(
+                        object : TaskListener<Long> {
+                            override fun onClaimed(task: TaskContext<Long>) {
+                                action()
+                                workerScope.coroutineContext.job.children
+                                    .forEach { it.cancel() }
+                            }
+                        },
+                    )
             }
 
         @Test
@@ -662,7 +805,7 @@ class TransactionTimeoutEndToEndTest {
 
                 // Assert
                 assertThat(without).containsExactly("0", "0", "0")
-                assertThat(with).containsOnly(listOf("20s", "20s", "18s"))
+                assertThat(with).containsOnly(listOf("20s", "20s", "10s"))
             }
 
         @Test
@@ -755,7 +898,7 @@ class TransactionTimeoutEndToEndTest {
                         DataSourceConnectionProvider(withoutNetworkTimeout).runInTransaction { readLimits(it) }
                     }
 
-                assertThat(limits).containsExactly("20s", "20s", "18s")
+                assertThat(limits).containsExactly("20s", "20s", "10s")
             }
 
         @Test

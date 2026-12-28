@@ -20,6 +20,9 @@ ClaimContext.claimFromGroup
 ClaimContext.claimOldest
 ClaimContext.readDueGroups
 ClaimGroup
+ClaimReleaseWriter
+ClaimReleaseWriter.release
+ClaimReleaseWriter.releaseInOneTransaction
 ClaimRequest
 ClaimRequest.getBatchSizeOf
 ClaimStrategy
@@ -491,6 +494,8 @@ ListenerEventBuffer.addCycleMoved
 ListenerEventBuffer.deliver
 LockExpiredException
 LockWaitLimitException
+LockWaitRetryRunner
+LockWaitRetryRunner.runWithRetries
 MaintenancePass
 MaintenancePass.applyRetention
 MaintenancePass.checkSchedules
@@ -1157,7 +1162,6 @@ Worker.awaitWork
 Worker.pollAndLogFailure
 Worker.pollInOneTransaction
 Worker.pollWithRepeats
-Worker.releaseClaimedTasks
 Worker.reservePermits
 Worker.run
 Worker.runClaimLoop

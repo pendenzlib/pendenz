@@ -66,6 +66,7 @@ internal class OutcomeWriter<ID : Any>(
 ) {
     private val store = TimeLimitedTaskStore.of(unlimitedStore, options)
     private val log = LoggerFactory.getLogger(OutcomeWriter::class.java)
+    private val lockWaitRetryRunner = LockWaitRetryRunner(workerId)
     private val occurrences = ScheduleOccurrencePlanner(store, registry.schedules)
     private val cycleStarter = store.cycles?.let { CycleStarter(store, it, registry.cycleSuccessors) }
 
@@ -189,15 +190,16 @@ internal class OutcomeWriter<ID : Any>(
      * its pauses fit into the type's or the worker's `refusedWriteRetryPeriod`,
      * since waiting does not change a refusal. Past that point the failure
      * propagates. A write that waited for a lock for too long is repeated
-     * until the lock is released: the wait says nothing about the outcome,
-     * and giving up would record a run that succeeded as failed (ADR 0084).
+     * until the lock is released, by [LockWaitRetryRunner], and the time of
+     * these waits does not count towards half the lock timeout: the failure
+     * that follows them gets its repeats as well (ADR 0084).
      */
     @Suppress("TooGenericExceptionCaught")
     private suspend fun <T> writeWithRetries(
         task: ClaimedTask<ID>,
         write: suspend () -> T,
     ): T {
-        val giveUpAt = System.nanoTime() + options.lockTimeout.toNanos() / 2
+        var giveUpAt = System.nanoTime() + options.lockTimeout.toNanos() / 2
         val refusedRetry =
             registry
                 .resolveRefusedWriteRetryPeriod(
@@ -205,17 +207,20 @@ internal class OutcomeWriter<ID : Any>(
                     options.refusedWriteRetryPeriod,
                 ).toMillis()
         var paused = 0L
-        var pause = FIRST_PAUSE_MILLIS
+        var pause = LockWaitRetryRunner.FIRST_PAUSE_MILLIS
         while (true) {
             try {
-                return write()
+                return lockWaitRetryRunner.runWithRetries(
+                    "record the outcome of task ${task.id}",
+                    onWaited = { giveUpAt += it },
+                    write,
+                )
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
                 val outOfTime = System.nanoTime() + pause * NANOS_PER_MILLI > giveUpAt
                 val refusedLongEnough = RefusedWriteDetector.isRefused(exception) && paused + pause > refusedRetry
-                val isLockWait = RefusedWriteDetector.isLockWaitError(exception)
-                if (!isLockWait && (outOfTime || refusedLongEnough)) throw exception
+                if (outOfTime || refusedLongEnough) throw exception
                 log.warn(
                     "worker {} could not record the outcome of task {}, again in {} ms",
                     workerId,
@@ -225,7 +230,7 @@ internal class OutcomeWriter<ID : Any>(
                 )
                 delay(pause)
                 paused += pause
-                pause = (pause * 2).coerceAtMost(MAX_PAUSE_MILLIS)
+                pause = (pause * 2).coerceAtMost(LockWaitRetryRunner.MAX_PAUSE_MILLIS)
             }
         }
     }
@@ -345,8 +350,6 @@ internal class OutcomeWriter<ID : Any>(
         }
 
     private companion object {
-        const val FIRST_PAUSE_MILLIS = 100L
-        const val MAX_PAUSE_MILLIS = 5_000L
         const val NANOS_PER_MILLI = 1_000_000L
     }
 }

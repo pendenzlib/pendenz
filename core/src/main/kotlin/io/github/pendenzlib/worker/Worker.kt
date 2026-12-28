@@ -11,7 +11,6 @@ import io.github.pendenzlib.WorkerWakeUpStrategy
 import io.github.pendenzlib.claim.ClaimRequest
 import io.github.pendenzlib.cycle.CyclePass
 import io.github.pendenzlib.listener.TaskListener
-import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.TimeLimitedTaskStore
 import io.github.pendenzlib.toContext
@@ -72,6 +71,7 @@ internal class Worker<ID : Any>(
 
     /** Signalled when one of this worker's handlers ends: a permit and perhaps a resource slot are free. */
     private val handlerEnded = Channel<Unit>(Channel.CONFLATED)
+    private val claimReleaseWriter = ClaimReleaseWriter(workerId, store, listener)
     private val runner = TaskRunner(workerId, unlimitedStore, registry, clock, options, listener)
     private val maintenance = MaintenancePass(unlimitedStore, registry, clock, options, listener)
     private val cyclePass = CyclePass(unlimitedStore, registry, clock, options, listener)
@@ -133,7 +133,7 @@ internal class Worker<ID : Any>(
             val polled = pollAndLogFailure(reserved)
             // A worker that was cancelled during the poll would not run what it has just claimed
             val isStopping = !currentCoroutineContext().isActive
-            if (isStopping) releaseClaimedTasks(polled.tasks)
+            if (isStopping) claimReleaseWriter.release(polled.tasks)
             val claimed = if (isStopping) emptyList() else polled.tasks
             repeat(reserved - claimed.size) { permits.release() }
             claimed.forEach { task ->
@@ -280,25 +280,6 @@ internal class Worker<ID : Any>(
         expiredLockRecorder.report(expired)
         claimed.forEach { listener.onClaimed(it.toContext()) }
         return PollClaimResult(claimed, timeoutRows?.let { timeoutReader.filterUsable(it) }.orEmpty())
-    }
-
-    /**
-     * Releases tasks claimed in the poll during which the worker was cancelled; nobody would run them. One
-     * that was cancelled since the claim keeps the lock of the claim (ADR 0031) and has no handler and no
-     * heartbeat that would give it up, so the lock is cleared here; a row in any other state is left alone.
-     */
-    private suspend fun releaseClaimedTasks(claimed: List<ClaimedTask<ID>>) {
-        if (claimed.isEmpty()) return
-        log.info("worker {} stopping, giving back {} task(s) it had just claimed", workerId, claimed.size)
-        withContext(NonCancellable) {
-            val released =
-                store.runInTransaction { transaction ->
-                    val (released, changed) = claimed.partition { store.releaseClaim(transaction, it.id, it.version) }
-                    changed.forEach { store.unlockCancelled(transaction, it.id, workerId) }
-                    released
-                }
-            released.forEach { listener.onReleased(it.toContext()) }
-        }
     }
 
     /**

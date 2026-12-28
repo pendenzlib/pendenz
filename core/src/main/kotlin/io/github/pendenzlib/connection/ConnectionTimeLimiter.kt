@@ -128,11 +128,12 @@ internal class ConnectionTimeLimiter {
     }
 
     /**
-     * Nine tenths of [statementMillis]: shorter than the limit of the statement, so that the wait ends with an
-     * SQL state of its own.
+     * Half of [statementMillis]. The time of a wait for a lock counts from its begin, that of the statement from
+     * the begin of the statement: so a wait ends with an SQL state of its own also when the statement has worked,
+     * or waited for another lock, for up to the other half.
      */
     private fun resolveLockTimeoutMillis(statementMillis: Long): Long =
-        (statementMillis - statementMillis / LOCK_MARGIN_DIVISOR).coerceAtLeast(1)
+        (statementMillis / LOCK_WAIT_DIVISOR).coerceAtLeast(1)
 
     /**
      * The duration of [limit], from 1 ms to [LONGEST]: within what the settings of the server and of the driver
@@ -156,8 +157,8 @@ internal class ConnectionTimeLimiter {
     private companion object {
         const val SHOWN_SETTING_COUNT = 3
 
-        /** The part of the statement's limit by which a wait for a lock is shorter: a tenth. */
-        const val LOCK_MARGIN_DIVISOR = 10L
+        /** The part of the statement's limit that a wait for a lock may take: half. */
+        const val LOCK_WAIT_DIVISOR = 2L
         val SHOWN_TIME = Regex("""(\d+)(ms|s|min|h|d)?""")
         val MILLIS_PER_UNIT =
             mapOf("" to 1L, "ms" to 1L, "s" to 1_000L, "min" to 60_000L, "h" to 3_600_000L, "d" to 86_400_000L)

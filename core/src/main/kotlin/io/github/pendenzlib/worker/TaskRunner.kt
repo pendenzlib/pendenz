@@ -52,6 +52,7 @@ internal class TaskRunner<ID : Any>(
     private val log = LoggerFactory.getLogger(TaskRunner::class.java)
     private val cancelledTaskLockExtender = CancelledTaskLockExtender(workerId, store, clock, options)
     private val decisionMapper = HandlerDecisionMapper<ID>(store, clock)
+    private val lockWaitRetryRunner = LockWaitRetryRunner(workerId)
     private val writer = OutcomeWriter(workerId, unlimitedStore, registry, clock, options)
 
     /**
@@ -321,7 +322,11 @@ internal class TaskRunner<ID : Any>(
     private suspend fun release(task: ClaimedTask<ID>) {
         log.info("worker {} stopping, releasing task {} for another worker", workerId, task.id)
         val released =
-            withContext(NonCancellable) { store.runInTransaction { store.releaseClaim(it, task.id, task.version) } }
+            withContext(NonCancellable) {
+                lockWaitRetryRunner.runWithRetries("release task ${task.id}") {
+                    store.runInTransaction { store.releaseClaim(it, task.id, task.version) }
+                }
+            }
         if (released) {
             listener.onReleased(task.toContext())
         } else {

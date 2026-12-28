@@ -410,8 +410,10 @@ Before 1.0, a minor version may break the API; every break is named here.
   gauges keep their last values until `transaction-timeout` is raised.
 - A wait for a lock that reached its `lock_timeout`, SQL state `55P03`, no
   longer sets a task aside or halves a promotion, and the write of an
-  outcome that ended with it is repeated until the lock is released
-  (ADR 0084).
+  outcome that ended with it is repeated until the lock is released, as is
+  the return of a task by a stopped worker (ADR 0084). The time of these
+  waits no longer counts towards the half of the lock timeout for which an
+  outcome is repeated after another failure.
 - **The supported framework lines** (ADR 0081): Spring Boot 4.1 and later
   for `pendenz-spring-boot-starter`, Spring Framework 7 for
   `pendenz-spring`, which no longer supports 6.2, and Micrometer 1.17 and
