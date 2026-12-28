@@ -1,5 +1,6 @@
 package io.github.pendenzlib.javaapi
 
+import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.connection.ConnectionProvider
 import java.sql.Connection
 import java.util.function.Function
@@ -13,6 +14,11 @@ import java.util.function.Function
  *
  * The queue is written for transactions at `READ COMMITTED`; a provider
  * that opens transactions of its own sets that level (ADR 0080).
+ *
+ * [WorkerOptions.transactionTimeout] does not reach this provider: how long
+ * a transaction may wait for the database is for the provider to limit, for
+ * example with `statement_timeout`, `lock_timeout` and
+ * [Connection.setNetworkTimeout] (ADR 0084).
  */
 public interface BlockingConnectionProvider {
     @Throws(Exception::class)
