@@ -112,12 +112,15 @@ public interface SqlDialect {
  *   holds the reason of a deferral (ADR 0056), and skips rows another transaction holds (ADR 0050).
  * @property lockTasksWithExpiredLock binds the RUNNING status, now, the task types as a string array, the ids to
  *   leave out as an array of the id type, the limit; returns the same columns as [claim] plus lockedBy and lockedUntil,
- *   the longest expired first, locked with `FOR UPDATE SKIP LOCKED` (ADR 0050).
+ *   the payload columns as null and [PAYLOAD_LEFT_OUT_ALIAS] as true, since nobody needs them (ADR 0085); the
+ *   longest expired first, locked with `FOR UPDATE SKIP LOCKED` (ADR 0050).
  * @property claim clears the status reason column, as the two statements for a lane do: a PENDING task has a
  *   reason while it waits behind the block it reported (ADR 0078). Binds the PENDING status, now, the task
  *   types as a string array, [the resource filter,] the
  *   limit, the RUNNING status, the worker id, the lock deadline; returns id, type, attempts, version, createdBy,
- *   payloadVersion, lane, priority, resource, parentId, correlationId, runAt, createdAt and every payload column. With
+ *   payloadVersion, lane, priority, resource, parentId, correlationId, runAt, createdAt, every payload column and
+ *   [PAYLOAD_LEFT_OUT_ALIAS]: true when the payload columns are null because of their size, false for a dialect that
+ *   always returns them (ADR 0085). With
  *   a limit table or a block table, the resource filter is four string arrays: the full resources, the paused
  *   patterns, the other patterns and the blocked patterns of [io.github.pendenzlib.store.ResourceExclusion]
  *   (ADR 0029, ADR 0035); without either it binds nothing.
@@ -142,6 +145,8 @@ public interface SqlDialect {
  *   provenance JSON or null, id, expected version, the RUNNING status; leaves the error column and takes back
  *   the attempt the claim counted (ADR 0035, ADR 0056).
  * @property releaseClaim binds the PENDING status, id, expected version, the RUNNING status.
+ * @property readPayload binds id, expected version, the RUNNING status; returns every payload column, or no row
+ *   (ADR 0085).
  * @property find binds id; returns all mapped columns.
  * @property search takes the query and returns a statement that binds, for each filter the query sets, in this
  *   order: createdBy, the types as a string array, the statuses as a string array, correlationId, lane, parentId,
@@ -202,6 +207,7 @@ public class TaskSql
         public val finish: String,
         public val defer: String,
         public val releaseClaim: String,
+        public val readPayload: String,
         public val find: String,
         public val search: (query: TaskQuery) -> String,
         public val readBacklog: String,
@@ -241,6 +247,7 @@ public class TaskSql
             private var finish: String = taskSql.finish
             private var defer: String = taskSql.defer
             private var releaseClaim: String = taskSql.releaseClaim
+            private var readPayload: String = taskSql.readPayload
             private var find: String = taskSql.find
             private var search: (query: TaskQuery) -> String = taskSql.search
             private var readBacklog: String = taskSql.readBacklog
@@ -290,6 +297,8 @@ public class TaskSql
 
             public fun releaseClaim(value: String): Builder = apply { releaseClaim = value }
 
+            public fun readPayload(value: String): Builder = apply { readPayload = value }
+
             public fun find(value: String): Builder = apply { find = value }
 
             public fun search(value: (query: TaskQuery) -> String): Builder = apply { search = value }
@@ -338,6 +347,7 @@ public class TaskSql
                     finish = finish,
                     defer = defer,
                     releaseClaim = releaseClaim,
+                    readPayload = readPayload,
                     find = find,
                     search = search,
                     readBacklog = readBacklog,
@@ -365,5 +375,8 @@ public class TaskSql
 
             /** The column alias [TaskSql.move] returns the status the row left under. */
             public const val MOVED_FROM_ALIAS: String = "moved_from"
+
+            /** The column alias [TaskSql.claim] returns under whether it left the payload out. */
+            public const val PAYLOAD_LEFT_OUT_ALIAS: String = "payload_left_out"
         }
     }

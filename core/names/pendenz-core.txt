@@ -367,6 +367,9 @@ HandlerFollowUpFactory
 HandlerFollowUpFactory.createCycleStart
 HandlerFollowUpFactory.createFollowUp
 HandlerFollowUpFactory.requireNotSet
+HandlerRun
+HandlerRun.createContext
+HandlerRun.run
 HoldOnEnqueueRule
 HoldOnEnqueueRule.always
 HoldOnEnqueueRule.evaluate
@@ -483,6 +486,9 @@ KotlinxJsonPayloadCodec
 KotlinxJsonPayloadCodec.of
 LastErrorFormatter
 LastErrorFormatter.format
+LeftOutPayloadReader
+LeftOutPayloadReader.isCausedByOutOfMemory
+LeftOutPayloadReader.read
 LikePatternUtils
 LikePatternUtils.createExactLikePattern
 LikePatternUtils.createLikeRegex
@@ -702,6 +708,7 @@ PostgresSqlDialect.CycleStatementSql.createCycleSearchSql
 PostgresSqlDialect.CycleStatementSql.createInsertFromQuerySql
 PostgresSqlDialect.TaskStatementSql
 PostgresSqlDialect.TaskStatementSql.createArchiveSql
+PostgresSqlDialect.TaskStatementSql.createClaimedSelect
 PostgresSqlDialect.TaskStatementSql.createGroupClaimSql
 PostgresSqlDialect.TaskStatementSql.createMoveSql
 PostgresSqlDialect.TaskStatementSql.createTaskSearchSql
@@ -1051,6 +1058,7 @@ TaskRunner.evaluateResult
 TaskRunner.recordOutcome
 TaskRunner.refreshLock
 TaskRunner.release
+TaskRunner.releaseLockOfLostTask
 TaskRunner.reportOutcome
 TaskRunner.runAndLogFailure
 TaskRunner.runWithHeartbeat
@@ -1081,6 +1089,7 @@ TaskSql.Builder.promote
 TaskSql.Builder.readBacklog
 TaskSql.Builder.readDueGroups
 TaskSql.Builder.readFirstDueGroups
+TaskSql.Builder.readPayload
 TaskSql.Builder.releaseClaim
 TaskSql.Builder.replaceWaiting
 TaskSql.Builder.resume
@@ -1116,6 +1125,7 @@ TaskStore.readBacklog
 TaskStore.readDatabaseTime
 TaskStore.readDueGroups
 TaskStore.readIsolationLevel
+TaskStore.readPayload
 TaskStore.releaseClaim
 TaskStore.requireAllFinished
 TaskStore.resume

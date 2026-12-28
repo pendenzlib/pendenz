@@ -269,3 +269,8 @@ Changed with ADR 0052 (2026-12-06): there is no permission check the
 filled actor goes into; it is stored and reported as before. `approve`,
 `approveCycle` and `decline` keep their required actor because it is
 recorded, no longer because it is compared with the creator.
+
+Changed with ADR 0085 (2026-12-28): a payload of more than 100,000 bytes is
+read apart from the claim, before the execution timeout and the
+interceptors begin. An interceptor does not see a read that fails.
+Decoding stays inside both.

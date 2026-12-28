@@ -677,3 +677,8 @@ those of nine tenths.
 Counter-check: with the four changes taken back, the five new tests fail,
 and so do the two that hold the value of `lock_timeout`. The test of
 the second review fails with the release ahead of the stop.
+
+Extended with ADR 0085 (2026-12-28): the read of a payload that the claim
+left out is a transaction of the worker too. It has the limit, and one that
+waited for a lock is repeated until the lock is released, as the write of
+an outcome is.

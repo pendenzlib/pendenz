@@ -13,7 +13,9 @@ import io.github.pendenzlib.ValidatedTaskResult
  * See ADR 0036.
  *
  * An interceptor runs inside the execution timeout, around the payload
- * decoding and the handler, and before the outcome is written. What it
+ * decoding and the handler, and before the outcome is written. A payload
+ * of more than 100,000 bytes is read from the table before it runs; it does
+ * not see a failure of that read (ADR 0085). What it
  * throws counts as if the handler had thrown it. It sees the task's
  * context, neither payload nor result, and cannot skip the handler:
  * [intercept] must call `proceed` exactly once, or the attempt fails with

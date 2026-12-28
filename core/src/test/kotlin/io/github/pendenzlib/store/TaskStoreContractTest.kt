@@ -1789,6 +1789,58 @@ abstract class TaskStoreContractTest : StoreContract() {
     }
 
     @Nested
+    inner class ReadPayload {
+        private suspend fun claimOne(): ClaimedTask<Long> {
+            insert(pending("greet", "Ada"))
+            return store.runInTransaction { store.claim(it, "w1", setOf("greet"), 1, t0) }.single()
+        }
+
+        @Test
+        fun `claim - small payload - comes with the claim`() =
+            runBlocking<Unit> {
+                val claimed = claimOne()
+
+                // Assert
+                assertThat(claimed.isPayloadLeftOut).isFalse()
+                assertThat(claimed.payload["payload"].toString().normalised()).isEqualTo("""{"name":"Ada"}""")
+            }
+
+        @Test
+        fun `readPayload - running task with the version of the claim - returns what was enqueued`() =
+            runBlocking<Unit> {
+                // Arrange
+                val claimed = claimOne()
+
+                val payload = store.runInTransaction { store.readPayload(it, claimed.id, claimed.version) }
+
+                assertThat(payload?.get("payload").toString().normalised()).isEqualTo("""{"name":"Ada"}""")
+            }
+
+        @Test
+        fun `readPayload - another version - returns null`() =
+            runBlocking<Unit> {
+                // Arrange
+                val claimed = claimOne()
+
+                val payload = store.runInTransaction { store.readPayload(it, claimed.id, claimed.version + 1) }
+
+                assertThat(payload).isNull()
+            }
+
+        @Test
+        fun `readPayload - task cancelled since the claim - returns null`() =
+            runBlocking<Unit> {
+                // Arrange
+                val claimed = claimOne()
+                Pendenz.create { store(store).clock(Clock.fixed(t0, ZoneOffset.UTC)) }.cancel(claimed.id)
+
+                val payload = store.runInTransaction { store.readPayload(it, claimed.id, claimed.version) }
+
+                assertThat(payload).isNull()
+            }
+    }
+
+    @Nested
     inner class Search {
         @Test
         fun `search - no filter - every task, newest first`() =

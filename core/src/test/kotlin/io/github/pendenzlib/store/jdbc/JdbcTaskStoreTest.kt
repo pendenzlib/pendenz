@@ -1,20 +1,26 @@
 package io.github.pendenzlib.store.jdbc
 
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.TaskType
 import io.github.pendenzlib.connection.DataSourceConnectionProvider
 import io.github.pendenzlib.cycle.CycleLaneCodec
 import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.schema.IdType
 import io.github.pendenzlib.schema.ResourceLimitTable
+import io.github.pendenzlib.schema.TaskColumnMapping
 import io.github.pendenzlib.schema.TaskTable
+import io.github.pendenzlib.store.ClaimGroup
+import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.NewCycle
 import io.github.pendenzlib.store.NewTask
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.TaskStoreContractTest
 import io.github.pendenzlib.testing.PostgresDatabase
 import io.github.pendenzlib.testing.claim
+import io.github.pendenzlib.testing.claimFromGroup
 import io.github.pendenzlib.testing.createJdbcStore
+import io.github.pendenzlib.testing.lockTasksWithExpiredLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -24,8 +30,13 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.api.Assertions.catchThrowable
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.sql.SQLException
 import java.time.Instant
 
@@ -307,5 +318,196 @@ class JdbcTaskStoreTest : TaskStoreContractTest() {
         @JvmField
         @RegisterExtension
         val db = PostgresDatabase()
+    }
+
+    /** What a claim returns of payloads around the bound of 100,000 bytes (ADR 0085). */
+    @Nested
+    inner class LargePayloads {
+        private val columns =
+            listOf(
+                PayloadColumn("document", SqlType.JSONB),
+                PayloadColumn("body", SqlType.TEXT),
+                PayloadColumn("amount", SqlType.INTEGER),
+            )
+        private lateinit var letters: TaskTable<Long>
+        private lateinit var letterStore: TaskStore<Long>
+
+        @BeforeEach
+        fun createLetterStore() {
+            letters =
+                db.createTable(
+                    "letter",
+                    TaskType.withColumnPayload<Unit>(
+                        "letter",
+                        columns,
+                        toColumnValues = { emptyMap() },
+                        toPayload = {},
+                    ),
+                )
+            letterStore = db.createJdbcStore(letters, columns)
+        }
+
+        /** A JSON document whose text has [bytes] bytes. */
+        private fun document(bytes: Int): String = "{\"text\": \"${"x".repeat(bytes - 12)}\"}"
+
+        private suspend fun insertLetter(
+            document: String?,
+            body: String?,
+            lane: String? = null,
+        ) = letterStore.runInTransaction {
+            val payload = mapOf("document" to document, "body" to body, "amount" to 42)
+            letterStore.insert(
+                it,
+                NewTask(null, "letter", payload, now, TaskStatus.PENDING, now, lane = lane),
+            )
+        }
+
+        private suspend fun claimLetter(): ClaimedTask<Long> =
+            letterStore.runInTransaction { letterStore.claim(it, "w1", setOf("letter"), 1, now) }.single()
+
+        @ParameterizedTest(name = "{0} bytes in lane {1}")
+        @CsvSource("100000, , false", "100001, , true", "100000, north, false", "100001, north, true")
+        fun `claimFromGroup - payload at the bound and one byte above - left out only above`(
+            bytes: Int,
+            lane: String?,
+            isLeftOut: Boolean,
+        ) = runBlocking<Unit> {
+            // Arrange
+            insertLetter(document(bytes), null, lane)
+
+            // Act
+            val claimed =
+                letterStore
+                    .runInTransaction {
+                        letterStore.claimFromGroup(it, "w1", ClaimGroup(0, "letter", lane), 1, now)
+                    }.single()
+
+            // Assert
+            assertThat(claimed.isPayloadLeftOut).isEqualTo(isLeftOut)
+            assertThat(claimed.payload.keys).isEqualTo(if (isLeftOut) emptySet() else setOf("document", "amount"))
+        }
+
+        @ParameterizedTest(name = "{0} bytes")
+        @CsvSource("100000, false", "100001, true")
+        fun `claim - payload at the bound and one byte above - left out only above`(
+            bytes: Int,
+            isLeftOut: Boolean,
+        ) = runBlocking<Unit> {
+            // Arrange
+            insertLetter(document(bytes), null)
+
+            val claimed = claimLetter()
+
+            // Assert
+            assertThat(claimed.isPayloadLeftOut).isEqualTo(isLeftOut)
+            assertThat(claimed.payload.keys).isEqualTo(if (isLeftOut) emptySet() else setOf("document", "amount"))
+        }
+
+        @ParameterizedTest(name = "{0} characters of text")
+        @CsvSource("40000, false", "40001, true")
+        fun `claim - text and JSON that reach the bound only together - left out only above`(
+            characters: Int,
+            isLeftOut: Boolean,
+        ) = runBlocking<Unit> {
+            // Arrange
+            insertLetter(document(60_000), "x".repeat(characters))
+
+            val claimed = claimLetter()
+
+            assertThat(claimed.isPayloadLeftOut).isEqualTo(isLeftOut)
+        }
+
+        @Test
+        fun `claim - 60,000 characters of two bytes each - left out`() =
+            runBlocking<Unit> {
+                // Arrange
+                insertLetter(null, "ä".repeat(60_000))
+
+                val claimed = claimLetter()
+
+                assertThat(claimed.isPayloadLeftOut).isTrue()
+            }
+
+        @Test
+        fun `claim - payload larger than the temporary files the server allows - claimed, left out`() =
+            runBlocking<Unit> {
+                // Arrange
+                insertLetter(document(2_000_000), "x".repeat(2_000_000))
+
+                // Act
+                val claimed =
+                    letterStore
+                        .runInTransaction { transaction ->
+                            transaction.jdbc.createStatement().use {
+                                it.execute("SET LOCAL work_mem = '64kB'; SET LOCAL temp_file_limit = '1MB'")
+                            }
+                            letterStore.claim(transaction, "w1", setOf("letter"), 1, now)
+                        }.single()
+
+                // Assert
+                assertThat(claimed.isPayloadLeftOut).isTrue()
+            }
+
+        @Test
+        fun `readPayload - payload the claim left out - returns every column that has a value`() =
+            runBlocking<Unit> {
+                // Arrange
+                val body = "x".repeat(200_000)
+                insertLetter(null, body)
+                val claimed = claimLetter()
+
+                val payload =
+                    letterStore.runInTransaction { letterStore.readPayload(it, claimed.id, claimed.version) }
+
+                assertThat(payload).isEqualTo(mapOf("body" to body, "amount" to 42))
+            }
+
+        @Test
+        fun `lockTasksWithExpiredLock - small payload - returned without it`() =
+            runBlocking<Unit> {
+                // Arrange
+                insertLetter(document(100), "Dear Ada")
+                claimLetter()
+                val later = now.plusSeconds(3600)
+
+                // Act
+                val expired =
+                    letterStore.runInTransaction {
+                        letterStore.lockTasksWithExpiredLock(it, setOf("letter"), later, 10)
+                    }
+
+                // Assert
+                assertThat(expired.single().task.payload).isEmpty()
+                assertThat(expired.single().task.isPayloadLeftOut).isTrue()
+            }
+
+        @Test
+        fun `construction - payload column named like the column of the claim - throws IllegalArgumentException`() {
+            // Arrange
+            val clashing = listOf(PayloadColumn("Payload_Left_Out", SqlType.TEXT))
+            val provider = DataSourceConnectionProvider(db.dataSource)
+
+            val attempt = ThrowingCallable { JdbcTaskStore(TaskTable(IdType.BIGINT, "refund"), provider, clashing) }
+
+            assertThatThrownBy(attempt)
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageContaining("payload_left_out")
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = ["payload_left_out", "Payload_Left_Out"])
+        fun `construction - queue column named like the column of the claim - throws IllegalArgumentException`(
+            name: String,
+        ) {
+            // Arrange
+            val table = TaskTable(name = "refund", columnMapping = TaskColumnMapping(lane = name))
+            val provider = DataSourceConnectionProvider(db.dataSource)
+
+            val attempt = ThrowingCallable { JdbcTaskStore(table, provider, columns) }
+
+            assertThatThrownBy(attempt)
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageContaining("payload_left_out")
+        }
     }
 }

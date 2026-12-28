@@ -58,7 +58,8 @@ import java.time.OffsetDateTime
  *   (ADR 0060).
  * @param recurrenceTable the recurrence table mapping of the cycles, or null when recurring cycles are not
  *   enabled (ADR 0059); needs [cycleTable].
- * @throws IllegalArgumentException when a payload column has the name of a column of the queue.
+ * @throws IllegalArgumentException when a payload column has the name of a column of the queue, or a column
+ *   of either kind the name `payload_left_out`, which the claim returns itself.
  */
 @Suppress("TooManyFunctions", "LongParameterList") // one function per store operation, one parameter per table
 public class JdbcTaskStore<ID : Any>
@@ -84,6 +85,11 @@ public class JdbcTaskStore<ID : Any>
 
         init {
             requireNoQueueColumnNames(taskTable, payloadColumns)
+            // The driver finds a column of a result whatever its case
+            val columnNames = names.columnNames + payloadColumns.map { it.name }
+            require(columnNames.none { it.equals(TaskSql.PAYLOAD_LEFT_OUT_ALIAS, ignoreCase = true) }) {
+                "the claim returns a column ${TaskSql.PAYLOAD_LEFT_OUT_ALIAS} of its own; rename the one in the table"
+            }
             require(rateTable == null || limitTable != null) {
                 "rate limits use the claim lock of the resource limits; give a limitTable with the rateTable"
             }
@@ -300,11 +306,13 @@ public class JdbcTaskStore<ID : Any>
                 while (next()) add(readClaimedTask(claimedAt))
             }
 
-        private fun ResultSet.readClaimedTask(claimedAt: Instant): ClaimedTask<ID> =
-            ClaimedTask(
+        private fun ResultSet.readClaimedTask(claimedAt: Instant): ClaimedTask<ID> {
+            val isPayloadLeftOut = getBoolean(TaskSql.PAYLOAD_LEFT_OUT_ALIAS)
+            return ClaimedTask(
                 id = readId(),
                 type = getString(names.type),
-                payload = readPayload(payloadColumns),
+                // Columns left out are null without a type, which the driver refuses to convert
+                payload = if (isPayloadLeftOut) emptyMap() else readPayload(payloadColumns),
                 attempt = getInt(names.attempts),
                 version = getLong(names.version),
                 createdBy = getString(names.createdBy),
@@ -317,7 +325,20 @@ public class JdbcTaskStore<ID : Any>
                 runAt = getInstant(names.runAt)!!,
                 claimedAt = claimedAt,
                 createdAt = getInstant(names.createdAt)!!,
+                isPayloadLeftOut = isPayloadLeftOut,
             )
+        }
+
+        override fun readPayload(
+            transaction: StoreTransaction,
+            id: ID,
+            expectedVersion: Long,
+        ): Map<String, Any?>? =
+            transaction.jdbc.runQuery(sql.readPayload, { bind ->
+                bind.setId(id)
+                bind.setLong(expectedVersion)
+                bind.setString(TaskStatus.RUNNING.name)
+            }) { resultSet -> if (resultSet.next()) resultSet.readPayload(payloadColumns) else null }
 
         override fun extendLock(
             transaction: StoreTransaction,

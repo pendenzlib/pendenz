@@ -54,6 +54,7 @@ public object PostgresSqlDialect : SqlDialect {
             finish = statements.finish,
             defer = statements.defer,
             releaseClaim = statements.releaseClaim,
+            readPayload = statements.readPayload,
             find = statements.find,
             search = statements::createTaskSearchSql,
             readBacklog = statements.readBacklog,
@@ -190,6 +191,12 @@ public object PostgresSqlDialect : SqlDialect {
 
     /** The first key of the schedule locks: "PSCH" in ASCII. */
     private const val SCHEDULE_LOCK_CLASS = 0x50534348
+
+    /**
+     * The most bytes of payload, as text, that a claim returns for a task; the worker reads a larger one apart (ADR
+     * 0085). Below it, one statement costs less than two; above it, a poll could return more than the memory holds.
+     */
+    private const val MAX_CLAIMED_PAYLOAD_BYTES_PER_TASK = 100_000
 
     override fun createCycleSql(
         taskTable: TaskTable<*>,
@@ -619,10 +626,6 @@ public object PostgresSqlDialect : SqlDialect {
                 ""
             }
         private val payload = payloadColumns.joinToString("") { ", ${SqlIdentifierQuoter.quoteColumn(it.name)}" }
-        private val payloadInTask =
-            payloadColumns.joinToString(
-                "",
-            ) { ", task.${SqlIdentifierQuoter.quoteColumn(it.name)}" }
         private val payloadValues =
             payloadColumns.joinToString("") { if (it.sqlType == SqlType.JSONB) ", ?::jsonb" else ", ?" }
         private val insertColumns =
@@ -644,7 +647,7 @@ public object PostgresSqlDialect : SqlDialect {
                 taskColumns.preview,
                 taskColumns.statusReason,
             ).joinToString(", ") + payload
-        private val claimed =
+        private val claimedColumns =
             listOf(
                 taskColumns.id,
                 taskColumns.type,
@@ -659,7 +662,47 @@ public object PostgresSqlDialect : SqlDialect {
                 taskColumns.correlationId,
                 taskColumns.runAt,
                 taskColumns.createdAt,
-            ).joinToString(", ") { "task.$it" } + payloadInTask
+            )
+        private val payloadNames = payloadColumns.map { SqlIdentifierQuoter.quoteColumn(it.name) }
+        private val payloadTexts =
+            payloadColumns
+                .filter { it.sqlType == SqlType.TEXT || it.sqlType == SqlType.JSONB }
+                .map { SqlIdentifierQuoter.quoteColumn(it.name) }
+        private val claimed = (claimedColumns + payloadNames).joinToString(", ") { "task.$it" }
+        private val claimedWithoutPayload =
+            claimedColumns.joinToString(", ") { "task.$it" } +
+                payloadNames.joinToString("") { ", NULL AS $it" } +
+                ", true AS ${TaskSql.PAYLOAD_LEFT_OUT_ALIAS}"
+        private val selectClaimed = createClaimedSelect()
+
+        /**
+         * What a claim returns of the rows in `claimed`: the payload columns are null when their text has more than
+         * [MAX_CLAIMED_PAYLOAD_BYTES_PER_TASK] (ADR 0085). `OFFSET 0` keeps the planner from putting the text of a
+         * column into each expression that names it, which would make it again for each. The text is not made in the
+         * `RETURNING` list of `claimed`: the server keeps those rows until the statement ends, and with a large text
+         * they could exceed its `temp_file_limit`.
+         */
+        private fun createClaimedSelect(): String {
+            val columns = claimedColumns.joinToString(", ") { "claimed.$it" }
+            if (payloadTexts.isEmpty()) {
+                val values = payloadNames.joinToString("") { ", claimed.$it" }
+                return "SELECT $columns$values, false AS ${TaskSql.PAYLOAD_LEFT_OUT_ALIAS} FROM claimed"
+            }
+            val texts = payloadTexts.joinToString(", ") { "claimed.$it::text AS $it" }
+            val size = payloadTexts.joinToString(" + ") { "coalesce(octet_length(texts.$it), 0)::bigint" }
+            val payload =
+                payloadNames.joinToString(", ") {
+                    val source = if (it in payloadTexts) "texts" else "claimed"
+                    "CASE WHEN $size <= $MAX_CLAIMED_PAYLOAD_BYTES_PER_TASK THEN $source.$it END AS $it"
+                }
+            return """
+                SELECT $columns, $payload,
+                       $size > $MAX_CLAIMED_PAYLOAD_BYTES_PER_TASK AS ${TaskSql.PAYLOAD_LEFT_OUT_ALIAS}
+                FROM claimed,
+                     LATERAL (SELECT $texts OFFSET 0) AS texts
+                """.trimIndent()
+        }
+
         private val onDuplicateKey = "ON CONFLICT (${taskColumns.type}, ${taskColumns.idempotencyKey}) DO NOTHING"
 
         val insert =
@@ -726,7 +769,7 @@ public object PostgresSqlDialect : SqlDialect {
 
         val lockTasksWithExpiredLock =
             """
-            SELECT $claimed, task.${taskColumns.lockedBy}, task.${taskColumns.lockedUntil} FROM $quotedTable AS task
+            SELECT $claimedWithoutPayload, task.${taskColumns.lockedBy}, task.${taskColumns.lockedUntil} FROM $quotedTable AS task
             WHERE task.${taskColumns.status} = ? AND task.${taskColumns.lockedUntil} < ? AND task.${taskColumns.type} = ANY (?)
               AND task.${taskColumns.id} <> ALL (?)
             ORDER BY task.${taskColumns.lockedUntil}
@@ -743,13 +786,15 @@ public object PostgresSqlDialect : SqlDialect {
                 ORDER BY ${taskColumns.priority} DESC, ${taskColumns.runAt}, ${taskColumns.id}
                 LIMIT ?
                 FOR UPDATE SKIP LOCKED
+            ), claimed AS (
+                UPDATE $quotedTable AS task
+                SET ${taskColumns.status} = ?, ${taskColumns.lockedBy} = ?, ${taskColumns.lockedUntil} = ?, ${taskColumns.finishedAt} = NULL,
+                    ${taskColumns.statusReason} = NULL, ${taskColumns.attempts} = task.${taskColumns.attempts} + 1, ${taskColumns.version} = task.${taskColumns.version} + 1
+                FROM candidates
+                WHERE task.${taskColumns.id} = candidates.${taskColumns.id}
+                RETURNING $claimed
             )
-            UPDATE $quotedTable AS task
-            SET ${taskColumns.status} = ?, ${taskColumns.lockedBy} = ?, ${taskColumns.lockedUntil} = ?, ${taskColumns.finishedAt} = NULL,
-                ${taskColumns.statusReason} = NULL, ${taskColumns.attempts} = task.${taskColumns.attempts} + 1, ${taskColumns.version} = task.${taskColumns.version} + 1
-            FROM candidates
-            WHERE task.${taskColumns.id} = candidates.${taskColumns.id}
-            RETURNING $claimed
+            $selectClaimed
             """.trimIndent()
 
         val readDueGroups =
@@ -786,13 +831,15 @@ public object PostgresSqlDialect : SqlDialect {
                 ORDER BY ${taskColumns.lane}, ${taskColumns.runAt}, ${taskColumns.id}
                 LIMIT ?
                 FOR UPDATE SKIP LOCKED
+            ), claimed AS (
+                UPDATE $quotedTable AS task
+                SET ${taskColumns.status} = ?, ${taskColumns.lockedBy} = ?, ${taskColumns.lockedUntil} = ?, ${taskColumns.finishedAt} = NULL,
+                    ${taskColumns.statusReason} = NULL, ${taskColumns.attempts} = task.${taskColumns.attempts} + 1, ${taskColumns.version} = task.${taskColumns.version} + 1
+                FROM candidates
+                WHERE task.${taskColumns.id} = candidates.${taskColumns.id}
+                RETURNING $claimed
             )
-            UPDATE $quotedTable AS task
-            SET ${taskColumns.status} = ?, ${taskColumns.lockedBy} = ?, ${taskColumns.lockedUntil} = ?, ${taskColumns.finishedAt} = NULL,
-                ${taskColumns.statusReason} = NULL, ${taskColumns.attempts} = task.${taskColumns.attempts} + 1, ${taskColumns.version} = task.${taskColumns.version} + 1
-            FROM candidates
-            WHERE task.${taskColumns.id} = candidates.${taskColumns.id}
-            RETURNING $claimed
+            $selectClaimed
             """.trimIndent()
 
         val extendLock =
@@ -844,6 +891,12 @@ public object PostgresSqlDialect : SqlDialect {
             """
             UPDATE $quotedTable
             SET ${taskColumns.status} = ?, ${taskColumns.lockedBy} = NULL, ${taskColumns.lockedUntil} = NULL, ${taskColumns.version} = ${taskColumns.version} + 1
+            WHERE ${taskColumns.id} = ? AND ${taskColumns.version} = ? AND ${taskColumns.status} = ?
+            """.trimIndent()
+
+        val readPayload =
+            """
+            SELECT ${payloadNames.joinToString(", ")} FROM $quotedTable
             WHERE ${taskColumns.id} = ? AND ${taskColumns.version} = ? AND ${taskColumns.status} = ?
             """.trimIndent()
 

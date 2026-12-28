@@ -103,14 +103,15 @@ internal class TaskRegistry<ID : Any>(
             error.javaClass.name
         }
 
-    /** Decodes the payload and runs the handler, both inside the interceptors. */
+    /** Decodes [payload], the column values of [task], and runs the handler, both inside the interceptors. */
     suspend fun run(
         task: ClaimedTask<ID>,
+        payload: Map<String, Any?>,
         context: TaskContext<ID>,
     ): ValidatedTaskResult {
         val registration = getRegistration(task.type)
-        if (interceptors.isEmpty()) return registration.run(task, context)
-        return TaskInterceptorRunner(interceptors, context) { registration.run(task, context) }.run()
+        if (interceptors.isEmpty()) return registration.run(task, payload, context)
+        return TaskInterceptorRunner(interceptors, context) { registration.run(task, payload, context) }.run()
     }
 
     /**
@@ -154,8 +155,9 @@ internal class TaskRegistry<ID : Any>(
 
         suspend fun run(
             task: ClaimedTask<ID>,
+            payload: Map<String, Any?>,
             context: TaskContext<ID>,
-        ): ValidatedTaskResult = run(context, type.decode(task.payload, task.payloadVersion))
+        ): ValidatedTaskResult = run(context, type.decode(payload, task.payloadVersion))
 
         private companion object {
             fun <ID : Any, P : Any, R : Any> createResultRunner(
