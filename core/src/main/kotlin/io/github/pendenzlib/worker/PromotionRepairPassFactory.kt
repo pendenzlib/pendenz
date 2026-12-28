@@ -39,7 +39,7 @@ internal class PromotionRepairPassFactory<ID : Any>(
          * Runs a pass after a poll that failed at the promotion with
          * [failure]. Returns true when the poll is to be repeated, false
          * when the worker is stopping. Throws when no pass follows and the
-         * poll fails: the database did not answer, the worker is at its
+         * poll fails: the failure is not a row's (ADR 0084), the worker is at its
          * bound, or an earlier pass of this poll promoted nothing or was
          * the last of [TaskPromoter.MAX_PASSES_IN_A_ROW].
          */
@@ -51,7 +51,7 @@ internal class PromotionRepairPassFactory<ID : Any>(
             val mayFollow = passes == 0 || (lastPromoted > 0 && passes < TaskPromoter.MAX_PASSES_IN_A_ROW)
             val noPass =
                 when {
-                    !RefusedWriteDetector.isDatabaseError(failure) -> failure
+                    !RefusedWriteDetector.isRowError(failure) -> failure
                     promoter.isAtBound -> PromotionLimitException(failure)
                     !mayFollow -> failure
                     else -> null
@@ -128,7 +128,7 @@ internal class PromotionRepairPassFactory<ID : Any>(
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
-                if (!RefusedWriteDetector.isDatabaseError(exception)) throw exception
+                if (!RefusedWriteDetector.isRowError(exception)) throw exception
                 if (ids.size == 1) {
                     promoter.setAside(ids.single(), now, exception)
                     setAside += ids.single()

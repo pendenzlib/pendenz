@@ -13,6 +13,7 @@ import io.github.pendenzlib.payload.UnsupportedPayloadVersionException
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.TaskRunOutcome
 import io.github.pendenzlib.store.TaskStore
+import io.github.pendenzlib.store.TimeLimitedTaskStore
 import io.github.pendenzlib.toContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -41,16 +42,17 @@ import java.util.concurrent.atomic.AtomicReference
  */
 internal class TaskRunner<ID : Any>(
     private val workerId: String,
-    private val store: TaskStore<ID>,
+    unlimitedStore: TaskStore<ID>,
     private val registry: TaskRegistry<ID>,
     private val clock: Clock,
     private val options: WorkerOptions,
     private val listener: TaskListener<ID>,
 ) {
+    private val store = TimeLimitedTaskStore.of(unlimitedStore, options)
     private val log = LoggerFactory.getLogger(TaskRunner::class.java)
     private val cancelledTaskLockExtender = CancelledTaskLockExtender(workerId, store, clock, options)
     private val decisionMapper = HandlerDecisionMapper<ID>(store, clock)
-    private val writer = OutcomeWriter(workerId, store, registry, clock, options)
+    private val writer = OutcomeWriter(workerId, unlimitedStore, registry, clock, options)
 
     /**
      * Runs [task]; a failure to record its outcome is logged, whatever was thrown, and the caller goes on.

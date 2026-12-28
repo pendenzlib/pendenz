@@ -13,6 +13,7 @@ import io.github.pendenzlib.cycle.CyclePass
 import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.store.TaskStore
+import io.github.pendenzlib.store.TimeLimitedTaskStore
 import io.github.pendenzlib.toContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -49,7 +50,7 @@ import java.time.Duration
  */
 internal class Worker<ID : Any>(
     private val workerId: String,
-    private val store: TaskStore<ID>,
+    unlimitedStore: TaskStore<ID>,
     private val registry: TaskRegistry<ID>,
     private val clock: Clock,
     private val options: WorkerOptions,
@@ -59,6 +60,8 @@ internal class Worker<ID : Any>(
         registry.requireSufficientLockTimeout(options)
     }
 
+    /** For the transactions of the worker itself; its parts limit theirs, some of which have no limit (ADR 0084). */
+    private val store = TimeLimitedTaskStore.of(unlimitedStore, options)
     private val log = LoggerFactory.getLogger(Worker::class.java)
     private val permits = Semaphore(options.parallelism)
     private val startedAt = clock.instant()
@@ -69,9 +72,9 @@ internal class Worker<ID : Any>(
 
     /** Signalled when one of this worker's handlers ends: a permit and perhaps a resource slot are free. */
     private val handlerEnded = Channel<Unit>(Channel.CONFLATED)
-    private val runner = TaskRunner(workerId, store, registry, clock, options, listener)
-    private val maintenance = MaintenancePass(store, registry, clock, options, listener)
-    private val cyclePass = CyclePass(store, registry, clock, options, listener)
+    private val runner = TaskRunner(workerId, unlimitedStore, registry, clock, options, listener)
+    private val maintenance = MaintenancePass(unlimitedStore, registry, clock, options, listener)
+    private val cyclePass = CyclePass(unlimitedStore, registry, clock, options, listener)
     private val failureLogLimiter = FailureLogLimiter(options.failureLogInterval)
     private val pause get() = options.pollInterval
     private val clockWatch =
@@ -174,8 +177,8 @@ internal class Worker<ID : Any>(
      * One poll, in one transaction, repeated after a pass that repaired
      * what it failed at. A poll that fails at the promotion is followed by
      * a repair pass, as often as its [PromotionRepairPassFactory.PromotionRepairPassRunner] allows (ADR 0050); one that
-     * fails while it records expired locks and got an answer of the
-     * database, once by an [ExpiredLockPass] (ADR 0049). Any other failure
+     * fails while it records expired locks for a reason that can lie in the
+     * row, once by an [ExpiredLockPass] (ADR 0049). Any other failure
      * is the caller's, and so is one of a pass. A worker that is stopping
      * claims nothing more.
      */
@@ -199,7 +202,7 @@ internal class Worker<ID : Any>(
                         }
 
                         expiredLockFailure == null || expiredLocksRecorded ||
-                            !RefusedWriteDetector.isDatabaseError(expiredLockFailure) -> {
+                            !RefusedWriteDetector.isRowError(expiredLockFailure) -> {
                             throw expiredLockFailure ?: exception
                         }
 

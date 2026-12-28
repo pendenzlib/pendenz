@@ -5,6 +5,7 @@ import io.github.pendenzlib.FINISHED_STATUSES
 import io.github.pendenzlib.TaskQuery
 import io.github.pendenzlib.TaskRecord
 import io.github.pendenzlib.TaskStatus
+import io.github.pendenzlib.connection.TransactionTimeLimit
 import java.sql.Connection
 import java.time.Instant
 
@@ -42,7 +43,11 @@ public interface TaskStore<ID : Any> {
     public val resourceBlocks: ResourceBlockStore?
         get() = null
 
-    /** Runs [block] inside a transaction this store manages and returns its result. */
+    /**
+     * Runs [block] inside a transaction this store manages and returns its result. A worker limits how long its
+     * own transactions wait and says so with a [TransactionTimeLimit] in the coroutine context; a store that opens
+     * its transactions through a `ConnectionProvider` or another store has nothing to do for it.
+     */
     public suspend fun <T> runInTransaction(block: (StoreTransaction) -> T): T
 
     /**

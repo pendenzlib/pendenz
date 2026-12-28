@@ -667,8 +667,8 @@ public final class io/github/pendenzlib/WorkerOptions {
 	public static final field DEFAULT_SHUTDOWN_TIMEOUT Ljava/time/Duration;
 	public static final field DEFAULT_WAKE_UP_STRATEGY Lio/github/pendenzlib/WorkerWakeUpStrategy;
 	public fun <init> ()V
-	public fun <init> (ILjava/time/Duration;Ljava/time/Duration;Ljava/time/Duration;Ljava/time/Duration;Ljava/time/Duration;Ljava/time/Duration;ILio/github/pendenzlib/WorkerWakeUpStrategy;Lio/github/pendenzlib/claim/ClaimStrategy;Ljava/time/Duration;ILjava/time/Duration;Ljava/time/Duration;Ljava/time/Duration;)V
-	public synthetic fun <init> (ILjava/time/Duration;Ljava/time/Duration;Ljava/time/Duration;Ljava/time/Duration;Ljava/time/Duration;Ljava/time/Duration;ILio/github/pendenzlib/WorkerWakeUpStrategy;Lio/github/pendenzlib/claim/ClaimStrategy;Ljava/time/Duration;ILjava/time/Duration;Ljava/time/Duration;Ljava/time/Duration;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (ILjava/time/Duration;Ljava/time/Duration;Ljava/time/Duration;Ljava/time/Duration;Ljava/time/Duration;Ljava/time/Duration;ILio/github/pendenzlib/WorkerWakeUpStrategy;Lio/github/pendenzlib/claim/ClaimStrategy;Ljava/time/Duration;ILjava/time/Duration;Ljava/time/Duration;Ljava/time/Duration;Ljava/time/Duration;)V
+	public synthetic fun <init> (ILjava/time/Duration;Ljava/time/Duration;Ljava/time/Duration;Ljava/time/Duration;Ljava/time/Duration;Ljava/time/Duration;ILio/github/pendenzlib/WorkerWakeUpStrategy;Lio/github/pendenzlib/claim/ClaimStrategy;Ljava/time/Duration;ILjava/time/Duration;Ljava/time/Duration;Ljava/time/Duration;Ljava/time/Duration;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public static final fun builder ()Lio/github/pendenzlib/WorkerOptions$Builder;
 	public final fun getClaimStrategy ()Lio/github/pendenzlib/claim/ClaimStrategy;
 	public final fun getClockTolerance ()Ljava/time/Duration;
@@ -684,6 +684,7 @@ public final class io/github/pendenzlib/WorkerOptions {
 	public final fun getRefusedWriteRetryPeriod ()Ljava/time/Duration;
 	public final fun getRetentionBatchSize ()I
 	public final fun getShutdownTimeout ()Ljava/time/Duration;
+	public final fun getTransactionTimeout ()Ljava/time/Duration;
 	public final fun getWakeUpStrategy ()Lio/github/pendenzlib/WorkerWakeUpStrategy;
 	public final fun toBuilder ()Lio/github/pendenzlib/WorkerOptions$Builder;
 }
@@ -704,6 +705,7 @@ public final class io/github/pendenzlib/WorkerOptions$Builder {
 	public final fun refusedWriteRetryPeriod (Ljava/time/Duration;)Lio/github/pendenzlib/WorkerOptions$Builder;
 	public final fun retentionBatchSize (I)Lio/github/pendenzlib/WorkerOptions$Builder;
 	public final fun shutdownTimeout (Ljava/time/Duration;)Lio/github/pendenzlib/WorkerOptions$Builder;
+	public final fun transactionTimeout (Ljava/time/Duration;)Lio/github/pendenzlib/WorkerOptions$Builder;
 	public final fun wakeUpStrategy (Lio/github/pendenzlib/WorkerWakeUpStrategy;)Lio/github/pendenzlib/WorkerOptions$Builder;
 }
 
@@ -769,6 +771,16 @@ public final class io/github/pendenzlib/connection/DataSourceConnectionProvider 
 	public fun <init> (Ljavax/sql/DataSource;Lkotlinx/coroutines/CoroutineDispatcher;)V
 	public synthetic fun <init> (Ljavax/sql/DataSource;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun runInTransaction (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/github/pendenzlib/connection/TransactionTimeLimit : kotlin/coroutines/AbstractCoroutineContextElement {
+	public static final field Key Lio/github/pendenzlib/connection/TransactionTimeLimit$Key;
+	public fun <init> (Ljava/time/Duration;)V
+	public final fun getDuration ()Ljava/time/Duration;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/pendenzlib/connection/TransactionTimeLimit$Key : kotlin/coroutines/CoroutineContext$Key {
 }
 
 public final class io/github/pendenzlib/cycle/AwaitedPredecessorEnd : java/lang/Enum {

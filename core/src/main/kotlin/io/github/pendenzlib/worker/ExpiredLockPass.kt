@@ -86,7 +86,7 @@ internal class ExpiredLockPass<ID : Any>(
         } catch (exception: Exception) {
             val row = read
             when {
-                row == null || !RefusedWriteDetector.isDatabaseError(exception) -> throw exception
+                row == null || !RefusedWriteDetector.isRowError(exception) -> throw exception
                 RefusedWriteDetector.isRefused(exception) -> recordErrorClassOnly(row, now, exception)
                 else -> setAside(row.task, now, exception)
             }
@@ -132,7 +132,7 @@ internal class ExpiredLockPass<ID : Any>(
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
-            if (!RefusedWriteDetector.isDatabaseError(exception)) throw exception
+            if (!RefusedWriteDetector.isRowError(exception)) throw exception
             setAside(row.task, now, exception)
         }
     }

@@ -9,6 +9,7 @@ import io.github.pendenzlib.listener.TaskListener
 import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.DueCycle
 import io.github.pendenzlib.store.TaskStore
+import io.github.pendenzlib.store.TimeLimitedTaskStore
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -29,12 +30,13 @@ import java.time.Clock
  * does the successor a recurrence plans for it.
  */
 internal class CyclePass<ID : Any>(
-    private val store: TaskStore<ID>,
+    private val unlimitedStore: TaskStore<ID>,
     private val registry: TaskRegistry<ID>,
     private val clock: Clock,
     private val options: WorkerOptions,
     private val listener: TaskListener<ID>,
 ) {
+    private val store = TimeLimitedTaskStore.of(unlimitedStore, options)
     private val log = LoggerFactory.getLogger(CyclePass::class.java)
     private val failureLogLimiter = FailureLogLimiter(options.failureLogInterval)
     private val recurrences = RecurringCyclePlanner(store, registry, clock, listener, failureLogLimiter)
@@ -205,18 +207,19 @@ internal class CyclePass<ID : Any>(
         val source = registry.cycleSources.getValue(due.type)
         // A pass that the source of this cycle runs on its own thread: the cycle is in the hands of the
         // start around it, as a row that is locked is on a database
-        if (CycleStartReentryGuard.isStarting(store, due.id)) return
+        if (CycleStartReentryGuard.isStarting(unlimitedStore, due.id)) return
         val job = currentCoroutineContext().job
         job.ensureActive()
         withContext(NonCancellable) {
             val started =
-                store.runInTransaction { transaction ->
+                // The query of the source is the application's: no limit of the worker (ADR 0084)
+                unlimitedStore.runInTransaction { transaction ->
                     cycles.runExclusiveCycleStart(transaction, due.id) {
                         val now = clock.instant()
                         val cycle = cycles.lockDueCycle(transaction, due.id, now) ?: return@runExclusiveCycleStart null
                         val start =
                             CycleStartReentryGuard.runSourceCall(
-                                store,
+                                unlimitedStore,
                                 cycle.id,
                             ) { source.createStartRequest(cycle) }
                         createStarter(cycles).startPlanned(transaction, cycle, start, now) { job.ensureActive() }

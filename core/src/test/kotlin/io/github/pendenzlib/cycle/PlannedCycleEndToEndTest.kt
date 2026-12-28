@@ -251,6 +251,22 @@ class PlannedCycleEndToEndTest {
             }
 
         @Test
+        fun `pass - query of the source runs longer than the transaction timeout - the cycle starts`() =
+            runBlocking<Unit> {
+                // Arrange
+                val slow = """SELECT id, customer FROM "$invoices", pg_sleep(1) ORDER BY id"""
+                val pendenz = queue(invoiceSource = { CyclePlan(CycleTaskDefinition.query(slow)) })
+                val id = pendenz.cycles.plan(sendInvoice)
+
+                // Act
+                pendenz.runMaintenance(WorkerOptions(transactionTimeout = Duration.ofMillis(200)))
+
+                // Assert
+                assertThat(pendenz.statusOf(id)).isEqualTo(CycleStatus.ACTIVE)
+                assertThat(tasksOf(id)).isEqualTo(5)
+            }
+
+        @Test
         fun `worker - cycle interval of zero, maintenance every 50 ms - neither finishes nor starts a cycle`() =
             runBlocking<Unit> {
                 // Arrange

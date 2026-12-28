@@ -15,6 +15,7 @@ import io.github.pendenzlib.store.InsertedTask
 import io.github.pendenzlib.store.NewTask
 import io.github.pendenzlib.store.TaskRunOutcome
 import io.github.pendenzlib.store.TaskStore
+import io.github.pendenzlib.store.TimeLimitedTaskStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import org.slf4j.LoggerFactory
@@ -58,11 +59,12 @@ internal class RecordedRunOutcome<ID : Any>(
  */
 internal class OutcomeWriter<ID : Any>(
     private val workerId: String,
-    private val store: TaskStore<ID>,
+    private val unlimitedStore: TaskStore<ID>,
     private val registry: TaskRegistry<ID>,
     private val clock: Clock,
     private val options: WorkerOptions,
 ) {
+    private val store = TimeLimitedTaskStore.of(unlimitedStore, options)
     private val log = LoggerFactory.getLogger(OutcomeWriter::class.java)
     private val occurrences = ScheduleOccurrencePlanner(store, registry.schedules)
     private val cycleStarter = store.cycles?.let { CycleStarter(store, it, registry.cycleSuccessors) }
@@ -107,7 +109,7 @@ internal class OutcomeWriter<ID : Any>(
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
-            if (!RefusedWriteDetector.isDatabaseError(exception)) throw exception
+            if (!RefusedWriteDetector.isRowError(exception)) throw exception
             // Null when an operator changed the row meanwhile: nothing was deferred then
             val recorded = writeInOneTransaction(task, context, deferral, now) ?: return null
             log.warn(
@@ -150,7 +152,9 @@ internal class OutcomeWriter<ID : Any>(
         val outcome = ended.outcome
         val followUps = if (outcome is TaskRunOutcome.Succeeded) context.followUps else emptyList()
         val cycleStarts = if (outcome is TaskRunOutcome.Succeeded) context.cycleStarts else emptyList()
-        return store.runInTransaction { transaction ->
+        // The query of a cycle is the application's, and how long it takes is not for the worker to judge (ADR 0084)
+        val outcomeStore = if (cycleStarts.isEmpty()) store else unlimitedStore
+        return outcomeStore.runInTransaction { transaction ->
             if (!store.finish(transaction, task.id, task.version, outcome, now)) return@runInTransaction null
             val events = ArrayList<(TaskListener<ID>) -> Unit>()
             events += createFollowUpEvents(followUps, store.insertAll(transaction, followUps))
@@ -184,7 +188,9 @@ internal class OutcomeWriter<ID : Any>(
      * work run once more. A write the database refuses is repeated only while
      * its pauses fit into the type's or the worker's `refusedWriteRetryPeriod`,
      * since waiting does not change a refusal. Past that point the failure
-     * propagates.
+     * propagates. A write that waited for a lock for too long is repeated
+     * until the lock is released: the wait says nothing about the outcome,
+     * and giving up would record a run that succeeded as failed (ADR 0084).
      */
     @Suppress("TooGenericExceptionCaught")
     private suspend fun <T> writeWithRetries(
@@ -208,7 +214,8 @@ internal class OutcomeWriter<ID : Any>(
             } catch (exception: Exception) {
                 val outOfTime = System.nanoTime() + pause * NANOS_PER_MILLI > giveUpAt
                 val refusedLongEnough = RefusedWriteDetector.isRefused(exception) && paused + pause > refusedRetry
-                if (outOfTime || refusedLongEnough) throw exception
+                val isLockWait = RefusedWriteDetector.isLockWaitError(exception)
+                if (!isLockWait && (outOfTime || refusedLongEnough)) throw exception
                 log.warn(
                     "worker {} could not record the outcome of task {}, again in {} ms",
                     workerId,

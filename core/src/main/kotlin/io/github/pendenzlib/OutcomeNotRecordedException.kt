@@ -68,17 +68,25 @@ internal object RefusedWriteDetector {
     private const val CLASS_LENGTH = 2
     private const val CONNECTION_CLASS = "08"
     private val REFUSED_CLASSES = setOf("22", "23", "42")
+    private const val LOCK_NOT_AVAILABLE_STATE = "55P03"
+    private const val IDLE_TRANSACTION_ENDED_STATE = "25P03"
+    private val TIME_LIMIT_STATES = setOf(LOCK_NOT_AVAILABLE_STATE, IDLE_TRANSACTION_ENDED_STATE)
 
     fun isRefused(failure: Throwable): Boolean =
         findSqlExceptions(failure).any { it.sqlState?.take(CLASS_LENGTH) in REFUSED_CLASSES }
 
     /**
-     * Whether the database answered with an error of its own: an SQL state
-     * outside class 08, the connection exceptions, among the causes. Without
-     * one the failure says nothing about the row that was written (ADR 0049).
+     * Whether the failure can come from the row that was written: the database answered with an SQL state
+     * outside class 08, the connection exceptions (ADR 0049). A wait for a lock or an idle transaction that
+     * reached its limit is an answer too and says nothing about the row (ADR 0084).
      */
-    fun isDatabaseError(failure: Throwable): Boolean =
-        findSqlExceptions(failure).any { it.sqlState?.startsWith(CONNECTION_CLASS) == false }
+    fun isRowError(failure: Throwable): Boolean {
+        val states = findSqlExceptions(failure).mapNotNull { it.sqlState }
+        return states.any { !it.startsWith(CONNECTION_CLASS) } && states.none { it in TIME_LIMIT_STATES }
+    }
+
+    /** Whether the database ended the statement because it waited for a lock for too long. */
+    fun isLockWaitError(failure: Throwable): Boolean = hasSqlState(failure, LOCK_NOT_AVAILABLE_STATE)
 
     /** Whether an [SQLException] among the causes carries this SQL [state]. */
     fun hasSqlState(

@@ -10,6 +10,12 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Added
 
+- `WorkerOptions.transactionTimeout`, with its builder method and
+  `pendenz.worker.transaction-timeout` (ADR 0084): how long a worker waits
+  in its own transactions for a statement, a lock or an answer of the
+  database. The default is a third of the lock timeout, zero turns it
+  off. A `ConnectionProvider` finds the limit as `TransactionTimeLimit` in
+  the coroutine context.
 - **Builders for long constructors** (ADR 0083): `JdbcTaskStore.builder`,
   `TaskContext.builder`, `TaskRecord.builder` and `CycleRecord.builder`
   take the required values and name each other one with a setter.
@@ -390,6 +396,18 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Changed
 
+- **A worker gives up on a transaction of its own that waits too long for
+  the database** (ADR 0084), 20 seconds with the defaults, and tries the
+  step again. A step whose statement always takes longer, such as a poll
+  on a large table without the generated indexes, fails each time until
+  `transactionTimeout` is raised or set to zero. Each such transaction
+  sets three timeouts in the round trip that sets its isolation level. The
+  start of a planned cycle, an outcome that starts a cycle and calls of
+  the application have no limit.
+- A wait for a lock that reached its `lock_timeout`, SQL state `55P03`, no
+  longer sets a task aside or halves a promotion, and the write of an
+  outcome that ended with it is repeated until the lock is released
+  (ADR 0084).
 - **The supported framework lines** (ADR 0081): Spring Boot 4.1 and later
   for `pendenz-spring-boot-starter`, Spring Framework 7 for
   `pendenz-spring`, which no longer supports 6.2, and Micrometer 1.17 and
@@ -951,12 +969,12 @@ Before 1.0, a minor version may break the API; every break is named here.
   is recorded without it (ADR 0048).
 - Breaking for code that calls the constructor of `WorkerOptions`:
   after `claimStrategy` it takes `refusedWriteRetryPeriod`,
-  `promotionBatchSize`, `cycleInterval`, `clockTolerance` and
-  `failureLogInterval`, in this order. Java code that passes every
+  `promotionBatchSize`, `cycleInterval`, `clockTolerance`,
+  `failureLogInterval` and `transactionTimeout`, in this order. Java code that passes every
   parameter changes its call; Kotlin code with named arguments compiles
   unchanged and is recompiled against this version.
   `WorkerOptions.builder()` is unchanged (ADR 0048, ADR 0050, ADR 0057,
-  ADR 0058, ADR 0065).
+  ADR 0058, ADR 0065, ADR 0084).
 - The status model allows `RUNNING` to `ON_HOLD`, for a hand-over by
   the handler; an operator cannot hold a running task (ADR 0035,
   ADR 0054).
@@ -1186,6 +1204,11 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Fixed
 
+- **A connection that goes silent no longer stops a worker for good**
+  (ADR 0084). The driver waits without a limit unless `socketTimeout` is
+  set: a poll that waited on such a connection claimed nothing more, and
+  the worker did not end when it was stopped. A provider written in Java
+  sets limits of its own.
 - **Handlers that block every thread of `Dispatchers.IO` no longer lose
   their locks.** The Java facade runs handlers there by default, and the
   connection providers ran the heartbeats' writes there too: with 64
