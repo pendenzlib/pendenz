@@ -60,14 +60,15 @@ public interface ConnectionProvider {
 
 /**
  * Puts auto-commit back. The connection is closed right after, so a failure here must not hide what
- * happened in the transaction; a pool resets the flag on return anyway.
+ * happened in the transaction; a pool resets the flag on return anyway. A connection that is closed
+ * already, as the driver does when its network timeout is over, has nothing to put back.
  */
 private fun restoreAutoCommit(
     connection: Connection,
     autoCommit: Boolean,
 ) {
     try {
-        connection.autoCommit = autoCommit
+        if (!connection.isClosed) connection.autoCommit = autoCommit
     } catch (exception: SQLException) {
         LoggerFactory
             .getLogger(
@@ -125,16 +126,19 @@ public class DataSourceConnectionProvider
                     val previousNetworkTimeout = limit?.let { timeLimiter.applyNetworkTimeout(connection, it) }
                     val previousAutoCommit = connection.autoCommit
                     connection.autoCommit = false
+                    var lockWaitEndsAt: Long? = null
                     try {
                         if (limit == null) {
                             connection.createStatement().use { it.execute(SET_READ_COMMITTED_SQL) }
                         } else {
-                            timeLimiter.startLimitedTransaction(connection, SET_READ_COMMITTED_SQL, limit)
+                            lockWaitEndsAt =
+                                timeLimiter.startLimitedTransaction(connection, SET_READ_COMMITTED_SQL, limit)
                         }
                         val result = block(connection)
                         connection.commit()
                         result
                     } catch (exception: Throwable) {
+                        lockWaitEndsAt?.let { timeLimiter.markLockWaitAtLimit(exception, it) }
                         // The block's failure is the one to report; a failed rollback travels along with it
                         try {
                             connection.rollback()

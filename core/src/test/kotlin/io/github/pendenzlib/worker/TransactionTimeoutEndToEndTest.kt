@@ -1,5 +1,8 @@
 package io.github.pendenzlib.worker
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import io.github.pendenzlib.NoRetryPolicy
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.Retention
@@ -45,6 +48,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.slf4j.LoggerFactory
 import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.SQLException
@@ -310,6 +314,24 @@ class TransactionTimeoutEndToEndTest {
             }
 
         @Test
+        fun `poll - driver closes the silent connection - nothing is logged about its auto-commit`() =
+            runBlocking<Unit> {
+                // Arrange
+                val logger = LoggerFactory.getLogger(DataSourceConnectionProvider::class.java) as Logger
+                val appender = ListAppender<ILoggingEvent>().apply { start() }
+                logger.addAppender(appender)
+                startWorker(queue(store))
+
+                // Act
+                store.silencedStep.set(WorkerStep.POLL)
+
+                // Assert
+                await atMost Duration.ofSeconds(10) untilAsserted { assertThat(store.failures).isNotEmpty() }
+                logger.detachAppender(appender)
+                assertThat(appender.list.map { it.formattedMessage }).noneMatch { "auto-commit" in it }
+            }
+
+        @Test
         fun `stop - connection went silent during a poll - the worker ends`() =
             runBlocking<Unit> {
                 // Arrange
@@ -343,6 +365,29 @@ class TransactionTimeoutEndToEndTest {
                 }
 
                 // Assert: a task that was set aside would wait for the 60 s of the lock timeout
+                ids.forEach { awaitStatus(pendenz, it, TaskStatus.SUCCEEDED) }
+            }
+
+        @Test
+        fun `poll - table lock, session with a lock timeout below the limit - none is set aside, all run`() =
+            runBlocking<Unit> {
+                // Arrange
+                val impatient =
+                    object : DataSource by db.dataSource {
+                        override fun getConnection(): Connection =
+                            db.dataSource.connection.also { execute(it, "SET lock_timeout = '60ms'") }
+                    }
+                val impatientStore = SilencingTaskStore(createJdbcStore(impatient))
+                val pendenz = queue(impatientStore)
+                val ids = (1..4).map { pendenz.enqueue(sendLetterType, Letter("Ada $it")) }
+                db.sql("""UPDATE "${table.name}" SET status = 'SCHEDULED', run_at = now() - interval '1 hour'""")
+
+                // Act
+                runBehindLock(shareLock()) {
+                    startWorker(pendenz)
+                    awaitLockWaits(impatientStore, 6)
+                }
+
                 ids.forEach { awaitStatus(pendenz, it, TaskStatus.SUCCEEDED) }
             }
 
@@ -508,21 +553,80 @@ class TransactionTimeoutEndToEndTest {
                 assertThat(awaitStatus(pendenz, id, TaskStatus.FAILED).lastError).contains("could not be recorded")
             }
 
-        private fun createSleepingTrigger(condition: String) {
-            val name = db.uniqueName("sleep")
-            db.sql(
-                """
-                CREATE FUNCTION $name() RETURNS trigger LANGUAGE plpgsql
-                AS 'BEGIN PERFORM pg_sleep(5); RETURN NEW; END'
-                """.trimIndent(),
-            )
-            db.sql(
-                """
-                CREATE TRIGGER $name BEFORE UPDATE ON "${table.name}"
-                FOR EACH ROW WHEN ($condition) EXECUTE FUNCTION $name()
-                """.trimIndent(),
-            )
-        }
+        private fun createSleepingTrigger(condition: String) =
+            createUpdateTrigger(condition, "PERFORM pg_sleep(5); RETURN NEW;")
+    }
+
+    /** A trigger of the application that takes a lock with NOWAIT answers `55P03` without a wait. */
+    @Nested
+    inner class LocksRefusedAtOnce {
+        @Test
+        fun `poll - promotion of one task answers 55P03 at once - the others run`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queue(createJdbcStore())
+                val ids = (1..4).map { pendenz.enqueue(sendLetterType, Letter("Ada $it")) }
+                db.sql("""UPDATE "${table.name}" SET status = 'SCHEDULED', run_at = now() - interval '1 hour'""")
+                createRefusingTrigger("OLD.id = ${ids.first()} AND NEW.status = 'PENDING'")
+
+                // Act
+                startWorker(pendenz)
+
+                // Assert
+                ids.drop(1).forEach { awaitStatus(pendenz, it, TaskStatus.SUCCEEDED) }
+                assertThat(pendenz.find(ids.first())!!.status).isEqualTo(TaskStatus.SCHEDULED)
+            }
+
+        @Test
+        fun `poll - expired lock of one task answers 55P03 at once - another task runs`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queue(createJdbcStore())
+                val expired = pendenz.enqueue(sendLetterType, Letter("Ada"))
+                db.sql(
+                    """UPDATE "${table.name}" SET status = 'RUNNING', attempts = 1, locked_by = 'gone',
+                        locked_until = now() - interval '1 minute'""",
+                )
+                createRefusingTrigger("OLD.id = $expired")
+                val id = pendenz.enqueue(sendLetterType, Letter("Grace"))
+
+                // Act
+                startWorker(pendenz)
+
+                awaitStatus(pendenz, id, TaskStatus.SUCCEEDED)
+            }
+
+        @Test
+        fun `outcome - its write answers 55P03 at once each time - the attempt is recorded as FAILED`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = queue(createJdbcStore())
+                createRefusingTrigger("NEW.status = 'SUCCEEDED'")
+                val id = pendenz.enqueue(sendLetterType, Letter("Ada"))
+
+                // Act
+                startWorker(pendenz, options.toBuilder().lockTimeout(Duration.ofSeconds(2)).build())
+
+                assertThat(awaitStatus(pendenz, id, TaskStatus.FAILED).lastError).contains("could not be recorded")
+            }
+
+        private fun createRefusingTrigger(condition: String) =
+            createUpdateTrigger(condition, "RAISE EXCEPTION USING ERRCODE = ''55P03'', MESSAGE = ''busy'';")
+    }
+
+    /** Runs [statements] of PL/pgSQL, quotes doubled, before each update of a row that meets [condition]. */
+    private fun createUpdateTrigger(
+        condition: String,
+        statements: String,
+    ) {
+        val name = db.uniqueName("trigger")
+        db.sql("CREATE FUNCTION $name() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN $statements END'")
+        db.sql(
+            """
+            CREATE TRIGGER $name BEFORE UPDATE ON "${table.name}"
+            FOR EACH ROW WHEN ($condition) EXECUTE FUNCTION $name()
+            """.trimIndent(),
+        )
     }
 
     @Nested

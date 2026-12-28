@@ -33,9 +33,10 @@ ConnectionProvider.runAfterCommit
 ConnectionProvider.runInReadTransaction
 ConnectionProvider.runInTransaction
 ConnectionTimeLimiter
-ConnectionTimeLimiter.ServerTimeoutConfig
-ConnectionTimeLimiter.ServerTimeoutConfig.toSql
+ConnectionTimeLimiter.TransactionTimeoutConfig
+ConnectionTimeLimiter.TransactionTimeoutConfig.toSql
 ConnectionTimeLimiter.applyNetworkTimeout
+ConnectionTimeLimiter.markLockWaitAtLimit
 ConnectionTimeLimiter.parseTimeoutMillis
 ConnectionTimeLimiter.readShowResults
 ConnectionTimeLimiter.resolveLimitMillis
@@ -489,6 +490,7 @@ ListenerEventBuffer.add
 ListenerEventBuffer.addCycleMoved
 ListenerEventBuffer.deliver
 LockExpiredException
+LockWaitLimitException
 MaintenancePass
 MaintenancePass.applyRetention
 MaintenancePass.checkSchedules
@@ -738,6 +740,7 @@ RefusedWriteDetector.hasSqlState
 RefusedWriteDetector.isLockWaitError
 RefusedWriteDetector.isRefused
 RefusedWriteDetector.isRowError
+RefusedWriteDetector.markLockWait
 RefusedWriteDetector.resolveDatabaseFailure
 RegisteredCycleSource
 RegisteredCycleSource.createStartRequest

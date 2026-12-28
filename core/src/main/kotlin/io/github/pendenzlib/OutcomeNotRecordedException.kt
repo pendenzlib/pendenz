@@ -70,23 +70,38 @@ internal object RefusedWriteDetector {
     private val REFUSED_CLASSES = setOf("22", "23", "42")
     private const val LOCK_NOT_AVAILABLE_STATE = "55P03"
     private const val IDLE_TRANSACTION_ENDED_STATE = "25P03"
-    private val TIME_LIMIT_STATES = setOf(LOCK_NOT_AVAILABLE_STATE, IDLE_TRANSACTION_ENDED_STATE)
 
     fun isRefused(failure: Throwable): Boolean =
         findSqlExceptions(failure).any { it.sqlState?.take(CLASS_LENGTH) in REFUSED_CLASSES }
 
     /**
      * Whether the failure can come from the row that was written: the database answered with an SQL state
-     * outside class 08, the connection exceptions (ADR 0049). A wait for a lock or an idle transaction that
-     * reached its limit is an answer too and says nothing about the row (ADR 0084).
+     * outside class 08, the connection exceptions (ADR 0049). An idle transaction that reached its limit and
+     * a wait for a lock as [isLockWaitError] knows it are answers too and say nothing about the row (ADR 0084).
      */
     fun isRowError(failure: Throwable): Boolean {
         val states = findSqlExceptions(failure).mapNotNull { it.sqlState }
-        return states.any { !it.startsWith(CONNECTION_CLASS) } && states.none { it in TIME_LIMIT_STATES }
+        return states.any { !it.startsWith(CONNECTION_CLASS) } &&
+            IDLE_TRANSACTION_ENDED_STATE !in states &&
+            !isLockWaitError(failure)
     }
 
-    /** Whether the database ended the statement because it waited for a lock for too long. */
-    fun isLockWaitError(failure: Throwable): Boolean = hasSqlState(failure, LOCK_NOT_AVAILABLE_STATE)
+    /**
+     * Whether the database ended the statement because it waited for a lock up to the limit of the worker's
+     * transaction. The SQL state alone does not say so: `NOWAIT` in a trigger answers with the same one at once,
+     * and then the row can be the cause. [markLockWait] has told the two apart.
+     */
+    fun isLockWaitError(failure: Throwable): Boolean =
+        findSqlExceptions(failure).any { exception -> exception.suppressed.any { it is LockWaitLimitException } }
+
+    /**
+     * Marks [failure] as a wait for a lock that reached its limit, if its SQL state is that of a lock not
+     * available. The mark is on the [SQLException] itself, so it stays when a store or a provider wraps it.
+     */
+    fun markLockWait(failure: Throwable) =
+        findSqlExceptions(failure)
+            .filter { it.sqlState == LOCK_NOT_AVAILABLE_STATE }
+            .forEach { it.addSuppressed(LockWaitLimitException()) }
 
     /** Whether an [SQLException] among the causes carries this SQL [state]. */
     fun hasSqlState(

@@ -1,5 +1,6 @@
 package io.github.pendenzlib.connection
 
+import io.github.pendenzlib.RefusedWriteDetector
 import org.slf4j.LoggerFactory
 import java.sql.Connection
 import java.sql.SQLException
@@ -7,6 +8,7 @@ import java.sql.SQLFeatureNotSupportedException
 import java.sql.Statement
 import java.time.Duration
 import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -66,28 +68,43 @@ internal class ConnectionTimeLimiter {
      *
      * None of the statements is a query: one would fix the isolation level, and a provider that wraps the
      * library's may still set another one (ADR 0080).
+     *
+     * Returns the time of [System.nanoTime] before which no wait for a lock in the transaction can have reached
+     * its limit, for [markLockWaitAtLimit].
      */
     fun startLimitedTransaction(
         connection: Connection,
         openingSql: String,
         limit: TransactionTimeLimit,
-    ) {
+    ): Long {
         val millis = resolveLimitMillis(limit)
-        val wanted = ServerTimeoutConfig(millis, millis, resolveLockTimeoutMillis(millis))
-        connection.createStatement().use { statement ->
+        val wanted = TransactionTimeoutConfig(millis, millis, resolveLockTimeoutMillis(millis))
+        return connection.createStatement().use { statement ->
             val shown = "SHOW statement_timeout; SHOW idle_in_transaction_session_timeout; SHOW lock_timeout"
             val own = readShowResults(statement, "$openingSql; $shown; ${wanted.toSql()}").map(::parseTimeoutMillis)
             check(own.size == SHOWN_SETTING_COUNT) { "expected the values of three settings, got ${own.size}" }
             val statementMillis = minOf(own[0] ?: millis, millis)
             val lockMillis = resolveLockTimeoutMillis(statementMillis)
             val effective =
-                ServerTimeoutConfig(
+                TransactionTimeoutConfig(
                     statementMillis,
                     minOf(own[1] ?: millis, millis),
                     minOf(own[2] ?: lockMillis, lockMillis),
                 )
             if (effective != wanted) statement.execute(effective.toSql())
+            System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(effective.lockMillis)
         }
+    }
+
+    /**
+     * Marks [failure] as a wait for a lock that reached its limit, if it is one of a lock not available and the
+     * transaction has lasted until [lockWaitEndsAt]. An earlier one is an answer without a wait.
+     */
+    fun markLockWaitAtLimit(
+        failure: Throwable,
+        lockWaitEndsAt: Long,
+    ) {
+        if (System.nanoTime() - lockWaitEndsAt >= 0) RefusedWriteDetector.markLockWait(failure)
     }
 
     /** Runs the statements of [sql] and returns the single value of each that returned a row. */
@@ -110,19 +127,22 @@ internal class ConnectionTimeLimiter {
         return (match.groupValues[1].toLong() * factor).takeIf { it > 0 }
     }
 
-    /** Shorter than the limit of the statement, so that the wait ends with an SQL state of its own. */
+    /**
+     * Nine tenths of [statementMillis]: shorter than the limit of the statement, so that the wait ends with an
+     * SQL state of its own.
+     */
     private fun resolveLockTimeoutMillis(statementMillis: Long): Long =
-        (
-            statementMillis -
-                statementMillis / LOCK_MARGIN_DIVISOR
-        ).coerceAtLeast(1)
+        (statementMillis - statementMillis / LOCK_MARGIN_DIVISOR).coerceAtLeast(1)
 
-    /** Within what the settings of the server and of the driver hold, an `integer` of milliseconds. */
+    /**
+     * The duration of [limit], from 1 ms to [LONGEST]: within what the settings of the server and of the driver
+     * hold, an `integer` of milliseconds.
+     */
     private fun resolveLimitMillis(limit: TransactionTimeLimit): Long =
         if (limit.duration.compareTo(LONGEST) >= 0) LONGEST.toMillis() else limit.duration.toMillis().coerceAtLeast(1)
 
     /** The three limits of the server for one transaction, in milliseconds. */
-    private data class ServerTimeoutConfig(
+    private data class TransactionTimeoutConfig(
         val statementMillis: Long,
         val idleMillis: Long,
         val lockMillis: Long,
