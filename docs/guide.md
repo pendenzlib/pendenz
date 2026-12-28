@@ -669,7 +669,7 @@ How long it repeats depends on the failure. A write the database
 refuses, SQL state class 22, 23 or 42, does not change by waiting and
 is repeated for `refusedWriteRetryPeriod`, 300 ms by default. Any other
 failure, such as a lost connection, is repeated for half the lock
-timeout. A write that waited too long for a lock, SQL state `55P03`, is
+timeout. A write that waited for a lock up to its limit, SQL state `55P03`, is
 repeated until the lock is released
 ([ADR 0084](adr/0084-the-time-limit-of-a-workers-transaction.md)).
 
@@ -1222,6 +1222,9 @@ of `lockTimeout` unless it is set, 20 seconds with the defaults
 - It does not hold for the start of a planned cycle, for an outcome that
   starts a cycle and for the insert of the limits, rates and recurrences
   declared in code. `socketTimeout` covers these.
+- A `55P03` that comes before the wait has reached its limit, from
+  `NOWAIT` in a trigger for example, counts as a failure of the row like
+  any other answer of the database.
 - It does not hold for calls of the application, such as `enqueue`. In a
   transaction of the application its own settings apply.
 - A step whose statement always takes longer than the limit fails each

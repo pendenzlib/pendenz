@@ -697,3 +697,7 @@ idle transaction, is not halved, and no task is set aside for it. A row
 whose promotion always waits for a lock, behind a trigger for example,
 makes the poll fail until the lock is released
 ([ADR 0084](0084-the-time-limit-of-a-workers-transaction.md)).
+
+Narrowed on 2026-12-28: this holds for a wait that lasted as long as its
+`lock_timeout`. A `55P03` that comes at once, from `NOWAIT` in a trigger
+for example, is treated as before.

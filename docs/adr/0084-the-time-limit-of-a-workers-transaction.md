@@ -322,6 +322,10 @@ no longer holds:
 
 This also holds for a `lock_timeout` the application has set itself.
 
+Narrowed on 2026-12-28: only for a wait that reached its limit, not for a
+`55P03` that comes at once. See "Noted in the review of the
+implementation".
+
 ### A commit without an answer
 
 When the answer to a commit is lost, the client cannot tell whether it
@@ -564,3 +568,53 @@ fail, with the rule for `55P03` left out 3, and with a limit for the steps
 that have none 3, one of them an older test of a slow query. The test of
 a connection with a shorter network timeout passes in each case; it holds
 behaviour that has not changed.
+
+## Noted in the review of the implementation (2026-12-28)
+
+Found and fixed:
+
+- **`55P03` does not always follow a wait.** A trigger of the application
+  that takes a lock with `NOWAIT` gets it at once, and then the row can be
+  the cause. With the rule as it was decided, one such row among four due
+  ones kept all of them from running, and an outcome that met it stayed
+  `RUNNING` and kept the worker from ending; before this ADR the other
+  three ran and the outcome became `FAILED`. The rule now holds only when
+  the transaction has lasted, from its start on, at least as long as the
+  `lock_timeout` in effect in it, the library's or a shorter one of the
+  session. Any other `55P03` is treated as before this ADR.
+  `DataSourceConnectionProvider` knows that time and marks the exception
+  of the database with a suppressed `LockWaitLimitException`; no state is
+  kept between transactions.
+- **The refresh of the backlog gauges had no limit.** The Spring Boot
+  starter runs it beside the worker, and a stop waits for both, so a
+  silent connection held the shutdown. The starter now gives it the limit
+  of the worker, for which `WorkerOptions.transactionTimeLimit` is
+  public. A backlog query that takes longer than the limit fails, and the
+  gauges keep their last values.
+- A connection the driver has closed no longer adds the log entry
+  `could not restore auto-commit`.
+- `ServerTimeoutConfig` is now `TransactionTimeoutConfig`: a reader who saw
+  the name alone could not tell whether it is read from the server or
+  imposed on it.
+
+What stays:
+
+- A transaction that did other work for as long as its `lock_timeout` and
+  then gets a `55P03` at once is taken for one that waited. The next
+  attempt decides anew.
+- A provider that applies `TransactionTimeLimit` itself, or that sets a
+  `lock_timeout` where the worker has no limit, does not mark the
+  exception. Its `55P03` is treated as before this ADR.
+- A row whose write waits for a lock up to the limit each time makes the
+  poll fail until the lock is released, as decided.
+- `PendenzMetrics.watchBacklog` called by the application has the limit
+  only when the scope carries one, and the variant with an executor has
+  none; `docs/metrics.md` says so.
+
+Counter-check: against the code before these fixes, five of the six new
+tests fail: a promotion, an expired lock and an outcome that answer
+`55P03` at once, the refresh of the gauges on a silent connection, and the
+log entry about auto-commit. The one of the outcome does not end there,
+because the worker cannot be stopped, and was ended after 40 s. The sixth,
+a session with a `lock_timeout` below the limit, passes in both; it holds
+that the narrower rule still covers such a session.

@@ -525,6 +525,8 @@ assertThat(pendenz.find(id)?.status).isEqualTo(TaskStatus.SUCCEEDED)
 - With `pendenz-micrometer` on the classpath and a `MeterRegistry`, the
   metrics listener is registered; `pendenz.metrics.backlog-interval`
   turns on the backlog gauges and the gauges per schedule. See [`metrics.md`](metrics.md).
+  A read for them takes at most `pendenz.worker.transaction-timeout`; one
+  that takes longer is logged, and the gauges keep their last values.
 - With `pendenz-postgres-notify` on the classpath,
   `pendenz.worker.wake-up-strategy=notify` wakes the worker through
   `LISTEN`/`NOTIFY`; the default is `poll`.
