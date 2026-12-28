@@ -19,9 +19,12 @@ import io.github.pendenzlib.testing.SessionDefaultDataSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable
@@ -42,6 +45,8 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.sql.Connection
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import javax.sql.DataSource
 
 class SpringConnectionProviderTest {
@@ -86,6 +91,37 @@ class SpringConnectionProviderTest {
         configure: TransactionTemplate.() -> Unit = {},
         block: (TransactionStatus) -> T,
     ): T? = TransactionTemplate(manager).apply(configure).execute(block)
+
+    @Nested
+    inner class OwnTransaction {
+        @Test
+        fun `transaction - none of Spring, every thread of the IO dispatcher blocked - runs all the same`() =
+            runBlocking<Unit> {
+                // Arrange
+                val threadCount = maxOf(DEFAULT_IO_THREAD_COUNT, Runtime.getRuntime().availableProcessors())
+                val blocked = CountDownLatch(threadCount)
+                val release = CountDownLatch(1)
+                val blockers = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                repeat(threadCount) {
+                    blockers.launch {
+                        blocked.countDown()
+                        release.await()
+                    }
+                }
+                check(blocked.await(10, TimeUnit.SECONDS)) { "the threads of the IO dispatcher are not all blocked" }
+                val provider = SpringConnectionProvider(dataSource, transactionManager)
+
+                try {
+                    // Act
+                    val transaction = blockers.async(Dispatchers.Default) { provider.runInTransaction { !it.isClosed } }
+
+                    // Assert
+                    assertThat(withTimeoutOrNull(5_000) { transaction.await() }).isTrue()
+                } finally {
+                    release.countDown()
+                }
+            }
+    }
 
     /** The isolation level of own and of joined transactions (ADR 0080). */
     @Nested
@@ -479,6 +515,9 @@ class SpringConnectionProviderTest {
         PostgresDatabase.Access(db.jdbcUrl, db.username, db.password).dataSource()
 
     companion object {
+        /** The threads of `Dispatchers.IO` unless the machine has more processors. */
+        private const val DEFAULT_IO_THREAD_COUNT = 64
+
         @JvmField
         @RegisterExtension
         val db = PostgresDatabase()

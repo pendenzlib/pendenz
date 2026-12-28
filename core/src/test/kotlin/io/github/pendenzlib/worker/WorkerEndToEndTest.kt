@@ -1,5 +1,6 @@
 package io.github.pendenzlib.worker
 
+import io.github.pendenzlib.EnqueueRequest
 import io.github.pendenzlib.Pendenz
 import io.github.pendenzlib.Retention
 import io.github.pendenzlib.TaskStatus
@@ -175,6 +176,44 @@ class WorkerEndToEndTest {
     }
 
     @Nested
+    inner class Heartbeat {
+        @Test
+        fun `heartbeat - handlers block every thread of the IO dispatcher - every lock is still renewed`() =
+            runBlocking<Unit> {
+                // Arrange
+                val threadCount = maxOf(DEFAULT_IO_THREAD_COUNT, Runtime.getRuntime().availableProcessors())
+                val started = CountDownLatch(threadCount)
+                val release = CountDownLatch(1)
+                val type = TaskType.withJsonPayload<Greeting>("blocking")
+                val pendenz =
+                    pendenz {
+                        register(type) { _, _ ->
+                            withContext(Dispatchers.IO) {
+                                started.countDown()
+                                release.await()
+                            }
+                        }
+                    }
+                pendenz.enqueueAll((1..threadCount).map { EnqueueRequest(type, Greeting(guest(it))) })
+
+                try {
+                    // Act
+                    startWorker(pendenz, options(parallelism = threadCount, heartbeatInterval = Duration.ofMillis(100)))
+
+                    // Assert
+                    assertThat(started.await(10, TimeUnit.SECONDS)).isTrue()
+                    val lockedUntil = db.string("""SELECT max(locked_until) FROM "${table.name}"""")
+                    await atMost Duration.ofSeconds(10) untilAsserted {
+                        val renewed = """SELECT count(*) FROM "${table.name}" WHERE locked_until > '$lockedUntil'"""
+                        assertThat(db.count(renewed)).isEqualTo(threadCount.toLong())
+                    }
+                } finally {
+                    release.countDown()
+                }
+            }
+    }
+
+    @Nested
     inner class Maintenance {
         @Test
         fun `worker - task type with retention - deletes the succeeded task after the period`() =
@@ -236,14 +275,19 @@ class WorkerEndToEndTest {
         parallelism: Int = 1,
         shutdownTimeout: Duration = WorkerOptions.DEFAULT_SHUTDOWN_TIMEOUT,
         maintenanceInterval: Duration = WorkerOptions.DEFAULT_MAINTENANCE_INTERVAL,
+        heartbeatInterval: Duration = WorkerOptions.DEFAULT_HEARTBEAT_INTERVAL,
     ) = WorkerOptions(
         parallelism = parallelism,
+        heartbeatInterval = heartbeatInterval,
         pollInterval = Duration.ofMillis(50),
         shutdownTimeout = shutdownTimeout,
         maintenanceInterval = maintenanceInterval,
     )
 
     companion object {
+        /** The threads of `Dispatchers.IO` unless the machine has more processors. */
+        private const val DEFAULT_IO_THREAD_COUNT = 64
+
         @JvmField
         @RegisterExtension
         val db = PostgresDatabase()
