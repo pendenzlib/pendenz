@@ -255,7 +255,8 @@ PostgreSQL store:
 - expired locks are returned without a payload;
 - a payload larger than the `temp_file_limit` of the server is claimed and
   left out;
-- a payload column named `payload_left_out` is refused.
+- a column named `payload_left_out`, of the payload or of the queue, is
+  refused.
 
 End to end:
 
@@ -491,3 +492,25 @@ Left as it is:
   application repeats a read that the database refused, although that
   transaction can no longer succeed, for up to half the lock timeout. The
   write of an outcome has the same limit.
+
+## Noted in the general review (2026-12-28)
+
+Two faults were found and fixed:
+
+- **A handler could begin after a cancellation.** A task cancelled, or a
+  worker stopped, while the payload was read could still run its handler,
+  because nothing looked at the cancellation between the read and the
+  handler. It took a `ConnectionProvider` that works on the calling thread
+  and a `transactionTimeout` of zero; otherwise a change of the coroutine
+  context on the way noticed it. The run checks it after the read now.
+- **A column of the queue named `payload_left_out`** was accepted, although
+  only the name of a payload column was refused. With `lane` mapped to it,
+  every poll failed for a task with a lane, and a large payload did not
+  reach its handler for one without. The store refuses the name for the
+  columns of the queue as well.
+
+Without the two fixes the tests for them fail.
+
+Not said above: while a worker stops, the read counts as a part of the
+running task. A read that ends within the `shutdownTimeout` is followed by
+the handler, which has the rest of that time.
