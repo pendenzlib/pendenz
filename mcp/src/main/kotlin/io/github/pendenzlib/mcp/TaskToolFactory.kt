@@ -78,7 +78,7 @@ private class ToolInputException(
  * @param idType reads the id an agent sends as text.
  * @param actor written as the creator of every task, and the only creator whose tasks are shown.
  * @param exposedTypes the task types that get an enqueue tool, and a preview tool when the type has a preview.
- * @param textFilterPair decides what an agent reads of a task's error and status reason.
+ * @param disclosureConfig decides what an agent reads of a task's error, status reason, result, provenance and preview.
  * @param enqueueGate asked before every enqueue by a tool; a refusal is an answer the agent can read.
  */
 internal class TaskToolFactory<ID : Any>(
@@ -86,7 +86,7 @@ internal class TaskToolFactory<ID : Any>(
     private val idType: IdType<ID>,
     private val actor: String,
     private val exposedTypes: List<ExposedTaskType<*>>,
-    private val textFilterPair: AgentTextFilterPair,
+    private val disclosureConfig: TaskDisclosureConfig,
     private val enqueueGate: EnqueueGate,
 ) {
     fun createAll(): List<McpToolDefinition> =
@@ -151,7 +151,7 @@ internal class TaskToolFactory<ID : Any>(
                     task.preview?.let { put("preview", it) }
                     // Through the rule get_task shows the reason by: a repeat with a taken key answers with the
                     // existing task, which an operator or its handler may have held or deferred (ADR 0056)
-                    textFilterPair.reasonTextFilter.filter(task)?.let { put("reason", it) }
+                    disclosureConfig.reasonTextFilter.filter(task)?.let { put("reason", it) }
                     if (task.status == TaskStatus.ON_HOLD) put("note", ON_HOLD_NOTE)
                 }
             }
@@ -190,13 +190,14 @@ internal class TaskToolFactory<ID : Any>(
         McpToolDefinition(
             name = "get_task",
             description =
-                "Status, attempts, result, provenance and preview of a task you created, and the reason " +
+                "Status, attempts and preview of a task you created or of a follow-up of it, and the reason " +
                     "it is held, cancelled, deferred, waits for an unavailable resource or its result was " +
-                    "refused for, when there is one.",
+                    "refused for, when there is one. A result, if there is one to show, is normally shown only " +
+                    "while the task is SUCCEEDED; some tasks show no result or preview at all.",
             inputSchema =
                 createObjectSchema(
                     requiredNames = listOf("id"),
-                    "id" to createStringSchema("The id an enqueue tool returned."),
+                    "id" to createStringSchema("The id an enqueue tool or list_tasks returned."),
                 ),
             isReadOnly = true,
         ) { args ->
@@ -204,7 +205,7 @@ internal class TaskToolFactory<ID : Any>(
                 val text = args.getString("id") ?: throw ToolInputException("id is missing")
                 val id = runCatching { idType.parse(text) }.getOrElse { throw ToolInputException("no task $text") }
                 val task = runBlocking { pendenz.find(id) }?.takeIf { it.createdBy == actor }
-                task?.toDetailsJson(textFilterPair) ?: throw ToolInputException("no task $text")
+                task?.toDetailsJson(disclosureConfig) ?: throw ToolInputException("no task $text")
             }
         }
 
@@ -242,7 +243,7 @@ internal class TaskToolFactory<ID : Any>(
                         limit = args.getInt("limit")?.coerceIn(1, MAX_LIST_LIMIT) ?: DEFAULT_LIST_LIMIT,
                     )
                 val tasks = runBlocking { pendenz.readTasks(query) }
-                buildJsonObject { put("tasks", JsonArray(tasks.map { it.toSummaryJson() })) }
+                buildJsonObject { put("tasks", JsonArray(tasks.map { it.toSummaryJson(disclosureConfig) })) }
             }
         }
 
@@ -301,7 +302,9 @@ internal class TaskToolFactory<ID : Any>(
      * reply that says nothing about the cause. That includes the checked
      * exceptions Kotlin does not declare, above all the SQLException of the
      * driver: past this point the SDK would answer with its message, which
-     * names tables and hosts and quotes rows.
+     * names tables and hosts and quotes rows. An `Error` is no exception to
+     * this: a filter or a preview of the application throws one with a
+     * forgotten `TODO()`.
      */
     @Suppress("TooGenericExceptionCaught")
     private fun runToolCall(block: () -> JsonObject): ToolReply =
@@ -313,8 +316,8 @@ internal class TaskToolFactory<ID : Any>(
             Thread.currentThread().interrupt()
             log.error("MCP tool call failed", exception)
             ToolReply.serverFailure()
-        } catch (exception: Exception) {
-            log.error("MCP tool call failed", exception)
+        } catch (failure: Throwable) {
+            log.error("MCP tool call failed", failure)
             ToolReply.serverFailure()
         }
 

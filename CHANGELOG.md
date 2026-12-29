@@ -295,6 +295,11 @@ Before 1.0, a minor version may break the API; every break is named here.
   `NOTHING`, set with `PendenzMcp.Builder.reasonTextFilter`. `get_task` and
   the answer of an enqueue tool show the status reason as `reason`
   through it (ADR 0056).
+- `pendenz-mcp`: `PendenzMcp.Builder.readableType` names a task type whose
+  tasks an agent reads and does not enqueue. `AgentResultFilter`, set with
+  `resultFilter`, and `AgentProvenanceFilter`, set with
+  `provenanceFilter`, decide what `get_task` shows of the result and the
+  provenance (ADR 0090).
 - The schema check reports a task table without the status reason
   column as an error and, with a cycle table, a column that cannot
   take `cycle paused` as a warning (ADR 0056).
@@ -1234,6 +1239,16 @@ Before 1.0, a minor version may break the API; every break is named here.
   task. The reason of a deferral is shown as well. An application that
   hid the reason of a hold with an `ErrorText` of its own sets an
   `AgentReasonTextFilter`.
+- **`pendenz-mcp` shows an agent less of a task** (ADR 0090). `get_task`
+  leaves out the result, the provenance and the preview, and `list_tasks`
+  the preview, of a task whose type the server names neither with
+  `tool(...)` nor with `readableType(...)`, such as a follow-up of
+  another type. For the other types `get_task` shows the result only
+  while the task is `SUCCEEDED`, so no longer one the validator refused
+  unless an operator completes the task, and no provenance.
+  `readableType`, `AgentResultFilter.EVERYTHING` and
+  `AgentProvenanceFilter.EVERYTHING` bring back what was shown before, for
+  the types registered at the queue.
 - **`enqueue`, `cycles.start` and `cycles.plan` refuse a `createdBy`
   that starts with `recurrence:`** with an `IllegalArgumentException`, as
   they refuse `schedule:`; the prefix marks the cycles of a recurrence
@@ -1308,6 +1323,9 @@ Before 1.0, a minor version may break the API; every break is named here.
   quoted the refused row, or named the host and port of the database. The
   agent reads `the call failed on the server; the error is in its log`,
   as for any other failure, and the exception is logged at ERROR.
+- An MCP tool call in which the application's code throws an `Error`, such
+  as a preview with a forgotten `TODO()`, no longer hands the agent its
+  message. It is answered and logged like any other failure (ADR 0090).
 - A worker that was stopped after a running task had been cancelled
   and before its next heartbeat left the lock on the cancelled row
   when the stop ended the handler. The row kept its resource slot

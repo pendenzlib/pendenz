@@ -1284,11 +1284,14 @@ the plain SQL behind them, at work.
 
 ## Agents
 
-An AI agent uses the queue through MCP. The application names the task
-types an agent may use; each becomes a tool that enqueues, beside
+An AI agent uses the queue through MCP. The application exposes the task
+types an agent may enqueue; each becomes a tool that enqueues, beside
 `preview_<type>`, `get_task` and `list_tasks`. Every call acts as one
 actor, so the hold rule can hold what the agent creates and the
-agent can never resume it, and the agent sees only its own tasks:
+agent can never resume it. The agent sees only the tasks whose creator
+is its actor, follow-ups included, and the result and the preview of a
+follow-up only when the application names its type
+([ADR 0090](adr/0090-what-an-agent-reads-of-a-task.md)):
 
 ```kotlin
 val mcp = PendenzMcp.create(pendenz, IdType.BIGINT, actor = "ticket-agent") {

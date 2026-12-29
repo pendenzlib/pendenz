@@ -8,6 +8,16 @@ public abstract interface class io/github/pendenzlib/mcp/AgentErrorTextFilter {
 public final class io/github/pendenzlib/mcp/AgentErrorTextFilter$Companion {
 }
 
+public abstract interface class io/github/pendenzlib/mcp/AgentProvenanceFilter {
+	public static final field Companion Lio/github/pendenzlib/mcp/AgentProvenanceFilter$Companion;
+	public static final field EVERYTHING Lio/github/pendenzlib/mcp/AgentProvenanceFilter;
+	public static final field NOTHING Lio/github/pendenzlib/mcp/AgentProvenanceFilter;
+	public abstract fun filter (Lio/github/pendenzlib/TaskRecord;)Ljava/util/Map;
+}
+
+public final class io/github/pendenzlib/mcp/AgentProvenanceFilter$Companion {
+}
+
 public abstract interface class io/github/pendenzlib/mcp/AgentReasonTextFilter {
 	public static final field Companion Lio/github/pendenzlib/mcp/AgentReasonTextFilter$Companion;
 	public static final field EVERYTHING Lio/github/pendenzlib/mcp/AgentReasonTextFilter;
@@ -16,6 +26,17 @@ public abstract interface class io/github/pendenzlib/mcp/AgentReasonTextFilter {
 }
 
 public final class io/github/pendenzlib/mcp/AgentReasonTextFilter$Companion {
+}
+
+public abstract interface class io/github/pendenzlib/mcp/AgentResultFilter {
+	public static final field Companion Lio/github/pendenzlib/mcp/AgentResultFilter$Companion;
+	public static final field EVERYTHING Lio/github/pendenzlib/mcp/AgentResultFilter;
+	public static final field NOTHING Lio/github/pendenzlib/mcp/AgentResultFilter;
+	public static final field OF_SUCCEEDED_TASKS Lio/github/pendenzlib/mcp/AgentResultFilter;
+	public abstract fun filter (Lio/github/pendenzlib/TaskRecord;)Ljava/lang/String;
+}
+
+public final class io/github/pendenzlib/mcp/AgentResultFilter$Companion {
 }
 
 public abstract interface class io/github/pendenzlib/mcp/EnqueueGate {
@@ -52,7 +73,10 @@ public final class io/github/pendenzlib/mcp/PendenzMcp$Builder {
 	public final fun build ()Lio/github/pendenzlib/mcp/PendenzMcp;
 	public final fun enqueueGate (Lio/github/pendenzlib/mcp/EnqueueGate;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
 	public final fun errorTextFilter (Lio/github/pendenzlib/mcp/AgentErrorTextFilter;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
+	public final fun provenanceFilter (Lio/github/pendenzlib/mcp/AgentProvenanceFilter;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
+	public final fun readableType (Lio/github/pendenzlib/TaskType;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
 	public final fun reasonTextFilter (Lio/github/pendenzlib/mcp/AgentReasonTextFilter;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
+	public final fun resultFilter (Lio/github/pendenzlib/mcp/AgentResultFilter;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
 	public final fun serverName (Ljava/lang/String;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
 	public final fun tool (Lio/github/pendenzlib/TaskType;Ljava/lang/String;Ljava/lang/String;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;
 	public final fun tool (Lio/github/pendenzlib/TaskType;Ljava/lang/String;Ljava/lang/String;Lio/github/pendenzlib/payload/PayloadCodec;)Lio/github/pendenzlib/mcp/PendenzMcp$Builder;

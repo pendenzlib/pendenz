@@ -1,8 +1,8 @@
 # Agents
 
 An AI agent uses the queue through MCP, with `pendenz-mcp`. The
-application names the task types an agent may use; each becomes a tool
-that enqueues, beside `preview_<type>`, `get_task` and `list_tasks`.
+application exposes the task types an agent may enqueue; each becomes a
+tool that enqueues, beside `preview_<type>`, `get_task` and `list_tasks`.
 
 ```kotlin
 val mcp = PendenzMcp.create(pendenz, IdType.BIGINT, actor = "ticket-agent") {
@@ -18,11 +18,19 @@ servletContext.addServlet("mcp", mcp.createServlet()).addMapping("/mcp")        
   carries the status `ON_HOLD` and the reason of the hold as `reason`,
   as far as `reasonTextFilter` shows it, which the default does
   ([ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)).
-- The agent sees only its own tasks. Its idempotency keys are stored as
-  `mcp:<actor>:<key>`, so they never meet the keys of the application or
-  of another agent. A `:` in the name of the actor is written there as
+- The agent sees only the tasks whose creator is its actor: those it
+  created, the follow-ups of their handlers and the tasks of the cycles
+  these start, which inherit the creator. A task the application enqueues
+  with the same `createdBy` is one of them. The agent's idempotency keys
+  are stored as `mcp:<actor>:<key>`, so they never meet the keys of the
+  application or of another agent. A `:` in the name of the actor is written there as
   `%3A` and a `%` as `%25`.
-- `get_task` shows two texts of a task, each through a rule of its own
+- What the agent reads of the data of a task depends on whether the
+  server names its type
+  ([ADR 0090](adr/0090-what-an-agent-reads-of-a-task.md)), see
+  [What the agent reads of a task](#what-the-agent-reads-of-a-task).
+- `get_task` shows two texts of a task, whatever its type, each through a
+  rule of its own
   ([ADR 0056](adr/0056-the-reason-for-the-status-of-a-task.md)):
   - `reason` is the status reason, the reason given for the status:
     why it is held, why it was cancelled when a reason was given, why
@@ -33,7 +41,8 @@ servletContext.addServlet("mcp", mcp.createServlet()).addMapping("/mcp")        
     `reasonTextFilter(AgentReasonTextFilter.NOTHING)` on the builder shows
     none. `AgentReasonTextFilter` is a one-method interface, for a rule
     between the two, such as one that keeps the reason of a hand-over from the
-    agent and decides over `task.status`.
+    agent and decides over `task.status`. A validator's reason that quotes
+    the result it refuses shows the agent that part of the result.
   - `lastError` is what a failed attempt left, by default the handler's
     exception text, which may name hosts or data. The default,
     `AgentErrorTextFilter.NOTHING`, shows none: the text stays in the log
@@ -73,6 +82,50 @@ servletContext.addServlet("mcp", mcp.createServlet()).addMapping("/mcp")        
 
 [`examples/helpdesk`](../examples/helpdesk) is a ticket agent that works
 for a helpdesk this way, see [`examples.md`](examples.md#helpdesk).
+
+## What the agent reads of a task
+
+A handler of an agent's task can enqueue follow-ups of any type, and the
+agent sees them. For a type the server does not name, `list_tasks` shows
+the id, the type, the status and the creation time, and `get_task` also
+the other times, the attempts, the parent and the correlation, and the
+two texts above as far as their filters let them through. Its result, provenance and preview are left out, and the answer
+does not say so.
+
+`tool(...)` names a type, and so does `readableType(...)`, for a type the
+agent reads and does not enqueue; it adds no tool:
+
+```kotlin
+val mcp = PendenzMcp.create(pendenz, IdType.BIGINT, actor = "ticket-agent") {
+    tool(escalateTicketType, "Escalates a ticket to second level.", JsonSchemaGenerator.generate<Escalation>())
+    readableType(sendInvoiceType)
+    resultFilter { task ->
+        AgentResultFilter.OF_SUCCEEDED_TASKS.filter(task)?.let { result ->
+            JsonObject(Json.parseToJsonElement(result).jsonObject - "iban").toString()
+        }
+    }
+    provenanceFilter { task -> task.provenance.filterKeys { it == "rules" } }
+}
+```
+
+A `resultFilter` replaces the default and its condition on the status.
+The one above removes a field and starts from what the default returns,
+so a result the validator refused stays hidden. One that reads
+`task.result` shows its part of a refused result as well, and
+`AgentResultFilter.EVERYTHING` shows refused results whole.
+
+For a type that is named:
+
+| Value | Shown by default | Set with |
+|---|---|---|
+| `result` | while the task is `SUCCEEDED`: no result a validator refused and none of an earlier run after a restart, unless an operator completed the task while that result was still stored | `resultFilter`: `AgentResultFilter.OF_SUCCEEDED_TASKS`, `EVERYTHING`, `NOTHING` or a rule of the application, which can remove single fields |
+| `provenance` | not at all | `provenanceFilter`: `AgentProvenanceFilter.NOTHING`, `EVERYTHING` or a rule of the application |
+| `preview` | always, also by `list_tasks` | no filter |
+
+A type is named once, and it has to be registered at the queue. When a
+`tool(...)` is removed, the agent no longer reads the results and
+previews of the tasks that finished before; `readableType(...)` in its
+place keeps them.
 
 ## Switching the server off
 

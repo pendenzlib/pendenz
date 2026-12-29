@@ -2,8 +2,11 @@ package io.github.pendenzlib.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.pendenzlib.EnqueueOptions;
 import io.github.pendenzlib.HoldOnEnqueueRule;
 import io.github.pendenzlib.payload.PayloadCodec;
+import io.github.pendenzlib.TaskResultConfig;
+import io.github.pendenzlib.TaskResultVerdict;
 import io.github.pendenzlib.TaskStatus;
 import io.github.pendenzlib.TaskType;
 import io.github.pendenzlib.javaapi.PendenzJava;
@@ -13,6 +16,7 @@ import io.github.pendenzlib.schema.IdType;
 import io.github.pendenzlib.TaskQuery;
 import io.github.pendenzlib.TaskRecord;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -120,6 +124,36 @@ class PendenzMcpFromJavaTest {
 
             // Assert
             assertThat(answer.text("reason")).isEqualTo("held: second pair of eyes");
+        }
+    }
+
+    @Test
+    void getTask_readableTypeWithBothFiltersFromLambdas_showsTheResultAndTheProvenanceTheyReturn() {
+        // Arrange
+        TaskResultConfig<Greeting, Greeting> resultConfig =
+                new TaskResultConfig<>(CODEC, (payload, result) -> TaskResultVerdict.accept());
+        try (PendenzJava<Long> pendenz = PendenzJava.builder().inMemory()
+                        .register(GREET_TYPE, resultConfig, (ctx, p) -> {
+                            ctx.addProvenance("rules", "2026-10");
+                            return p;
+                        })
+                        .build();
+                PendenzMcp<Long> mcp = PendenzMcp.builder(pendenz.asKotlin(), IdType.BIGINT, "ticket-agent")
+                        .readableType(GREET_TYPE)
+                        .resultFilter(task -> task.getStatus() == TaskStatus.SUCCEEDED ? "\"greeted\"" : null)
+                        .provenanceFilter(task -> Map.of("version", task.getProvenance().get("rules")))
+                        .build();
+                McpHttpClient client = new McpHttpClient(mcp)) {
+            EnqueueOptions<Long> asAgent = EnqueueOptions.<Long>builder().createdBy("ticket-agent").build();
+            long id = pendenz.enqueue(GREET_TYPE, new Greeting("Ada"), asAgent);
+            pendenz.runPending();
+
+            // Act
+            ToolAnswer answer = client.call("get_task", "{\"id\": \"" + id + "\"}");
+
+            // Assert
+            assertThat(answer.text("result")).isEqualTo("greeted");
+            assertThat(answer.getBody().get("provenance")).hasToString("{\"version\":\"2026-10\"}");
         }
     }
 }
