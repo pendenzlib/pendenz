@@ -13,8 +13,9 @@ it. For a row whose `locked_until` is null the comparison is null, so a
 
 The library does not write such a row: the claim and the heartbeat set
 the deadline, and every statement that clears it changes the status as
-well or applies to `CANCELLED` tasks only. SQL can write it, and SQL is a supported way to change tasks (README,
-"Principles"). Two statements that do:
+well or applies to `CANCELLED` tasks only. SQL can write it, and SQL is a
+supported way to change tasks (README, "Principles"). Two statements that
+do:
 
 - `UPDATE pendenz_task SET status = 'RUNNING' WHERE id = 42`, by a script
   that works a task off itself or by an operator who means `PENDING`;
@@ -29,7 +30,8 @@ table of rows that hold up a migration: "never by itself".
 
 On 2026-12-29 at commit `a84e7212`, against PostgreSQL 17 through the
 test helper of ADR 0004, in a throwaway test. One queue, a type with a fixed
-resource and a limit of 1, a second task of that type due.
+resource and a limit of 1, a second task of that type due. `locked_by` of
+the row was null.
 
 | Step | Seen |
 |---|---|
@@ -49,8 +51,30 @@ heartbeat interval of 5 s:
 | `locked_until` set to null, `version` left alone | the heartbeat wrote a deadline again after 5,032 ms, the handler went on |
 | `locked_until` set to null, `version` raised | the worker cancelled its handler; the row stayed `RUNNING` without a deadline, also after the handler had ended |
 
-Each was run once. Nothing here depends on a duration except the 5 s of
-the heartbeat.
+Each was run once.
+
+Measured again for the review, on the same day and the same way, with a
+`locked_by` that names a worker that is gone:
+
+| Step | Seen |
+|---|---|
+| `cancel`, then `restart` | `cancel` is `true`, `restart` and `_restart` are `false`, also after `runMaintenance`: the row is `CANCELLED` with `locked_by` and without a deadline |
+| `locked_until = now()` | the next `runPending` records the failed attempt |
+| the row set to `PENDING` with the lock cleared and `version` raised | the next `runPending` runs the task |
+| the view as decided below, by `CREATE OR REPLACE VIEW` | lists the row, `locked_until` and `lock_overdue_duration` null |
+| plan of the condition of the view, 200,000 finished rows, one `RUNNING` | the old and the new condition scan the claim index and read 4 buffers |
+
+And with two workers, three rounds each: the deadline of a running task
+was set to null, `version` left alone.
+
+| A missing deadline | Seen |
+|---|---|
+| ignored, as today | a deadline again after 5,001 to 5,021 ms; one start |
+| treated as expired, in a prototype of the statement | a second start within 45 to 521 ms; two handlers at once in each round |
+
+Not measured: what a row in the state of the first line does to a planned
+cycle. By the statement that starts cycles, a `CANCELLED` task with
+`locked_by` in the predecessor keeps its successor `PLANNED`.
 
 ## Decision
 
@@ -79,15 +103,31 @@ VIEW`.
 
 - `docs/sql-recipes.md`, "Generated views": the view lists these rows,
   with a null duration, and why they do not go by themselves. Beside it a
-  recipe for the two ways out:
-  - set `locked_until = now()` on the row, and the next poll of a worker
-    of the type records a failed attempt; the retry policy decides;
-  - `cancel` the task, then `restart` it, when it should run again
-    whatever the retry policy says.
+  recipe with two ways out:
+  - `UPDATE ... SET locked_until = now()`: the next poll of a worker that
+    registers the type records a failed attempt, and the retry policy
+    decides. Without such a worker the row stays, and the view lists it
+    again after the tolerance;
+  - when it should run again whatever the retry policy says:
 
-  Both are for a task nobody works on. The recipe says so first.
-- The same page says that SQL which sets a task `RUNNING` sets
-  `locked_until` too.
+    ```sql
+    UPDATE pendenz_task
+    SET status = 'PENDING', locked_by = NULL, locked_until = NULL, version = version + 1
+    WHERE id = 42 AND status = 'RUNNING' AND locked_until IS NULL;
+    ```
+
+  Both are for a task nobody works on, and the recipe says so first. A
+  worker that is alive after all cancels its handler at the next
+  heartbeat, because the version has changed; until then two handlers can
+  run.
+- The recipe warns of `cancel` for a row that still has `locked_by`. The
+  task leaves the view, `restart` refuses it, and a planned cycle behind
+  its cycle does not start. For a task in that state it gives the
+  statement that sets `locked_by` to null where the status is `CANCELLED`
+  and `locked_until` is null.
+- The KDoc of `createViews` names the rows without a deadline.
+- `docs/sql-recipes.md` also says that SQL which sets a task `RUNNING`
+  sets `locked_until` too.
 - `docs/guide.md`, the table of rows that hold up a migration: the row
   links to the recipe.
 - `CHANGELOG.md`: the view lists these rows. `docs/upgrading.md` stays: it
@@ -103,9 +143,10 @@ VIEW`.
 - `restart`, `complete` and `hold` refuse a `RUNNING` task, with or
   without a deadline (ADR 0031, ADR 0053).
 - A `CANCELLED` task with `locked_by` and without `locked_until` is not in
-  the view, which lists `RUNNING` tasks. By the statements, the
-  maintenance sweep does not clear its lock and `restart` refuses it; it
-  holds no resource slot. This was read, not run.
+  the view, which lists `RUNNING` tasks. `cancel` on a listed row leads
+  there. Neither the maintenance sweep nor `restart` releases it; the
+  recipe does. By the statement that counts them, it holds no resource
+  slot.
 - The in-memory store: no SQL reaches it, so it holds no such row.
 
 ### Tests
@@ -118,20 +159,25 @@ view:
   tolerance ago: not listed; one that expired longer ago: listed;
 - `PENDING` without a deadline: not listed.
 
-In an end-to-end test of the recipes:
+In an end-to-end test of the recipes, each with a `locked_by` that names a
+worker that is gone:
 
 - `RUNNING` without a deadline and a due task behind its resource limit:
-  after the statement of the recipe the next `runPending` records the
-  failed attempt and runs the other task;
-- `RUNNING` without a deadline: `cancel` and `restart` make it `PENDING`.
+  after `locked_until = now()` the next `runPending` records the failed
+  attempt and runs the other task;
+- `RUNNING` without a deadline: after the statement that sets `PENDING`
+  the next `runPending` runs it;
+- `RUNNING` with a deadline: that statement changes no row;
+- `RUNNING` without a deadline, then `cancel`: `restart` returns `false`,
+  and `true` after the statement that clears `locked_by`.
 
 ## Rejected alternatives
 
 - **A worker treats a missing deadline as expired.** The row would release
   itself at the next poll. A deadline cleared under a live worker is
-  written again by its heartbeat, after 5 s in the measurement. A poll of
-  another worker in between would record a failed attempt, and the retry
-  would run beside the handler that is still at work. An
+  written again by its heartbeat, after 5 s in the measurement. A poll
+  before that records a failed attempt, and the retry runs beside the
+  handler that is still at work, as it did in each of three rounds. An
   application that works tasks off with its own SQL and sets no deadline
   would have its tasks taken away.
 - **The same after a tolerance.** The row carries no time to count from:
@@ -144,6 +190,8 @@ In an end-to-end test of the recipes:
   existing table that fails while such a row exists, and the schema
   belongs to the user. An application can add it; the library does not
   need it.
+- **`cancel` and `restart` as the recipe.** It needs no SQL, and works
+  only where `locked_by` is null.
 - **A log entry of the worker.** It costs a statement per poll or per
   maintenance sweep in every queue, for a row the library does not write.
 - **Leave it and document it.** The view is the place where an operator
@@ -158,6 +206,10 @@ In an end-to-end test of the recipes:
 - An application that sets tasks `RUNNING` without a deadline on purpose
   sees them in the view while it works on them. A deadline ahead takes
   them out.
+- A task whose deadline is cleared under a live worker is in the view until
+  the next heartbeat, 5 s with the default.
+- `cancel` on a row that names a worker ends in a state that only SQL
+  leaves. The recipe says so; the library does not prevent it.
 - Existing views stay as they are until the application replaces them.
 - No signature changes; no statement of a worker changes, so the poll
   costs what it did.
@@ -174,5 +226,6 @@ Each with the proposal this draft follows.
    task that was due recently and not one that waited long.
 3. A `CHECK` in the generated table: none (proposed), none but named in
    the documentation as something to add, or generated.
-4. `CANCELLED` tasks whose lock has no deadline: left out and named here
-   (proposed), or listed in the view as well.
+4. `CANCELLED` tasks whose lock has no deadline, which `cancel` on a
+   listed row leads to: left out of the view, with a warning and a
+   statement in the recipe (proposed), or listed in the view as well.
