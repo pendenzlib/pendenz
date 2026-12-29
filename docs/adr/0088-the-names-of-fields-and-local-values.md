@@ -89,7 +89,9 @@ A field is not named by one of these words alone:
 
 The words in front come from the type: `taskStore`, `taskRegistry`,
 `workerOptions`, `taskListener`. Where a class holds two of one type, they
-say what tells the two apart. The rule goes by the name and not by the
+say what tells the two apart. Where the type is a single word, as in
+`job: Job`, or says nothing of the thing, as in `table: String`, they say
+whose or of what: `workerJob`, `tableName`. The rule goes by the name and not by the
 type, so it also holds for a property whose type is inferred.
 
 It does not hold for parameters of functions, whose type stands in the
@@ -119,14 +121,20 @@ calls.
 
 A field that holds a task type or its name is `taskType`, and one that
 holds several is `taskTypes`. A parameter of a function that holds the name
-as a `String` follows. `type` stays:
+as a `String`, or several names, follows. The rule goes by the declared
+type: `String`, `TaskType` and a collection of either. A `type: Class<T>`,
+as `LazyBean` of the starter has, is no task type and stays. So does
+`type`:
 
-- in a type that is one task, or that asks for tasks, where it reads as
-  the type of the task: `TaskRecord`, `ClaimedTask`, `NewTask`,
-  `InMemoryRow`, `TaskContext` and `TaskQuery`;
+- in six types, where it reads as the type of the task: `TaskRecord`,
+  `ClaimedTask`, `NewTask`, `InMemoryRow`, `TaskContext` and `TaskQuery`,
+  with their builders and the functions `builder(type, ...)` that create
+  these. The test holds the list; another type that is about tasks, such as
+  `ClaimRequest` or `EnqueueRequest`, is not on it;
 - in the column mappings (`TaskColumnMapping.type`), whose class names the
   subject and whose value is `task_type`;
-- for a parameter of a function declared as a `TaskType`.
+- for a parameter of a function declared as a `TaskType` or a collection of
+  them.
 
 This replaces the line for `type` in the table of ADR 0071, and three
 renames noted there: `EnqueueGate.allows(type)`,
@@ -174,18 +182,45 @@ Public properties and parameters of public constructors:
 | `SchemaFinding.table` | `tableName` |
 | `JsonPayloadMapping(codec)`, `JdbcTaskStore(dialect)`, `PendenzMetrics(registry)` | `payloadCodec`, `sqlDialect`, `meterRegistry` |
 
+Parameters `type` or `types` of public functions that hold names, 33
+functions, become `taskType` or `taskTypes`:
+
+| Where | Functions |
+|---|---|
+| `TaskListener` | `onEnqueued`, `onHeld`, `onRetentionApplied` |
+| `EnqueueGate`, `WorkerWakeUpStrategy` | `allows`; `await` |
+| `ClaimRequest` | `getBatchSizeOf` |
+| `Pendenz`, `PendenzJava` | `removeExecutionTimeout` |
+| `CycleService`, `CyclesJava` | `removeRecurrence` |
+| `PauseService`, `PausesJava` | `resumeType` |
+| `CycleRecord` | `builder` |
+| `TaskStore` | `claim`, `readDueGroups`, `lockTasksWithExpiredLock`, `deleteFinished` and `archiveFinished` with two overloads each |
+| `CycleStore`, `NewCycle` | `readDueCycles`, `deleteFinishedCycles`, `findNewestCycle`, `findLatestCycleEnd`; `started` |
+| `CycleRecurrenceStore` | `removeRecurrence`, `readTypesWithoutOpenCycle`, `lockEnabledRecurrence`, `runExclusivePlanning` |
+| `ExecutionTimeoutStore` | `setTimeout`, `removeTimeout` |
+| `PauseStore` | `pause`, `resume` |
+
+`toString()` prints the name of the property, as ADR 0071 has it. Of the 14
+that print `type=`, those of `TaskRecord` and `TaskContext` stay and 12
+print `taskType=`.
+
 The setters of the builders keep their names, as ADR 0071 decided. The
 other names are not public. They are chosen during the implementation and
 recorded here.
 
 ### What stays as it is
 
-- Behaviour, statements, the schema and the text of log entries.
+- Behaviour, statements, the schema and the text of log entries, apart from
+  a `toString()` that one prints.
 - `clock`, `log`, `id`, `now` and `sql`.
 - `total`, `limit`, `result` and other nouns a reader may find too short
   are left to the reviews.
 - The parameters of lambdas and destructured values are not read by the
   test, for the reason ADR 0071 gives.
+- A name that is wrong in another way is found by no test:
+  `MaintenancePass.occurrences`, which holds a planner, and
+  `PollClaimContext.resources`, which holds a state, pass every rule above.
+  The blind reading marked the first in both runs and the second in one.
 - A count declared without its type is found only when it is named by a
   participle.
 
@@ -198,8 +233,9 @@ recorded here.
   - a local value `deleted`, a parameter `claimed`, a field `next`: one
     finding each; `deletedBlockCount`, `paused`, `proceed`: none;
   - a field `type` in a class that is no task: one finding; in
-    `TaskRecord` and in a column mapping: none; a parameter
-    `type: String`: one; `type: TaskType<P>`: none.
+    `TaskRecord`, in its builder and in a column mapping: none; in
+    `ClaimRequest`: one; `type: Class<T>`: none; a parameter `type: String`
+    or `types: Set<String>`: one; `type: TaskType<P>`: none.
 - `NameList`: a field with and without a declared type gives a line; a
   constant, an override and a local value give none; a changed type is a
   difference.
@@ -207,7 +243,8 @@ recorded here.
 - Run on the sources before the renames, the rules report the names of the
   first section.
 - `core-java` reads `getTaskType()` of a `CycleEvent`.
-- `apiCheck` differs in the names of the second table and in nothing else.
+- `apiCheck` differs in the names of the second table and in nothing else;
+  parameter names are not in the dump.
 
 ## Rejected alternatives
 
@@ -238,6 +275,13 @@ recorded here.
   Until 1.0 a break is expected; the changelog lists them.
 - **A custom store** that fills `NewCycle`, `DueCycle` or `ClaimGroup` by
   named argument renames it.
+- **A listener, an enqueue gate, a wake-up strategy or a store** of an
+  application in Kotlin that overrides one of the 33 functions renames the
+  parameter, or keeps it and gets a warning of the compiler, which is a
+  build failure where warnings are errors. A caller that passes `type` by
+  name renames it. In Java nothing changes. Derived from the language.
+- **Text that an application reads from a `toString()`** has `taskType=`
+  for 12 types.
 - **JSON** that an application writes from these objects by reflection
   changes its key `type`. The library writes none itself.
 - **The lists of names** grow from 1,570 lines to at most about 3,500.
@@ -260,8 +304,10 @@ Each with the proposal this draft follows.
 2. The rule does not hold for parameters of functions (proposed).
    Alternative: it does, which adds the 30 and those named `options`,
    `context`, `table` or `schema`.
-3. `type` becomes `taskType` in every type that is no task (proposed).
-   Alternatives: only in the types of a cycle; everywhere.
+3. `type` becomes `taskType` outside the six listed types, for fields and
+   for parameters that hold a name (proposed). Alternatives: only in the
+   types of a cycle; fields only, so that no overridden function changes;
+   everywhere.
 4. A participle alone is a finding for local values too (proposed).
    Alternative: only for fields and parameters, which leaves out
    `deleted`.
