@@ -1,0 +1,397 @@
+# The pause of a queue
+
+- Status: proposed
+- Date: 2026-12-29
+
+## Context
+
+An operator stops a queue for one of two reasons. Something fails: a
+partner's interface answers wrongly, or a deployed handler has a defect,
+and no further task of a type, or of any type, should run until it is
+repaired. Or something is maintained: a migration changes tables the
+handlers write to, and no handler should run meanwhile.
+
+The library stops a resource
+([ADR 0017](0017-resource-limits.md),
+[ADR 0035](0035-decisions-a-handler-reports.md)), a cycle
+([ADR 0016](0016-cycles.md),
+[ADR 0064](0064-pausing-a-planned-cycle.md)) and a single task. It has
+nothing for a type or for the queue:
+
+- A limit of 0 or a block stops tasks that name a resource. A type whose
+  tasks name none cannot be stopped that way, and one whose tasks name
+  many needs a pattern that covers them all and no other type.
+- Cancelling the job that `startWorker` returns stops one worker of one
+  process. With several instances an operator has to reach each of them.
+  An instance that is started or restarted later knows nothing of it and
+  claims.
+- Neither a row nor a view says that the queue is stopped, by whom or
+  why.
+
+Read from the code, 2026-12-29:
+
+- `Worker.pollInOneTransaction` promotes due tasks, records expired
+  locks, reads limits, rates and blocks, and claims, in one transaction.
+  The types it claims for are those the queue registers, passed to the
+  store as a parameter of the statements.
+- `CyclePass` starts a planned cycle in a transaction of its own, in
+  which the source of the application runs. That transaction has no time
+  limit ([ADR 0084](0084-the-time-limit-of-a-workers-transaction.md)).
+- A schedule has at most one open occurrence, and a recurrence at most
+  one open cycle ([ADR 0033](0033-recurring-tasks.md),
+  [ADR 0059](0059-recurring-cycles.md)). While their tasks do not run,
+  neither adds a second one.
+
+### Measured before the decision
+
+Measured on 2026-12-29 against PostgreSQL 17.11 through Testcontainers on
+the same machine, with a throwaway test that is not kept.
+
+**The read.** The type names of a table as proposed below, read inside an
+open transaction, 2,000 runs after 20 that are not counted:
+
+| Rows | Median | 95 % |
+|---|---|---|
+| 0 | 77 µs | 115 µs |
+| 1 | 77 µs | 124 µs |
+| 20 | 77 µs | 114 µs |
+
+**The backlog of a paused type.** 1,000 due tasks of one type, and beside
+them due tasks of another type with a higher priority and an earlier run
+time. The statements of the store for the first type only, 200 runs each,
+every run with a new connection, which is part of the time:
+
+| Tasks of the other type | Read the due groups | Claim the 8 oldest |
+|---|---|---|
+| 0 | 8.5 ms | 8.5 ms |
+| 100,000 | 7.7 ms | 7.6 ms |
+| 1,000,000 | 7.4 ms | 7.5 ms |
+
+The claim does not get slower with the backlog of a type it leaves out.
+
+**A poll that is under way.** One connection stands for a poll: it reads
+the pauses, waits one second and claims a task. A second one inserts the
+pause during that second and counts the `RUNNING` tasks. In the variant
+with a table lock a third transaction runs `LOCK TABLE ... IN ACCESS
+EXCLUSIVE MODE` on the pause table after the insert has committed and
+counts behind it. One run per case:
+
+| Isolation of the poll | The poll reads the pauses | Table lock | `RUNNING` counted | `RUNNING` after the poll |
+|---|---|---|---|---|
+| `READ COMMITTED` | before the insert | no | 0 | 1 |
+| `READ COMMITTED` | before the insert | returned after 1,004 ms | 1 | 1 |
+| `READ COMMITTED` | after the insert | at once | 0 | 0 |
+| `REPEATABLE READ` | before the insert | returned after 1,004 ms | 1 | 1 |
+| `REPEATABLE READ` | after the insert, on an older snapshot | at once | 0 | 1 |
+
+In the first row the count says 0 and a task starts afterwards. The lock
+closes that window at `READ COMMITTED`, because PostgreSQL keeps the
+`ACCESS SHARE` lock of a read until the transaction ends. In the last row
+it does not.
+
+**The table lock** was refused to a role with `SELECT` and `INSERT` and
+granted to one with `DELETE` as well. While a transaction that had read
+the table stayed open, the lock with `lock_timeout` at 2 s failed after
+2.0 s, and a read that began 0.3 s after it waited for 1.7 s.
+
+Not measured: the throughput of a worker with the read, and a poll
+against a database on another host. The read is one round trip more per
+poll.
+
+## Decision
+
+An optional table holds the pauses of a queue: one row for the whole
+queue, or one per task type. Every worker reads it in each poll and claims
+no task of a paused type; the pass for cycles starts no planned cycle of
+one. What runs goes on to its end. The pause is over when the row is
+deleted.
+
+```kotlin
+val pendenz = Pendenz.create(table) {
+    dataSource(dataSource)
+    enablePauses()
+    register(importOrders, ImportOrdersHandler(partner))
+}
+
+pendenz.pauses.pauseType(importOrders, reason = "partner sends wrong prices", actor = "ada")
+pendenz.pauses.resumeType("import-orders")
+
+pendenz.pauses.pauseQueue(reason = "migration 42", actor = "ada")
+pendenz.pauses.resumeQueue()
+```
+
+```sql
+INSERT INTO pendenz_pause (task_type, reason, paused_by) VALUES ('*', 'migration 42', 'ada');
+SELECT * FROM pendenz_pause;
+DELETE FROM pendenz_pause WHERE task_type = '*';
+```
+
+### The table
+
+`Builder.enablePauses(pauseTable = PauseTable())`. The table is
+`pendenz_pause` by default, its names are mapped as for the other tables:
+
+| Column | Type | Meaning |
+|---|---|---|
+| `task_type` | `varchar(200)`, primary key | the paused type, or `*` for the whole queue |
+| `reason` | `text NOT NULL` | why |
+| `paused_by` | `varchar(200)`, nullable | who, as the caller says |
+| `paused_at` | `timestamptz NOT NULL DEFAULT now()` | since when |
+
+- `PostgresDdlGenerator.createPauseTable` generates it and
+  `Pendenz.schema` reports it, so the schema check covers it.
+- `*` stands for the queue and is no pattern: `import-*` names a type of
+  exactly that name. A queue with `enablePauses()` refuses to register a
+  type named `*` when it is built.
+- "The queue" is every worker that reads this table. A row for a type a
+  worker does not register has no effect on that worker and is not
+  reported, since another queue on the table may own the type.
+
+### What a pause stops
+
+- **The claim of a task of the type**, on every worker and in
+  `runPending`. The task keeps its status, its run time and its attempts.
+- **The start of a planned cycle of the type** by the pass for cycles,
+  also in `runMaintenance`. The cycle stays `PLANNED`. Its source, a query
+  of the application, is not called.
+
+Both hold for the whole queue and for one type alike.
+
+### In the poll
+
+- The poll reads the rows after it has promoted due tasks and recorded
+  expired locks, and before the claim lock of the resource limits.
+- It passes the claim strategy and the store only the types that are not
+  paused. When none is left, it takes no claim lock, reads no limits,
+  rates or blocks, does not call the claim strategy, and waits as after a
+  poll that found nothing.
+- `ClaimContext.claimFromGroup` claims nothing from a group whose type is
+  paused, so a strategy that remembers a group from an earlier poll
+  cannot pass by the pause.
+- The worker logs one line at `INFO` when the paused types among its own
+  differ from those of its last poll, with the names of the types and
+  whether the queue is paused. It keeps that set and nothing else.
+- A read the database refuses fails the poll, as for the limit table: the
+  transaction is rolled back, the failure is logged under the rules of
+  [ADR 0065](0065-the-log-of-a-step-that-keeps-failing.md), and the worker
+  claims nothing until the table can be read.
+
+### In the pass for cycles
+
+- The pass leaves the paused types out when it reads the due cycles.
+- The transaction that starts a cycle reads the pauses again before it
+  locks the row, and starts nothing when the type is paused by then.
+- A start whose transaction has read no pause runs to its end.
+
+### When a pause is in effect
+
+A poll or a start that has read the table before the row was committed can
+still commit its claim or its cycle afterwards. Every one that reads later
+sees the row. For a failure this is enough: per worker at most the claim
+of one poll, up to its free slots, and the start of one cycle are under
+way.
+
+A migration needs to know that nothing runs. After the pause has
+committed, an operator closes the window with a second transaction and
+then waits until no handler is left:
+
+```sql
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE pendenz_pause IN ACCESS EXCLUSIVE MODE;  -- waits for polls and starts that have read the table
+COMMIT;
+
+SELECT count(*) FROM pendenz_task                   -- 0: no handler runs
+WHERE status = 'RUNNING' OR (status = 'CANCELLED' AND locked_by IS NOT NULL);
+```
+
+- The second transaction is needed only for the whole queue at rest. When
+  it ends in the timeout, it is repeated. While it waits, polls wait
+  behind it, at most for the five seconds. A `pg_dump` that is running
+  holds a lock on every table it dumps, and the lock is granted only after
+  its end.
+- A count above 0 falls as the handlers end. No new task joins it.
+- The guarantee needs `READ COMMITTED`, which
+  `DataSourceConnectionProvider` sets
+  ([ADR 0080](0080-the-isolation-level-of-a-transaction.md)). On a
+  provider of the application at a higher level a poll can claim on an
+  older snapshot after the lock.
+- A handler whose worker has lost its lock, say after a long halt of its
+  process, is not in the count: its task has gone back to waiting.
+
+The guide gets this as the recipe "Bring the queue to rest". The library
+has no call for it.
+
+### The operations
+
+`Pendenz.pauses` is a `PauseService`, as `cycles` and `resources`
+([ADR 0063](0063-the-operations-of-a-queue.md)). Without `enablePauses()`
+its operations throw an `IllegalStateException` that names the builder
+method.
+
+| Function | Does | Returns |
+|---|---|---|
+| `pauseQueue(reason, actor = null)` | inserts the row `*` | whether it was inserted |
+| `pauseType(type, reason, actor = null)` | inserts the row of the type | whether it was inserted |
+| `resumeQueue()` | deletes the row `*` | whether there was one |
+| `resumeType(type)` | deletes the row of the type, given by its name | whether there was one |
+| `readPauses()` | reads every row | a list of `PauseSetting` |
+
+- `pauseType` refuses a type that is not registered, and both refuse a
+  blank reason.
+- **An existing pause stays as it is.** A second `pauseQueue` returns
+  false and changes neither reason nor actor. Two callers at once: one
+  row, one of them gets true.
+- **The rows are independent.** `resumeQueue` leaves a type paused that
+  has a row of its own.
+- The queue checks no permission
+  ([ADR 0052](0052-permissions-belong-to-the-application.md)).
+- `PendenzJava.pauses()` returns the blocking counterpart.
+
+### The in-memory store
+
+The store keeps pauses in memory, always enabled. `runPending` and
+`runMaintenance` obey them, so a test shows what an application does while
+its queue is paused. The store has no transaction around a poll: a worker
+that has read the pauses can still claim after `pauseQueue` has returned,
+as on the database, and there is no table lock to wait for it. A test
+that needs the queue at rest uses `runPending`.
+
+### What stays as it is
+
+- Running handlers finish, with their heartbeat, their timeout and their
+  outcome. Their follow-ups and cycles are written; follow-ups of a
+  paused type wait.
+- Enqueuing goes on, and so does `cycles.start`, which an application or
+  a handler calls itself: the tasks are inserted and wait.
+- Due tasks become `PENDING`, expired locks are recorded, cycles are
+  finished, and retention runs. The queue so keeps writing to its own
+  tables while it is paused. A migration that needs these tables without
+  any access stops the workers.
+- A schedule and a recurrence keep one occurrence or cycle ahead. After a
+  long pause one runs, not one per missed time.
+- The health of a worker
+  ([ADR 0079](0079-the-health-of-a-worker.md)) stays up: its polls
+  succeed. The backlog and the age of its oldest task grow.
+- One worker is stopped as today, by cancelling the job of `startWorker`.
+- A queue without `enablePauses()` runs no further statement.
+
+### Tests
+
+- Contract test of the store, PostgreSQL and in memory: pause, pause
+  again with another reason, resume, resume without a row, read.
+- `runPending` on the in-memory store: a paused type runs nothing and
+  another one does; a paused queue runs nothing; the tasks run after the
+  resume; `resumeQueue` leaves the type with its own row paused; a
+  follow-up of a paused type waits.
+- A claim strategy that asks for a group of a paused type gets nothing.
+- `runMaintenance`: a due cycle of a paused type stays `PLANNED` and its
+  source is not called; it starts after the resume.
+- End to end on PostgreSQL: two workers, a pause inserted with SQL; the
+  running task ends `SUCCEEDED`, a task enqueued after it stays `PENDING`
+  on both, and runs after the row is deleted. A worker started during the
+  pause claims nothing.
+- End to end: a schedule whose fire time passes several times during a
+  pause has one open occurrence.
+- End to end: the recipe, with a poll that is held between its read and
+  its claim. The table lock waits for it, and the count behind it is 1.
+- End to end: a pause that commits between the read of the due cycles and
+  the start of one leaves it `PLANNED`.
+- End to end: a poll against a table that was renamed claims nothing, and
+  claims again once it has its name back.
+- Builder and schema check: a type named `*` is refused; a missing table
+  or column is an error; the role of the privileges test can run the
+  recipe.
+- In Java: the builder method and the five operations.
+
+## Rejected alternatives
+
+- **A pause per instance**, as a call on `Pendenz` that stops the workers
+  of its process. It needs a way to every instance, and one that is
+  started later claims. For a single instance the job of the worker
+  exists.
+- **Leave it and document it.** The guide lists what stops which work
+  today. Both cases of the context stay without an answer for tasks
+  without a resource.
+- **`ON_HOLD` for every waiting task.** Writes every waiting row twice,
+  does not reach tasks enqueued later, and mixes with tasks that are held
+  for a reason of their own.
+- **A reserved resource name in the limit or block table.** It needs that
+  table enabled, and a row would mean something else than its columns
+  say. ADR 0040 and
+  [ADR 0060](0060-the-execution-timeout-of-a-task-type-at-runtime.md)
+  kept settings apart for that reason.
+- **A lock the poll takes for the pause**, such as a shared advisory lock,
+  so that `pauseQueue` returns only when no claim is under way. A row
+  written with SQL would not get that guarantee without the same lock, and
+  each poll would run a further call. The table lock uses what the read
+  holds anyway.
+- **Stop the maintenance as well.** Expired locks would stay `RUNNING`,
+  and the count of the recipe would not reach 0 after a crash.
+- **Patterns over type names**, as for resources. `_` is a wildcard of
+  `LIKE` and common in type names, so `send_invoice` would pause
+  `send-invoice` as well.
+
+## Consequences
+
+- An operator stops a type or the queue on every instance with one
+  statement and sees in the same table that it is stopped, by whom and
+  why.
+- Every poll of a queue with the table runs one more statement, 77 µs on
+  a local server (measured above). A poll of a fully paused queue runs
+  fewer than today.
+- **Only queues that enable the pauses obey them.** While a deployment
+  brings `enablePauses()` to the instances one after the other, the old
+  ones go on claiming. The same holds for a second queue on the task table
+  that does not enable them.
+- **A table that cannot be read stops the claims**, as a limit table does.
+- **A type that is misspelled in SQL pauses nothing**, and no log says so.
+  The `INFO` line of the workers names what is paused.
+- **A pause has no end of its own.** A forgotten one keeps the queue
+  stopped; the backlog and the age of the oldest task show it.
+- **One row holds one reason.** When two people pause the queue for two
+  reasons, the second gets false, and the first resume ends the pause for
+  both.
+- A resume deletes the row, so the table is no history.
+- After a resume the waiting tasks and cycles are due together. Limits and
+  rates bound them as after any backlog. A worker sees the resume with its
+  next poll, at the latest after the poll interval.
+- A cycle that waited takes the rows its source finds when it starts, not
+  those of its planned time.
+- New public API: `Builder.enablePauses`, `Pendenz.pauses`,
+  `PauseService`, `PauseSetting`, `PauseTable`, `PauseColumnMapping`,
+  `PauseStore`, `PauseSql`, `TaskStore.pauses` with the default null,
+  `SqlDialect.createPauseSql` with a default that throws, a property of
+  the schema of a queue, the DDL function and the counterparts in Java. A
+  store or dialect of an application compiles as before and has no pauses.
+- Documents that change: README, CHANGELOG, `guide.md` ("Stop work for a
+  while", the privileges, the recipe), `concepts.md`, `upgrading.md`, and
+  notes in ADR 0057 and ADR 0063.
+
+## Open decisions
+
+Each with the proposal this draft follows.
+
+1. **Planned cycles of a paused type.** Not started (proposed), so that a
+   migration meets no query of the application and a cycle selects its
+   rows when they can run. Or started, with their tasks waiting.
+2. **What a pause covers.** The whole queue and single types in one table
+   (proposed), or only one of the two.
+3. **The mark for the whole queue.** `*` in the type column (proposed), or
+   a separate column or table.
+4. **The queue at rest.** A recipe in SQL (proposed), or a call such as
+   `pauses.awaitRest(timeout)`, which would need the table lock behind the
+   store interface and a meaning in memory.
+5. **A second pause.** The first row stays and the call returns false
+   (proposed), or the later reason and actor overwrite it, or several
+   named pauses per type that all have to be lifted.
+6. **An end time.** None (proposed), or an optional `paused_until` as a
+   block has. A pause that ends by itself during a migration that takes
+   longer starts the handlers in the middle of it.
+7. **A listener event for pause and resume.** None (proposed), as for
+   limits; the row names the actor while it exists. Or an event as for a
+   block, which a row written with SQL would not cause.
+8. **A gauge for paused types in `pendenz-micrometer`.** Not in this
+   decision (proposed), or together with it.
+9. **An unknown type in the table.** Not reported (proposed), or a `WARN`,
+   which would also appear for the types of another queue on the table.
