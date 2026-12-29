@@ -14,7 +14,9 @@ import java.util.concurrent.Executor
 /** A handler written in Java that produces a result: a plain blocking method returning it, never null. */
 public fun interface JavaResultHandler<ID : Any, P : Any, R : Any> {
     /**
-     * Runs one attempt of a task and returns its result, never null. An exception makes the attempt a failed one.
+     * Runs one attempt of a task and returns its result, never null. An exception makes the attempt a failed one,
+     * unless it or one of its causes is a [io.github.pendenzlib.HandlerDecisionException], which defers the task or
+     * hands it to an operator. A deferral to a time that is not after now is a failed attempt as well.
      *
      * @param context the running task: its id, its attempt, and what the handler may enqueue or report through it.
      * @param payload the decoded payload of the task.

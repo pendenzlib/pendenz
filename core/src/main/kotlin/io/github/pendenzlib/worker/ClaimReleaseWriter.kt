@@ -11,7 +11,8 @@ import org.slf4j.LoggerFactory
 /**
  * Gives back the tasks a worker claimed in the poll during which it was cancelled; nobody would run them.
  *
- * @param workerId names the worker in the log.
+ * @param workerId names the worker in the log, and is the owner of the locks that are cleared on tasks cancelled since
+ *   the claim.
  * @param taskStore the store the tasks were claimed from.
  * @param taskListener hears `onReleased` for every task given back, after the commit.
  */

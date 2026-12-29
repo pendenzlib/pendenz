@@ -18,17 +18,15 @@ import org.slf4j.LoggerFactory
 import java.time.Clock
 
 /**
- * The part of the pass for cycles that keeps one planned cycle ahead for
- * every recurrence that is switched on (ADR 0059): for each type with a
- * source on this queue and such a row, a cycle is planned when no cycle
- * of the recurrence is open, counted from the last one that has ended.
- * One read finds the types without an open cycle; only those get a
- * transaction.
+ * The part of the pass for cycles that keeps one planned cycle ahead for every recurrence that is switched on (ADR
+ * 0059): for each type with a source on this queue and such a row, a cycle is planned when no cycle of the recurrence
+ * is open. The rule of the recurrence says whether its start counts from the end of the last one. One read finds the
+ * types without an open cycle; only those get a transaction.
  *
  * @param taskStore the store with the table of recurrences; without one nothing is planned.
  * @param taskRegistry the types with a cycle source on this queue; only for those a cycle is planned.
  * @param clock gives the creation time of the plan, and the time from which the next start is searched where the
- *   recurrence does not count from an end.
+ *   recurrence does not count from an end or has none yet, unless the last cycle was planned for a later time.
  * @param taskListener hears of every plan as `onCycleMoved`, after the commit.
  * @param failureLogLimiter decides whether a failed pass writes its log entry; shared with the pass this one is part
  *   of.

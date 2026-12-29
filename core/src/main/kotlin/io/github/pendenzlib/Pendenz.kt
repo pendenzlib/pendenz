@@ -355,7 +355,8 @@ public class Pendenz<ID : Any> private constructor(
      * @property isNew whether a row was inserted; false when the key was taken, also when the row was replaced.
      * @property isReplacement whether the task that waited under the same idempotency key took the new values; it keeps
      *   its id.
-     * @property heldFor the reason the task is held for; null when it may run.
+     * @property heldFor the reason the rule of the type gave for the new values, null for none; it holds the stored
+     *   task only when [isNew] or [isReplacement].
      */
     private class EnqueuedTaskResult<ID : Any>(
         val id: ID,
@@ -865,7 +866,7 @@ public class Pendenz<ID : Any> private constructor(
         /**
          * Replace the storage implementation entirely; no data source is needed then.
          *
-         * @param store used in place of the JDBC store; the options for tables do not apply to it.
+         * @param store used in place of the JDBC store; [build] refuses the `enable...` options for tables beside it.
          */
         public fun store(store: TaskStore<ID>): Builder<ID> = apply { this.taskStore = store }
 

@@ -25,8 +25,8 @@ import java.time.Instant
  * @property description a text for people, stored in the cycle row; null for none.
  * @property createdBy who or what starts the cycle, written to the cycle and its tasks; null when nobody is named.
  * @property priority the priority of every task; higher runs first.
- * @property id the id the caller chose; null lets the database generate one.
- * @property resource the resource of the tasks, or that the task type chooses it.
+ * @property id the id the caller chose; null lets the store generate one.
+ * @property resource the resource of the tasks, that they have none, or that the task type chooses it.
  * @property correlationId the chain the tasks belong to; null for none.
  * @property parentId the task whose handler started the cycle; null for a start from outside a handler.
  */

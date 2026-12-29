@@ -7,7 +7,7 @@ import java.time.Instant
  * The optional parts of an enqueue, shared by `Pendenz.enqueue`, cycles and follow-ups.
  *
  * @property runAt when the task is due; null for now.
- * @property id the id the caller chose; null lets the database generate one.
+ * @property id the id the caller chose; null lets the store generate one.
  * @property idempotencyKey at most one task of the type exists with it; null for no such check.
  * @property createdBy who or what enqueues the task; null when nobody is named.
  * @property lane the fairness group within the type; null for a task that belongs to no group.

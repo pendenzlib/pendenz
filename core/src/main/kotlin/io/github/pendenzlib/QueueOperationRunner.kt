@@ -26,7 +26,8 @@ internal class ListenerEventBuffer<ID : Any> {
  * delivered once that is safe (ADR 0032), and with the caller's identity where a call leaves it out (ADR 0036).
  *
  * @param taskStore opens the transaction of an operation that is not given a connection.
- * @param taskListener gets the events once the operation has returned or its transaction is committed.
+ * @param taskListener gets the events once the transaction of the operation is committed, or at the end of the
+ *   operation in a transaction of the caller.
  * @property callerContextProvider names actor and correlation id where a call leaves them out.
  */
 internal class QueueOperationRunner<ID : Any>(

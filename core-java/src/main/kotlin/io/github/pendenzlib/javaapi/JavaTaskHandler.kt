@@ -27,7 +27,9 @@ import java.util.concurrent.atomic.AtomicReference
  */
 public fun interface JavaTaskHandler<ID : Any, P : Any> {
     /**
-     * Runs one attempt of a task. An exception makes the attempt a failed one.
+     * Runs one attempt of a task. An exception makes the attempt a failed one, unless it or one of its causes is a
+     * [io.github.pendenzlib.HandlerDecisionException], which defers the task or hands it to an operator. A deferral to
+     * a time that is not after now is a failed attempt as well.
      *
      * @param context the running task: its id, its attempt, and what the handler may enqueue or report through it.
      * @param payload the decoded payload of the task.

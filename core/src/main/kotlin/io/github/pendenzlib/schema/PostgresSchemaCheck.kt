@@ -135,7 +135,7 @@ internal class RequiredColumnWidth(
  * @param columns the names of the columns that have to exist.
  * @param widths the columns that have to take a value of a certain length.
  * @param statuses the columns that hold a status and are refused as `CHAR`, which pads the value.
- * @param times the columns that hold a point in time and are refused without a time zone.
+ * @param times the columns that hold a point in time and get a warning when their type has no time zone.
  * @param intervals the columns that have to be of type `INTERVAL`.
  */
 @Suppress("LongParameterList") // one list per kind of column the check tells apart

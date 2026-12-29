@@ -11,8 +11,9 @@ public fun interface PendenzCustomizer<ID : Any> {
     /**
      * Changes the builder of the queue before it is built.
      *
-     * @param builder has the settings of the starter and every registration of the context; a setting made here
-     *   replaces that of the starter.
+     * @param builder has the settings of the starter and every registration of the context; a connection provider set
+     *   here replaces that of the starter, listeners and interceptors are added to its own, and a caller context
+     *   provider, a last error formatter, a task type or a schedule that is set already is refused.
      */
     public fun customize(builder: Pendenz.Builder<ID>)
 }

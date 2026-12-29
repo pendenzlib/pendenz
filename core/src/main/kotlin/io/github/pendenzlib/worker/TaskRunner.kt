@@ -37,8 +37,8 @@ import java.time.Duration
  * the outcome. Shared by the polling [Worker] and by [Pendenz.runPending].
  *
  * @param workerId the owner of the locks that the heartbeat extends.
- * @param storeWithoutTimeLimit the store of the queue as the builder has it; everything but the start of a cycle runs
- *   with the time limit of the options.
+ * @param storeWithoutTimeLimit the store of the queue as the builder has it; everything but the write of an outcome
+ *   that starts a cycle runs with the time limit of the options.
  * @param taskRegistry finds the handler, the interceptors and the retry policy.
  * @param clock gives the time of a run and of the lock's next expiry.
  * @param workerOptions gives the heartbeat interval, the lock timeout and the default of the execution timeout.

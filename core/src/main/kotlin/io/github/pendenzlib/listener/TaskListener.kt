@@ -60,7 +60,8 @@ public interface TaskListener<ID : Any> {
      * The handler returned and the row is `SUCCEEDED`.
      *
      * @param task the task whose handler returned.
-     * @param runDuration how long the handler ran.
+     * @param runDuration how long the run took: the handler with its interceptors, the decoding of the payload and the
+     *   validation of the result.
      */
     public fun onSucceeded(
         task: TaskContext<ID>,
@@ -115,7 +116,7 @@ public interface TaskListener<ID : Any> {
      * The worker stopped and gave the task back as `PENDING` (ADR 0005):
      * while its handler ran, or right after claiming it, before it started.
      *
-     * @param task the task that was given back; its attempt does not count.
+     * @param task the task that was given back; its attempt stays counted.
      */
     public fun onReleased(task: TaskContext<ID>) {}
 

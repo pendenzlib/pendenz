@@ -13,7 +13,7 @@ public fun interface PayloadMigrator {
     /**
      * Returns the column values of the next version.
      *
-     * @param columnValues the payload columns by name, as the version this migrator starts from wrote them.
+     * @param columnValues the payload columns by name, in the form of the version this migrator starts from.
      */
     public fun migrate(columnValues: Map<String, Any?>): Map<String, Any?>
 

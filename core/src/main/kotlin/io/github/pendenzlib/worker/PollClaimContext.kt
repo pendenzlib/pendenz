@@ -131,7 +131,8 @@ internal class PollResourceState(
  * Running tasks per resource against the limit rows, read once per poll
  * under the claim lock; the longest matching pattern wins (ADR 0017).
  *
- * @param running how many tasks run per resource value, read under the claim lock; a value without one is absent.
+ * @param running how many tasks hold a slot per resource value, the running ones and the cancelled ones whose lock is
+ *   still held, read under the claim lock; a value without one is absent.
  * @param limits every row of the limit table.
  */
 internal class ResourceLimitTracker(

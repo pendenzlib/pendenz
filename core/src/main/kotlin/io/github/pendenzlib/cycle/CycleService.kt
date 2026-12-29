@@ -25,7 +25,8 @@ import java.time.Instant
  * @param taskStore the store with the cycle table; without one every operation throws.
  * @param taskRegistry refuses a type this queue does not know, and holds the rules for successors.
  * @param clock gives the time an operation is stamped with.
- * @param operationRunner runs an operation in its own transaction or the caller's, and reports its events.
+ * @param operationRunner runs the operations that report events, in a transaction of their own or the caller's; reads
+ *   and the setting of recurrences do not use it.
  */
 @Suppress("TooManyFunctions") // one function per operation on a cycle
 public class CycleService<ID : Any> internal constructor(

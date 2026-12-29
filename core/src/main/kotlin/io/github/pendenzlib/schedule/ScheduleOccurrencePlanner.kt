@@ -19,7 +19,7 @@ import java.time.Instant
  * @property name identifies the schedule in the table through the creator of its tasks; a new name starts a new series.
  * @property taskType the type of the tasks it enqueues.
  * @property payload the payload of every task it enqueues.
- * @property schedule calculates the run time of the next task from the one before.
+ * @property schedule calculates the run time of the next task: the first fire time after the moment it is inserted.
  */
 internal class RegisteredSchedule<P : Any>(
     val name: String,
@@ -101,7 +101,7 @@ internal object ScheduleCreatorUtils {
 /**
  * An occurrence that was inserted, for the listener.
  *
- * @property id the id the database gave the task.
+ * @property id the id the store gave the task.
  * @property task the task as it was inserted, with a status reason when the [io.github.pendenzlib.HoldOnEnqueueRule] of
  *   its type puts it ON_HOLD.
  */

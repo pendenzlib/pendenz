@@ -15,7 +15,8 @@ import java.time.Instant
  * @property id the planned cycle.
  * @property startsAt the time before which the cycle does not start; null removes the condition.
  * @property predecessorId the cycle it waits for; null removes the condition.
- * @property awaitedPredecessorEnd how that cycle has to have ended; null for the default, and without a predecessor.
+ * @property awaitedPredecessorEnd how that cycle has to have ended, FINISHED where the caller left it out; null without
+ *   a predecessor.
  * @property actor who changes the plan, for the event; null when nobody is named.
  */
 internal class CycleReplanRequest<ID : Any>(

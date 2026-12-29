@@ -12,7 +12,8 @@ public interface ExecutionTimeoutStore {
     /**
      * Inserts or updates the timeout of [taskType].
      *
-     * @param timeout how long a run of the type may take; longer than zero.
+     * @param timeout how long a run of the type may take; at least one millisecond, which the queue checks before the
+     *   call.
      */
     public fun setTimeout(
         transaction: StoreTransaction,

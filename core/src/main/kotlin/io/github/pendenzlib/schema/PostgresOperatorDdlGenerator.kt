@@ -77,7 +77,8 @@ public object PostgresOperatorDdlGenerator {
      * source states come from `TaskStatusTransitionUtils`, the single source
      * of truth.
      *
-     * @param taskTable the table the functions change; they are named after it.
+     * @param taskTable the table with the tasks the functions change; all but the cancel of a cycle are named after
+     *   it.
      */
     @JvmStatic
     @JvmOverloads
@@ -107,7 +108,7 @@ public object PostgresOperatorDdlGenerator {
     /**
      * The pieces every generated function is built from, for one mapping.
      *
-     * @param taskTable the table the functions change; they are named after it.
+     * @param taskTable the table with the tasks the functions change; the functions for tasks are named after it.
      */
     private class OperatorFunctionSql(
         taskTable: TaskTable<*>,

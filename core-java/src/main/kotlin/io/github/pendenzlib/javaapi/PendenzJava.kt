@@ -339,7 +339,8 @@ public class PendenzJava<ID : Any> private constructor(
     /**
      * Collects what a [PendenzJava] needs; obtain one through [PendenzJava.builder].
      *
-     * @param inner the builder of the core, which takes every setting.
+     * @param inner the builder of the core, which takes every setting except the handler executor, the blocking
+     *   interceptors and the handlers; those are kept here until [build].
      */
     public class Builder<ID : Any> internal constructor(
         private val inner: Pendenz.Builder<ID>,
@@ -524,8 +525,8 @@ public class PendenzJava<ID : Any> private constructor(
         /**
          * Enqueues [payload] as a task of [type] at every fire time of [schedule]; see `Pendenz.Builder.schedule`.
          *
-         * @param name identifies the schedule among those of the task table; two queues that give the same name share
-         *   one occurrence.
+         * @param name identifies the schedule among those of the task table; two queues that give the same name and a
+         *   [type] of the same name share one occurrence.
          */
         public fun <P : Any> schedule(
             name: String,

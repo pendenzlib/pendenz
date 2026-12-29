@@ -69,7 +69,8 @@ public class TaskContext<ID : Any>
             get() = addedProvenance
 
         /**
-         * Attaches what produced the result: a code, rule or model version. Stored with every outcome (ADR 0020).
+         * Attaches what produced the result: a code, rule or model version. Stored with every outcome, unless the
+         * database refuses it (ADR 0020).
          *
          * @param key what the version is of, such as `model`; a second call with the same key replaces the value.
          * @param value the version, such as the commit or the name of the model.

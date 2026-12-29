@@ -36,10 +36,11 @@ public interface CycleStore<ID : Any> {
 
     /**
      * Inserts one task per row of [querySql] into [lane], with the payload [columns] of the task type taken from the
-     * query in their declared order. Every other column has the value of [taskTemplate], whose id, payload, lane and
-     * idempotency key are not used. [resourceSql] is a SQL expression over the query's columns, aliased `q`, for the
-     * resource of each task; null uses the resource of [taskTemplate]. The parent of [taskTemplate], the task whose
-     * handler started the cycle, is written to every task (ADR 0047). Returns how many tasks were created.
+     * query in their declared order. The other values of a new task come from [taskTemplate], whose id, payload, lane,
+     * idempotency key and preview are not used; the tasks have no preview. [resourceSql] is a SQL expression over the
+     * query's columns, aliased `q`, for the resource of each task; null uses the resource of [taskTemplate]. The parent
+     * of [taskTemplate], the task whose handler started the cycle, is written to every task (ADR 0047). Returns how
+     * many tasks were created.
      *
      * @throws UnsupportedOperationException when the store cannot run SQL, as the in-memory store.
      */

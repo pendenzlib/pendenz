@@ -212,8 +212,8 @@ public class WorkerOptions(
         public fun failureLogInterval(value: Duration): Builder = apply { failureLogInterval = value }
 
         /**
-         * How long the worker waits for the database; null means a third of the lock timeout, zero means no limit (ADR
-         * 0084).
+         * How long the worker waits for the database; null, the default, means a third of the lock timeout, raised to
+         * one second for a short lock timeout but never above half of it; zero means no limit (ADR 0084).
          */
         public fun transactionTimeout(value: Duration?): Builder = apply { transactionTimeout = value }
 

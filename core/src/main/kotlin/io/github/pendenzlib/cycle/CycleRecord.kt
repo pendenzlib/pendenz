@@ -10,7 +10,8 @@ import java.time.Instant
  * @property status where the cycle stands, see [CycleStatus].
  * @property description the text the cycle was started or planned with, for people; null when none was given.
  * @property createdAt when the row was inserted: at the start, or at the plan of a planned cycle.
- * @property createdBy who or what started or planned the cycle, null when not given.
+ * @property createdBy who or what started or planned the cycle; null when neither the call nor the caller context named
+ *   anybody. For a cycle a handler started it is the creator of the running task, which may be null.
  * @property finishedAt when the cycle became FINISHED or CANCELLED; null while it has not ended.
  * @property version the optimistic lock, incremented by every change of the row.
  * @property startsAt the time before which a planned cycle does not start, or null (ADR 0057).

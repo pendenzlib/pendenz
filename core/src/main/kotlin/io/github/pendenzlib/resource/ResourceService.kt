@@ -15,7 +15,7 @@ import java.time.Instant
  * an [IllegalStateException] when it is called (ADR 0063).
  *
  * @param taskStore the store with the tables of limits, rates and blocks, of which each may be missing.
- * @param clock tells which blocks are active and stamps the ones that are set.
+ * @param clock stamps the blocks that are set.
  * @param onBlocked called with a block once it has committed; tells the listener of the queue.
  */
 public class ResourceService internal constructor(

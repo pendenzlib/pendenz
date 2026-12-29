@@ -28,9 +28,10 @@ public sealed class TaskResourceAssignment<in P : Any> {
     }
 
     /**
-     * Every task of the type runs against [name].
+     * The tasks of the type run against [name], unless the enqueue names another resource, or the cycle another or
+     * none.
      *
-     * @property name the resource of every task of the type; not blank.
+     * @property name the resource the type gives its tasks; not blank.
      * @param maxRunning how many tasks of the resource may run at once; null, the default, seeds no limit.
      * @param maxStarts how many tasks of the resource may start within [period]; null, the default, seeds no rate.
      * @param period the length of the window for [maxStarts]; given together with it or not at all.
@@ -99,7 +100,8 @@ public sealed class TaskResourceAssignment<in P : Any> {
          * A shared resource such as `"mail-server"`, with an optional limit and an optional rate to seed;
          * [maxStarts] and [period] go together.
          *
-         * @param name the resource of every task of the type; not blank.
+         * @param name the resource the type gives its tasks, unless the enqueue names another, or the cycle another or
+         *   none; not blank.
          * @param maxRunning how many tasks of the resource may run at once; null, the default, seeds no limit.
          */
         @JvmStatic

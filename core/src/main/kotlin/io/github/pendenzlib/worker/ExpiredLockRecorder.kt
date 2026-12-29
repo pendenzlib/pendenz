@@ -24,7 +24,8 @@ import java.util.concurrent.ConcurrentHashMap
  * there throws, an [ExpiredLockPass] records them one by one, and a row
  * that cannot be recorded is set aside here (ADR 0049).
  *
- * @param workerId the worker that finds the expired locks, named in the text of the failure.
+ * @param workerId the worker that finds the expired locks, named in the log; the text of the failure names the worker
+ *   whose lock expired.
  * @param taskStore finds and writes the rows.
  * @param taskRegistry the types whose locks are looked at, with their retry policies.
  * @param taskListener hears of each recorded row as a failed attempt.

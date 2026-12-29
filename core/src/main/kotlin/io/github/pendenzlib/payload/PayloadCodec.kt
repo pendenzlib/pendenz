@@ -14,7 +14,11 @@ public interface PayloadCodec<P : Any> {
     /** @param payload the payload of a task, or the result of a handler where the codec is used for results. */
     public fun encode(payload: P): String
 
-    /** @param text what [encode] returned; a JSON column may give it back with other whitespace and order of keys. */
+    /**
+     * @param text the stored text after the migrators of the type: what [encode] returned, or what a migrator or a SQL
+     *   statement wrote. For a tool of `pendenz-mcp` it is the JSON the agent sent. A JSON column may give it back with
+     *   other whitespace and order of keys.
+     */
     public fun decode(text: String): P
 }
 

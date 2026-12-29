@@ -34,7 +34,8 @@ private const val SWEEP_STEP_NAME = "the sweep"
  * @param taskRegistry the schedules, and the types with their rules of retention.
  * @param clock gives the time that decides what is old enough and what has expired.
  * @param workerOptions gives the batch size, the interval of the sweep and of its failure log, and the time limit.
- * @param taskListener hears of inserted occurrences and of removed rows, after the commit.
+ * @param taskListener hears after the commit of inserted occurrences and, per type, of how many tasks retention
+ *   removed; not of removed cycles, blocks or starts.
  */
 internal class MaintenancePass<ID : Any>(
     storeWithoutTimeLimit: TaskStore<ID>,
@@ -224,7 +225,8 @@ internal class MaintenancePass<ID : Any>(
  * One rule that removes rows of some finished statuses once [retentionPeriod] has passed since they finished.
  *
  * @property retentionPeriod how long a finished row stays.
- * @property remove deletes or archives up to `limit` rows that finished before `finishedBefore` and returns how many.
+ * @property remove deletes or archives up to `limit` rows that finished before `finishedBefore` and returns how many; a
+ *   row without a finish time counts by its creation time.
  */
 private class RetentionRule(
     val retentionPeriod: Duration,

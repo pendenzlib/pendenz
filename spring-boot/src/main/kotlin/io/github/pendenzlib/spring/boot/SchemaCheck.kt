@@ -16,13 +16,12 @@ import javax.sql.DataSource
  * ADR 0051). The check is the core's `PostgresSchemaCheck`, which reads
  * the catalog only; the schema stays the application's (principle 2).
  *
- * Findings of severity error fail the startup, all of them in one
- * message; warnings are logged. A queue without tables, in memory or on a
- * store of the application, is not checked, and neither is any queue when
- * the context has more than one.
+ * Findings of severity error fail the startup, all of them in one message; warnings are logged. A queue without tables,
+ * in memory or on a store of the application, is not checked, and neither is any queue when the context has more than
+ * one and none is primary.
  *
  * @param dataSource the data source whose catalog is read.
- * @param pendenz the queue; without one, and with several, nothing is checked.
+ * @param pendenz the queue; without one, and with several of which none is primary, nothing is checked.
  */
 internal class SchemaCheck(
     private val dataSource: DataSource,

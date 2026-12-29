@@ -42,7 +42,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * @param exposedTypes the task types that become tools.
  * @param serverName the name the server reports to clients.
  * @param textFilterPair decides what an agent reads of a task's error and status reason.
- * @param enqueueGate asked before every enqueue.
+ * @param enqueueGate asked before every enqueue by a tool.
  */
 public class PendenzMcp<ID : Any> internal constructor(
     pendenz: Pendenz<ID>,
@@ -244,9 +244,10 @@ public class PendenzMcp<ID : Any> internal constructor(
             }
 
         /**
-         * Asked with the type's name in every call of an enqueue tool whose arguments could be decoded, before anything
-         * is written; false is a tool error that says the type is not accepted at the moment. `preview_<type>`,
-         * `get_task` and `list_tasks` do not ask it. Every call is taken by default. See ADR 0052.
+         * Asked with the type's name in every call of an enqueue tool whose payload could be decoded, before the other
+         * arguments are read and anything is written; false is a tool error that says the type is not accepted at the
+         * moment. `preview_<type>`, `get_task` and `list_tasks` do not ask it. Every call is taken by default. See ADR
+         * 0052.
          *
          * @param enqueueGate returns whether a task of the type may be enqueued now.
          */
@@ -314,7 +315,8 @@ public class PendenzMcp<ID : Any> internal constructor(
          * @param pendenz the queue the tools enqueue into and read from.
          * @param idType reads the id an agent sends as text; it has to be the id type of the queue.
          * @param actor written as the creator of every task, and the only creator whose tasks are shown; not blank and
-         *   at most 100 characters.
+         *   at most 100 characters. One with so many `:` or `%`, stored as three characters each in front of an
+         *   idempotency key, that fewer than 36 of the column's 200 characters remain for the key is refused too.
          */
         @JvmStatic
         public fun <ID : Any> builder(
@@ -340,7 +342,8 @@ public class PendenzMcp<ID : Any> internal constructor(
  * @property taskType the type that is enqueued.
  * @property description what the tool does, for the agent.
  * @property payloadSchema the JSON Schema of the payload, part of the tool's input schema.
- * @property decode reads the payload from the JSON text of the call; what it throws is an error of the agent.
+ * @property decode reads the payload from the JSON text of the call; a `RuntimeException` it throws is an error of the
+ *   agent.
  */
 internal class ExposedTaskType<P : Any>(
     val taskType: TaskType<P>,

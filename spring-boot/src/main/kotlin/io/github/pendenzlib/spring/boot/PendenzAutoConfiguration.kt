@@ -81,7 +81,7 @@ public class PendenzAutoConfiguration {
      * Checks the schema of the queue at startup, unless `pendenz.schema-check` is false.
      *
      * @param dataSource the data source whose catalog is read.
-     * @param pendenz the queue; without one, and with several, nothing is checked.
+     * @param pendenz the queue; without one, and with several of which none is primary, nothing is checked.
      */
     @Bean
     @ConditionalOnBooleanProperty(name = ["pendenz.schema-check"], matchIfMissing = true)

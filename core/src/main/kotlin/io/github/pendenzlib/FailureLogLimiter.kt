@@ -23,7 +23,8 @@ internal class FailureLogLimiter(
 ) {
     /**
      * @property loggedAtNanos when the step last wrote an entry, in the time of the limiter's `nanoTime`.
-     * @property leftOutCount how many failures of the step came after that entry and were not logged.
+     * @property leftOutCount how many failures of the step came after that entry, were not logged and have not been
+     *   reported by a success since.
      */
     private class StepLogState(
         var loggedAtNanos: Long,

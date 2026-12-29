@@ -15,7 +15,8 @@ import java.time.Instant
  *
  * This is the seam for other databases and for in-memory testing (ADR 0006).
  *
- * Every operation runs in the transaction it is given and ends none: whoever opened it commits it or rolls it back.
+ * An operation that is given a transaction runs in it and does not end it: whoever opened it commits it or rolls it
+ * back. [runInTransaction] and [runInReadTransaction] open one.
  *
  * @param ID the id type of the table, see [io.github.pendenzlib.schema.IdType].
  */
@@ -99,7 +100,9 @@ public interface TaskStore<ID : Any> {
     /**
      * Inserts a task and returns its id, generated unless [NewTask.id] was given. With an idempotency key that already
      * exists for the type, nothing is inserted and the existing task's id is returned, marked as not new; a waiting
-     * task takes the new values when [NewTask.isReplacingWaiting] asks for it (ADR 0009, ADR 0032).
+     * task takes the new payload, status, run time, lane, priority, resource, preview and status reason when
+     * [NewTask.isReplacingWaiting] asks for it, and keeps its creator, creation time, parent and correlation id (ADR
+     * 0009, ADR 0044).
      *
      * @param task the row to insert, checked by the queue before.
      */
@@ -418,7 +421,8 @@ public interface TaskStore<ID : Any> {
      * Like [deleteFinished], but moves the rows to [archiveTable] instead.
      *
      * @param taskType the name of the type whose tasks are moved.
-     * @param finishedBefore only tasks that finished before this time.
+     * @param finishedBefore only tasks that finished before this time; one without a finish time counts by its
+     *   creation time.
      * @param limit how many rows are moved at most.
      */
     public fun archiveFinished(
@@ -434,7 +438,8 @@ public interface TaskStore<ID : Any> {
      * them (ADR 0045, ADR 0053). The default handles all three through [deleteFinished] and refuses fewer.
      *
      * @param taskType the name of the type whose tasks are deleted.
-     * @param finishedBefore only tasks that finished before this time.
+     * @param finishedBefore only tasks that finished before this time; one without a finish time counts by its
+     *   creation time.
      * @param limit how many rows are deleted at most.
      */
     public fun deleteFinished(
@@ -453,7 +458,8 @@ public interface TaskStore<ID : Any> {
      * three through [archiveFinished] and refuses fewer.
      *
      * @param taskType the name of the type whose tasks are moved.
-     * @param finishedBefore only tasks that finished before this time.
+     * @param finishedBefore only tasks that finished before this time; one without a finish time counts by its
+     *   creation time.
      * @param limit how many rows are moved at most.
      * @param archiveTable the table the rows are moved to.
      */
@@ -628,11 +634,13 @@ public class ClaimGroup(
  * @property payloadVersion the schema version the payload was written with.
  * @property lane the fairness group within the type, or null for none.
  * @property priority higher runs first.
- * @property resource what the task runs against, or null for none; it counts against the limit of its name.
+ * @property resource what the task runs against, or null for none; its running tasks count against the limit whose name
+ *   or pattern matches it, of several the longest.
  * @property parentId the task whose handler enqueued this one, or null.
  * @property correlationId the chain this task belongs to, or null.
  * @property runAt the run time the task was due at, as it stood before the claim.
- * @property claimedAt the `now` the claim was made with.
+ * @property claimedAt the `now` the claim was made with; in an [ExpiredLock], the `now` the lock was found expired
+ *   with.
  * @property createdAt when the task was enqueued.
  * @property isPayloadLeftOut whether the store left out the payload: because of its size, or in a row of
  *   [TaskStore.lockTasksWithExpiredLock], whose payload is not used. After a claim the worker reads it with
@@ -673,9 +681,9 @@ public class ExpiredLock<ID : Any>(
 )
 
 /**
- * How a claimed task ended. Every outcome carries the provenance the
- * handler attached, names and values that say what produced the result,
- * such as a model and its version; empty when it attached none (ADR 0020).
+ * How a claimed task ended. Every outcome carries the provenance the handler attached, names and values that say what
+ * produced the result, such as a model and its version; empty when it attached none, when the lock expired, or when the
+ * database refused it (ADR 0020).
  */
 public sealed interface TaskRunOutcome {
     public val provenance: Map<String, String>
@@ -708,7 +716,8 @@ public sealed interface TaskRunOutcome {
         ) : TaskRunOutcome
 
     /**
-     * The handler threw and the retry policy wants another attempt at [runAt].
+     * The attempt failed, for example because the handler threw or the lock expired, and the retry policy wants another
+     * one at [runAt].
      *
      * @property runAt when the task is due again.
      * @property error the text for the error column.
@@ -766,7 +775,8 @@ public sealed interface TaskRunOutcome {
         ) : TaskRunOutcome
 
     /**
-     * The handler threw and the retry policy gave up, or the failure is not one to retry.
+     * The attempt failed, for example because the handler threw or the lock expired, and the retry policy gave up, or
+     * the failure is not one to retry.
      *
      * @property error the text for the error column.
      */

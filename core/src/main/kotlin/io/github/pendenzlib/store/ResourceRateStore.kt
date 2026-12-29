@@ -42,7 +42,7 @@ public interface ResourceRateStore {
      * matches it, the longest name winning: those after `now - per`. Values
      * without a rate, or without starts inside their window, are left out.
      *
-     * @param now the end of every window.
+     * @param now the time each window is counted back from; a start recorded after it counts too.
      */
     public fun countStartsPerResource(
         transaction: StoreTransaction,

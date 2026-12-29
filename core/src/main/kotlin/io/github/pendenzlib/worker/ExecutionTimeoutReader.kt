@@ -70,8 +70,9 @@ internal class ExecutionTimeoutReader<ID : Any>(
  * What one poll claimed, with the execution timeout the timeout table gives each task type at that moment
  * (ADR 0060); a type without an entry runs under the timeout from code.
  *
- * @property tasks the claimed tasks, in the order the claim strategy took them.
- * @property timeouts the execution timeouts of the table, by the name of the task type.
+ * @property tasks the claimed tasks, as the claim strategy returned them.
+ * @property timeouts the usable execution timeouts of the table for the types of this queue, by the name of the type;
+ *   empty when nothing was claimed.
  */
 internal class PollClaimResult<ID : Any>(
     val tasks: List<ClaimedTask<ID>>,

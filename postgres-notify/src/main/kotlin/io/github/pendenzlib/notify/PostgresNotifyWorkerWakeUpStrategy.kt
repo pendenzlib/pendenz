@@ -54,9 +54,10 @@ public class PostgresNotifyWorkerWakeUpStrategy private constructor(
     private val thread = Thread(::listenUntilStopped, "pendenz-notify-$channel").apply { isDaemon = true }
 
     /**
-     * @property taskTypes the names of the types the worker handles; an announcement of any other leaves it waiting.
-     * @property woken completed by the listening thread when a task of one of the types is announced, and after a
-     *   reconnect.
+     * @property taskTypes the names of the types the worker handles; an announcement of any other leaves it waiting,
+     *   and one that names no type wakes it.
+     * @property woken completed by the listening thread when a task of one of the types, or one without a type, is
+     *   announced, and after a reconnect.
      */
     private class WaitingWorker(
         val taskTypes: Set<String>,

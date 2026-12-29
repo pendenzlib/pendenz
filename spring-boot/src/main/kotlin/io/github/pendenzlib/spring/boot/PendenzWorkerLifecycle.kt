@@ -28,7 +28,8 @@ import kotlin.coroutines.EmptyCoroutineContext
  *
  * @param pendenz the queue the worker belongs to.
  * @param workerOptions how the worker polls and stops; its transaction time limit also holds for the background jobs.
- * @param backgroundJobs started after the worker in its scope, and cancelled with it.
+ * @param backgroundJobs started after the worker in its scope, and cancelled when the lifecycle stops; they go on when
+ *   the worker ends by itself.
  */
 internal class PendenzWorkerLifecycle(
     private val pendenz: Pendenz<*>,

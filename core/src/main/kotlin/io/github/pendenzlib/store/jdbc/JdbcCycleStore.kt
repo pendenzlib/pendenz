@@ -26,7 +26,7 @@ import java.time.Instant
  * The [CycleStore] half of [JdbcTaskStore]: binds the [CycleSql] and reads cycle rows.
  *
  * @param sql the statements of the dialect for the cycle table and the lanes.
- * @param idType generates, binds and reads the ids, which cycles share with tasks.
+ * @param idType generates, binds and reads the ids of the cycles, which have the same type as those of the tasks.
  * @param taskColumns the names of the task table's columns, to read them from a result.
  * @param cycleColumns the names of the cycle table's columns, to read them from a result.
  */

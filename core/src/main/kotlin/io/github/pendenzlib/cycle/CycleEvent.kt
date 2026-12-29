@@ -8,7 +8,7 @@ import io.github.pendenzlib.listener.TaskListener
  * it once the operation has committed: one event per operation, with the
  * number of tasks it touched, not one per task (ADR 0032).
  *
- * @property id the cycle the operation was called on.
+ * @property id the cycle that was started, planned or changed.
  * @property taskType the name of the cycle's task type.
  * @property operation [QueueOperation.START_CYCLE], [QueueOperation.RESUME_HELD], [QueueOperation.PAUSE_CYCLE],
  *   [QueueOperation.RESUME_CYCLE], [QueueOperation.CANCEL_CYCLE], [QueueOperation.PLAN_CYCLE] or

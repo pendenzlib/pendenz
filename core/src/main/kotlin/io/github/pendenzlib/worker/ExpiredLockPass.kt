@@ -29,9 +29,10 @@ import java.time.Instant
  * @param workerId names the worker in the log.
  * @param taskStore opens a transaction for every row.
  * @param expiredLockRecorder decides about a row and keeps the ones that are set aside.
- * @param taskListener hears of every row that was recorded, and of those that could not be.
+ * @param taskListener hears of every row that could not be recorded; [expiredLockRecorder] reports the others.
  * @param setAsideFor how long a row that could not be recorded is left out of the polls.
- * @param clock tells which locks have expired and until when a row is set aside.
+ * @param clock gives the end of the pass, from which the time aside counts; which locks have expired is decided by the
+ *   time given to [run].
  */
 internal class ExpiredLockPass<ID : Any>(
     private val workerId: String,

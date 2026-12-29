@@ -27,7 +27,7 @@ public sealed class HandlerDecisionException(
  * policy, so that a handler cannot make a task loop at the poll rate.
  *
  * @property nextRunTime when the task runs again; a time that is not after now counts as a failed attempt.
- * @property reason stored as the status reason of the task until it runs again.
+ * @property reason stored as the status reason of the task until it is due again and a poll makes it `PENDING`.
  * @param cause what made the handler decide so, such as the exception of a client; null by default.
  */
 public class RetryLaterException
@@ -44,19 +44,20 @@ public class RetryLaterException
  * `enableResourceBlocks()`; without it, or for a task with no resource and none named here, the task is only
  * deferred, as by [RetryLaterException].
  *
- * A task that reports its own resource waits behind the block as `PENDING`, with [reason] as its status
- * reason, and runs when the block ends: at [unavailableUntil], or earlier when an operator lifts the block
- * (ADR 0078). A task that reports another resource than its own is `SCHEDULED` at [unavailableUntil], whatever
- * happens to the block. The block stops every task of the resource: a condition that concerns this task alone
+ * A task that reports its own resource waits behind the block as `PENDING`, with [reason] as its status reason, and
+ * runs when the block ends: at [unavailableUntil], later when a longer block exists, or earlier when an operator lifts
+ * the block (ADR 0078). A task that reports another resource than its own is `SCHEDULED` at [unavailableUntil],
+ * whatever happens to the block. The block stops every task of the resource: a condition that concerns this task alone
  * is a [RetryLaterException], since a task that reports the resource on every run writes a lifted block again.
  *
  * [resource] is the name of one resource, not a `LIKE` pattern: `%`, `_` and a backslash in it stand for
  * themselves, and the row of the block has them escaped (ADR 0077). A pattern is blocked with
  * [io.github.pendenzlib.resource.ResourceService.block].
  *
- * @property unavailableUntil when the block ends and tasks of the resource are claimed again; a time that is not after
- *   now counts as a failed attempt.
- * @property reason stored in the row of the block, and as the status reason of the task until it runs again.
+ * @property unavailableUntil until when the resource is to be blocked; a longer block that exists stays. A time that is
+ *   not after now counts as a failed attempt.
+ * @property reason stored in the row of the block, unless a longer block exists, and as the status reason of the task:
+ *   until it is claimed when it waits behind the block, until it is due when it is deferred.
  * @property resource the name of the unavailable resource; null, the default, for the task's own.
  * @param cause what made the handler decide so, such as the exception of a client; null by default.
  */

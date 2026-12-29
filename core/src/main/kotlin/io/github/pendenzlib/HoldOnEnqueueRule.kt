@@ -16,7 +16,8 @@ public fun interface HoldOnEnqueueRule<in P : Any> {
      * [CycleStore.PAUSED_REASON], fail the enqueue with an [IllegalStateException]: the fault is the rule's, not the
      * caller's.
      *
-     * @param createdBy who or what enqueues the task; null when neither the call nor the caller context names one.
+     * @param createdBy who or what enqueues the task; null when neither the call nor the caller context names one. For
+     *   a follow-up or a cycle of a handler it is the creator of the running task.
      */
     public fun evaluate(
         createdBy: String?,

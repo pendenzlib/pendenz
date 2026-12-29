@@ -39,10 +39,11 @@ internal class McpToolDefinition(
 )
 
 /**
- * A tool's answer; an error is one the model can read and correct.
+ * A tool's answer; an error is one the model can read, and can correct when the mistake was its own.
  *
  * @property body the content of the answer.
- * @property isError whether the call failed for a reason the agent can act on.
+ * @property isError whether the call failed: by a mistake of the agent, because the gate refused the type, or by a
+ *   failure of the server.
  */
 internal class ToolReply(
     val body: JsonObject,
@@ -62,7 +63,8 @@ internal class ToolReply(
  * Something the agent got wrong; the message goes back to it as the tool's error.
  *
  * @param message why the call is refused, for the agent.
- * @param cause what the decoding threw; null when the tool found the mistake itself.
+ * @param cause what the decoding of the payload, the parsing of `runAt`, the preview or the enqueue threw; null when
+ *   the tool found the mistake itself, and for an id that cannot be read.
  */
 private class ToolInputException(
     message: String,
@@ -77,7 +79,7 @@ private class ToolInputException(
  * @param actor written as the creator of every task, and the only creator whose tasks are shown.
  * @param exposedTypes the task types that get an enqueue tool, and a preview tool when the type has a preview.
  * @param textFilterPair decides what an agent reads of a task's error and status reason.
- * @param enqueueGate asked before every enqueue; a refusal is an answer the agent can read.
+ * @param enqueueGate asked before every enqueue by a tool; a refusal is an answer the agent can read.
  */
 internal class TaskToolFactory<ID : Any>(
     private val pendenz: Pendenz<ID>,

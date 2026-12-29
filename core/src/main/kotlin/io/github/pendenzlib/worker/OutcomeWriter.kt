@@ -27,8 +27,11 @@ import java.time.Instant
  * threw, the block it asked for, and the reason it gave for a deferral.
  *
  * @property outcome what is recorded for the run.
- * @property cause what the handler threw; null when it returned.
- * @property resourceBlock the block written in the same transaction; null when the handler asked for none.
+ * @property cause what the handler or the decoding of the payload threw, or what the queue found wrong with the result
+ *   or with the write of the outcome; null when the handler returned and its result was recorded, also as rejected by
+ *   the validator.
+ * @property resourceBlock the block written in the same transaction; null when none is written, for example because the
+ *   handler asked for none, the queue has no resource blocks, or the outcome of the handler could not be recorded.
  * @property reason the handler's words for a deferral, for the listener; null for any other end.
  */
 internal class EndedRun(
@@ -45,7 +48,9 @@ internal class EndedRun(
  * @property endedRun the run as it was recorded, which differs from how the handler ended when its outcome could not be
  *   written.
  * @property recordedAt the time the row was finished or deferred at.
- * @param listenerCalls one call per follow-up, cycle and occurrence that was written with the outcome.
+ * @param listenerCalls the calls for the follow-ups, the cycles and the occurrence written with the outcome, in their
+ *   order. A follow-up adds one when it was inserted, and one when the rule of its type holds it, as a new task or as
+ *   the replacement of a waiting one.
  */
 internal class RecordedRunOutcome<ID : Any>(
     val endedRun: EndedRun,
@@ -72,7 +77,7 @@ internal class RecordedRunOutcome<ID : Any>(
  *   without a time limit, since a query of the application may run there (ADR 0084).
  * @param taskRegistry the retry policies, the formatter of the error text and the schedules.
  * @param clock gives the time an outcome is stamped with.
- * @param workerOptions gives the time limit, and how long a refused write is repeated.
+ * @param workerOptions gives the time limit, and how long a refused write is repeated where the task type does not say.
  */
 internal class OutcomeWriter<ID : Any>(
     private val workerId: String,

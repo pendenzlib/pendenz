@@ -120,7 +120,7 @@ internal class HandlerDecisionMapper<ID : Any>(
  *
  * @property outcome what is recorded for the run.
  * @property resourceBlock written in the same transaction; null when the decision blocks no resource.
- * @property reason the handler's words for a deferral, for the log; null for a decision whose outcome carries them.
+ * @property reason the handler's words for a deferral, for the listener; null for a hand-over.
  */
 internal class HandlerDecisionResult(
     val outcome: TaskRunOutcome,

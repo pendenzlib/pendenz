@@ -22,11 +22,11 @@ internal class PauseReader(
 }
 
 /**
- * What is paused at one moment: the whole queue, or [pausedTypes] of the types that were asked for.
+ * What is paused at one moment: whether the whole queue is, and which of the types that were asked for.
  *
  * @property isQueuePaused whether the pause of the whole queue is set; then every type counts as paused.
- * @property pausedTypes the names of the types with a pause of their own; empty when the queue is paused as a whole or
- *   none is.
+ * @property pausedTypes the names of the types asked for that have a pause of their own, also while the whole queue is
+ *   paused; empty when none has.
  */
 internal data class PauseState(
     val isQueuePaused: Boolean,
