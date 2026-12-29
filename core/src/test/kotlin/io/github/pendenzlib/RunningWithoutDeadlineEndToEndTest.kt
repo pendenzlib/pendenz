@@ -18,6 +18,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 import java.io.File
+import java.time.Duration
+import java.time.Instant
 
 /**
  * What becomes of a task that SQL left `RUNNING` without `locked_until`, and that the statements of
@@ -110,6 +112,25 @@ class RunningWithoutDeadlineEndToEndTest {
 
             // Assert
             assertThat(pendenz.find(stuck)!!.status).isEqualTo(TaskStatus.SUCCEEDED)
+        }
+
+    @Test
+    fun `release recipe - planned for tomorrow, then set RUNNING - set to PENDING it is due and runs`() =
+        runBlocking<Unit> {
+            // Arrange
+            val tomorrow = Instant.now().plus(Duration.ofDays(1))
+            val planned = pendenz.enqueue(greetType, Greeting("Ada")) { runAt = tomorrow }
+            db.sql("UPDATE \"${table.name}\" SET status_reason = 'closed until tomorrow' WHERE id = $planned")
+            clearDeadline(planned)
+
+            // Act
+            runRecipe(1, planned)
+
+            // Assert
+            val released = pendenz.find(planned)!!
+            assertThat(released.status).isEqualTo(TaskStatus.PENDING)
+            assertThat(released.statusReason).isNull()
+            assertThat(pendenz.runPending()).isEqualTo(1)
         }
 
     @Test

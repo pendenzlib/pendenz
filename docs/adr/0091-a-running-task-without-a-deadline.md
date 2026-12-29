@@ -263,3 +263,10 @@ No fault in the view. Three gaps in the documentation, corrected:
 Seen with a live worker, once for each of the two statements on a
 `RUNNING` task: two handlers ran at once, and one of them was cancelled.
 The recipe says so.
+
+The general review of the diff found one fault, in the recipe: the
+statement that sets `PENDING`, as the decision above has it, left
+`run_at`, `status_reason` and `finished_at` as they were. A task planned
+for the next day that SQL had set `RUNNING` was `PENDING` afterwards and
+not due. The statement sets the three columns as the recipe "Restart a
+failed task" does, and a test runs it on such a task.

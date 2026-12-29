@@ -262,11 +262,13 @@ SET locked_until = now()
 WHERE id = 42 AND status = 'RUNNING' AND locked_until IS NULL;
 ```
 
-To run the task again whatever the retry policy says:
+To run the task again whatever the retry policy says, now also when its
+run time lies ahead:
 
 ```sql
 UPDATE pendenz_task
-SET status = 'PENDING', locked_by = NULL, locked_until = NULL, version = version + 1
+SET status = 'PENDING', locked_by = NULL, locked_until = NULL, finished_at = NULL,
+    status_reason = NULL, run_at = LEAST(run_at, now()), version = version + 1
 WHERE id = 42 AND status = 'RUNNING' AND locked_until IS NULL;
 ```
 
