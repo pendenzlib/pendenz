@@ -7,24 +7,29 @@ import java.time.Instant
  * The pause table (ADR 0087): one row per paused task type, and one named [PauseSetting.WHOLE_QUEUE] while the
  * whole queue is paused. Every poll reads the paused types before it claims, and so does every start of a planned
  * cycle.
+ *
+ * Every operation runs in the transaction it is given and ends none: whoever opened it commits it or rolls it back.
  */
 public interface PauseStore {
     /**
-     * Inserts the pause of [type], stamped [now]; returns whether a row was inserted. An existing row stays as it
+     * Inserts the pause of [taskType], stamped [now]; returns whether a row was inserted. An existing row stays as it
      * is.
+     *
+     * @param reason why the type is paused, for people.
+     * @param pausedBy who paused it; null when nobody is named.
      */
     public fun pause(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
         reason: String,
         pausedBy: String?,
         now: Instant,
     ): Boolean
 
-    /** Removes the pause of [type]; returns whether a row went. */
+    /** Removes the pause of [taskType]; returns whether a row went. */
     public fun resume(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
     ): Boolean
 
     /** Every pause, by type. */

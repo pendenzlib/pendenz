@@ -30,19 +30,28 @@ import java.time.Clock
  * type is paused (ADR 0087). A cycle
  * that waits for another so starts in the pass that ended it, and so
  * does the successor a recurrence plans for it.
+ *
+ * @param storeWithoutTimeLimit the store of the queue as the builder has it; the start of a planned cycle runs in it
+ *   without a time limit, since a query of the application may run there (ADR 0084).
+ * @param taskRegistry the cycle sources and the rules for successors; planned cycles of a type without a source on this
+ *   queue are not started here, while cycles of every type are finished.
+ * @param clock gives the time a planned cycle is compared with and a finish is stamped with.
+ * @param workerOptions gives the time limit of the other transactions and the interval of the failure log.
+ * @param taskListener hears of every cycle that finished, started, was planned or called off, after the commit.
  */
 internal class CyclePass<ID : Any>(
-    private val unlimitedStore: TaskStore<ID>,
-    private val registry: TaskRegistry<ID>,
+    private val storeWithoutTimeLimit: TaskStore<ID>,
+    private val taskRegistry: TaskRegistry<ID>,
     private val clock: Clock,
-    private val options: WorkerOptions,
-    private val listener: TaskListener<ID>,
+    private val workerOptions: WorkerOptions,
+    private val taskListener: TaskListener<ID>,
 ) {
-    private val store = TimeLimitedTaskStore.of(unlimitedStore, options)
+    private val taskStore = TimeLimitedTaskStore.of(storeWithoutTimeLimit, workerOptions)
     private val log = LoggerFactory.getLogger(CyclePass::class.java)
-    private val failureLogLimiter = FailureLogLimiter(options.failureLogInterval)
-    private val pauseReader = PauseReader(store)
-    private val recurrences = RecurringCyclePlanner(store, registry, clock, listener, failureLogLimiter)
+    private val failureLogLimiter = FailureLogLimiter(workerOptions.failureLogInterval)
+    private val pauseReader = PauseReader(taskStore)
+    private val recurringCyclePlanner =
+        RecurringCyclePlanner(taskStore, taskRegistry, clock, taskListener, failureLogLimiter)
 
     /**
      * Runs the pass every [WorkerOptions.cycleInterval], or every
@@ -51,8 +60,8 @@ internal class CyclePass<ID : Any>(
      * this worker, and so does a store without cycles.
      */
     suspend fun runRegularly() {
-        val interval = options.cyclePassInterval
-        if (interval.isZero || store.cycles == null) return
+        val interval = workerOptions.cyclePassInterval
+        if (interval.isZero || taskStore.cycles == null) return
         while (true) {
             delay(interval.toMillis())
             run()
@@ -61,12 +70,12 @@ internal class CyclePass<ID : Any>(
 
     /** One pass. A part that fails is logged and the other still runs; the next pass tries again. */
     suspend fun run() {
-        val cycles = store.cycles ?: return
+        val cycles = taskStore.cycles ?: return
         runAndLogFailure("finishing cycles") { finishCycles(cycles) }
-        if (registry.cycleSuccessors.isNotEmpty()) {
+        if (taskRegistry.cycleSuccessors.isNotEmpty()) {
             runAndLogFailure("calling off the successors of cancelled cycles") { callOffSuccessors(cycles) }
         }
-        runAndLogFailure("planning for the recurrences") { recurrences.run(cycles) }
+        runAndLogFailure("planning for the recurrences") { recurringCyclePlanner.run(cycles) }
         runAndLogFailure("reading the planned cycles that are due") { startDueCycles(cycles) }
     }
 
@@ -101,10 +110,13 @@ internal class CyclePass<ID : Any>(
     private suspend fun finishCycles(cycles: CycleStore<ID>) {
         currentCoroutineContext().ensureActive()
         withContext(NonCancellable) {
-            val finished = store.runInTransaction { transaction -> cycles.finishCycles(transaction, clock.instant()) }
-            if (finished.isEmpty()) return@withContext
-            store.runAfterCommit { finished.forEach { listener.onCycleFinished(it) } }
-            log.info("{} cycle(s) finished", finished.size)
+            val finishedCycles =
+                taskStore.runInTransaction { transaction ->
+                    cycles.finishCycles(transaction, clock.instant())
+                }
+            if (finishedCycles.isEmpty()) return@withContext
+            taskStore.runAfterCommit { finishedCycles.forEach { taskListener.onCycleFinished(it) } }
+            log.info("{} cycle(s) finished", finishedCycles.size)
         }
     }
 
@@ -118,25 +130,25 @@ internal class CyclePass<ID : Any>(
         currentCoroutineContext().ensureActive()
         withContext(NonCancellable) {
             val calledOff =
-                store.runInTransaction { transaction ->
+                taskStore.runInTransaction { transaction ->
                     cycles.callOffSuccessors(transaction, SuccessorCreatorUtils.CREATOR_PREFIX, clock.instant())
                 }
             if (calledOff.isEmpty()) return@withContext
-            val planned = CycleStatus.PLANNED
-            store.runAfterCommit {
+            val plannedStatus = CycleStatus.PLANNED
+            taskStore.runAfterCommit {
                 calledOff.forEach {
                     val event =
                         CycleEvent(
                             it.id,
-                            it.type,
+                            it.taskType,
                             QueueOperation.CANCEL_CYCLE,
-                            planned,
+                            plannedStatus,
                             CycleStatus.CANCELLED,
                             it.createdBy,
                             0,
                             0,
                         )
-                    listener.onCycleMoved(event)
+                    taskListener.onCycleMoved(event)
                 }
             }
             log.info("{} planned cycle(s) called off behind a cancelled predecessor", calledOff.size)
@@ -150,25 +162,25 @@ internal class CyclePass<ID : Any>(
      */
     @Suppress("TooGenericExceptionCaught") // a source is code of the application and may throw anything
     private suspend fun startDueCycles(cycles: CycleStore<ID>) {
-        val sources = registry.cycleSources
+        val sources = taskRegistry.cycleSources
         if (sources.isEmpty()) return
         val due =
-            store.runInReadTransaction { transaction ->
+            taskStore.runInReadTransaction { transaction ->
                 val types = pauseReader.read(transaction, sources.keys).filterActive(sources.keys)
                 if (types.isEmpty()) emptyList() else cycles.readDueCycles(transaction, types, clock.instant())
             }
-        var failed = 0
-        var first: Pair<DueCycle<ID>, Exception>? = null
+        var failedCycleCount = 0
+        var firstFailure: Pair<DueCycle<ID>, Exception>? = null
         due.forEach { cycle ->
             try {
                 start(cycles, cycle)
             } catch (exception: Exception) {
                 rethrowWhenStopped(exception)
-                failed++
-                if (first == null) first = cycle to exception
+                failedCycleCount++
+                if (firstFailure == null) firstFailure = cycle to exception
             }
         }
-        val failure = first
+        val failure = firstFailure
         if (failure == null) {
             // Says that no start failed in this pass, not that the cycles of before have started (ADR 0065)
             failureLogLimiter.recordSuccess(START_STEP_NAME)?.let { leftOut ->
@@ -180,9 +192,9 @@ internal class CyclePass<ID : Any>(
             log.error(
                 "{} planned cycle(s) could not be started and stay PLANNED, the first is cycle {} of type {}; " +
                     "the next pass tries again{}",
-                failed,
+                failedCycleCount,
                 failure.first.id,
-                failure.first.type,
+                failure.first.taskType,
                 FailureLogLimiter.formatLeftOut(leftOut),
                 failure.second,
             )
@@ -209,36 +221,36 @@ internal class CyclePass<ID : Any>(
         cycles: CycleStore<ID>,
         due: DueCycle<ID>,
     ) {
-        val source = registry.cycleSources.getValue(due.type)
+        val source = taskRegistry.cycleSources.getValue(due.taskType)
         // A pass that the source of this cycle runs on its own thread: the cycle is in the hands of the
         // start around it, as a row that is locked is on a database
-        if (CycleStartReentryGuard.isStarting(unlimitedStore, due.id)) return
+        if (CycleStartReentryGuard.isStarting(storeWithoutTimeLimit, due.id)) return
         val job = currentCoroutineContext().job
         job.ensureActive()
         withContext(NonCancellable) {
-            val started =
+            val startResult =
                 // The query of the source is the application's: no limit of the worker (ADR 0084)
-                unlimitedStore.runInTransaction { transaction ->
-                    val pauses = pauseReader.read(transaction, setOf(due.type))
-                    if (pauses.filterActive(setOf(due.type)).isEmpty()) return@runInTransaction null
+                storeWithoutTimeLimit.runInTransaction { transaction ->
+                    val pauses = pauseReader.read(transaction, setOf(due.taskType))
+                    if (pauses.filterActive(setOf(due.taskType)).isEmpty()) return@runInTransaction null
                     cycles.runExclusiveCycleStart(transaction, due.id) {
                         val now = clock.instant()
                         val cycle = cycles.lockDueCycle(transaction, due.id, now) ?: return@runExclusiveCycleStart null
                         val start =
                             CycleStartReentryGuard.runSourceCall(
-                                unlimitedStore,
+                                storeWithoutTimeLimit,
                                 cycle.id,
                             ) { source.createStartRequest(cycle) }
                         createStarter(cycles).startPlanned(transaction, cycle, start, now) { job.ensureActive() }
                     }
                 } ?: return@withContext
-            store.runAfterCommit { started.report(listener) }
-            val event = started.started
-            log.info("planned cycle {} of type {} started with {} task(s)", event.id, event.type, event.taskCount)
+            taskStore.runAfterCommit { startResult.report(taskListener) }
+            val event = startResult.startEvent
+            log.info("planned cycle {} of type {} started with {} task(s)", event.id, event.taskType, event.taskCount)
         }
     }
 
-    private fun createStarter(cycles: CycleStore<ID>) = CycleStarter(store, cycles, registry.cycleSuccessors)
+    private fun createStarter(cycles: CycleStore<ID>) = CycleStarter(taskStore, cycles, taskRegistry.cycleSuccessors)
 
     private companion object {
         const val START_STEP_NAME = "the starts of due cycles"

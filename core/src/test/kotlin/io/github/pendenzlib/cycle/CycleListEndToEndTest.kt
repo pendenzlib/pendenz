@@ -105,10 +105,10 @@ class CycleListEndToEndTest {
             db.sql("""INSERT INTO "${cycles.name}" (task_type, status) VALUES ('archive-invoice', 'ACTIVE')""")
 
             // Act
-            val found = pendenz.cycles.read(CycleQuery(types = setOf("archive-invoice")))
+            val found = pendenz.cycles.read(CycleQuery(taskTypes = setOf("archive-invoice")))
 
             // Assert
-            assertThat(found.map { it.type }).containsExactly("archive-invoice")
+            assertThat(found.map { it.taskType }).containsExactly("archive-invoice")
         }
 
     companion object {

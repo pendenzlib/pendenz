@@ -40,6 +40,9 @@ import javax.sql.DataSource
  * database error during an enqueue still ends the caller's transaction.
  * The task type and the payload are checked before the first statement.
  *
+ * @param dataSource the data source of the queue's tables; a transaction is joined only when its connection comes from
+ *   here.
+ * @param transactionManager the manager whose transactions are joined; it is not asked to open one.
  * @param dispatcher where the transactions of its own run; by default up to 64 threads that handlers on
  *   `Dispatchers.IO` do not take, as in [DataSourceConnectionProvider].
  * @throws IllegalStateException when [transactionManager] is no

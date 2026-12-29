@@ -52,57 +52,68 @@ import java.time.Instant
  * Handlers do not run as children of the loop. Cancelling the loop stops
  * claiming at once, but running handlers get [WorkerOptions.shutdownTimeout]
  * to finish before they are cancelled and their tasks released (ADR 0005).
+ *
+ * @param workerId written to each claimed row as the owner of its lock, and named in the log.
+ * @param storeWithoutTimeLimit the store of the queue as the builder has it; the parts of the worker that need a time
+ *   limit add that of the options.
+ * @param taskRegistry the task types the worker claims, with their handlers.
+ * @param clock decides when a task is due and when a lock expires.
+ * @param workerOptions how the worker polls, runs and cleans up.
+ * @param taskListener hears of what the worker does with a task.
  */
 internal class Worker<ID : Any>(
     private val workerId: String,
-    unlimitedStore: TaskStore<ID>,
-    private val registry: TaskRegistry<ID>,
+    storeWithoutTimeLimit: TaskStore<ID>,
+    private val taskRegistry: TaskRegistry<ID>,
     private val clock: Clock,
-    private val options: WorkerOptions,
-    private val listener: TaskListener<ID>,
+    private val workerOptions: WorkerOptions,
+    private val taskListener: TaskListener<ID>,
 ) {
     init {
-        registry.requireSufficientLockTimeout(options)
+        taskRegistry.requireSufficientLockTimeout(workerOptions)
     }
 
     /** For the transactions of the worker itself; its parts limit theirs, some of which have no limit (ADR 0084). */
-    private val store = TimeLimitedTaskStore.of(unlimitedStore, options)
+    private val taskStore = TimeLimitedTaskStore.of(storeWithoutTimeLimit, workerOptions)
     private val log = LoggerFactory.getLogger(Worker::class.java)
-    private val permits = Semaphore(options.parallelism)
+    private val handlerPermits = Semaphore(workerOptions.parallelism)
     private val startedAt = clock.instant()
     private val pollTracker = PollTracker(clock)
 
     /** Of a worker that [run]s; [runPending] keeps none (ADR 0079). */
-    val state: WorkerState get() = pollTracker.createWorkerState(workerId, startedAt, options.pollInterval)
+    val state: WorkerState get() = pollTracker.createWorkerState(workerId, startedAt, workerOptions.pollInterval)
 
     /** Signalled when one of this worker's handlers ends: a permit and perhaps a resource slot are free. */
-    private val handlerEnded = Channel<Unit>(Channel.CONFLATED)
-    private val claimReleaseWriter = ClaimReleaseWriter(workerId, store, listener)
-    private val runner = TaskRunner(workerId, unlimitedStore, registry, clock, options, listener)
-    private val maintenance = MaintenancePass(unlimitedStore, registry, clock, options, listener)
-    private val cyclePass = CyclePass(unlimitedStore, registry, clock, options, listener)
-    private val failureLogLimiter = FailureLogLimiter(options.failureLogInterval)
-    private val pause get() = options.pollInterval
-    private val clockWatch =
+    private val handlerEndSignal = Channel<Unit>(Channel.CONFLATED)
+    private val claimReleaseWriter = ClaimReleaseWriter(workerId, taskStore, taskListener)
+    private val taskRunner =
+        TaskRunner(workerId, storeWithoutTimeLimit, taskRegistry, clock, workerOptions, taskListener)
+    private val maintenancePass =
+        MaintenancePass(storeWithoutTimeLimit, taskRegistry, clock, workerOptions, taskListener)
+    private val cyclePass = CyclePass(storeWithoutTimeLimit, taskRegistry, clock, workerOptions, taskListener)
+    private val failureLogLimiter = FailureLogLimiter(workerOptions.failureLogInterval)
+    private val pollInterval get() = workerOptions.pollInterval
+    private val clockMonitor =
         DatabaseClockMonitor(
             workerId,
-            DatabaseClockReader(store, clock, onWritePath = true),
-            options.allowedClockDifference,
-            options.maintenanceInterval,
+            DatabaseClockReader(taskStore, clock, onWritePath = true),
+            workerOptions.allowedClockDifference,
+            workerOptions.maintenanceInterval,
         )
-    private val isolationLevelCheck = IsolationLevelCheck(workerId, store)
-    private val promoter = TaskPromoter(workerId, store, options.promotionBatchSize, options.lockTimeout)
-    private val promotionRepairPassFactory = PromotionRepairPassFactory(store, promoter, clock)
-    private val expiredLockRecorder = ExpiredLockRecorder(workerId, store, registry, listener)
-    private val timeoutReader = ExecutionTimeoutReader(workerId, store, registry)
-    private val pauseReader = PauseReader(store)
+    private val isolationLevelCheck = IsolationLevelCheck(workerId, taskStore)
+    private val taskPromoter =
+        TaskPromoter(workerId, taskStore, workerOptions.promotionBatchSize, workerOptions.lockTimeout)
+    private val promotionRepairPassFactory = PromotionRepairPassFactory(taskStore, taskPromoter, clock)
+    private val expiredLockRecorder = ExpiredLockRecorder(workerId, taskStore, taskRegistry, taskListener)
+    private val timeoutReader = ExecutionTimeoutReader(workerId, taskStore, taskRegistry)
+    private val pauseReader = PauseReader(taskStore)
     private val pauseLogWriter = PauseLogWriter(workerId)
 
     /** Whether the last poll promoted a full batch: more may be due, so the next poll follows at once (ADR 0050). */
     @Volatile
-    private var promotedFullBatch = false
+    private var hasPromotedFullBatch = false
     private val expiredLockPass =
-        ExpiredLockPass(workerId, store, expiredLockRecorder, listener, options.lockTimeout, clock)
+        ExpiredLockPass(workerId, taskStore, expiredLockRecorder, taskListener, workerOptions.lockTimeout, clock)
 
     /** Runs until the coroutine is cancelled, then drains running handlers before returning. */
     suspend fun run() {
@@ -111,17 +122,17 @@ internal class Worker<ID : Any>(
                 log.error("worker {} lost a handler coroutine to an uncaught exception", workerId, exception)
             }
         val handlers = CoroutineScope(currentCoroutineContext().minusKey(Job) + SupervisorJob() + uncaught)
-        log.info("worker {} started for task types {}", workerId, registry.typeNames)
+        log.info("worker {} started for task types {}", workerId, taskRegistry.typeNames)
         // Before the first poll, so the log names a clock that is off before a task is claimed with it (ADR 0058)
-        clockWatch.check()
+        clockMonitor.check()
         isolationLevelCheck.check()
-        maintenance.checkSchedules()
+        maintenancePass.checkSchedules()
         try {
             coroutineScope {
                 // At the pace of the sweep but not behind it: a long sweep does not delay the comparison
-                launch { clockWatch.runRegularly() }
+                launch { clockMonitor.runRegularly() }
                 // Beside the loop, so a long sweep never delays a claim (ADR 0029); stops with the worker
-                launch { maintenance.runRegularly(workerId) }
+                launch { maintenancePass.runRegularly(workerId) }
                 // In a coroutine of its own: a start with a long query holds neither a claim nor the sweep (ADR 0057)
                 launch { cyclePass.runRegularly() }
                 runClaimLoop(handlers)
@@ -135,30 +146,30 @@ internal class Worker<ID : Any>(
 
     private suspend fun runClaimLoop(handlers: CoroutineScope) {
         while (currentCoroutineContext().isActive) {
-            val reserved = reservePermits()
+            val reservedPermitCount = reservePermits()
             // A handler that ended before this poll is seen by it; only later ends should wake the next wait
-            handlerEnded.tryReceive()
-            val polled = pollAndLogFailure(reserved)
+            handlerEndSignal.tryReceive()
+            val pollResult = pollAndLogFailure(reservedPermitCount)
             // A worker that was cancelled during the poll would not run what it has just claimed
             val isStopping = !currentCoroutineContext().isActive
             if (isStopping) {
                 // Beside the handlers: a lock in its way must not delay their stop, which waits for both. Undispatched,
                 // so that it has begun before the stop can cancel it
-                handlers.launch(start = CoroutineStart.UNDISPATCHED) { claimReleaseWriter.release(polled.tasks) }
+                handlers.launch(start = CoroutineStart.UNDISPATCHED) { claimReleaseWriter.release(pollResult.tasks) }
             }
-            val claimed = if (isStopping) emptyList() else polled.tasks
-            repeat(reserved - claimed.size) { permits.release() }
-            claimed.forEach { task ->
+            val claimedTasks = if (isStopping) emptyList() else pollResult.tasks
+            repeat(reservedPermitCount - claimedTasks.size) { handlerPermits.release() }
+            claimedTasks.forEach { task ->
                 handlers.launch {
                     try {
-                        runner.runAndLogFailure(task, polled.timeouts[task.type])
+                        taskRunner.runAndLogFailure(task, pollResult.timeouts[task.type])
                     } finally {
-                        permits.release()
-                        handlerEnded.trySend(Unit)
+                        handlerPermits.release()
+                        handlerEndSignal.trySend(Unit)
                     }
                 }
             }
-            if (claimed.isEmpty() && !promotedFullBatch) awaitWork()
+            if (claimedTasks.isEmpty() && !hasPromotedFullBatch) awaitWork()
         }
     }
 
@@ -170,15 +181,15 @@ internal class Worker<ID : Any>(
      * first, so that one that is due runs too (ADR 0033).
      */
     suspend fun runPending(): Int {
-        maintenance.checkSchedules()
+        maintenancePass.checkSchedules()
         var ran = 0
         while (true) {
-            val polled = pollWithRepeats(1)
-            val task = polled.tasks.singleOrNull()
+            val pollResult = pollWithRepeats(1)
+            val task = pollResult.tasks.singleOrNull()
             if (task != null) {
-                runner.runAndLogFailure(task, polled.timeouts[task.type])
+                taskRunner.runAndLogFailure(task, pollResult.timeouts[task.type])
                 ran++
-            } else if (!promotedFullBatch) {
+            } else if (!hasPromotedFullBatch) {
                 // Nothing claimed, and the promotion had no further batch to move
                 return ran
             }
@@ -243,63 +254,64 @@ internal class Worker<ID : Any>(
      */
     private suspend fun pollInOneTransaction(limit: Int): PollClaimResult<ID> {
         val now = clock.instant()
-        promotedFullBatch = false
+        hasPromotedFullBatch = false
         var fullBatch = false
         var timeoutRows: List<ExecutionTimeoutSetting>? = null
         var pauses = PauseState.NONE
         val (expired, claimed) =
             withContext(NonCancellable) {
-                store.runInTransaction { transaction ->
-                    fullBatch = promoter.promote(transaction, now)
-                    val expired = expiredLockRecorder.recordExpiredLocks(transaction, now)
-                    pauses = pauseReader.read(transaction, registry.typeNames)
-                    val types = pauses.filterActive(registry.typeNames)
+                taskStore.runInTransaction { transaction ->
+                    fullBatch = taskPromoter.promote(transaction, now)
+                    val recordedLocks = expiredLockRecorder.recordExpiredLocks(transaction, now)
+                    pauses = pauseReader.read(transaction, taskRegistry.typeNames)
+                    val types = pauses.filterActive(taskRegistry.typeNames)
                     // With nothing to claim, the poll does not wait for the claim lock of the limits either
-                    val claimed = if (types.isEmpty()) emptyList() else claimTasks(transaction, types, now, limit)
+                    val claimedTasks = if (types.isEmpty()) emptyList() else claimTasks(transaction, types, now, limit)
                     // Read with the claim, so the tasks run under what applied when they were claimed (ADR 0060)
-                    if (claimed.isNotEmpty()) timeoutRows = timeoutReader.read(transaction)
-                    expired to claimed
+                    if (claimedTasks.isNotEmpty()) timeoutRows = timeoutReader.read(transaction)
+                    recordedLocks to claimedTasks
                 }
             }
-        promotedFullBatch = fullBatch
+        hasPromotedFullBatch = fullBatch
         expiredLockRecorder.report(expired)
         pauseLogWriter.writeWhenChanged(pauses)
-        claimed.forEach { listener.onClaimed(it.toContext()) }
+        claimed.forEach { taskListener.onClaimed(it.toContext()) }
         return PollClaimResult(claimed, timeoutRows?.let { timeoutReader.filterUsable(it) }.orEmpty())
     }
 
     /**
-     * Reads the limits, the rates and the active blocks, claims up to [limit] tasks of [types] and records the
+     * Reads the limits, the rates and the active blocks, claims up to [limit] tasks of [taskTypes] and records the
      * starts of rate-limited ones.
      */
     private fun claimTasks(
         transaction: StoreTransaction,
-        types: Set<String>,
+        taskTypes: Set<String>,
         now: Instant,
         limit: Int,
     ): List<ClaimedTask<ID>> {
         val limitTracker =
-            store.resourceLimits?.let { limits ->
+            taskStore.resourceLimits?.let { limits ->
                 limits.acquireClaimLock(transaction)
                 ResourceLimitTracker(
-                    store.countRunningPerResource(transaction, now),
+                    taskStore.countRunningPerResource(transaction, now),
                     limits.readLimits(transaction),
                 )
             }
         // Rates count under the claim lock the limits take (ADR 0040)
-        val rateStore = store.resourceRates?.takeIf { limitTracker != null }
+        val rateStore = taskStore.resourceRates?.takeIf { limitTracker != null }
         val rateTracker =
             rateStore?.let {
                 ResourceRateTracker(it.countStartsPerResource(transaction, now), it.readRates(transaction))
             }
-        val blocked = store.resourceBlocks?.readActiveBlocks(transaction, now).orEmpty()
-        val lockedUntil = now.plus(options.lockTimeout)
-        val resourceState = PollResourceState(limitTracker, blocked, rateTracker)
-        val claimContext = PollClaimContext(store, transaction, types, workerId, now, lockedUntil, resourceState)
-        val request = ClaimRequest(registry.batchSizes.filterKeys { it in types }, limit)
-        val claimed = options.claimStrategy.claim(claimContext, request)
-        rateStore?.recordStarts(transaction, resourceState.starts, now)
-        return claimed
+        val blockedNames = taskStore.resourceBlocks?.readActiveBlocks(transaction, now).orEmpty()
+        val lockedUntil = now.plus(workerOptions.lockTimeout)
+        val resourceState = PollResourceState(limitTracker, blockedNames, rateTracker)
+        val claimContext =
+            PollClaimContext(taskStore, transaction, taskTypes, workerId, now, lockedUntil, resourceState)
+        val request = ClaimRequest(taskRegistry.batchSizeByTaskType.filterKeys { it in taskTypes }, limit)
+        val claimedTasks = workerOptions.claimStrategy.claim(claimContext, request)
+        rateStore?.recordStarts(transaction, resourceState.resourcesPerStart, now)
+        return claimedTasks
     }
 
     /**
@@ -316,7 +328,7 @@ internal class Worker<ID : Any>(
                 async {
                     val waitingSince = System.nanoTime()
                     try {
-                        options.wakeUpStrategy.await(registry.typeNames, options.pollInterval)
+                        workerOptions.wakeUpStrategy.await(taskRegistry.typeNames, workerOptions.pollInterval)
                         // A wait that a handler's end cancels is neither a failure nor a run (ADR 0065)
                         failureLogLimiter.recordSuccess(WAIT_STEP_NAME)?.let {
                             log.info("worker {} waits for work again; ${FailureLogLimiter.RUNS_AGAIN}", workerId, it)
@@ -326,45 +338,48 @@ internal class Worker<ID : Any>(
                         // not a stop
                         rethrowWhenStopped(exception)
                         // The interval is the upper bound between two polls, also when a strategy throws late
-                        val waited = Duration.ofNanos(System.nanoTime() - waitingSince)
-                        val rest = Duration.ofMillis(pause.minus(waited).toMillis().coerceAtLeast(0))
+                        val waitedDuration = Duration.ofNanos(System.nanoTime() - waitingSince)
+                        val remainingPause =
+                            Duration.ofMillis(
+                                pollInterval.minus(waitedDuration).toMillis().coerceAtLeast(0),
+                            )
                         failureLogLimiter.logFailure(
                             log,
                             WAIT_STEP_NAME,
-                            "worker $workerId could not wait for work, polling after $rest",
+                            "worker $workerId could not wait for work, polling after $remainingPause",
                             exception,
                         )
-                        delay(rest.toMillis())
+                        delay(remainingPause.toMillis())
                     }
                 }
             select {
                 external.onAwait {}
-                handlerEnded.onReceive {}
+                handlerEndSignal.onReceive {}
             }
             external.cancel()
         }
 
     /** Waits for one free slot, then takes every other free slot without waiting. */
     private suspend fun reservePermits(): Int {
-        permits.acquire()
-        var reserved = 1
-        while (permits.tryAcquire()) reserved++
-        return reserved
+        handlerPermits.acquire()
+        var reservedPermitCount = 1
+        while (handlerPermits.tryAcquire()) reservedPermitCount++
+        return reservedPermitCount
     }
 
     private suspend fun stopHandlers(handlers: CoroutineScope) {
         val supervisor = handlers.coroutineContext.job
         val running = supervisor.children.toList()
         if (running.isNotEmpty()) {
-            val timeout = options.shutdownTimeout
+            val timeout = workerOptions.shutdownTimeout
             log.info(
                 "worker {} stopping, waiting up to {} for {} handler(s) and release(s)",
                 workerId,
                 timeout,
                 running.size,
             )
-            val finished = withTimeoutOrNull(timeout.toMillis()) { running.joinAll() } != null
-            if (!finished) {
+            val hasFinished = withTimeoutOrNull(timeout.toMillis()) { running.joinAll() } != null
+            if (!hasFinished) {
                 val stillRunning = running.count { it.isActive }
                 log.warn("worker {} cancelling {} of them, still running after {}", workerId, stillRunning, timeout)
             }
@@ -389,7 +404,7 @@ internal class Worker<ID : Any>(
             failureLogLimiter.logFailure(
                 log,
                 POLL_STEP_NAME,
-                "worker $workerId could not poll, retrying after $pause",
+                "worker $workerId could not poll, retrying after $pollInterval",
                 exception,
             )
             PollClaimResult.nothing()
@@ -397,7 +412,7 @@ internal class Worker<ID : Any>(
             failureLogLimiter.logFailure(
                 log,
                 POLL_STEP_NAME,
-                "worker $workerId could not poll, retrying after $pause",
+                "worker $workerId could not poll, retrying after $pollInterval",
                 exception,
             )
             PollClaimResult.nothing()

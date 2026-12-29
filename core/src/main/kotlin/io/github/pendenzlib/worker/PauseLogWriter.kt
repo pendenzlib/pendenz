@@ -6,6 +6,8 @@ import org.slf4j.LoggerFactory
 /**
  * Says in the log what a worker leaves alone because of a pause (ADR 0087): one line at INFO when that differs from
  * its last poll. Called by the coroutine that polls.
+ *
+ * @param workerId names the worker in the log.
  */
 internal class PauseLogWriter(
     private val workerId: String,

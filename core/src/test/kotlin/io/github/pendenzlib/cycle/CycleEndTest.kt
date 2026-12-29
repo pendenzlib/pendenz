@@ -99,7 +99,7 @@ class CycleEndTest {
                 // Assert
                 val end = ends.single()
                 assertThat(end.id).isEqualTo(id)
-                assertThat(end.type).isEqualTo("send-invoice")
+                assertThat(end.taskType).isEqualTo("send-invoice")
                 assertThat(end.finishedAt).isEqualTo(clock.now)
                 assertThat(end.failedTaskCount).isZero()
                 assertThat(pendenz.cycles.find(id)!!.finishedAt).isEqualTo(end.finishedAt)
@@ -318,7 +318,7 @@ class CycleEndTest {
                 // Assert
                 assertThat(ends.map { it.id }).containsExactly(id, id)
                 val others = (1L..10L).filter { it != id }.mapNotNull { pendenz.cycles.find(it) }
-                assertThat(others.map { it.type }).containsExactly("send-reminder")
+                assertThat(others.map { it.taskType }).containsExactly("send-reminder")
             }
     }
 

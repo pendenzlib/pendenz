@@ -25,18 +25,28 @@ import kotlin.coroutines.EmptyCoroutineContext
  * server's graceful shutdown, and
  * asynchronously: the worker lets running handlers finish within its
  * shutdown timeout and releases what is left, then Spring is called back.
+ *
+ * @param pendenz the queue the worker belongs to.
+ * @param workerOptions how the worker polls and stops; its transaction time limit also holds for the background jobs.
+ * @param backgroundJobs started after the worker in its scope, and cancelled when the lifecycle stops; they go on when
+ *   the worker ends by itself.
  */
 internal class PendenzWorkerLifecycle(
     private val pendenz: Pendenz<*>,
-    private val options: WorkerOptions,
+    private val workerOptions: WorkerOptions,
     private val backgroundJobs: List<WorkerBackgroundJob>,
 ) : SmartLifecycle {
     private val log = LoggerFactory.getLogger(PendenzWorkerLifecycle::class.java)
 
-    /** One start of the worker, with everything that is read about it, so that a restart replaces all of it at once. */
+    /**
+     * One start of the worker, with everything that is read about it, so that a restart replaces all of it at once.
+     *
+     * @property scope the scope of the worker and the background jobs; cancelling it ends all of them.
+     * @property workerJob the job of the worker, which tells whether it still runs.
+     */
     private class StartedWorker(
         val scope: CoroutineScope,
-        val job: Job,
+        val workerJob: Job,
     ) {
         /** Set before the scope is cancelled. */
         @Volatile
@@ -45,14 +55,14 @@ internal class PendenzWorkerLifecycle(
 
     /** The worker started last; null before the first start. */
     @Volatile
-    private var worker: StartedWorker? = null
+    private var startedWorker: StartedWorker? = null
 
     val status: WorkerLifecycleStatus
         get() {
-            val current = worker ?: return WorkerLifecycleStatus.NOT_STARTED
+            val current = startedWorker ?: return WorkerLifecycleStatus.NOT_STARTED
             // Read before the mark: a worker that a stop ended has the mark by then, so it does not count as one that
             // ended by itself
-            val hasEnded = current.job.isCompleted
+            val hasEnded = current.workerJob.isCompleted
             return when {
                 current.isStopped -> WorkerLifecycleStatus.STOPPED
                 hasEnded -> WorkerLifecycleStatus.ENDED
@@ -62,14 +72,14 @@ internal class PendenzWorkerLifecycle(
 
     override fun start() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineName("pendenz-worker"))
-        val job = pendenz.startWorker(scope + createExceptionHandler(scope), options)
+        val job = pendenz.startWorker(scope + createExceptionHandler(scope), workerOptions)
         // A stop waits for the jobs as well, so a silent connection must not hold them (ADR 0084)
-        val jobScope = scope + (options.transactionTimeLimit ?: EmptyCoroutineContext)
+        val jobScope = scope + (workerOptions.transactionTimeLimit ?: EmptyCoroutineContext)
         backgroundJobs.forEach { it.start(jobScope) }
-        val started = StartedWorker(scope, job)
-        worker = started
+        val newWorker = StartedWorker(scope, job)
+        startedWorker = newWorker
         job.invokeOnCompletion { exception ->
-            if (!started.isStopped || exception !is CancellationException) {
+            if (!newWorker.isStopped || exception !is CancellationException) {
                 log.error("the worker has ended by itself and is not started again", exception)
             }
         }
@@ -99,13 +109,13 @@ internal class PendenzWorkerLifecycle(
 
     /** Returns the job of the scope to cancel, or null when no worker is started. */
     private fun markStopped(): Job? {
-        val stopping = worker?.takeUnless { it.isStopped } ?: return null
+        val stopping = startedWorker?.takeUnless { it.isStopped } ?: return null
         stopping.isStopped = true
         return stopping.scope.coroutineContext.job
     }
 
     /** From the start to the stop, also when the worker has ended by itself: see [status]. */
-    override fun isRunning(): Boolean = worker?.isStopped == false
+    override fun isRunning(): Boolean = startedWorker?.isStopped == false
 
     override fun getPhase(): Int = PendenzAutoConfiguration.WORKER_PHASE
 }

@@ -35,22 +35,30 @@ import java.time.Duration
 /**
  * Runs one claimed task: the handler with a heartbeat beside it, then records
  * the outcome. Shared by the polling [Worker] and by [Pendenz.runPending].
+ *
+ * @param workerId the owner of the locks that the heartbeat extends.
+ * @param storeWithoutTimeLimit the store of the queue as the builder has it; everything but the write of an outcome
+ *   that starts a cycle runs with the time limit of the options.
+ * @param taskRegistry finds the handler, the interceptors and the retry policy.
+ * @param clock gives the time of a run and of the lock's next expiry.
+ * @param workerOptions gives the heartbeat interval, the lock timeout and the default of the execution timeout.
+ * @param taskListener hears of every outcome, after the commit.
  */
 internal class TaskRunner<ID : Any>(
     private val workerId: String,
-    unlimitedStore: TaskStore<ID>,
-    private val registry: TaskRegistry<ID>,
+    storeWithoutTimeLimit: TaskStore<ID>,
+    private val taskRegistry: TaskRegistry<ID>,
     private val clock: Clock,
-    private val options: WorkerOptions,
-    private val listener: TaskListener<ID>,
+    private val workerOptions: WorkerOptions,
+    private val taskListener: TaskListener<ID>,
 ) {
-    private val store = TimeLimitedTaskStore.of(unlimitedStore, options)
+    private val taskStore = TimeLimitedTaskStore.of(storeWithoutTimeLimit, workerOptions)
     private val log = LoggerFactory.getLogger(TaskRunner::class.java)
-    private val cancelledTaskLockExtender = CancelledTaskLockExtender(workerId, store, clock, options)
-    private val decisionMapper = HandlerDecisionMapper<ID>(store, clock)
+    private val cancelledTaskLockExtender = CancelledTaskLockExtender(workerId, taskStore, clock, workerOptions)
+    private val decisionMapper = HandlerDecisionMapper<ID>(taskStore, clock)
     private val lockWaitRetryRunner = LockWaitRetryRunner(workerId)
-    private val leftOutPayloadReader = LeftOutPayloadReader(workerId, store, options)
-    private val writer = OutcomeWriter(workerId, unlimitedStore, registry, clock, options)
+    private val leftOutPayloadReader = LeftOutPayloadReader(workerId, taskStore, workerOptions)
+    private val outcomeWriter = OutcomeWriter(workerId, storeWithoutTimeLimit, taskRegistry, clock, workerOptions)
 
     /**
      * Runs [task]; a failure to record its outcome is logged, whatever was thrown, and the caller goes on.
@@ -86,20 +94,23 @@ internal class TaskRunner<ID : Any>(
         task: ClaimedTask<ID>,
         fromTable: Duration?,
     ) = supervisorScope {
-        val timeout = fromTable ?: registry.resolveExecutionTimeout(task.type, options.executionTimeout)
-        val run = HandlerRun(task, timeout, registry, clock, store.cycles, leftOutPayloadReader)
+        val timeout = fromTable ?: taskRegistry.resolveExecutionTimeout(task.type, workerOptions.executionTimeout)
+        val run = HandlerRun(task, timeout, taskRegistry, clock, taskStore.cycles, leftOutPayloadReader)
         val handler = async { run.run() }
         val heartbeat = startHeartbeat(task, handler)
-        val ended =
+        val endedRun =
             try {
-                handler.await()?.let { evaluateResult(task, it, run.context) }
+                handler.await()?.let { evaluateResult(task, it, run.taskContext) }
             } catch (exception: TimeoutCancellationException) {
-                run.validatedResult?.let { evaluateResult(task, it, run.context) }
-                    ?: evaluateFailure(task, run.context, exception)
+                run.validatedResult?.let { evaluateResult(task, it, run.taskContext) }
+                    ?: evaluateFailure(task, run.taskContext, exception)
             } catch (exception: UnsupportedPayloadVersionException) {
                 log.error("task {} cannot run on worker {}: {}", task.id, workerId, exception.message)
                 EndedRun(
-                    TaskRunOutcome.Failed(registry.formatLastError(run.context, exception), run.context.provenance),
+                    TaskRunOutcome.Failed(
+                        taskRegistry.formatLastError(run.taskContext, exception),
+                        run.taskContext.provenance,
+                    ),
                     exception,
                 )
             } catch (exception: CancellationException) {
@@ -109,18 +120,18 @@ internal class TaskRunner<ID : Any>(
                 heartbeat.cancel()
                 val done = run.validatedResult
                 when {
-                    heartbeat.isTakenAway -> {
-                        releaseLockOfLostTask(task, run.context)
+                    heartbeat.isTaskTakenAway -> {
+                        releaseLockOfLostTask(task, run.taskContext)
                         return@supervisorScope
                     }
 
                     done != null -> {
-                        evaluateResult(task, done, run.context)
+                        evaluateResult(task, done, run.taskContext)
                     }
 
                     // The handler threw a CancellationException of another scope: a failure of its own, not ours.
                     currentCoroutineContext().isActive -> {
-                        evaluateFailure(task, run.context, exception)
+                        evaluateFailure(task, run.taskContext, exception)
                     }
 
                     else -> {
@@ -129,18 +140,18 @@ internal class TaskRunner<ID : Any>(
                     }
                 }
             } catch (exception: Throwable) {
-                evaluateFailure(task, run.context, exception)
+                evaluateFailure(task, run.taskContext, exception)
             }
-        if (ended == null) {
+        if (endedRun == null) {
             log.warn("task {} moved on before worker {} read its payload, not running it", task.id, workerId)
             heartbeat.cancel()
-            releaseLockOfLostTask(task, run.context)
+            releaseLockOfLostTask(task, run.taskContext)
             return@supervisorScope
         }
         // The heartbeat keeps the lock while the outcome is written, so a retried write still finds the row ours
-        heartbeat.isRecording = true
+        heartbeat.isRecordingOutcome = true
         try {
-            recordOutcome(task, run, ended)
+            recordOutcome(task, run, endedRun)
         } finally {
             heartbeat.cancel()
         }
@@ -152,7 +163,7 @@ internal class TaskRunner<ID : Any>(
         context: TaskContext<ID>,
     ) {
         cancelledTaskLockExtender.releaseLock(task)
-        listener.onOutcomeDropped(context)
+        taskListener.onOutcomeDropped(context)
     }
 
     /**
@@ -172,17 +183,17 @@ internal class TaskRunner<ID : Any>(
         handler: Job,
     ): HeartbeatState {
         val state = HeartbeatState()
-        state.job =
+        state.heartbeatJob =
             launch(HEARTBEAT_DISPATCHER) {
                 var stillOurs = true
                 while (isActive && stillOurs) {
-                    delay(options.heartbeatInterval.toMillis())
+                    delay(workerOptions.heartbeatInterval.toMillis())
                     stillOurs = refreshLock(task)
                 }
                 // Once the outcome is being written, the row moving on is that write's own doing
-                if (!stillOurs && !state.isRecording) {
+                if (!stillOurs && !state.isRecordingOutcome) {
                     log.warn("task {} moved on without worker {}, cancelling its handler", task.id, workerId)
-                    state.isTakenAway = true
+                    state.isTaskTakenAway = true
                     handler.cancel()
                     cancelledTaskLockExtender.extendWhileRunning(task, handler)
                 }
@@ -194,12 +205,12 @@ internal class TaskRunner<ID : Any>(
     @Suppress("TooGenericExceptionCaught")
     private suspend fun refreshLock(task: ClaimedTask<ID>): Boolean =
         try {
-            store.runInTransaction {
-                store.extendLock(
+            taskStore.runInTransaction {
+                taskStore.extendLock(
                     it,
                     task.id,
                     task.version,
-                    clock.instant().plus(options.lockTimeout),
+                    clock.instant().plus(workerOptions.lockTimeout),
                 )
             }
         } catch (exception: CancellationException) {
@@ -211,15 +222,15 @@ internal class TaskRunner<ID : Any>(
 
     /** The heartbeat's job and whether it found the row taken away. */
     private class HeartbeatState {
-        lateinit var job: Job
+        lateinit var heartbeatJob: Job
 
         @Volatile
-        var isTakenAway: Boolean = false
+        var isTaskTakenAway: Boolean = false
 
         @Volatile
-        var isRecording: Boolean = false
+        var isRecordingOutcome: Boolean = false
 
-        fun cancel() = job.cancel()
+        fun cancel() = heartbeatJob.cancel()
     }
 
     /**
@@ -230,58 +241,62 @@ internal class TaskRunner<ID : Any>(
     private suspend fun recordOutcome(
         task: ClaimedTask<ID>,
         run: HandlerRun<ID>,
-        ended: EndedRun,
+        endedRun: EndedRun,
     ) {
-        val context = run.context
-        val recorded = withContext(NonCancellable) { writer.write(task, context, ended) }
-        if (recorded == null) {
-            log.warn("task {} was changed while running, dropping outcome {}", task.id, ended.outcome::class.simpleName)
+        val context = run.taskContext
+        val recordedOutcome = withContext(NonCancellable) { outcomeWriter.write(task, context, endedRun) }
+        if (recordedOutcome == null) {
+            log.warn(
+                "task {} was changed while running, dropping outcome {}",
+                task.id,
+                endedRun.outcome::class.simpleName,
+            )
             releaseLockOfLostTask(task, context)
             return
         }
-        recorded.reportTo(listener)
-        reportOutcome(context, recorded.ended, Duration.between(run.startedAt, recorded.recordedAt))
+        recordedOutcome.reportTo(taskListener)
+        reportOutcome(context, recordedOutcome.endedRun, Duration.between(run.startedAt, recordedOutcome.recordedAt))
     }
 
     /** Tells the listener how the run ended, once the outcome is written. */
     private fun reportOutcome(
         context: TaskContext<ID>,
-        ended: EndedRun,
+        endedRun: EndedRun,
         duration: Duration,
     ) {
-        ended.resourceBlock?.let { listener.onResourceBlocked(it.name, it.blockedUntil, it.reason) }
-        when (val outcome = ended.outcome) {
+        endedRun.resourceBlock?.let { taskListener.onResourceBlocked(it.name, it.blockedUntil, it.reason) }
+        when (val outcome = endedRun.outcome) {
             is TaskRunOutcome.Succeeded -> {
-                listener.onSucceeded(context, duration)
+                taskListener.onSucceeded(context, duration)
             }
 
             is TaskRunOutcome.Rejected -> {
-                listener.onRejected(context, outcome.reason)
+                taskListener.onRejected(context, outcome.reason)
             }
 
             is TaskRunOutcome.Retry -> {
-                listener.onRetryScheduled(context, ended.cause!!, outcome.runAt)
+                taskListener.onRetryScheduled(context, endedRun.cause!!, outcome.runAt)
             }
 
             is TaskRunOutcome.Failed -> {
-                listener.onFailed(context, ended.cause!!)
+                taskListener.onFailed(context, endedRun.cause!!)
             }
 
             is TaskRunOutcome.Deferred -> {
-                listener.onDeferred(context, outcome.runAt, ended.reason!!)
+                taskListener.onDeferred(context, outcome.runAt, endedRun.reason!!)
             }
 
             // Behind its block, the task waits for the time the handler gave the block (ADR 0078)
             is TaskRunOutcome.Blocked -> {
-                listener.onDeferred(
+                taskListener.onDeferred(
                     context,
-                    ended.resourceBlock!!.blockedUntil,
-                    ended.reason!!,
+                    endedRun.resourceBlock!!.blockedUntil,
+                    endedRun.reason!!,
                 )
             }
 
             is TaskRunOutcome.HandedOver -> {
-                listener.onHandedOver(context, outcome.reason)
+                taskListener.onHandedOver(context, outcome.reason)
             }
         }
     }
@@ -320,14 +335,14 @@ internal class TaskRunner<ID : Any>(
 
     private suspend fun release(task: ClaimedTask<ID>) {
         log.info("worker {} stopping, releasing task {} for another worker", workerId, task.id)
-        val released =
+        val isReleased =
             withContext(NonCancellable) {
                 lockWaitRetryRunner.runWithRetries("release task ${task.id}") {
-                    store.runInTransaction { store.releaseClaim(it, task.id, task.version) }
+                    taskStore.runInTransaction { taskStore.releaseClaim(it, task.id, task.version) }
                 }
             }
-        if (released) {
-            listener.onReleased(task.toContext())
+        if (isReleased) {
+            taskListener.onReleased(task.toContext())
         } else {
             log.warn("task {} was changed while running, not released", task.id)
             // Cancelled since the last heartbeat: the handler has ended with the worker, and no heartbeat
@@ -349,17 +364,17 @@ internal class TaskRunner<ID : Any>(
         decisionMapper.resolveOutcome(task, context, cause)?.let {
             return EndedRun(it.outcome, cause, it.resourceBlock, it.reason)
         }
-        val error = registry.formatLastError(context, cause)
-        val next = registry.calculateNextAttemptTime(task, clock.instant(), cause)
+        val error = taskRegistry.formatLastError(context, cause)
+        val nextAttemptTime = taskRegistry.calculateNextAttemptTime(task, clock.instant(), cause)
         log.debug("task {} attempt {} failed: {}", task.id, task.attempt, error)
         val provenance = context.provenance
         val outcome =
-            if (next ==
+            if (nextAttemptTime ==
                 null
             ) {
                 TaskRunOutcome.Failed(error, provenance)
             } else {
-                TaskRunOutcome.Retry(next, error, provenance)
+                TaskRunOutcome.Retry(nextAttemptTime, error, provenance)
             }
         return EndedRun(outcome, cause)
     }
@@ -369,12 +384,17 @@ internal class TaskRunner<ID : Any>(
  * The lock of a task an operator cancelled while this worker ran it: held
  * while the handler has not returned, so the task's resource slot stays
  * taken, and given up once it has (ADR 0031).
+ *
+ * @param workerId the owner of the lock; a lock of another worker is not touched.
+ * @param taskStore extends and clears the lock.
+ * @param clock gives the time the lock is extended from.
+ * @param workerOptions gives the heartbeat interval and the lock timeout.
  */
 private class CancelledTaskLockExtender<ID : Any>(
     private val workerId: String,
-    private val store: TaskStore<ID>,
+    private val taskStore: TaskStore<ID>,
     private val clock: Clock,
-    private val options: WorkerOptions,
+    private val workerOptions: WorkerOptions,
 ) {
     private val log = LoggerFactory.getLogger(TaskRunner::class.java)
 
@@ -385,7 +405,7 @@ private class CancelledTaskLockExtender<ID : Any>(
     ) {
         // A cancelled job stops being active at once; a handler that ignores the cancel completes only on return
         while (currentCoroutineContext().isActive && !handler.isCompleted && extendLock(task)) {
-            delay(options.heartbeatInterval.toMillis())
+            delay(workerOptions.heartbeatInterval.toMillis())
         }
     }
 
@@ -393,8 +413,13 @@ private class CancelledTaskLockExtender<ID : Any>(
     @Suppress("TooGenericExceptionCaught")
     private suspend fun extendLock(task: ClaimedTask<ID>): Boolean =
         try {
-            store.runInTransaction {
-                store.extendCancelledTaskLock(it, task.id, workerId, clock.instant().plus(options.lockTimeout))
+            taskStore.runInTransaction {
+                taskStore.extendCancelledTaskLock(
+                    it,
+                    task.id,
+                    workerId,
+                    clock.instant().plus(workerOptions.lockTimeout),
+                )
             }
         } catch (exception: CancellationException) {
             throw exception
@@ -416,7 +441,9 @@ private class CancelledTaskLockExtender<ID : Any>(
     @Suppress("TooGenericExceptionCaught")
     suspend fun releaseLock(task: ClaimedTask<ID>) {
         try {
-            withContext(NonCancellable) { store.runInTransaction { store.unlockCancelled(it, task.id, workerId) } }
+            withContext(
+                NonCancellable,
+            ) { taskStore.runInTransaction { taskStore.unlockCancelled(it, task.id, workerId) } }
         } catch (exception: Exception) {
             log.warn("worker {} could not release the lock of cancelled task {}", workerId, task.id, exception)
         }

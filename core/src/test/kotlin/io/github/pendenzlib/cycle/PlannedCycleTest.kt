@@ -289,7 +289,7 @@ class PlannedCycleTest {
                 // Assert
                 val cycle = asked.get()
                 assertThat(cycle.id).isEqualTo(id)
-                assertThat(cycle.type).isEqualTo("send-invoice")
+                assertThat(cycle.taskType).isEqualTo("send-invoice")
                 assertThat(cycle.status).isEqualTo(CycleStatus.PLANNED)
                 assertThat(cycle.description).isEqualTo("January")
                 assertThat(cycle.createdBy).isEqualTo("billing-run")
@@ -461,7 +461,7 @@ class PlannedCycleTest {
                 val row =
                     NewCycle(
                         id = null,
-                        type = "send-reminder",
+                        taskType = "send-reminder",
                         description = null,
                         createdAt = clock.now,
                         createdBy = null,
@@ -1522,7 +1522,7 @@ class PlannedCycleTest {
             object : TaskListener<Long> {
                 override fun onCycleStarted(event: CycleEvent<Long>) {
                     events +=
-                        "started #${event.id} ${event.type} ${event.fromStatus} -> ${event.toStatus}: " +
+                        "started #${event.id} ${event.taskType} ${event.fromStatus} -> ${event.toStatus}: " +
                         "${event.taskCount} tasks"
                 }
 

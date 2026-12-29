@@ -5,6 +5,10 @@ package io.github.pendenzlib.schema
  * `LIKE` pattern, with how many tasks of it may be claimed within a
  * window. The application owns it and operators change it with SQL.
  * Names are used exactly as given, see [TaskTable].
+ *
+ * @property name the table's name, with its schema where the search path does not find it; `pendenz_resource_rate` by
+ *   default.
+ * @property columnMapping the names of the table's columns; those of the generated DDL by default.
  */
 public class ResourceRateTable
     @JvmOverloads
@@ -25,7 +29,7 @@ public class ResourceRateTable
 
 /**
  * @property name the resource name or pattern, the primary key.
- * @property maxStarts how many tasks of a matching resource may be claimed within [period].
+ * @property maxStarts how many tasks of each matching resource may be claimed within [period].
  * @property period the length of the window, an `interval`.
  */
 public class ResourceRateColumnMapping
@@ -49,6 +53,10 @@ public class ResourceRateColumnMapping
  * of a task whose resource has a rate, which the poll counts inside the
  * rate's window and the maintenance sweep deletes once it is older than
  * every window. Names are used exactly as given, see [TaskTable].
+ *
+ * @property name the table's name, with its schema where the search path does not find it; `pendenz_resource_start` by
+ *   default.
+ * @property columnMapping the names of the table's columns; those of the generated DDL by default.
  */
 public class ResourceStartTable
     @JvmOverloads

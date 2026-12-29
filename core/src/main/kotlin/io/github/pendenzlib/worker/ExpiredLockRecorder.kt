@@ -23,12 +23,18 @@ import java.util.concurrent.ConcurrentHashMap
  * The poll records expired locks in its own transaction. When a write
  * there throws, an [ExpiredLockPass] records them one by one, and a row
  * that cannot be recorded is set aside here (ADR 0049).
+ *
+ * @param workerId the worker that finds the expired locks, named in the log; the text of the failure names the worker
+ *   whose lock expired.
+ * @param taskStore finds and writes the rows.
+ * @param taskRegistry the types whose locks are looked at, with their retry policies.
+ * @param taskListener hears of each recorded row as a failed attempt.
  */
 internal class ExpiredLockRecorder<ID : Any>(
     private val workerId: String,
-    private val store: TaskStore<ID>,
-    private val registry: TaskRegistry<ID>,
-    private val listener: TaskListener<ID>,
+    private val taskStore: TaskStore<ID>,
+    private val taskRegistry: TaskRegistry<ID>,
+    private val taskListener: TaskListener<ID>,
 ) {
     private val log = LoggerFactory.getLogger(ExpiredLockRecorder::class.java)
 
@@ -49,13 +55,13 @@ internal class ExpiredLockRecorder<ID : Any>(
             runWrappingFailure { recordFailedAttempt(transaction, expired.task, decision, now) }
         }
 
-    fun report(failed: List<RecordedExpiredLock<ID>>) {
-        failed.forEach { (task, cause, nextRunAt) ->
+    fun report(recordedLocks: List<RecordedExpiredLock<ID>>) {
+        recordedLocks.forEach { (task, cause, nextRunAt) ->
             log.warn("worker {} found the lock of task {} expired: {}", workerId, task.id, cause.message)
             if (nextRunAt == null) {
-                listener.onFailed(task.toContext(), cause)
+                taskListener.onFailed(task.toContext(), cause)
             } else {
-                listener.onRetryScheduled(task.toContext(), cause, nextRunAt)
+                taskListener.onRetryScheduled(task.toContext(), cause, nextRunAt)
             }
         }
     }
@@ -72,17 +78,27 @@ internal class ExpiredLockRecorder<ID : Any>(
         limit: Int = MAX_RECORDED_PER_POLL,
     ): List<ExpiredLock<ID>> {
         setAside.values.removeIf { !it.isAfter(now) }
-        return store.lockTasksWithExpiredLock(transaction, registry.typeNames, now, limit, setAside.keys.toList())
+        return taskStore.lockTasksWithExpiredLock(
+            transaction,
+            taskRegistry.typeNames,
+            now,
+            limit,
+            setAside.keys.toList(),
+        )
     }
 
-    /** Asks the retry policy and the last error formatter about [expired]. */
+    /** Asks the retry policy and the last error formatter about [expiredLock]. */
     fun decideNextAttempt(
-        expired: ExpiredLock<ID>,
+        expiredLock: ExpiredLock<ID>,
         now: Instant,
     ): NextAttemptPlan {
-        val cause = LockExpiredException(expired.lockedBy, expired.lockedUntil)
-        val next = registry.calculateNextAttemptTime(expired.task, now, cause)
-        return NextAttemptPlan(cause, next, registry.formatLastError(expired.task.toContext(), cause))
+        val cause = LockExpiredException(expiredLock.lockedBy, expiredLock.lockedUntil)
+        val nextAttemptTime = taskRegistry.calculateNextAttemptTime(expiredLock.task, now, cause)
+        return NextAttemptPlan(
+            cause,
+            nextAttemptTime,
+            taskRegistry.formatLastError(expiredLock.task.toContext(), cause),
+        )
     }
 
     /** Writes the failed attempt of [task] as decided; null when the row moved on meanwhile. */
@@ -92,16 +108,16 @@ internal class ExpiredLockRecorder<ID : Any>(
         decision: NextAttemptPlan,
         now: Instant,
     ): RecordedExpiredLock<ID>? {
-        val next = decision.attemptTime
+        val nextAttemptTime = decision.attemptTime
         val outcome =
-            if (next ==
+            if (nextAttemptTime ==
                 null
             ) {
                 TaskRunOutcome.Failed(decision.error)
             } else {
-                TaskRunOutcome.Retry(next, decision.error)
+                TaskRunOutcome.Retry(nextAttemptTime, decision.error)
             }
-        return if (store.finish(
+        return if (taskStore.finish(
                 transaction,
                 task.id,
                 task.version,
@@ -109,7 +125,7 @@ internal class ExpiredLockRecorder<ID : Any>(
                 now,
             )
         ) {
-            RecordedExpiredLock(task, decision.cause, next)
+            RecordedExpiredLock(task, decision.cause, nextAttemptTime)
         } else {
             null
         }
@@ -134,14 +150,26 @@ internal class ExpiredLockRecorder<ID : Any>(
             throw ExpiredLockWriteException(exception)
         }
 
-    /** A task whose expired lock was recorded as a failed attempt, and when it runs again, if at all. */
+    /**
+     * A task whose expired lock was recorded as a failed attempt, and when it runs again, if at all.
+     *
+     * @property task the task as it was before the write.
+     * @property cause names the worker whose lock expired; it is what the listener gets as the error.
+     * @property nextAttemptTime when the task runs again; null when the retry policy gave up and the task is FAILED.
+     */
     data class RecordedExpiredLock<ID : Any>(
         val task: ClaimedTask<ID>,
         val cause: LockExpiredException,
         val nextAttemptTime: Instant?,
     )
 
-    /** What the retry policy and the description said about an expired lock. */
+    /**
+     * What the retry policy and the description said about an expired lock.
+     *
+     * @property cause names the worker whose lock expired.
+     * @property attemptTime when the task runs again; null when the retry policy gave up.
+     * @property error the text for the error column.
+     */
     data class NextAttemptPlan(
         val cause: LockExpiredException,
         val attemptTime: Instant?,
@@ -154,7 +182,11 @@ internal class ExpiredLockRecorder<ID : Any>(
     }
 }
 
-/** A poll failed while it recorded expired locks; [failure] is what the store threw (ADR 0049). */
+/**
+ * A poll failed while it recorded expired locks; [failure] is what the store threw (ADR 0049).
+ *
+ * @property failure what the store threw.
+ */
 internal class ExpiredLockWriteException(
     val failure: Exception,
 ) : RuntimeException(failure) {

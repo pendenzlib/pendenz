@@ -18,36 +18,40 @@ import java.time.Duration
  * The one thing kept between polls is that last wrong value per type,
  * read and written by the coroutine that polls and bounded by the number
  * of registered types. No timeout is kept.
+ *
+ * @param workerId names the worker in the log.
+ * @param taskStore the store with the timeout table; without one there is nothing to read.
+ * @param taskRegistry the types whose rows are used; a row of any other type is left out.
  */
 internal class ExecutionTimeoutReader<ID : Any>(
     private val workerId: String,
-    private val store: TaskStore<ID>,
-    private val registry: TaskRegistry<ID>,
+    private val taskStore: TaskStore<ID>,
+    private val taskRegistry: TaskRegistry<ID>,
 ) {
     private val log = LoggerFactory.getLogger(ExecutionTimeoutReader::class.java)
-    private val reported = HashMap<String, ExecutionTimeoutSetting>()
+    private val loggedSettingByType = HashMap<String, ExecutionTimeoutSetting>()
 
     /** The rows as the transaction of the poll sees them; empty for a store without the table. */
     fun read(transaction: StoreTransaction): List<ExecutionTimeoutSetting> =
-        store.executionTimeouts?.readTimeouts(transaction).orEmpty()
+        taskStore.executionTimeouts?.readTimeouts(transaction).orEmpty()
 
     /**
      * The timeout per type name from [rows], after the transaction that read them. Called for a poll that
      * read only: what it finds decides which wrong rows count as reported.
      */
     fun filterUsable(rows: List<ExecutionTimeoutSetting>): Map<String, Duration> {
-        val own = rows.filter { it.type in registry.typeNames }
+        val own = rows.filter { it.taskType in taskRegistry.typeNames }
         val (usable, wrong) = own.partition { it.isUsable }
-        reported.keys.retainAll(wrong.map { it.type }.toSet())
+        loggedSettingByType.keys.retainAll(wrong.map { it.taskType }.toSet())
         wrong.forEach { row ->
-            val last = reported.put(row.type, row)
-            if (last == null || last.timeout != row.timeout ||
-                last.isCalendarBased != row.isCalendarBased
+            val lastSetting = loggedSettingByType.put(row.taskType, row)
+            if (lastSetting == null || lastSetting.timeout != row.timeout ||
+                lastSetting.isCalendarBased != row.isCalendarBased
             ) {
                 logUnusableRow(row)
             }
         }
-        return usable.associate { it.type to it.timeout }
+        return usable.associate { it.taskType to it.timeout }
     }
 
     private fun logUnusableRow(row: ExecutionTimeoutSetting) {
@@ -55,7 +59,7 @@ internal class ExecutionTimeoutReader<ID : Any>(
         log.warn(
             "worker {} skips the execution timeout of task type {} in the table: {} {}; the timeout from code applies",
             workerId,
-            row.type,
+            row.taskType,
             row.timeout,
             why,
         )
@@ -65,6 +69,10 @@ internal class ExecutionTimeoutReader<ID : Any>(
 /**
  * What one poll claimed, with the execution timeout the timeout table gives each task type at that moment
  * (ADR 0060); a type without an entry runs under the timeout from code.
+ *
+ * @property tasks the claimed tasks, as the claim strategy returned them.
+ * @property timeouts the usable execution timeouts of the table for the types of this queue, by the name of the type;
+ *   empty when nothing was claimed.
  */
 internal class PollClaimResult<ID : Any>(
     val tasks: List<ClaimedTask<ID>>,

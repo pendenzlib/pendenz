@@ -137,12 +137,12 @@ public object JsonSchemaGenerator {
                     },
                 ),
             )
-            val required =
+            val requiredNames =
                 elements
                     .filterNot {
                         descriptor.isElementOptional(it)
                     }.map { JsonPrimitive(descriptor.getElementName(it)) }
-            if (required.isNotEmpty()) put("required", JsonArray(required))
+            if (requiredNames.isNotEmpty()) put("required", JsonArray(requiredNames))
             put("additionalProperties", false)
         }
     }

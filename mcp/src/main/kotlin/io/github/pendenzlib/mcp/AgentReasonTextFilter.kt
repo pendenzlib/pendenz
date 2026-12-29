@@ -25,7 +25,12 @@ public fun interface AgentReasonTextFilter {
     }
 }
 
-/** The two rules for the texts of a task an agent may read. */
+/**
+ * The two rules for the texts of a task an agent may read.
+ *
+ * @property errorTextFilter decides about the text of the error column; by default none is shown.
+ * @property reasonTextFilter decides about the text of the status reason column; by default it is shown as it is.
+ */
 internal class AgentTextFilterPair(
     val errorTextFilter: AgentErrorTextFilter = AgentErrorTextFilter.NOTHING,
     val reasonTextFilter: AgentReasonTextFilter = AgentReasonTextFilter.EVERYTHING,

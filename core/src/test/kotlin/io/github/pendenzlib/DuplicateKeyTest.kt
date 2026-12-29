@@ -387,17 +387,17 @@ class DuplicateKeyTest {
                 object : TaskListener<Long> {
                     override fun onEnqueued(
                         id: Long,
-                        type: String,
+                        taskType: String,
                     ) {
-                        events += "enqueued $type"
+                        events += "enqueued $taskType"
                     }
 
                     override fun onHeld(
                         id: Long,
-                        type: String,
+                        taskType: String,
                         reason: String,
                     ) {
-                        events += "held $type: $reason"
+                        events += "held $taskType: $reason"
                     }
                 },
             )

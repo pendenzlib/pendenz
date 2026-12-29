@@ -15,10 +15,15 @@ import java.time.Instant
 /**
  * A schedule as registered on the builder: which type to enqueue with
  * which payload, and when (ADR 0033).
+ *
+ * @property name identifies the schedule in the table through the creator of its tasks; a new name starts a new series.
+ * @property taskType the type of the tasks it enqueues.
+ * @property payload the payload of every task it enqueues.
+ * @property schedule calculates the run time of the next task: the first fire time after the moment it is inserted.
  */
 internal class RegisteredSchedule<P : Any>(
     val name: String,
-    val type: TaskType<P>,
+    val taskType: TaskType<P>,
     val payload: P,
     val schedule: Schedule,
 ) {
@@ -27,7 +32,7 @@ internal class RegisteredSchedule<P : Any>(
             "schedule name '$name' must be 1 to $MAX_NAME_LENGTH letters, digits, '.', '_' or '-'"
         }
         // A payload the mapping refuses fails when the queue is built, not at the first fire time
-        type.encode(payload)
+        taskType.encode(payload)
     }
 
     /** The creator of every occurrence; it finds them in the table. */
@@ -41,13 +46,13 @@ internal class RegisteredSchedule<P : Any>(
      */
     fun calculateLongestIdempotencyKeyLength(startTime: Instant): Int? {
         var referenceTime = startTime
-        var longest: Int? = null
+        var maxKeyLength: Int? = null
         repeat(KEY_SAMPLE_COUNT) {
-            val fireTime = schedule.calculateNextFireTime(referenceTime) ?: return longest
-            longest = maxOf(longest ?: 0, "$creator@$fireTime".length)
+            val fireTime = schedule.calculateNextFireTime(referenceTime) ?: return maxKeyLength
+            maxKeyLength = maxOf(maxKeyLength ?: 0, "$creator@$fireTime".length)
             referenceTime = fireTime
         }
-        return longest
+        return maxKeyLength
     }
 
     /**
@@ -59,10 +64,10 @@ internal class RegisteredSchedule<P : Any>(
         now: Instant,
     ): NewTask<ID> {
         val spec = NewTaskDefinition<ID>(runAt = fireTime, idempotencyKey = "$creator@$fireTime", createdBy = creator)
-        return type.createNewTask(payload, spec, now, replaceable = false)
+        return taskType.createNewTask(payload, spec, now, replaceable = false)
     }
 
-    override fun toString(): String = "RegisteredSchedule($name, ${type.name}, $schedule)"
+    override fun toString(): String = "RegisteredSchedule($name, ${taskType.name}, $schedule)"
 
     private companion object {
         const val MAX_NAME_LENGTH = 100
@@ -93,7 +98,13 @@ internal object ScheduleCreatorUtils {
     }
 }
 
-/** An occurrence that was inserted, for the listener. */
+/**
+ * An occurrence that was inserted, for the listener.
+ *
+ * @property id the id the store gave the task.
+ * @property task the task as it was inserted, with a status reason when the [io.github.pendenzlib.HoldOnEnqueueRule] of
+ *   its type puts it ON_HOLD.
+ */
 internal class InsertedScheduleOccurrence<ID : Any>(
     val id: ID,
     val task: NewTask<ID>,
@@ -104,15 +115,20 @@ internal class InsertedScheduleOccurrence<ID : Any>(
     }
 }
 
-/** Keeps one open occurrence ahead per schedule (ADR 0033). */
+/**
+ * Keeps one open occurrence ahead per schedule (ADR 0033).
+ *
+ * @param taskStore where the occurrences are read and inserted.
+ * @property schedules the schedules of the queue; empty when none is registered.
+ */
 internal class ScheduleOccurrencePlanner<ID : Any>(
-    private val store: TaskStore<ID>,
+    private val taskStore: TaskStore<ID>,
     val schedules: List<RegisteredSchedule<*>>,
 ) {
-    private val byCreator = schedules.associateBy { it.creator }
+    private val scheduleByCreator = schedules.associateBy { it.creator }
 
     /**
-     * After a final outcome of a task of [type] created by [createdBy], in
+     * After a final outcome of a task of [taskType] created by [createdBy], in
      * the same transaction: the next occurrence, when the task is an
      * occurrence of a schedule and nothing else of it is open. A task of
      * another type that inherited the schedule as its creator, a follow-up
@@ -122,27 +138,34 @@ internal class ScheduleOccurrencePlanner<ID : Any>(
     fun ensureOpenOccurrenceAfterOutcome(
         transaction: StoreTransaction,
         createdBy: String?,
-        type: String,
+        taskType: String,
         now: Instant,
     ): InsertedScheduleOccurrence<ID>? =
-        byCreator[createdBy]
+        scheduleByCreator[createdBy]
             ?.takeIf {
-                it.type.name == type
+                it.taskType.name == taskType
             }?.let { ensureOpenOccurrence(transaction, it, now) }
 
-    /** Reads where [scheduled] stands: its newest occurrence and its newest successful one (ADR 0034). */
+    /** Reads where [registeredSchedule] stands: its newest occurrence and its newest successful one (ADR 0034). */
     fun readState(
         transaction: StoreTransaction,
-        scheduled: RegisteredSchedule<*>,
+        registeredSchedule: RegisteredSchedule<*>,
     ): ScheduleState<ID> {
-        val types = setOf(scheduled.type.name)
-        val latest = store.search(transaction, TaskQuery(scheduled.creator, types, limit = 1)).firstOrNull()
+        val types = setOf(registeredSchedule.taskType.name)
+        val latestOccurrence =
+            taskStore
+                .search(
+                    transaction,
+                    TaskQuery(registeredSchedule.creator, types, limit = 1),
+                ).firstOrNull()
         val lastSuccess =
-            latest?.takeIf { it.status == TaskStatus.SUCCEEDED }
-                ?: store
-                    .search(transaction, TaskQuery(scheduled.creator, types, setOf(TaskStatus.SUCCEEDED), limit = 1))
-                    .firstOrNull()
-        return ScheduleState(scheduled.name, scheduled.type.name, latest, lastSuccess)
+            latestOccurrence?.takeIf { it.status == TaskStatus.SUCCEEDED }
+                ?: taskStore
+                    .search(
+                        transaction,
+                        TaskQuery(registeredSchedule.creator, types, setOf(TaskStatus.SUCCEEDED), limit = 1),
+                    ).firstOrNull()
+        return ScheduleState(registeredSchedule.name, registeredSchedule.taskType.name, latestOccurrence, lastSuccess)
     }
 
     /**
@@ -153,16 +176,24 @@ internal class ScheduleOccurrencePlanner<ID : Any>(
      */
     fun ensureOpenOccurrence(
         transaction: StoreTransaction,
-        scheduled: RegisteredSchedule<*>,
+        registeredSchedule: RegisteredSchedule<*>,
         now: Instant,
     ): InsertedScheduleOccurrence<ID>? {
-        store.lockSchedule(transaction, scheduled.name)
-        val newest = store.search(transaction, TaskQuery(scheduled.creator, setOf(scheduled.type.name), limit = 1))
-        val fireTime = scheduled.schedule.calculateNextFireTime(now)
-        if (newest.firstOrNull()?.status?.let { it in OPEN_STATUSES } == true || fireTime == null) return null
-        val task = scheduled.createOccurrence<ID>(fireTime, now)
-        val inserted = store.insert(transaction, task)
-        return InsertedScheduleOccurrence(inserted.id, task).takeIf { inserted.isNew }
+        taskStore.lockSchedule(transaction, registeredSchedule.name)
+        val newestOccurrences =
+            taskStore.search(
+                transaction,
+                TaskQuery(registeredSchedule.creator, setOf(registeredSchedule.taskType.name), limit = 1),
+            )
+        val fireTime = registeredSchedule.schedule.calculateNextFireTime(now)
+        if (newestOccurrences.firstOrNull()?.status?.let { it in OPEN_STATUSES } == true ||
+            fireTime == null
+        ) {
+            return null
+        }
+        val task = registeredSchedule.createOccurrence<ID>(fireTime, now)
+        val insertedTask = taskStore.insert(transaction, task)
+        return InsertedScheduleOccurrence(insertedTask.id, task).takeIf { insertedTask.isNew }
     }
 
     companion object {

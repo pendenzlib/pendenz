@@ -8,7 +8,13 @@ import io.github.pendenzlib.store.StoreTransaction
 import java.time.Duration
 import java.time.Instant
 
-/** The [ResourceRateStore] half of [JdbcTaskStore] (ADR 0040). */
+/**
+ * The [ResourceRateStore] half of [JdbcTaskStore] (ADR 0040).
+ *
+ * @param sql the statements of the dialect for the two tables.
+ * @param columns the names of the rate table's columns, to read them from a result.
+ * @param startColumns the names of the start table's columns, to read them from a result.
+ */
 internal class JdbcResourceRateStore(
     private val sql: ResourceRateSql,
     private val columns: ResourceRateColumnMapping,

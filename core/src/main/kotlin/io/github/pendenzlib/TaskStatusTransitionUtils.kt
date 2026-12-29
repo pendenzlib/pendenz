@@ -17,7 +17,7 @@ import java.util.Collections
  * not listed here is not a legal transition, for the API and the generated SQL alike.
  */
 public object TaskStatusTransitionUtils {
-    private val allowed: Map<TaskStatus, Set<TaskStatus>> =
+    private val allowedTransitions: Map<TaskStatus, Set<TaskStatus>> =
         mapOf(
             SCHEDULED to setOf(PENDING, CANCELLED, ON_HOLD),
             PENDING to setOf(RUNNING, SCHEDULED, CANCELLED, ON_HOLD),
@@ -63,7 +63,7 @@ public object TaskStatusTransitionUtils {
 
     /** All states a task in [fromStatus] may legally move to. */
     @JvmStatic
-    public fun getTargetsFrom(fromStatus: TaskStatus): Set<TaskStatus> = allowed.getValue(fromStatus)
+    public fun getTargetsFrom(fromStatus: TaskStatus): Set<TaskStatus> = allowedTransitions.getValue(fromStatus)
 
     /** A set Java callers cannot change either: `Set` is read-only in Kotlin only. */
     internal fun toUnmodifiableSet(states: Collection<TaskStatus>): Set<TaskStatus> =

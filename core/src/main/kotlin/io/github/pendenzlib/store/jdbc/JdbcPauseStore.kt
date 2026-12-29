@@ -6,20 +6,25 @@ import io.github.pendenzlib.store.PauseStore
 import io.github.pendenzlib.store.StoreTransaction
 import java.time.Instant
 
-/** The [PauseStore] half of [JdbcTaskStore] (ADR 0087). */
+/**
+ * The [PauseStore] half of [JdbcTaskStore] (ADR 0087).
+ *
+ * @param sql the statements of the dialect for the table.
+ * @param columns the names of the table's columns, to read them from a result.
+ */
 internal class JdbcPauseStore(
     private val sql: PauseSql,
     private val columns: PauseColumnMapping,
 ) : PauseStore {
     override fun pause(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
         reason: String,
         pausedBy: String?,
         now: Instant,
     ): Boolean =
         transaction.jdbc.update(sql.pause) { bind ->
-            bind.setString(type)
+            bind.setString(taskType)
             bind.setString(reason)
             bind.setString(pausedBy)
             bind.setInstant(now)
@@ -27,8 +32,8 @@ internal class JdbcPauseStore(
 
     override fun resume(
         transaction: StoreTransaction,
-        type: String,
-    ): Boolean = transaction.jdbc.update(sql.resume) { bind -> bind.setString(type) } == 1
+        taskType: String,
+    ): Boolean = transaction.jdbc.update(sql.resume) { bind -> bind.setString(taskType) } == 1
 
     override fun readPauses(transaction: StoreTransaction): List<PauseSetting> =
         transaction.jdbc.runQuery(sql.readPauses, {}) { resultSet ->

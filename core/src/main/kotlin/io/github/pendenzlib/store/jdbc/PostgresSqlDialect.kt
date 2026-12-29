@@ -328,7 +328,12 @@ public object PostgresSqlDialect : SqlDialect {
         )
     }
 
-    /** The cycle statements, one per property. */
+    /**
+     * The cycle statements, one per property.
+     *
+     * @param taskTable the table with the tasks of the cycles.
+     * @param cycleTable the table with one row per cycle, which the lanes of the tasks refer to.
+     */
     private class CycleStatementSql(
         taskTable: TaskTable<*>,
         cycleTable: CycleTable<*>,
@@ -337,8 +342,8 @@ public object PostgresSqlDialect : SqlDialect {
         private val taskColumns = QuotedTaskColumnMapping(taskTable)
         private val quotedCycleTable = SqlIdentifierQuoter.quoteTable(cycleTable.name)
         private val cycleColumns = QuotedCycleColumnMapping(cycleTable)
-        private val moves = PostgresOperatorMoveSql(taskColumns, quotedTable)
-        private val args = PostgresOperatorMoveSql.BOUND_ARGUMENTS_SQL
+        private val operatorMoveSql = PostgresOperatorMoveSql(taskColumns, quotedTable)
+        private val operatorArgumentsSql = PostgresOperatorMoveSql.BOUND_ARGUMENTS_SQL
         private val idSqlType = taskTable.idType.sqlType
         private val cycleColumnList =
             listOf(
@@ -355,11 +360,11 @@ public object PostgresSqlDialect : SqlDialect {
                 cycleColumns.version,
             ).joinToString(", ")
         private val allCycleColumns = "${cycleColumns.id}, $cycleColumnList, ${cycleColumns.finishedAt}"
-        private val allOfCycle = allCycleColumns.split(", ").joinToString(", ") { "cycle.$it" }
+        private val qualifiedCycleColumns = allCycleColumns.split(", ").joinToString(", ") { "cycle.$it" }
 
         // The statuses are literals, not parameters: only then does the planner see that the statement reads
         // planned cycles alone and take the partial index on them (ADR 0057)
-        private val planned = "'${CycleStatus.PLANNED.name}'"
+        private val plannedStatusSql = "'${CycleStatus.PLANNED.name}'"
 
         /**
          * What makes the planned cycle `cycle` due at the bound time: it is not paused (ADR 0064), and its
@@ -369,7 +374,7 @@ public object PostgresSqlDialect : SqlDialect {
          */
         private val dueCondition =
             """
-            cycle.${cycleColumns.status} = $planned
+            cycle.${cycleColumns.status} = $plannedStatusSql
               AND cycle.${cycleColumns.paused} IS NOT TRUE
               AND (cycle.${cycleColumns.startsAt} IS NULL OR cycle.${cycleColumns.startsAt} <= ?)
               AND (cycle.${cycleColumns.predecessorId} IS NULL OR EXISTS (
@@ -407,7 +412,7 @@ public object PostgresSqlDialect : SqlDialect {
 
         val lockDueCycle =
             """
-            SELECT $allOfCycle FROM $quotedCycleTable AS cycle
+            SELECT $qualifiedCycleColumns FROM $quotedCycleTable AS cycle
             WHERE cycle.${cycleColumns.id} = ? AND $dueCondition
             FOR UPDATE OF cycle SKIP LOCKED
             """.trimIndent()
@@ -422,7 +427,7 @@ public object PostgresSqlDialect : SqlDialect {
             WHERE cycle.${cycleColumns.id} IN (
                 SELECT waiting.${cycleColumns.id} FROM $quotedCycleTable AS waiting
                 JOIN $quotedCycleTable AS predecessor ON predecessor.${cycleColumns.id} = waiting.${cycleColumns.predecessorId}
-                WHERE waiting.${cycleColumns.status} = $planned AND waiting.${cycleColumns.paused} IS NOT TRUE
+                WHERE waiting.${cycleColumns.status} = $plannedStatusSql AND waiting.${cycleColumns.paused} IS NOT TRUE
                   AND waiting.${cycleColumns.awaitedPredecessorEnd} IS DISTINCT FROM '${AwaitedPredecessorEnd.ANY.name}'
                   AND starts_with(waiting.${cycleColumns.createdBy}, ?)
                   AND predecessor.${cycleColumns.status} = '${CycleStatus.CANCELLED.name}'
@@ -435,14 +440,14 @@ public object PostgresSqlDialect : SqlDialect {
             """
             UPDATE $quotedCycleTable SET ${cycleColumns.status} = '${CycleStatus.ACTIVE.name}', ${cycleColumns.startedAt} = ?,
                 ${cycleColumns.version} = ${cycleColumns.version} + 1
-            WHERE ${cycleColumns.id} = ? AND ${cycleColumns.status} = $planned
+            WHERE ${cycleColumns.id} = ? AND ${cycleColumns.status} = $plannedStatusSql
             """.trimIndent()
 
         val replanCycle =
             """
             UPDATE $quotedCycleTable SET ${cycleColumns.startsAt} = ?, ${cycleColumns.predecessorId} = ?, ${cycleColumns.awaitedPredecessorEnd} = ?,
                 ${cycleColumns.version} = ${cycleColumns.version} + 1
-            WHERE ${cycleColumns.id} = ? AND ${cycleColumns.status} = $planned
+            WHERE ${cycleColumns.id} = ? AND ${cycleColumns.status} = $plannedStatusSql
             """.trimIndent()
 
         // A row that fits waits for a transaction that holds it, the start of the cycle for one, and is read
@@ -450,7 +455,7 @@ public object PostgresSqlDialect : SqlDialect {
         val updatePausedMark =
             """
             UPDATE $quotedCycleTable SET ${cycleColumns.paused} = ?, ${cycleColumns.version} = ${cycleColumns.version} + 1
-            WHERE ${cycleColumns.id} = ? AND ${cycleColumns.status} = $planned AND (${cycleColumns.paused} IS TRUE) <> ?
+            WHERE ${cycleColumns.id} = ? AND ${cycleColumns.status} = $plannedStatusSql AND (${cycleColumns.paused} IS TRUE) <> ?
             """.trimIndent()
 
         fun createInsertFromQuerySql(
@@ -477,7 +482,7 @@ public object PostgresSqlDialect : SqlDialect {
         fun createCycleSearchSql(query: CycleQuery): String {
             val conditions =
                 listOfNotNull(
-                    "${cycleColumns.type} = ANY (?)".takeIf { query.types.isNotEmpty() },
+                    "${cycleColumns.type} = ANY (?)".takeIf { query.taskTypes.isNotEmpty() },
                     "${cycleColumns.status} = ANY (?)".takeIf { query.statuses.isNotEmpty() },
                     "${cycleColumns.createdBy} = ?".takeIf { query.createdBy != null },
                     "(${cycleColumns.createdAt}, ${cycleColumns.id}) < (?, ?)".takeIf { query.cursor != null },
@@ -524,23 +529,23 @@ public object PostgresSqlDialect : SqlDialect {
 
         val holdLane =
             """
-            UPDATE $quotedTable SET ${moves.createSetClause(TaskStatus.ON_HOLD)}
-            FROM $args
+            UPDATE $quotedTable SET ${operatorMoveSql.createSetClause(TaskStatus.ON_HOLD)}
+            FROM $operatorArgumentsSql
             WHERE ${taskColumns.lane} = ? AND ${taskColumns.status} = ANY (?)
             """.trimIndent()
 
         val resumeLaneAfterPause =
             """
-            UPDATE $quotedTable SET ${moves.createResumeClause()}
-            FROM $args
+            UPDATE $quotedTable SET ${operatorMoveSql.createResumeClause()}
+            FROM $operatorArgumentsSql
             WHERE ${taskColumns.lane} = ? AND ${taskColumns.status} = '${TaskStatus.ON_HOLD.name}'
               AND ${taskColumns.statusReason} = ${PostgresOperatorMoveSql.ARGUMENTS_ALIAS}.${PostgresOperatorMoveSql.REASON_ALIAS}
             """.trimIndent()
 
         val cancelLane =
             """
-            UPDATE $quotedTable SET ${moves.createSetClause(TaskStatus.CANCELLED)}
-            FROM $args
+            UPDATE $quotedTable SET ${operatorMoveSql.createSetClause(TaskStatus.CANCELLED)}
+            FROM $operatorArgumentsSql
             WHERE ${taskColumns.lane} = ? AND ${taskColumns.status} = ANY (?)
             """.trimIndent()
 
@@ -589,14 +594,14 @@ public object PostgresSqlDialect : SqlDialect {
             WHERE cycle.${cycleColumns.id} = ANY (?) AND cycle.${cycleColumns.status} = ?
             """.trimIndent()
 
-        private val unused =
+        private val unusedCycleCondition =
             """
             NOT EXISTS (SELECT 1 FROM $quotedTable AS task WHERE task.${taskColumns.lane} = ${CycleLaneCodec.createLaneSql(
                 "cycle.${cycleColumns.id}",
             )})
               AND NOT EXISTS (
                 SELECT 1 FROM $quotedCycleTable AS waiting
-                WHERE waiting.${cycleColumns.status} = $planned AND waiting.${cycleColumns.predecessorId} = cycle.${cycleColumns.id}
+                WHERE waiting.${cycleColumns.status} = $plannedStatusSql AND waiting.${cycleColumns.predecessorId} = cycle.${cycleColumns.id}
               )
             """.trimIndent()
 
@@ -604,7 +609,7 @@ public object PostgresSqlDialect : SqlDialect {
             """
             SELECT cycle.${cycleColumns.id} FROM $quotedCycleTable AS cycle
             WHERE cycle.${cycleColumns.type} = ? AND cycle.${cycleColumns.status} IN (?, ?) AND cycle.${cycleColumns.finishedAt} < ?
-              AND $unused
+              AND $unusedCycleCondition
             LIMIT ?
             FOR UPDATE OF cycle SKIP LOCKED
             """.trimIndent()
@@ -613,11 +618,17 @@ public object PostgresSqlDialect : SqlDialect {
         // statement above ran, and a plan that comes later waits for these locks and finds its cycle gone
         val deleteFinishedCycles =
             """
-            DELETE FROM $quotedCycleTable AS cycle WHERE cycle.${cycleColumns.id} = ANY (?) AND $unused
+            DELETE FROM $quotedCycleTable AS cycle WHERE cycle.${cycleColumns.id} = ANY (?) AND $unusedCycleCondition
             """.trimIndent()
     }
 
-    /** One statement per property, so each reads as a whole. */
+    /**
+     * One statement per property, so each reads as a whole.
+     *
+     * @param taskTable the table the statements read and write.
+     * @param payloadColumns the payload columns of all registered types, inserted and returned with a task.
+     * @param filtersResources whether the claim leaves out resources, with parameters for their names.
+     */
     private class TaskStatementSql(
         taskTable: TaskTable<*>,
         payloadColumns: List<PayloadColumn>,
@@ -625,8 +636,8 @@ public object PostgresSqlDialect : SqlDialect {
     ) {
         private val quotedTable = SqlIdentifierQuoter.quoteTable(taskTable.name)
         private val taskColumns = QuotedTaskColumnMapping(taskTable)
-        private val moves = PostgresOperatorMoveSql(taskColumns, quotedTable)
-        private val args = PostgresOperatorMoveSql.BOUND_ARGUMENTS_SQL
+        private val operatorMoveSql = PostgresOperatorMoveSql(taskColumns, quotedTable)
+        private val operatorArgumentsSql = PostgresOperatorMoveSql.BOUND_ARGUMENTS_SQL
 
         /** The resource condition with a limit or a block table; binds the four arrays of the filter. */
         private val withinLimit =
@@ -642,7 +653,10 @@ public object PostgresSqlDialect : SqlDialect {
             } else {
                 ""
             }
-        private val payload = payloadColumns.joinToString("") { ", ${SqlIdentifierQuoter.quoteColumn(it.name)}" }
+        private val payloadColumnsSql =
+            payloadColumns.joinToString(
+                "",
+            ) { ", ${SqlIdentifierQuoter.quoteColumn(it.name)}" }
         private val payloadValues =
             payloadColumns.joinToString("") { if (it.sqlType == SqlType.JSONB) ", ?::jsonb" else ", ?" }
         private val insertColumns =
@@ -663,7 +677,7 @@ public object PostgresSqlDialect : SqlDialect {
                 taskColumns.correlationId,
                 taskColumns.preview,
                 taskColumns.statusReason,
-            ).joinToString(", ") + payload
+            ).joinToString(", ") + payloadColumnsSql
         private val claimedColumns =
             listOf(
                 taskColumns.id,
@@ -681,12 +695,12 @@ public object PostgresSqlDialect : SqlDialect {
                 taskColumns.createdAt,
             )
         private val payloadNames = payloadColumns.map { SqlIdentifierQuoter.quoteColumn(it.name) }
-        private val payloadTexts =
+        private val payloadTextColumnsSql =
             payloadColumns
                 .filter { it.sqlType == SqlType.TEXT || it.sqlType == SqlType.JSONB }
                 .map { SqlIdentifierQuoter.quoteColumn(it.name) }
-        private val claimed = (claimedColumns + payloadNames).joinToString(", ") { "task.$it" }
-        private val claimedWithoutPayload =
+        private val claimedColumnsSql = (claimedColumns + payloadNames).joinToString(", ") { "task.$it" }
+        private val claimedColumnsWithoutPayloadSql =
             claimedColumns.joinToString(", ") { "task.$it" } +
                 payloadNames.joinToString("") { ", NULL AS $it" } +
                 ", true AS ${TaskSql.PAYLOAD_LEFT_OUT_ALIAS}"
@@ -701,15 +715,15 @@ public object PostgresSqlDialect : SqlDialect {
          */
         private fun createClaimedSelect(): String {
             val columns = claimedColumns.joinToString(", ") { "claimed.$it" }
-            if (payloadTexts.isEmpty()) {
+            if (payloadTextColumnsSql.isEmpty()) {
                 val values = payloadNames.joinToString("") { ", claimed.$it" }
                 return "SELECT $columns$values, false AS ${TaskSql.PAYLOAD_LEFT_OUT_ALIAS} FROM claimed"
             }
-            val texts = payloadTexts.joinToString(", ") { "claimed.$it::text AS $it" }
-            val size = payloadTexts.joinToString(" + ") { "coalesce(octet_length(texts.$it), 0)::bigint" }
+            val texts = payloadTextColumnsSql.joinToString(", ") { "claimed.$it::text AS $it" }
+            val size = payloadTextColumnsSql.joinToString(" + ") { "coalesce(octet_length(texts.$it), 0)::bigint" }
             val payload =
                 payloadNames.joinToString(", ") {
-                    val source = if (it in payloadTexts) "texts" else "claimed"
+                    val source = if (it in payloadTextColumnsSql) "texts" else "claimed"
                     "CASE WHEN $size <= $MAX_CLAIMED_PAYLOAD_BYTES_PER_TASK THEN $source.$it END AS $it"
                 }
             return """
@@ -743,7 +757,7 @@ public object PostgresSqlDialect : SqlDialect {
             SELECT ${taskColumns.id} FROM $quotedTable WHERE ${taskColumns.type} = ? AND ${taskColumns.idempotencyKey} = ?
             """.trimIndent()
 
-        private val payloadSet =
+        private val setPayloadSql =
             payloadColumns.joinToString("") {
                 ", ${SqlIdentifierQuoter.quoteColumn(it.name)} = " +
                     if (it.sqlType == SqlType.JSONB) "?::jsonb" else "?"
@@ -757,7 +771,7 @@ public object PostgresSqlDialect : SqlDialect {
             UPDATE $quotedTable SET ${taskColumns.status} = ?, ${taskColumns.runAt} = ?, ${taskColumns.payloadVersion} = ?, ${taskColumns.lane} = ?, ${taskColumns.priority} = ?,
                 ${taskColumns.resource} = ?, ${taskColumns.preview} = ?, ${taskColumns.statusReason} = ?,
                 ${taskColumns.resumedBy} = NULL, ${taskColumns.resumedAt} = NULL,
-                ${taskColumns.version} = ${taskColumns.version} + 1$payloadSet
+                ${taskColumns.version} = ${taskColumns.version} + 1$setPayloadSql
             WHERE ${taskColumns.type} = ? AND ${taskColumns.idempotencyKey} = ?
               AND ${taskColumns.status} IN ('${TaskStatus.PENDING.name}', '${TaskStatus.SCHEDULED.name}')
             RETURNING ${taskColumns.id}
@@ -786,7 +800,7 @@ public object PostgresSqlDialect : SqlDialect {
 
         val lockTasksWithExpiredLock =
             """
-            SELECT $claimedWithoutPayload, task.${taskColumns.lockedBy}, task.${taskColumns.lockedUntil} FROM $quotedTable AS task
+            SELECT $claimedColumnsWithoutPayloadSql, task.${taskColumns.lockedBy}, task.${taskColumns.lockedUntil} FROM $quotedTable AS task
             WHERE task.${taskColumns.status} = ? AND task.${taskColumns.lockedUntil} < ? AND task.${taskColumns.type} = ANY (?)
               AND task.${taskColumns.id} <> ALL (?)
             ORDER BY task.${taskColumns.lockedUntil}
@@ -809,7 +823,7 @@ public object PostgresSqlDialect : SqlDialect {
                     ${taskColumns.statusReason} = NULL, ${taskColumns.attempts} = task.${taskColumns.attempts} + 1, ${taskColumns.version} = task.${taskColumns.version} + 1
                 FROM candidates
                 WHERE task.${taskColumns.id} = candidates.${taskColumns.id}
-                RETURNING $claimed
+                RETURNING $claimedColumnsSql
             )
             $selectClaimed
             """.trimIndent()
@@ -854,7 +868,7 @@ public object PostgresSqlDialect : SqlDialect {
                     ${taskColumns.statusReason} = NULL, ${taskColumns.attempts} = task.${taskColumns.attempts} + 1, ${taskColumns.version} = task.${taskColumns.version} + 1
                 FROM candidates
                 WHERE task.${taskColumns.id} = candidates.${taskColumns.id}
-                RETURNING $claimed
+                RETURNING $claimedColumnsSql
             )
             $selectClaimed
             """.trimIndent()
@@ -923,7 +937,7 @@ public object PostgresSqlDialect : SqlDialect {
                    ${taskColumns.lastError}, ${taskColumns.lockedBy}, ${taskColumns.lockedUntil}, ${taskColumns.version}, ${taskColumns.createdAt}, ${taskColumns.idempotencyKey},
                    ${taskColumns.createdBy}, ${taskColumns.payloadVersion}, ${taskColumns.finishedAt}, ${taskColumns.lane}, ${taskColumns.priority}, ${taskColumns.resource},
                    ${taskColumns.resumedBy}, ${taskColumns.resumedAt}, ${taskColumns.parentId}, ${taskColumns.correlationId}, ${taskColumns.result}, ${taskColumns.provenance},
-                   ${taskColumns.preview}, ${taskColumns.statusReason}$payload
+                   ${taskColumns.preview}, ${taskColumns.statusReason}$payloadColumnsSql
             FROM $quotedTable
             """.trimIndent()
 
@@ -954,38 +968,38 @@ public object PostgresSqlDialect : SqlDialect {
 
         fun createMoveSql(toStatus: TaskStatus): String =
             """
-            UPDATE $quotedTable SET ${moves.createSetClause(toStatus)}
-            FROM $args, (
+            UPDATE $quotedTable SET ${operatorMoveSql.createSetClause(toStatus)}
+            FROM $operatorArgumentsSql, (
                 SELECT ${taskColumns.id} AS moved_id, ${taskColumns.status} AS ${TaskSql.MOVED_FROM_ALIAS} FROM $quotedTable
-                WHERE ${taskColumns.id} = ? AND ${taskColumns.status} = ANY (?) AND ${moves.createMovableCondition()} FOR UPDATE
+                WHERE ${taskColumns.id} = ? AND ${taskColumns.status} = ANY (?) AND ${operatorMoveSql.createMovableCondition()} FOR UPDATE
             ) AS moved
             WHERE ${taskColumns.id} = moved.moved_id
             RETURNING moved.${TaskSql.MOVED_FROM_ALIAS}
             """.trimIndent()
 
-        private val resumeSet =
+        private val setResumedSql =
             """
-            SET ${moves.createResumeClause()}, ${taskColumns.resumedBy} = ?,
+            SET ${operatorMoveSql.createResumeClause()}, ${taskColumns.resumedBy} = ?,
                 ${taskColumns.resumedAt} = ${PostgresOperatorMoveSql.ARGUMENTS_ALIAS}.${PostgresOperatorMoveSql.NOW_ALIAS}
-            FROM $args
+            FROM $operatorArgumentsSql
             """.trimIndent()
 
         val resume =
             """
             UPDATE $quotedTable
-            $resumeSet
+            $setResumedSql
             WHERE ${taskColumns.id} = ? AND ${taskColumns.status} = '${TaskStatus.ON_HOLD.name}'
             """.trimIndent()
 
         val resumeLane =
             """
             UPDATE $quotedTable
-            $resumeSet
+            $setResumedSql
             WHERE ${taskColumns.lane} = ? AND ${taskColumns.status} = '${TaskStatus.ON_HOLD.name}'
               AND ${taskColumns.statusReason} = ${PostgresOperatorMoveSql.ARGUMENTS_ALIAS}.${PostgresOperatorMoveSql.REASON_ALIAS}
             """.trimIndent()
 
-        private val expired =
+        private val selectPastRetentionSql =
             """
             SELECT ${taskColumns.id} FROM $quotedTable
             WHERE ${taskColumns.type} = ? AND ${taskColumns.status} = ANY (?)
@@ -996,12 +1010,12 @@ public object PostgresSqlDialect : SqlDialect {
 
         val deleteFinished =
             """
-            DELETE FROM $quotedTable WHERE ${taskColumns.id} IN ($expired)
+            DELETE FROM $quotedTable WHERE ${taskColumns.id} IN ($selectPastRetentionSql)
             """.trimIndent()
 
         fun createArchiveSql(archiveTable: String): String =
             """
-            WITH moved AS (DELETE FROM $quotedTable WHERE ${taskColumns.id} IN ($expired) RETURNING *)
+            WITH moved AS (DELETE FROM $quotedTable WHERE ${taskColumns.id} IN ($selectPastRetentionSql) RETURNING *)
             INSERT INTO ${SqlIdentifierQuoter.quoteTable(archiveTable)} SELECT * FROM moved
             """.trimIndent()
     }

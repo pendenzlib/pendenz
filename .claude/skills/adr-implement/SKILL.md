@@ -75,7 +75,7 @@ The ADR gets a section "Noted during implementation" with
 - every deviation from its text, and the reason;
 - every decision taken without asking: names, defaults, limits, where
   a class was split and why. A name chosen without asking follows
-  ADR 0070 to ADR 0073 and is checked against them before the
+  ADR 0070 to ADR 0073 and ADR 0088 and is checked against them before the
   commit; `NameRulesTest` finds only what the text shows exactly;
 - what was found on the way and not changed.
 
@@ -100,7 +100,13 @@ a checklist.
 - `./gradlew namesDump` writes the lists of names. The lines a commit
   adds are read blind before it, as the skill `name-review` describes
   under "Reading blind"; a name the reader marked is changed, or the
-  commit message says why it stays (ADR 0082).
+  commit message says why it stays (ADR 0082). A mark at a field
+  whose name an ADR has fixed needs no answer.
+- The KDoc of the declarations a commit adds or changes is read blind in
+  the same way, parameter by parameter, and is then compared with the code
+  by a second reader, sentence by sentence. `name-review` describes both
+  under "The documentation of parameters" (ADR 0089). The report says how
+  many statements were compared.
 
 ## 7. Documentation
 

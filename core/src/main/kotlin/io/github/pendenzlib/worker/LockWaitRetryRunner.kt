@@ -9,6 +9,8 @@ import org.slf4j.LoggerFactory
  * Runs a write of a worker again for as long as it ends because it waited for a lock up to the limit of the
  * transaction. The wait says nothing about the write, and giving up would lose the outcome of a run or the
  * return of a task (ADR 0084).
+ *
+ * @param workerId names the worker in the log.
  */
 internal class LockWaitRetryRunner(
     private val workerId: String,

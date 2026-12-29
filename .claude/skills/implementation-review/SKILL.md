@@ -116,11 +116,14 @@ Each criterion is answered, also when the answer is "nothing found".
   it as a caller who has neither the code nor the ADR: is it
   understood, does an option name its default value and unit, does an
   exception the caller can cause have a `@throws`?
-- Each statement of that KDoc is compared with the code. The KDoc of
+- The descriptions of the parameters the change adds or changes were read
+  blind, or are now, as the skill `name-review` describes (ADR 0089).
+- Each statement of that KDoc was compared with the code by a reader of its
+  own, or is now, as the same section describes. The KDoc of
   declarations the diff does not touch is searched for the behaviour
   the change replaces.
 
-**Names** (ADR 0070 to ADR 0073, ADR 0082)
+**Names** (ADR 0070 to ADR 0073, ADR 0082, ADR 0088)
 - The lines the change adds to `*/names/*.txt` were read blind, or are
   read now, as `name-review` describes under "Reading blind". What the
   reader marked was renamed, or a commit message or the ADR says why it
@@ -130,9 +133,13 @@ Each criterion is answered, also when the answer is "nothing found".
   could be left out? Is the last word of a type true of it, and is it
   on one of the two lists? Does a function begin with a verb of the
   table, with the meaning the table gives it?
+- Fields and local values: does the name say of what the value is, and
+  not only its role or that something was done to it (ADR 0088)? Does the
+  name agree with the declared type? Local values are in no list, so they
+  are read in the diff.
 - Properties, parameters and constants: the form for their kind of
   value (`is...`, `...At`, `...Time`, `...Count`), no preposition or
-  question word alone, no abbreviation, the fixed words (`type`,
+  question word alone, no abbreviation, the fixed words (`taskType`,
   `create`, `resolve`, `run`) with their one meaning.
 - Configuration keys, meters, tag keys, MCP tools (ADR 0072), columns,
   views and generated functions (ADR 0073): the same questions, in the

@@ -34,6 +34,10 @@ import javax.sql.DataSource
  * Several workers may share one instance. A notification that arrives
  * between a worker's poll and its next [await] is not remembered; the
  * worker catches that task at its next poll interval.
+ *
+ * @param dataSource opens the one connection that listens, and a new one after a loss.
+ * @property channel the channel the trigger of the task table announces on.
+ * @param livenessInterval how long the connection may be silent before the server is asked whether it still answers.
  */
 public class PostgresNotifyWorkerWakeUpStrategy private constructor(
     private val dataSource: DataSource,
@@ -49,16 +53,22 @@ public class PostgresNotifyWorkerWakeUpStrategy private constructor(
     private val connection = AtomicReference<Connection?>(null)
     private val thread = Thread(::listenUntilStopped, "pendenz-notify-$channel").apply { isDaemon = true }
 
+    /**
+     * @property taskTypes the names of the types the worker handles; an announcement of any other leaves it waiting,
+     *   and one that names no type wakes it.
+     * @property woken completed by the listening thread when a task of one of the types, or one without a type, is
+     *   announced, and after a reconnect.
+     */
     private class WaitingWorker(
-        val types: Set<String>,
+        val taskTypes: Set<String>,
         val woken: CompletableDeferred<Unit> = CompletableDeferred(),
     )
 
     override suspend fun await(
-        types: Set<String>,
+        taskTypes: Set<String>,
         atMost: Duration,
     ) {
-        val waiter = WaitingWorker(types)
+        val waiter = WaitingWorker(taskTypes)
         waiters += waiter
         try {
             withTimeoutOrNull(atMost.toMillis()) { waiter.woken.await() }
@@ -136,9 +146,9 @@ public class PostgresNotifyWorkerWakeUpStrategy private constructor(
     }
 
     /** Wakes every waiter that handles the announced type; an empty payload wakes everyone. */
-    private fun wakeWaitingWorkers(type: String?) {
+    private fun wakeWaitingWorkers(taskType: String?) {
         waiters.forEach { waiter ->
-            if (type.isNullOrEmpty() || type in waiter.types) waiter.woken.complete(Unit)
+            if (taskType.isNullOrEmpty() || taskType in waiter.taskTypes) waiter.woken.complete(Unit)
         }
     }
 
@@ -165,7 +175,14 @@ public class PostgresNotifyWorkerWakeUpStrategy private constructor(
         @JvmField
         public val DEFAULT_LIVENESS_INTERVAL: Duration = Duration.ofSeconds(30)
 
-        /** Starts listening on [channel] and returns the running instance. */
+        /**
+         * Starts listening on [channel] and returns the running instance.
+         *
+         * @param dataSource opens the one connection that listens; a plain driver data source, not a pool that evicts
+         *   idle connections.
+         * @param livenessInterval how long the connection may be silent before the server is asked whether it still
+         *   answers; longer than zero, 30 seconds by default.
+         */
         @JvmStatic
         @JvmOverloads
         public fun start(
@@ -183,7 +200,14 @@ public class PostgresNotifyWorkerWakeUpStrategy private constructor(
             return PostgresNotifyWorkerWakeUpStrategy(dataSource, channel, livenessInterval).also { it.thread.start() }
         }
 
-        /** Starts listening on the channel the trigger of [taskTable] announces on. */
+        /**
+         * Starts listening on the channel the trigger of [taskTable] announces on.
+         *
+         * @param dataSource opens the one connection that listens; a plain driver data source, not a pool that evicts
+         *   idle connections.
+         * @param livenessInterval how long the connection may be silent before the server is asked whether it still
+         *   answers; longer than zero, 30 seconds by default.
+         */
         @JvmStatic
         @JvmOverloads
         public fun start(

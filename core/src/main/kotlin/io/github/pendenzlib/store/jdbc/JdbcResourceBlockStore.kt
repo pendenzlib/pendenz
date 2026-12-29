@@ -6,7 +6,12 @@ import io.github.pendenzlib.store.ResourceBlockStore
 import io.github.pendenzlib.store.StoreTransaction
 import java.time.Instant
 
-/** The [ResourceBlockStore] half of [JdbcTaskStore] (ADR 0035). */
+/**
+ * The [ResourceBlockStore] half of [JdbcTaskStore] (ADR 0035).
+ *
+ * @param sql the statements of the dialect for the table.
+ * @param columns the names of the table's columns, to read them from a result.
+ */
 internal class JdbcResourceBlockStore(
     private val sql: ResourceBlockSql,
     private val columns: ResourceBlockColumnMapping,

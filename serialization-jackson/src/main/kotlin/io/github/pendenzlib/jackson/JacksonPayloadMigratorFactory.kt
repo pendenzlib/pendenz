@@ -17,9 +17,10 @@ import java.util.function.UnaryOperator
  */
 public object JacksonPayloadMigratorFactory {
     /**
-     * A migrator that hands the JSON object stored in [column], `payload`
-     * by default, to [rewrite] and stores what comes back. Other columns
-     * stay.
+     * A migrator that hands the JSON object stored in [column], `payload` by default, to [rewrite] and gives what comes
+     * back to the next migrator or the codec; the row in the table is not changed. Other columns stay.
+     *
+     * @param mapper reads the stored document and writes the new one; a plain `JsonMapper` by default.
      */
     @JvmStatic
     @JvmOverloads
@@ -36,6 +37,11 @@ public object JacksonPayloadMigratorFactory {
     /**
      * Like [createJsonMigrator] for any JSON document, an array included, as the codec
      * stores a `List` payload.
+     *
+     * @param mapper reads the stored document and writes the new one; a plain `JsonMapper` by default.
+     * @param column the payload column with the document; `payload` by default.
+     * @param rewrite gets the document in the form of the version this migrator starts from and returns that of the
+     *   next version; the row in the table is not changed.
      */
     @JvmStatic
     @JvmOverloads

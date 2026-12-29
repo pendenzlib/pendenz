@@ -10,10 +10,10 @@ import kotlin.coroutines.CoroutineContext
  * that [ConnectionProvider.runInTransaction] or [ConnectionProvider.runInReadTransaction] is called for.
  *
  * A worker puts it into the coroutine context of the calls for its own transactions, with the value of
- * [WorkerOptions.transactionTimeout]. [DataSourceConnectionProvider] applies it. A provider that opens
- * transactions of its own finds it with `currentCoroutineContext()[TransactionTimeLimit]`; one that wraps
- * another provider has nothing to do. Null means no limit, as for the calls of the application and for
- * transactions in which a query of the application runs. See ADR 0084.
+ * [WorkerOptions.transactionTimeout]. [DataSourceConnectionProvider] applies it. A provider that opens transactions of
+ * its own finds it with `currentCoroutineContext()[TransactionTimeLimit]`; one that wraps another provider has nothing
+ * to do. Without it in the context there is no limit, as for the calls of the application and for transactions in which
+ * a query of the application runs. See ADR 0084.
  *
  * @property duration the limit, longer than zero.
  * @throws IllegalArgumentException when [duration] is zero or negative.

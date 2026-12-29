@@ -18,10 +18,14 @@ import java.time.Instant
  *
  * A pass sets aside at most [TaskPromoter.MAX_PROMOTED_PER_PASS] rows and ends when the
  * worker has [TaskPromoter.MAX_SET_ASIDE] set aside.
+ *
+ * @param taskStore opens a transaction for every half that is tried.
+ * @param taskPromoter holds the batch of the failed poll and the rows that are set aside.
+ * @param clock gives the time a pass begins and the time until which a row is set aside.
  */
 internal class PromotionRepairPassFactory<ID : Any>(
-    private val store: TaskStore<ID>,
-    private val promoter: TaskPromoter<ID>,
+    private val taskStore: TaskStore<ID>,
+    private val taskPromoter: TaskPromoter<ID>,
     private val clock: Clock,
 ) {
     /** What decides about the passes of one poll, which may be repeated several times. */
@@ -29,11 +33,11 @@ internal class PromotionRepairPassFactory<ID : Any>(
 
     /** The passes that follow one poll and its repetitions. */
     inner class PromotionRepairPassRunner {
-        private var passes = 0
-        private var lastPromoted = 0
+        private var passCount = 0
+        private var lastPromotedRowCount = 0
 
         /** The rows every pass of this poll has set aside; their time aside begins anew when a pass ends. */
-        private val setAside = ArrayList<ID>()
+        private val setAsideIds = ArrayList<ID>()
 
         /**
          * Runs a pass after a poll that failed at the promotion with
@@ -46,39 +50,43 @@ internal class PromotionRepairPassFactory<ID : Any>(
         suspend fun runPass(failure: Exception): Boolean {
             val now = clock.instant()
             // Taken before anything can throw, so the ids are not kept when no pass follows
-            val batch = promoter.takeFailedBatch()
+            val batch = taskPromoter.takeFailedBatch()
             // After a pass that promoted a row the database writes, so what is left are refusals of rows
-            val mayFollow = passes == 0 || (lastPromoted > 0 && passes < TaskPromoter.MAX_PASSES_IN_A_ROW)
+            val mayFollow = passCount == 0 || (lastPromotedRowCount > 0 && passCount < TaskPromoter.MAX_PASSES_IN_A_ROW)
             val noPass =
                 when {
                     !RefusedWriteDetector.isRowError(failure) -> failure
-                    promoter.isAtBound -> PromotionLimitException(failure)
+                    taskPromoter.isAtBound -> PromotionLimitException(failure)
                     !mayFollow -> failure
                     else -> null
                 }
             if (noPass != null) throw noPass
-            promoter.logFailedPoll(failure, batch.size, now)
+            taskPromoter.logFailedPoll(failure, batch.size, now)
             val pass = PromotionRepairPass(now)
             try {
                 pass.promote(batch)
             } finally {
                 // Also the rows of the passes before: several passes in a row can outlast a short time aside
-                setAside += pass.setAside
-                promoter.restartTimeAside(setAside, clock.instant())
+                setAsideIds += pass.setAsideIds
+                taskPromoter.restartTimeAside(setAsideIds, clock.instant())
             }
-            passes++
-            lastPromoted = pass.promoted
-            return !pass.stopped
+            passCount++
+            lastPromotedRowCount = pass.promotedRowCount
+            return !pass.isStopped
         }
     }
 
-    /** One pass over the batch of a failed poll. */
+    /**
+     * One pass over the batch of a failed poll.
+     *
+     * @param now the time the pass began; every half is promoted as of it.
+     */
     private inner class PromotionRepairPass(
         private val now: Instant,
     ) {
-        var promoted = 0
-        var stopped = false
-        val setAside = ArrayList<ID>()
+        var promotedRowCount = 0
+        var isStopped = false
+        val setAsideIds = ArrayList<ID>()
 
         /**
          * Promotes [ids] in halves, or alone when it is one. Returns false
@@ -100,12 +108,12 @@ internal class PromotionRepairPassFactory<ID : Any>(
                     true
                 }
 
-                setAside.size >= TaskPromoter.MAX_PROMOTED_PER_PASS || promoter.isAtBound -> {
+                setAsideIds.size >= TaskPromoter.MAX_PROMOTED_PER_PASS || taskPromoter.isAtBound -> {
                     false
                 }
 
                 !currentCoroutineContext().isActive -> {
-                    stopped = true
+                    isStopped = true
                     false
                 }
 
@@ -118,10 +126,10 @@ internal class PromotionRepairPassFactory<ID : Any>(
         private suspend fun promoteInTransaction(ids: List<ID>): Boolean =
             try {
                 // The transaction runs to its end even when the worker is being cancelled, like the poll's
-                promoted +=
+                promotedRowCount +=
                     withContext(NonCancellable) {
-                        store.runInTransaction { transaction ->
-                            store.promote(transaction, ids, now)
+                        taskStore.runInTransaction { transaction ->
+                            taskStore.promote(transaction, ids, now)
                         }
                     }
                 true
@@ -130,8 +138,8 @@ internal class PromotionRepairPassFactory<ID : Any>(
             } catch (exception: Exception) {
                 if (!RefusedWriteDetector.isRowError(exception)) throw exception
                 if (ids.size == 1) {
-                    promoter.setAside(ids.single(), now, exception)
-                    setAside += ids.single()
+                    taskPromoter.setAside(ids.single(), now, exception)
+                    setAsideIds += ids.single()
                     true
                 } else {
                     promote(ids)

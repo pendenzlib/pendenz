@@ -757,10 +757,10 @@ class HoldTest {
                 object : TaskListener<Long> {
                     override fun onHeld(
                         id: Long,
-                        type: String,
+                        taskType: String,
                         reason: String,
                     ) {
-                        events += "held $type #$id: $reason"
+                        events += "held $taskType #$id: $reason"
                     }
 
                     override fun onOperatorMove(move: OperatorMove<Long>) {

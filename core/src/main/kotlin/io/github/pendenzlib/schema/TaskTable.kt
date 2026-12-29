@@ -36,7 +36,13 @@ public class TaskTable<ID : Any>
         public companion object {
             public const val DEFAULT_NAME: String = "pendenz_task"
 
-            /** A mapping with `bigint` ids, the default. */
+            /**
+             * A mapping with `bigint` ids, the default.
+             *
+             * @param name the table's name, with its schema where the search path does not find it; `pendenz_task` by
+             *   default.
+             * @param columnMapping the names of the table's columns; those of the generated DDL by default.
+             */
             public operator fun invoke(
                 name: String = DEFAULT_NAME,
                 columnMapping: TaskColumnMapping = TaskColumnMapping(),
@@ -67,7 +73,7 @@ public class TaskTable<ID : Any>
  * @property payloadVersion the schema version of the payload, see ADR 0010.
  * @property finishedAt when the task last reached SUCCEEDED, FAILED or CANCELLED; cleared when it moves
  *   on again, null while it has not. See ADR 0011.
- * @property lane the fairness group within a type, null for single tasks. See ADR 0015.
+ * @property lane the fairness group within a type; the tasks with null form one group. See ADR 0015.
  * @property priority higher runs first, 0 by default. See ADR 0015.
  * @property resource what the task runs against, for concurrency limits; null for none. See ADR 0017.
  * @property resumedBy who resumed the task from ON_HOLD, null while nobody has. See ADR 0054.
@@ -151,6 +157,8 @@ public class TaskColumnMapping(
      * arguments; every column not given keeps the name of the mapping it
      * started from, the defaults for [TaskColumnMapping.builder]. The names are
      * checked when [build] is called.
+     *
+     * @param columnMapping what the builder starts from; a name that is not set stays as it is.
      */
     @Suppress("TooManyFunctions") // one setter per mapped concept, the concepts dictate the count
     public class Builder internal constructor(

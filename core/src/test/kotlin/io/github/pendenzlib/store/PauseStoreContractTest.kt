@@ -23,7 +23,7 @@ abstract class PauseStoreContractTest : StoreContract() {
 
         private suspend fun rows(): List<String> =
             store.runInTransaction { transaction ->
-                pauses.readPauses(transaction).map { "${it.type} ${it.reason} ${it.pausedBy} ${it.pausedAt}" }
+                pauses.readPauses(transaction).map { "${it.taskType} ${it.reason} ${it.pausedBy} ${it.pausedAt}" }
             }
 
         @Test

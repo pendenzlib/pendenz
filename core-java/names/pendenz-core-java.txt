@@ -11,12 +11,19 @@ BlockingTaskInterceptorChain
 BlockingTaskInterceptorChain.proceed
 BlockingTaskInterceptorRunner
 BlockingTaskInterceptorRunner.callInterceptor
+BlockingTaskInterceptorRunner.completedCall: CompletedCallResult<R>?
 BlockingTaskInterceptorRunner.formatInterceptorName
+BlockingTaskInterceptorRunner.handlerCall: () -> R
+BlockingTaskInterceptorRunner.interceptors: List<BlockingTaskInterceptor<ID>>
 BlockingTaskInterceptorRunner.run
 BlockingTaskInterceptorRunner.runHandler
+BlockingTaskInterceptorRunner.taskContext: TaskContext<ID>
+BlockingTaskInterceptorRunner.thrown: Throwable?
 CompletedCallResult
+CompletedCallResult.value: T
 CyclesJava
 CyclesJava.cancel
+CyclesJava.cycles: CycleService<ID>
 CyclesJava.find
 CyclesJava.pause
 CyclesJava.plan
@@ -37,6 +44,7 @@ JavaTaskHandler.handle
 PausesJava
 PausesJava.pauseQueue
 PausesJava.pauseType
+PausesJava.pauses: PauseService
 PausesJava.readPauses
 PausesJava.resumeQueue
 PausesJava.resumeType
@@ -57,17 +65,22 @@ PendenzJava.Builder.enableRecurringCycles
 PendenzJava.Builder.enableResourceBlocks
 PendenzJava.Builder.enableResourceLimits
 PendenzJava.Builder.enableResourceRates
+PendenzJava.Builder.handlerDispatcher: CoroutineDispatcher
 PendenzJava.Builder.handlerExecutor
 PendenzJava.Builder.inMemory
+PendenzJava.Builder.inner: Pendenz.Builder<ID>
 PendenzJava.Builder.interceptor
+PendenzJava.Builder.interceptors
 PendenzJava.Builder.lastErrorFormatter
 PendenzJava.Builder.listener
 PendenzJava.Builder.register
+PendenzJava.Builder.registrations
 PendenzJava.Builder.schedule
 PendenzJava.Builder.store
 PendenzJava.Builder.workerId
 PendenzJava.asKotlin
 PendenzJava.builder
+PendenzJava.callScope
 PendenzJava.cancel
 PendenzJava.checkOpen
 PendenzJava.complete
@@ -79,8 +92,11 @@ PendenzJava.find
 PendenzJava.findAsync
 PendenzJava.getWorkerStates
 PendenzJava.hold
+PendenzJava.isClosed
+PendenzJava.log
 PendenzJava.measureClockDifference
 PendenzJava.pauses
+PendenzJava.pendenz: Pendenz<ID>
 PendenzJava.readBacklog
 PendenzJava.readExecutionTimeouts
 PendenzJava.readSchedules
@@ -91,10 +107,13 @@ PendenzJava.restart
 PendenzJava.resume
 PendenzJava.runMaintenance
 PendenzJava.runPending
+PendenzJava.scope
 PendenzJava.setExecutionTimeout
 PendenzJava.startWorker
+PendenzJava.uncaughtExceptionHandler
 PendenzJava.wrap
 PendenzSqlException
+PendenzSqlException.sqlState: String?
 ResourcesJava
 ResourcesJava.block
 ResourcesJava.readBlocks
@@ -102,11 +121,15 @@ ResourcesJava.readLimits
 ResourcesJava.readRates
 ResourcesJava.removeLimit
 ResourcesJava.removeRate
+ResourcesJava.resources: ResourceService
 ResourcesJava.setLimit
 ResourcesJava.setRate
 ResourcesJava.unblock
 WorkerHandle
+WorkerHandle.isRunning: Boolean
+WorkerHandle.isStopRequested: Boolean
 WorkerHandle.stop
+WorkerHandle.workerJob: Job
 asConnectionProvider
 asResultHandler
 asTaskHandler

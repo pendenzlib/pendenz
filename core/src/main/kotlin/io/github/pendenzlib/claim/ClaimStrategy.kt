@@ -13,7 +13,11 @@ import io.github.pendenzlib.store.ClaimedTask
  * `FairClaimStrategy` is the default; `FifoClaimStrategy` is arrival order.
  */
 public interface ClaimStrategy {
-    /** Claims up to [ClaimRequest.limit] due tasks through [claimContext]. */
+    /**
+     * Claims up to [ClaimRequest.limit] due tasks through [claimContext].
+     *
+     * @param request how many tasks may be claimed and of which types, with the batch size of each.
+     */
     public fun <ID : Any> claim(
         claimContext: ClaimContext<ID>,
         request: ClaimRequest,
@@ -35,7 +39,7 @@ public interface ClaimContext<ID : Any> {
         limit: Int,
     ): List<ClaimedTask<ID>>
 
-    /** Claims up to [limit] of the oldest due tasks of [ClaimRequest.types], whatever their lane. */
+    /** Claims up to [limit] of the oldest due tasks of [ClaimRequest.taskTypes], whatever their lane. */
     public fun claimOldest(limit: Int): List<ClaimedTask<ID>>
 }
 
@@ -51,10 +55,10 @@ public class ClaimRequest(
     public val limit: Int,
 ) {
     /** The task types the worker handles and that are not paused. */
-    public val types: Set<String> get() = batchSizeByType.keys
+    public val taskTypes: Set<String> get() = batchSizeByType.keys
 
-    /** The batch size of [type], 1 when unknown. */
-    public fun getBatchSizeOf(type: String): Int = batchSizeByType[type] ?: 1
+    /** The batch size of [taskType], 1 when unknown. */
+    public fun getBatchSizeOf(taskType: String): Int = batchSizeByType[taskType] ?: 1
 }
 
 /**
@@ -93,14 +97,14 @@ public class FairClaimStrategy : ClaimStrategy {
         claimContext: ClaimContext<ID>,
         request: ClaimRequest,
     ): List<ClaimedTask<ID>> {
-        if (request.limit <= 0 || request.types.isEmpty()) return emptyList()
+        if (request.limit <= 0 || request.taskTypes.isEmpty()) return emptyList()
         val poll = PollState<ID>(request.limit)
         val tiers = claimContext.readDueGroups().groupBy { it.priority }.toSortedMap(reverseOrder())
         for (tier in tiers.values) {
             claimRoundRobin(claimContext, request, tier, poll)
             if (poll.isDone) break
         }
-        return poll.claimed
+        return poll.claimedTasks
     }
 
     private fun <ID : Any> claimRoundRobin(
@@ -112,26 +116,30 @@ public class FairClaimStrategy : ClaimStrategy {
         val rotation = ArrayDeque(rotateAfterLastVisited(groups))
         while (!poll.isDone && rotation.isNotEmpty()) {
             val group = rotation.removeFirst()
-            val batch = minOf(request.getBatchSizeOf(group.type), poll.freeCount)
+            val batch = minOf(request.getBatchSizeOf(group.taskType), poll.freeCount)
             val taken = claimContext.claimFromGroup(group, batch)
             lastVisited = group
             if (taken.isEmpty()) {
                 poll.emptyVisits++
             } else {
-                poll.claimed += taken
+                poll.claimedTasks += taken
                 rotation.addLast(group)
             }
         }
     }
 
-    /** What one poll has claimed, and how many of its visits claimed nothing; both end it. */
+    /**
+     * What one poll has claimed, and how many of its visits claimed nothing; both end it.
+     *
+     * @param limit how many tasks the poll may claim at most.
+     */
     private class PollState<ID : Any>(
         private val limit: Int,
     ) {
-        val claimed = ArrayList<ClaimedTask<ID>>(limit)
+        val claimedTasks = ArrayList<ClaimedTask<ID>>(limit)
         var emptyVisits = 0
-        val freeCount get() = limit - claimed.size
-        val isDone get() = claimed.size >= limit || emptyVisits >= limit
+        val freeCount get() = limit - claimedTasks.size
+        val isDone get() = claimedTasks.size >= limit || emptyVisits >= limit
     }
 
     /**
@@ -149,6 +157,6 @@ public class FairClaimStrategy : ClaimStrategy {
 
     private companion object {
         /** The order of [ClaimContext.readDueGroups] within one tier: type, then lane with the singles last. */
-        val GROUP_ORDER: Comparator<ClaimGroup> = compareBy<ClaimGroup> { it.type }.thenBy(nullsLast()) { it.lane }
+        val GROUP_ORDER: Comparator<ClaimGroup> = compareBy<ClaimGroup> { it.taskType }.thenBy(nullsLast()) { it.lane }
     }
 }

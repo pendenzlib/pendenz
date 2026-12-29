@@ -7,9 +7,9 @@ import io.github.pendenzlib.store.CycleRecurrenceStore
  * the order listed per statement. The interval binds as whole milliseconds
  * or null.
  *
- * The statements that return rows return the type, enabled, cron, zone and
- * anchor columns, the interval in milliseconds as [INTERVAL_MILLIS_ALIAS] and the months
- * of the interval, years counted as twelve, as [INTERVAL_MONTHS_ALIAS].
+ * [readRecurrences] and [lockEnabledRecurrence] return the type, enabled, cron, zone and anchor columns, the interval
+ * in milliseconds as [INTERVAL_MILLIS_ALIAS] and the months of the interval, years counted as twelve, as
+ * [INTERVAL_MONTHS_ALIAS].
  *
  * @property setRecurrence binds type, enabled, the interval, cron, zone, anchor; inserts, or updates every one
  *   of them, so that a rule without an anchor clears the anchor of the row (ADR 0069).
@@ -20,8 +20,8 @@ import io.github.pendenzlib.store.CycleRecurrenceStore
  *   the type column of those whose row is switched on and that have no cycle of their type, with the prefix and the
  *   type as creator, that has not ended, by type.
  * @property lockEnabledRecurrence binds type; locks the row until the transaction ends if it is switched on, skipping a
- *   row another transaction holds, and returns it. It writes the row without a change, so that under
- *   `REPEATABLE READ` a transaction that began to read before another one planned fails (ADR 0059).
+ *   row another transaction holds, and returns it. It writes the row without a change, so that under `REPEATABLE READ`
+ *   a transaction fails that began to read before another one planned a cycle for the type (ADR 0059).
  */
 public class CycleRecurrenceSql(
     public val setRecurrence: String,

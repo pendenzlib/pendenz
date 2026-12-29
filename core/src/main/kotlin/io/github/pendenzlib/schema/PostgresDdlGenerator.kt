@@ -24,6 +24,8 @@ public object PostgresDdlGenerator {
      * [types], plus the index the claim query relies on and the unique index
      * for idempotency keys. Without types the table gets the default JSON
      * payload column.
+     *
+     * @param taskTable the name of the table and of its columns.
      */
     @JvmStatic
     public fun createTable(
@@ -36,6 +38,8 @@ public object PostgresDdlGenerator {
      * or by status change, on the channel [resolveNotifyChannel] names, with the
      * task type as the payload. Opt-in: run it beside [createTable] when
      * workers use `pendenz-postgres-notify`. See ADR 0014.
+     *
+     * @param taskTable the table the trigger is created on; function, trigger and channel are named after it.
      */
     @JvmStatic
     public fun createNotifyTrigger(taskTable: TaskTable<*>): String {
@@ -62,7 +66,11 @@ public object PostgresDdlGenerator {
             """.trimMargin()
     }
 
-    /** `CREATE TABLE` for the resource limit table (ADR 0017). */
+    /**
+     * `CREATE TABLE` for the resource limit table (ADR 0017).
+     *
+     * @param table the name of the table and of its columns.
+     */
     @JvmStatic
     public fun createResourceLimitTable(table: ResourceLimitTable): String {
         val columns = table.columnMapping
@@ -83,6 +91,8 @@ public object PostgresDdlGenerator {
      * so the table stays small and needs no index beyond its key. The name is
      * twice as wide as the resource of a task, because a reported resource is
      * written with its wildcards escaped (ADR 0077).
+     *
+     * @param table the name of the table and of its columns.
      */
     @JvmStatic
     public fun createResourceBlockTable(table: ResourceBlockTable): String {
@@ -98,7 +108,11 @@ public object PostgresDdlGenerator {
             """.trimMargin()
     }
 
-    /** `CREATE TABLE` for a resource rate table (ADR 0040). */
+    /**
+     * `CREATE TABLE` for a resource rate table (ADR 0040).
+     *
+     * @param table the name of the table and of its columns.
+     */
     @JvmStatic
     public fun createResourceRateTable(table: ResourceRateTable): String {
         val columns = table.columnMapping
@@ -117,6 +131,8 @@ public object PostgresDdlGenerator {
     /**
      * `CREATE TABLE` for the execution timeout table (ADR 0060): one row per task type with an interval of
      * a fixed length, at least one millisecond.
+     *
+     * @param table the name of the table and of its columns.
      */
     @JvmStatic
     public fun createExecutionTimeoutTable(table: ExecutionTimeoutTable): String {
@@ -135,6 +151,8 @@ public object PostgresDdlGenerator {
     /**
      * `CREATE TABLE` for the pause table (ADR 0087): one row per paused task type, or one with `*` for the whole
      * queue. Every poll reads it whole, so it needs no index beyond its key.
+     *
+     * @param table the name of the table and of its columns.
      */
     @JvmStatic
     public fun createPauseTable(table: PauseTable): String {
@@ -153,6 +171,8 @@ public object PostgresDdlGenerator {
     /**
      * `CREATE TABLE` for the recurrence table of the cycles (ADR 0059, ADR 0069): one row per task type with
      * either an interval of a fixed length, alone or with an anchor, or a cron expression.
+     *
+     * @param table the name of the table and of its columns.
      */
     @JvmStatic
     public fun createCycleRecurrenceTable(table: CycleRecurrenceTable): String {
@@ -182,6 +202,8 @@ public object PostgresDdlGenerator {
      * `CREATE TABLE` for the start table of the rate limits (ADR 0040), with
      * an index on the start time: the poll reads the starts inside the
      * longest window, the maintenance sweep deletes the older ones.
+     *
+     * @param table the name of the table and of its columns.
      */
     @JvmStatic
     public fun createResourceStartTable(table: ResourceStartTable): String {
@@ -205,6 +227,8 @@ public object PostgresDdlGenerator {
     /**
      * `CREATE TABLE` for a cycle table (ADR 0016), with a partial index on the planned cycles, which the pass
      * for cycles reads (ADR 0057).
+     *
+     * @param table the name of the table and of its columns, with the type of its ids.
      */
     @JvmStatic
     public fun createCycleTable(table: CycleTable<*>): String {
@@ -246,6 +270,9 @@ public object PostgresDdlGenerator {
      * `oldest_due_at` is the run time of the oldest `PENDING` task of the
      * cycle. It leaves out a `SCHEDULED` task whose run time has passed and
      * which no worker has promoted yet; `Backlog.oldestDueAt` counts it.
+     *
+     * @param taskTable the tasks that are counted.
+     * @param cycleTable the cycles, one row each; the view is named after it.
      */
     @JvmStatic
     public fun createCycleProgressView(
@@ -287,6 +314,8 @@ public object PostgresDdlGenerator {
      * underscores replaced, so `billing.task` announces on `pendenz_billing_task`.
      * A name longer than PostgreSQL's 63 bytes is cut and given a hash of the
      * table name, so trigger and listener still meet (ADR 0028).
+     *
+     * @param taskTable the table whose name gives the channel.
      */
     @JvmStatic
     public fun resolveNotifyChannel(taskTable: TaskTable<*>): String =
@@ -295,6 +324,9 @@ public object PostgresDdlGenerator {
     /**
      * `CREATE TABLE` for the queue's columns and the given payload columns, followed by [createIndexes].
      *
+     * @param taskTable the name of the table and of its columns.
+     * @param payloadColumns the columns of the task types that use the table, after those of the queue; an empty
+     *   collection adds none.
      * @throws IllegalArgumentException when a payload column has the name of a column of the queue.
      */
     @JvmStatic
@@ -347,6 +379,8 @@ public object PostgresDdlGenerator {
      * the table: claim, due tasks, running tasks, cancelled tasks whose
      * handler still holds the lock, lanes, retention, creator, correlation
      * and the unique index for idempotency keys.
+     *
+     * @param taskTable the table the indexes are created on, with its column names.
      */
     @JvmStatic
     public fun createIndexes(taskTable: TaskTable<*>): String {
@@ -374,19 +408,23 @@ public object PostgresDdlGenerator {
         val running = createStatusCondition(TaskStatus.RUNNING)
         // Cancelled while running, the handler not yet returned (ADR 0031). `locked_by`, not `locked_until`, in
         // the predicate: the heartbeat writes only `locked_until` and stays a HOT update.
-        val held = "${createStatusCondition(TaskStatus.CANCELLED)} AND ${columns.lockedBy} IS NOT NULL"
-        val finished = createStatusCondition(FINISHED_STATUSES)
+        val cancelledLockCondition = "${createStatusCondition(
+            TaskStatus.CANCELLED,
+        )} AND ${columns.lockedBy} IS NOT NULL"
+        val finishedCondition = createStatusCondition(FINISHED_STATUSES)
         val creatorOrder = "${columns.createdBy}, ${columns.createdAt} DESC, ${columns.id} DESC"
         return """
             |CREATE INDEX ${quoteIndexName("_claim_idx")} ON $quotedTable ($claimColumns) INCLUDE (${columns.resource});
             |CREATE INDEX ${quoteIndexName("_due_idx")} ON $quotedTable (${columns.runAt}) WHERE $due;
             |CREATE INDEX ${quoteIndexName("_running_idx")} ON $quotedTable (${columns.resource}) WHERE $running;
-            |CREATE INDEX ${quoteIndexName("_held_idx")} ON $quotedTable (${columns.resource}) WHERE $held;
+            |CREATE INDEX ${quoteIndexName(
+            "_held_idx",
+        )} ON $quotedTable (${columns.resource}) WHERE $cancelledLockCondition;
             |CREATE INDEX ${quoteIndexName("_lane_idx")}
             |    ON $quotedTable (${columns.lane}, ${columns.status}) WHERE ${columns.lane} IS NOT NULL;
             |CREATE INDEX ${quoteIndexName(
             "_retention_idx",
-        )} ON $quotedTable (${columns.type}, ${columns.finishedAt}) WHERE $finished;
+        )} ON $quotedTable (${columns.type}, ${columns.finishedAt}) WHERE $finishedCondition;
             |CREATE INDEX ${quoteIndexName(
             "_creator_idx",
         )} ON $quotedTable ($creatorOrder) WHERE ${columns.createdBy} IS NOT NULL;
@@ -460,8 +498,8 @@ internal object SqlIdentifierQuoter {
         base: String,
         suffix: String,
     ): String {
-        val full = prefix + base + suffix
-        if (full.calculateUtf8Size() <= MAX_IDENTIFIER_BYTES) return full
+        val fullIdentifier = prefix + base + suffix
+        if (fullIdentifier.calculateUtf8Size() <= MAX_IDENTIFIER_BYTES) return fullIdentifier
         val hash = "_" + calculateSha256(base).take(HASH_LENGTH)
         val budget = MAX_IDENTIFIER_BYTES - prefix.calculateUtf8Size() - hash.length - suffix.calculateUtf8Size()
         require(budget > 0) { "prefix and suffix leave no room for the table name: $prefix...$suffix" }
@@ -474,9 +512,9 @@ internal object SqlIdentifierQuoter {
     private fun String.cutToBytes(bytes: Int): String {
         val cut = StringBuilder()
         for (codePoint in codePoints()) {
-            val next = String(Character.toChars(codePoint))
-            if ((cut.toString() + next).calculateUtf8Size() > bytes) break
-            cut.append(next)
+            val nextCharacter = String(Character.toChars(codePoint))
+            if ((cut.toString() + nextCharacter).calculateUtf8Size() > bytes) break
+            cut.append(nextCharacter)
         }
         return cut.toString()
     }

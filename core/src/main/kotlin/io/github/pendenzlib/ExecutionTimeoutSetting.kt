@@ -8,7 +8,7 @@ import java.time.Duration
  * Operators write the table with SQL, so a row can hold what a worker
  * cannot use; [isUsable] tells.
  *
- * @property type the name of the task type.
+ * @property taskType the name of the task type.
  * @property timeout how long one run of a handler of the type may take.
  * @property isCalendarBased whether the interval of the row has months or years, whose length depends on a date;
  *   [timeout] is then not what the row means.
@@ -16,7 +16,7 @@ import java.time.Duration
 public class ExecutionTimeoutSetting
     @JvmOverloads
     constructor(
-        public val type: String,
+        public val taskType: String,
         public val timeout: Duration,
         public val isCalendarBased: Boolean = false,
     ) {
@@ -28,7 +28,7 @@ public class ExecutionTimeoutSetting
             get() = !isCalendarBased && timeout >= MIN_TIMEOUT
 
         override fun toString(): String =
-            "ExecutionTimeoutSetting(type=$type, timeout=$timeout, isCalendarBased=$isCalendarBased)"
+            "ExecutionTimeoutSetting(taskType=$taskType, timeout=$timeout, isCalendarBased=$isCalendarBased)"
 
         internal companion object {
             /** The bound of ADR 0039: `withTimeout` counts in whole milliseconds. */

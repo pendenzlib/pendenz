@@ -10,11 +10,15 @@ import org.slf4j.LoggerFactory
 /**
  * Reads the payload that a claim left out because of its size, once the claim is committed, so that a payload
  * that does not fit into the memory is a failed attempt and does not roll the claim back (ADR 0085).
+ *
+ * @param workerId names the worker in the log.
+ * @param taskStore reads the payload columns of the claimed row.
+ * @param workerOptions gives the lock timeout, half of which bounds the repeats of the read.
  */
 internal class LeftOutPayloadReader<ID : Any>(
     private val workerId: String,
-    private val store: TaskStore<ID>,
-    private val options: WorkerOptions,
+    private val taskStore: TaskStore<ID>,
+    private val workerOptions: WorkerOptions,
 ) {
     private val log = LoggerFactory.getLogger(LeftOutPayloadReader::class.java)
     private val lockWaitRetryRunner = LockWaitRetryRunner(workerId)
@@ -26,7 +30,7 @@ internal class LeftOutPayloadReader<ID : Any>(
      */
     @Suppress("TooGenericExceptionCaught") // whatever the store throws, the task is claimed and the attempt counted
     suspend fun read(task: ClaimedTask<ID>): Map<String, Any?>? {
-        var giveUpAt = System.nanoTime() + options.lockTimeout.toNanos() / 2
+        var giveUpAt = System.nanoTime() + workerOptions.lockTimeout.toNanos() / 2
         var pause = LockWaitRetryRunner.FIRST_PAUSE_MILLIS
         while (true) {
             try {
@@ -35,7 +39,7 @@ internal class LeftOutPayloadReader<ID : Any>(
                     onWaited = { giveUpAt += it },
                 ) {
                     // Not in a read transaction: a provider may send those to a replica that has not seen the claim
-                    store.runInTransaction { store.readPayload(it, task.id, task.version) }
+                    taskStore.runInTransaction { taskStore.readPayload(it, task.id, task.version) }
                 }
             } catch (exception: Exception) {
                 rethrowWhenStopped(exception)

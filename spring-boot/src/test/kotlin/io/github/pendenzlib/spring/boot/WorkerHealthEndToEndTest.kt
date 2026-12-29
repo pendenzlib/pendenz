@@ -524,11 +524,11 @@ class WorkerHealthEndToEndTest {
     /** Starts a coroutine beside the wait, supervised, and that coroutine throws. */
     private class WakeUpStrategyWithAFailingCoroutine : WorkerWakeUpStrategy {
         override suspend fun await(
-            types: Set<String>,
+            taskTypes: Set<String>,
             atMost: Duration,
         ) {
             supervisorScope { launch { error("the broker is gone") } }
-            WorkerWakeUpStrategy.POLLING.await(types, atMost)
+            WorkerWakeUpStrategy.POLLING.await(taskTypes, atMost)
         }
     }
 

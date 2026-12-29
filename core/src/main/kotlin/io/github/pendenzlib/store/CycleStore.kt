@@ -13,6 +13,8 @@ import java.time.Instant
  * Everything Pendenz does for cycles (ADR 0016): the cycle table, and bulk
  * operations on the tasks of one lane. Implemented by the stores beside
  * [TaskStore]; the JDBC store needs a cycle table mapping to be enabled.
+ *
+ * Every operation runs in the transaction it is given and ends none: whoever opened it commits it or rolls it back.
  */
 @Suppress("TooManyFunctions") // one function per thing the queue does to a cycle; splitting would hide that
 public interface CycleStore<ID : Any> {
@@ -33,13 +35,12 @@ public interface CycleStore<ID : Any> {
     ): ID
 
     /**
-     * Inserts one task per row of [querySql] into [lane], with the fixed
-     * columns given here and the payload [columns] of the task type taken
-     * from the query in their declared order. [resourceSql] is a SQL
-     * expression over the query's columns, aliased `q`, for the resource
-     * of each task; null uses the fixed resource. The parent of [taskTemplate],
-     * the task whose handler started the cycle, is written to every task
-     * (ADR 0047). Returns how many tasks were created.
+     * Inserts one task per row of [querySql] into [lane], with the payload [columns] of the task type taken from the
+     * query in their declared order. The other values of a new task come from [taskTemplate], whose id, payload, lane,
+     * idempotency key and preview are not used; the tasks have no preview. [resourceSql] is a SQL expression over the
+     * query's columns, aliased `q`, for the resource of each task; null uses the resource of [taskTemplate]. The parent
+     * of [taskTemplate], the task whose handler started the cycle, is written to every task (ADR 0047). Returns how
+     * many tasks were created.
      *
      * @throws UnsupportedOperationException when the store cannot run SQL, as the in-memory store.
      */
@@ -52,6 +53,7 @@ public interface CycleStore<ID : Any> {
         resourceSql: String?,
     ): Int
 
+    /** @param id the cycle to read; the result is null when there is none with this id. */
     public fun findCycle(
         transaction: StoreTransaction,
         id: ID,
@@ -95,6 +97,9 @@ public interface CycleStore<ID : Any> {
      * Moves a cycle to [toStatus] if it is still in one of [fromStatuses]; returns the
      * status the row left, read from the row it changed, or null when no
      * row changed (ADR 0032).
+     *
+     * @param id the cycle to move.
+     * @param now the finish time when [toStatus] is a final status.
      */
     public fun updateCycleStatus(
         transaction: StoreTransaction,
@@ -105,7 +110,7 @@ public interface CycleStore<ID : Any> {
     ): CycleStatus?
 
     /**
-     * The PLANNED cycles of [types] that are due at [now], in the order of their ids (ADR 0057): the cycle
+     * The PLANNED cycles of [taskTypes] that are due at [now], in the order of their ids (ADR 0057): the cycle
      * is not paused (ADR 0064), the start time is null or not after [now], and the cycle named as
      * predecessor is null or has ended as the row asks, FINISHED, or FINISHED or CANCELLED for
      * [AwaitedPredecessorEnd.ANY]. A predecessor one of whose tasks is
@@ -113,7 +118,7 @@ public interface CycleStore<ID : Any> {
      */
     public fun readDueCycles(
         transaction: StoreTransaction,
-        types: Collection<String>,
+        taskTypes: Collection<String>,
         now: Instant,
     ): List<DueCycle<ID>>
 
@@ -173,6 +178,10 @@ public interface CycleStore<ID : Any> {
      * Writes the three conditions of the cycle [id] in one statement if it is still PLANNED, waiting for a
      * transaction that holds the row; returns whether a row changed. A condition given as null is removed
      * (ADR 0057).
+     *
+     * @param startsAt the time before which the cycle does not start; null for no such condition.
+     * @param predecessorId the cycle it waits for; null for no such condition.
+     * @param awaitedPredecessorEnd how that cycle has to have ended; null without a predecessor.
      */
     public fun replanCycle(
         transaction: StoreTransaction,
@@ -193,7 +202,11 @@ public interface CycleStore<ID : Any> {
         now: Instant,
     ): Int
 
-    /** Gives back the tasks of [lane] that are held with exactly [reason]; returns how many. */
+    /**
+     * Gives back the tasks of [lane] that are held with exactly [reason]; returns how many.
+     *
+     * @param now decides between PENDING and SCHEDULED: a task whose run time is after it is SCHEDULED.
+     */
     public fun resumeLaneAfterPause(
         transaction: StoreTransaction,
         lane: String,
@@ -201,7 +214,11 @@ public interface CycleStore<ID : Any> {
         now: Instant,
     ): Int
 
-    /** Cancels every task of [lane] that is not finished; returns how many. */
+    /**
+     * Cancels every task of [lane] that is not finished; returns how many.
+     *
+     * @param now written as the finish time of the cancelled tasks.
+     */
     public fun cancelLane(
         transaction: StoreTransaction,
         lane: String,
@@ -231,20 +248,20 @@ public interface CycleStore<ID : Any> {
     ): List<FinishedCycle<ID>>
 
     /**
-     * Deletes up to [limit] finished or cancelled cycles of [type] that finished before
+     * Deletes up to [limit] finished or cancelled cycles of [taskType] that finished before
      * [finishedBefore], have no task left in their lane and are not the
      * predecessor of a PLANNED cycle (ADR 0057). Returns how many rows
      * went. Retention of the cycle row follows the type's rule (ADR 0016).
      */
     public fun deleteFinishedCycles(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
         finishedBefore: Instant,
         limit: Int,
     ): Int
 
     /**
-     * The cycle of [type] with the creator [createdBy] that a recurrence counts from, or null when there is
+     * The cycle of [taskType] with the creator [createdBy] that a recurrence counts from, or null when there is
      * none (ADR 0059): one that is PLANNED, ACTIVE or PAUSED before those that have ended, and among each
      * the one created last. The creation time comes from the clock of the queue that inserted the row, so
      * an ended cycle alone does not say that none is open. Locks nothing. The default refuses: a store
@@ -252,20 +269,20 @@ public interface CycleStore<ID : Any> {
      */
     public fun findNewestCycle(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
         createdBy: String,
     ): CycleRecord<ID>? =
         throw UnsupportedOperationException("${this::class.simpleName} does not support recurring cycles")
 
     /**
-     * When the cycle of [type] with the creator [createdBy] that ended last did so: the latest finish time
+     * When the cycle of [taskType] with the creator [createdBy] that ended last did so: the latest finish time
      * among those that are FINISHED or CANCELLED, null when none has ended (ADR 0059). A cycle that a
      * restart made ACTIVE again and that ended once more can be an older one than [findNewestCycle] returns.
      * Locks nothing. The default refuses: a store written before recurring cycles has none.
      */
     public fun findLatestCycleEnd(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
         createdBy: String,
     ): Instant? = throw UnsupportedOperationException("${this::class.simpleName} does not support recurring cycles")
 
@@ -296,11 +313,23 @@ public interface CycleStore<ID : Any> {
  * A cycle about to be inserted: ACTIVE with the time it started for a start, PLANNED with its conditions
  * and no start time for a plan (ADR 0057). [paused] is the mark of a planned cycle that the pass does not
  * start (ADR 0064); false for a start.
+ *
+ * @property id the id the caller chose; null lets the store generate one.
+ * @property taskType the name of the type of the cycle's tasks.
+ * @property description a text for people; null for none.
+ * @property createdAt the clock of the queue at the insert.
+ * @property createdBy who or what starts or plans the cycle; null when nobody is named.
+ * @property status ACTIVE or PLANNED.
+ * @property startsAt the time before which a planned cycle does not start; null for no such condition.
+ * @property predecessorId the cycle a planned cycle waits for; null for no such condition.
+ * @property awaitedPredecessorEnd how that cycle has to have ended; null without a predecessor.
+ * @property startedAt when the cycle got its tasks; null for a plan.
+ * @property paused whether a planned cycle is kept from starting until it is resumed; false for a start.
  */
 @Suppress("LongParameterList") // one parameter per column that an insert writes, by design
 public class NewCycle<ID : Any>(
     public val id: ID?,
-    public val type: String,
+    public val taskType: String,
     public val description: String?,
     public val createdAt: Instant,
     public val createdBy: String?,
@@ -312,18 +341,25 @@ public class NewCycle<ID : Any>(
     public val paused: Boolean,
 ) {
     public companion object {
-        /** A cycle that starts with its row: ACTIVE, without a plan, started at [startedAt]. */
+        /**
+         * A cycle that starts with its row: ACTIVE, without a plan, started at [startedAt].
+         *
+         * @param id the id the caller chose; null lets the store generate one.
+         * @param taskType the name of the type of the cycle's tasks.
+         * @param description a text for people; null for none.
+         * @param createdBy who or what starts the cycle; null when nobody is named.
+         */
         @JvmStatic
         public fun <ID : Any> started(
             id: ID?,
-            type: String,
+            taskType: String,
             description: String?,
             startedAt: Instant,
             createdBy: String?,
         ): NewCycle<ID> =
             NewCycle(
                 id,
-                type,
+                taskType,
                 description,
                 startedAt,
                 createdBy,
@@ -337,19 +373,30 @@ public class NewCycle<ID : Any>(
     }
 }
 
-/** A planned cycle that is due, as [CycleStore.readDueCycles] lists it: its id and its task type. */
+/**
+ * A planned cycle that is due, as [CycleStore.readDueCycles] lists it: its id and its task type.
+ *
+ * @property id the cycle to lock with [CycleStore.lockDueCycle] and to start.
+ * @property taskType the name of its task type, which has the source of its tasks.
+ */
 public class DueCycle<ID : Any>(
     public val id: ID,
-    public val type: String,
+    public val taskType: String,
 ) {
-    override fun toString(): String = "DueCycle(id=$id, type=$type)"
+    override fun toString(): String = "DueCycle(id=$id, taskType=$taskType)"
 }
 
-/** A planned cycle that [CycleStore.callOffSuccessors] has cancelled: its id, its task type and its creator. */
+/**
+ * A planned cycle that [CycleStore.callOffSuccessors] has cancelled: its id, its task type and its creator.
+ *
+ * @property id the cycle that is CANCELLED now.
+ * @property taskType the name of its task type.
+ * @property createdBy the creator of the plan, which names the rule it came from.
+ */
 public class CalledOffCycle<ID : Any>(
     public val id: ID,
-    public val type: String,
+    public val taskType: String,
     public val createdBy: String,
 ) {
-    override fun toString(): String = "CalledOffCycle(id=$id, type=$type, createdBy=$createdBy)"
+    override fun toString(): String = "CalledOffCycle(id=$id, taskType=$taskType, createdBy=$createdBy)"
 }

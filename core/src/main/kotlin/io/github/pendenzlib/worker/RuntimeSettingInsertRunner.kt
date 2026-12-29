@@ -11,23 +11,27 @@ import org.slf4j.LoggerFactory
  * Inserts what code declares when a worker starts, and repeats each insert every [WorkerOptions.pollInterval]
  * until it succeeds or the worker is stopped (ADR 0086). A failure is logged at most once per
  * [WorkerOptions.failureLogInterval]; an [Error] is the caller's.
+ *
+ * @param workerId names the worker in the log.
+ * @param settingSeeder inserts what is missing.
+ * @param workerOptions gives the pause between two tries and the interval of the failure log.
  */
 internal class RuntimeSettingInsertRunner(
     private val workerId: String,
-    private val seeder: RuntimeSettingSeeder<*>,
-    private val options: WorkerOptions,
+    private val settingSeeder: RuntimeSettingSeeder<*>,
+    private val workerOptions: WorkerOptions,
 ) {
     private val log = LoggerFactory.getLogger(RuntimeSettingInsertRunner::class.java)
-    private val failureLogLimiter = FailureLogLimiter(options.failureLogInterval)
+    private val failureLogLimiter = FailureLogLimiter(workerOptions.failureLogInterval)
 
     suspend fun insertLimitsAndRates() =
         runUntilSuccess("the declared limits and rates", "it claims no task until then") {
-            seeder.insertLimitsAndRates(options)
+            settingSeeder.insertLimitsAndRates(workerOptions)
         }
 
     suspend fun insertRecurrences() =
         runUntilSuccess("the declared recurrences of cycles", "its tasks run meanwhile") {
-            seeder.insertRecurrences(options)
+            settingSeeder.insertRecurrences(workerOptions)
         }
 
     /**
@@ -60,13 +64,13 @@ internal class RuntimeSettingInsertRunner(
                         workerId,
                         description,
                         failureEffect,
-                        options.pollInterval,
+                        workerOptions.pollInterval,
                         FailureLogLimiter.formatLeftOut(leftOut),
                         exception,
                     )
                 }
             }
-            delay(options.pollInterval.toMillis())
+            delay(workerOptions.pollInterval.toMillis())
         }
     }
 }

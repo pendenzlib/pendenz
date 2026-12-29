@@ -7,6 +7,9 @@ import io.github.pendenzlib.schema.TaskTable
 /**
  * The statements that find the due groups by walking the claim index from one group to the next, and the
  * question to the catalog whether the table has an index for it (ADR 0076).
+ *
+ * @param taskTable the table the statements read, and its claim index.
+ * @param filtersResources whether the statements leave out resources, with parameters for their names.
  */
 internal class PostgresDueGroupSql(
     private val taskTable: TaskTable<*>,
@@ -155,23 +158,23 @@ internal class PostgresDueGroupSql(
          */
         fun createResourceCondition(
             resource: String,
-            full: String,
+            fullResourcesSql: String,
             paused: String,
-            other: String,
-            blocked: String,
+            otherPatternsSql: String,
+            blockedPatternsSql: String,
         ): String =
             """
             |(candidate.$resource IS NULL OR (
-            |    candidate.$resource <> ALL ($full)
+            |    candidate.$resource <> ALL ($fullResourcesSql)
             |    AND NOT EXISTS (
             |        SELECT 1 FROM unnest($paused) AS paused(pattern)
             |        WHERE candidate.$resource LIKE paused.pattern AND NOT EXISTS (
-            |            SELECT 1 FROM unnest($other) AS other(pattern)
+            |            SELECT 1 FROM unnest($otherPatternsSql) AS other(pattern)
             |            WHERE length(other.pattern) > length(paused.pattern) AND candidate.$resource LIKE other.pattern
             |        )
             |    )
             |    AND NOT EXISTS (
-            |        SELECT 1 FROM unnest($blocked) AS blocked(pattern) WHERE candidate.$resource LIKE blocked.pattern
+            |        SELECT 1 FROM unnest($blockedPatternsSql) AS blocked(pattern) WHERE candidate.$resource LIKE blocked.pattern
             |    )
             |))
             """.trimMargin()

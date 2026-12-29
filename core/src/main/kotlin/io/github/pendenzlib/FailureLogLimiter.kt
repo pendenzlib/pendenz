@@ -13,17 +13,25 @@ import java.time.Duration
  *
  * One object per worker and component. The steps of a component run one after the other; the lock is for a
  * dispatcher that moves a coroutine between threads.
+ *
+ * @param interval how long a step writes no second entry after one; zero logs every failure.
+ * @param nanoTime the elapsed time in nanoseconds; a test passes one it controls.
  */
 internal class FailureLogLimiter(
     private val interval: Duration,
     private val nanoTime: () -> Long = System::nanoTime,
 ) {
+    /**
+     * @property loggedAtNanos when the step last wrote an entry, in the time of the limiter's `nanoTime`.
+     * @property leftOutCount how many failures of the step came after that entry, were not logged and have not been
+     *   reported by a success since.
+     */
     private class StepLogState(
-        var loggedAt: Long,
-        var leftOut: Long = 0,
+        var loggedAtNanos: Long,
+        var leftOutCount: Long = 0,
     )
 
-    private val steps = HashMap<String, StepLogState>()
+    private val stateByStep = HashMap<String, StepLogState>()
 
     /**
      * A failure of [step]. Returns how many failures were left out since the entry before when this one is
@@ -33,22 +41,22 @@ internal class FailureLogLimiter(
     fun recordFailure(step: String): Long? {
         if (interval.isZero) return 0
         val now = nanoTime()
-        val state = steps[step]
+        val state = stateByStep[step]
         return when {
             state == null -> {
-                steps[step] = StepLogState(now)
+                stateByStep[step] = StepLogState(now)
                 0
             }
 
-            now - state.loggedAt < interval.toNanos() -> {
-                state.leftOut++
+            now - state.loggedAtNanos < interval.toNanos() -> {
+                state.leftOutCount++
                 null
             }
 
             else -> {
-                state.leftOut.also {
-                    state.loggedAt = now
-                    state.leftOut = 0
+                state.leftOutCount.also {
+                    state.loggedAtNanos = now
+                    state.leftOutCount = 0
                 }
             }
         }
@@ -60,8 +68,8 @@ internal class FailureLogLimiter(
      */
     @Synchronized
     fun recordSuccess(step: String): Long? {
-        val state = steps[step] ?: return null
-        return state.leftOut.takeIf { it > 0 }?.also { state.leftOut = 0 }
+        val state = stateByStep[step] ?: return null
+        return state.leftOutCount.takeIf { it > 0 }?.also { state.leftOutCount = 0 }
     }
 
     companion object {

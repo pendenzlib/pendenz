@@ -380,7 +380,7 @@ class RecurringTaskTest {
                 val state = pendenz.readSchedules().single()
 
                 assertThat(state.name).isEqualTo("hourly-digest")
-                assertThat(state.type).isEqualTo("send-digest")
+                assertThat(state.taskType).isEqualTo("send-digest")
                 assertThat(state.latestOccurrence).isNull()
                 assertThat(state.nextRunTime).isNull()
                 assertThat(state.lastSucceededOccurrence).isNull()
@@ -578,17 +578,17 @@ class RecurringTaskTest {
                 object : TaskListener<Long> {
                     override fun onEnqueued(
                         id: Long,
-                        type: String,
+                        taskType: String,
                     ) {
-                        events += "enqueued $type #$id"
+                        events += "enqueued $taskType #$id"
                     }
 
                     override fun onHeld(
                         id: Long,
-                        type: String,
+                        taskType: String,
                         reason: String,
                     ) {
-                        events += "held $type #$id: $reason"
+                        events += "held $taskType #$id: $reason"
                     }
                 },
             )

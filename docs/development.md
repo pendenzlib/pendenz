@@ -21,9 +21,13 @@ coverage. `./gradlew dokkaGenerate` writes the API reference to
 `*/build/dokka/html`; CI uploads it as an artifact. Public API changes
 show up as a diff in `*/api/*.api`; regenerate with `./gradlew apiDump` in
 a run of its own, since Gradle 9 refuses `apiDump` and `apiCheck` in the
-same invocation. A type or function that is added or renamed, also a
+same invocation. A type, function or field that is added or renamed, also a
 private one, shows up in `*/names/*.txt`, which `./gradlew namesDump`
-writes ([ADR 0082](adr/0082-the-names-the-checks-do-not-reach.md)).
+writes ([ADR 0082](adr/0082-the-names-the-checks-do-not-reach.md),
+[ADR 0088](adr/0088-the-names-of-fields-and-local-values.md)).
+`DocumentationRulesTest` reports a constructor parameter, or a parameter of
+a public function, that KDoc does not describe
+([ADR 0089](adr/0089-the-documentation-of-parameters.md)).
 
 ## Examples in the documentation
 

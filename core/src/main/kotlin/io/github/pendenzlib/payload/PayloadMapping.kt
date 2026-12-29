@@ -23,11 +23,20 @@ public interface PayloadMapping<P : Any> {
     /** The column values of [payload]; keys must be among [columns]. */
     public fun toColumnValues(payload: P): Map<String, Any?>
 
-    /** The payload read from column values. */
+    /**
+     * The payload read from column values.
+     *
+     * @param row the values of the mapping's columns, migrated to the type's current version.
+     */
     public fun toPayload(row: PayloadRow): P
 }
 
-/** A payload column: its name in the table and its SQL type. */
+/**
+ * A payload column: its name in the table and its SQL type.
+ *
+ * @property name the name of the column in the table; not blank.
+ * @property sqlType the type the generated DDL gives the column, which also decides the Java type of its values.
+ */
 public class PayloadColumn(
     public val name: String,
     public val sqlType: SqlType,
@@ -46,11 +55,12 @@ public class PayloadColumn(
 /**
  * The SQL types a payload column may have, and the Java type each one
  * takes in [PayloadMapping.toColumnValues] and gives in [PayloadRow].
+ *
+ * @property ddl the type as the DDL generator prints it.
+ * @property javaType the class a value of this type has on the Java side.
  */
 public enum class SqlType(
-    /** The type as the DDL generator prints it. */
     public val ddl: String,
-    /** The class a value of this type has on the Java side. */
     public val javaType: Class<*>,
 ) {
     BIGINT("bigint", Long::class.javaObjectType),
@@ -69,6 +79,8 @@ public enum class SqlType(
 /**
  * Column values as read back, with typed accessors. The `get...` methods
  * throw when the column is absent, the `...OrNull` ones return null.
+ *
+ * @param values the values the row was read with, by the name of their column; a column that is null may be left out.
  */
 @Suppress("TooManyFunctions") // one pair per SqlType, by design
 public class PayloadRow(
@@ -77,41 +89,61 @@ public class PayloadRow(
     /** Every present value by column name. */
     public fun toMap(): Map<String, Any?> = values.filterValues { it != null }
 
+    /** The value of the `BIGINT` column [column]; throws a [NoSuchElementException] when it is absent or null. */
     public fun getLong(column: String): Long = getRequiredValue(column)
 
+    /** The value of the `BIGINT` column [column]; null when it is absent or null. */
     public fun getLongOrNull(column: String): Long? = findValue(column)
 
+    /** The value of the `INTEGER` column [column]; throws a [NoSuchElementException] when it is absent or null. */
     public fun getInt(column: String): Int = getRequiredValue(column)
 
+    /** The value of the `INTEGER` column [column]; null when it is absent or null. */
     public fun getIntOrNull(column: String): Int? = findValue(column)
 
+    /** The value of the `TEXT` column [column]; throws a [NoSuchElementException] when it is absent or null. */
     public fun getString(column: String): String = getRequiredValue(column)
 
+    /** The value of the `TEXT` column [column]; null when it is absent or null. */
     public fun getStringOrNull(column: String): String? = findValue(column)
 
+    /** The value of the `BOOLEAN` column [column]; throws a [NoSuchElementException] when it is absent or null. */
     public fun getBoolean(column: String): Boolean = getRequiredValue(column)
 
+    /** The value of the `BOOLEAN` column [column]; null when it is absent or null. */
     public fun getBooleanOrNull(column: String): Boolean? = findValue(column)
 
+    /** The value of the `NUMERIC` column [column]; throws a [NoSuchElementException] when it is absent or null. */
     public fun getDecimal(column: String): BigDecimal = getRequiredValue(column)
 
+    /** The value of the `NUMERIC` column [column]; null when it is absent or null. */
     public fun getDecimalOrNull(column: String): BigDecimal? = findValue(column)
 
+    /** The value of the `TIMESTAMPTZ` column [column]; throws a [NoSuchElementException] when it is absent or null. */
     public fun getInstant(column: String): Instant = getRequiredValue(column)
 
+    /** The value of the `TIMESTAMPTZ` column [column]; null when it is absent or null. */
     public fun getInstantOrNull(column: String): Instant? = findValue(column)
 
+    /** The value of the `DATE` column [column]; throws a [NoSuchElementException] when it is absent or null. */
     public fun getDate(column: String): LocalDate = getRequiredValue(column)
 
+    /** The value of the `DATE` column [column]; null when it is absent or null. */
     public fun getDateOrNull(column: String): LocalDate? = findValue(column)
 
+    /** The value of the `UUID` column [column]; throws a [NoSuchElementException] when it is absent or null. */
     public fun getUuid(column: String): UUID = getRequiredValue(column)
 
+    /** The value of the `UUID` column [column]; null when it is absent or null. */
     public fun getUuidOrNull(column: String): UUID? = findValue(column)
 
-    /** The JSON document of a `JSONB` column as text. */
+    /**
+     * The JSON document of the `JSONB` column [column] as text; throws a [NoSuchElementException] when it is absent or
+     * null.
+     */
     public fun getJson(column: String): String = getRequiredValue(column)
 
+    /** The JSON document of the `JSONB` column [column] as text; null when it is absent or null. */
     public fun getJsonOrNull(column: String): String? = findValue(column)
 
     private inline fun <reified T : Any> getRequiredValue(column: String): T =
@@ -131,18 +163,21 @@ public class PayloadRow(
 /**
  * The default mapping: the whole payload as one JSON document in a
  * `jsonb` column, encoded by a [PayloadCodec].
+ *
+ * @param payloadCodec turns the payload into the JSON document and back.
+ * @property column the name of the `jsonb` column; `payload` by default.
  */
 public class JsonPayloadMapping<P : Any>
     @JvmOverloads
     constructor(
-        private val codec: PayloadCodec<P>,
+        private val payloadCodec: PayloadCodec<P>,
         public val column: String = DEFAULT_COLUMN,
     ) : PayloadMapping<P> {
         override val columns: List<PayloadColumn> = listOf(PayloadColumn(column, SqlType.JSONB))
 
-        override fun toColumnValues(payload: P): Map<String, Any?> = mapOf(column to codec.encode(payload))
+        override fun toColumnValues(payload: P): Map<String, Any?> = mapOf(column to payloadCodec.encode(payload))
 
-        override fun toPayload(row: PayloadRow): P = codec.decode(row.getJson(column))
+        override fun toPayload(row: PayloadRow): P = payloadCodec.decode(row.getJson(column))
 
         public companion object {
             public const val DEFAULT_COLUMN: String = "payload"
@@ -152,6 +187,9 @@ public class JsonPayloadMapping<P : Any>
 /**
  * A payload spread over typed columns, so that SQL can read, write and
  * join them. [convertToColumnValues] and [convertToPayload] are written by hand: no reflection.
+ *
+ * @param convertToColumnValues returns the value of every column for a payload, by the name of the column.
+ * @param convertToPayload builds the payload from the row; the inverse of [convertToColumnValues].
  */
 public class ColumnPayloadMapping<P : Any>(
     override val columns: List<PayloadColumn>,

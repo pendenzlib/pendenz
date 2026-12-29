@@ -48,15 +48,20 @@ public object PostgresSchemaCheck {
         dataSource: DataSource,
         pendenz: Pendenz<*>,
     ): List<SchemaFinding> {
-        val tables = pendenz.schema ?: return emptyList()
-        val expected = ExpectedTableFactory.createExpectedTables(tables, pendenz.schemaFacts)
+        val tables = pendenz.queueSchema ?: return emptyList()
+        val expectedTables = ExpectedTableFactory.createExpectedTables(tables, pendenz.schemaFacts)
         return dataSource.connection.use { connection ->
-            expected.flatMap { it.checkColumns(PostgresCatalogReader.readColumns(connection, it.name)) }
+            expectedTables.flatMap { it.checkColumns(PostgresCatalogReader.readColumns(connection, it.name)) }
         }
     }
 }
 
-/** A column as the catalog reports it: its type, and its length where the type has one. */
+/**
+ * A column as the catalog reports it: its type, and its length where the type has one.
+ *
+ * @property dataType the name of the type as `information_schema` gives it, such as `character varying`.
+ * @property length the most characters the column takes; null for a type without a length and one that is unbounded.
+ */
 internal class CatalogColumn(
     val dataType: String,
     val length: Int?,
@@ -104,7 +109,14 @@ internal object PostgresCatalogReader {
     private const val LENGTH_COLUMN_INDEX = 3
 }
 
-/** A column that has to take a value of [length] characters; [valueName] names that value in a finding. */
+/**
+ * A column that has to take a value of a certain length.
+ *
+ * @property column the name of the column.
+ * @property length how many characters the value has.
+ * @property valueName what a finding calls the value.
+ * @property severity how a finding is reported; a warning for a value that is not certain to be written.
+ */
 internal class RequiredColumnWidth(
     val column: String,
     val length: Int,
@@ -115,11 +127,20 @@ internal class RequiredColumnWidth(
 /**
  * A table of the queue with what the check expects of it: its columns,
  * the widths some of them need, which hold a status and which a point in
- * time. [kind] and [ddl] are the words and the DDL function a finding names.
+ * time. [tableKind] and [ddl] are the words and the DDL function a finding names.
+ *
+ * @param tableKind what a finding calls the table, such as `task table`.
+ * @property name the table's name as it is mapped.
+ * @param ddl the function of [PostgresDdlGenerator] a finding names for creating the table.
+ * @param columns the names of the columns that have to exist.
+ * @param widths the columns that have to take a value of a certain length.
+ * @param statuses the columns that hold a status and are refused as `CHAR`, which pads the value.
+ * @param times the columns that hold a point in time and get a warning when their type has no time zone.
+ * @param intervals the columns that have to be of type `INTERVAL`.
  */
 @Suppress("LongParameterList") // one list per kind of column the check tells apart
 internal class ExpectedTable(
-    private val kind: String,
+    private val tableKind: String,
     val name: String,
     private val ddl: String,
     private val columns: List<String>,
@@ -131,13 +152,13 @@ internal class ExpectedTable(
     /** The findings for this table, given the columns the catalog has for it; null when it has no such table. */
     fun checkColumns(present: Map<String, CatalogColumn>?): List<SchemaFinding> {
         if (present == null) {
-            val message = "the $kind $name does not exist; create it with a migration (PostgresDdlGenerator.$ddl)"
+            val message = "the $tableKind $name does not exist; create it with a migration (PostgresDdlGenerator.$ddl)"
             return listOf(SchemaFinding(Severity.ERROR, name, null, message))
         }
         val missing =
             columns
                 .filterNot { it in present }
-                .map { SchemaFinding(Severity.ERROR, name, it, "the $kind $name lacks the column $it") }
+                .map { SchemaFinding(Severity.ERROR, name, it, "the $tableKind $name lacks the column $it") }
         return missing + findTooNarrowColumns(present) + findWrongTypes(present)
     }
 
@@ -153,25 +174,25 @@ internal class ExpectedTable(
             .mapNotNull { (column, needed) ->
                 if (column in statuses && present[column]?.dataType == CHAR) return@mapNotNull null
                 val length = present[column]?.length ?: return@mapNotNull null
-                val first = needed.firstOrNull { it.length > length } ?: return@mapNotNull null
+                val exceedingWidth = needed.firstOrNull { it.length > length } ?: return@mapNotNull null
                 val message =
-                    "the $kind $name: the column $column takes $length characters, " +
-                        "${first.valueName} has ${first.length}"
-                SchemaFinding(first.severity, name, column, message)
+                    "the $tableKind $name: the column $column takes $length characters, " +
+                        "${exceedingWidth.valueName} has ${exceedingWidth.length}"
+                SchemaFinding(exceedingWidth.severity, name, column, message)
             }
 
     private fun findWrongTypes(present: Map<String, CatalogColumn>): List<SchemaFinding> {
-        val padded =
+        val paddedStatusFindings =
             statuses.filter { present[it]?.dataType == CHAR }.map {
                 val message =
-                    "the $kind $name: the column $it is char(n), so a status is read back padded with spaces " +
+                    "the $tableKind $name: the column $it is char(n), so a status is read back padded with spaces " +
                         "and is no status name; use varchar or text"
                 SchemaFinding(Severity.ERROR, name, it, message)
             }
         val withoutZone =
             times.filter { present[it]?.dataType == TIMESTAMP_WITHOUT_ZONE }.map {
                 val message =
-                    "the $kind $name: the column $it is timestamp without time zone, which holds the right " +
+                    "the $tableKind $name: the column $it is timestamp without time zone, which holds the right " +
                         "point in time only as long as every session has the same time zone; use timestamptz"
                 SchemaFinding(Severity.WARNING, name, it, message)
             }
@@ -179,11 +200,11 @@ internal class ExpectedTable(
         val notAnInterval =
             intervals.filter { present[it] != null && present[it]?.dataType != INTERVAL }.map {
                 val message =
-                    "the $kind $name: the column $it is ${present[it]?.dataType}, and the queue reads and writes " +
-                        "it as an interval; use interval"
+                    "the $tableKind $name: the column $it is ${present[it]?.dataType}, and the queue reads and " +
+                        "writes it as an interval; use interval"
                 SchemaFinding(Severity.ERROR, name, it, message)
             }
-        return padded + withoutZone + notAnInterval
+        return paddedStatusFindings + withoutZone + notAnInterval
     }
 
     private companion object {
@@ -204,7 +225,7 @@ internal object ExpectedTableFactory {
             tables.cycles?.let { createCycleTable(it, checkInput) },
             tables.resourceLimits?.let {
                 val columns = it.columnMapping
-                val widths = listOfNotNull(createSeededNameWidth(columns.name, checkInput.seededLimits, "limit"))
+                val widths = listOfNotNull(createSeededNameWidth(columns.name, checkInput.seededLimitNames, "limit"))
                 ExpectedTable("resource limit table", it.name, "createResourceLimitTable", columns.columnNames, widths)
             },
             tables.resourceBlocks?.let {
@@ -215,7 +236,7 @@ internal object ExpectedTableFactory {
             },
             tables.resourceRates?.let {
                 val columns = it.columnMapping
-                val widths = listOfNotNull(createSeededNameWidth(columns.name, checkInput.seededRates, "rate"))
+                val widths = listOfNotNull(createSeededNameWidth(columns.name, checkInput.seededRateNames, "rate"))
                 val ddl = "createResourceRateTable"
                 val intervals = listOf(columns.period)
                 ExpectedTable("resource rate table", it.name, ddl, columns.columnNames, widths, intervals = intervals)
@@ -251,8 +272,9 @@ internal object ExpectedTableFactory {
                         val valueName = "the task type $name, which has a cycle source,"
                         RequiredColumnWidth(columns.type, name.length, valueName, Severity.WARNING)
                     }
-                val seeded = createSeededNameWidth(columns.type, checkInput.seededRecurrences, "recurrence")
-                val widths = listOfNotNull(seeded, settable)
+                val seededNameWidth =
+                    createSeededNameWidth(columns.type, checkInput.seededRecurrenceTypes, "recurrence")
+                val widths = listOfNotNull(seededNameWidth, settable)
                 val ddl = "createCycleRecurrenceTable"
                 val intervals = listOf(columns.interval)
                 val times = listOf(columns.anchor)
@@ -269,7 +291,7 @@ internal object ExpectedTableFactory {
         val columns = table.columnMapping
         val status = TaskStatus.entries.maxBy { it.name.length }.name
         val className = SchemaCheckInput.EXPIRED_LOCK_CLASS_NAME
-        val lane = CycleLaneCodec.LANE_PREFIX.length + table.idType.longestText
+        val lane = CycleLaneCodec.LANE_PREFIX.length + table.idType.maxTextLength
         val workerId = checkInput.workerId
         val widths =
             listOfNotNull(
@@ -279,7 +301,7 @@ internal object ExpectedTableFactory {
                 createCreatorWidth(columns.createdBy, checkInput, Severity.ERROR),
                 createRecurrenceCreatorWidth(columns.createdBy, checkInput),
                 createSuccessorCreatorWidth(columns.createdBy, checkInput),
-                checkInput.longestScheduleKey?.let {
+                checkInput.maxScheduleKeyLength?.let {
                     RequiredColumnWidth(columns.idempotencyKey, it, "the idempotency key of a schedule's occurrence")
                 },
                 tables.cycles?.let {
@@ -307,7 +329,7 @@ internal object ExpectedTableFactory {
                 ),
                 RequiredColumnWidth(
                     columns.lastError,
-                    checkInput.expiredLockText,
+                    checkInput.expiredLockTextLength,
                     "the text of an expired lock, as far as it can be told,",
                     Severity.WARNING,
                 ).takeIf { checkInput.describesErrorsByDefault },
@@ -407,7 +429,7 @@ internal object ExpectedTableFactory {
         checkInput: SchemaCheckInput,
         severity: Severity,
     ): RequiredColumnWidth? =
-        checkInput.fixedResources
+        checkInput.fixedResourceNames
             .maxByOrNull {
                 it.length
             }?.let { RequiredColumnWidth(column, it.length, "the resource $it", severity) }
@@ -420,7 +442,7 @@ internal object ExpectedTableFactory {
         column: String,
         checkInput: SchemaCheckInput,
     ): RequiredColumnWidth? =
-        checkInput.fixedResources
+        checkInput.fixedResourceNames
             .maxByOrNull { createExactLikePattern(it).length }
             ?.let {
                 val name = createExactLikePattern(it)

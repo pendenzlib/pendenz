@@ -22,7 +22,7 @@ class QueueSchemaTest {
     fun `schema - database store without optional tables - reports the task table and null for the others`() {
         val pendenz = Pendenz.create(invoices) { connectionProvider(noConnections) }
 
-        val tables = pendenz.schema!!
+        val tables = pendenz.queueSchema!!
 
         assertThat(tables.tasks).isSameAs(invoices)
         assertThat(listOf(tables.cycles, tables.resourceLimits, tables.resourceBlocks)).containsOnlyNulls()
@@ -45,7 +45,7 @@ class QueueSchemaTest {
             }
 
         // Assert
-        val tables = pendenz.schema!!
+        val tables = pendenz.queueSchema!!
         assertThat(tables.cycles).isSameAs(cycles)
         assertThat(tables.resourceLimits).isSameAs(limits)
         assertThat(tables.resourceBlocks).isSameAs(blocks)
@@ -63,7 +63,7 @@ class QueueSchemaTest {
                 enableExecutionTimeouts(timeouts)
             }
 
-        assertThat(pendenz.schema!!.executionTimeouts).isSameAs(timeouts)
+        assertThat(pendenz.queueSchema!!.executionTimeouts).isSameAs(timeouts)
     }
 
     @Test
@@ -78,7 +78,7 @@ class QueueSchemaTest {
                 enablePauses(pauses)
             }
 
-        assertThat(pendenz.schema!!.pauses).isSameAs(pauses)
+        assertThat(pendenz.queueSchema!!.pauses).isSameAs(pauses)
     }
 
     @Test
@@ -94,7 +94,7 @@ class QueueSchemaTest {
                 enableRecurringCycles(recurrences)
             }
 
-        assertThat(pendenz.schema!!.cycleRecurrences).isSameAs(recurrences)
+        assertThat(pendenz.queueSchema!!.cycleRecurrences).isSameAs(recurrences)
     }
 
     @Test
@@ -116,13 +116,13 @@ class QueueSchemaTest {
     fun `schema - in-memory mode - null`() {
         val pendenz = Pendenz.create { inMemory() }
 
-        assertThat(pendenz.schema).isNull()
+        assertThat(pendenz.queueSchema).isNull()
     }
 
     @Test
     fun `schema - store of the application - null, since the store may not use the task table`() {
         val pendenz = Pendenz.create { store(InMemoryTaskStore(IdType.BIGINT)) }
 
-        assertThat(pendenz.schema).isNull()
+        assertThat(pendenz.queueSchema).isNull()
     }
 }

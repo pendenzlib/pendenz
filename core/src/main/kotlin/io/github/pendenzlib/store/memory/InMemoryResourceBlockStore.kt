@@ -12,10 +12,10 @@ import java.util.TreeMap
  * it: the poll reads the active blocks and hands them to the claims in
  * their [ResourceExclusion], as with the database.
  *
- * @param requireOwn refuses a transaction handle of another store.
+ * @param requireOwnTransaction refuses a transaction handle of another store.
  */
 internal class InMemoryResourceBlockStore(
-    private val requireOwn: (StoreTransaction) -> Unit,
+    private val requireOwnTransaction: (StoreTransaction) -> Unit,
 ) : ResourceBlockStore {
     private val rows = TreeMap<String, ResourceBlock>()
 
@@ -23,7 +23,7 @@ internal class InMemoryResourceBlockStore(
         transaction: StoreTransaction,
         block: () -> T,
     ): T {
-        requireOwn(transaction)
+        requireOwnTransaction(transaction)
         return synchronized(rows, block)
     }
 
@@ -61,8 +61,8 @@ internal class InMemoryResourceBlockStore(
         now: Instant,
     ): Int =
         runLocked(transaction) {
-            val expired = rows.values.filterNot { it.blockedUntil.isAfter(now) }.map { it.name }
-            expired.forEach { rows.remove(it) }
-            expired.size
+            val expiredBlockNames = rows.values.filterNot { it.blockedUntil.isAfter(now) }.map { it.name }
+            expiredBlockNames.forEach { rows.remove(it) }
+            expiredBlockNames.size
         }
 }

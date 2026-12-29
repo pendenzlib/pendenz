@@ -109,7 +109,7 @@ class RecurringCyclesFromJavaTest {
 
             // Assert
             assertThat(listed).hasSize(1);
-            assertThat(listed.get(0).getType()).isEqualTo("greet");
+            assertThat(listed.get(0).getTaskType()).isEqualTo("greet");
             assertThat(listed.get(0).toRecurrence()).isEqualTo(CycleRecurrence.cron("0 3 * * *", ZoneOffset.UTC));
         }
     }

@@ -60,31 +60,40 @@ public class TaskContext<ID : Any>
             get() = CycleLaneCodec.decode(lane, id)
 
         internal var followUpFactory: HandlerFollowUpFactory<ID>? = null
-        private val collected = ArrayList<NewTask<ID>>()
+        private val collectedFollowUps = ArrayList<NewTask<ID>>()
         private val startedCycles = ArrayList<CycleStartRequest<ID, *>>()
-        private val attached = LinkedHashMap<String, String>()
+        private val addedProvenance = LinkedHashMap<String, String>()
 
         /** The provenance pairs attached so far. */
         internal val provenance: Map<String, String>
-            get() = attached
+            get() = addedProvenance
 
-        /** Attaches what produced the result: a code, rule or model version. Stored with every outcome (ADR 0020). */
+        /**
+         * Attaches what produced the result: a code, rule or model version. Stored with every outcome, unless the
+         * database refuses it (ADR 0020).
+         *
+         * @param key what the version is of, such as `model`; a second call with the same key replaces the value.
+         * @param value the version, such as the commit or the name of the model.
+         */
         public fun addProvenance(
             key: String,
             value: String,
         ) {
-            attached[key] = value
+            addedProvenance[key] = value
         }
 
         /** The follow-ups collected so far, in order. */
         internal val followUps: List<NewTask<ID>>
-            get() = collected
+            get() = collectedFollowUps
 
         /**
          * Enqueues a follow-up once this task's outcome is recorded, in the
          * same transaction; nothing is written if the handler throws. The
          * follow-up inherits creator, lane, priority and correlation, and
          * names this task as its parent. See ADR 0019.
+         *
+         * @param type the type of the follow-up, registered on this queue as this instance.
+         * @param payload what the handler of the follow-up receives.
          */
         public fun <P : Any> enqueue(
             type: TaskType<P>,
@@ -98,6 +107,8 @@ public class TaskContext<ID : Any>
          * and the priority of this task, so a block that does not name them keeps them; `lane = null` leaves
          * the lane. Another cycle's lane is refused (ADR 0018).
          *
+         * @param type the type of the follow-up, registered on this queue as this instance.
+         * @param payload what the handler of the follow-up receives.
          * @throws IllegalArgumentException when the block sets `id`, `createdBy` or `correlationId`: a
          *   follow-up gets a generated id and inherits the other two.
          */
@@ -110,7 +121,12 @@ public class TaskContext<ID : Any>
             addFollowUp(type, payload, configure)
         }
 
-        /** Enqueues a follow-up with the attributes [configure] sets, for Java: `o -> o.runAt(inAWeek)`. */
+        /**
+         * Enqueues a follow-up with the attributes [configure] sets, for Java: `o -> o.runAt(inAWeek)`.
+         *
+         * @param type the type of the follow-up, registered on this queue as this instance.
+         * @param payload what the handler of the follow-up receives.
+         */
         public fun <P : Any> enqueue(
             type: TaskType<P>,
             payload: P,
@@ -130,7 +146,7 @@ public class TaskContext<ID : Any>
                     "follow-ups can only be enqueued from a running handler; elsewhere, call enqueue on the queue"
                 }
             val options = EnqueueOptions<ID>(lane = lane, priority = priority).toBuilder().also(set).build()
-            collected += factory.createFollowUp(this, type, payload, options)
+            collectedFollowUps += factory.createFollowUp(this, type, payload, options)
         }
 
         /** The cycle starts collected so far, in order. */
@@ -146,6 +162,7 @@ public class TaskContext<ID : Any>
          * gets a lane of its own. The hold rule of [type] applies. See
          * ADR 0047.
          *
+         * @param tasks the tasks of the cycle, as a list of payloads or a query.
          * @throws IllegalStateException outside a running handler, or when cycles are not enabled.
          * @throws IllegalArgumentException for a query without a resource expression when [type] derives its
          *   resource from the payload (ADR 0074).
@@ -159,9 +176,11 @@ public class TaskContext<ID : Any>
         }
 
         /**
-         * Starts a cycle with the attributes [configure] sets (ADR 0063). The builder starts with the priority of
-         * this task. The id is for a table without generated ids, or to know it beforehand.
+         * Starts a cycle with the attributes [configure] sets (ADR 0063). The builder starts with the priority of this
+         * task. The block may also set the id of the cycle, for a table that generates none or to know the id
+         * beforehand.
          *
+         * @param tasks the tasks of the cycle, as a list of payloads or a query.
          * @throws IllegalArgumentException when the block sets `createdBy` or `correlationId`: the cycle
          *   inherits both. Also for a query without a resource expression when [type] derives its resource from
          *   the payload and the block sets no [io.github.pendenzlib.cycle.CycleResource] (ADR 0074).
@@ -175,7 +194,12 @@ public class TaskContext<ID : Any>
             addCycleStart(type, tasks, configure)
         }
 
-        /** Starts a cycle with the attributes [configure] sets, for Java: `o -> o.description("October")`. */
+        /**
+         * Starts a cycle with the attributes [configure] sets, for Java: `o -> o.description("October")`.
+         *
+         * @param type the type of the cycle's tasks, registered on this queue as this instance.
+         * @param tasks the tasks of the cycle, as a list of payloads or a query.
+         */
         public fun <P : Any> startCycle(
             type: TaskType<P>,
             tasks: CycleTaskDefinition<P>,
@@ -209,6 +233,9 @@ public class TaskContext<ID : Any>
              *
              * The context belongs to no queue: [TaskContext.enqueue] and [TaskContext.startCycle] throw an
              * [IllegalStateException] on it. A handler that calls them is tested through [Pendenz.runPending].
+             *
+             * @param id the id the context reports as the task's.
+             * @param type the name of the task type.
              */
             @JvmStatic
             public fun <ID : Any> builder(
@@ -218,7 +245,13 @@ public class TaskContext<ID : Any>
             ): Builder<ID> = Builder(id, type, claimedAt)
         }
 
-        /** Builds a [TaskContext]; what is not set has the default named at [builder]. */
+        /**
+         * Builds a [TaskContext]; what is not set has the default named at [builder].
+         *
+         * @param id the id the context reports as the task's.
+         * @param type the name of the task type.
+         * @param claimedAt when the attempt began.
+         */
         @Suppress("TooManyFunctions") // one setter per value, by design
         public class Builder<ID : Any> internal constructor(
             private val id: ID,

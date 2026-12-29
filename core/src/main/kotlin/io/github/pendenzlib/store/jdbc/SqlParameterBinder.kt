@@ -12,7 +12,11 @@ import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 
-/** The unit of work of the JDBC stores: a connection the caller or the provider owns. */
+/**
+ * The unit of work of the JDBC stores: a connection the caller or the provider owns.
+ *
+ * @property connection the connection every statement of the transaction runs on.
+ */
 internal class JdbcStoreTransaction(
     val connection: Connection,
 ) : StoreTransaction
@@ -23,31 +27,42 @@ internal val StoreTransaction.jdbc: Connection
         (this as? JdbcStoreTransaction)?.connection
             ?: throw IllegalArgumentException("transaction ${this::class.simpleName} is not from this store")
 
-/** Binds parameters in order, so SQL text and binding read the same way. */
+/**
+ * Binds parameters in order, so SQL text and binding read the same way.
+ *
+ * @param stmt the statement whose parameters are bound, from the first to the last.
+ */
 internal class SqlParameterBinder(
     private val stmt: PreparedStatement,
 ) {
-    private var index = 0
+    private var lastParameterIndex = 0
 
-    fun setString(value: String?) = stmt.setString(++index, value)
+    fun setString(value: String?) = stmt.setString(++lastParameterIndex, value)
 
-    fun setLong(value: Long?) = if (value == null) stmt.setNull(++index, Types.BIGINT) else stmt.setLong(++index, value)
+    fun setLong(value: Long?) =
+        if (value ==
+            null
+        ) {
+            stmt.setNull(++lastParameterIndex, Types.BIGINT)
+        } else {
+            stmt.setLong(++lastParameterIndex, value)
+        }
 
-    fun setBoolean(value: Boolean) = stmt.setBoolean(++index, value)
+    fun setBoolean(value: Boolean) = stmt.setBoolean(++lastParameterIndex, value)
 
     /** Task ids of any supported [io.github.pendenzlib.schema.IdType]; the driver maps the Java type. */
-    fun setId(value: Any) = stmt.setObject(++index, value)
+    fun setId(value: Any) = stmt.setObject(++lastParameterIndex, value)
 
     /** An optional task id, for example a parent. */
-    fun setIdOrNull(value: Any?) = if (value == null) stmt.setNull(++index, Types.NULL) else setId(value)
+    fun setIdOrNull(value: Any?) = if (value == null) stmt.setNull(++lastParameterIndex, Types.NULL) else setId(value)
 
-    fun setInt(value: Int) = stmt.setInt(++index, value)
+    fun setInt(value: Int) = stmt.setInt(++lastParameterIndex, value)
 
     fun setInstant(value: Instant?) {
         if (value == null) {
-            stmt.setNull(++index, Types.TIMESTAMP_WITH_TIMEZONE)
+            stmt.setNull(++lastParameterIndex, Types.TIMESTAMP_WITH_TIMEZONE)
         } else {
-            stmt.setObject(++index, OffsetDateTime.ofInstant(value, ZoneOffset.UTC))
+            stmt.setObject(++lastParameterIndex, OffsetDateTime.ofInstant(value, ZoneOffset.UTC))
         }
     }
 
@@ -57,7 +72,7 @@ internal class SqlParameterBinder(
         value: Any?,
     ) {
         if (value == null) {
-            stmt.setNull(++index, Types.NULL)
+            stmt.setNull(++lastParameterIndex, Types.NULL)
             return
         }
         require(column.sqlType.javaType.isInstance(value)) {
@@ -65,22 +80,30 @@ internal class SqlParameterBinder(
                 "got ${value::class.simpleName}"
         }
         when (column.sqlType) {
-            SqlType.TIMESTAMPTZ -> stmt.setObject(++index, OffsetDateTime.ofInstant(value as Instant, ZoneOffset.UTC))
-            else -> stmt.setObject(++index, value)
+            SqlType.TIMESTAMPTZ -> {
+                stmt.setObject(
+                    ++lastParameterIndex,
+                    OffsetDateTime.ofInstant(value as Instant, ZoneOffset.UTC),
+                )
+            }
+
+            else -> {
+                stmt.setObject(++lastParameterIndex, value)
+            }
         }
     }
 
     fun setStringArray(
         connection: Connection,
         values: Collection<String>,
-    ) = stmt.setArray(++index, connection.createArrayOf("varchar", values.toTypedArray()))
+    ) = stmt.setArray(++lastParameterIndex, connection.createArrayOf("varchar", values.toTypedArray()))
 
     /** Task ids as an array of the id type's SQL type, for `= ANY (?)` and `<> ALL (?)`. */
     fun setIdArray(
         connection: Connection,
         sqlType: String,
         values: Collection<Any>,
-    ) = stmt.setArray(++index, connection.createArrayOf(sqlType, values.toTypedArray()))
+    ) = stmt.setArray(++lastParameterIndex, connection.createArrayOf(sqlType, values.toTypedArray()))
 }
 
 /** The four arrays of the resource filter, for a statement that carries the condition (ADR 0029, ADR 0035). */

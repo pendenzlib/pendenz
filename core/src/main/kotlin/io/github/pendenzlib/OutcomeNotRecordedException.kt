@@ -11,15 +11,16 @@ import java.sql.SQLException
  * refuses. The attempt counts as failed; the handler's result and its
  * follow-ups are not stored (ADR 0048).
  *
- * The message names the outcome that was intended and the first line of
- * what the write reported, which for a constraint violation names the
- * constraint and leaves out the values of the row. The whole exception of
- * the write is the [cause], for a listener or an [LastErrorFormatter].
+ * The message names the outcome that was intended and the first line of what the write reported, which for a constraint
+ * violation names the constraint and leaves out the values of the row. The whole exception of the write is the [cause],
+ * for a listener or a [LastErrorFormatter].
  *
+ * @param message the intended outcome and the first line of what the write reported.
  * @property isRefused true when the database refused the statement: a SQL state of class 22, 23 or 42. Running
  *   the handler again then ends in the same refusal until its cause is removed, and
  *   [ExponentialBackoffRetryPolicy] gives up. False for any other failure, such as a connection pool that stayed
  *   exhausted.
+ * @param cause the exception of the write.
  */
 public class OutcomeNotRecordedException(
     message: String,
@@ -27,13 +28,13 @@ public class OutcomeNotRecordedException(
     cause: Throwable,
 ) : RuntimeException(message, cause) {
     internal companion object {
-        /** The exception for [intended], an outcome that is no failure, whose write ended with [failure]. */
+        /** The exception for [intendedOutcome], an outcome that is no failure, whose write ended with [failure]. */
         fun of(
-            intended: TaskRunOutcome,
+            intendedOutcome: TaskRunOutcome,
             failure: Throwable,
         ): OutcomeNotRecordedException {
             val what =
-                when (intended) {
+                when (intendedOutcome) {
                     is TaskRunOutcome.Succeeded -> TaskStatus.SUCCEEDED.name
                     is TaskRunOutcome.Rejected -> TaskStatus.FAILED.name
                     is TaskRunOutcome.HandedOver -> TaskStatus.ON_HOLD.name
@@ -41,13 +42,13 @@ public class OutcomeNotRecordedException(
                     is TaskRunOutcome.Retry -> TaskStatus.SCHEDULED.name
                     is TaskRunOutcome.Failed -> TaskStatus.FAILED.name
                 }
-            val reported = RefusedWriteDetector.resolveDatabaseFailure(failure)
+            val databaseFailure = RefusedWriteDetector.resolveDatabaseFailure(failure)
             val firstLine =
-                reported.message
+                databaseFailure.message
                     .orEmpty()
                     .lineSequence()
                     .first()
-            val message = "outcome $what could not be recorded: ${reported.javaClass.name}: $firstLine"
+            val message = "outcome $what could not be recorded: ${databaseFailure.javaClass.name}: $firstLine"
             return OutcomeNotRecordedException(message, RefusedWriteDetector.isRefused(failure), failure)
         }
     }

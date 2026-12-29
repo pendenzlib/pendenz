@@ -8,13 +8,15 @@ import io.github.pendenzlib.listener.TaskListener
  * it once the operation has committed: one event per operation, with the
  * number of tasks it touched, not one per task (ADR 0032).
  *
+ * @property id the cycle that was started, planned or changed.
+ * @property taskType the name of the cycle's task type.
  * @property operation [QueueOperation.START_CYCLE], [QueueOperation.RESUME_HELD], [QueueOperation.PAUSE_CYCLE],
  *   [QueueOperation.RESUME_CYCLE], [QueueOperation.CANCEL_CYCLE], [QueueOperation.PLAN_CYCLE] or
  *   [QueueOperation.REPLAN_CYCLE].
  * @property fromStatus the status the cycle left, read from the row the operation changed; null for a start and for a
  *   plan, PLANNED for the start of a planned cycle (ADR 0057).
  * @property toStatus the status the cycle is in afterwards; resuming held tasks leaves it ACTIVE, and a pause or a
- *   resume of a planned cycle leaves it PLANNED, as [fromStatus] says (ADR 0064).
+ *   resume of a planned cycle leaves it PLANNED, so that [fromStatus] is PLANNED as well (ADR 0064).
  * @property actor who ran the operation, the creator for a start and for a plan, or null. For a cycle a rule
  *   of `cycleAfter` planned it is `successor:` and the type of the predecessor, for the plan and for the
  *   [QueueOperation.CANCEL_CYCLE] with which the pass calls it off (ADR 0067).
@@ -26,7 +28,7 @@ import io.github.pendenzlib.listener.TaskListener
 @Suppress("LongParameterList") // one parameter per aspect of the operation, by design
 public class CycleEvent<ID : Any>(
     public val id: ID,
-    public val type: String,
+    public val taskType: String,
     public val operation: QueueOperation,
     public val fromStatus: CycleStatus?,
     public val toStatus: CycleStatus,
@@ -35,6 +37,6 @@ public class CycleEvent<ID : Any>(
     public val heldTaskCount: Int,
 ) {
     override fun toString(): String =
-        "CycleEvent(id=$id, type=$type, operation=$operation, $fromStatus -> $toStatus, actor=$actor, " +
+        "CycleEvent(id=$id, taskType=$taskType, operation=$operation, $fromStatus -> $toStatus, actor=$actor, " +
             "taskCount=$taskCount)"
 }

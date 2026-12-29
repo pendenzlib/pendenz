@@ -8,10 +8,13 @@ import java.sql.Connection
 /**
  * Reads the isolation level a worker's transactions have, once at its start, and warns when it keeps one
  * snapshot for the whole transaction (ADR 0080). It never stops the worker.
+ *
+ * @param workerId names the worker in the log.
+ * @param taskStore opens the transaction whose level is read; a store without a database has none.
  */
 internal class IsolationLevelCheck(
     private val workerId: String,
-    private val store: TaskStore<*>,
+    private val taskStore: TaskStore<*>,
 ) {
     private val log = LoggerFactory.getLogger(IsolationLevelCheck::class.java)
 
@@ -20,7 +23,7 @@ internal class IsolationLevelCheck(
     suspend fun check() {
         val level =
             try {
-                store.runInTransaction { store.readIsolationLevel(it) }
+                taskStore.runInTransaction { taskStore.readIsolationLevel(it) }
             } catch (exception: Exception) {
                 // Only the worker's own stop ends its start; a timeout of the store is a failure like any other
                 rethrowWhenStopped(exception)

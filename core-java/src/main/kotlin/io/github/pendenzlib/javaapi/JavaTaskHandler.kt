@@ -26,6 +26,14 @@ import java.util.concurrent.atomic.AtomicReference
  * Return normally for success, throw for failure.
  */
 public fun interface JavaTaskHandler<ID : Any, P : Any> {
+    /**
+     * Runs one attempt of a task. An exception makes the attempt a failed one, unless it or one of its causes is a
+     * [io.github.pendenzlib.HandlerDecisionException], which defers the task or hands it to an operator. A deferral to
+     * a time that is not after now is a failed attempt as well.
+     *
+     * @param context the running task: its id, its attempt, and what the handler may enqueue or report through it.
+     * @param payload the decoded payload of the task.
+     */
     @Throws(Exception::class)
     public fun handle(
         context: TaskContext<ID>,
@@ -43,7 +51,11 @@ public fun <ID : Any, P : Any> JavaTaskHandler<ID, P>.asTaskHandler(
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ): TaskHandler<ID, P> = asTaskHandler(dispatcher, emptyList())
 
-/** Like [asTaskHandler], with [interceptors] around the handler on its thread, outermost first (ADR 0036). */
+/**
+ * Like [asTaskHandler], with [interceptors] around the handler on its thread, outermost first (ADR 0036).
+ *
+ * @param dispatcher where the handler and the interceptors run, a dispatcher whose threads may block.
+ */
 public fun <ID : Any, P : Any> JavaTaskHandler<ID, P>.asTaskHandler(
     dispatcher: CoroutineDispatcher,
     interceptors: List<BlockingTaskInterceptor<ID>>,
@@ -69,13 +81,13 @@ internal suspend fun <T> runBlockingHandler(
     dispatcher: CoroutineDispatcher,
     block: () -> T,
 ): T {
-    val completed = AtomicReference<CompletedCallResult<T>?>(null)
+    val completedCall = AtomicReference<CompletedCallResult<T>?>(null)
     try {
         return runInterruptible(
             dispatcher,
-        ) { runUnwrappingInterrupt(block).also { completed.set(CompletedCallResult(it)) } }
+        ) { runUnwrappingInterrupt(block).also { completedCall.set(CompletedCallResult(it)) } }
     } catch (exception: CancellationException) {
-        return completed.get()?.value ?: throw exception
+        return completedCall.get()?.value ?: throw exception
     }
 }
 
@@ -96,7 +108,11 @@ private fun <T> runUnwrappingInterrupt(block: () -> T): T =
         throw interrupt
     }
 
-/** Holds a value so that a completed block returning `Unit` is told apart from one that never completed. */
+/**
+ * Holds a value so that a completed block returning `Unit` is told apart from one that never completed.
+ *
+ * @property value what the block returned, which may be null.
+ */
 internal class CompletedCallResult<T>(
     val value: T,
 )

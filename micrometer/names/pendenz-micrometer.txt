@@ -1,11 +1,20 @@
 BacklogGaugeRegistrar
 BacklogGaugeRegistrar.calculateAgeMillis
+BacklogGaugeRegistrar.clock: Clock
+BacklogGaugeRegistrar.countByTypeAndStatus
 BacklogGaugeRegistrar.getCountValue
 BacklogGaugeRegistrar.getOldestDueAtValue
+BacklogGaugeRegistrar.meterRegistry: MeterRegistry
+BacklogGaugeRegistrar.oldestDueAtByType
+BacklogGaugeRegistrar.tags: Tags
 BacklogGaugeRegistrar.update
 PendenzMetrics
+PendenzMetrics.backlogGaugeRegistrar
+PendenzMetrics.clock: Clock
 PendenzMetrics.getCounter
 PendenzMetrics.getTimer
+PendenzMetrics.log
+PendenzMetrics.meterRegistry: MeterRegistry
 PendenzMetrics.recordCycleOperation
 PendenzMetrics.recordEnqueued
 PendenzMetrics.recordExecution
@@ -14,10 +23,19 @@ PendenzMetrics.refreshBacklog
 PendenzMetrics.refreshBacklogAndLogFailure
 PendenzMetrics.refreshBacklogBlocking
 PendenzMetrics.requirePositive
+PendenzMetrics.scheduleGaugeRegistrar
+PendenzMetrics.tags: Iterable<Tag>
+PendenzMetrics.tags: Tags
 PendenzMetrics.watchBacklog
 ScheduleGaugeRegistrar
 ScheduleGaugeRegistrar.ScheduleGaugeState
+ScheduleGaugeRegistrar.ScheduleGaugeState.lastSucceededAt
+ScheduleGaugeRegistrar.ScheduleGaugeState.nextRunTime
 ScheduleGaugeRegistrar.calculateMillisSince
 ScheduleGaugeRegistrar.calculateMillisUntil
+ScheduleGaugeRegistrar.clock: Clock
+ScheduleGaugeRegistrar.gauges
+ScheduleGaugeRegistrar.meterRegistry: MeterRegistry
 ScheduleGaugeRegistrar.registerGauges
+ScheduleGaugeRegistrar.tags: Tags
 ScheduleGaugeRegistrar.update

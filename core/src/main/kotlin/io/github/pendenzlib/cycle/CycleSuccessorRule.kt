@@ -5,19 +5,29 @@ import io.github.pendenzlib.schedule.ScheduleCreatorUtils
 
 /**
  * A rule of `Builder.cycleAfter` (ADR 0067): after every cycle of the task type [predecessor] a cycle of
- * [type] is planned, which waits until its predecessor has ended as
+ * [taskType] is planned, which waits until its predecessor has ended as
  * [awaitedPredecessorEnd] asks.
+ *
+ * @property predecessor the name of the task type whose cycles are followed.
+ * @property taskType the name of the task type whose cycle is planned.
+ * @property awaitedPredecessorEnd how the cycle of the predecessor has to end before the planned one starts.
  */
 internal class CycleSuccessorRule(
     val predecessor: String,
-    val type: String,
+    val taskType: String,
     val awaitedPredecessorEnd: AwaitedPredecessorEnd,
 )
 
-/** A rule as the builder took it, before the queue is built: the two types as instances. */
+/**
+ * A rule as the builder took it, before the queue is built: the two types as instances.
+ *
+ * @property predecessor the type whose cycles are followed.
+ * @property taskType the type whose cycle is planned.
+ * @property awaitedPredecessorEnd how the cycle of the predecessor has to end before the planned one starts.
+ */
 internal class DeclaredCycleSuccessorRule(
     val predecessor: TaskType<*>,
-    val type: TaskType<*>,
+    val taskType: TaskType<*>,
     val awaitedPredecessorEnd: AwaitedPredecessorEnd,
 )
 
@@ -62,31 +72,33 @@ internal object CycleSuccessorRuleCheck {
      *   without a cycle source, a rule on a queue without cycles, and rules that form a circle.
      */
     fun checkRules(
-        declared: List<DeclaredCycleSuccessorRule>,
+        declaredRules: List<DeclaredCycleSuccessorRule>,
         isRegistered: (TaskType<*>) -> Boolean,
         hasSource: (TaskType<*>) -> Boolean,
         cyclesEnabled: Boolean,
     ): Map<String, List<CycleSuccessorRule>> {
-        if (declared.isEmpty()) return emptyMap()
+        if (declaredRules.isEmpty()) return emptyMap()
         // First: without cycles, a missing source would name the wrong step
         require(cyclesEnabled) {
             "cycleAfter() plans cycles, but cycles are not enabled; call enableCycles()"
         }
-        declared.forEach { rule ->
-            val named = "the rule that a cycle of '${rule.type.name}' follows every cycle of '${rule.predecessor.name}'"
-            listOf(rule.predecessor, rule.type).forEach {
+        declaredRules.forEach { rule ->
+            val ruleText =
+                "the rule that a cycle of '${rule.taskType.name}' follows every cycle of '${rule.predecessor.name}'"
+            listOf(rule.predecessor, rule.taskType).forEach {
                 require(isRegistered(it)) {
-                    "$named needs task type '${it.name}' registered as this instance; register it with register()"
+                    "$ruleText needs task type '${it.name}' registered as this instance; " +
+                        "register it with register()"
                 }
             }
-            require(hasSource(rule.type)) {
-                "$named needs a cycle source for '${rule.type.name}', which gives the planned cycle its tasks; " +
-                    "register one with cycleSource()"
+            require(hasSource(rule.taskType)) {
+                "$ruleText needs a cycle source for '${rule.taskType.name}', which gives the planned cycle its " +
+                    "tasks; register one with cycleSource()"
             }
         }
         val rules =
-            declared
-                .map { CycleSuccessorRule(it.predecessor.name, it.type.name, it.awaitedPredecessorEnd) }
+            declaredRules
+                .map { CycleSuccessorRule(it.predecessor.name, it.taskType.name, it.awaitedPredecessorEnd) }
                 .groupBy { it.predecessor }
         requireNoCircle(rules)
         return rules
@@ -105,7 +117,7 @@ internal object CycleSuccessorRuleCheck {
                 "the rules of cycleAfter() form a circle: $circle; the cycles would follow each other without end"
             }
             if (type in clear) return
-            rules[type].orEmpty().forEach { visitSuccessors(it.type, way + type) }
+            rules[type].orEmpty().forEach { visitSuccessors(it.taskType, way + type) }
             clear += type
         }
         rules.keys.forEach { visitSuccessors(it, emptyList()) }

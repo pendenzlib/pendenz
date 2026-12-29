@@ -58,7 +58,7 @@ class ExecutionTimeoutsFromJavaTest {
 
             // Assert
             assertThat(listed).hasSize(1);
-            assertThat(listed.get(0).getType()).isEqualTo("greet");
+            assertThat(listed.get(0).getTaskType()).isEqualTo("greet");
             assertThat(listed.get(0).getTimeout()).isEqualTo(HALF_AN_HOUR);
             assertThat(listed.get(0).isUsable()).isTrue();
         }
@@ -109,7 +109,7 @@ class ExecutionTimeoutsFromJavaTest {
                 .register(GREET_TYPE, (ctx, greeting) -> {})
                 .build()) {
 
-            ExecutionTimeoutTable table = pendenz.asKotlin().getSchema().getExecutionTimeouts();
+            ExecutionTimeoutTable table = pendenz.asKotlin().getQueueSchema().getExecutionTimeouts();
 
             assertThat(table.getName()).isEqualTo("pendenz_execution_timeout");
         }

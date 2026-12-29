@@ -13,11 +13,11 @@ import java.time.Duration
  */
 public fun interface WorkerWakeUpStrategy {
     /**
-     * Returns when a task of one of [types] may have become pending, or
+     * Returns when a task of one of [taskTypes] may have become pending, or
      * after [atMost], whichever comes first.
      */
     public suspend fun await(
-        types: Set<String>,
+        taskTypes: Set<String>,
         atMost: Duration,
     )
 

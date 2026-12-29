@@ -41,7 +41,7 @@ class SchemaCheckFromJavaTest {
             assertThat(findings).hasSize(1);
             SchemaFinding finding = findings.get(0);
             assertThat(finding.getSeverity()).isEqualTo(SchemaFinding.Severity.ERROR);
-            assertThat(finding.getTable()).isEqualTo(table.getName());
+            assertThat(finding.getTableName()).isEqualTo(table.getName());
             assertThat(finding.getColumn()).isEqualTo("locked_by");
             assertThat(finding.getMessage()).contains("billing-1");
         }

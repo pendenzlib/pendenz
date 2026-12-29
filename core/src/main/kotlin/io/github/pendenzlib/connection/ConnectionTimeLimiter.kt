@@ -31,11 +31,11 @@ internal class ConnectionTimeLimiter {
     ): Int? =
         try {
             val previous = connection.networkTimeout
-            val wanted = (resolveLimitMillis(limit) + NETWORK_MARGIN_MILLIS).toInt()
-            if (previous in 1..wanted) {
+            val wantedTimeoutMillis = (resolveLimitMillis(limit) + NETWORK_MARGIN_MILLIS).toInt()
+            if (previous in 1..wantedTimeoutMillis) {
                 null
             } else {
-                connection.setNetworkTimeout(CALLING_THREAD, wanted)
+                connection.setNetworkTimeout(CALLING_THREAD, wantedTimeoutMillis)
                 previous
             }
         } catch (exception: SQLFeatureNotSupportedException) {
@@ -78,10 +78,14 @@ internal class ConnectionTimeLimiter {
         limit: TransactionTimeLimit,
     ): Long {
         val millis = resolveLimitMillis(limit)
-        val wanted = TransactionTimeoutConfig(millis, millis, resolveLockTimeoutMillis(millis))
+        val wantedConfig = TransactionTimeoutConfig(millis, millis, resolveLockTimeoutMillis(millis))
         return connection.createStatement().use { statement ->
             val shown = "SHOW statement_timeout; SHOW idle_in_transaction_session_timeout; SHOW lock_timeout"
-            val own = readShowResults(statement, "$openingSql; $shown; ${wanted.toSql()}").map(::parseTimeoutMillis)
+            val own =
+                readShowResults(
+                    statement,
+                    "$openingSql; $shown; ${wantedConfig.toSql()}",
+                ).map(::parseTimeoutMillis)
             check(own.size == SHOWN_SETTING_COUNT) { "expected the values of three settings, got ${own.size}" }
             val statementMillis = minOf(own[0] ?: millis, millis)
             val lockMillis = resolveLockTimeoutMillis(statementMillis)
@@ -91,7 +95,7 @@ internal class ConnectionTimeLimiter {
                     minOf(own[1] ?: millis, millis),
                     minOf(own[2] ?: lockMillis, lockMillis),
                 )
-            if (effective != wanted) statement.execute(effective.toSql())
+            if (effective != wantedConfig) statement.execute(effective.toSql())
             System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(effective.lockMillis)
         }
     }
@@ -142,7 +146,15 @@ internal class ConnectionTimeLimiter {
     private fun resolveLimitMillis(limit: TransactionTimeLimit): Long =
         if (limit.duration.compareTo(LONGEST) >= 0) LONGEST.toMillis() else limit.duration.toMillis().coerceAtLeast(1)
 
-    /** The three limits of the server for one transaction, in milliseconds. */
+    /**
+     * The three limits of the server for one transaction, in milliseconds, each longer than zero: for the server,
+     * zero would be no limit.
+     *
+     * @property statementMillis how long one statement may run, `statement_timeout`.
+     * @property idleMillis how long the transaction may wait for its next statement,
+     *   `idle_in_transaction_session_timeout`.
+     * @property lockMillis how long a statement may wait for a lock, `lock_timeout`.
+     */
     private data class TransactionTimeoutConfig(
         val statementMillis: Long,
         val idleMillis: Long,

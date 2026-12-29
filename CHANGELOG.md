@@ -151,10 +151,11 @@ Before 1.0, a minor version may break the API; every break is named here.
 - `CallerContextProvider`, registered with `callerContextProvider` on either builder,
   supplies the actor and correlation id of `enqueue`, `cycles.start`
   and the operator and cycle actions when a call leaves them out
-  (ADR 0036).
+  (ADR 0036). An overload of `Pendenz.enqueue` takes the provider to ask,
+  for code that hands the call to another thread.
 - `pendenz-spring-boot-starter`: `TaskInterceptor`,
   `BlockingTaskInterceptor` and `CallerContextProvider` beans (ADR 0036).
-- `Pendenz.schema` reports the task table and the optional cycle,
+- `Pendenz.queueSchema` reports the task table and the optional cycle,
   resource limit and resource block tables a queue on the database
   store uses; `ResourceLimitColumnMapping` and `ResourceBlockColumnMapping` gain
   `columnNames` (ADR 0037).
@@ -176,7 +177,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   operated with SQL or `resources.setRate`, `resources.removeRate` and
   `resources.readRates` on both facades; `TaskResourceAssignment.fixed` and
   `fromPayload` seed a rate with `maxStarts` and `period`.
-  `Pendenz.schema` reports both tables, and the Spring starter's schema
+  `Pendenz.queueSchema` reports both tables, and the Spring starter's schema
   check covers them. `TaskStore.resourceRates` and
   `SqlDialect.createResourceRateSql` have defaults, so custom stores
   and dialects keep compiling.
@@ -414,6 +415,9 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Changed
 
+- `CycleResource.fixed` refuses a blank name with an
+  `IllegalArgumentException`, as `TaskResourceAssignment.fixed` does.
+  Before, the tasks of the cycle got a blank resource.
 - `JdbcTaskStore` takes a `pauseTable` and `QueueSchema` a `pauses` as
   their last constructor parameter (ADR 0087). Kotlin code that calls
   these constructors with default values is compiled again.
@@ -512,12 +516,13 @@ Before 1.0, a minor version may break the API; every break is named here.
   DROP INDEX CONCURRENTLY pendenz_task_claim_idx;
   ALTER INDEX pendenz_task_claim_idx_new RENAME TO pendenz_task_claim_idx;
   ```
-- **Names follow ADR 0070 and ADR 0071**
+- **Names follow ADR 0070, ADR 0071 and ADR 0088**
   ([types and functions](docs/adr/0070-the-names-of-types-and-functions.md),
-  [properties, parameters and constants](docs/adr/0071-the-names-of-properties-parameters-and-constants.md)).
+  [properties, parameters and constants](docs/adr/0071-the-names-of-properties-parameters-and-constants.md),
+  [fields and local values](docs/adr/0088-the-names-of-fields-and-local-values.md)).
   A type name ends in a word that says what the type does or holds, a
   function begins with a verb that says what kind of call it is, and a
-  property says its kind of value. Code that names one of the names
+  property says its kind of value and of what it is. Code that names one of the names
   below changes it; a lambda passed where a renamed interface is
   expected does not change. The tables list the names that 0.5.0 had;
   names added since then are given in their new form in the entries of
@@ -581,8 +586,10 @@ Before 1.0, a minor version may break the API; every break is named here.
   | `CycleEvent.action`, `from`, `to`, `tasks` | `operation`, `fromStatus`, `toStatus`, `taskCount` |
   | `TaskTable.columns`, `CycleTable.columns`, `ResourceLimitTable.columns` | `columnMapping` |
   | `TaskColumns.all`, `CycleColumns.all` | `columnNames` |
-  | `TaskRegistration.typeName` (Spring Boot starter) | `type` |
-  | `UnsupportedPayloadVersionException.taskType` | `type` |
+  | `CycleEvent.type`, `CycleRecord.type`, `OperatorMove.type`, `Backlog.type` | `taskType` |
+  | `ClaimRequest.types` | `taskTypes` |
+  | `TaskRegistration.typeName` (Spring Boot starter) | `taskType` |
+  | `TaskResult.codec`, `TaskResult.validator` | `TaskResultConfig.resultCodec`, `resultValidator` |
   | `WorkerOptions.wakeUp`, `WorkerOptions.DEFAULT_WAKE_UP` | `wakeUpStrategy`, `DEFAULT_WAKE_UP_STRATEGY` |
   | `TaskType.upgrades`, `TaskType.payload` | `payloadMigrators`, `payloadMapping` |
   | `Backlog.counts`, `Backlog.oldestDue` | `countByStatus`, `oldestDueAt` |
@@ -600,8 +607,17 @@ Before 1.0, a minor version may break the API; every break is named here.
   `idType`, and the functions that took the task table as `table` take
   it as `taskTable`. In `TaskListener`, `onRetryScheduled` names its
   time `nextAttemptTime`, `onSucceeded` its duration `runDuration` and
-  `onRetentionApplied` its count `taskCount`; an implementation that
-  keeps the old parameter names compiles with a warning.
+  `onRetentionApplied` its count `taskCount`. A parameter `type` or
+  `types` that holds names of task types is `taskType` or `taskTypes`,
+  in `TaskListener.onEnqueued`, `onHeld` and `onRetentionApplied` for
+  one; an implementation that keeps the old parameter names compiles
+  with a warning. `JdbcTaskStore(dialect)` takes `sqlDialect`,
+  `JsonPayload(codec)` takes `payloadCodec` and
+  `PendenzMetrics(registry)` takes `meterRegistry`.
+  `toString()` of the types whose property is now `taskType` prints
+  `taskType=`. The type of a task stays `type`: `TaskRecord.type`,
+  `TaskContext.type`, `ClaimedTask.type`, `NewTask.type`,
+  `TaskQuery.types`.
 - **A cycle over a query is refused when its tasks would lose the
   resource of their type** (ADR 0074). A type with
   `TaskResourceAssignment.fromPayload` derives the resource from the
@@ -628,7 +644,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   ```
 
 - **Breaking for a store, a dialect, a connection provider or a claim
-  strategy of an application** (ADR 0070, ADR 0071):
+  strategy of an application** (ADR 0070, ADR 0071, ADR 0088):
 
   | 0.5.0 | Now |
   |---|---|
@@ -641,6 +657,7 @@ Before 1.0, a minor version may break the API; every break is named here.
   | `TaskSql.expiredLocks`, `heartbeat`, `holdCancelled`, `backlog`, `dueGroups`, `runningPerResource` | `lockTasksWithExpiredLock`, `extendLock`, `extendCancelledTaskLock`, `readBacklog`, `readDueGroups`, `countRunningPerResource` |
   | `Claims.dueGroups()`, `fromGroup(group, limit)`, `oldest(limit)` | `ClaimContext.readDueGroups`, `claimFromGroup`, `claimOldest` |
   | `ClaimRequest.batchSizes`, `batchSizeOf(type)` | `batchSizeByType`, `getBatchSizeOf` |
+  | `ClaimGroup.type`, `NewCycle.type` | `taskType` |
   | `ClaimTerms.resources`, `ResourceFilter.full` | `StoreClaimRequest.resourceExclusion`, `ResourceExclusion.fullResources` |
   | `TaskSql.RUNNING_COUNT`, `BACKLOG_COUNT`, `BACKLOG_OLDEST_DUE`, `MOVED_FROM`; `CycleSql.MOVED_FROM` | the same with `_ALIAS` |
 

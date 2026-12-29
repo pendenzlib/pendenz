@@ -22,6 +22,8 @@ public object PostgresOperatorDdlGenerator {
      * whose lock expired more than [stuckTolerance] ago, `_on_hold` lists every
      * task that is `ON_HOLD`, with the reason in its status reason column
      * (ADR 0054, ADR 0056).
+     *
+     * @param taskTable the table the views read; they are named after it.
      */
     @JvmStatic
     @JvmOverloads
@@ -74,6 +76,9 @@ public object PostgresOperatorDdlGenerator {
      * and none of them writes the error column (ADR 0056). The allowed
      * source states come from `TaskStatusTransitionUtils`, the single source
      * of truth.
+     *
+     * @param taskTable the table with the tasks the functions change; all but the cancel of a cycle are named after
+     *   it.
      */
     @JvmStatic
     @JvmOverloads
@@ -100,36 +105,40 @@ public object PostgresOperatorDdlGenerator {
         return restart + "\n\n" + f.createCompleteAndCancelFunctions() + "\n\n" + f.createHoldAndResumeFunctions()
     }
 
-    /** The pieces every generated function is built from, for one mapping. */
+    /**
+     * The pieces every generated function is built from, for one mapping.
+     *
+     * @param taskTable the table with the tasks the functions change; the functions for tasks are named after it.
+     */
     private class OperatorFunctionSql(
         taskTable: TaskTable<*>,
     ) {
         private val columns = QuotedTaskColumnMapping(taskTable)
         private val quotedTable = SqlIdentifierQuoter.quoteTable(taskTable.name)
-        private val id = taskTable.idType.sqlType
+        private val idSqlType = taskTable.idType.sqlType
         private val tableName = taskTable.name
-        private val moves = PostgresOperatorMoveSql(columns, TASK_ALIAS)
-        private val arg = PostgresOperatorMoveSql.ARGUMENTS_ALIAS
-        private val caller =
+        private val operatorMoveSql = PostgresOperatorMoveSql(columns, TASK_ALIAS)
+        private val argumentsAlias = PostgresOperatorMoveSql.ARGUMENTS_ALIAS
+        private val identityArguments =
             listOf(
                 "task_id AS ${PostgresOperatorMoveSql.ID_ALIAS}",
                 "expected_version AS ${PostgresOperatorMoveSql.VERSION_ALIAS}",
             )
-        val guard =
-            "$TASK_ALIAS.${columns.id} = $arg.${PostgresOperatorMoveSql.ID_ALIAS} AND " +
-                "$TASK_ALIAS.${columns.version} = $arg.${PostgresOperatorMoveSql.VERSION_ALIAS}"
-        val status = "$TASK_ALIAS.${columns.status}"
+        val guardSql =
+            "$TASK_ALIAS.${columns.id} = $argumentsAlias.${PostgresOperatorMoveSql.ID_ALIAS} AND " +
+                "$TASK_ALIAS.${columns.version} = $argumentsAlias.${PostgresOperatorMoveSql.VERSION_ALIAS}"
+        val statusColumn = "$TASK_ALIAS.${columns.status}"
 
         fun quoteFunctionName(suffix: String) = SqlIdentifierQuoter.quoteDerivedName(tableName, suffix)
 
         /** The reason a function was called with, read where no column of the table can be meant (ADR 0056). */
-        private val given = "$arg.${PostgresOperatorMoveSql.REASON_ALIAS}"
+        private val givenReasonSql = "$argumentsAlias.${PostgresOperatorMoveSql.REASON_ALIAS}"
 
         /** The arguments of a function as a derived table: the only place that names its parameters. */
         fun createArguments(
             reason: String = "NULL",
             more: List<String> = emptyList(),
-        ) = PostgresOperatorMoveSql.createFunctionArguments(reason, caller + more)
+        ) = PostgresOperatorMoveSql.createFunctionArguments(reason, identityArguments + more)
 
         fun formatLiteral(status: TaskStatus) = "'${status.name}'"
 
@@ -143,11 +152,11 @@ public object PostgresOperatorDdlGenerator {
             condition: String = "",
         ): String =
             """
-            |    UPDATE $quotedTable AS $TASK_ALIAS SET ${moves.createSetClause(toStatus)}
+            |    UPDATE $quotedTable AS $TASK_ALIAS SET ${operatorMoveSql.createSetClause(toStatus)}
             |    FROM ${createArguments(reason)}
-            |    WHERE $guard AND $status IN (${formatStatusList(
+            |    WHERE $guardSql AND $statusColumn IN (${formatStatusList(
                 fromStatuses,
-            )}) AND ${moves.createMovableCondition()}$condition;
+            )}) AND ${operatorMoveSql.createMovableCondition()}$condition;
             """.trimMargin()
 
         /** `_restart` for a table without cycles: the move alone. */
@@ -155,7 +164,7 @@ public object PostgresOperatorDdlGenerator {
             """
             |CREATE FUNCTION ${quoteFunctionName(
                 "_restart",
-            )}(task_id $id, expected_version bigint) RETURNS boolean AS $$
+            )}(task_id $idSqlType, expected_version bigint) RETURNS boolean AS $$
             |BEGIN
             |${createMoveUpdate(TaskStatus.PENDING, TaskStatusTransitionUtils.restartableStatuses)}
             |    RETURN FOUND;
@@ -175,7 +184,7 @@ public object PostgresOperatorDdlGenerator {
             return """
                 |CREATE FUNCTION ${quoteFunctionName(
                 "_restart",
-            )}(task_id $id, expected_version bigint) RETURNS boolean AS $$
+            )}(task_id $idSqlType, expected_version bigint) RETURNS boolean AS $$
                 |<<$VARIABLE_BLOCK_LABEL>>
                 |DECLARE
                 |    lane text;
@@ -183,7 +192,7 @@ public object PostgresOperatorDdlGenerator {
                 |    cycle_status text;
                 |BEGIN
                 |    SELECT $TASK_ALIAS.${columns.lane} INTO lane FROM $quotedTable AS $TASK_ALIAS, ${createArguments()}
-                |    WHERE $TASK_ALIAS.${columns.id} = $arg.${PostgresOperatorMoveSql.ID_ALIAS};
+                |    WHERE $TASK_ALIAS.${columns.id} = $argumentsAlias.${PostgresOperatorMoveSql.ID_ALIAS};
                 |    IF left($VARIABLE_BLOCK_LABEL.lane, ${CycleLaneCodec.LANE_PREFIX.length}) = '${CycleLaneCodec.LANE_PREFIX}' THEN
                 |        BEGIN
                 |            cycle_id := CAST(substr($VARIABLE_BLOCK_LABEL.lane, ${CycleLaneCodec.LANE_PREFIX.length + 1}) AS $cycleIdType);
@@ -214,7 +223,7 @@ public object PostgresOperatorDdlGenerator {
             """
             |CREATE FUNCTION ${quoteFunctionName(
                 "_complete",
-            )}(task_id $id, expected_version bigint) RETURNS boolean AS $$
+            )}(task_id $idSqlType, expected_version bigint) RETURNS boolean AS $$
             |BEGIN
             |${createMoveUpdate(TaskStatus.SUCCEEDED, TaskStatusTransitionUtils.completableStatuses)}
             |    RETURN FOUND;
@@ -222,7 +231,7 @@ public object PostgresOperatorDdlGenerator {
             |
             |CREATE FUNCTION ${quoteFunctionName(
                 "_cancel",
-            )}(task_id $id, expected_version bigint, reason text) RETURNS boolean AS $$
+            )}(task_id $idSqlType, expected_version bigint, reason text) RETURNS boolean AS $$
             |BEGIN
             |${createMoveUpdate(TaskStatus.CANCELLED, TaskStatusTransitionUtils.cancellableStatuses, "reason")}
             |    RETURN FOUND;
@@ -233,27 +242,27 @@ public object PostgresOperatorDdlGenerator {
             """
             |CREATE FUNCTION ${quoteFunctionName(
                 "_hold",
-            )}(task_id $id, expected_version bigint, reason text) RETURNS boolean AS $$
+            )}(task_id $idSqlType, expected_version bigint, reason text) RETURNS boolean AS $$
             |BEGIN
             |${createMoveUpdate(
                 TaskStatus.ON_HOLD,
                 TaskStatusTransitionUtils.holdableStatuses,
                 "reason",
-                " AND $given IS NOT NULL",
+                " AND $givenReasonSql IS NOT NULL",
             )}
             |    RETURN FOUND;
             |END $$ LANGUAGE plpgsql;
             |
             |CREATE FUNCTION ${quoteFunctionName(
                 "_resume",
-            )}(task_id $id, expected_version bigint, actor text) RETURNS boolean AS $$
+            )}(task_id $idSqlType, expected_version bigint, actor text) RETURNS boolean AS $$
             |BEGIN
             |    UPDATE $quotedTable AS $TASK_ALIAS
-            |    SET ${moves.createResumeClause()},
-            |        ${columns.resumedBy} = $arg.${PostgresOperatorMoveSql.ACTOR_ALIAS}, ${columns.resumedAt} = $arg.${PostgresOperatorMoveSql.NOW_ALIAS}
+            |    SET ${operatorMoveSql.createResumeClause()},
+            |        ${columns.resumedBy} = $argumentsAlias.${PostgresOperatorMoveSql.ACTOR_ALIAS}, ${columns.resumedAt} = $argumentsAlias.${PostgresOperatorMoveSql.NOW_ALIAS}
             |    FROM ${createArguments(more = listOf("actor AS ${PostgresOperatorMoveSql.ACTOR_ALIAS}"))}
-            |    WHERE $guard AND $status = ${formatLiteral(TaskStatus.ON_HOLD)}
-            |      AND $arg.${PostgresOperatorMoveSql.ACTOR_ALIAS} IS NOT NULL;
+            |    WHERE $guardSql AND $statusColumn = ${formatLiteral(TaskStatus.ON_HOLD)}
+            |      AND $argumentsAlias.${PostgresOperatorMoveSql.ACTOR_ALIAS} IS NOT NULL;
             |    RETURN FOUND;
             |END $$ LANGUAGE plpgsql;
             """.trimMargin()

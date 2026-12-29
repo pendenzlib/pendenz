@@ -25,6 +25,9 @@ public interface SqlDialect {
      * registered task types. With a [limitTable], the claim statements skip
      * tasks whose resource is at its limit (ADR 0017); with a [blockTable],
      * tasks whose resource is blocked (ADR 0035).
+     *
+     * @param taskTable the task table with its column names.
+     * @param payloadColumns the columns of all registered types; an insert binds them in this order.
      */
     public fun createTaskSql(
         taskTable: TaskTable<*>,
@@ -33,10 +36,19 @@ public interface SqlDialect {
         blockTable: ResourceBlockTable? = null,
     ): TaskSql
 
-    /** The statements for the resource block table (ADR 0035). */
+    /**
+     * The statements for the resource block table (ADR 0035).
+     *
+     * @param blockTable the table with its column names.
+     */
     public fun createResourceBlockSql(blockTable: ResourceBlockTable): ResourceBlockSql
 
-    /** The statements for the resource limit table. */
+    /**
+     * The statements for the resource limit table.
+     *
+     * @param taskTable the task table, which the claim lock belongs to.
+     * @param limitTable the limit table with its column names.
+     */
     public fun createResourceLimitSql(
         taskTable: TaskTable<*>,
         limitTable: ResourceLimitTable,
@@ -45,6 +57,9 @@ public interface SqlDialect {
     /**
      * The statements for the rate table and the start table (ADR 0040). The
      * default refuses: a dialect written before rates has none.
+     *
+     * @param rateTable how many starts a resource may have within a window.
+     * @param startTable the table with the starts that are counted.
      */
     public fun createResourceRateSql(
         rateTable: ResourceRateTable,
@@ -57,6 +72,9 @@ public interface SqlDialect {
     /**
      * The statements for the recurrence table of the cycles (ADR 0059). The
      * default refuses: a dialect written before recurring cycles has none.
+     *
+     * @param recurrenceTable the table with the rules.
+     * @param cycleTable the cycles, searched for an open cycle of a recurrence.
      */
     public fun createCycleRecurrenceSql(
         recurrenceTable: CycleRecurrenceTable,
@@ -70,6 +88,8 @@ public interface SqlDialect {
     /**
      * The statements for the execution timeout table (ADR 0060). The default
      * refuses: a dialect written before execution timeouts has none.
+     *
+     * @param timeoutTable the table with its column names.
      */
     public fun createExecutionTimeoutSql(timeoutTable: ExecutionTimeoutTable): ExecutionTimeoutSql =
         throw UnsupportedOperationException(
@@ -77,7 +97,11 @@ public interface SqlDialect {
                 "override createExecutionTimeoutSql in the dialect",
         )
 
-    /** The statements for the pause table (ADR 0087). The default refuses: a dialect written before pauses has none. */
+    /**
+     * The statements for the pause table (ADR 0087). The default refuses: a dialect written before pauses has none.
+     *
+     * @param pauseTable the table with its column names.
+     */
     public fun createPauseSql(pauseTable: PauseTable): PauseSql =
         throw UnsupportedOperationException(
             "${this::class.simpleName} does not support pauses; override createPauseSql in the dialect",
@@ -144,9 +168,9 @@ public interface SqlDialect {
  * @property extendCancelledTaskLock binds the new lock deadline, id, the worker id, the CANCELLED status.
  * @property unlockCancelled binds id, the worker id, the CANCELLED status.
  * @property unlockExpiredCancelled binds the CANCELLED status, now.
- * @property finish binds the new status, the new runAt or null, whether the error column keeps its text (true
- *   for a hand-over), the error or null, the status reason or null, finishedAt or null, the result JSON or
- *   null, the provenance JSON or null, id, expected version, the RUNNING status (ADR 0056).
+ * @property finish binds the new status, the new runAt or null, which keeps the stored one, whether the error column
+ *   keeps its text (true for a hand-over), the error or null, the status reason or null, finishedAt or null, the result
+ *   JSON or null, the provenance JSON or null, id, expected version, the RUNNING status (ADR 0056).
  * @property defer binds the new status, SCHEDULED for a deferral and PENDING for a task that waits behind the
  *   block it reported (ADR 0078), the new runAt, the reason for the status reason column, the
  *   provenance JSON or null, id, expected version, the RUNNING status; leaves the error column and takes back
@@ -162,18 +186,18 @@ public interface SqlDialect {
  * @property readBacklog binds now, then the statuses to count as a string array; returns type, status, the row count
  *   as [BACKLOG_COUNT_ALIAS] and the earliest run time not after now as [BACKLOG_OLDEST_DUE_ALIAS], one row
  *   per type and status.
- * @property move takes the target status and returns a statement that binds now, the reason or null, id, then
- *   the source statuses as a string array. It writes what ADR 0031 describes for an operator's move and returns
- *   the status the row left under [MOVED_FROM_ALIAS], read from the row it locked (ADR 0032). A CANCELLED row whose
- *   lock holder is set is not moved (ADR 0053).
- * @property resume binds the actor, now, null, id; releases an ON_HOLD task to PENDING, or to SCHEDULED when
- *   its run time lies ahead, clears the status reason column and writes the actor and now to the resumedBy and
- *   resumedAt columns (ADR 0054).
+ * @property move takes the target status and returns a statement that binds now, the reason or null, id, then the
+ *   source statuses as a string array. It writes the status, the finish time, the lock, the status reason and the run
+ *   time as [TaskStore.move] says and returns, under [MOVED_FROM_ALIAS], the status the row had before, read from the
+ *   row it locked (ADR 0032). A CANCELLED row whose lock holder is set is not moved (ADR 0053).
+ * @property resume binds the actor, now, null for the reason, which it does not use, id; releases an ON_HOLD task to
+ *   PENDING, or to SCHEDULED when its run time lies ahead, clears the status reason column and writes the actor and now
+ *   to the resumedBy and resumedAt columns (ADR 0054).
  * @property resumeLane binds the actor, now, the reason, the lane; does the same as [resume] for every ON_HOLD
  *   task of the lane whose status reason column equals the reason.
- * @property deleteFinished binds type, the finished statuses to remove as one array of text (all three, or
- *   one of them, ADR 0045 and ADR 0053), the instant before which a task counts as expired twice, once for
- *   the finish time and once for the creation time of rows without one, the limit.
+ * @property deleteFinished binds type, the finished statuses to remove as one array of text (all three, or one of them,
+ *   ADR 0045 and ADR 0053), twice the instant before which a task counts as expired, once for the finish time and once
+ *   for the creation time of rows without one, then the limit.
  * @property archiveFinished takes the archive table name and returns a statement that binds like
  *   [deleteFinished] and moves the rows into that table.
  * @property lockSchedule binds the schedule name; takes a lock on that schedule of this table that lasts
@@ -231,7 +255,11 @@ public class TaskSql
         /** A builder that starts with these statements, for a dialect that replaces some of another one (ADR 0083). */
         public fun toBuilder(): Builder = Builder(this)
 
-        /** Replaces single statements of a [TaskSql]; built with [toBuilder]. */
+        /**
+         * Replaces single statements of a [TaskSql]; built with [toBuilder].
+         *
+         * @param taskSql what the builder starts from; a statement that is not set stays as it is.
+         */
         @Suppress("TooManyFunctions") // one setter per statement, by design
         public class Builder internal constructor(
             taskSql: TaskSql,

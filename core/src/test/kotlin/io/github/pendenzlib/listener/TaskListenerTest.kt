@@ -46,9 +46,9 @@ class TaskListenerTest {
 
         override fun onEnqueued(
             id: Long,
-            type: String,
+            taskType: String,
         ) {
-            events += "enqueued $type #$id"
+            events += "enqueued $taskType #$id"
         }
 
         override fun onClaimed(task: TaskContext<Long>) {
@@ -86,18 +86,18 @@ class TaskListenerTest {
         }
 
         override fun onRetentionApplied(
-            type: String,
+            taskType: String,
             taskCount: Int,
         ) {
-            events += "retention $type removed $taskCount"
+            events += "retention $taskType removed $taskCount"
         }
 
         override fun onHeld(
             id: Long,
-            type: String,
+            taskType: String,
             reason: String,
         ) {
-            events += "held $type #$id: $reason"
+            events += "held $taskType #$id: $reason"
         }
 
         override fun onOperatorMove(move: OperatorMove<Long>) {
@@ -107,7 +107,7 @@ class TaskListenerTest {
 
         override fun onCycleStarted(event: CycleEvent<Long>) {
             events +=
-                "cycle started ${event.type} #${event.id}: ${event.taskCount} tasks, ${event.heldTaskCount} held"
+                "cycle started ${event.taskType} #${event.id}: ${event.taskCount} tasks, ${event.heldTaskCount} held"
         }
 
         override fun onCycleMoved(event: CycleEvent<Long>) {

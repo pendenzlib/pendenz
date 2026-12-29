@@ -322,7 +322,7 @@ class ExecutionTimeoutTest {
                 pendenz.setExecutionTimeout(type, Duration.ofMinutes(45))
 
                 // Assert
-                val rows = pendenz.readExecutionTimeouts().map { "${it.type} ${it.timeout} ${it.isUsable}" }
+                val rows = pendenz.readExecutionTimeouts().map { "${it.taskType} ${it.timeout} ${it.isUsable}" }
                 assertThat(rows).containsExactly("import-orders PT45M true")
             }
     }

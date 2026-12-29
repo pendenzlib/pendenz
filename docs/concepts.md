@@ -250,7 +250,7 @@ val latestRecurringRun =
         .firstOrNull()
 ```
 
-`CycleQuery` filters by `types`, `statuses` and `createdBy`, all
+`CycleQuery` filters by `taskTypes`, `statuses` and `createdBy`, all
 optional; `limit` is 50 by default and at most 1000, and
 `query.continueAfter(lastCycle)` asks for the next page. The order is by
 creation, and a planned cycle counts by the time it was planned: the
@@ -305,7 +305,7 @@ commit:
 ```kotlin
 class RunReport : TaskListener<Long> {
     override fun onCycleFinished(cycle: FinishedCycle<Long>) {
-        log.info("{} #{} finished at {}, {} failed", cycle.type, cycle.id, cycle.finishedAt, cycle.failedTaskCount)
+        log.info("{} #{} finished at {}, {} failed", cycle.taskType, cycle.id, cycle.finishedAt, cycle.failedTaskCount)
     }
 }
 ```
@@ -1322,7 +1322,8 @@ query of a cycle runs
 The names of types, functions and properties use these words with one
 meaning each
 ([ADR 0070](adr/0070-the-names-of-types-and-functions.md),
-[ADR 0071](adr/0071-the-names-of-properties-parameters-and-constants.md)).
+[ADR 0071](adr/0071-the-names-of-properties-parameters-and-constants.md),
+[ADR 0088](adr/0088-the-names-of-fields-and-local-values.md)).
 Task, queue, resource, schedule, lock, worker, handler and payload mean
 what the sections above describe.
 

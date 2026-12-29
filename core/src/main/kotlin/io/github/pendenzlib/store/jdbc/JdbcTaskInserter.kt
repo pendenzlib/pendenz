@@ -12,12 +12,17 @@ import java.sql.Statement
 /**
  * The inserts of [JdbcTaskStore]: one task, or a list as JDBC batches, and
  * what follows when a key is taken (ADR 0009, ADR 0044, ADR 0046).
+ *
+ * @param sql the statements of the dialect for the task table.
+ * @param payloadColumns the payload columns of all registered types, in the order the insert binds them.
+ * @param idType generates an id where the application does that, and binds and reads it.
+ * @param taskColumns the names of the task table's columns, to read them from a result.
  */
 internal class JdbcTaskInserter<ID : Any>(
     private val sql: TaskSql,
     private val payloadColumns: List<PayloadColumn>,
     private val idType: IdType<ID>,
-    private val names: TaskColumnMapping,
+    private val taskColumns: TaskColumnMapping,
 ) {
     fun insert(
         transaction: StoreTransaction,
@@ -26,15 +31,15 @@ internal class JdbcTaskInserter<ID : Any>(
         requireKnownPayload(task)
         val id = task.id ?: idType.generate()
         val statement = if (id == null) sql.insert else sql.insertWithId
-        val inserted =
+        val insertedId =
             transaction.jdbc.runQuery(
                 statement,
                 { bind -> bindInsert(bind, task, id) },
             ) { resultSet -> if (resultSet.next()) resultSet.readId() else null }
-        return if (inserted !=
+        return if (insertedId !=
             null
         ) {
-            InsertedTask(inserted, isNew = true)
+            InsertedTask(insertedId, isNew = true)
         } else {
             resolveTakenIdempotencyKey(transaction, task)
         }
@@ -50,7 +55,7 @@ internal class JdbcTaskInserter<ID : Any>(
     ): List<InsertedTask<ID>> {
         tasks.forEach(::requireKnownPayload)
         val ids = tasks.map { it.id ?: idType.generate() }
-        val inserted = arrayOfNulls<Any>(tasks.size)
+        val insertedIds = arrayOfNulls<Any>(tasks.size)
         var start = 0
         while (start < tasks.size) {
             val withId = ids[start] != null
@@ -62,13 +67,13 @@ internal class JdbcTaskInserter<ID : Any>(
                 ids,
                 start until end,
                 if (withId) sql.insertWithId else sql.insert,
-                inserted,
+                insertedIds,
             )
             start = end
         }
         @Suppress("UNCHECKED_CAST") // filled with ids read through rs.id()
         return tasks.mapIndexed { index, task ->
-            (inserted[index] as ID?)?.let { InsertedTask(it, isNew = true) }
+            (insertedIds[index] as ID?)?.let { InsertedTask(it, isNew = true) }
                 ?: resolveTakenIdempotencyKey(transaction, task)
         }
     }
@@ -80,7 +85,7 @@ internal class JdbcTaskInserter<ID : Any>(
         ids: List<ID?>,
         range: IntRange,
         statement: String,
-        inserted: Array<Any?>,
+        insertedIds: Array<Any?>,
     ) {
         transaction.jdbc.prepareStatement(statement, Statement.RETURN_GENERATED_KEYS).use { stmt ->
             range.forEach { index ->
@@ -88,7 +93,7 @@ internal class JdbcTaskInserter<ID : Any>(
                 stmt.addBatch()
             }
             stmt.executeBatch()
-            stmt.generatedKeys.use { resultSet -> assignReturnedIds(resultSet, tasks, range, inserted) }
+            stmt.generatedKeys.use { resultSet -> assignReturnedIds(resultSet, tasks, range, insertedIds) }
         }
     }
 
@@ -100,18 +105,24 @@ internal class JdbcTaskInserter<ID : Any>(
         resultSet: ResultSet,
         tasks: List<NewTask<ID>>,
         range: IntRange,
-        inserted: Array<Any?>,
+        insertedIds: Array<Any?>,
     ) {
-        var next = range.first
+        var nextIndex = range.first
         while (resultSet.next()) {
-            val type = resultSet.getString(names.type)
-            val key = resultSet.getString(names.idempotencyKey)
-            while (next <= range.last && !(tasks[next].type == type && tasks[next].idempotencyKey == key)) {
-                check(tasks[next].idempotencyKey != null) { "task of type '${tasks[next].type}' returned no row" }
-                next++
+            val type = resultSet.getString(taskColumns.type)
+            val key = resultSet.getString(taskColumns.idempotencyKey)
+            while (nextIndex <= range.last &&
+                !(tasks[nextIndex].type == type && tasks[nextIndex].idempotencyKey == key)
+            ) {
+                check(
+                    tasks[nextIndex].idempotencyKey != null,
+                ) { "task of type '${tasks[nextIndex].type}' returned no row" }
+                nextIndex++
             }
-            check(next <= range.last) { "the batch returned a row of type '$type' and key '$key' it did not insert" }
-            inserted[next++] = resultSet.readId()
+            check(
+                nextIndex <= range.last,
+            ) { "the batch returned a row of type '$type' and key '$key' it did not insert" }
+            insertedIds[nextIndex++] = resultSet.readId()
         }
     }
 
@@ -196,5 +207,5 @@ internal class JdbcTaskInserter<ID : Any>(
         }) { resultSet -> if (resultSet.next()) resultSet.readId() else null }
     }
 
-    private fun ResultSet.readId(): ID = getObject(names.id, idType.javaType)
+    private fun ResultSet.readId(): ID = getObject(taskColumns.id, idType.javaType)
 }

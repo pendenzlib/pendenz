@@ -5,6 +5,10 @@ package io.github.pendenzlib.schema
  * `LIKE` pattern, with the number of tasks that may run at once. The
  * application owns it and operators change it with SQL. Names are used
  * exactly as given, see [TaskTable].
+ *
+ * @property name the table's name, with its schema where the search path does not find it; `pendenz_resource_limit` by
+ *   default.
+ * @property columnMapping the names of the table's columns; those of the generated DDL by default.
  */
 public class ResourceLimitTable
     @JvmOverloads
@@ -25,7 +29,7 @@ public class ResourceLimitTable
 
 /**
  * @property name the resource name or pattern, the primary key.
- * @property maxRunning how many tasks of matching resources may run at once.
+ * @property maxRunning how many tasks of each matching resource may run at once.
  */
 public class ResourceLimitColumnMapping(
     public val name: String = "name",

@@ -18,11 +18,11 @@ class CountingWakeUpStrategy(
     val waiting = AtomicInteger()
 
     override suspend fun await(
-        types: Set<String>,
+        taskTypes: Set<String>,
         atMost: Duration,
     ) = coroutineScope {
         // Undispatched, inner.await runs until it suspends: the waiter is registered before it is counted
-        val waited = launch(start = CoroutineStart.UNDISPATCHED) { inner.await(types, atMost) }
+        val waited = launch(start = CoroutineStart.UNDISPATCHED) { inner.await(taskTypes, atMost) }
         waiting.incrementAndGet()
         try {
             waited.join()

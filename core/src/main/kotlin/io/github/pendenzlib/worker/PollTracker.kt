@@ -10,13 +10,21 @@ import java.time.Instant
  * started with this object, so what a worker does before it is covered.
  *
  * The poll loop alone writes; any thread reads, and sees both values of one moment.
+ *
+ * @param clock gives the time of the last success, which is shown; how long a poll is open is measured without it.
  */
 internal class PollTracker(
     private val clock: Clock,
 ) {
-    /** What is known of the polls at one moment; replaced as a whole. */
+    /**
+     * What is known of the polls at one moment; replaced as a whole.
+     *
+     * @property openSince [System.nanoTime] at the start of the first poll since the last success, or, until the first
+     *   success, at the creation of the tracker, also between polls that failed; null when none is open: after a
+     *   success until the next poll begins, and once the worker was told to stop.
+     * @property lastSucceededAt when the last poll that succeeded ended; null before the first.
+     */
     private class WorkerPollState(
-        /** [System.nanoTime] at the start of the first poll since the last success; null when none is open. */
         val openSince: Long?,
         val lastSucceededAt: Instant?,
     )

@@ -38,44 +38,46 @@ public class PlanOptions<ID : Any>(
     /**
      * Collects the attributes of a plan. In Kotlin the properties are assigned, usually in the block of
      * `cycles.plan(type) { ... }`; in Java the functions of the same names are chained.
+     *
+     * @param planOptions what the builder starts from; an attribute that is not set keeps its value.
      */
     public class Builder<ID : Any> internal constructor(
-        options: PlanOptions<ID>,
+        planOptions: PlanOptions<ID>,
     ) {
         /** The cycle starts no earlier than this; no such condition when null. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var startsAt: Instant? = options.startsAt
+        public var startsAt: Instant? = planOptions.startsAt
 
         /** The cycle starts after this cycle has ended; no predecessor when null. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var predecessorId: ID? = options.predecessorId
+        public var predecessorId: ID? = planOptions.predecessorId
 
         /** See [PlanOptions.awaitedPredecessorEnd]. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var awaitedPredecessorEnd: AwaitedPredecessorEnd? = options.awaitedPredecessorEnd
+        public var awaitedPredecessorEnd: AwaitedPredecessorEnd? = planOptions.awaitedPredecessorEnd
 
         /** A text for operators, stored with the cycle. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var description: String? = options.description
+        public var description: String? = planOptions.description
 
         /** Who or what plans the cycle. [CallerContextProvider.resolveActor] when null. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var createdBy: String? = options.createdBy
+        public var createdBy: String? = planOptions.createdBy
 
         /** The id to store the cycle under; generated when null. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var id: ID? = options.id
+        public var id: ID? = planOptions.id
 
         /** See [PlanOptions.paused]. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var paused: Boolean = options.paused
+        public var paused: Boolean = planOptions.paused
 
         /** Sets [PlanOptions.startsAt]. */
         public fun startsAt(startsAt: Instant?): Builder<ID> = apply { this.startsAt = startsAt }

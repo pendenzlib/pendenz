@@ -1,7 +1,7 @@
 package io.github.pendenzlib.testing
 
 /**
- * The parts of the naming rules of ADR 0070, ADR 0071 and ADR 0082 that the source text shows exactly. The
+ * The parts of the naming rules of ADR 0070, ADR 0071, ADR 0082 and ADR 0088 that the source text shows exactly. The
  * reviews judge the rest: whether a last word is true of its type, whether the words in front say of what,
  * and whether a verb is true of its function.
  */
@@ -256,8 +256,37 @@ object NameRules {
     val VALUE_PREPOSITIONS: Set<String> =
         setOf("from", "to", "at", "until", "after", "before", "except", "all", "who", "why", "what", "where")
 
+    /** The words that say which role a field has and not of what it is, alone (ADR 0088). */
+    val ROLE_WORDS: Set<String> =
+        DOING_WORDS.map { word -> word.replaceFirstChar { it.lowercase() } }.toSet() +
+            setOf("options", "properties", "config", "context", "table", "schema")
+
+    /** The fields that are configuration keys, by their type, and keep a role alone (ADR 0088). */
+    val EXCEPTED_ROLE_FIELDS: Set<Pair<String, String>> =
+        setOf("PendenzProperties" to "worker", "PendenzProperties" to "metrics")
+
+    /** The words beside those in `ed` that name no value alone (ADR 0088). */
+    val BARE_ADJECTIVES: Set<String> =
+        setOf("first", "full", "held", "last", "latest", "left", "longest", "newest", "next", "other", "rest", "used")
+
+    /** The words of two columns, and the function an interceptor calls (ADR 0088). */
+    val EXCEPTED_PARTICIPLES: Set<String> = setOf("paused", "enabled", "proceed")
+
+    /** Words that end in `ed` and are nouns or numbers, so that they name a value alone (ADR 0088). */
+    private val NOUNS_IN_ED: Set<String> = setOf("feed", "hundred", "need", "seed", "speed")
+
+    /** The words `Retention.byStatus` is called with (ADR 0071). */
+    private val RETENTION_STATUSES = setOf("succeeded", "failed", "cancelled")
+
+    /** The types in which `type` reads as the type of the task (ADR 0088). */
+    val TYPES_OF_ONE_TASK: Set<String> =
+        setOf("TaskRecord", "ClaimedTask", "NewTask", "InMemoryRow", "TaskContext", "TaskQuery")
+
+    /** A task type, its name, or a collection of either. */
+    private val taskTypeValue =
+        Regex("""((Collection|List|Set|Iterable)<)?(String|TaskType(<[^<>]*>)?)>?\??""")
+
     private val functionHeader = Regex("""\bfun\s+(?!interface\b)""")
-    private val propertyHeader = Regex("""\b(val|var)\s+(?!\()""")
     private val constructorHeader =
         Regex(
             """\bclass\s+[A-Za-z_]\w*\s*(<[^{(]*?>)?\s*""" +
@@ -277,7 +306,12 @@ object NameRules {
         sources.flatMap { source ->
             val names = DeclaredNameReader.readNames(source)
             val code = KotlinCodeText(source.lines.joinToString("\n"))
-            val values = checkFunctions(code, CodeBlocks(code.text)) + checkValues(code, CodeBlocks(code.text))
+            val values =
+                checkFunctions(code, CodeBlocks(code.text)) + checkConstructors(code) +
+                    names.flatMap { checkDeclaredParameters(it) } +
+                    DeclaredNameReader.readProperties(source).mapNotNull { property ->
+                        checkProperty(property)?.let { property.offset to it }
+                    }
             val findings =
                 names.mapNotNull { name -> checkType(name)?.let { name.line to it } } +
                     names.mapNotNull { name -> checkFirstWord(name, VERBS)?.let { name.line to it } } +
@@ -444,28 +478,85 @@ object NameRules {
                 ownName + checkParameters(code.text, declaration.parametersStart)
             }.toList()
 
-    private fun checkValues(
-        code: KotlinCodeText,
-        blocks: CodeBlocks,
-    ): List<Pair<Int, String>> {
-        val properties =
-            propertyHeader
-                .findAll(code.text)
-                .filter { !blocks.isInCode(it.range.first) }
-                .mapNotNull { readPropertyName(code.text, it.range.last + 1) }
-                .mapNotNull { (offset, name) -> checkValueName("property", name)?.let { offset to it } }
-        val constructors =
-            (constructorHeader.findAll(code.text) + secondaryConstructor.findAll(code.text))
-                .flatMap { checkParameters(code.text, it.range.last + 1) }
-        return (properties + constructors).toList()
+    private fun checkConstructors(code: KotlinCodeText): List<Pair<Int, String>> =
+        (constructorHeader.findAll(code.text) + secondaryConstructor.findAll(code.text))
+            .flatMap { checkParameters(code.text, it.range.last + 1) }
+            .toList()
+
+    /** The rules of ADR 0071 and ADR 0088 for what stands outside a list of parameters. */
+    private fun checkProperty(property: DeclaredProperty): String? {
+        val kind = if (property.isLocal) "local value" else "property"
+        val fieldReason =
+            if (property.isLocal) {
+                null
+            } else {
+                checkValueName(kind, property.name)
+                    ?: checkRoleAlone(kind, property.name, property.outerTypes)
+                    ?: checkTypeName(kind, property.name, property.type, property.outerTypes)
+            }
+        return fieldReason ?: checkParticiple(kind, property.name, property.outerTypes)
+    }
+
+    /** The rules of ADR 0088 for the parameters of a primary constructor or of a function. */
+    private fun checkDeclaredParameters(declaration: DeclaredName): List<Pair<Int, String>> {
+        val types = if (declaration.isType) declaration.outerTypes + declaration.name else declaration.outerTypes
+        val kind = "parameter"
+        // Named by the standard library
+        if (declaration.name == "equals") return emptyList()
+        return declaration.parameters.mapNotNull { parameter ->
+            val isSetterValue = !declaration.isType && "Builder" in types
+            // The type of a function's parameter stands in the same signature
+            val isNamedByOwnType = !declaration.isType && "TaskType" in parameter.type
+            val reason =
+                checkRoleAlone(kind, parameter.name, types).takeIf { declaration.isType }
+                    ?: checkTypeName(kind, parameter.name, parameter.type, types)
+                        .takeIf { !isSetterValue && !isNamedByOwnType }
+                    ?: checkParticiple(kind, parameter.name, types)
+            reason?.let { parameter.offset to it }
+        }
+    }
+
+    /** A field says of what it is, not only which role it has (ADR 0088). */
+    private fun checkRoleAlone(
+        kind: String,
+        name: String,
+        outerTypes: List<String>,
+    ): String? =
+        "the $kind $name is named by its role alone"
+            .takeIf { name in ROLE_WORDS && (outerTypes.lastOrNull() to name) !in EXCEPTED_ROLE_FIELDS }
+
+    /** A participle or an adjective alone leaves open what kind of value it is (ADR 0088). */
+    private fun checkParticiple(
+        kind: String,
+        name: String,
+        outerTypes: List<String>,
+    ): String? {
+        val isBare = name in BARE_ADJECTIVES || (name.endsWith("ed") && name.none { it.isUpperCase() })
+        val isExcepted =
+            name in EXCEPTED_PARTICIPLES ||
+                name in NOUNS_IN_ED ||
+                ("Retention" in outerTypes && name in RETENTION_STATUSES)
+        return "the $kind $name is a participle or an adjective alone".takeIf { isBare && !isExcepted }
+    }
+
+    /** The name of a task type is `taskType`, outside the types that are one task (ADR 0088). */
+    private fun checkTypeName(
+        kind: String,
+        name: String,
+        type: String,
+        outerTypes: List<String>,
+    ): String? {
+        val isExcepted = outerTypes.any { it in TYPES_OF_ONE_TASK || it.endsWith("ColumnMapping") }
+        return "the $kind $name holds a task type and is not named task${name.replaceFirstChar { it.uppercase() }}"
+            .takeIf { name in setOf("type", "types") && taskTypeValue.matches(type) && !isExcepted }
     }
 
     private fun checkParameters(
         text: String,
         parametersStart: Int,
     ): List<Pair<Int, String>> =
-        ParameterList.read(text, parametersStart).mapNotNull { (offset, name) ->
-            checkValueName("parameter", name)?.let { offset to it }
+        ParameterListReader.readParameters(text, parametersStart).mapNotNull { parameter ->
+            checkValueName("parameter", parameter.name)?.let { parameter.offset to it }
         }
 
     private fun checkValueName(
@@ -477,19 +568,6 @@ object NameRules {
             name.length <= 2 && name != "id" -> "the $kind $name has fewer than three letters"
             else -> null
         }
-
-    /** The name of the property declared from [start], after `val` or `var`, and where it stands. */
-    private fun readPropertyName(
-        text: String,
-        start: Int,
-    ): Pair<Int, String>? {
-        val end = text.indexOfAny(charArrayOf(':', '=', '\n', '{'), start).takeIf { it >= 0 } ?: text.length
-        val header = text.substring(start, end).substringBefore(" by ")
-        val withoutTypeParameters = if (header.trimStart().startsWith("<")) header.substringAfter(">") else header
-        val name = identifier.findAll(withoutTypeParameters).lastOrNull() ?: return null
-        val offset = start + (header.length - withoutTypeParameters.length) + name.range.first
-        return offset to name.value
-    }
 
     /** The name of a function declared from [start], after `fun`, and where its parameter list begins. */
     private class FunctionDeclaration(
@@ -507,71 +585,6 @@ object NameRules {
                 val name = identifier.findAll(header).lastOrNull() ?: return null
                 return FunctionDeclaration(name.value, start + name.range.first, open + 1)
             }
-        }
-    }
-
-    /** The names of the parameters in a list that begins after its `(`, each with where it stands. */
-    private object ParameterList {
-        private val modifiers =
-            setOf(
-                "val",
-                "var",
-                "vararg",
-                "noinline",
-                "crossinline",
-                "private",
-                "public",
-                "internal",
-                "protected",
-                "override",
-                "open",
-            )
-
-        fun read(
-            text: String,
-            start: Int,
-        ): List<Pair<Int, String>> {
-            val end = findClose(text, start - 1, '(', ')')
-            val parameters = mutableListOf<Pair<Int, String>>()
-            var partStart = start
-            var depth = 0
-            for (index in start..end) {
-                val char = text[index]
-                if (char in "([{" || (char == '<' && text.getOrNull(index - 1) != '-')) depth++
-                if (char in ")]}" || (char == '>' && text.getOrNull(index - 1) != '-')) depth--
-                if ((char == ',' && depth == 0) || index == end) {
-                    readName(text, partStart, index)?.let { parameters += it }
-                    partStart = index + 1
-                }
-            }
-            return parameters
-        }
-
-        private fun readName(
-            text: String,
-            start: Int,
-            end: Int,
-        ): Pair<Int, String>? {
-            val colon = text.indexOf(':', start).takeIf { it in start until end } ?: return null
-            val words = identifier.findAll(text.substring(start, colon)).toList()
-            val name = words.lastOrNull { it.value !in modifiers && !text.startsWith("@", start + it.range.first - 1) }
-            return name?.let { start + it.range.first to it.value }
-        }
-
-        /** Where the bracket that closes the one at [open] stands. */
-        fun findClose(
-            text: String,
-            open: Int,
-            opening: Char,
-            closing: Char,
-        ): Int {
-            var depth = 0
-            for (index in open until text.length) {
-                if (text[index] == opening) depth++
-                if (text[index] == closing && !(closing == '>' && text.getOrNull(index - 1) == '-')) depth--
-                if (depth == 0) return index
-            }
-            return text.length - 1
         }
     }
 

@@ -160,9 +160,9 @@ private object LoggingTaskListener : TaskListener<Long> {
     ) = log.error("task {} gave up after {} attempts: {}", task.id, task.attempt, error.message)
 
     override fun onRetentionApplied(
-        type: String,
+        taskType: String,
         taskCount: Int,
-    ) = log.info("retention archived {} task(s) of type {}", taskCount, type)
+    ) = log.info("retention archived {} task(s) of type {}", taskCount, taskType)
 }
 
 private fun createDataSource(): HikariDataSource {

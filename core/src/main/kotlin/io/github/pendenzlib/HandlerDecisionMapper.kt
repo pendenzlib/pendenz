@@ -9,15 +9,20 @@ import java.time.Clock
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 
-/** Turns a decision the handler threw into the outcome to record (ADR 0035). */
+/**
+ * Turns a decision the handler threw into the outcome to record (ADR 0035).
+ *
+ * @param taskStore asked whether resource blocks are enabled; without them a reported resource only defers the task.
+ * @param clock tells whether the time a handler named is still ahead.
+ */
 internal class HandlerDecisionMapper<ID : Any>(
-    private val store: TaskStore<ID>,
+    private val taskStore: TaskStore<ID>,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(HandlerDecisionMapper::class.java)
 
     /** Resources whose block was asked for without `enableResourceBlocks()`, warned about once each. */
-    private val unblockable = ConcurrentHashMap.newKeySet<String>()
+    private val warnedResources = ConcurrentHashMap.newKeySet<String>()
 
     /**
      * The outcome of the decision in [cause] or its causes; null when there
@@ -95,8 +100,8 @@ internal class HandlerDecisionMapper<ID : Any>(
         decision: ResourceUnavailableException,
     ): RequestedResourceBlock? {
         val resource = decision.resource ?: task.resource ?: return null
-        if (store.resourceBlocks == null) {
-            if (unblockable.add(resource)) {
+        if (taskStore.resourceBlocks == null) {
+            if (warnedResources.add(resource)) {
                 log.warn(
                     "task {} reported resource {} unavailable, but resource blocks are not enabled; " +
                         "only the task is deferred. Call enableResourceBlocks() on the builder",
@@ -110,7 +115,13 @@ internal class HandlerDecisionMapper<ID : Any>(
     }
 }
 
-/** What a decision records: the outcome, the block it asks for, and the reason the handler gave for a deferral. */
+/**
+ * What a decision records: the outcome, the block it asks for, and the reason the handler gave for a deferral.
+ *
+ * @property outcome what is recorded for the run.
+ * @property resourceBlock written in the same transaction; null when the decision blocks no resource.
+ * @property reason the handler's words for a deferral, for the listener; null for a hand-over.
+ */
 internal class HandlerDecisionResult(
     val outcome: TaskRunOutcome,
     val resourceBlock: RequestedResourceBlock? = null,
@@ -120,6 +131,10 @@ internal class HandlerDecisionResult(
 /**
  * A block to write in the transaction that records the outcome. [name] is the name of the row, which covers
  * exactly the reported resource (ADR 0077).
+ *
+ * @property name the resource as the row of the block has it, with `%`, `_` and a backslash escaped.
+ * @property blockedUntil when the block ends.
+ * @property reason the handler's words, stored in the row for operators.
  */
 internal class RequestedResourceBlock(
     val name: String,

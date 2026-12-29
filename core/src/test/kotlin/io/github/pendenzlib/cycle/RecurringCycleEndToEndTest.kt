@@ -344,7 +344,7 @@ class RecurringCycleEndToEndTest {
                 listener(
                     object : TaskListener<Long> {
                         override fun onCycleMoved(event: CycleEvent<Long>) {
-                            events += "${event.operation} ${event.type} ${event.toStatus} by ${event.actor}"
+                            events += "${event.operation} ${event.taskType} ${event.toStatus} by ${event.actor}"
                         }
                     },
                 )

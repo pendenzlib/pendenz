@@ -12,13 +12,17 @@ import org.springframework.core.annotation.Order
  * or `PendenzCustomizer`, could not be created because one
  * of its dependencies needs the queue (ADR 0025). Spring's own exception
  * stays the cause.
+ *
+ * @property bean the name of the bean that could not be created.
+ * @property beanKind what the bean is to the queue, such as `TaskRegistration`, for the message.
+ * @param cause Spring's exception.
  */
 internal class CircularQueueDependencyException(
     val bean: String,
-    val kind: String,
+    val beanKind: String,
     cause: Throwable,
 ) : IllegalStateException(
-        "the $kind bean '$bean' depends on a bean that needs the Pendenz queue, but the queue is built from it, " +
+        "the $beanKind bean '$bean' depends on a bean that needs the Pendenz queue, but the queue is built from it, " +
             "so neither can be created first. $WAYS_OUT",
         cause,
     ) {
@@ -57,7 +61,7 @@ internal class CircularQueueDependencyFailureAnalyzer : AbstractFailureAnalyzer<
         cause: CircularQueueDependencyException,
     ): FailureAnalysis =
         FailureAnalysis(
-            "The ${cause.kind} bean '${cause.bean}' depends on a bean that needs the Pendenz queue, " +
+            "The ${cause.beanKind} bean '${cause.bean}' depends on a bean that needs the Pendenz queue, " +
                 "and the queue is built from it.",
             CircularQueueDependencyException.WAYS_OUT,
             cause,

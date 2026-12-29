@@ -33,6 +33,7 @@ import io.github.pendenzlib.TaskType
  * the same queue does not return: that thread waits for the lock.
  */
 public fun interface CycleSource<ID : Any, P : Any> {
+    /** @param cycle the planned cycle that starts, as its row stands. */
     public fun createPlan(cycle: CycleRecord<ID>): CyclePlan<P>
 }
 
@@ -62,16 +63,21 @@ public class CyclePlan<P : Any>
         }
     }
 
-/** A task type with the source of its planned cycles, as the builder registered them together. */
+/**
+ * A task type with the source of its planned cycles, as the builder registered them together.
+ *
+ * @property taskType the type of the cycles the source is for.
+ * @param cycleSource asked for the tasks when a planned cycle of the type starts.
+ */
 internal class RegisteredCycleSource<ID : Any, P : Any>(
-    val type: TaskType<P>,
-    private val source: CycleSource<ID, P>,
+    val taskType: TaskType<P>,
+    private val cycleSource: CycleSource<ID, P>,
 ) {
     /** Asks the source for the tasks of [cycle]: a start with the row's id, description and creator. */
     fun createStartRequest(cycle: CycleRecord<ID>): CycleStartRequest<ID, P> {
-        val plan = source.createPlan(cycle)
+        val plan = cycleSource.createPlan(cycle)
         return CycleStartRequest(
-            type = type,
+            taskType = taskType,
             tasks = plan.tasks,
             description = cycle.description,
             createdBy = cycle.createdBy,

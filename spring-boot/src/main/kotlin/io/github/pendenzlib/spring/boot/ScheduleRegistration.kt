@@ -20,13 +20,15 @@ import io.github.pendenzlib.schedule.Schedule
  *
  * The properties `pendenz.schedules.<name>.enabled`, `.cron` and `.zone`
  * switch the schedule off or replace its [schedule] per environment.
+ *
+ * @property name the schedule's name, unique within the queue; the key of its properties.
+ * @property taskType the name of the task type it enqueues, which must be registered on the queue.
+ * @property schedule when it fires, unless the properties replace it.
+ * @param register adds the schedule to a builder, firing by the schedule it is given.
  */
 public class ScheduleRegistration private constructor(
-    /** The schedule's name, unique within the queue; the key of its properties. */
     public val name: String,
-    /** The name of the task type it enqueues, which must be registered on the queue. */
-    public val type: String,
-    /** When it fires, unless `pendenz.schedules.<name>.cron` replaces it. */
+    public val taskType: String,
     public val schedule: Schedule,
     private val register: (Pendenz.Builder<*>, Schedule) -> Unit,
 ) {
@@ -36,7 +38,7 @@ public class ScheduleRegistration private constructor(
         effectiveSchedule: Schedule,
     ) = register(builder, effectiveSchedule)
 
-    override fun toString(): String = "ScheduleRegistration($name, $type, $schedule)"
+    override fun toString(): String = "ScheduleRegistration($name, $taskType, $schedule)"
 
     public companion object {
         /** Enqueue [payload] as a task of [type] at every fire time of [schedule], under [name]. */

@@ -6,6 +6,8 @@ import io.github.pendenzlib.TaskStatus
  * An operator's move of one task, as [TaskListener.onOperatorMove] reports
  * it once the move has committed (ADR 0032).
  *
+ * @property id the task that was moved.
+ * @property taskType the name of that task's type.
  * @property operation [QueueOperation.RESTART], [QueueOperation.COMPLETE], [QueueOperation.HOLD],
  *   [QueueOperation.RESUME] or [QueueOperation.CANCEL].
  * @property fromStatus the status the task left, read from the row the move changed.
@@ -18,7 +20,7 @@ import io.github.pendenzlib.TaskStatus
 @Suppress("LongParameterList") // one parameter per aspect of the move, by design
 public class OperatorMove<ID : Any>(
     public val id: ID,
-    public val type: String,
+    public val taskType: String,
     public val operation: QueueOperation,
     public val fromStatus: TaskStatus,
     public val toStatus: TaskStatus,
@@ -26,5 +28,5 @@ public class OperatorMove<ID : Any>(
     public val reason: String?,
 ) {
     override fun toString(): String =
-        "OperatorMove(id=$id, type=$type, operation=$operation, $fromStatus -> $toStatus, actor=$actor)"
+        "OperatorMove(id=$id, taskType=$taskType, operation=$operation, $fromStatus -> $toStatus, actor=$actor)"
 }

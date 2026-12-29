@@ -58,7 +58,7 @@ class RecurringCycleTest {
             listener(
                 object : TaskListener<Long> {
                     override fun onCycleMoved(event: CycleEvent<Long>) {
-                        events += "${event.operation} #${event.id} ${event.type} by ${event.actor}"
+                        events += "${event.operation} #${event.id} ${event.taskType} by ${event.actor}"
                     }
                 },
             )
@@ -671,7 +671,7 @@ class RecurringCycleTest {
             pendenz.cycles.setRecurrence(sendReminderType, twoHours)
             row(setting)
             pendenz.runMaintenance()
-            return pendenz.allCycles().map { it.type }
+            return pendenz.allCycles().map { it.taskType }
         }
 
         @Test
@@ -768,7 +768,7 @@ class RecurringCycleTest {
                 val listed = pendenz.cycles.readRecurrences()
 
                 // Assert
-                assertThat(listed.map { it.type }).containsExactly("send-invoice", "send-reminder")
+                assertThat(listed.map { it.taskType }).containsExactly("send-invoice", "send-reminder")
                 assertThat(listed.map { it.enabled }).containsExactly(false, true)
                 assertThat(listed.map { it.toRecurrence() })
                     .containsExactly(twoHours, CycleRecurrence.cron("0 3 * * *", ZoneId.of("Europe/Berlin")))

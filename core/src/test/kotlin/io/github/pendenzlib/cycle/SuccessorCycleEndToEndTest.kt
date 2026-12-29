@@ -90,7 +90,7 @@ class SuccessorCycleEndToEndTest {
     private val recording =
         object : TaskListener<Long> {
             override fun onCycleMoved(event: CycleEvent<Long>) {
-                events += "${event.operation} #${event.id} ${event.type} by ${event.actor}"
+                events += "${event.operation} #${event.id} ${event.taskType} by ${event.actor}"
             }
         }
 

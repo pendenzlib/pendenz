@@ -60,7 +60,7 @@ dependencies {
 // Writes names/<module>.txt, as apiDump writes the file of the public API.
 tasks.register<JavaExec>("namesDump") {
     group = "verification"
-    description = "Writes the list of the types and functions of this module."
+    description = "Writes the list of the types, functions and fields of this module."
     classpath = nameTool
     mainClass.set("io.github.pendenzlib.testing.NamesDumpMainKt")
     val sources = layout.projectDirectory.dir("src/main/kotlin")

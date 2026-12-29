@@ -93,3 +93,5 @@ consecutively, never deleted. A superseded decision gets the status
 | [0085](0085-a-payload-larger-than-the-memory.md) | A payload larger than the memory | accepted |
 | [0086](0086-the-start-of-a-worker.md) | The start of a worker | accepted |
 | [0087](0087-the-pause-of-a-queue.md) | The pause of a queue | accepted |
+| [0088](0088-the-names-of-fields-and-local-values.md) | The names of fields and local values | accepted |
+| [0089](0089-the-documentation-of-parameters.md) | The documentation of parameters | accepted |

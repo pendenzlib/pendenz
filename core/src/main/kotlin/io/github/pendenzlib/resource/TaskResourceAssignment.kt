@@ -9,7 +9,11 @@ import java.time.Duration
  * per window (ADR 0040). `enqueue` may override the type's choice.
  */
 public sealed class TaskResourceAssignment<in P : Any> {
-    /** The resource of a task with this payload, or null for none. */
+    /**
+     * The resource of a task with this payload, or null for none.
+     *
+     * @param payload the payload of the task that is enqueued.
+     */
     public abstract fun resolveResource(payload: P): String?
 
     /** A limit the type wants seeded where the limit table has no row yet, or null. */
@@ -23,7 +27,15 @@ public sealed class TaskResourceAssignment<in P : Any> {
         override fun resolveResource(payload: Any): String? = null
     }
 
-    /** Every task of the type runs against [name]; [defaultLimit] and [defaultRate] are seeded if given. */
+    /**
+     * The tasks of the type run against [name], unless the enqueue names another resource, or the cycle another or
+     * none.
+     *
+     * @property name the resource the type gives its tasks; not blank.
+     * @param maxRunning how many tasks of the resource may run at once; null, the default, seeds no limit.
+     * @param maxStarts how many tasks of the resource may start within [period]; null, the default, seeds no rate.
+     * @param period the length of the window for [maxStarts]; given together with it or not at all.
+     */
     public class Fixed
         @JvmOverloads
         constructor(
@@ -44,7 +56,16 @@ public sealed class TaskResourceAssignment<in P : Any> {
             override fun resolveResource(payload: Any): String = name
         }
 
-    /** The resource is derived from the payload, for example `"customer:${payload.customerId}"`. */
+    /**
+     * The resource is derived from the payload, for example `"customer:${payload.customerId}"`.
+     *
+     * @param resolveResource returns the resource for a payload, or null for none.
+     * @param pattern the `LIKE` pattern the limit and the rate are seeded for; needed with either, not allowed without.
+     * @param maxRunning how many tasks of each resource the pattern matches may run at once; null, the default, seeds
+     *   no limit.
+     * @param maxStarts how many tasks of each of them may start within [period]; null, the default, seeds no rate.
+     * @param period the length of the window for [maxStarts]; given together with it or not at all.
+     */
     public class FromPayload<P : Any>
         @JvmOverloads
         constructor(
@@ -78,6 +99,10 @@ public sealed class TaskResourceAssignment<in P : Any> {
         /**
          * A shared resource such as `"mail-server"`, with an optional limit and an optional rate to seed;
          * [maxStarts] and [period] go together.
+         *
+         * @param name the resource the type gives its tasks, unless the enqueue names another, or the cycle another or
+         *   none; not blank.
+         * @param maxRunning how many tasks of the resource may run at once; null, the default, seeds no limit.
          */
         @JvmStatic
         @JvmOverloads
@@ -89,11 +114,16 @@ public sealed class TaskResourceAssignment<in P : Any> {
         ): TaskResourceAssignment<Any> = Fixed(name, maxRunning, maxStarts, period)
 
         /**
-         * A resource per payload, with an optional [pattern] and a limit or a rate to seed for it,
-         * for example `fromPayload({ "customer:${it.id}" }, "customer:%", 2)`; [maxStarts] and [period] go together.
+         * A resource per payload, with a limit or a rate to seed for the resources [pattern] matches,
+         * for example `fromPayload({ "customer:${it.id}" }, "customer:%", 2)`. Either needs the pattern; without
+         * them it is null. [maxStarts] and [period] go together.
          *
          * A cycle over a query has no payload to derive it from: its query gives the resource as an expression,
          * see [io.github.pendenzlib.cycle.CycleTaskDefinition.query], and a start without one is refused (ADR 0074).
+         *
+         * @param resolveResource returns the resource for a payload, or null for none.
+         * @param maxRunning how many tasks of each resource the pattern matches may run at once; null, the default,
+         *   seeds no limit.
          */
         @JvmStatic
         @JvmOverloads
@@ -122,9 +152,13 @@ private fun createRate(
 
 private const val NANOS_PER_MILLI = 1_000_000
 
-/** A row of the resource limit table: how many tasks of resources matching [name] may run at once. */
+/**
+ * A row of the resource limit table: how many tasks of each resource matching [name] may run at once.
+ *
+ * @property name an exact resource name or a `LIKE` pattern such as `customer:%`.
+ * @property maxRunning how many tasks of one resource may run at once; 0 stops it.
+ */
 public class ResourceLimit(
-    /** An exact resource name or a `LIKE` pattern such as `customer:%`. */
     public val name: String,
     public val maxRunning: Int,
 ) {
@@ -142,11 +176,14 @@ public class ResourceLimit(
 }
 
 /**
- * A row of the resource rate table: at most [maxStarts] tasks of resources
- * matching [name] are claimed within any window of length [period] (ADR 0040).
+ * A row of the resource rate table: at most [maxStarts] tasks of each resource matching [name] are claimed within any
+ * window of length [period] (ADR 0040).
+ *
+ * @property name an exact resource name or a `LIKE` pattern such as `partner-api:%`.
+ * @property maxStarts how many tasks of one resource may be claimed within one window; at least 1.
+ * @property period the length of the window, in whole milliseconds and at least one.
  */
 public class ResourceRate(
-    /** An exact resource name or a `LIKE` pattern such as `partner-api:%`. */
     public val name: String,
     public val maxStarts: Int,
     public val period: Duration,

@@ -63,6 +63,7 @@ public object NoRetryPolicy : RetryPolicy {
  * @property multiplier growth factor per failure.
  * @property maxDelay upper bound for a single delay.
  * @property jitter fraction of the delay that is randomised in both directions, 0 to 1.
+ * @param random the source of the jitter; a test passes one with a seed.
  */
 public class ExponentialBackoffRetryPolicy
     @JvmOverloads
@@ -89,9 +90,9 @@ public class ExponentialBackoffRetryPolicy
             if (attempt >= maxAttempts) return null
             val exponent = attempt - 1
             val raw = initialDelay.toMillis().toDouble() * multiplier.pow(exponent)
-            val capped = minOf(raw, maxDelay.toMillis().toDouble())
-            val spread = capped * jitter
-            val jittered = capped + (random.nextDouble() * 2 - 1) * spread
-            return failure.failedAt.plusMillis(jittered.toLong().coerceAtLeast(0))
+            val cappedMillis = minOf(raw, maxDelay.toMillis().toDouble())
+            val spread = cappedMillis * jitter
+            val jitteredMillis = cappedMillis + (random.nextDouble() * 2 - 1) * spread
+            return failure.failedAt.plusMillis(jitteredMillis.toLong().coerceAtLeast(0))
         }
     }

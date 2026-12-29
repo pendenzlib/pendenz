@@ -1,6 +1,8 @@
 JacksonPayloadCodec
 JacksonPayloadCodec.createDefaultMapper
+JacksonPayloadCodec.objectMapper: ObjectMapper
 JacksonPayloadCodec.of
+JacksonPayloadCodec.payloadType: JavaType
 JacksonPayloadCodec.requireNoDefaultTyping
 JacksonPayloadMigratorFactory
 JacksonPayloadMigratorFactory.createJsonMigrator

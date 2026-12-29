@@ -30,6 +30,8 @@ public fun interface TaskInterceptor<ID : Any> {
      * Runs around one handler run. [proceed] runs the next interceptor, or
      * the handler when this is the innermost; call it with `withContext` to
      * change the coroutine context the handler runs in.
+     *
+     * @param context the task and its attempt, the same object the handler receives.
      */
     public suspend fun intercept(
         context: TaskContext<ID>,
@@ -37,21 +39,27 @@ public fun interface TaskInterceptor<ID : Any> {
     )
 }
 
-/** Runs one handler through the interceptors, outermost first, and checks each calls `proceed` once. */
+/**
+ * Runs one handler through the interceptors, outermost first, and checks each calls `proceed` once.
+ *
+ * @param interceptors the interceptors of the queue, the outermost first; not empty.
+ * @param taskContext handed to every interceptor; the handler gets the same one.
+ * @param handlerCall runs the handler, once the innermost interceptor has called `proceed`.
+ */
 internal class TaskInterceptorRunner<ID : Any>(
     private val interceptors: List<TaskInterceptor<ID>>,
-    private val context: TaskContext<ID>,
-    private val handler: suspend () -> ValidatedTaskResult,
+    private val taskContext: TaskContext<ID>,
+    private val handlerCall: suspend () -> ValidatedTaskResult,
 ) {
     private var validatedResult: ValidatedTaskResult? = null
-    private var thrown: Throwable? = null
+    private var handlerException: Throwable? = null
 
     suspend fun run(): ValidatedTaskResult {
         callInterceptor(0)
         validatedResult?.let { return it }
         // An interceptor caught what the handler threw and returned: the run still failed
-        thrown?.let { throw it }
-        error("the handler of task ${context.id} produced nothing")
+        handlerException?.let { throw it }
+        error("the handler of task ${taskContext.id} produced nothing")
     }
 
     private suspend fun callInterceptor(index: Int) {
@@ -61,26 +69,26 @@ internal class TaskInterceptorRunner<ID : Any>(
         }
         val interceptor = interceptors[index]
         var calls = 0
-        interceptor.intercept(context) {
+        interceptor.intercept(taskContext) {
             calls++
             check(
                 calls == 1,
-            ) { "${formatInterceptorName(interceptor)} called proceed more than once for task ${context.id}" }
+            ) { "${formatInterceptorName(interceptor)} called proceed more than once for task ${taskContext.id}" }
             callInterceptor(index + 1)
         }
         // Also when the interceptor caught the exception of a second call
         check(calls == 1) {
             val what = if (calls == 0) "returned without calling proceed" else "called proceed more than once"
-            "${formatInterceptorName(interceptor)} $what for task ${context.id}"
+            "${formatInterceptorName(interceptor)} $what for task ${taskContext.id}"
         }
     }
 
     @Suppress("TooGenericExceptionCaught") // kept to be rethrown should an interceptor swallow it
     private suspend fun runHandler() {
         try {
-            validatedResult = handler()
+            validatedResult = handlerCall()
         } catch (e: Throwable) {
-            thrown = e
+            handlerException = e
             throw e
         }
     }

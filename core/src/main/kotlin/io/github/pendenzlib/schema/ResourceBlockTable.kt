@@ -5,6 +5,10 @@ package io.github.pendenzlib.schema
  * `LIKE` pattern whose tasks are not claimed before a given time. The
  * application owns it and operators change it with SQL. Names are used
  * exactly as given, see [TaskTable].
+ *
+ * @property name the table's name, with its schema where the search path does not find it; `pendenz_resource_block` by
+ *   default.
+ * @property columnMapping the names of the table's columns; those of the generated DDL by default.
  */
 public class ResourceBlockTable
     @JvmOverloads

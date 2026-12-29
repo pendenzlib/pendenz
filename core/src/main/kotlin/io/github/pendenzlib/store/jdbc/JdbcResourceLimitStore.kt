@@ -5,7 +5,12 @@ import io.github.pendenzlib.schema.ResourceLimitColumnMapping
 import io.github.pendenzlib.store.ResourceLimitStore
 import io.github.pendenzlib.store.StoreTransaction
 
-/** The [ResourceLimitStore] half of [JdbcTaskStore]. */
+/**
+ * The [ResourceLimitStore] half of [JdbcTaskStore].
+ *
+ * @param sql the statements of the dialect for the table.
+ * @param columns the names of the table's columns, to read them from a result.
+ */
 internal class JdbcResourceLimitStore(
     private val sql: ResourceLimitSql,
     private val columns: ResourceLimitColumnMapping,

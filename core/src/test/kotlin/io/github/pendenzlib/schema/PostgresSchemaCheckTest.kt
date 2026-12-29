@@ -115,7 +115,7 @@ class PostgresSchemaCheckTest {
             assertThat(findings).describedAs("%s.%s at %s", table, column, needed - 1).hasSize(1)
             val finding = findings.single()
             assertThat(finding.severity).describedAs("%s.%s", table, column).isEqualTo(severity)
-            assertThat(finding.table).isEqualTo(name)
+            assertThat(finding.tableName).isEqualTo(name)
             assertThat(finding.column).isEqualTo(column)
             assertThat(finding.message).contains(column, (needed - 1).toString(), needed.toString())
         }
@@ -270,7 +270,7 @@ class PostgresSchemaCheckTest {
             val findings = PostgresSchemaCheck.check(db.dataSource, queue(type = perCustomerType, scheduled = false))
 
             // Assert
-            assertThat(findings.map { Triple(it.severity, it.table, it.column) })
+            assertThat(findings.map { Triple(it.severity, it.tableName, it.column) })
                 .containsExactly(Triple(Severity.ERROR, limits.name, "name"))
         }
 
@@ -457,7 +457,7 @@ class PostgresSchemaCheckTest {
             // Assert
             val finding = findings.single()
             assertThat(finding.severity).isEqualTo(Severity.ERROR)
-            assertThat(finding.table).isEqualTo(missing.name)
+            assertThat(finding.tableName).isEqualTo(missing.name)
             assertThat(finding.column).isNull()
             assertThat(finding.message).contains(missing.name, "does not exist", "PostgresDdlGenerator.createTable")
         }
@@ -475,7 +475,7 @@ class PostgresSchemaCheckTest {
             val findings = PostgresSchemaCheck.check(db.dataSource, queue())
 
             // Assert
-            assertThat(findings.map { Triple(it.severity, it.table, it.column) })
+            assertThat(findings.map { Triple(it.severity, it.tableName, it.column) })
                 .containsExactly(Triple(Severity.ERROR, nameOf(table), column))
         }
 
@@ -504,7 +504,7 @@ class PostgresSchemaCheckTest {
             val findings = PostgresSchemaCheck.check(db.dataSource, queue())
 
             // Assert
-            assertThat(findings.map { Triple(it.severity, it.table, it.column) })
+            assertThat(findings.map { Triple(it.severity, it.tableName, it.column) })
                 .containsExactly(Triple(Severity.ERROR, task.name, "status_reason"))
         }
 
@@ -515,7 +515,7 @@ class PostgresSchemaCheckTest {
 
             val findings = PostgresSchemaCheck.check(db.dataSource, queue())
 
-            assertThat(findings.map { Triple(it.severity, it.table, it.column) })
+            assertThat(findings.map { Triple(it.severity, it.tableName, it.column) })
                 .containsExactly(Triple(Severity.ERROR, cycles.name, "paused"))
         }
 
@@ -530,7 +530,7 @@ class PostgresSchemaCheckTest {
             val findings = PostgresSchemaCheck.check(db.dataSource, queue())
 
             // Assert
-            assertThat(findings.map { Triple(it.severity, it.table, it.column) }).containsExactlyInAnyOrder(
+            assertThat(findings.map { Triple(it.severity, it.tableName, it.column) }).containsExactlyInAnyOrder(
                 Triple(Severity.ERROR, cycles.name, "starts_at"),
                 Triple(Severity.ERROR, cycles.name, "predecessor_id"),
                 Triple(Severity.ERROR, cycles.name, "awaited_predecessor_end"),
@@ -545,7 +545,7 @@ class PostgresSchemaCheckTest {
 
             val findings = PostgresSchemaCheck.check(db.dataSource, queue())
 
-            assertThat(findings.map { Triple(it.severity, it.table, it.column) })
+            assertThat(findings.map { Triple(it.severity, it.tableName, it.column) })
                 .containsExactly(Triple(Severity.ERROR, cycles.name, "predecessor_id"))
         }
 
@@ -579,7 +579,7 @@ class PostgresSchemaCheckTest {
             val findings = PostgresSchemaCheck.check(db.dataSource, queue())
 
             // Assert
-            assertThat(findings.map { Triple(it.severity, it.table, it.column) }).containsExactlyInAnyOrder(
+            assertThat(findings.map { Triple(it.severity, it.tableName, it.column) }).containsExactlyInAnyOrder(
                 Triple(Severity.ERROR, task.name, "preview"),
                 Triple(Severity.ERROR, blocks.name, "blocked_at"),
             )
@@ -675,7 +675,7 @@ class PostgresSchemaCheckTest {
             val findings = PostgresSchemaCheck.check(db.dataSource, pendenz)
 
             // Assert
-            assertThat(findings.map { Triple(it.severity, it.table, it.column) })
+            assertThat(findings.map { Triple(it.severity, it.tableName, it.column) })
                 .containsExactly(Triple(Severity.ERROR, qualified.name, "locked_by"))
         }
 
@@ -885,7 +885,7 @@ class PostgresSchemaCheckTest {
             // Assert
             assertThat(findings.map { it.severity }).describedAs(table).containsExactly(Severity.ERROR)
             val finding = findings.single()
-            assertThat(finding.table).isEqualTo(nameOf(table))
+            assertThat(finding.tableName).isEqualTo(nameOf(table))
             assertThat(finding.column).isEqualTo("created_by")
             assertThat(finding.message).contains("successor:close-invoice", "cycleAfter", "22", "23")
         }

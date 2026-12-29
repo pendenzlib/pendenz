@@ -11,6 +11,9 @@ import java.time.ZoneId
  * Registers the [ScheduleRegistration] beans on the builder, as the
  * `pendenz.schedules.*` properties say (ADR 0034). Every failure names the
  * bean or the property it comes from.
+ *
+ * @param beanFactory has the schedules.
+ * @param settings the values of `pendenz.schedules` by the name of the schedule; a name without a bean is refused.
  */
 internal class ScheduleBeanRegistrar(
     beanFactory: ListableBeanFactory,

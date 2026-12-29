@@ -5,6 +5,10 @@ package io.github.pendenzlib.schema
  * type with the rule by which the cycles of that type recur, and a switch.
  * The application owns it and operators change it with SQL. Names are used
  * exactly as given, see [TaskTable].
+ *
+ * @property name the table's name, with its schema where the search path does not find it; `pendenz_cycle_recurrence`
+ *   by default.
+ * @property columnMapping the names of the table's columns; those of the generated DDL by default.
  */
 public class CycleRecurrenceTable
     @JvmOverloads

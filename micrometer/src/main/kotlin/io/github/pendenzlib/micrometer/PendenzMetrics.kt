@@ -38,7 +38,7 @@ import java.util.concurrent.TimeUnit
  * Register it on the builder with `listener(metrics)`. Use one instance per
  * queue and tell queues apart with [tags], such as `queue=billing`.
  *
- * @param registry where the meters go.
+ * @param meterRegistry where the meters go.
  * @param tags added to every meter.
  * @param clock the clock the queue runs on; durations of runs that did not succeed are measured with it
  *   from the claim on, and the age of the oldest due task and the distances of the schedule gauges at every
@@ -48,19 +48,19 @@ import java.util.concurrent.TimeUnit
 public class PendenzMetrics<ID : Any>
     @JvmOverloads
     constructor(
-        private val registry: MeterRegistry,
+        private val meterRegistry: MeterRegistry,
         tags: Iterable<Tag> = Tags.empty(),
         private val clock: Clock = Clock.systemUTC(),
     ) : TaskListener<ID> {
         private val tags: Tags = Tags.of(tags)
-        private val backlogGaugeRegistrar = BacklogGaugeRegistrar(registry, this.tags, clock)
-        private val scheduleGaugeRegistrar = ScheduleGaugeRegistrar(registry, this.tags, clock)
+        private val backlogGaugeRegistrar = BacklogGaugeRegistrar(meterRegistry, this.tags, clock)
+        private val scheduleGaugeRegistrar = ScheduleGaugeRegistrar(meterRegistry, this.tags, clock)
 
         override fun onEnqueued(
             id: ID,
-            type: String,
+            taskType: String,
         ) {
-            recordEnqueued(type, 1)
+            recordEnqueued(taskType, 1)
         }
 
         override fun onClaimed(task: TaskContext<ID>) {
@@ -113,7 +113,7 @@ public class PendenzMetrics<ID : Any>
                 .builder(UNRECORDED)
                 .description("Expired locks whose failed attempt the table did not take; the task stays RUNNING")
                 .tags(tags.and(TYPE, task.type))
-                .register(registry)
+                .register(meterRegistry)
                 .increment()
         }
 
@@ -141,27 +141,27 @@ public class PendenzMetrics<ID : Any>
                 .builder(RESOURCE_BLOCKS)
                 .description("Resource blocks reported by a handler or set through the API")
                 .tags(tags)
-                .register(registry)
+                .register(meterRegistry)
                 .increment()
         }
 
         override fun onRetentionApplied(
-            type: String,
+            taskType: String,
             taskCount: Int,
         ) {
             getCounter(
                 RETENTION,
                 "Finished tasks deleted or archived by retention",
-                type,
+                taskType,
             ).increment(taskCount.toDouble())
         }
 
         override fun onHeld(
             id: ID,
-            type: String,
+            taskType: String,
             reason: String,
         ) {
-            recordHeld(type, 1)
+            recordHeld(taskType, 1)
         }
 
         override fun onOperatorMove(move: OperatorMove<ID>) {
@@ -169,15 +169,15 @@ public class PendenzMetrics<ID : Any>
                 .builder(TASK_OPERATIONS)
                 .description("Tasks restarted, completed, held, resumed or cancelled by an operator")
                 .tags(tags)
-                .tags(TYPE, move.type, OPERATION, move.operation.name.lowercase())
-                .register(registry)
+                .tags(TYPE, move.taskType, OPERATION, move.operation.name.lowercase())
+                .register(meterRegistry)
                 .increment()
         }
 
         override fun onCycleStarted(event: CycleEvent<ID>) {
             recordCycleOperation(event)
-            recordEnqueued(event.type, event.taskCount)
-            recordHeld(event.type, event.heldTaskCount)
+            recordEnqueued(event.taskType, event.taskCount)
+            recordHeld(event.taskType, event.heldTaskCount)
         }
 
         override fun onCycleMoved(event: CycleEvent<ID>) {
@@ -189,8 +189,8 @@ public class PendenzMetrics<ID : Any>
                 .builder(CYCLES_FINISHED)
                 .description("Cycles marked FINISHED, by whether any of their tasks had failed")
                 .tags(tags)
-                .tags(TYPE, cycle.type, FAILURES, if (cycle.failedTaskCount == 0) FAILURES_NONE else FAILURES_SOME)
-                .register(registry)
+                .tags(TYPE, cycle.taskType, FAILURES, if (cycle.failedTaskCount == 0) FAILURES_NONE else FAILURES_SOME)
+                .register(meterRegistry)
                 .increment()
         }
 
@@ -198,6 +198,8 @@ public class PendenzMetrics<ID : Any>
          * Reads [Pendenz.readBacklog] and [Pendenz.readSchedules] once and updates the
          * backlog and schedule gauges; throws when a query fails. A queue
          * without schedules issues no query for them.
+         *
+         * @param pendenz the queue whose tables are read.
          */
         public suspend fun refreshBacklog(pendenz: Pendenz<*>) {
             backlogGaugeRegistrar.update(pendenz.readBacklog())
@@ -208,6 +210,8 @@ public class PendenzMetrics<ID : Any>
          * Like [refreshBacklog] for callers without coroutines that schedule
          * the refresh themselves, such as Spring's `@Scheduled` or Quartz:
          * blocks until the gauges are updated.
+         *
+         * @param pendenz the queue whose tables are read.
          */
         public fun refreshBacklogBlocking(pendenz: Pendenz<*>) {
             runBlocking { refreshBacklog(pendenz) }
@@ -221,6 +225,9 @@ public class PendenzMetrics<ID : Any>
          *
          * A read on a connection that has gone silent holds the refresh and the end of [scope], unless the
          * scope carries a [TransactionTimeLimit].
+         *
+         * @param pendenz the queue whose tables are read.
+         * @param interval at least one millisecond; 30 seconds by default.
          */
         @JvmOverloads
         public fun watchBacklog(
@@ -241,6 +248,9 @@ public class PendenzMetrics<ID : Any>
          * Like [watchBacklog] for callers without coroutines, such as Java:
          * refreshes on [executor] every [interval] until the returned future is
          * cancelled.
+         *
+         * @param pendenz the queue whose tables are read.
+         * @param interval at least one millisecond; 30 seconds by default.
          */
         @JvmOverloads
         public fun watchBacklog(
@@ -287,19 +297,19 @@ public class PendenzMetrics<ID : Any>
         }
 
         private fun recordEnqueued(
-            type: String,
+            taskType: String,
             count: Int,
         ) {
-            getCounter(ENQUEUED, "Tasks stored by enqueue and by cycle starts", type).increment(count.toDouble())
+            getCounter(ENQUEUED, "Tasks stored by enqueue and by cycle starts", taskType).increment(count.toDouble())
         }
 
         /** The reason is no tag: a rule may compute it from the payload, and tag values would grow with the data. */
         private fun recordHeld(
-            type: String,
+            taskType: String,
             count: Int,
         ) {
             if (count == 0) return
-            getCounter(HELD, "Tasks put on hold when they were enqueued, replaced or started with a cycle", type)
+            getCounter(HELD, "Tasks put on hold when they were enqueued, replaced or started with a cycle", taskType)
                 .increment(count.toDouble())
         }
 
@@ -310,26 +320,26 @@ public class PendenzMetrics<ID : Any>
                 .tags(tags)
                 .tags(
                     TYPE,
-                    event.type,
+                    event.taskType,
                     OPERATION,
                     event.operation.name
                         .lowercase()
                         .removeSuffix("_cycle"),
-                ).register(registry)
+                ).register(meterRegistry)
                 .increment()
         }
 
         private fun getCounter(
             name: String,
             description: String,
-            type: String,
+            taskType: String,
         ): Counter =
             Counter
                 .builder(name)
                 .description(description)
                 .tags(tags)
-                .tag(TYPE, type)
-                .register(registry)
+                .tag(TYPE, taskType)
+                .register(meterRegistry)
 
         private fun getTimer(
             name: String,
@@ -341,7 +351,7 @@ public class PendenzMetrics<ID : Any>
                 .description(description)
                 .tags(tags)
                 .tags(meterTags)
-                .register(registry)
+                .register(meterRegistry)
 
         public companion object {
             /** How often [watchBacklog] reads the backlog unless told otherwise. */

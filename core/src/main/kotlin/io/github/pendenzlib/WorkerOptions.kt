@@ -19,10 +19,11 @@ import java.time.Duration
  *   (ADR 0060); 10 minutes by default.
  * @property shutdownTimeout how long a stopping worker lets running handlers finish before cancelling them
  *   and releasing their tasks; zero cancels at once. 30 seconds by default. See ADR 0005.
- * @property maintenanceInterval how often the worker runs its maintenance sweep beside the claim loop: the
- *   schedule check and the retention rules of its task types. The first sweep comes one
- *   interval after the start, one minute by default; zero means no maintenance on this worker, which then
- *   still checks the schedules at its start. See ADR 0011, ADR 0029 and ADR 0033.
+ * @property maintenanceInterval how often the worker runs its maintenance sweep beside the claim loop: the schedule
+ *   check, the retention rules of its task types, and the removal of expired locks of cancelled tasks, of expired
+ *   blocks and of starts outside every rate's window. The first sweep comes one interval after the start, one minute by
+ *   default; zero means no maintenance on this worker, which then still checks the schedules at its start. See ADR
+ *   0011, ADR 0029 and ADR 0033.
  * @property retentionBatchSize how many rows one retention statement removes at most; 1000 by default.
  * @property wakeUpStrategy how the worker waits when a poll found nothing; polling by default. See ADR 0014.
  * @property claimStrategy which due tasks a poll takes; fair across lanes by default. See ADR 0015.
@@ -147,29 +148,31 @@ public class WorkerOptions(
      * Builds [WorkerOptions] one setting at a time, for callers without
      * named arguments; every setting not given keeps the value of the
      * options it started from, the defaults for [WorkerOptions.builder].
+     *
+     * @param workerOptions what the builder starts from; a setting that is not given keeps its value.
      */
     @Suppress("TooManyFunctions") // one setter per option, the options dictate the count
     public class Builder internal constructor(
-        options: WorkerOptions,
+        workerOptions: WorkerOptions,
     ) {
-        private var parallelism = options.parallelism
-        private var pollInterval = options.pollInterval
-        private var heartbeatInterval = options.heartbeatInterval
-        private var lockTimeout = options.lockTimeout
-        private var executionTimeout = options.executionTimeout
-        private var shutdownTimeout = options.shutdownTimeout
-        private var maintenanceInterval = options.maintenanceInterval
-        private var retentionBatchSize = options.retentionBatchSize
-        private var wakeUpStrategy = options.wakeUpStrategy
-        private var claimStrategy = options.claimStrategy
-        private var promotionBatchSize = options.promotionBatchSize
-        private var cycleInterval = options.cycleInterval
-        private var clockTolerance = options.clockTolerance
-        private var failureLogInterval = options.failureLogInterval
-        private var transactionTimeout = options.transactionTimeout
+        private var parallelism = workerOptions.parallelism
+        private var pollInterval = workerOptions.pollInterval
+        private var heartbeatInterval = workerOptions.heartbeatInterval
+        private var lockTimeout = workerOptions.lockTimeout
+        private var executionTimeout = workerOptions.executionTimeout
+        private var shutdownTimeout = workerOptions.shutdownTimeout
+        private var maintenanceInterval = workerOptions.maintenanceInterval
+        private var retentionBatchSize = workerOptions.retentionBatchSize
+        private var wakeUpStrategy = workerOptions.wakeUpStrategy
+        private var claimStrategy = workerOptions.claimStrategy
+        private var promotionBatchSize = workerOptions.promotionBatchSize
+        private var cycleInterval = workerOptions.cycleInterval
+        private var clockTolerance = workerOptions.clockTolerance
+        private var failureLogInterval = workerOptions.failureLogInterval
+        private var transactionTimeout = workerOptions.transactionTimeout
 
         // Null unless given: the default follows the lock timeout this builder ends up with
-        private var refusedWriteRetryPeriod: Duration? = options.givenRefusedWriteRetryPeriod
+        private var refusedWriteRetryPeriod: Duration? = workerOptions.givenRefusedWriteRetryPeriod
 
         public fun parallelism(value: Int): Builder = apply { parallelism = value }
 
@@ -208,7 +211,10 @@ public class WorkerOptions(
         /** How often a step that keeps failing writes its entry; zero logs every failure (ADR 0065). */
         public fun failureLogInterval(value: Duration): Builder = apply { failureLogInterval = value }
 
-        /** How long the worker waits for the database; null is a third of the lock timeout, zero is none (ADR 0084). */
+        /**
+         * How long the worker waits for the database; null, the default, means a third of the lock timeout, raised to
+         * one second for a short lock timeout but never above half of it; zero means no limit (ADR 0084).
+         */
         public fun transactionTimeout(value: Duration?): Builder = apply { transactionTimeout = value }
 
         public fun build(): WorkerOptions =

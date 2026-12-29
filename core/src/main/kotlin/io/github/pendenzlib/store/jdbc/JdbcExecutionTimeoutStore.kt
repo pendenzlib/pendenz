@@ -7,27 +7,32 @@ import io.github.pendenzlib.store.StoreTransaction
 import java.time.Duration
 import java.time.temporal.ChronoUnit
 
-/** The [ExecutionTimeoutStore] half of [JdbcTaskStore] (ADR 0060). */
+/**
+ * The [ExecutionTimeoutStore] half of [JdbcTaskStore] (ADR 0060).
+ *
+ * @param sql the statements of the dialect for the table.
+ * @param columns the names of the table's columns, to read them from a result.
+ */
 internal class JdbcExecutionTimeoutStore(
     private val sql: ExecutionTimeoutSql,
     private val columns: ExecutionTimeoutColumnMapping,
 ) : ExecutionTimeoutStore {
     override fun setTimeout(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
         timeout: Duration,
     ) {
         val micros = Math.multiplyExact(timeout.seconds, MICROS_PER_SECOND) + timeout.nano / NANOS_PER_MICRO
         transaction.jdbc.update(sql.setTimeout) { bind ->
-            bind.setString(type)
+            bind.setString(taskType)
             bind.setLong(micros)
         }
     }
 
     override fun removeTimeout(
         transaction: StoreTransaction,
-        type: String,
-    ): Boolean = transaction.jdbc.update(sql.removeTimeout) { bind -> bind.setString(type) } == 1
+        taskType: String,
+    ): Boolean = transaction.jdbc.update(sql.removeTimeout) { bind -> bind.setString(taskType) } == 1
 
     override fun readTimeouts(transaction: StoreTransaction): List<ExecutionTimeoutSetting> =
         transaction.jdbc.runQuery(sql.readTimeouts, {}) { resultSet ->

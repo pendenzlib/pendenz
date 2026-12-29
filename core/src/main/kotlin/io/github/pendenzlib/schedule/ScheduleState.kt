@@ -6,18 +6,18 @@ import java.time.Instant
 
 /**
  * Where a schedule stands, as [Pendenz.readSchedules] reads it from the table
- * (ADR 0034). Both records are ordinary occurrences: tasks of [type]
+ * (ADR 0034). Both records are ordinary occurrences: tasks of [taskType]
  * created by the schedule.
  *
  * @property name the schedule's name, as registered on the builder.
- * @property type the task type it enqueues.
+ * @property taskType the task type it enqueues.
  * @property latestOccurrence the newest occurrence, or null when there is none.
  * @property lastSucceededOccurrence the newest occurrence that ended `SUCCEEDED`, or null when none did or retention
  *   removed it.
  */
 public class ScheduleState<ID : Any>(
     public val name: String,
-    public val type: String,
+    public val taskType: String,
     public val latestOccurrence: TaskRecord<ID>?,
     public val lastSucceededOccurrence: TaskRecord<ID>?,
 ) {
@@ -32,6 +32,6 @@ public class ScheduleState<ID : Any>(
         get() = latestOccurrence?.takeIf { it.status in ScheduleOccurrencePlanner.OPEN_STATUSES }?.runAt
 
     override fun toString(): String =
-        "ScheduleState(name=$name, type=$type, nextRunTime=$nextRunTime, " +
+        "ScheduleState(name=$name, taskType=$taskType, nextRunTime=$nextRunTime, " +
             "lastSucceededOccurrence=${lastSucceededOccurrence?.finishedAt})"
 }

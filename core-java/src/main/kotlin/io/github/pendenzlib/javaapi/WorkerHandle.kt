@@ -6,9 +6,11 @@ import kotlinx.coroutines.Job
 /**
  * A running worker. [close] stops it the graceful way (ADR 0005): no new
  * claims, running handlers get the shutdown timeout, then the call returns.
+ *
+ * @param workerJob the job of the worker's coroutine; it ends once the worker has stopped.
  */
 public class WorkerHandle internal constructor(
-    private val job: Job,
+    private val workerJob: Job,
 ) : AutoCloseable {
     /** Set before the worker is told to stop, so that its end is known to be wanted. */
     @Volatile
@@ -17,7 +19,7 @@ public class WorkerHandle internal constructor(
 
     /** Whether the worker is still polling. */
     public val isRunning: Boolean
-        get() = job.isActive
+        get() = workerJob.isActive
 
     /**
      * Stops the worker and waits until it has stopped. Same as [close]. On a thread that is interrupted the
@@ -25,7 +27,7 @@ public class WorkerHandle internal constructor(
      */
     public fun stop() {
         isStopRequested = true
-        stopAndJoin(job)
+        stopAndJoin(workerJob)
     }
 
     override fun close(): Unit = stop()

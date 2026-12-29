@@ -25,12 +25,20 @@ import java.time.Instant
  * [setAsideFor] and reported to the listener. The time aside counts from
  * the end of the pass, so that a pass longer than a short [setAsideFor]
  * does not bring its first rows back into the poll that follows it.
+ *
+ * @param workerId names the worker in the log.
+ * @param taskStore opens a transaction for every row.
+ * @param expiredLockRecorder decides about a row and keeps the ones that are set aside.
+ * @param taskListener hears of every row that could not be recorded; [expiredLockRecorder] reports the others.
+ * @param setAsideFor how long a row that could not be recorded is left out of the polls.
+ * @param clock gives the end of the pass, from which the time aside counts; which locks have expired is decided by the
+ *   time given to [run].
  */
 internal class ExpiredLockPass<ID : Any>(
     private val workerId: String,
-    private val store: TaskStore<ID>,
+    private val taskStore: TaskStore<ID>,
     private val expiredLockRecorder: ExpiredLockRecorder<ID>,
-    private val listener: TaskListener<ID>,
+    private val taskListener: TaskListener<ID>,
     private val setAsideFor: Duration,
     private val clock: Clock,
 ) {
@@ -68,7 +76,7 @@ internal class ExpiredLockPass<ID : Any>(
     private suspend fun recordNextExpiredLock(now: Instant): Boolean {
         var read: DecidedExpiredLock<ID>? = null
         try {
-            val failed =
+            val recordedLock =
                 runInTransaction { transaction ->
                     read =
                         expiredLockRecorder
@@ -80,7 +88,7 @@ internal class ExpiredLockPass<ID : Any>(
                             ?.let { DecidedExpiredLock(it.task, expiredLockRecorder.decideNextAttempt(it, now)) }
                     read?.let { expiredLockRecorder.recordFailedAttempt(transaction, it.task, it.nextAttempt, now) }
                 }
-            failed?.let { expiredLockRecorder.report(listOf(it)) }
+            recordedLock?.let { expiredLockRecorder.report(listOf(it)) }
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
@@ -115,7 +123,7 @@ internal class ExpiredLockPass<ID : Any>(
         )
         val nameOnly = row.nextAttempt.copy(error = LockExpiredException::class.java.name)
         try {
-            val failed =
+            val recordedLock =
                 runInTransaction { transaction ->
                     // Still the oldest row that is not set aside, unless it moved on meanwhile
                     expiredLockRecorder
@@ -128,7 +136,7 @@ internal class ExpiredLockPass<ID : Any>(
                             expiredLockRecorder.recordFailedAttempt(transaction, it.task, nameOnly, now)
                         }
                 }
-            failed?.let { expiredLockRecorder.report(listOf(it)) }
+            recordedLock?.let { expiredLockRecorder.report(listOf(it)) }
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
@@ -151,14 +159,19 @@ internal class ExpiredLockPass<ID : Any>(
             setAsideFor,
             error,
         )
-        listener.onExpiredLockNotRecorded(task.toContext(), error)
+        taskListener.onExpiredLockNotRecorded(task.toContext(), error)
     }
 
     /** The transaction runs to its end even when the worker is being cancelled, like the poll's. */
     private suspend fun <T> runInTransaction(block: (StoreTransaction) -> T): T =
-        withContext(NonCancellable) { store.runInTransaction(block) }
+        withContext(NonCancellable) { taskStore.runInTransaction(block) }
 
-    /** A row as the pass read it, with what the retry policy and the description said about it. */
+    /**
+     * A row as the pass read it, with what the retry policy and the description said about it.
+     *
+     * @property task the task as it was read, with its lock still expired.
+     * @property nextAttempt when the task runs again and the text of the failure.
+     */
     private class DecidedExpiredLock<ID : Any>(
         val task: ClaimedTask<ID>,
         val nextAttempt: ExpiredLockRecorder.NextAttemptPlan,

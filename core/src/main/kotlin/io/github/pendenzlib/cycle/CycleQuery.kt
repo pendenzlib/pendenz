@@ -8,23 +8,24 @@ import java.time.Instant
  * [continueAfter] and the last cycle of this one; the pages repeat no cycle while new ones arrive.
  *
  * Not to be confused with [CycleTaskDefinition.Query], the SQL that yields the tasks of a cycle.
+ *
+ * @property taskTypes only cycles of the task types with these names, which need not be registered on this queue.
+ * @property statuses only cycles in one of these statuses.
+ * @property createdBy only cycles with exactly this creator. The cycles of a recurrence have `recurrence:` and the name
+ *   of their type (ADR 0059), those a rule of `cycleAfter` planned `successor:` and the type of the predecessor (ADR
+ *   0067). A cycle that a handler starts has the creator of its task (ADR 0047), so the cycles started from such a
+ *   cycle match too, of whatever type: give [taskTypes] as well. A cycle of the same type that such a handler started
+ *   still matches.
+ * @property limit how many cycles are returned at most, 1 to 1,000; 50 by default.
+ * @property cursor only cycles older than this one in the query's order; see [continueAfter].
  */
 public class CycleQuery
     @JvmOverloads
     constructor(
-        /** Only cycles of the task types with these names, which need not be registered on this queue. */
-        public val types: Set<String> = emptySet(),
+        public val taskTypes: Set<String> = emptySet(),
         public val statuses: Set<CycleStatus> = emptySet(),
-        /**
-         * Only cycles with exactly this creator. The cycles of a recurrence have `recurrence:` and the name of
-         * their type (ADR 0059), those a rule of `cycleAfter` planned `successor:` and the type of the
-         * predecessor (ADR 0067). A cycle that a handler starts has the creator of its task (ADR 0047), so the
-         * cycles started from such a cycle match too, of whatever type: give [types] as well. One of the same
-         * type is not told apart.
-         */
         public val createdBy: String? = null,
         public val limit: Int = DEFAULT_LIMIT,
-        /** Only cycles older than this one in the query's order; see [continueAfter]. */
         public val cursor: CycleCursor? = null,
     ) {
         init {
@@ -36,7 +37,7 @@ public class CycleQuery
          * been deleted since.
          */
         public fun continueAfter(lastCycle: CycleRecord<*>): CycleQuery =
-            CycleQuery(types, statuses, createdBy, limit, CycleCursor(lastCycle.createdAt, lastCycle.id))
+            CycleQuery(taskTypes, statuses, createdBy, limit, CycleCursor(lastCycle.createdAt, lastCycle.id))
 
         /** A builder that starts from this query, to change some of its filters. */
         public fun toBuilder(): Builder = Builder(this)
@@ -45,11 +46,13 @@ public class CycleQuery
          * Builds a [CycleQuery] one filter at a time, each under its name, for callers without named arguments;
          * every filter not given keeps the value of the query the builder started from, no filter for
          * [CycleQuery.builder]. The limit is checked when [build] is called.
+         *
+         * @param query what the builder starts from; a filter that is not set keeps its value.
          */
         public class Builder internal constructor(
             query: CycleQuery,
         ) {
-            private var types = query.types
+            private var types = query.taskTypes
             private var statuses = query.statuses
             private var createdBy = query.createdBy
             private var limit = query.limit
@@ -93,6 +96,9 @@ public class CycleQuery
  * A position in the order of [CycleQuery]: newest first, by creation time and then by id. The id is of the id
  * type of the queue. PostgreSQL refuses one of another type; the in-memory store compares ids only between cycles
  * of the same creation time and fails only then.
+ *
+ * @property createdAt the creation time of the cycle the position is at.
+ * @property id the id of that cycle, which orders cycles of the same creation time.
  */
 public class CycleCursor(
     public val createdAt: Instant,

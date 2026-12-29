@@ -87,7 +87,7 @@ class HandlerCycleTest {
 
                 // Assert
                 val cycle = pendenz.cycles.find(900L)!!
-                assertThat(cycle.type).isEqualTo("send-invoice")
+                assertThat(cycle.taskType).isEqualTo("send-invoice")
                 assertThat(cycle.description).isEqualTo("October")
                 assertThat(invoiceTasks().map { it.lane }).containsOnly("cycle:900")
                 assertThat(invoiceTasks().map { it.payload["number"] }).hasSize(3)
@@ -458,9 +458,9 @@ class HandlerCycleTest {
                 object : TaskListener<Long> {
                     override fun onEnqueued(
                         id: Long,
-                        type: String,
+                        taskType: String,
                     ) {
-                        events += "enqueued $type #$id"
+                        events += "enqueued $taskType #$id"
                     }
 
                     override fun onCycleStarted(event: CycleEvent<Long>) {
