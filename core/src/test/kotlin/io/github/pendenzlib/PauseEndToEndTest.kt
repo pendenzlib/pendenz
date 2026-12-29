@@ -4,14 +4,17 @@ import io.github.pendenzlib.claim.ClaimContext
 import io.github.pendenzlib.claim.ClaimRequest
 import io.github.pendenzlib.claim.ClaimStrategy
 import io.github.pendenzlib.claim.FairClaimStrategy
+import io.github.pendenzlib.connection.DataSourceConnectionProvider
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.CycleTaskDefinition
 import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.PauseTable
 import io.github.pendenzlib.schema.PostgresDdlGenerator
+import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.store.ClaimedTask
+import io.github.pendenzlib.store.jdbc.JdbcTaskStore
 import io.github.pendenzlib.testing.LogRecorder
 import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.PostgresDatabase
@@ -180,6 +183,46 @@ class PauseEndToEndTest {
                 // Assert
                 assertThat(log.getEntries(paused)).hasSize(1)
                 assertThat(log.getEntries(resumed)).hasSize(1)
+            }
+
+        @Test
+        fun `poll - type paused while the queue is - a second log line that names the type`() =
+            runBlocking<Unit> {
+                // Arrange
+                startWorker(queue())
+                insertPause("*")
+                awaitLogEntries("claims no tasks: the queue is paused")
+
+                // Act
+                insertPause("send-invoice")
+
+                // Assert
+                awaitLogEntries("the queue is paused, and the types [send-invoice] have a pause of their own")
+                assertThat(log.getEntries("claims no tasks: the queue is paused")).hasSize(2)
+            }
+
+        @Test
+        fun `runPending - queue paused, the claim lock of the limits held elsewhere - returns without waiting`() =
+            runBlocking<Unit> {
+                // Arrange
+                val limitTable = ResourceLimitTable("${table.name}_limit")
+                db.sql(PostgresDdlGenerator.createResourceLimitTable(limitTable))
+                val pendenz = queue { enableResourceLimits(limitTable) }
+                pendenz.enqueue(sendReminderType, Invoice(1))
+                insertPause("*")
+                val provider = DataSourceConnectionProvider(db.dataSource)
+                val other = JdbcTaskStore(table, provider, emptyList(), limitTable = limitTable)
+                db.dataSource.connection.use { holder ->
+                    holder.autoCommit = false
+                    other.resourceLimits!!.acquireClaimLock(other.wrapConnection(holder))
+
+                    // Act: a poll that waits for the lock throws at its time limit
+                    val count = pendenz.runPending(WorkerOptions(transactionTimeout = Duration.ofSeconds(2)))
+
+                    // Assert
+                    assertThat(count).isZero()
+                    holder.rollback()
+                }
             }
 
         @Test

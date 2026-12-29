@@ -35,21 +35,22 @@ public interface ClaimContext<ID : Any> {
         limit: Int,
     ): List<ClaimedTask<ID>>
 
-    /** Claims up to [limit] of the oldest due tasks of the worker's types, whatever their lane. */
+    /** Claims up to [limit] of the oldest due tasks of [ClaimRequest.types], whatever their lane. */
     public fun claimOldest(limit: Int): List<ClaimedTask<ID>>
 }
 
 /**
  * What a worker asks a [ClaimStrategy] for.
  *
- * @property batchSizeByType the task types the worker handles, each with the batch size it allows per lane visit.
+ * @property batchSizeByType the task types the worker handles and that are not paused, each with the batch size it
+ *   allows per lane visit. With every type paused the strategy is not called.
  * @property limit how many tasks the worker can take in all: its free permits.
  */
 public class ClaimRequest(
     public val batchSizeByType: Map<String, Int>,
     public val limit: Int,
 ) {
-    /** The task types the worker handles. */
+    /** The task types the worker handles and that are not paused. */
     public val types: Set<String> get() = batchSizeByType.keys
 
     /** The batch size of [type], 1 when unknown. */

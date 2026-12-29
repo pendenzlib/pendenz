@@ -84,8 +84,14 @@ public class PauseService internal constructor(
      * paused, its tasks go on waiting.
      *
      * @return whether the type had a pause of its own.
+     * @throws IllegalArgumentException when [type] is [PauseSetting.WHOLE_QUEUE]; [resumeQueue] ends that pause.
      */
-    public suspend fun resumeType(type: String): Boolean = store.runInTransaction { pauseStore.resume(it, type) }
+    public suspend fun resumeType(type: String): Boolean {
+        require(type != PauseSetting.WHOLE_QUEUE) {
+            "'$type' stands for the pause of the whole queue; call resumeQueue() to end it"
+        }
+        return store.runInTransaction { pauseStore.resume(it, type) }
+    }
 
     /** Every pause as it stands, by type, also of types this queue does not know. */
     public suspend fun readPauses(): List<PauseSetting> = store.runInReadTransaction { pauseStore.readPauses(it) }

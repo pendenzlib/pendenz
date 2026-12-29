@@ -150,6 +150,48 @@ class PauseTest {
             }
     }
 
+    /** Claims in arrival order and keeps the types of every request. */
+    private class RecordingClaimStrategy : ClaimStrategy {
+        val requestedTypes = CopyOnWriteArrayList<Set<String>>()
+
+        override fun <ID : Any> claim(
+            claimContext: ClaimContext<ID>,
+            request: ClaimRequest,
+        ): List<ClaimedTask<ID>> {
+            requestedTypes += request.types
+            return claimContext.claimOldest(request.limit)
+        }
+    }
+
+    @Nested
+    inner class RequestToTheStrategy {
+        @Test
+        fun `runPending - one of two types paused - the strategy is asked for the other type only`() =
+            runBlocking<Unit> {
+                // Arrange
+                val strategy = RecordingClaimStrategy()
+                val pendenz = pendenz()
+                pendenz.pauses.pauseType(sendInvoiceType, "wrong prices")
+
+                pendenz.runPending(WorkerOptions(claimStrategy = strategy))
+
+                assertThat(strategy.requestedTypes).containsExactly(setOf(sendReminderType.name))
+            }
+
+        @Test
+        fun `runPending - queue paused - the strategy is not called`() =
+            runBlocking<Unit> {
+                // Arrange
+                val strategy = RecordingClaimStrategy()
+                val pendenz = pendenz()
+                pendenz.pauses.pauseQueue("migration")
+
+                pendenz.runPending(WorkerOptions(claimStrategy = strategy))
+
+                assertThat(strategy.requestedTypes).isEmpty()
+            }
+    }
+
     @Nested
     inner class CyclesAndSchedules {
         @Test
@@ -286,6 +328,20 @@ class PauseTest {
                 val resumed = pendenz.pauses.resumeType(sendInvoiceType.name)
 
                 assertThat(resumed).isFalse()
+                assertThat(pendenz.pauses.readPauses()).hasSize(1)
+            }
+
+        @Test
+        fun `resumeType - the mark of the whole queue - IllegalArgumentException, the queue stays paused`() =
+            runBlocking<Unit> {
+                val pendenz = pendenz()
+                pendenz.pauses.pauseQueue("migration")
+
+                val refusal = catchThrowable { runBlocking { pendenz.pauses.resumeType("*") } }
+
+                assertThat(
+                    refusal,
+                ).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("resumeQueue")
                 assertThat(pendenz.pauses.readPauses()).hasSize(1)
             }
 

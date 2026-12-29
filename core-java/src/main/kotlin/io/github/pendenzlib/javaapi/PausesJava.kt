@@ -29,7 +29,11 @@ public class PausesJava internal constructor(
     /** Ends the pause of the queue; a type with a pause of its own stays paused. See [PauseService.resumeQueue]. */
     public fun resumeQueue(): Boolean = runBlockingUnchecked { pauses.resumeQueue() }
 
-    /** Ends the pause of the task type named [type]. See [PauseService.resumeType]. */
+    /**
+     * Ends the pause of the task type named [type]. See [PauseService.resumeType].
+     *
+     * @throws IllegalArgumentException when [type] is [PauseSetting.WHOLE_QUEUE].
+     */
     public fun resumeType(type: String): Boolean = runBlockingUnchecked { pauses.resumeType(type) }
 
     /** Every pause as it stands, by type. See [PauseService.readPauses]. */
