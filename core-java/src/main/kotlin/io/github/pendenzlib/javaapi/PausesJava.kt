@@ -7,6 +7,8 @@ import io.github.pendenzlib.javaapi.BlockingCallUtils.runBlockingUnchecked
 
 /**
  * The pauses of a queue for Java callers: [PauseService] with blocking methods. Read from [PendenzJava.pauses].
+ *
+ * @param pauses the operations of the core, which every method calls.
  */
 public class PausesJava internal constructor(
     private val pauses: PauseService,

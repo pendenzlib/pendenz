@@ -13,6 +13,12 @@ import java.util.concurrent.Executor
 
 /** A handler written in Java that produces a result: a plain blocking method returning it, never null. */
 public fun interface JavaResultHandler<ID : Any, P : Any, R : Any> {
+    /**
+     * Runs one attempt of a task and returns its result, never null. An exception makes the attempt a failed one.
+     *
+     * @param context the running task: its id, its attempt, and what the handler may enqueue or report through it.
+     * @param payload the decoded payload of the task.
+     */
     @Throws(Exception::class)
     public fun handle(
         context: TaskContext<ID>,
@@ -26,7 +32,11 @@ public fun <ID : Any, P : Any, R : Any> JavaResultHandler<ID, P, R>.asResultHand
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ): ResultProducingTaskHandler<ID, P, R> = asResultHandler(dispatcher, emptyList())
 
-/** Like [asResultHandler], with [interceptors] around the handler on its thread, outermost first (ADR 0036). */
+/**
+ * Like [asResultHandler], with [interceptors] around the handler on its thread, outermost first (ADR 0036).
+ *
+ * @param dispatcher where the handler and the interceptors run, a dispatcher whose threads may block.
+ */
 public fun <ID : Any, P : Any, R : Any> JavaResultHandler<ID, P, R>.asResultHandler(
     dispatcher: CoroutineDispatcher,
     interceptors: List<BlockingTaskInterceptor<ID>>,

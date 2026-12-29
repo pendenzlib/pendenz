@@ -21,6 +21,8 @@ import java.util.Optional
 /**
  * The operations on the cycles of a queue for Java callers: [CycleService] with blocking methods. Read from
  * [PendenzJava.cycles].
+ *
+ * @param cycles the operations of the core, which every method calls.
  */
 @Suppress("TooManyFunctions") // one blocking method per operation on a cycle
 public class CyclesJava<ID : Any> internal constructor(
@@ -34,7 +36,7 @@ public class CyclesJava<ID : Any> internal constructor(
         options: CycleOptions<ID> = CycleOptions(),
     ): ID = runBlockingUnchecked { cycles.start(type, tasks, options) }
 
-    /** Starts a cycle inside the caller's transaction; the caller commits. */
+    /** Starts a cycle inside the caller's transaction; the caller commits. See [CycleService.start]. */
     @JvmOverloads
     @Throws(SQLException::class)
     public fun <P : Any> start(
@@ -54,7 +56,7 @@ public class CyclesJava<ID : Any> internal constructor(
         options: PlanOptions<ID> = PlanOptions(),
     ): ID = runBlockingUnchecked { cycles.plan(type, options) }
 
-    /** Plans a cycle inside the caller's transaction; the caller commits. */
+    /** Plans a cycle inside the caller's transaction; the caller commits. See [CycleService.plan]. */
     @JvmOverloads
     @Throws(SQLException::class)
     public fun plan(
@@ -75,7 +77,7 @@ public class CyclesJava<ID : Any> internal constructor(
         awaitedPredecessorEnd: AwaitedPredecessorEnd?,
     ): Boolean = runBlockingUnchecked { cycles.replan(id, startsAt, predecessorId, awaitedPredecessorEnd) }
 
-    /** Changes the plan of a cycle inside the caller's transaction; the caller commits. */
+    /** Changes the plan of a cycle inside the caller's transaction; the caller commits. See [CycleService.replan]. */
     @Throws(SQLException::class)
     public fun replan(
         connection: Connection,
@@ -85,7 +87,7 @@ public class CyclesJava<ID : Any> internal constructor(
         awaitedPredecessorEnd: AwaitedPredecessorEnd?,
     ): Boolean = runJdbcCall { cycles.replan(connection, id, startsAt, predecessorId, awaitedPredecessorEnd) }
 
-    /** Reads a cycle back, empty when there is none. */
+    /** Reads a cycle back, empty when there is none. See [CycleService.find]. */
     public fun find(id: ID): Optional<CycleRecord<ID>> = Optional.ofNullable(runBlockingUnchecked { cycles.find(id) })
 
     /** The cycles matching [query], newest first by creation. See [CycleService.read]. */
@@ -93,7 +95,7 @@ public class CyclesJava<ID : Any> internal constructor(
     public fun read(query: CycleQuery = CycleQuery()): List<CycleRecord<ID>> =
         runBlockingUnchecked { cycles.read(query) }
 
-    /** How many tasks of the cycle are in each status. */
+    /** How many tasks of the cycle are in each status. See [CycleService.readProgress]. */
     public fun readProgress(id: ID): Map<TaskStatus, Int> = runBlockingUnchecked { cycles.readProgress(id) }
 
     /** Pauses a cycle that runs, or keeps a planned one from starting (ADR 0064). See [CycleService.pause]. */

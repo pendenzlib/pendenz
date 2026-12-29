@@ -72,6 +72,9 @@ import javax.sql.DataSource
  * that take the caller's `Connection` declare `SQLException` and throw
  * it as it is. The futures of the `*Async` methods fail with the
  * exception as the core threw it.
+ *
+ * @param pendenz the queue of the core, which every method calls; [close] stops the workers started through this
+ *   object.
  */
 @Suppress("TooManyFunctions") // one blocking method per queue operation, the queue dictates the count
 public class PendenzJava<ID : Any> private constructor(
@@ -104,6 +107,8 @@ public class PendenzJava<ID : Any> private constructor(
      * stored: inside the caller's transaction when the provider joins one,
      * as `SpringConnectionProvider` does within `@Transactional`, otherwise
      * in a transaction of its own.
+     *
+     * See [Pendenz.enqueue].
      */
     @JvmOverloads
     public fun <P : Any> enqueue(
@@ -112,7 +117,7 @@ public class PendenzJava<ID : Any> private constructor(
         options: EnqueueOptions<ID> = EnqueueOptions(),
     ): ID = runBlockingUnchecked { pendenz.enqueue(type, payload, options) }
 
-    /** Enqueues inside the caller's transaction; the caller commits. */
+    /** Enqueues inside the caller's transaction; the caller commits. See [Pendenz.enqueue]. */
     @JvmOverloads
     @Throws(SQLException::class)
     public fun <P : Any> enqueue(
@@ -136,7 +141,7 @@ public class PendenzJava<ID : Any> private constructor(
         createdBy: String? = null,
     ): List<ID> = runBlockingUnchecked { pendenz.enqueueAll(requests, createdBy) }
 
-    /** Enqueues [requests] inside the caller's transaction; the caller commits. */
+    /** Enqueues [requests] inside the caller's transaction; the caller commits. See [Pendenz.enqueueAll]. */
     @JvmOverloads
     @Throws(SQLException::class)
     public fun enqueueAll(
@@ -150,6 +155,8 @@ public class PendenzJava<ID : Any> private constructor(
      * so it never joins the caller's transaction, a Spring one included.
      * The caller context provider is asked on the calling thread first, and
      * what it throws is thrown here (ADR 0036).
+     *
+     * See [Pendenz.enqueue].
      */
     @JvmOverloads
     public fun <P : Any> enqueueAsync(
@@ -167,7 +174,7 @@ public class PendenzJava<ID : Any> private constructor(
         return callScope.future { pendenz.enqueue(type, payload, optionsWithCreator) }
     }
 
-    /** Reads a task back, empty when there is none. */
+    /** Reads a task back, empty when there is none. See [Pendenz.find]. */
     public fun find(id: ID): Optional<TaskRecord<ID>> = Optional.ofNullable(runBlockingUnchecked { pendenz.find(id) })
 
     /** Reads a task back without blocking the caller, empty when there is none. See [Pendenz.find]. */
@@ -328,7 +335,11 @@ public class PendenzJava<ID : Any> private constructor(
         stopAndJoin(scope.coroutineContext.job)
     }
 
-    /** Collects what a [PendenzJava] needs; obtain one through [PendenzJava.builder]. */
+    /**
+     * Collects what a [PendenzJava] needs; obtain one through [PendenzJava.builder].
+     *
+     * @param inner the builder of the core, which takes every setting.
+     */
     public class Builder<ID : Any> internal constructor(
         private val inner: Pendenz.Builder<ID>,
     ) {
@@ -341,11 +352,19 @@ public class PendenzJava<ID : Any> private constructor(
         /** Use this data source, one connection and transaction per operation. See [Pendenz.Builder.dataSource]. */
         public fun dataSource(dataSource: DataSource): Builder<ID> = apply { inner.dataSource(dataSource) }
 
-        /** Use connections from an existing transaction manager, such as Spring's through `pendenz-spring`. */
+        /**
+         * Use connections from an existing transaction manager, such as Spring's through `pendenz-spring`.
+         *
+         * @param provider opens the transactions of the queue, or joins the one of the caller.
+         */
         public fun connectionProvider(provider: ConnectionProvider): Builder<ID> =
             apply { inner.connectionProvider(provider) }
 
-        /** Use connections from a transaction manager written in Java. */
+        /**
+         * Use connections from a transaction manager written in Java.
+         *
+         * @param provider opens the transactions of the queue, or joins the one of the caller.
+         */
         public fun connectionProvider(provider: BlockingConnectionProvider): Builder<ID> =
             apply { inner.connectionProvider(provider.asConnectionProvider()) }
 
@@ -443,19 +462,36 @@ public class PendenzJava<ID : Any> private constructor(
          */
         public fun interceptor(interceptor: TaskInterceptor<ID>): Builder<ID> = apply { inner.interceptor(interceptor) }
 
-        /** Fill actor and correlation id where a call leaves them out; see [CallerContextProvider]. */
+        /**
+         * Fill actor and correlation id where a call leaves them out; see [CallerContextProvider].
+         *
+         * @param callerContextProvider asked on the thread of the call; [CallerContextProvider.NONE] by default.
+         */
         public fun callerContextProvider(callerContextProvider: CallerContextProvider): Builder<ID> =
             apply { inner.callerContextProvider(callerContextProvider) }
 
-        /** Describe the exception of a failed attempt for `last_error`; see [LastErrorFormatter] and ADR 0043. */
+        /**
+         * Describe the exception of a failed attempt for `last_error`; see [LastErrorFormatter] and ADR 0043.
+         *
+         * @param lastErrorFormatter gets the exception and returns the text that is stored.
+         */
         public fun lastErrorFormatter(lastErrorFormatter: LastErrorFormatter): Builder<ID> =
             apply { inner.lastErrorFormatter(lastErrorFormatter) }
 
-        /** Where blocking handlers run, also those registered before; the IO pool of the coroutines by default. */
+        /**
+         * Where blocking handlers run, also those registered before; the IO pool of the coroutines by default.
+         *
+         * @param executor runs one handler per thread, so it needs as many threads as the workers run tasks at once.
+         */
         public fun handlerExecutor(executor: Executor): Builder<ID> =
             apply { handlerDispatcher = executor.asCoroutineDispatcher() }
 
-        /** Registers a task type with a blocking handler. */
+        /**
+         * Registers a task type with a blocking handler.
+         *
+         * @param type the task type; each is registered once.
+         * @param handler runs every task of the type, several at once on different threads.
+         */
         public fun <P : Any> register(
             type: TaskType<P>,
             handler: JavaTaskHandler<ID, P>,
@@ -469,6 +505,9 @@ public class PendenzJava<ID : Any> private constructor(
         /**
          * Registers a task type with a blocking handler that produces a result, stored and validated per
          * [resultConfig].
+         *
+         * @param type the task type; each is registered once.
+         * @param handler runs every task of the type, several at once on different threads, and returns the result.
          */
         public fun <P : Any, R : Any> register(
             type: TaskType<P>,
@@ -481,7 +520,12 @@ public class PendenzJava<ID : Any> private constructor(
                 }
             }
 
-        /** Enqueues [payload] as a task of [type] at every fire time of [schedule]; see `Pendenz.Builder.schedule`. */
+        /**
+         * Enqueues [payload] as a task of [type] at every fire time of [schedule]; see `Pendenz.Builder.schedule`.
+         *
+         * @param name identifies the schedule among those of the task table; two queues that give the same name share
+         *   one occurrence.
+         */
         public fun <P : Any> schedule(
             name: String,
             type: TaskType<P>,
@@ -500,10 +544,10 @@ public class PendenzJava<ID : Any> private constructor(
         ): Builder<ID> = apply { inner.cycleSource(type, source) }
 
         /**
-         * After every cycle of [predecessor], plan a cycle of [type] behind it, in the transaction of the
-         * start (ADR 0067): `cycleAfter(SCAN_TYPE, TRENDS_TYPE)`. Without [awaitedPredecessorEnd] the
-         * successor is called off behind a cancelled predecessor; with `AwaitedPredecessorEnd.ANY` it starts
-         * there. See `Pendenz.Builder.cycleAfter`.
+         * After every cycle of [predecessor], plan a cycle of [type] behind it, in the transaction of the start (ADR
+         * 0067): `cycleAfter(SCAN_TYPE, TRENDS_TYPE)`. Without [awaitedPredecessorEnd] the successor is called off
+         * behind a cancelled predecessor; with `AwaitedPredecessorEnd.ANY` it starts then as well. See
+         * `Pendenz.Builder.cycleAfter`.
          */
         @JvmOverloads
         public fun cycleAfter(

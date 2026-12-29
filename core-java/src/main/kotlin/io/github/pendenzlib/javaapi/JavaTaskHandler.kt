@@ -26,6 +26,12 @@ import java.util.concurrent.atomic.AtomicReference
  * Return normally for success, throw for failure.
  */
 public fun interface JavaTaskHandler<ID : Any, P : Any> {
+    /**
+     * Runs one attempt of a task. An exception makes the attempt a failed one.
+     *
+     * @param context the running task: its id, its attempt, and what the handler may enqueue or report through it.
+     * @param payload the decoded payload of the task.
+     */
     @Throws(Exception::class)
     public fun handle(
         context: TaskContext<ID>,
@@ -43,7 +49,11 @@ public fun <ID : Any, P : Any> JavaTaskHandler<ID, P>.asTaskHandler(
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ): TaskHandler<ID, P> = asTaskHandler(dispatcher, emptyList())
 
-/** Like [asTaskHandler], with [interceptors] around the handler on its thread, outermost first (ADR 0036). */
+/**
+ * Like [asTaskHandler], with [interceptors] around the handler on its thread, outermost first (ADR 0036).
+ *
+ * @param dispatcher where the handler and the interceptors run, a dispatcher whose threads may block.
+ */
 public fun <ID : Any, P : Any> JavaTaskHandler<ID, P>.asTaskHandler(
     dispatcher: CoroutineDispatcher,
     interceptors: List<BlockingTaskInterceptor<ID>>,
@@ -96,7 +106,11 @@ private fun <T> runUnwrappingInterrupt(block: () -> T): T =
         throw interrupt
     }
 
-/** Holds a value so that a completed block returning `Unit` is told apart from one that never completed. */
+/**
+ * Holds a value so that a completed block returning `Unit` is told apart from one that never completed.
+ *
+ * @property value what the block returned, which may be null.
+ */
 internal class CompletedCallResult<T>(
     val value: T,
 )

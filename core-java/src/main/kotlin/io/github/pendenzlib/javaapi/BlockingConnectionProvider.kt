@@ -21,6 +21,7 @@ import java.util.function.Function
  * [Connection.setNetworkTimeout] (ADR 0084).
  */
 public interface BlockingConnectionProvider {
+    /** @param block the statements to run; its result is what this function returns. */
     @Throws(Exception::class)
     public fun <T> runInTransaction(block: Function<Connection, T>): T
 }

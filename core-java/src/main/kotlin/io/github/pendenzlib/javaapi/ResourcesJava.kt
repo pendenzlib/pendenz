@@ -11,6 +11,8 @@ import java.time.Instant
 /**
  * The operations on the resources of a queue for Java callers: [ResourceService] with blocking methods. Read from
  * [PendenzJava.resources].
+ *
+ * @param resources the operations of the core, which every method calls.
  */
 public class ResourcesJava internal constructor(
     private val resources: ResourceService,

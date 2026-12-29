@@ -6,6 +6,8 @@ import kotlinx.coroutines.Job
 /**
  * A running worker. [close] stops it the graceful way (ADR 0005): no new
  * claims, running handlers get the shutdown timeout, then the call returns.
+ *
+ * @param workerJob the job of the worker's coroutine; it ends once the worker has stopped.
  */
 public class WorkerHandle internal constructor(
     private val workerJob: Job,

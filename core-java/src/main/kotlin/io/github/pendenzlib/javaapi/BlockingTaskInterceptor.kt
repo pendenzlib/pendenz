@@ -19,6 +19,12 @@ import io.github.pendenzlib.TaskContext
  * [IllegalStateException].
  */
 public fun interface BlockingTaskInterceptor<ID : Any> {
+    /**
+     * Encloses one run of a handler. What the function throws counts as the handler's exception.
+     *
+     * @param context the running task, as the handler gets it.
+     * @param chain runs what this interceptor encloses.
+     */
     @Throws(Exception::class)
     public fun intercept(
         context: TaskContext<ID>,
@@ -32,7 +38,14 @@ public fun interface BlockingTaskInterceptorChain {
     public fun proceed()
 }
 
-/** Runs one blocking handler through the interceptors, outermost first, and checks each calls proceed once. */
+/**
+ * Runs one blocking handler through the interceptors, outermost first, and checks that each interceptor calls proceed
+ * exactly once.
+ *
+ * @param interceptors the interceptors of the queue, the outermost first; without one the handler is called directly.
+ * @param taskContext the running task, which every interceptor gets.
+ * @param handlerCall calls the handler; its result is the result of the run.
+ */
 internal class BlockingTaskInterceptorRunner<ID : Any, R>(
     private val interceptors: List<BlockingTaskInterceptor<ID>>,
     private val taskContext: TaskContext<ID>,
