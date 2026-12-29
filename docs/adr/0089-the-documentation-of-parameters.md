@@ -1,6 +1,6 @@
 # The documentation of parameters
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-29
 
 ## Context
@@ -248,24 +248,22 @@ existing KDoc, the KDoc is corrected in the same commit.
   `adr-implement` and `implementation-review`. No entry in
   `CHANGELOG.md`.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-29)
 
-Each with the proposal this draft follows.
+The maintainer accepted the ADR with all of its proposals.
 
-1. The rule holds for classes of every visibility (proposed). Alternatives:
-   public and internal, which leaves out 48 parameters; public only.
+1. The rule holds for classes of every visibility. Not taken: public and
+   internal, which leaves out 48 parameters; public only.
 2. It holds for the parameters of public functions, by a tag or by a link
-   in the prose (proposed). Alternatives: classes only; tags only.
-3. `transaction` of a store function is left out, `connection` is not
-   (proposed). Alternative: each function describes both, 80 descriptions
-   more.
-4. The existing sources are described in one pass, package by package
-   (proposed). Alternative: a list of excepted classes that shrinks with
-   each change.
+   in the prose. Not taken: classes only; tags only.
+3. `transaction` of a store function is left out, `connection` is not. Not
+   taken: each function describes both, 80 descriptions more.
+4. The existing sources are described in one pass, package by package. Not
+   taken: a list of excepted classes that shrinks with each change.
 5. A description that repeats the name and the type is a finding of the
-   test (proposed). Alternative: the blind reading alone finds it.
-6. The blind reading of the documentation is a step of the skills
-   (proposed). Alternative: only on request, before a release.
+   test. Not taken: the blind reading alone finds it.
+6. The blind reading of the documentation is a step of the skills. Not
+   taken: only on request, before a release.
 7. The functions of the three entry builders are described, the setters of
-   the other builders are not (proposed). Alternative: every builder, 212
-   descriptions more that repeat the `@property`.
+   the other builders are not. Not taken: every builder, 212 descriptions
+   more that repeat the `@property`.
