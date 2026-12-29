@@ -18,6 +18,9 @@ import tools.jackson.databind.json.JsonMapper
  * document name any class on the classpath to instantiate. For the same
  * reason, payload classes should not carry `@JsonTypeInfo(use = CLASS)`;
  * name subtypes with `@JsonSubTypes` instead. See ADR 0012.
+ *
+ * @param objectMapper writes and reads the documents, with the modules and settings of the application.
+ * @param payloadType the Java type a document is read as, type arguments included.
  */
 public class JacksonPayloadCodec<P : Any> private constructor(
     private val objectMapper: ObjectMapper,
@@ -42,7 +45,7 @@ public class JacksonPayloadCodec<P : Any> private constructor(
             JacksonPayloadCodec(requireNoDefaultTyping(mapper), mapper.constructType(payloadClass))
 
         /**
-         * A codec for a generic type such as `List<Invoice>`, described by a [TypeReference], [payloadType].
+         * A codec for a generic type such as `List<Invoice>`, which [payloadType] describes.
          *
          * @throws IllegalArgumentException when [mapper] has default typing activated.
          */

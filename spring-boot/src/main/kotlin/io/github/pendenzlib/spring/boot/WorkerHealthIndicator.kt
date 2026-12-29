@@ -16,6 +16,11 @@ import java.time.Duration
  *
  * The details name no exception: its message can quote the values of a row, and the endpoint may have more readers
  * than the log.
+ *
+ * @param pendenz the queue, looked up when the health is read.
+ * @param workerLifecycle tells whether the worker runs, ended by itself, which is `DOWN`, or was not started or
+ *   stopped, which is `UNKNOWN`.
+ * @param pollTolerance how long polls may fail, beyond one poll interval, before the worker is `DOWN`.
  */
 internal class WorkerHealthIndicator(
     private val pendenz: ObjectProvider<Pendenz<*>>,

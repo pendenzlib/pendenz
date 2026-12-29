@@ -19,6 +19,10 @@ import java.util.concurrent.atomic.AtomicReference
  * The gauges per schedule (ADR 0034). Like [BacklogGaugeRegistrar] they keep the
  * instants read at the last [update] and compute the distance from now at
  * every scrape, so an overdue occurrence keeps growing between updates.
+ *
+ * @param meterRegistry where the gauges are registered.
+ * @param tags added to every gauge, beside the name of the schedule.
+ * @param clock gives the time of the scrape, from which the distance is computed.
  */
 internal class ScheduleGaugeRegistrar(
     private val meterRegistry: MeterRegistry,

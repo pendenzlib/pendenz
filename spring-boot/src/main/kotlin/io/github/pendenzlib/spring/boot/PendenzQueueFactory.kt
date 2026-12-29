@@ -13,7 +13,15 @@ import org.springframework.beans.BeansException
 import org.springframework.beans.factory.ListableBeanFactory
 import org.springframework.core.ResolvableType
 
-/** Builds the queue from the application's beans, for one id type; see ADR 0023. */
+/**
+ * Builds the queue from the application's beans, for one id type; see ADR 0023.
+ *
+ * @param beanFactory has the registrations, listeners, interceptors and customizers.
+ * @param idType the id type of the queue; a task table bean with another one is refused.
+ * @param idClass the class of the ids, by which the beans of the queue are found through their type argument.
+ * @param idTypeProperty the value of `pendenz.id-type`, named when a bean does not fit it.
+ * @param scheduleSettings the values of `pendenz.schedules` by the name of the schedule.
+ */
 internal class PendenzQueueFactory<ID : Any>(
     private val beanFactory: ListableBeanFactory,
     private val idType: IdType<ID>,

@@ -40,11 +40,14 @@ import org.springframework.beans.factory.BeanFactory
  * fun sendInvoiceHandler(): TaskRegistration<Long> =
  *     TaskRegistration.of(SEND_INVOICE_TYPE, SendInvoiceHandler::class.java)
  * ```
+ *
+ * @property taskType the name of the registered task type.
+ * @property handlerType the handler's bean type, when the handler is looked up on its first run; null for an instance.
+ * @param register adds type and handler to the builder of the queue; the bean factory and the interceptors are for
+ *   handlers that need them.
  */
 public class TaskRegistration<ID : Any> private constructor(
-    /** The name of the registered task type. */
     public val taskType: String,
-    /** The handler's bean type, when the handler is looked up on its first run; null for an instance. */
     internal val handlerType: Class<*>?,
     private val register: (Pendenz.Builder<ID>, BeanFactory, List<BlockingTaskInterceptor<ID>>) -> Unit,
 ) {
@@ -58,14 +61,22 @@ public class TaskRegistration<ID : Any> private constructor(
     override fun toString(): String = "TaskRegistration($taskType)"
 
     public companion object {
-        /** A Kotlin handler for [type]. */
+        /**
+         * A Kotlin handler for [type].
+         *
+         * @param handler runs every task of the type, several at once.
+         */
         @JvmStatic
         public fun <ID : Any, P : Any> of(
             type: TaskType<P>,
             handler: TaskHandler<ID, P>,
         ): TaskRegistration<ID> = TaskRegistration(type.name, null) { builder, _, _ -> builder.register(type, handler) }
 
-        /** A Kotlin handler for [type] that produces a result, stored and validated as [resultConfig] says. */
+        /**
+         * A Kotlin handler for [type] that produces a result, stored and validated as [resultConfig] says.
+         *
+         * @param handler runs every task of the type, several at once, and returns the result.
+         */
         @JvmStatic
         public fun <ID : Any, P : Any, R : Any> of(
             type: TaskType<P>,
@@ -74,7 +85,11 @@ public class TaskRegistration<ID : Any> private constructor(
         ): TaskRegistration<ID> =
             TaskRegistration(type.name, null) { builder, _, _ -> builder.register(type, resultConfig, handler) }
 
-        /** A blocking handler for [type], as Java code writes it. */
+        /**
+         * A blocking handler for [type], as Java code writes it.
+         *
+         * @param handler runs every task of the type, several at once on different threads.
+         */
         @JvmStatic
         public fun <ID : Any, P : Any> ofBlocking(
             type: TaskType<P>,
@@ -84,7 +99,11 @@ public class TaskRegistration<ID : Any> private constructor(
                 builder.register(type, handler.asTaskHandler(Dispatchers.IO, interceptors))
             }
 
-        /** A blocking handler for [type] that produces a result, stored and validated as [resultConfig] says. */
+        /**
+         * A blocking handler for [type] that produces a result, stored and validated as [resultConfig] says.
+         *
+         * @param handler runs every task of the type, several at once on different threads, and returns the result.
+         */
         @JvmStatic
         public fun <ID : Any, P : Any, R : Any> ofBlocking(
             type: TaskType<P>,
@@ -109,7 +128,13 @@ public class TaskRegistration<ID : Any> private constructor(
                 builder.register(type) { context, payload -> handler.get().handle(context, payload) }
             }
 
-        /** Like [of] with a handler type, for a handler that produces a result. */
+        /**
+         * Like [of] with a handler type, for a handler that produces a result.
+         *
+         * @param type the task type; each is registered once.
+         * @param resultConfig how the result is stored and validated.
+         * @param handlerType the class of the handler bean, of which the context has exactly one.
+         */
         @JvmStatic
         public fun <ID : Any, P : Any, R : Any> of(
             type: TaskType<P>,
@@ -133,7 +158,13 @@ public class TaskRegistration<ID : Any> private constructor(
                 builder.register(type, blocking.asTaskHandler(Dispatchers.IO, interceptors))
             }
 
-        /** Like [ofBlocking] with a handler type, for a handler that produces a result. */
+        /**
+         * Like [ofBlocking] with a handler type, for a handler that produces a result.
+         *
+         * @param type the task type; each is registered once.
+         * @param resultConfig how the result is stored and validated.
+         * @param handlerType the class of the handler bean, of which the context has exactly one.
+         */
         @JvmStatic
         public fun <ID : Any, P : Any, R : Any> ofBlocking(
             type: TaskType<P>,
@@ -154,7 +185,12 @@ public class TaskRegistration<ID : Any> private constructor(
     }
 }
 
-/** A bean looked up on first use and kept; the starter checks at startup that exactly one exists. */
+/**
+ * A bean looked up on first use and kept; the starter checks at startup that exactly one exists.
+ *
+ * @param type the class the bean is looked up by.
+ * @param beanFactory asked on the first use.
+ */
 private class LazyBean<T : Any>(
     private val type: Class<out T>,
     private val beanFactory: BeanFactory,

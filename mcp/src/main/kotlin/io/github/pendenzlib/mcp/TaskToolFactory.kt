@@ -21,7 +21,15 @@ import org.slf4j.LoggerFactory
 import java.time.Instant
 import java.time.format.DateTimeParseException
 
-/** One tool: what the agent sees of it, and what a call does. */
+/**
+ * One tool: what the agent sees of it, and what a call does.
+ *
+ * @property name what the agent calls the tool by.
+ * @property description what the tool does, for the agent.
+ * @property inputSchema the JSON Schema of the arguments of a call.
+ * @property isReadOnly whether a call writes nothing; clients get it as a hint.
+ * @property call runs the tool on the arguments of the call.
+ */
 internal class McpToolDefinition(
     val name: String,
     val description: String,
@@ -30,7 +38,12 @@ internal class McpToolDefinition(
     val call: (JsonObject) -> ToolReply,
 )
 
-/** A tool's answer; an error is one the model can read and correct. */
+/**
+ * A tool's answer; an error is one the model can read and correct.
+ *
+ * @property body the content of the answer.
+ * @property isError whether the call failed for a reason the agent can act on.
+ */
 internal class ToolReply(
     val body: JsonObject,
     val isError: Boolean,
@@ -45,13 +58,27 @@ internal class ToolReply(
     }
 }
 
-/** Something the agent got wrong; the message goes back to it as the tool's error. */
+/**
+ * Something the agent got wrong; the message goes back to it as the tool's error.
+ *
+ * @param message why the call is refused, for the agent.
+ * @param cause what the decoding threw; null when the tool found the mistake itself.
+ */
 private class ToolInputException(
     message: String,
     cause: Throwable? = null,
 ) : RuntimeException(message, cause)
 
-/** The tools over the exposed task types, all acting as [actor]. See ADR 0021. */
+/**
+ * The tools over the exposed task types, all acting as [actor]. See ADR 0021.
+ *
+ * @param pendenz the queue the tools enqueue into and read from.
+ * @param idType reads the id an agent sends as text.
+ * @param actor written as the creator of every task, and the only creator whose tasks are shown.
+ * @param exposedTypes the task types that get an enqueue tool, and a preview tool when the type has a preview.
+ * @param textFilterPair decides what an agent reads of a task's error and status reason.
+ * @param enqueueGate asked before every enqueue; a refusal is an answer the agent can read.
+ */
 internal class TaskToolFactory<ID : Any>(
     private val pendenz: Pendenz<ID>,
     private val idType: IdType<ID>,

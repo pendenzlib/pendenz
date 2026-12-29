@@ -20,6 +20,9 @@ import javax.sql.DataSource
  * message; warnings are logged. A queue without tables, in memory or on a
  * store of the application, is not checked, and neither is any queue when
  * the context has more than one.
+ *
+ * @param dataSource the data source whose catalog is read.
+ * @param pendenz the queue; without one, and with several, nothing is checked.
  */
 internal class SchemaCheck(
     private val dataSource: DataSource,

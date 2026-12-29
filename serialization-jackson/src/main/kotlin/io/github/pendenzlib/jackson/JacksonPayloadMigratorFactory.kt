@@ -20,6 +20,8 @@ public object JacksonPayloadMigratorFactory {
      * A migrator that hands the JSON object stored in [column], `payload`
      * by default, to [rewrite] and stores what comes back. Other columns
      * stay.
+     *
+     * @param mapper reads the stored document and writes the new one; a plain `JsonMapper` by default.
      */
     @JvmStatic
     @JvmOverloads
@@ -36,6 +38,10 @@ public object JacksonPayloadMigratorFactory {
     /**
      * Like [createJsonMigrator] for any JSON document, an array included, as the codec
      * stores a `List` payload.
+     *
+     * @param mapper reads the stored document and writes the new one; a plain `JsonMapper` by default.
+     * @param column the payload column with the document; `payload` by default.
+     * @param rewrite gets the stored document and returns the one that replaces it.
      */
     @JvmStatic
     @JvmOverloads

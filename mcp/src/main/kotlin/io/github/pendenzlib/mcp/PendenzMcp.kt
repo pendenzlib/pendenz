@@ -35,6 +35,14 @@ import java.util.concurrent.CopyOnWriteArrayList
  * standard streams of an application an agent host starts; [createServlet]
  * returns a servlet for Streamable HTTP that the application mounts in
  * its own container. [close] stops every server this instance started.
+ *
+ * @param pendenz the queue the tools enqueue into and read from.
+ * @param idType reads the id an agent sends as text.
+ * @param actor written as the creator of every task, and the only creator whose tasks are shown.
+ * @param exposedTypes the task types that become tools.
+ * @param serverName the name the server reports to clients.
+ * @param textFilterPair decides what an agent reads of a task's error and status reason.
+ * @param enqueueGate asked before every enqueue.
  */
 public class PendenzMcp<ID : Any> internal constructor(
     pendenz: Pendenz<ID>,
@@ -153,7 +161,13 @@ public class PendenzMcp<ID : Any> internal constructor(
         return result.build()
     }
 
-    /** Collects the task types to expose; nothing is exposed that is not named here. */
+    /**
+     * Collects the task types to expose; nothing is exposed that is not named here.
+     *
+     * @param pendenz the queue; a type has to be registered on it before it is exposed.
+     * @param idType reads the id an agent sends as text.
+     * @param actor written as the creator of every task, and the only creator whose tasks are shown.
+     */
     public class Builder<ID : Any> internal constructor(
         private val pendenz: Pendenz<ID>,
         private val idType: IdType<ID>,
@@ -170,6 +184,8 @@ public class PendenzMcp<ID : Any> internal constructor(
          * payload, see [JsonSchemaGenerator]. [arguments] decodes the payload from
          * the tool's JSON; by default the type's own codec, which only a
          * type that stores one JSON document has (ADR 0013).
+         *
+         * @param description what the tool does and when to call it; the agent reads it to choose a tool.
          */
         @JvmOverloads
         public fun <P : Any> tool(
@@ -196,12 +212,18 @@ public class PendenzMcp<ID : Any> internal constructor(
                 exposedTypes += tool
             }
 
-        /** The name the server reports to clients; `pendenz` by default. */
+        /**
+         * The name the server reports to clients; `pendenz` by default.
+         *
+         * @param name shown by the client to people and in its logs; it is part of no tool name.
+         */
         public fun serverName(name: String): Builder<ID> = apply { serverName = name }
 
         /**
          * What `get_task` shows of a task's error as `lastError`; [AgentErrorTextFilter.NOTHING] by default.
          * The reason a task is held, cancelled or deferred for is not an error, see [reasonTextFilter].
+         *
+         * @param errorTextFilter gets the stored task and returns the text to show, or null for none.
          */
         public fun errorTextFilter(errorTextFilter: AgentErrorTextFilter): Builder<ID> =
             apply {
@@ -212,6 +234,8 @@ public class PendenzMcp<ID : Any> internal constructor(
         /**
          * What `get_task` and the answer of an enqueue tool show of a task's status reason as `reason`;
          * [AgentReasonTextFilter.EVERYTHING] by default. See ADR 0056.
+         *
+         * @param reasonTextFilter gets the stored task and returns the text to show, or null for none.
          */
         public fun reasonTextFilter(reasonTextFilter: AgentReasonTextFilter): Builder<ID> =
             apply {
@@ -220,11 +244,11 @@ public class PendenzMcp<ID : Any> internal constructor(
             }
 
         /**
-         * Asked with the type's name before every call of an enqueue tool,
-         * once the arguments are decoded and before anything is written;
-         * false is a tool error that says the type is not accepted at the
-         * moment. `preview_<type>`, `get_task` and `list_tasks` do not ask
-         * it. Every call is taken by default. See ADR 0052.
+         * Asked with the type's name in every call of an enqueue tool whose arguments could be decoded, before anything
+         * is written; false is a tool error that says the type is not accepted at the moment. `preview_<type>`,
+         * `get_task` and `list_tasks` do not ask it. Every call is taken by default. See ADR 0052.
+         *
+         * @param enqueueGate returns whether a task of the type may be enqueued now.
          */
         public fun enqueueGate(enqueueGate: EnqueueGate): Builder<ID> = apply { this.enqueueGate = enqueueGate }
 
@@ -272,7 +296,11 @@ public class PendenzMcp<ID : Any> internal constructor(
         /** The length of a UUID, which an agent may take for a key. */
         private const val MIN_KEY_LENGTH = 36
 
-        /** An MCP server over [pendenz], whose ids are of [idType], acting as [actor]. */
+        /**
+         * An MCP server over [pendenz], whose ids are of [idType], acting as [actor].
+         *
+         * @param configure exposes the task types and sets what differs from the defaults.
+         */
         public fun <ID : Any> create(
             pendenz: Pendenz<ID>,
             idType: IdType<ID>,
@@ -280,7 +308,14 @@ public class PendenzMcp<ID : Any> internal constructor(
             configure: Builder<ID>.() -> Unit,
         ): PendenzMcp<ID> = builder(pendenz, idType, actor).apply(configure).build()
 
-        /** The builder [create] uses, for Java. */
+        /**
+         * The builder [create] uses, for Java.
+         *
+         * @param pendenz the queue the tools enqueue into and read from.
+         * @param idType reads the id an agent sends as text; it has to be the id type of the queue.
+         * @param actor written as the creator of every task, and the only creator whose tasks are shown; not blank and
+         *   at most 100 characters.
+         */
         @JvmStatic
         public fun <ID : Any> builder(
             pendenz: Pendenz<ID>,
@@ -299,7 +334,14 @@ public class PendenzMcp<ID : Any> internal constructor(
     }
 }
 
-/** A task type the application exposes, with what its tool needs. */
+/**
+ * A task type the application exposes, with what its tool needs.
+ *
+ * @property taskType the type that is enqueued.
+ * @property description what the tool does, for the agent.
+ * @property payloadSchema the JSON Schema of the payload, part of the tool's input schema.
+ * @property decode reads the payload from the JSON text of the call; what it throws is an error of the agent.
+ */
 internal class ExposedTaskType<P : Any>(
     val taskType: TaskType<P>,
     val description: String,

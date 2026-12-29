@@ -22,6 +22,10 @@ import java.util.concurrent.atomic.AtomicReference
  * The backlog gauges. They read the last backlog handed to [update], so a
  * scrape never queries the database; the age of the oldest due task is
  * computed at the scrape and keeps growing between updates.
+ *
+ * @param meterRegistry where the gauges are registered.
+ * @param tags added to every gauge, beside the task type.
+ * @param clock gives the time of the scrape, from which the age is computed.
  */
 internal class BacklogGaugeRegistrar(
     private val meterRegistry: MeterRegistry,

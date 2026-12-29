@@ -60,6 +60,14 @@ public class PendenzAutoConfiguration {
         requireBoot4(SpringBootVersion.getVersion())
     }
 
+    /**
+     * The provider that lets the queue join the transactions of Spring; a [ConnectionProvider] bean of the application
+     * replaces it.
+     *
+     * @param dataSource the data source of the queue's tables.
+     * @param properties names the transaction manager when the context has several.
+     * @param beanFactory has the transaction managers.
+     */
     @Bean
     @ConditionalOnMissingBean(ConnectionProvider::class)
     public fun pendenzConnectionProvider(
@@ -69,6 +77,12 @@ public class PendenzAutoConfiguration {
     ): SpringConnectionProvider =
         SpringConnectionProvider(dataSource, findTransactionManager(beanFactory, properties.transactionManager))
 
+    /**
+     * Checks the schema of the queue at startup, unless `pendenz.schema-check` is false.
+     *
+     * @param dataSource the data source whose catalog is read.
+     * @param pendenz the queue; without one, and with several, nothing is checked.
+     */
     @Bean
     @ConditionalOnBooleanProperty(name = ["pendenz.schema-check"], matchIfMissing = true)
     public fun pendenzSchemaCheck(
@@ -76,6 +90,11 @@ public class PendenzAutoConfiguration {
         pendenz: ObjectProvider<Pendenz<*>>,
     ): SmartInitializingSingleton = SchemaCheck(dataSource, pendenz)
 
+    /**
+     * Checks at startup that every handler named by its bean type has exactly one bean.
+     *
+     * @param beanFactory has the registrations, and the handler beans they name.
+     */
     @Bean
     public fun pendenzHandlerBeanCheck(beanFactory: ListableBeanFactory): SmartInitializingSingleton =
         HandlerBeanCheck(beanFactory)

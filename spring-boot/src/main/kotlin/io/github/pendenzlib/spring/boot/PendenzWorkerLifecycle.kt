@@ -25,6 +25,10 @@ import kotlin.coroutines.EmptyCoroutineContext
  * server's graceful shutdown, and
  * asynchronously: the worker lets running handlers finish within its
  * shutdown timeout and releases what is left, then Spring is called back.
+ *
+ * @param pendenz the queue the worker belongs to.
+ * @param workerOptions how the worker polls and stops; its transaction time limit also holds for the background jobs.
+ * @param backgroundJobs started after the worker in its scope, and cancelled with it.
  */
 internal class PendenzWorkerLifecycle(
     private val pendenz: Pendenz<*>,
@@ -33,7 +37,12 @@ internal class PendenzWorkerLifecycle(
 ) : SmartLifecycle {
     private val log = LoggerFactory.getLogger(PendenzWorkerLifecycle::class.java)
 
-    /** One start of the worker, with everything that is read about it, so that a restart replaces all of it at once. */
+    /**
+     * One start of the worker, with everything that is read about it, so that a restart replaces all of it at once.
+     *
+     * @property scope the scope of the worker and the background jobs; cancelling it ends all of them.
+     * @property workerJob the job of the worker, which tells whether it still runs.
+     */
     private class StartedWorker(
         val scope: CoroutineScope,
         val workerJob: Job,

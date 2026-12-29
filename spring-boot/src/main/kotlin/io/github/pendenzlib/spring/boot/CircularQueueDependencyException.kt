@@ -12,6 +12,10 @@ import org.springframework.core.annotation.Order
  * or `PendenzCustomizer`, could not be created because one
  * of its dependencies needs the queue (ADR 0025). Spring's own exception
  * stays the cause.
+ *
+ * @property bean the name of the bean that could not be created.
+ * @property beanKind what the bean is to the queue, such as `TaskRegistration`, for the message.
+ * @param cause Spring's exception.
  */
 internal class CircularQueueDependencyException(
     val bean: String,

@@ -198,6 +198,8 @@ public class PendenzMetrics<ID : Any>
          * Reads [Pendenz.readBacklog] and [Pendenz.readSchedules] once and updates the
          * backlog and schedule gauges; throws when a query fails. A queue
          * without schedules issues no query for them.
+         *
+         * @param pendenz the queue whose tables are read.
          */
         public suspend fun refreshBacklog(pendenz: Pendenz<*>) {
             backlogGaugeRegistrar.update(pendenz.readBacklog())
@@ -208,6 +210,8 @@ public class PendenzMetrics<ID : Any>
          * Like [refreshBacklog] for callers without coroutines that schedule
          * the refresh themselves, such as Spring's `@Scheduled` or Quartz:
          * blocks until the gauges are updated.
+         *
+         * @param pendenz the queue whose tables are read.
          */
         public fun refreshBacklogBlocking(pendenz: Pendenz<*>) {
             runBlocking { refreshBacklog(pendenz) }
@@ -221,6 +225,9 @@ public class PendenzMetrics<ID : Any>
          *
          * A read on a connection that has gone silent holds the refresh and the end of [scope], unless the
          * scope carries a [TransactionTimeLimit].
+         *
+         * @param pendenz the queue whose tables are read.
+         * @param interval at least one millisecond; 30 seconds by default.
          */
         @JvmOverloads
         public fun watchBacklog(
@@ -241,6 +248,9 @@ public class PendenzMetrics<ID : Any>
          * Like [watchBacklog] for callers without coroutines, such as Java:
          * refreshes on [executor] every [interval] until the returned future is
          * cancelled.
+         *
+         * @param pendenz the queue whose tables are read.
+         * @param interval at least one millisecond; 30 seconds by default.
          */
         @JvmOverloads
         public fun watchBacklog(
