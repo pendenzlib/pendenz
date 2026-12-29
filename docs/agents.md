@@ -1,8 +1,8 @@
 # Agents
 
 An AI agent uses the queue through MCP, with `pendenz-mcp`. The
-application names the task types an agent may use; each becomes a tool
-that enqueues, beside `preview_<type>`, `get_task` and `list_tasks`.
+application exposes the task types an agent may enqueue; each becomes a
+tool that enqueues, beside `preview_<type>`, `get_task` and `list_tasks`.
 
 ```kotlin
 val mcp = PendenzMcp.create(pendenz, IdType.BIGINT, actor = "ticket-agent") {
@@ -18,11 +18,12 @@ servletContext.addServlet("mcp", mcp.createServlet()).addMapping("/mcp")        
   carries the status `ON_HOLD` and the reason of the hold as `reason`,
   as far as `reasonTextFilter` shows it, which the default does
   ([ADR 0054](adr/0054-one-status-for-a-task-that-is-held.md)).
-- The agent sees only the tasks it created and what follows from them:
-  the follow-ups of their handlers and the tasks of the cycles these
-  start. Its idempotency keys are stored as
-  `mcp:<actor>:<key>`, so they never meet the keys of the application or
-  of another agent. A `:` in the name of the actor is written there as
+- The agent sees only the tasks whose creator is its actor: those it
+  created, the follow-ups of their handlers and the tasks of the cycles
+  these start, which inherit the creator. A task the application enqueues
+  with the same `createdBy` is one of them. The agent's idempotency keys
+  are stored as `mcp:<actor>:<key>`, so they never meet the keys of the
+  application or of another agent. A `:` in the name of the actor is written there as
   `%3A` and a `%` as `%25`.
 - What the agent reads of the data of a task depends on whether the
   server names its type
@@ -85,10 +86,10 @@ for a helpdesk this way, see [`examples.md`](examples.md#helpdesk).
 ## What the agent reads of a task
 
 A handler of an agent's task can enqueue follow-ups of any type, and the
-agent sees them. For a type the server does not name, `get_task` and
-`list_tasks` show that the task exists and how it stands: id, type,
-status, times, attempts, parent and correlation, and the two texts
-above. Its result, provenance and preview are left out, and the answer
+agent sees them. For a type the server does not name, `list_tasks` shows
+the id, the type, the status and the creation time, and `get_task` also
+the other times, the attempts, the parent and the correlation, and the
+two texts above as far as their filters let them through. Its result, provenance and preview are left out, and the answer
 does not say so.
 
 `tool(...)` names a type, and so does `readableType(...)`, for a type the
@@ -107,7 +108,7 @@ For a type that is named:
 
 | Value | Shown by default | Set with |
 |---|---|---|
-| `result` | while the task is `SUCCEEDED`: no result a validator refused, unless an operator completed the task, and none of an earlier run after a restart | `resultFilter`: `AgentResultFilter.OF_SUCCEEDED_TASKS`, `EVERYTHING`, `NOTHING` or a rule of the application, which can remove single fields |
+| `result` | while the task is `SUCCEEDED`: no result a validator refused and none of an earlier run after a restart, unless an operator completed the task while that result was still stored | `resultFilter`: `AgentResultFilter.OF_SUCCEEDED_TASKS`, `EVERYTHING`, `NOTHING` or a rule of the application, which can remove single fields |
 | `provenance` | not at all | `provenanceFilter`: `AgentProvenanceFilter.NOTHING`, `EVERYTHING` or a rule of the application |
 | `preview` | always, also by `list_tasks` | no filter |
 

@@ -321,14 +321,16 @@ Noted during implementation (2026-12-29):
   `tool` and `readableType`; it says to name the type once. The message for
   a second `tool` was "is exposed twice" before.
 - `readableType` takes a `TaskType<*>`; it needs neither schema nor codec.
-- The description of `get_task` says that some types show no result or
-  preview. It says "a task you created or a follow-up of it" where it
+- The description of `get_task` says that some tasks show no result or
+  preview, and that a result is normally shown only while the task is
+  `SUCCEEDED`, since a filter can change both. It says "a task you created or a follow-up of it" where it
   said "a task you created".
 - Text a filter returns is checked before it is shown as JSON. The parser
   of kotlinx-serialization takes a word without quotes, such as
   `withheld`, for a value and writes it back without quotes, so the
-  answer would not have been JSON. A stored result cannot be such a text,
-  since the column is `jsonb`. It is shown as a JSON string now.
+  answer would not have been JSON. In PostgreSQL a stored result cannot be
+  such a text, since the column is `jsonb`; the in-memory store can hold
+  one. It is shown as a JSON string now.
 - A restarted task that is held and completed before it runs again shows
   the result of its earlier run, an accepted one as well: `complete` keeps
   the result column.
@@ -341,3 +343,29 @@ Noted during implementation (2026-12-29):
   always exposed.
 - Not tested: a restarted task while it is `RUNNING`. The default filter
   compares the status with `SUCCEEDED` and treats every other alike.
+- `PendenzMcp.Builder` has 13 functions, more than detekt allows, and
+  carries a suppression with its reason, as other builders do: one setter
+  per value.
+- The blind reading marked `disclosureConfig` and `disclosedTypeNames`,
+  since they do not say what is disclosed, and `provenance` in three
+  names. The first two are internal, and their KDoc lists the values; a
+  name with all of them would repeat the list. `provenance` is the name of
+  the column and of the property (ADR 0020).
+
+## Noted in the review of the implementation (2026-12-29)
+
+- **The message of an `Error` reached the agent.** The tools caught
+  `Exception` alone. A filter or a preview that threw an `Error`, such as
+  the `NotImplementedError` of a forgotten `TODO()`, was answered by the
+  MCP SDK with the message of the `Error` and logged at WARN. That
+  contradicted "A filter that fails" above, and held for the preview and
+  the two older filters before this ADR. Every `Throwable` is now answered
+  with the general error and logged at ERROR.
+- A test shows that a number, `true`, `false`, `null`, a string and an
+  array returned by a filter stay the values they are.
+- About 135 statements of the KDoc, the documentation and this ADR were
+  compared with the code. Eleven were imprecise and are corrected, among
+  them which of the two tools shows which value and what an operator's
+  `complete` makes visible.
+- Left as it is: a filter written in Java that returns null for the
+  provenance is answered with the general error. An empty map shows none.
