@@ -1,6 +1,6 @@
 # The names of fields and local values
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-29
 
 ## Context
@@ -295,24 +295,22 @@ recorded here.
   skills `name-review`, `adr-implement` and `implementation-review`; the
   README and the guides follow the public names; `CHANGELOG.md`.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-29)
 
-Each with the proposal this draft follows.
+The maintainer accepted the ADR with all of its proposals.
 
-1. A field named by a role alone is a finding (proposed). Alternative: only
-   where the class has two fields of that role.
-2. The rule does not hold for parameters of functions (proposed).
-   Alternative: it does, which adds the 30 and those named `options`,
-   `context`, `table` or `schema`.
+1. A field named by a role alone is a finding. Not taken: only where the
+   class has two fields of that role.
+2. The rule does not hold for parameters of functions. Not taken: it does,
+   which adds the 30 and those named `options`, `context`, `table` or
+   `schema`.
 3. `type` becomes `taskType` outside the six listed types, for fields and
-   for parameters that hold a name (proposed). Alternatives: only in the
-   types of a cycle; fields only, so that no overridden function changes;
-   everywhere.
-4. A participle alone is a finding for local values too (proposed).
-   Alternative: only for fields and parameters, which leaves out
-   `deleted`.
-5. The lists of names hold the fields (proposed). Alternative: a second
-   file per module, so that types and functions stay readable alone.
+   for parameters that hold a name. Not taken: only in the types of a
+   cycle; fields only, so that no overridden function changes; everywhere.
+4. A participle alone is a finding for local values too. Not taken: only
+   for fields and parameters, which leaves out `deleted`.
+5. The lists of names hold the fields. Not taken: a second file per module,
+   so that types and functions stay readable alone.
 6. The names in the tables are taken as listed, and those that are not
-   public are chosen during the implementation (proposed). Alternative: the
-   full list is accepted first.
+   public are chosen during the implementation. Not taken: the full list is
+   accepted first.

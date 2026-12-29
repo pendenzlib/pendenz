@@ -745,3 +745,10 @@ become `predecessorId`, `awaitedPredecessorEnd`, `interval` and
 `period`, in the schema and in the code. Three constants of
 `PendenzMetrics` follow their new values
 ([ADR 0072](0072-the-names-of-configuration-keys-metrics-and-tools.md)).
+
+Note of 2026-12-29: [ADR 0088](0088-the-names-of-fields-and-local-values.md) replaces the line for `type` in
+the table of words with a fixed meaning: outside six types about one task
+the word is `taskType`, also in `EnqueueGate`,
+`UnsupportedPayloadVersionException` and `TaskRegistration`. It adds that a
+field has a word in front of its role, that a participle names no value
+alone, and that the test reads local values.
