@@ -13,11 +13,18 @@ import java.time.Duration
  *
  * One object per worker and component. The steps of a component run one after the other; the lock is for a
  * dispatcher that moves a coroutine between threads.
+ *
+ * @param interval how long a step writes no second entry after one; zero logs every failure.
+ * @param nanoTime the elapsed time in nanoseconds; a test passes one it controls.
  */
 internal class FailureLogLimiter(
     private val interval: Duration,
     private val nanoTime: () -> Long = System::nanoTime,
 ) {
+    /**
+     * @property loggedAtNanos when the step last wrote an entry, in the time of the limiter's `nanoTime`.
+     * @property leftOutCount how many failures of the step came after that entry and were not logged.
+     */
     private class StepLogState(
         var loggedAtNanos: Long,
         var leftOutCount: Long = 0,

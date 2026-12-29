@@ -19,6 +19,10 @@ import org.slf4j.LoggerFactory
  *
  * No lock guards it: calls that meet each insert what is missing, and the database keeps one row per name. A lock
  * held while the insert waits for another transaction could block that transaction's next call for good.
+ *
+ * @param taskStore holds the limit, rate and recurrence tables, of which each may be missing.
+ * @param taskRegistry the task types whose declared limits and rates are inserted.
+ * @param declaredRecurrences the recurrences of the builder; empty when none is declared.
  */
 internal class RuntimeSettingSeeder<ID : Any>(
     private val taskStore: TaskStore<ID>,

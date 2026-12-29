@@ -9,7 +9,13 @@ import io.github.pendenzlib.store.CycleStore
 import io.github.pendenzlib.store.NewTask
 import java.time.Clock
 
-/** Builds the follow-ups a handler enqueues on its context (ADR 0019). */
+/**
+ * Builds the follow-ups a handler enqueues on its context (ADR 0019).
+ *
+ * @param taskRegistry refuses a follow-up of a type the queue does not know.
+ * @param clock gives the creation time of the follow-ups, and their run time where the handler names none.
+ * @param cycles where a handler's cycles are stored; null when cycles are not enabled, and `startCycle` then throws.
+ */
 internal class HandlerFollowUpFactory<ID : Any>(
     private val taskRegistry: TaskRegistry<ID>,
     private val clock: Clock,

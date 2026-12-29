@@ -85,6 +85,17 @@ import javax.sql.DataSource
  * ```
  *
  * @param ID the id type of the table, see [io.github.pendenzlib.schema.IdType].
+ * @param taskStore where the queue keeps its tasks.
+ * @param taskRegistry the registered types with their handlers, schedules and cycle sources.
+ * @param clock the queue's time, by which a task is due and a lock expires.
+ * @param workerId the name this process locks tasks under.
+ * @param taskListener hears of the events of the queue; the listeners of the builder in one.
+ * @property callerContextProvider where calls that leave out actor or correlation id find them (ADR 0036);
+ *   [CallerContextProvider.NONE] unless the builder set one. Public for facades that hand a call to another thread and
+ *   so read the defaults first.
+ * @property queueSchema the tables this queue reads and writes, with the optional ones it turned on (ADR 0037); null
+ *   for `inMemory()` and for a `store(...)` of the application, which bring their own.
+ * @param declaredRecurrences the recurrences of the builder, inserted where the table has no row for the type.
  */
 @Suppress(
     "TooManyFunctions", // one method per thing the queue does: enqueue, find, run, cycles; the API dictates it
@@ -96,23 +107,15 @@ public class Pendenz<ID : Any> private constructor(
     private val clock: Clock,
     private val workerId: String,
     private val taskListener: TaskListener<ID>,
-    /**
-     * Where calls that leave out actor or correlation id find them (ADR 0036);
-     * [CallerContextProvider.NONE] unless the builder set one. Public for facades
-     * that hand a call to another thread and so read the defaults first.
-     */
     public val callerContextProvider: CallerContextProvider,
-    /**
-     * The tables this queue reads and writes, with the optional ones it
-     * turned on (ADR 0037); null for `inMemory()` and for a `store(...)` of
-     * the application, which bring their own.
-     */
     public val queueSchema: QueueSchema<ID>?,
     private val declaredRecurrences: List<CycleRecurrenceSetting>,
 ) {
     /**
      * Enqueues a task in its own transaction.
      *
+     * @param type the task type, registered on this queue as this instance.
+     * @param payload what the handler receives, stored as the type's payload mapping writes it.
      * @param options the optional attributes of the task: run time, id, idempotency key, creator, lane,
      *   priority, resource and correlation id; see [EnqueueOptions].
      * @return the task's id; the id of the existing task when the idempotency key is taken.
@@ -133,6 +136,9 @@ public class Pendenz<ID : Any> private constructor(
     /**
      * Enqueues a task in its own transaction, with the attributes [configure] sets on the builder of
      * [EnqueueOptions]: `enqueue(type, payload) { runAt = tomorrow }` (ADR 0063).
+     *
+     * @param type the task type, registered on this queue as this instance.
+     * @param payload what the handler receives, stored as the type's payload mapping writes it.
      */
     @JvmSynthetic
     public suspend inline fun <P : Any> enqueue(
@@ -148,6 +154,9 @@ public class Pendenz<ID : Any> private constructor(
      * The listener hears of it when this returns, before the caller's
      * commit (ADR 0032).
      *
+     * @param connection the caller's connection, in a transaction the caller commits or rolls back.
+     * @param payload what the handler receives, stored as the type's payload mapping writes it.
+     * @param options the optional attributes of the task, see [EnqueueOptions]; none by default.
      * @return the task's id; the id of the existing task when the idempotency key is taken.
      * @throws IllegalArgumentException when [type] is not registered on this queue, or as another instance; when
      *   the lane starts with `cycle:`; and when the creator or the idempotency key starts with a prefix the
@@ -169,6 +178,10 @@ public class Pendenz<ID : Any> private constructor(
     /**
      * Enqueues a task inside the caller's transaction, with the attributes [configure] sets on the builder of
      * [EnqueueOptions].
+     *
+     * @param connection the caller's connection, in a transaction the caller commits or rolls back.
+     * @param type the task type, registered on this queue as this instance.
+     * @param payload what the handler receives, stored as the type's payload mapping writes it.
      */
     @JvmSynthetic
     public inline fun <P : Any> enqueue(
@@ -221,6 +234,8 @@ public class Pendenz<ID : Any> private constructor(
      * checks, so the caller's transaction holds the whole list or none of
      * it. The listener hears of the tasks when this returns (ADR 0032).
      *
+     * @param connection the caller's connection, in a transaction the caller commits or rolls back.
+     * @param createdBy the creator of the requests that name none; null, the default, asks the caller context.
      * @throws IllegalArgumentException when [enqueue] would refuse one of the requests.
      * @throws IllegalStateException when the [HoldOnEnqueueRule] of a type returns a reason that cannot be used.
      */
@@ -311,7 +326,15 @@ public class Pendenz<ID : Any> private constructor(
         return insertedTask.id
     }
 
-    /** What [insertWithoutChecks] stored. */
+    /**
+     * What [insertWithoutChecks] stored.
+     *
+     * @property id the id of the stored task; that of the existing one when the idempotency key was taken.
+     * @property isNew whether a row was inserted; false when the key was taken, also when the row was replaced.
+     * @property isReplacement whether the task that waited under the same idempotency key took the new values; it keeps
+     *   its id.
+     * @property heldFor the reason the task is held for; null when it may run.
+     */
     private class EnqueuedTaskResult<ID : Any>(
         val id: ID,
         val isNew: Boolean,
@@ -337,6 +360,8 @@ public class Pendenz<ID : Any> private constructor(
      * lies ahead. Returns false when the task is not ON_HOLD or does not exist. Nobody is
      * refused: who may resume, the creator included, is decided by the
      * application before it calls (ADR 0052, ADR 0054).
+     *
+     * @param id the held task.
      */
     public suspend fun resume(
         id: ID,
@@ -364,6 +389,9 @@ public class Pendenz<ID : Any> private constructor(
      * returned, which still has its `lockedBy`, and for a task of a
      * cancelled cycle. A restart in a finished cycle makes the cycle ACTIVE
      * again, in the same transaction.
+     *
+     * @param id the finished task.
+     * @param actor who restarts the task, for the events; null, the default, asks the caller context.
      */
     public suspend fun restart(
         id: ID,
@@ -411,6 +439,9 @@ public class Pendenz<ID : Any> private constructor(
     /**
      * Marks a failed or held task as SUCCEEDED without running it. Returns whether it changed: false for a
      * task in another status and for an id that does not exist.
+     *
+     * @param id the failed or held task.
+     * @param actor who completes the task, for the events; null, the default, asks the caller context.
      */
     public suspend fun complete(
         id: ID,
@@ -431,6 +462,8 @@ public class Pendenz<ID : Any> private constructor(
      * for a task in another status and for an id that does not exist; a
      * task that is held already keeps its reason (ADR 0054).
      *
+     * @param id the task that waits to run.
+     * @param actor who holds the task, for the events; null, the default, asks the caller context.
      * @throws IllegalArgumentException when [reason] is blank.
      */
     public suspend fun hold(
@@ -456,6 +489,8 @@ public class Pendenz<ID : Any> private constructor(
      * resource slot until its handler has returned (ADR 0031). Returns false
      * for a task that is finished and for an id that does not exist.
      *
+     * @param id the task to cancel.
+     * @param actor who cancels the task, for the events; null, the default, asks the caller context.
      * @throws IllegalArgumentException when [reason] is blank.
      */
     public suspend fun cancel(
@@ -495,7 +530,11 @@ public class Pendenz<ID : Any> private constructor(
         }
     }
 
-    /** Reads a task back, for operations and tests. */
+    /**
+     * Reads a task back, for operations and tests.
+     *
+     * @param id the task to read; the result is null when there is none with this id.
+     */
     public suspend fun find(id: ID): TaskRecord<ID>? = taskStore.runInReadTransaction { taskStore.find(it, id) }
 
     /** The tasks matching [query], newest first, for screens, agents and tests. */
@@ -662,6 +701,7 @@ public class Pendenz<ID : Any> private constructor(
      * after each [WorkerOptions.pollInterval], 500 ms by default. An [Error] ends the worker and is thrown here.
      * A stop waits for a transaction that is under way and for running handlers.
      *
+     * @param options how the worker polls, runs and cleans up; see [WorkerOptions] for the defaults.
      * @throws IllegalArgumentException when the options do not fit the registered task types
      */
     public suspend fun runWorker(options: WorkerOptions = WorkerOptions()) {
@@ -703,6 +743,8 @@ public class Pendenz<ID : Any> private constructor(
      * call throws what the store throws when it fails, a [java.sql.SQLException] with the JDBC store, and runs no
      * task.
      *
+     * @param options the worker options that apply to the calls, such as the lock timeout; the poll interval is not
+     *   used.
      * @throws IllegalArgumentException when the options do not fit the registered task types
      */
     public suspend fun runPending(options: WorkerOptions = WorkerOptions()): Int {
@@ -722,6 +764,9 @@ public class Pendenz<ID : Any> private constructor(
      * do the first on their own every [WorkerOptions.maintenanceInterval]
      * and the second every [WorkerOptions.cycleInterval], unless the
      * interval is zero; see ADR 0011, ADR 0029, ADR 0033 and ADR 0057.
+     *
+     * @param options the options that apply to the passes, such as the retention batch size; their intervals are not
+     *   used.
      */
     public suspend fun runMaintenance(options: WorkerOptions = WorkerOptions()): Int {
         val removedTaskCount = MaintenancePass(taskStore, taskRegistry, clock, options, taskListener).run()
@@ -734,6 +779,7 @@ public class Pendenz<ID : Any> private constructor(
      * Starts a worker in [scope] and returns its job; cancel the job to stop. The worker outlives failures of the
      * database, also at its start; see [runWorker].
      *
+     * @param options how the worker polls, runs and cleans up; see [WorkerOptions] for the defaults.
      * @throws IllegalArgumentException when the options do not fit the registered task types
      */
     public fun startWorker(
@@ -747,7 +793,11 @@ public class Pendenz<ID : Any> private constructor(
 
     private fun requireRegistered(type: TaskType<*>) = taskRegistry.requireRegistered(type)
 
-    /** Collects what a [Pendenz] needs. Obtain one through [Pendenz.create]. */
+    /**
+     * Collects what a [Pendenz] needs. Obtain one through [Pendenz.create].
+     *
+     * @param taskTable the table of the tasks; its id type is that of the queue and of the cycles.
+     */
     @Suppress("TooManyFunctions") // one method per thing that can be configured, by design
     public class Builder<ID : Any> internal constructor(
         private val taskTable: TaskTable<ID>,
@@ -774,14 +824,27 @@ public class Pendenz<ID : Any> private constructor(
         private var callerContextProvider: CallerContextProvider? = null
         private var lastErrorFormatter: LastErrorFormatter? = null
 
-        /** Use this data source, one connection and transaction per operation. */
+        /**
+         * Use this data source, one connection and transaction per operation.
+         *
+         * @param dataSource gives the connections; the queue sets auto-commit off for a transaction and closes the
+         *   connection after it.
+         */
         public fun dataSource(dataSource: DataSource): Builder<ID> =
             apply { connections = DataSourceConnectionProvider(dataSource) }
 
-        /** Use connections from an existing transaction manager. */
+        /**
+         * Use connections from an existing transaction manager.
+         *
+         * @param provider opens the transactions of the queue, or joins one that is active.
+         */
         public fun connectionProvider(provider: ConnectionProvider): Builder<ID> = apply { connections = provider }
 
-        /** Replace the storage implementation entirely; no data source is needed then. */
+        /**
+         * Replace the storage implementation entirely; no data source is needed then.
+         *
+         * @param store used in place of the JDBC store; the options for tables do not apply to it.
+         */
         public fun store(store: TaskStore<ID>): Builder<ID> = apply { this.taskStore = store }
 
         /** Keep tasks in memory instead of a database, for tests. See [InMemoryTaskStore]. */
@@ -855,6 +918,10 @@ public class Pendenz<ID : Any> private constructor(
          * after that the table holds what applies, and a change by an operator survives a restart. Needs a
          * [cycleSource] for the type and, on the database store, [enableRecurringCycles]. See ADR 0059 and
          * ADR 0069.
+         *
+         * @param recurrence when the next cycle is planned, see [CycleRecurrence].
+         * @param enabled false inserts the row switched off, so that no cycle is planned until an operator turns it on;
+         *   true by default.
          */
         @JvmOverloads
         public fun cycleRecurrence(
@@ -867,13 +934,25 @@ public class Pendenz<ID : Any> private constructor(
                 recurrences[type.name] = type to CycleRecurrenceSetting.of(type.name, recurrence, enabled)
             }
 
-        /** Use this clock, for tests or for a time source other than the system's. */
+        /**
+         * Use this clock, for tests or for a time source other than the system's.
+         *
+         * @param clock decides when a task is due and when a lock expires; workers of one table need clocks that agree.
+         */
         public fun clock(clock: Clock): Builder<ID> = apply { this.clock = clock }
 
-        /** Name under which this process locks tasks; defaults to host and a random suffix. */
+        /**
+         * Name under which this process locks tasks; defaults to host and a random suffix.
+         *
+         * @param workerId written into the lock column of a claimed task; no two processes may share one.
+         */
         public fun workerId(workerId: String): Builder<ID> = apply { this.workerId = workerId }
 
-        /** Add a hook for metrics or logs; may be called several times. See [TaskListener]. */
+        /**
+         * Add a hook for metrics or logs; may be called several times. See [TaskListener].
+         *
+         * @param listener called for every event of the queue, after the listeners added before it.
+         */
         public fun listener(listener: TaskListener<ID>): Builder<ID> = apply { listeners += listener }
 
         /**
@@ -904,7 +983,12 @@ public class Pendenz<ID : Any> private constructor(
                 this.lastErrorFormatter = lastErrorFormatter
             }
 
-        /** Register a task type with the handler that runs it. */
+        /**
+         * Register a task type with the handler that runs it.
+         *
+         * @param type the type to register; its name is unique within the queue.
+         * @param handler runs every task of the type.
+         */
         public fun <P : Any> register(
             type: TaskType<P>,
             handler: TaskHandler<ID, P>,
@@ -915,7 +999,12 @@ public class Pendenz<ID : Any> private constructor(
                 }
             }
 
-        /** Register a task type with a handler that produces a result, stored and validated as [resultConfig] says. */
+        /**
+         * Register a task type with a handler that produces a result, stored and validated as [resultConfig] says.
+         *
+         * @param type the type to register; its name is unique within the queue.
+         * @param handler runs every task of the type and returns the result.
+         */
         public fun <P : Any, R : Any> register(
             type: TaskType<P>,
             resultConfig: TaskResultConfig<P, R>,
@@ -972,6 +1061,9 @@ public class Pendenz<ID : Any> private constructor(
          * A source that answers with the tasks alone, for a lambda: priority 0 and the resource the task
          * type chooses. For another priority or resource, such as [io.github.pendenzlib.cycle.CycleResource.none],
          * answer with a [CyclePlan] in the overload with a [CycleSource].
+         *
+         * @param type the type of the cycles the source is for, registered on this queue as this instance.
+         * @param createTaskDefinition called when a planned cycle starts, with its row; returns the tasks to insert.
          */
         @JvmSynthetic
         public fun <P : Any> cycleSource(
@@ -1150,11 +1242,19 @@ public class Pendenz<ID : Any> private constructor(
     }
 
     public companion object {
-        /** Builds a queue on the default table with `bigint` ids. */
+        /**
+         * Builds a queue on the default table with `bigint` ids.
+         *
+         * @param configure sets up the queue on its [Builder].
+         */
         @JvmStatic
         public fun create(configure: Builder<Long>.() -> Unit): Pendenz<Long> = create(TaskTable(), configure)
 
-        /** Builds a queue on [taskTable], whose id type becomes the queue's. */
+        /**
+         * Builds a queue on [taskTable], whose id type becomes the queue's.
+         *
+         * @param configure sets up the queue on its [Builder].
+         */
         @JvmStatic
         public fun <ID : Any> create(
             taskTable: TaskTable<ID>,

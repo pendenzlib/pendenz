@@ -42,10 +42,10 @@ import java.time.Duration
  *   queue with `enableExecutionTimeouts()`, a row of the type in the timeout table goes before both (ADR 0060).
  * @property duplicateKeyAction what an enqueue with a taken idempotency key does: keep the existing task, the
  *   default, or replace it while it waits. See [DuplicateKeyAction] and ADR 0044.
- * @property refusedWriteRetryPeriod how long the worker repeats the write of an outcome the database refuses, before
- *   it records the attempt as failed; null, the default, leaves it to [WorkerOptions.refusedWriteRetryPeriod]. A long
- *   value keeps the handler's result while an operator removes the cause, and the task's place in the worker with
- *   it. See ADR 0048.
+ * @property refusedWriteRetryPeriod how long the worker repeats the write of an outcome the database refuses, before it
+ *   records the attempt as failed; null, the default, leaves it to [WorkerOptions.refusedWriteRetryPeriod]. A long
+ *   value keeps the handler's result while an operator removes the cause; the task counts against the parallelism of
+ *   the worker for as long. See ADR 0048.
  */
 @Suppress("LongParameterList") // one parameter per aspect of a task type, by design
 public class TaskType<P : Any>
@@ -65,7 +65,11 @@ public class TaskType<P : Any>
         public val duplicateKeyAction: DuplicateKeyAction = DuplicateKeyAction.KEEP,
         public val refusedWriteRetryPeriod: Duration? = null,
     ) {
-        /** A task type whose payload is one JSON document encoded by [codec], in the column `payload`. */
+        /**
+         * A task type whose payload is one JSON document encoded by [codec], in the column `payload`.
+         *
+         * The other parameters are those of [TaskType].
+         */
         @JvmOverloads
         public constructor(
             name: String,
@@ -133,6 +137,8 @@ public class TaskType<P : Any>
          * Decodes stored column values, migrating them first when they are
          * older than [version].
          *
+         * @param values the payload columns by name, as [TaskRecord.payload] has them.
+         * @param storedVersion the version the payload was written with, [TaskRecord.payloadVersion].
          * @throws UnsupportedPayloadVersionException when no migrator path exists, or when a migrator
          *   fails: the stored payload cannot be read, and trying again changes nothing.
          */
@@ -174,6 +180,9 @@ public class TaskType<P : Any>
          * arguments (ADR 0041). Every aspect not set keeps the constructor's
          * default, or the value of the type [toBuilder] started from; [build]
          * checks the values as the constructor does.
+         *
+         * @param name the name of the type, stored in the type column.
+         * @param payloadMapping how the payload is laid out in the table.
          */
         @Suppress("TooManyFunctions") // one setter per aspect of a task type, the constructor dictates the count
         public class Builder<P : Any> internal constructor(
@@ -264,7 +273,11 @@ public class TaskType<P : Any>
         }
 
         public companion object {
-            /** A builder for a type whose payload is one JSON document encoded by [codec] (ADR 0041). */
+            /**
+             * A builder for a type whose payload is one JSON document encoded by [codec] (ADR 0041).
+             *
+             * @param name the name of the type, stored in the type column.
+             */
             @JvmStatic
             public fun <P : Any> builder(
                 name: String,
@@ -274,6 +287,8 @@ public class TaskType<P : Any>
             /**
              * A builder for a type whose payload is laid out by [payloadMapping], for example a
              * [ColumnPayloadMapping].
+             *
+             * @param name the name of the type, stored in the type column.
              */
             @JvmStatic
             public fun <P : Any> builder(
@@ -281,7 +296,24 @@ public class TaskType<P : Any>
                 payloadMapping: PayloadMapping<P>,
             ): Builder<P> = Builder(name, payloadMapping)
 
-            /** A task type whose payload is a `@Serializable` class stored as JSON in the column `payload`. */
+            /**
+             * A task type whose payload is a `@Serializable` class stored as JSON in the column `payload`.
+             *
+             * @param name the name of the type, stored in the type column.
+             * @param retryPolicy see [TaskType.retryPolicy]; exponential backoff with five attempts by default.
+             * @param json the format the payload is written in; `Json` by default.
+             * @param version see [TaskType.version]; 1 by default.
+             * @param payloadMigrators see [TaskType.payloadMigrators]; none by default.
+             * @param retention see [TaskType.retention]; final rows are kept by default.
+             * @param resource see [TaskType.resource]; none by default.
+             * @param claimBatchSize see [TaskType.claimBatchSize]; 1 by default.
+             * @param holdOnEnqueueRule see [TaskType.holdOnEnqueueRule]; holds nothing by default.
+             * @param preview see [TaskType.preview]; null, the default, computes none.
+             * @param executionTimeout see [TaskType.executionTimeout]; null, the default, leaves it to the worker.
+             * @param duplicateKeyAction see [TaskType.duplicateKeyAction]; the existing task is kept by default.
+             * @param refusedWriteRetryPeriod see [TaskType.refusedWriteRetryPeriod]; null, the default, leaves it to
+             *   the worker.
+             */
             public inline fun <reified P : Any> withJsonPayload(
                 name: String,
                 retryPolicy: RetryPolicy = ExponentialBackoffRetryPolicy(),
@@ -316,6 +348,21 @@ public class TaskType<P : Any>
             /**
              * A task type whose payload is spread over typed columns. [toColumnValues]
              * turns a payload into column values, [toPayload] turns them back.
+             *
+             * @param name the name of the type, stored in the type column.
+             * @param columns the payload columns with their SQL types, for the generated DDL and the statements.
+             * @param retryPolicy see [TaskType.retryPolicy]; exponential backoff with five attempts by default.
+             * @param version see [TaskType.version]; 1 by default.
+             * @param payloadMigrators see [TaskType.payloadMigrators]; none by default.
+             * @param retention see [TaskType.retention]; final rows are kept by default.
+             * @param resource see [TaskType.resource]; none by default.
+             * @param claimBatchSize see [TaskType.claimBatchSize]; 1 by default.
+             * @param holdOnEnqueueRule see [TaskType.holdOnEnqueueRule]; holds nothing by default.
+             * @param preview see [TaskType.preview]; null, the default, computes none.
+             * @param executionTimeout see [TaskType.executionTimeout]; null, the default, leaves it to the worker.
+             * @param duplicateKeyAction see [TaskType.duplicateKeyAction]; the existing task is kept by default.
+             * @param refusedWriteRetryPeriod see [TaskType.refusedWriteRetryPeriod]; null, the default, leaves it to
+             *   the worker.
              */
             @JvmStatic
             @JvmOverloads
@@ -365,6 +412,10 @@ public class TaskType<P : Any>
  * @param P the payload type.
  */
 public fun interface TaskHandler<ID : Any, P : Any> {
+    /**
+     * @param context the task and its attempt, and what the handler may add to its outcome.
+     * @param payload the decoded payload of the task.
+     */
     public suspend fun handle(
         context: TaskContext<ID>,
         payload: P,

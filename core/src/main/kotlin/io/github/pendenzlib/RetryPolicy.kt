@@ -63,6 +63,7 @@ public object NoRetryPolicy : RetryPolicy {
  * @property multiplier growth factor per failure.
  * @property maxDelay upper bound for a single delay.
  * @property jitter fraction of the delay that is randomised in both directions, 0 to 1.
+ * @param random the source of the jitter; a test passes one with a seed.
  */
 public class ExponentialBackoffRetryPolicy
     @JvmOverloads

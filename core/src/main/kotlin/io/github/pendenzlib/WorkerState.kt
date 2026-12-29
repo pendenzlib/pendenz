@@ -13,7 +13,8 @@ import java.time.Instant
  *
  * @property workerId the id of the queue's workers; two workers of one queue have the same.
  * @property startedAt when the worker was started, by the queue's clock.
- * @property pollInterval the [WorkerOptions.pollInterval] of the worker: the time from a poll that failed to the next.
+ * @property pollInterval the [WorkerOptions.pollInterval] of the worker: the time from a poll that failed or found
+ *   nothing to the next.
  * @property lastPollSucceededAt the end of the last successful poll, by the queue's clock; null before the first.
  * @property openPollDuration for how long a poll has been open, as elapsed time and not by the queue's clock; zero
  *   when none is.

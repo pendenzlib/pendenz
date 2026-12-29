@@ -11,15 +11,16 @@ import java.sql.SQLException
  * refuses. The attempt counts as failed; the handler's result and its
  * follow-ups are not stored (ADR 0048).
  *
- * The message names the outcome that was intended and the first line of
- * what the write reported, which for a constraint violation names the
- * constraint and leaves out the values of the row. The whole exception of
- * the write is the [cause], for a listener or an [LastErrorFormatter].
+ * The message names the outcome that was intended and the first line of what the write reported, which for a constraint
+ * violation names the constraint and leaves out the values of the row. The whole exception of the write is the [cause],
+ * for a listener or a [LastErrorFormatter].
  *
+ * @param message the intended outcome and the first line of what the write reported.
  * @property isRefused true when the database refused the statement: a SQL state of class 22, 23 or 42. Running
  *   the handler again then ends in the same refusal until its cause is removed, and
  *   [ExponentialBackoffRetryPolicy] gives up. False for any other failure, such as a connection pool that stayed
  *   exhausted.
+ * @param cause the exception of the write.
  */
 public class OutcomeNotRecordedException(
     message: String,

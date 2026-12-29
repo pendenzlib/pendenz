@@ -28,6 +28,10 @@ import java.time.Instant
  * @property lane the fairness group within the type, null for a single task; the tasks of a cycle share one.
  * @property priority higher runs first.
  * @property resource what the task runs against, for concurrency limits; null for none.
+ * @property resumedBy who resumed the task the last time it was held; null when nobody has. Not a history: a later
+ *   resume overwrites it, and it stays through a cancel and a restart until a repeated enqueue that replaces the task
+ *   clears it (ADR 0044, ADR 0054).
+ * @property resumedAt when that resume was; null when there was none.
  * @property parentId the task whose handler enqueued this one, null for a root.
  * @property correlationId the chain this task belongs to, null when none was given.
  * @property result what the handler produced, as JSON, also when the validator refused it; null when there is none.
@@ -36,9 +40,6 @@ import java.time.Instant
  * @property statusReason why the task is held, cancelled or deferred, or why its result was refused; for a
  *   PENDING task, why its handler reported the resource it waits for as unavailable. Null when no reason was
  *   given, and in every other status.
- * @property resumedBy who resumed the task the last time it was held, and [resumedAt] when. Not a history: a
- *   later resume overwrites both, and they stay through a cancel and a restart until a repeated enqueue
- *   that replaces the task clears them (ADR 0044, ADR 0054).
  */
 @Suppress("LongParameterList") // one parameter per mapped column, by design
 public class TaskRecord<ID : Any>(
@@ -77,6 +78,10 @@ public class TaskRecord<ID : Any>(
          * A builder for a test that needs a record without a store (ADR 0083). What is not set has the value of a new
          * row: `runAt` is [createdAt], attempts, version and priority are 0, the payload version is 1, payload and
          * provenance are empty and everything else is null. It does not check that the values fit each other.
+         *
+         * @param id the row's id.
+         * @param type the name of the task type.
+         * @param status where the task stands.
          */
         @JvmStatic
         public fun <ID : Any> builder(
@@ -87,7 +92,14 @@ public class TaskRecord<ID : Any>(
         ): Builder<ID> = Builder(id, type, status, createdAt)
     }
 
-    /** Builds a [TaskRecord]; what is not set has the default named at [builder]. */
+    /**
+     * Builds a [TaskRecord]; what is not set has the default named at [builder].
+     *
+     * @param id the row's id.
+     * @param type the name of the task type.
+     * @param status where the task stands.
+     * @param createdAt when the task was inserted; also its run time unless one is set.
+     */
     @Suppress("TooManyFunctions") // one setter per value, by design
     public class Builder<ID : Any> internal constructor(
         private val id: ID,

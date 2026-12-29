@@ -11,11 +11,12 @@ import io.github.pendenzlib.store.CycleStore
  */
 public fun interface HoldOnEnqueueRule<in P : Any> {
     /**
-     * The reason to hold this task when it is enqueued, or null to let it
-     * run. [payload] is null for tasks a cycle creates from a query, which
-     * the rule cannot see. A blank reason and the reason a paused cycle
-     * writes, [CycleStore.PAUSED_REASON], fail the enqueue with an
-     * [IllegalStateException]: the fault is the rule's, not the caller's.
+     * The reason to hold this task when it is enqueued, or null to let it run. [payload] is null for tasks a cycle
+     * creates from a query: their payloads stay in the database. A blank reason and the reason a paused cycle writes,
+     * [CycleStore.PAUSED_REASON], fail the enqueue with an [IllegalStateException]: the fault is the rule's, not the
+     * caller's.
+     *
+     * @param createdBy who or what enqueues the task; null when neither the call nor the caller context names one.
      */
     public fun evaluate(
         createdBy: String?,
@@ -34,7 +35,11 @@ public fun interface HoldOnEnqueueRule<in P : Any> {
             return HoldOnEnqueueRule { _, _ -> reason }
         }
 
-        /** A rule over creator and payload, for example "refunds above a thousand" or "what an agent created". */
+        /**
+         * A rule over creator and payload, for example "refunds above a thousand" or "what an agent created".
+         *
+         * @param rule the rule itself, returned as it is; the function gives a lambda its type.
+         */
         @JvmStatic
         public fun <P : Any> of(rule: HoldOnEnqueueRule<P>): HoldOnEnqueueRule<P> = rule
 

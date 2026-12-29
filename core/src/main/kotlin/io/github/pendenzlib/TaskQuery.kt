@@ -8,22 +8,27 @@ import java.time.Instant
  * newest first, at most [limit]. An empty set or a null value does not
  * filter. For the next page, ask with [continueAfter] and the last task of this
  * one; the pages neither skip nor repeat a task while new ones arrive.
+ *
+ * @property createdBy only tasks this actor created; follow-ups carry their parent's creator (ADR 0019).
+ * @property types only tasks of the types with these names.
+ * @property statuses only tasks in one of these statuses.
+ * @property correlationId only tasks of this chain.
+ * @property limit how many tasks are returned at most, 1 to 1,000; 50 by default.
+ * @property lane only tasks in this lane, such as a cycle's.
+ * @property parentId only follow-ups of the task with this id (ADR 0019).
+ * @property cursor only tasks older than this one in the query's order; see [continueAfter].
  */
 @Suppress("LongParameterList") // one parameter per filter, by design
 public class TaskQuery
     @JvmOverloads
     constructor(
-        /** Only tasks this actor created; follow-ups carry their parent's creator (ADR 0019). */
         public val createdBy: String? = null,
         public val types: Set<String> = emptySet(),
         public val statuses: Set<TaskStatus> = emptySet(),
         public val correlationId: String? = null,
         public val limit: Int = DEFAULT_LIMIT,
-        /** Only tasks in this lane, such as a cycle's. */
         public val lane: String? = null,
-        /** Only follow-ups of the task with this id (ADR 0019). */
         public val parentId: Any? = null,
-        /** Only tasks older than this one in the query's order; see [continueAfter]. */
         public val cursor: TaskCursor? = null,
     ) {
         init {
@@ -52,6 +57,8 @@ public class TaskQuery
          * keeps the value of the query the builder started from, no
          * filter for [TaskQuery.builder]. The limit is checked when
          * [build] is called.
+         *
+         * @param query what the builder starts from; a filter that is not set keeps its value.
          */
         @Suppress("TooManyFunctions") // one setter per filter, two for the filters that take several values
         public class Builder internal constructor(
@@ -69,13 +76,13 @@ public class TaskQuery
             /** Only tasks this actor created; null does not filter. */
             public fun createdBy(actor: String?): Builder = apply { createdBy = actor }
 
-            /** Only tasks of these types; none does not filter. */
+            /** Only tasks of these types; without an argument, tasks of every type. */
             public fun types(vararg names: String): Builder = apply { types = names.toSet() }
 
             /** Only tasks of these types; an empty collection does not filter. */
             public fun types(names: Collection<String>): Builder = apply { types = names.toSet() }
 
-            /** Only tasks in one of these statuses; none does not filter. */
+            /** Only tasks in one of these statuses; without an argument, tasks in every status. */
             public fun statuses(vararg values: TaskStatus): Builder = apply { statuses = values.toSet() }
 
             /** Only tasks in one of these statuses; an empty collection does not filter. */
@@ -126,7 +133,12 @@ public class TaskQuery
         }
     }
 
-/** A position in the order of [TaskQuery]: newest first, by creation time and then by id. */
+/**
+ * A position in the order of [TaskQuery]: newest first, by creation time and then by id.
+ *
+ * @property createdAt the creation time of the task the position is at.
+ * @property id the id of that task, which orders tasks of the same creation time.
+ */
 public class TaskCursor(
     public val createdAt: Instant,
     public val id: Any,

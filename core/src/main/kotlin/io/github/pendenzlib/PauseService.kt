@@ -14,6 +14,11 @@ import java.time.Clock
  *
  * A pause of the queue and one of a type are independent rows: resuming one leaves the other. The core checks no
  * permission for these calls (ADR 0052).
+ *
+ * @param taskStore the store that keeps the pauses; without a pause table every operation throws.
+ * @param taskRegistry refuses the pause of a type this queue does not know.
+ * @param clock gives the time a pause is stamped with.
+ * @param operationRunner names the caller of an operation that gives no actor.
  */
 public class PauseService internal constructor(
     private val taskStore: TaskStore<*>,

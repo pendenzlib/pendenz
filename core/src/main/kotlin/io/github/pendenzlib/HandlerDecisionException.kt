@@ -11,6 +11,9 @@ import java.time.Instant
  *
  * Each decision takes a `cause`, the exception of a client for example. The queue does not store it: it is
  * for interceptors and logs of the application that see the decision on its way out of the handler.
+ *
+ * @param message the reason of the decision, which each subclass offers as a property of its own.
+ * @param cause what made the handler decide so, such as the exception of a client; null when there is none.
  */
 public sealed class HandlerDecisionException(
     message: String,
@@ -22,6 +25,10 @@ public sealed class HandlerDecisionException(
  * again at [nextRunTime] and the attempt does not count. A time that is not after
  * now is a programming error; it counts as a failed attempt for the retry
  * policy, so that a handler cannot make a task loop at the poll rate.
+ *
+ * @property nextRunTime when the task runs again; a time that is not after now counts as a failed attempt.
+ * @property reason stored as the status reason of the task until it runs again.
+ * @param cause what made the handler decide so, such as the exception of a client; null by default.
  */
 public class RetryLaterException
     @JvmOverloads
@@ -46,6 +53,12 @@ public class RetryLaterException
  * [resource] is the name of one resource, not a `LIKE` pattern: `%`, `_` and a backslash in it stand for
  * themselves, and the row of the block has them escaped (ADR 0077). A pattern is blocked with
  * [io.github.pendenzlib.resource.ResourceService.block].
+ *
+ * @property unavailableUntil when the block ends and tasks of the resource are claimed again; a time that is not after
+ *   now counts as a failed attempt.
+ * @property reason stored in the row of the block, and as the status reason of the task until it runs again.
+ * @property resource the name of the unavailable resource; null, the default, for the task's own.
+ * @param cause what made the handler decide so, such as the exception of a client; null by default.
  */
 public class ResourceUnavailableException
     @JvmOverloads
@@ -59,6 +72,9 @@ public class ResourceUnavailableException
 /**
  * An operator must decide on this task: it is put `ON_HOLD` with [reason],
  * without a retry, as an operator's hold would (ADR 0054).
+ *
+ * @property reason stored as the status reason, for the operator who decides.
+ * @param cause what made the handler decide so, such as the exception of a client; null by default.
  */
 public class HandOverException
     @JvmOverloads

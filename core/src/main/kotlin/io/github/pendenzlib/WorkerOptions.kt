@@ -19,10 +19,11 @@ import java.time.Duration
  *   (ADR 0060); 10 minutes by default.
  * @property shutdownTimeout how long a stopping worker lets running handlers finish before cancelling them
  *   and releasing their tasks; zero cancels at once. 30 seconds by default. See ADR 0005.
- * @property maintenanceInterval how often the worker runs its maintenance sweep beside the claim loop: the
- *   schedule check and the retention rules of its task types. The first sweep comes one
- *   interval after the start, one minute by default; zero means no maintenance on this worker, which then
- *   still checks the schedules at its start. See ADR 0011, ADR 0029 and ADR 0033.
+ * @property maintenanceInterval how often the worker runs its maintenance sweep beside the claim loop: the schedule
+ *   check, the retention rules of its task types, and the removal of expired locks of cancelled tasks, of expired
+ *   blocks and of starts outside every rate's window. The first sweep comes one interval after the start, one minute by
+ *   default; zero means no maintenance on this worker, which then still checks the schedules at its start. See ADR
+ *   0011, ADR 0029 and ADR 0033.
  * @property retentionBatchSize how many rows one retention statement removes at most; 1000 by default.
  * @property wakeUpStrategy how the worker waits when a poll found nothing; polling by default. See ADR 0014.
  * @property claimStrategy which due tasks a poll takes; fair across lanes by default. See ADR 0015.
@@ -147,6 +148,8 @@ public class WorkerOptions(
      * Builds [WorkerOptions] one setting at a time, for callers without
      * named arguments; every setting not given keeps the value of the
      * options it started from, the defaults for [WorkerOptions.builder].
+     *
+     * @param workerOptions what the builder starts from; a setting that is not given keeps its value.
      */
     @Suppress("TooManyFunctions") // one setter per option, the options dictate the count
     public class Builder internal constructor(
@@ -208,7 +211,10 @@ public class WorkerOptions(
         /** How often a step that keeps failing writes its entry; zero logs every failure (ADR 0065). */
         public fun failureLogInterval(value: Duration): Builder = apply { failureLogInterval = value }
 
-        /** How long the worker waits for the database; null is a third of the lock timeout, zero is none (ADR 0084). */
+        /**
+         * How long the worker waits for the database; null means a third of the lock timeout, zero means no limit (ADR
+         * 0084).
+         */
         public fun transactionTimeout(value: Duration?): Builder = apply { transactionTimeout = value }
 
         public fun build(): WorkerOptions =

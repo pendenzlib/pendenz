@@ -16,8 +16,9 @@ import java.time.Instant
  *   it waits, as [TaskType.duplicateKeyAction] says; see ADR 0009.
  * @property createdBy who or what enqueues: a user, a system, an agent. Stored for operators and handlers.
  *   [CallerContextProvider.resolveActor] when null.
- * @property lane the fairness group within the type, for example a tenant; single tasks leave it null. Lanes
- *   starting with `cycle:` belong to cycles and are refused. Lanes take turns at the workers, see ADR 0015.
+ * @property lane the fairness group within the type, for example a tenant; null for a task that belongs to no group,
+ *   and those share one turn. Lanes starting with `cycle:` belong to cycles and are refused. Lanes take turns at the
+ *   workers, see ADR 0015.
  * @property priority higher runs first, strictly; 0 by default.
  * @property resource what the task runs against, for concurrency limits; the type's choice when null. See
  *   ADR 0017.
@@ -46,6 +47,8 @@ public class EnqueueOptions<ID : Any>(
      * Collects the attributes of an enqueue. In Kotlin the properties are assigned, usually in the block of
      * `enqueue(type, payload) { ... }`; in Java the functions of the same names are chained. In the block of a
      * follow-up, [TaskContext.enqueue], the builder starts with the lane and the priority of the running task.
+     *
+     * @param enqueueOptions what the builder starts from; an attribute that is not set keeps its value.
      */
     public class Builder<ID : Any> internal constructor(
         enqueueOptions: EnqueueOptions<ID>,

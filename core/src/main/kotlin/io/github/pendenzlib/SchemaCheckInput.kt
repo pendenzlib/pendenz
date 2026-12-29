@@ -10,11 +10,15 @@ import java.time.Instant
  * @property typeNames the registered task types.
  * @property payloadColumns the payload columns of the registered task types.
  * @property scheduleCreators the creator of every schedule's occurrences, `schedule:` and its name.
- * @property maxScheduleKeyLength how long the longest idempotency key of a schedule's next occurrences is.
+ * @property maxScheduleKeyLength how long the longest idempotency key of a schedule's next occurrences is; null without
+ *   a schedule.
  * @property fixedResourceNames the resource names fixed on registered task types; every task of such a type has one.
  * @property seededLimitNames the names of the limits the queue seeds when a worker starts, fixed names and patterns.
  * @property seededRateNames the names of the rates the queue seeds when a worker starts.
  * @property describesErrorsByDefault false when the application writes the error text itself (ADR 0043).
+ * @property seededRecurrenceTypes the names of the task types whose recurrence the queue seeds.
+ * @property recurringTypes the names of the task types with a cycle source, for which an operator may set a recurrence;
+ *   empty on a queue without recurrences.
  * @property successorCreators the creator of the cycles each rule of `cycleAfter` plans, `successor:` and the
  *   type of the predecessor (ADR 0067).
  */

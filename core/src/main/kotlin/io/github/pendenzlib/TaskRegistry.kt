@@ -12,18 +12,23 @@ import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.time.Instant
 
-/** What is registered: task types and their handlers, looked up by type name, and the schedules. */
+/**
+ * What is registered: task types and their handlers, looked up by type name, and the schedules.
+ *
+ * @param registrationByTaskType the handler of each registered type, by the name of the type.
+ * @property schedules the schedules, each of a registered type (ADR 0033); empty by default.
+ * @param interceptors what encloses every handler run, outermost first (ADR 0036); empty by default.
+ * @param lastErrorFormatter turns the exception of a failed attempt into `last_error` (ADR 0043).
+ * @property cycleSources the sources of planned cycles, by the name of their task type (ADR 0057); empty by default.
+ * @property cycleSuccessors the rules by which a cycle follows another, by the name of the predecessor's task type (ADR
+ *   0067); empty by default.
+ */
 internal class TaskRegistry<ID : Any>(
     private val registrationByTaskType: Map<String, HandlerRegistration<ID, *>>,
-    /** The schedules, each of a registered type (ADR 0033). */
     val schedules: List<RegisteredSchedule<*>> = emptyList(),
-    /** What encloses every handler run, outermost first (ADR 0036). */
     private val interceptors: List<TaskInterceptor<ID>> = emptyList(),
-    /** What turns the exception of a failed attempt into `last_error` (ADR 0043). */
     private val lastErrorFormatter: LastErrorFormatter = LastErrorFormatter.DEFAULT,
-    /** The sources of planned cycles by the name of their task type (ADR 0057). */
     val cycleSources: Map<String, RegisteredCycleSource<ID, *>> = emptyMap(),
-    /** The rules by which a cycle follows another, by the name of the predecessor's task type (ADR 0067). */
     val cycleSuccessors: Map<String, List<CycleSuccessorRule>> = emptyMap(),
 ) {
     private val log = LoggerFactory.getLogger(TaskRegistry::class.java)
@@ -134,7 +139,12 @@ internal class TaskRegistry<ID : Any>(
     private fun getRegistration(taskType: String): HandlerRegistration<ID, *> =
         registrationByTaskType[taskType] ?: error("no handler registered for task type '$taskType'")
 
-    /** A task type with the code that runs it: a plain handler, or one that produces a validated result. */
+    /**
+     * A task type with the code that runs it: a plain handler, or one that produces a validated result.
+     *
+     * @property taskType the registered instance; an enqueue with another one of the same name is refused.
+     * @param run runs the handler with the decoded payload; a plain handler gives a result that is accepted and empty.
+     */
     class HandlerRegistration<ID : Any, P : Any> private constructor(
         val taskType: TaskType<P>,
         private val run: suspend (TaskContext<ID>, P) -> ValidatedTaskResult,

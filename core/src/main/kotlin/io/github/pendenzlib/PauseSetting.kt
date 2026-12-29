@@ -8,7 +8,7 @@ import java.time.Instant
  *
  * @property taskType the name of the paused task type, or [WHOLE_QUEUE].
  * @property reason why, as the caller of the pause gave it.
- * @property pausedBy who paused, null when the caller named nobody.
+ * @property pausedBy who paused; null when neither the call nor the caller context named one.
  * @property pausedAt when the row was written.
  */
 public class PauseSetting(

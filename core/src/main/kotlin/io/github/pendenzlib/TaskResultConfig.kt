@@ -9,6 +9,10 @@ import kotlinx.serialization.json.Json
  * [TaskResultConfig] that says how to store and validate it.
  */
 public fun interface ResultProducingTaskHandler<ID : Any, P : Any, R : Any> {
+    /**
+     * @param context the task and its attempt, and what the handler may add to its outcome.
+     * @param payload the decoded payload of the task.
+     */
     public suspend fun handle(
         context: TaskContext<ID>,
         payload: P,
@@ -19,6 +23,7 @@ public fun interface ResultProducingTaskHandler<ID : Any, P : Any, R : Any> {
 public sealed class TaskResultVerdict {
     public object Accept : TaskResultVerdict()
 
+    /** @property reason why the result is refused, stored as the status reason; not blank. */
     public class Reject(
         public val reason: String,
     ) : TaskResultVerdict() {
@@ -31,6 +36,11 @@ public sealed class TaskResultVerdict {
         @JvmStatic
         public fun accept(): TaskResultVerdict = Accept
 
+        /**
+         * Refuses a result.
+         *
+         * @param reason why the result is refused, stored as the status reason; not blank.
+         */
         @JvmStatic
         public fun reject(reason: String): TaskResultVerdict = Reject(reason)
     }
@@ -38,6 +48,10 @@ public sealed class TaskResultVerdict {
 
 /** Validates a result against the payload it was produced for. */
 public fun interface TaskResultValidator<P : Any, R : Any> {
+    /**
+     * @param payload the payload the handler ran with.
+     * @param result what the handler returned.
+     */
     public fun validate(
         payload: P,
         result: R,
@@ -71,7 +85,11 @@ public class TaskResultConfig<P : Any, R : Any>
             },
     ) {
         public companion object {
-            /** A `@Serializable` result stored as JSON, validated by [validator]. */
+            /**
+             * A `@Serializable` result stored as JSON, validated by [validator].
+             *
+             * @param json the format the result is written in; `Json` by default.
+             */
             public inline fun <P : Any, reified R : Any> forJson(
                 json: Json = Json,
                 validator: TaskResultValidator<P, R> = TaskResultValidator { _, _ -> TaskResultVerdict.Accept },
