@@ -1,10 +1,11 @@
 AgentErrorTextFilter
 AgentErrorTextFilter.filter
+AgentProvenanceFilter
+AgentProvenanceFilter.filter
 AgentReasonTextFilter
 AgentReasonTextFilter.filter
-AgentTextFilterPair
-AgentTextFilterPair.errorTextFilter: AgentErrorTextFilter
-AgentTextFilterPair.reasonTextFilter: AgentReasonTextFilter
+AgentResultFilter
+AgentResultFilter.filter
 EnqueueGate
 EnqueueGate.allows
 ExposedTaskType
@@ -33,13 +34,19 @@ PendenzMcp.Builder
 PendenzMcp.Builder.actor: String
 PendenzMcp.Builder.build
 PendenzMcp.Builder.createPayloadDecoder
+PendenzMcp.Builder.disclosedTypeNames
 PendenzMcp.Builder.enqueueGate
 PendenzMcp.Builder.errorTextFilter
 PendenzMcp.Builder.exposedTypes
 PendenzMcp.Builder.idType: IdType<ID>
 PendenzMcp.Builder.parseSchemaObject
 PendenzMcp.Builder.pendenz: Pendenz<ID>
+PendenzMcp.Builder.provenanceFilter
+PendenzMcp.Builder.readableType
 PendenzMcp.Builder.reasonTextFilter
+PendenzMcp.Builder.requireNotDisclosedYet
+PendenzMcp.Builder.requireRegisteredAtQueue
+PendenzMcp.Builder.resultFilter
 PendenzMcp.Builder.serverName
 PendenzMcp.Builder.tool
 PendenzMcp.actor: String
@@ -48,6 +55,7 @@ PendenzMcp.configureServer
 PendenzMcp.create
 PendenzMcp.createServlet
 PendenzMcp.createToolSpecification
+PendenzMcp.disclosureConfig: TaskDisclosureConfig
 PendenzMcp.enqueueGate: EnqueueGate
 PendenzMcp.exposedTypes: List<ExposedTaskType<*>>
 PendenzMcp.idType: IdType<ID>
@@ -57,16 +65,23 @@ PendenzMcp.pendenz: Pendenz<ID>
 PendenzMcp.serveStdio
 PendenzMcp.serverName: String
 PendenzMcp.servers
-PendenzMcp.textFilterPair: AgentTextFilterPair
 PendenzMcp.toCallToolResult
 PendenzMcp.toolNames: List<String>
 PendenzMcp.tools: List<McpToolDefinition>
+TaskDisclosureConfig
+TaskDisclosureConfig.disclosedTypeNames: Set<String>
+TaskDisclosureConfig.errorTextFilter: AgentErrorTextFilter
+TaskDisclosureConfig.isTypeDisclosed
+TaskDisclosureConfig.provenanceFilter: AgentProvenanceFilter
+TaskDisclosureConfig.reasonTextFilter: AgentReasonTextFilter
+TaskDisclosureConfig.resultFilter: AgentResultFilter
 TaskToolFactory
 TaskToolFactory.actor: String
 TaskToolFactory.createAll
 TaskToolFactory.createEnqueueTool
 TaskToolFactory.createPreviewTool
 TaskToolFactory.decodePayload
+TaskToolFactory.disclosureConfig: TaskDisclosureConfig
 TaskToolFactory.enqueueGate: EnqueueGate
 TaskToolFactory.exposedTypes: List<ExposedTaskType<*>>
 TaskToolFactory.getTaskTool
@@ -80,7 +95,6 @@ TaskToolFactory.pendenz: Pendenz<ID>
 TaskToolFactory.requireLengthAtMost
 TaskToolFactory.runRefusingInput
 TaskToolFactory.runToolCall
-TaskToolFactory.textFilterPair: AgentTextFilterPair
 TaskToolFactory.toActorKey
 ToolInputException
 ToolInputException.cause: Throwable?
@@ -90,6 +104,7 @@ ToolJsonUtils.createObjectSchema
 ToolJsonUtils.createStringSchema
 ToolJsonUtils.getInt
 ToolJsonUtils.getString
+ToolJsonUtils.isStrictJson
 ToolJsonUtils.toDetailsJson
 ToolJsonUtils.toJsonElement
 ToolJsonUtils.toSummaryJson

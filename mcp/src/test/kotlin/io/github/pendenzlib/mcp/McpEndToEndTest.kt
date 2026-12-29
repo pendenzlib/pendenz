@@ -684,7 +684,7 @@ class McpEndToEndTest {
     @Nested
     inner class GetTask {
         @Test
-        fun `get_task - task the worker finished - SUCCEEDED with result and provenance`() =
+        fun `get_task - task the worker finished - SUCCEEDED with the result and no provenance`() =
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
@@ -708,11 +708,7 @@ class McpEndToEndTest {
                         .jsonObject["sentences"]!!
                         .jsonPrimitive.content,
                 ).isEqualTo("2")
-                assertThat(
-                    answer.body["provenance"]!!
-                        .jsonObject["rules"]!!
-                        .jsonPrimitive.content,
-                ).isEqualTo("2026-10")
+                assertThat(answer.body).doesNotContainKey("provenance")
             }
 
         @Test

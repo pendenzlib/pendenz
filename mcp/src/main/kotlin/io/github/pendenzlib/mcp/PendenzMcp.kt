@@ -29,7 +29,10 @@ import java.util.concurrent.CopyOnWriteArrayList
  * Each exposed type is a tool that enqueues; `preview_<type>`,
  * `get_task` and `list_tasks` let the agent look before and after. Every
  * call acts as [actor]: it is the tasks' creator, and the agent sees only
- * the tasks it created.
+ * the tasks with this creator. Follow-ups, and the tasks of a cycle a
+ * handler starts, inherit it. Of a task whose type is named neither with
+ * [Builder.tool] nor with [Builder.readableType], it sees no result,
+ * provenance or preview (ADR 0090).
  *
  * The module opens no port and starts no process. [serveStdio] serves the
  * standard streams of an application an agent host starts; [createServlet]
@@ -41,7 +44,8 @@ import java.util.concurrent.CopyOnWriteArrayList
  * @param actor written as the creator of every task, and the only creator whose tasks are shown.
  * @param exposedTypes the task types that become tools.
  * @param serverName the name the server reports to clients.
- * @param textFilterPair decides what an agent reads of a task's error and status reason.
+ * @param disclosureConfig decides what an agent reads of a task's error, status reason, result, provenance and
+ *   preview.
  * @param enqueueGate asked before every enqueue by a tool.
  */
 public class PendenzMcp<ID : Any> internal constructor(
@@ -50,7 +54,7 @@ public class PendenzMcp<ID : Any> internal constructor(
     actor: String,
     exposedTypes: List<ExposedTaskType<*>>,
     private val serverName: String,
-    textFilterPair: AgentTextFilterPair,
+    disclosureConfig: TaskDisclosureConfig,
     enqueueGate: EnqueueGate,
 ) : AutoCloseable {
     private val jsonMapper: McpJsonMapper = McpJsonDefaults.getMapper()
@@ -60,7 +64,7 @@ public class PendenzMcp<ID : Any> internal constructor(
             idType,
             actor,
             exposedTypes,
-            textFilterPair,
+            disclosureConfig,
             enqueueGate,
         ).createAll()
     private val servers = CopyOnWriteArrayList<McpSyncServer>()
@@ -162,21 +166,25 @@ public class PendenzMcp<ID : Any> internal constructor(
     }
 
     /**
-     * Collects the task types to expose; nothing is exposed that is not named here.
+     * Collects the task types to expose or to show; an agent enqueues no type that is not exposed here.
      *
-     * @param pendenz the queue; a type has to be registered on it before it is exposed.
+     * @param pendenz the queue; a type has to be registered on it before it is named with [tool] or [readableType].
      * @param idType reads the id an agent sends as text.
      * @param actor written as the creator of every task, and the only creator whose tasks are shown.
      */
+    @Suppress("TooManyFunctions") // one setter per value, by design
     public class Builder<ID : Any> internal constructor(
         private val pendenz: Pendenz<ID>,
         private val idType: IdType<ID>,
         private val actor: String,
     ) {
         private val exposedTypes = mutableListOf<ExposedTaskType<*>>()
+        private val disclosedTypeNames = mutableSetOf<String>()
         private var serverName = "pendenz"
         private var errorTextFilter = AgentErrorTextFilter.NOTHING
         private var reasonTextFilter = AgentReasonTextFilter.EVERYTHING
+        private var resultFilter = AgentResultFilter.OF_SUCCEEDED_TASKS
+        private var provenanceFilter = AgentProvenanceFilter.NOTHING
         private var enqueueGate = EnqueueGate.OPEN
 
         /**
@@ -185,7 +193,14 @@ public class PendenzMcp<ID : Any> internal constructor(
          * the tool's JSON; by default the type's own codec, which only a
          * type that stores one JSON document has (ADR 0013).
          *
+         * Of the tasks of the type it may see, the agent also reads the preview, and the result and provenance as far
+         * as [resultFilter] and [provenanceFilter] let them through.
+         *
+         * @param type the same object that is registered at the queue, not another one with its name.
          * @param description what the tool does and when to call it; the agent reads it to choose a tool.
+         * @throws IllegalArgumentException when the type is not registered, is named already with [tool] or
+         *   [readableType], or stores its payload in columns and [arguments] is null; also when [inputSchema] is not a
+         *   JSON object.
          */
         @JvmOverloads
         public fun <P : Any> tool(
@@ -195,9 +210,7 @@ public class PendenzMcp<ID : Any> internal constructor(
             arguments: PayloadCodec<P>? = null,
         ): Builder<ID> =
             apply {
-                require(
-                    exposedTypes.none { it.taskType.name == type.name },
-                ) { "task type '${type.name}' is exposed twice" }
+                requireNotDisclosedYet(type)
                 val tool =
                     ExposedTaskType(
                         type,
@@ -205,11 +218,26 @@ public class PendenzMcp<ID : Any> internal constructor(
                         parseSchemaObject(type, inputSchema),
                         createPayloadDecoder(type, arguments),
                     )
-                require(pendenz.isRegistered(type)) {
-                    "task type '${type.name}' is not registered at the queue, or as another instance; " +
-                        "register it on the queue's builder and expose the same instance"
-                }
+                requireRegisteredAtQueue(type)
                 exposedTypes += tool
+                disclosedTypeNames += type.name
+            }
+
+        /**
+         * Shows the agent the tasks of [type] in detail without a tool that enqueues them, for a type whose tasks are
+         * follow-ups of the agent's: `get_task` and `list_tasks` show their preview, and `get_task` their result and
+         * provenance as far as [resultFilter] and [provenanceFilter] let them through. The agent still sees only tasks
+         * whose creator is its actor. See ADR 0090.
+         *
+         * @param type the same object that is registered at the queue, not another one with its name.
+         * @throws IllegalArgumentException when the type is not registered, or is named already with [tool] or
+         *   [readableType].
+         */
+        public fun readableType(type: TaskType<*>): Builder<ID> =
+            apply {
+                requireNotDisclosedYet(type)
+                requireRegisteredAtQueue(type)
+                disclosedTypeNames += type.name
             }
 
         /**
@@ -244,6 +272,24 @@ public class PendenzMcp<ID : Any> internal constructor(
             }
 
         /**
+         * What `get_task` shows of the result of a task whose type is named with [tool] or [readableType];
+         * [AgentResultFilter.OF_SUCCEEDED_TASKS] by default. See ADR 0090.
+         *
+         * @param resultFilter gets the stored task and returns the JSON to show, or null for none.
+         */
+        public fun resultFilter(resultFilter: AgentResultFilter): Builder<ID> =
+            apply { this.resultFilter = resultFilter }
+
+        /**
+         * What `get_task` shows of the provenance of a task whose type is named with [tool] or [readableType];
+         * [AgentProvenanceFilter.NOTHING] by default. See ADR 0090.
+         *
+         * @param provenanceFilter gets the stored task and returns the pairs to show, an empty map for none.
+         */
+        public fun provenanceFilter(provenanceFilter: AgentProvenanceFilter): Builder<ID> =
+            apply { this.provenanceFilter = provenanceFilter }
+
+        /**
          * Asked with the type's name in every call of an enqueue tool whose payload could be decoded, before the other
          * arguments are read and anything is written; false is a tool error that says the type is not accepted at the
          * moment. `preview_<type>`, `get_task` and `list_tasks` do not ask it. Every call is taken by default. See ADR
@@ -260,9 +306,26 @@ public class PendenzMcp<ID : Any> internal constructor(
                 actor,
                 exposedTypes.toList(),
                 serverName,
-                AgentTextFilterPair(errorTextFilter, reasonTextFilter),
+                TaskDisclosureConfig(
+                    disclosedTypeNames.toSet(),
+                    errorTextFilter,
+                    reasonTextFilter,
+                    resultFilter,
+                    provenanceFilter,
+                ),
                 enqueueGate,
             )
+
+        private fun requireNotDisclosedYet(type: TaskType<*>) =
+            require(type.name !in disclosedTypeNames) {
+                "task type '${type.name}' is named twice; name it once, with tool or with readableType"
+            }
+
+        private fun requireRegisteredAtQueue(type: TaskType<*>) =
+            require(pendenz.isRegistered(type)) {
+                "task type '${type.name}' is not registered at the queue, or as another instance; " +
+                    "register it on the queue's builder and name the same instance here"
+            }
 
         private fun parseSchemaObject(
             type: TaskType<*>,
@@ -300,7 +363,7 @@ public class PendenzMcp<ID : Any> internal constructor(
         /**
          * An MCP server over [pendenz], whose ids are of [idType], acting as [actor].
          *
-         * @param configure exposes the task types and sets what differs from the defaults.
+         * @param configure names the task types and sets what differs from the defaults.
          */
         public fun <ID : Any> create(
             pendenz: Pendenz<ID>,

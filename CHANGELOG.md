@@ -295,6 +295,11 @@ Before 1.0, a minor version may break the API; every break is named here.
   `NOTHING`, set with `PendenzMcp.Builder.reasonTextFilter`. `get_task` and
   the answer of an enqueue tool show the status reason as `reason`
   through it (ADR 0056).
+- `pendenz-mcp`: `PendenzMcp.Builder.readableType` names a task type whose
+  tasks an agent reads and does not enqueue. `AgentResultFilter`, set with
+  `resultFilter`, and `AgentProvenanceFilter`, set with
+  `provenanceFilter`, decide what `get_task` shows of the result and the
+  provenance (ADR 0090).
 - The schema check reports a task table without the status reason
   column as an error and, with a cycle table, a column that cannot
   take `cycle paused` as a warning (ADR 0056).
@@ -1234,6 +1239,14 @@ Before 1.0, a minor version may break the API; every break is named here.
   task. The reason of a deferral is shown as well. An application that
   hid the reason of a hold with an `ErrorText` of its own sets an
   `AgentReasonTextFilter`.
+- **`pendenz-mcp` shows an agent less of a task** (ADR 0090). `get_task`
+  leaves out the result, the provenance and the preview, and `list_tasks`
+  the preview, of a task whose type the server names neither with
+  `tool(...)` nor with `readableType(...)`, such as a follow-up of
+  another type. For the other types `get_task` shows the result only
+  while the task is `SUCCEEDED`, so no longer one the validator refused,
+  and no provenance. `readableType`, `AgentResultFilter.EVERYTHING` and
+  `AgentProvenanceFilter.EVERYTHING` bring back what was shown before.
 - **`enqueue`, `cycles.start` and `cycles.plan` refuse a `createdBy`
   that starts with `recurrence:`** with an `IllegalArgumentException`, as
   they refuse `schedule:`; the prefix marks the cycles of a recurrence

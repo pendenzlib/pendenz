@@ -102,6 +102,65 @@ class PendenzMcpTest {
         }
 
         @Test
+        fun `readableType - type not registered at the queue - throws IllegalArgumentException naming it`() {
+            val strangerType = TaskType.withJsonPayload<Greeting>("stranger")
+
+            val attempt =
+                ThrowingCallable { PendenzMcp.create(pendenz, IdType.BIGINT, AGENT) { readableType(strangerType) } }
+
+            assertThatThrownBy(attempt)
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageContaining("stranger")
+                .hasMessageContaining("not registered")
+        }
+
+        @Test
+        fun `readableType - the same type twice - throws IllegalArgumentException`() {
+            val attempt =
+                ThrowingCallable {
+                    PendenzMcp.create(pendenz, IdType.BIGINT, AGENT) {
+                        readableType(greetType)
+                        readableType(greetType)
+                    }
+                }
+
+            assertThatThrownBy(attempt).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("twice")
+        }
+
+        @Test
+        fun `readableType - type exposed as a tool before - throws IllegalArgumentException`() {
+            val attempt =
+                ThrowingCallable {
+                    PendenzMcp.create(pendenz, IdType.BIGINT, AGENT) {
+                        tool(greetType, "Greets.", JsonSchemaGenerator.generate<Greeting>())
+                        readableType(greetType)
+                    }
+                }
+
+            assertThatThrownBy(attempt).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("twice")
+        }
+
+        @Test
+        fun `tool - type named with readableType before - throws IllegalArgumentException`() {
+            val attempt =
+                ThrowingCallable {
+                    PendenzMcp.create(pendenz, IdType.BIGINT, AGENT) {
+                        readableType(greetType)
+                        tool(greetType, "Greets.", JsonSchemaGenerator.generate<Greeting>())
+                    }
+                }
+
+            assertThatThrownBy(attempt).isInstanceOf(IllegalArgumentException::class.java).hasMessageContaining("twice")
+        }
+
+        @Test
+        fun `readableType - registered type - the server has no tool for it`() {
+            val mcp = PendenzMcp.create(pendenz, IdType.BIGINT, AGENT) { readableType(greetType) }
+
+            assertThat(mcp.toolNames).containsExactly("get_task", "list_tasks")
+        }
+
+        @Test
         fun `tool - schema that is not a JSON object - throws IllegalArgumentException`() {
             val attempt =
                 ThrowingCallable {
