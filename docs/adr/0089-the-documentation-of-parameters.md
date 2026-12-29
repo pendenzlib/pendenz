@@ -18,8 +18,9 @@ that of `MaintenancePass` none of five. `CycleEvent` describes six of
 eight; `type` is one of the two that are missing. A reader who wants to
 know what `NewTaskDefinition.id` means when it is null reads the code.
 
-No tool reports a missing description. Dokka fails on a link that leads
-nowhere, and detekt runs with its default rules, which require none.
+Nothing in the build reports a missing description. Dokka fails on a link
+that leads nowhere, and detekt runs with its default rules, which require
+none.
 
 ### Measured before the decision
 
@@ -48,8 +49,19 @@ link `[name]` in the prose counts too.
 | all | 348 | 749 | 298 |
 | of these in `core-java` | 54 | 107 | 27 |
 
+Not counted there are the functions of the builders. 258 of their
+parameters are not described: 212 are set on a builder whose built type has
+the property, and 46 belong to 35 functions of `Pendenz.Builder`,
+`PendenzJava.Builder`, `PendenzMcp.Builder` and `TaskRegistration`, for
+which no such property exists.
+
 Of the 371 that are missing outside `core-java`, 80 are named
 `transaction` and 9 `connection`.
+
+**detekt's `OutdatedDocumentation`**, switched on for one run over `core`,
+reports 41 declarations of the main sources, among them `CycleEvent`,
+`PollClaimContext` and `NewTaskDefinition`. It does not report
+`MaintenancePass`, whose KDoc has no tag.
 
 **What a reader learns from the KDoc.** A language model without this
 repository got the KDoc and the constructor of 24 classes, 94 parameters,
@@ -69,20 +81,35 @@ of the main sources, not only for new KDoc.
 ### Which parameters
 
 - **Every parameter of a primary constructor**, whatever the visibility of
-  the class, with `@property` for a property and `@param` for the rest. A
-  class is read by its fields, and an internal class has no other
-  documentation.
+  the class. `@property` describes a property that is visible outside the
+  class, `@param` a private one and a parameter that is no property. The
+  sources have this form today: 357 visible properties with `@property`, 15
+  private ones with `@param`. A class is read by its fields, and an internal
+  class has no other documentation.
+- **Every parameter of a public secondary constructor.** For those it shares
+  with the primary one a sentence that links to the class is enough. The one
+  of `TaskType` has 13.
 - **Every parameter of a public function**, with `@param` or, where a
   sentence already says it, with the link `[name]` in the prose. Kotlin's
   coding conventions prefer the second form.
+- **The functions of `Pendenz.Builder`, `PendenzJava.Builder` and
+  `PendenzMcp.Builder`**, which are public functions like others: they are
+  where an application configures the queue, and nothing else describes the
+  value.
 
 Left out are:
 
-- overrides and the setters of a builder, as today: a setter sets what the
-  `@property` of the built type describes;
+- overridden functions, and a constructor property with `override`, which
+  the supertype describes: nine today, `provenance` in the outcomes of a run
+  among them;
+- the setters of every other builder: a setter sets what the `@property` of
+  the built type describes;
 - a function of the Java facade that links to its counterpart in `core`;
-- parameters `transaction: StoreTransaction` and `connection: Connection`
-  of a function. The interface says once what its functions do with them;
+- the parameter `transaction: StoreTransaction` of a function in a store
+  interface. The interface says once what its functions do with it. Of the
+  eight that leave it undescribed `TaskStore` does so today; the other seven
+  get the sentence. `connection` is described at every function: a caller has
+  to know who commits;
 - functions that are not public. Their names and signatures follow ADR
   0070 and ADR 0071, and their KDoc stays a choice.
 
@@ -116,7 +143,8 @@ It says what the name and the type do not:
   `ConstructorRules`, reads the main sources of each published module and
   reports:
   - a parameter without a description, with file and line;
-  - a tag that names no parameter of the declaration;
+  - a tag that names no parameter, type parameter or property of the
+    declaration;
   - a description whose words, without articles and prepositions, are all
     words of the name or the type.
 - **The blind reading.** For the classes a change adds or changes, the KDoc
@@ -132,7 +160,7 @@ It says what the name and the type do not:
 
 The names of ADR 0088 come first, so that a description is written once
 and under the new name. Then one commit per package describes what is
-missing, and the test of a module is added when its sources pass. An
+missing, read blind before it is made, and the test of a module is added when its sources pass. An
 exception list that shrinks is not used. Each description is written from
 the code and its callers, not from the name; where the code contradicts
 existing KDoc, the KDoc is corrected in the same commit.
@@ -149,16 +177,23 @@ existing KDoc, the KDoc is corrected in the same commit.
 
 - `DocumentationRulesTest`, cases in `core`:
   - a constructor parameter without a tag: one finding, for a public, an
-    internal and a private class; with `@property`, with `@param`: none;
+    internal and a private class; described: none; a private property with
+    `@property` and a visible one with `@param`: one finding each;
+  - a constructor property with `override`: none;
+  - a public secondary constructor whose KDoc links to the class: none for
+    shared parameters, one for a parameter of its own;
   - a class without KDoc and with one parameter: one finding; without
     parameters: none;
   - a parameter of a public function that is linked in the prose: none;
     neither linked nor tagged: one; of an internal function, an override, a
-    setter of a builder: none; `transaction: StoreTransaction`: none;
+    setter of `WorkerOptions.Builder`: none; of a function of
+    `Pendenz.Builder`: one; `transaction: StoreTransaction` in a store:
+    none; `connection: Connection`: one;
   - a function of the facade that links to its counterpart: none; one that
     does not: one finding per parameter;
   - `@param taskStore the task store`: one finding; with a purpose: none;
-  - a tag for a parameter that was renamed: one finding;
+  - a tag for a parameter that was renamed: one finding; `@param ID` for a
+    type parameter: none;
   - an annotation between the KDoc and the class, a default value with a
     lambda, a type with type arguments: read as one parameter each.
 - The sources of each published module as they are: no finding.
@@ -180,26 +215,31 @@ existing KDoc, the KDoc is corrected in the same commit.
   wrote it. `clock` has something to say: the time of the queue, which a
   test replaces.
 - **detekt's `OutdatedDocumentation`.** It compares tags with the
-  signature and needs no code here. Not taken: it is meant for KDoc whose
-  tags no longer fit, and 182 classes have no tag. Not tried on this
-  repository; if it reports missing tags too, it can replace that part of
-  the test.
+  signature, reports a tag that is missing beside others, and needs no code
+  here. Not taken: it leaves out KDoc without any tag, which 182 classes
+  have, so the test is needed anyway and covers its cases.
 - **A description before each parameter** instead of tags. Closer to the
   declaration. Not taken: `CLAUDE.md` has decided for `@property`, and two
   forms would stand side by side.
 
 ## Consequences
 
-- **About 584 descriptions of constructor parameters and at most 282 of
-  function parameters are written.** Reviewing them takes longer than
-  reviewing a rename: a wrong text passes every check.
+- **About 900 descriptions are written**: 575 of constructor parameters, at
+  most 291 of parameters of public functions and at most 46 of the builders
+  and `TaskRegistration`; fewer in the facade, where a link is enough.
+  Reviewing them takes longer than reviewing a rename: a wrong text passes
+  every check. That is why each package is a commit and is read blind.
+- **Functions of the facade** that neither describe a parameter nor link to
+  a counterpart, 16 of 54 today, get the link.
 - **A new parameter costs a line**, also in a private class.
 - **The sources get longer** by about one line per description. Types that
   carry the same values (`TaskRecord`, `ClaimedTask`, `NewTask`,
   `InMemoryRow`) repeat a part of the text, and a change of meaning has to
   reach each of them.
-- **The check for empty descriptions** can report a short text that is
-  right; it is then written differently.
+- **The check for empty descriptions is weak.** Run over the 403
+  descriptions that exist as tags it reports none, so it raises no false
+  alarm there; `the registry of the task types` would pass as well. It can
+  report a short text that is right; that is then written differently.
 - **The published API documentation** describes every parameter of a
   constructor. An application sees no other change.
 - **The blind reading costs a call of a model** per change that adds or
@@ -216,8 +256,9 @@ Each with the proposal this draft follows.
    public and internal, which leaves out 48 parameters; public only.
 2. It holds for the parameters of public functions, by a tag or by a link
    in the prose (proposed). Alternatives: classes only; tags only.
-3. `transaction` and `connection` of a function are left out (proposed).
-   Alternative: each function describes them, 89 descriptions more.
+3. `transaction` of a store function is left out, `connection` is not
+   (proposed). Alternative: each function describes both, 80 descriptions
+   more.
 4. The existing sources are described in one pass, package by package
    (proposed). Alternative: a list of excepted classes that shrinks with
    each change.
@@ -225,3 +266,6 @@ Each with the proposal this draft follows.
    test (proposed). Alternative: the blind reading alone finds it.
 6. The blind reading of the documentation is a step of the skills
    (proposed). Alternative: only on request, before a release.
+7. The functions of the three entry builders are described, the setters of
+   the other builders are not (proposed). Alternative: every builder, 212
+   descriptions more that repeat the `@property`.
