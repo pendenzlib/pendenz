@@ -12,6 +12,9 @@ import java.time.temporal.ChronoUnit
  * A five-field cron expression, see [Schedule.cron]. Fire times are local
  * times in [zone]; [calculateNextFireTime] walks the days from its argument on and takes
  * the first matching minute whose instant lies after the argument.
+ *
+ * @param expression minute, hour, day of month, month and day of week, separated by whitespace.
+ * @param zone the time zone the expression is meant in; a change of the clocks there moves the instants.
  */
 internal class CronSchedule(
     private val expression: String,
@@ -97,7 +100,17 @@ internal class CronSchedule(
 
     override fun toString(): String = "Schedule.cron(\"$expression\", $zone)"
 
-    /** The range and names of one field. */
+    /**
+     * The range and names of one field.
+     *
+     * @property name the name of the field in the message of a refusal, such as `month`.
+     * @property position where the field stands in the expression, counted from 0.
+     * @property min the smallest value the field takes.
+     * @property max the largest value the field takes.
+     * @property names the words that may stand for a value, in the order of the values; empty when only numbers are
+     *   allowed.
+     * @property firstNameValue the value of the first of [names]; the ones behind it count up.
+     */
     private class CronFieldDefinition(
         val name: String,
         val position: Int,

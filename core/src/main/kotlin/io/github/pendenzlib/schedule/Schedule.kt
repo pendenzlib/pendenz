@@ -21,11 +21,13 @@ public fun interface Schedule {
 
     public companion object {
         /**
-         * Fires at `anchor + n * interval`. Anchored rather than counted from
-         * the start, so that instances started at different moments agree:
-         * every fifteen minutes fires at :00, :15, :30 and :45 UTC. The fire times also reach back from the
-         * anchor: one that lies ahead does not hold the series until then. The recurrence of cycles
+         * Fires at `anchor + n * interval`. Anchored rather than counted from the start, so that instances started at
+         * different moments agree: every fifteen minutes fires at :00, :15, :30 and :45 UTC. The fire times also reach
+         * back from the anchor: the series also fires before an anchor that lies ahead. The recurrence of cycles
          * `CycleRecurrence.atInterval` differs in that, it starts no cycle before its anchor (ADR 0069).
+         *
+         * @param interval the time from one firing to the next; positive.
+         * @param anchor a time the series runs through; the start of 1970 in UTC by default.
          */
         @JvmStatic
         @JvmOverloads
@@ -65,7 +67,12 @@ public fun interface Schedule {
     }
 }
 
-/** [Schedule.every]. */
+/**
+ * [Schedule.every].
+ *
+ * @param interval the time from one firing to the next; positive.
+ * @param anchor a time the series runs through; it reaches back from there as well.
+ */
 private class IntervalSchedule(
     private val interval: Duration,
     private val anchor: Instant,
@@ -84,7 +91,13 @@ private class IntervalSchedule(
     override fun toString(): String = "Schedule.every($interval, anchor=$anchor)"
 }
 
-/** [Schedule.daily]. */
+/**
+ * [Schedule.daily].
+ *
+ * @param timeOfDay the local time of the firing; when a change of the clocks skips it, the firing is later by the
+ *   length of the gap.
+ * @param zone the time zone of [timeOfDay].
+ */
 private class DailySchedule(
     private val timeOfDay: LocalTime,
     private val zone: ZoneId,

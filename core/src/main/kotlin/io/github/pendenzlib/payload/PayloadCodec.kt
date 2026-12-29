@@ -11,12 +11,19 @@ import kotlinx.serialization.serializer
  * that prefer Jackson or a different wire format implement this interface.
  */
 public interface PayloadCodec<P : Any> {
+    /** @param payload the payload of a task, or the result of a handler where the codec is used for results. */
     public fun encode(payload: P): String
 
+    /** @param text what [encode] returned; a JSON column may give it back with other whitespace and order of keys. */
     public fun decode(text: String): P
 }
 
-/** JSON payloads through kotlinx-serialization. */
+/**
+ * JSON payloads through kotlinx-serialization.
+ *
+ * @param serializer writes and reads the payload; for a `@Serializable` class the generated one.
+ * @param json the format and its settings, such as whether unknown keys are ignored; `Json` by default.
+ */
 public class KotlinxJsonPayloadCodec<P : Any>(
     private val serializer: KSerializer<P>,
     private val json: Json = Json,
@@ -26,7 +33,11 @@ public class KotlinxJsonPayloadCodec<P : Any>(
     override fun decode(text: String): P = json.decodeFromString(serializer, text)
 
     public companion object {
-        /** Codec for any `@Serializable` type. */
+        /**
+         * Codec for any `@Serializable` type.
+         *
+         * @param json the format and its settings, such as whether unknown keys are ignored; `Json` by default.
+         */
         public inline fun <reified P : Any> of(json: Json = Json): KotlinxJsonPayloadCodec<P> =
             KotlinxJsonPayloadCodec(serializer<P>(), json)
     }

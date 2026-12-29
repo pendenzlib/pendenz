@@ -13,6 +13,10 @@ import java.time.Instant
  * The operations on the resources of a queue: limits, rates and blocks (ADR 0017, ADR 0035, ADR 0040). Read
  * from [io.github.pendenzlib.Pendenz.resources]; an operation whose table is not enabled on the builder throws
  * an [IllegalStateException] when it is called (ADR 0063).
+ *
+ * @param taskStore the store with the tables of limits, rates and blocks, of which each may be missing.
+ * @param clock tells which blocks are active and stamps the ones that are set.
+ * @param onBlocked called with a block once it has committed; tells the listener of the queue.
  */
 public class ResourceService internal constructor(
     private val taskStore: TaskStore<*>,
@@ -42,6 +46,8 @@ public class ResourceService internal constructor(
      * stops the resource: its tasks stay PENDING and running ones finish, until the limit is raised or
      * removed. Of several rows that match a resource the longest name wins, so a longer row with a limit
      * above 0 keeps its resources running beside a pattern at 0. See ADR 0017.
+     *
+     * @param maxRunning how many tasks of one resource may run at the same time; not negative.
      */
     public suspend fun setLimit(
         name: String,
@@ -58,6 +64,8 @@ public class ResourceService internal constructor(
     /**
      * Sets how many tasks of [name], an exact resource or a `LIKE` pattern, may be claimed within any window of
      * length [period]. See ADR 0040.
+     *
+     * @param maxStarts how many tasks of one resource may be claimed within one window; at least 1.
      */
     public suspend fun setRate(
         name: String,
@@ -85,6 +93,8 @@ public class ResourceService internal constructor(
      *
      * [name] is written as given. In a name that comes from data and is meant exactly, the caller escapes
      * `%`, `_` and the backslash with a backslash.
+     *
+     * @param reason why, for whoever reads the table and for the listener.
      */
     public suspend fun block(
         name: String,

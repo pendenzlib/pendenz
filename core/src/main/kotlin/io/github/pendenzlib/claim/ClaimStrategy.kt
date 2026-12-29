@@ -13,7 +13,11 @@ import io.github.pendenzlib.store.ClaimedTask
  * `FairClaimStrategy` is the default; `FifoClaimStrategy` is arrival order.
  */
 public interface ClaimStrategy {
-    /** Claims up to [ClaimRequest.limit] due tasks through [claimContext]. */
+    /**
+     * Claims up to [ClaimRequest.limit] due tasks through [claimContext].
+     *
+     * @param request how many tasks may be claimed and of which types, with the batch size of each.
+     */
     public fun <ID : Any> claim(
         claimContext: ClaimContext<ID>,
         request: ClaimRequest,
@@ -35,7 +39,7 @@ public interface ClaimContext<ID : Any> {
         limit: Int,
     ): List<ClaimedTask<ID>>
 
-    /** Claims up to [limit] of the oldest due tasks of [ClaimRequest.types], whatever their lane. */
+    /** Claims up to [limit] of the oldest due tasks of [ClaimRequest.taskTypes], whatever their lane. */
     public fun claimOldest(limit: Int): List<ClaimedTask<ID>>
 }
 
@@ -124,7 +128,11 @@ public class FairClaimStrategy : ClaimStrategy {
         }
     }
 
-    /** What one poll has claimed, and how many of its visits claimed nothing; both end it. */
+    /**
+     * What one poll has claimed, and how many of its visits claimed nothing; both end it.
+     *
+     * @param limit how many tasks the poll may claim at most.
+     */
     private class PollState<ID : Any>(
         private val limit: Int,
     ) {

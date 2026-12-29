@@ -15,6 +15,11 @@ import java.time.Instant
 /**
  * A schedule as registered on the builder: which type to enqueue with
  * which payload, and when (ADR 0033).
+ *
+ * @property name identifies the schedule in the table through the creator of its tasks; a new name starts a new series.
+ * @property taskType the type of the tasks it enqueues.
+ * @property payload the payload of every task it enqueues.
+ * @property schedule calculates the run time of the next task from the one before.
  */
 internal class RegisteredSchedule<P : Any>(
     val name: String,
@@ -93,7 +98,13 @@ internal object ScheduleCreatorUtils {
     }
 }
 
-/** An occurrence that was inserted, for the listener. */
+/**
+ * An occurrence that was inserted, for the listener.
+ *
+ * @property id the id the database gave the task.
+ * @property task the task as it was inserted, with a status reason when the [io.github.pendenzlib.HoldOnEnqueueRule] of
+ *   its type puts it ON_HOLD.
+ */
 internal class InsertedScheduleOccurrence<ID : Any>(
     val id: ID,
     val task: NewTask<ID>,
@@ -104,7 +115,12 @@ internal class InsertedScheduleOccurrence<ID : Any>(
     }
 }
 
-/** Keeps one open occurrence ahead per schedule (ADR 0033). */
+/**
+ * Keeps one open occurrence ahead per schedule (ADR 0033).
+ *
+ * @param taskStore where the occurrences are read and inserted.
+ * @property schedules the schedules of the queue; empty when none is registered.
+ */
 internal class ScheduleOccurrencePlanner<ID : Any>(
     private val taskStore: TaskStore<ID>,
     val schedules: List<RegisteredSchedule<*>>,

@@ -10,13 +10,20 @@ import kotlinx.serialization.json.JsonObject
  * exist. Registered on a [TaskType] per version step; see ADR 0010.
  */
 public fun interface PayloadMigrator {
-    /** Returns the column values of the next version. */
+    /**
+     * Returns the column values of the next version.
+     *
+     * @param columnValues the payload columns by name, as the version this migrator starts from wrote them.
+     */
     public fun migrate(columnValues: Map<String, Any?>): Map<String, Any?>
 
     public companion object {
         /**
          * A migrator for a JSON payload that works on the parsed document in
          * [column], `payload` by default, and leaves other columns alone.
+         *
+         * @param json the format that parses and writes the document; `Json` by default.
+         * @param rewrite returns the document of the next version for the one it is given.
          */
         @JvmStatic
         @JvmOverloads
@@ -39,6 +46,11 @@ public fun interface PayloadMigrator {
  * the task type, older with no migrator registered for a step, or older with
  * a migrator that failed, which is then the [cause]. The task fails at
  * once; the retry policy is not consulted.
+ *
+ * @property taskType the name of the task type whose payload cannot be read.
+ * @property storedVersion the version the payload was written with.
+ * @property supportedVersion the version the registered type writes and reads.
+ * @param cause what the migrator threw; null when there is no migrator for a step or the payload is newer.
  */
 public class UnsupportedPayloadVersionException
     @JvmOverloads

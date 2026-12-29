@@ -146,7 +146,15 @@ internal class ConnectionTimeLimiter {
     private fun resolveLimitMillis(limit: TransactionTimeLimit): Long =
         if (limit.duration.compareTo(LONGEST) >= 0) LONGEST.toMillis() else limit.duration.toMillis().coerceAtLeast(1)
 
-    /** The three limits of the server for one transaction, in milliseconds. */
+    /**
+     * The three limits of the server for one transaction, in milliseconds, each longer than zero: for the server,
+     * zero would be no limit.
+     *
+     * @property statementMillis how long one statement may run, `statement_timeout`.
+     * @property idleMillis how long the transaction may wait for its next statement,
+     *   `idle_in_transaction_session_timeout`.
+     * @property lockMillis how long a statement may wait for a lock, `lock_timeout`.
+     */
     private data class TransactionTimeoutConfig(
         val statementMillis: Long,
         val idleMillis: Long,

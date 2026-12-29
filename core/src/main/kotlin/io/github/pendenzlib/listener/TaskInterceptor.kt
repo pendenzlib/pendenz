@@ -30,6 +30,8 @@ public fun interface TaskInterceptor<ID : Any> {
      * Runs around one handler run. [proceed] runs the next interceptor, or
      * the handler when this is the innermost; call it with `withContext` to
      * change the coroutine context the handler runs in.
+     *
+     * @param context the task and its attempt, the same object the handler receives.
      */
     public suspend fun intercept(
         context: TaskContext<ID>,
@@ -37,7 +39,13 @@ public fun interface TaskInterceptor<ID : Any> {
     )
 }
 
-/** Runs one handler through the interceptors, outermost first, and checks each calls `proceed` once. */
+/**
+ * Runs one handler through the interceptors, outermost first, and checks each calls `proceed` once.
+ *
+ * @param interceptors the interceptors of the queue, the outermost first; not empty.
+ * @param taskContext handed to every interceptor; the handler gets the same one.
+ * @param handlerCall runs the handler, once the innermost interceptor has called `proceed`.
+ */
 internal class TaskInterceptorRunner<ID : Any>(
     private val interceptors: List<TaskInterceptor<ID>>,
     private val taskContext: TaskContext<ID>,

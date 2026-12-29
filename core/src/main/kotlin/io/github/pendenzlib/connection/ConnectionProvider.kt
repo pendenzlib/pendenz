@@ -104,6 +104,8 @@ private const val SET_READ_COMMITTED_SQL = "SET TRANSACTION ISOLATION LEVEL READ
  * `lock_timeout` for the transaction and [Connection.setNetworkTimeout] until
  * its end. Shorter values of the session and of the connection stay.
  *
+ * @param dataSource gives one connection per transaction; the connection is closed at the end, which returns it to a
+ *   pool.
  * @param dispatcher where the transactions run; by default up to 64 threads that handlers on
  *   `Dispatchers.IO` do not take. On a dispatcher whose threads handlers can block, a heartbeat
  *   waits for them, and the lock of a running task can expire.
