@@ -7,8 +7,9 @@
 
 An MCP server of `pendenz-mcp` shows an agent the tasks whose
 `created_by` is its actor (ADR 0021). A follow-up inherits the creator
-of its parent (ADR 0019), so the agent sees the follow-ups of its tasks
-as well, whatever their type.
+of its parent (ADR 0019), and so do the tasks of a cycle that a handler
+starts (ADR 0047). The agent therefore sees these tasks as well,
+whatever their type. Below, "follow-up" stands for both.
 
 Two texts of such a task pass a filter the application can set:
 `lastError`, of which nothing is shown by default, and `reason`, which
@@ -34,8 +35,9 @@ Three things follow from this:
   decides that the result does not count; the agent receives it, with
   the validator's reason beside it.
 - **Provenance is written for an audit.** ADR 0020 gives it to a person
-  who asks what produced a result: a model, the version of a rule set,
-  the address of a source.
+  who asks what produced a result, such as a model or the version of a
+  rule set. A handler may as well record the address of the service it
+  asked.
 
 `docs/agents.md` describes the rules for `reason` and `lastError` and
 does not mention the three values.
@@ -52,22 +54,36 @@ HTTP.
 | `list_tasks` | the follow-up with its preview, `Check account of Ada Miller` |
 | `get_task` of the follow-up | preview, the result with the account number, the provenance with the address of an internal host |
 | `get_task` of a task whose result was refused | `FAILED`, the validator's reason and the refused result |
-| the same after `restart` | `PENDING` and the refused result of the earlier run |
-| the same after `hold` and `complete` | `SUCCEEDED` and the refused result, no reason |
+| that task after `restart` | `PENDING` and the refused result of the earlier run |
+| that task after the restart, then `hold` and `complete` | `SUCCEEDED` and the refused result, no reason |
 
-Read from the code: the answer of an enqueue tool and `preview_<type>`
-show only the preview of a type that is exposed.
+A second throwaway test on the same day, against the same commit and
+version, with a type exposed as a tool and an `enqueueGate` that refuses
+it:
+
+| Call | What the agent received |
+|---|---|
+| the enqueue tool | the error that the type is not accepted at the moment |
+| the enqueue tool, payload that does not decode | the message of the codec, with the path of the field and the type it expects |
+| `preview_<type>` | the preview |
+| `get_task` of a task whose validator refused with `score 3 for CH93 0076` | that text as `reason`, beside the refused result |
+| `get_task` with a `reasonTextFilter` that throws | the general error of the server, without the message of the exception; one entry at ERROR |
+
+Read, not measured: the tasks of a cycle that a handler starts inherit
+the creator (ADR 0047), and the answer of an enqueue tool and
+`preview_<type>` show only the preview of a type that is exposed.
 
 ## Decision
 
-The data of a task is shown to an agent only when its type is exposed
-with `tool(...)`. For an exposed type, the result and the provenance
-each pass a filter: by default the agent reads the result of a task that
-succeeded, and no provenance.
+The data of a task is shown to an agent only when the application named
+its type on the server: with `tool(...)`, or with `readableType(...)` for
+a type the agent reads and does not enqueue. For such a type, the result
+and the provenance each pass a filter: by default the agent reads the
+result of a task that succeeded, and no provenance.
 
-### A type that is not exposed
+### A type that is not named
 
-For a task whose type has no tool on this server, `get_task` leaves out
+For a task whose type is not named on this server, `get_task` leaves out
 `result`, `provenance` and `preview`, and `list_tasks` leaves out
 `preview`. The filters below are not asked for such a task. The agent
 still sees that the task exists: id, type, status, attempts, times,
@@ -75,10 +91,27 @@ correlation and parent.
 
 The type is compared by its name, as stored in the row.
 
-An application that wants the agent to read the result of a follow-up
-exposes its type. If the agent is not meant to enqueue it, the
-`enqueueGate` refuses that type (ADR 0052). The tool is then listed and
-answers every call with an error.
+### A type that is only read
+
+```kotlin
+PendenzMcp.create(pendenz, IdType.BIGINT, actor = "ticket-agent") {
+    tool(replyType, "Sends a reply to a ticket.", JsonSchemaGenerator.generate<Reply>())
+    readableType(checkAccountType)
+}
+```
+
+`PendenzMcp.Builder.readableType(type)` adds no tool. `get_task` and
+`list_tasks` show the tasks of the type as those of an exposed one, with
+the same filters.
+
+- The type has to be registered at the queue as the same instance, as
+  for `tool(...)`; otherwise the call throws an
+  `IllegalArgumentException`.
+- A type is named once. A second `readableType` for it, or one beside a
+  `tool` for it in either order, throws an `IllegalArgumentException`,
+  as a second `tool` does today.
+- It widens no access to rows: the agent reads the tasks its actor
+  created, and no others of the type.
 
 ### The result
 
@@ -120,12 +153,19 @@ shows one pair, such as the version of the rules, returns that pair.
 
 ### The preview
 
-The preview of an exposed type is shown as today and has no filter. For
-such a type `preview_<type>` computes it from arguments the agent
-chooses, so a filter on the stored preview would not keep its wording
-from the agent. A follow-up of an exposed type is the exception: its
-payload comes from a handler, and its preview is shown. See the open
-decisions.
+The preview of a type that is named is shown as today and has no filter.
+For an exposed type `preview_<type>` computes it from arguments the
+agent chooses, so a filter on the stored preview would not keep its
+wording from the agent. The payload of a follow-up comes from a handler;
+its preview is shown too when its type is named.
+
+### The description of `get_task`
+
+The description tells the model when there is a result, so that it does
+not ask again for one that will not come: the result of a task is shown
+once the task has succeeded, and some types of task show no result at
+all. The text is the same whatever filters the application sets. It no
+longer names the provenance.
 
 ### A filter that fails
 
@@ -138,28 +178,40 @@ answer.
 
 - Which tasks an agent sees: those created by its actor. A task of
   another creator is answered as one that does not exist.
-- `reason` and `lastError` with their filters and defaults, for exposed
-  types and others. The reason of a hold or a hand-over of a follow-up
-  that is not exposed is shown as today; a filter can decide over
-  `task.type`.
-- The names of types that are not exposed. `get_task` and `list_tasks`
-  show the type of a follow-up.
+- `reason` and `lastError` with their filters and defaults, for every
+  type. The reason of a hold or a hand-over of a follow-up whose type is
+  not named is shown as today; a filter can decide over `task.type`.
+- The reason a validator gives for a refused result. It is shown by
+  default, although the result is not: it tells the agent what was
+  wrong. A validator that quotes the result in its reason therefore
+  shows that part of it.
+- The type of every task the agent sees. `get_task` and `list_tasks`
+  show it for a follow-up whose type the server does not name as well.
 - What is stored. The columns, the generated views, the API of the core
   and the listener do not change; the rules apply to the answers of the
   tools alone.
-- What an exposed handler writes into a result that succeeds. The
-  library does not look into the document.
+- What the handler of a named type writes into a result that succeeds.
+  The library does not look into the document.
 
 ### Tests
 
 In `McpEndToEndTest`, against PostgreSQL and a worker:
 
-- `get_task`, follow-up of a type that is not exposed, finished with
+- `get_task`, follow-up of a type that is not named, finished with
   result, provenance and preview: status and type, none of the three;
   the same with both filters set to `EVERYTHING`;
+- `get_task`, task of a cycle that a handler of the agent's task started,
+  type not named: the same;
+- `get_task`, follow-up of a type that is not named, on hold: its reason;
 - `list_tasks`, own task with a preview and a follow-up of a type that
-  is not exposed: the preview of the first only;
-- `get_task`, follow-up of an exposed type: its result;
+  is not named: the preview of the first only;
+- `get_task`, follow-up of a type named with `readableType`: its result
+  and its preview; `list_tasks`: its preview;
+- the tools of a server with a `readableType`: none for that type;
+- `get_task`, task of a readable type that another actor created: the
+  error for an unknown id;
+- `readableType` for a type that is not registered, named twice, or
+  exposed with `tool` before or after: an `IllegalArgumentException`;
 - `get_task`, exposed type, `SUCCEEDED`: the result, no provenance;
 - `get_task`, result refused: `FAILED`, the reason, no result; with
   `AgentResultFilter.EVERYTHING` also the result;
@@ -172,7 +224,11 @@ In `McpEndToEndTest`, against PostgreSQL and a worker:
 - `get_task`, a filter that throws: the general error without the
   message of the exception.
 
-In `PendenzMcpFromJavaTest`: both filters set from a lambda.
+In `PendenzMcpFromJavaTest`: both filters set from a lambda, and
+`readableType`.
+
+The test `get_task - task the worker finished - SUCCEEDED with result
+and provenance` states the default of today and changes with it.
 
 ## Rejected alternatives
 
@@ -180,17 +236,17 @@ In `PendenzMcpFromJavaTest`: both filters set from a lambda.
   the result, the preview and the provenance of every type that can
   follow an agent's task, and check again when a handler gets a new
   follow-up. The only means against a finding would be to store less.
-- **Hide follow-ups of types that are not exposed altogether.** The
-  agent could no longer see that work it started still runs, which
-  ADR 0021 names as a purpose of `list_tasks`.
+- **Hide follow-ups of types that are not named altogether.** The agent
+  could no longer see that work it started still runs. To put work into
+  the queue and follow it is what ADR 0021 built the module for.
 - **Show no result by default, as for `lastError`.** An exception text
   is written without a reader in mind; a result is what the handler of
   an exposed type was asked for. An agent that enqueues a task to get an
   answer would need a setting for the ordinary case.
 - **Filters alone, asked for every type.** A filter written for the
   exposed types, such as one that removes a field, would let the result
-  of any other type through unless it names the types. The rule by
-  exposure needs no knowledge of the follow-ups.
+  of any other type through unless it checks the type. The rule by the
+  named types needs no knowledge of the follow-ups.
 - **One filter for the whole answer**, from `TaskRecord` to a JSON
   object. It would replace four rules by one, but an application that
   changes one value would write the others again, and the shape of the
@@ -198,41 +254,50 @@ In `PendenzMcpFromJavaTest`: both filters set from a lambda.
 - **A setting per type on `tool(...)`.** The function has four
   parameters and overloads for Java. A filter receives the task and can
   decide over `task.type`.
-- **A second way to name a type, readable but not enqueueable**, such
-  as `readableType(type)`. It would avoid the tool that always refuses.
-  No application has asked for it, and it can be added without a break.
+- **No `readableType`; the application exposes the type and refuses it
+  with `enqueueGate`.** The agent would get a tool that always fails,
+  the schema of a payload it never sends and, as measured, a
+  `preview_<type>` that answers although the gate is closed.
+- **A sign in the answer that a value was left out.** It would tell the
+  agent that the data exists. The description of the tool says when a
+  result is shown.
 
 ## Consequences
 
 - An agent that reads the result, the preview or the provenance of a
-  follow-up of a type that is not exposed no longer gets them. The
-  application exposes the type, or the agent does without.
+  follow-up whose type is not named no longer gets them, until the
+  application names the type with `readableType`.
+- An application that removes a `tool(...)` also takes the results and
+  previews of the finished tasks of that type from the agent.
+  `readableType` in its place keeps them, as long as the type is
+  registered at the queue. `enqueueGate` stops the enqueueing and leaves
+  the type exposed.
+- Two servers with the same actor may name different types; each shows
+  the data of its own.
 - An agent that reads provenance, or a refused result to correct it,
   needs `provenanceFilter` or `resultFilter`. The validator's reason
-  stays visible by default.
+  stays visible by default, with whatever it quotes.
 - The answer gives no sign that a value was left out: a task without a
   result and one whose result is not shown look the same. The status
   tells whether the task succeeded.
-- A tool exposed only to make its type readable is in the list of tools
-  the model sees, and a call of it is refused.
 - `pendenz-mcp` gains `AgentResultFilter`, `AgentProvenanceFilter` and
-  two setters on `PendenzMcp.Builder`; no signature changes. The change
-  of the defaults is a break in behaviour and is listed as one in the
-  changelog.
+  three functions on `PendenzMcp.Builder`; no signature changes. The
+  change of the defaults is a break in behaviour and is listed as one in
+  the changelog.
 - No additional statement: the filters work on the row `get_task` has
   read.
-- `docs/agents.md` describes what `get_task` and `list_tasks` show, the
-  section "Sensitive data" of the guide names agents as readers, and the
-  description of the tool `get_task` no longer promises the provenance.
-  ADR 0021 gets a note that refers here.
+- `docs/agents.md` describes what `get_task` and `list_tasks` show and
+  says that a validator's reason reaches the agent, so it should not
+  quote what the agent may not read. The section "Sensitive data" of the
+  guide names agents as readers. ADR 0021 gets a note that refers here.
 
 ## Open decisions
 
 Each with the proposal this draft follows.
 
-1. A type that is not exposed: its result, provenance and preview are
-   not shown, whatever the filters say (proposed); or the filters are
-   asked for it too; or only the documentation changes.
+1. A type that is not named: its result, provenance and preview are not
+   shown, whatever the filters say (proposed); or the filters are asked
+   for it too; or only the documentation changes.
 2. The default for the result: shown while the task is `SUCCEEDED`
    (proposed); everything, as today; or nothing.
 3. The default for the provenance: nothing (proposed); or everything, as
@@ -241,11 +306,18 @@ Each with the proposal this draft follows.
    it stays hidden, which would need a mark in the row, since `complete`
    removes the reason.
 5. The preview has no filter (proposed); or an `AgentPreviewFilter`,
-   which would matter for a follow-up of an exposed type, whose payload
-   the handler wrote.
-6. The reason of a type that is not exposed is shown as ADR 0056 decided
-   (proposed); or it is left out with the other three. A validator or a
-   handler can quote data in it, but the agent would no longer learn why
-   its follow-up is on hold.
-7. The names `AgentResultFilter`, `AgentProvenanceFilter`, `resultFilter`,
-   `provenanceFilter` and `OF_SUCCEEDED_TASKS` (proposed).
+   which would matter for a follow-up of a named type, whose payload the
+   handler wrote.
+6. The reason of a type that is not named is shown as ADR 0056 decided
+   (proposed); or it is left out with the other three. A handler can
+   quote data in it, but the agent would no longer learn why its
+   follow-up is on hold.
+7. The validator's reason for a refused result is shown by default,
+   although the result is not (proposed); or it is left out with the
+   result, which would keep from the agent what to correct.
+8. `readableType(type)` for a type that is read and not enqueued
+   (proposed); or such a type is exposed and refused with `enqueueGate`,
+   with the disadvantages named above.
+9. The names `AgentResultFilter`, `AgentProvenanceFilter`, `resultFilter`,
+   `provenanceFilter`, `readableType` and `OF_SUCCEEDED_TASKS`
+   (proposed).
