@@ -607,6 +607,7 @@ class NameRulesTest {
                 "internal fun deleteBlocks() { val deletedBlockCount = 1 }",
                 "internal class CycleRecord(val paused: Boolean, val enabled: Boolean)",
                 "internal fun interceptTask(proceed: () -> Unit) {}",
+                "internal class JitterRunner(seed: Long) { private val speed = 1 }",
                 "class Retention { companion object { fun byStatus(succeeded: Retention, failed: Retention) {} } }",
                 "internal class ResourceRate { override fun equals(other: Any?): Boolean = false }",
                 "internal fun releaseTasks() { val (released, changed) = 1 to 2 }",

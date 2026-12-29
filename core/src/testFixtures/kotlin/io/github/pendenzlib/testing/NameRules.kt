@@ -272,6 +272,9 @@ object NameRules {
     /** The words of two columns, and the function an interceptor calls (ADR 0088). */
     val EXCEPTED_PARTICIPLES: Set<String> = setOf("paused", "enabled", "proceed")
 
+    /** Words that end in `ed` and are nouns or numbers, so that they name a value alone (ADR 0088). */
+    private val NOUNS_IN_ED: Set<String> = setOf("feed", "hundred", "need", "seed", "speed")
+
     /** The words `Retention.byStatus` is called with (ADR 0071). */
     private val RETENTION_STATUSES = setOf("succeeded", "failed", "cancelled")
 
@@ -529,7 +532,10 @@ object NameRules {
         outerTypes: List<String>,
     ): String? {
         val isBare = name in BARE_ADJECTIVES || (name.endsWith("ed") && name.none { it.isUpperCase() })
-        val isExcepted = name in EXCEPTED_PARTICIPLES || ("Retention" in outerTypes && name in RETENTION_STATUSES)
+        val isExcepted =
+            name in EXCEPTED_PARTICIPLES ||
+                name in NOUNS_IN_ED ||
+                ("Retention" in outerTypes && name in RETENTION_STATUSES)
         return "the $kind $name is a participle or an adjective alone".takeIf { isBare && !isExcepted }
     }
 
