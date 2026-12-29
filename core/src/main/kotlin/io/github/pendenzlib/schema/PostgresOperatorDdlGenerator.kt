@@ -23,6 +23,10 @@ public object PostgresOperatorDdlGenerator {
      * task that is `ON_HOLD`, with the reason in its status reason column
      * (ADR 0054, ADR 0056).
      *
+     * `_stuck` also lists `RUNNING` tasks without a deadline for their lock, whatever [stuckTolerance] is and with
+     * a null `lock_overdue_duration`. A worker neither writes such a row nor takes it up; it comes from SQL of the
+     * application or an operator (ADR 0091).
+     *
      * @param taskTable the table the views read; they are named after it.
      */
     @JvmStatic
@@ -48,7 +52,8 @@ public object PostgresOperatorDdlGenerator {
             |    now() - ${columns.lockedUntil} AS lock_overdue_duration, ${columns.attempts}
             |FROM $quotedTable
             |WHERE ${columns.status} = '${TaskStatus.RUNNING.name}'
-            |  AND ${columns.lockedUntil} < now() - interval '${stuckTolerance.seconds} seconds';
+            |  AND (${columns.lockedUntil} IS NULL
+            |    OR ${columns.lockedUntil} < now() - interval '${stuckTolerance.seconds} seconds');
             |
             |CREATE VIEW ${quoteViewName("_on_hold")} AS
             |SELECT ${columns.id}, ${columns.type}, ${columns.status}, ${columns.lane}, ${columns.priority},

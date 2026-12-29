@@ -219,9 +219,9 @@ restarted long after it was created is listed at its first deferral.
 
 Running tasks whose worker stopped sending heartbeats. Each claim and each
 heartbeat writes the lock's deadline into `locked_until`; once it has passed,
-the next poll of a worker for the task's type records the attempt as failed
-and the retry policy takes over. Rows that stay here have no live worker for
-their type, or their table does not take the failed attempt: a worker then
+one of the next polls of a worker for the task's type records the attempt as
+failed and the retry policy takes over. Rows with a deadline that stay here
+have no live worker for their type, or their table does not take the failed attempt: a worker then
 logs the exception of the write and reports the row to
 `TaskListener.onExpiredLockNotRecorded`
 ([ADR 0049](adr/0049-an-expired-lock-that-cannot-be-recorded.md)).
@@ -229,7 +229,56 @@ logs the exception of the write and reports the row to
 ```sql
 SELECT id, task_type, locked_by, locked_until, attempts
 FROM pendenz_task
-WHERE status = 'RUNNING' AND locked_until < now();
+WHERE status = 'RUNNING' AND (locked_until < now() OR locked_until IS NULL);
+```
+
+A row without `locked_until` was written by SQL, not by a worker, and no
+worker takes it up; see the next recipe.
+
+## Release a running task without a deadline
+
+A task that is `RUNNING` without `locked_until`, and that no worker is
+running, stays as it is
+([ADR 0091](adr/0091-a-running-task-without-a-deadline.md)): its lock never
+expires, `restart`, `complete` and `hold` refuse it, and it holds the slot
+of its resource. Workers do not write such a row. Other SQL does when it
+sets a task `RUNNING` without a deadline, or clears `locked_until` and
+leaves the status. SQL that sets a task `RUNNING` sets `locked_until` as
+well.
+
+The statements are for a task nobody works on; `locked_by`, where it is
+set, names the worker that had it. A worker that is alive and still runs
+the task writes a new deadline with its next heartbeat, and no statement
+is needed. Run before that, a statement can let the task start a second
+time beside the first handler, which the heartbeat then cancels.
+
+To record the run as a failed attempt, let the lock expire. One of the next
+polls of a worker that registers the type records it, and the retry policy
+decides what comes next. Without such a worker the row stays:
+
+```sql
+UPDATE pendenz_task
+SET locked_until = now()
+WHERE id = 42 AND status = 'RUNNING' AND locked_until IS NULL;
+```
+
+To run the task again whatever the retry policy says:
+
+```sql
+UPDATE pendenz_task
+SET status = 'PENDING', locked_by = NULL, locked_until = NULL, version = version + 1
+WHERE id = 42 AND status = 'RUNNING' AND locked_until IS NULL;
+```
+
+`cancel` is no way out while `locked_by` names a worker that is gone: the
+task is `CANCELLED` and keeps the lock, so `restart` refuses it, and a planned cycle behind
+its cycle does not start. For a task that was cancelled in this state,
+clear the lock:
+
+```sql
+UPDATE pendenz_task
+SET locked_by = NULL, version = version + 1
+WHERE id = 42 AND status = 'CANCELLED' AND locked_until IS NULL;
 ```
 
 ## Which open transactions hold back a vacuum?
@@ -922,7 +971,10 @@ table. `pendenz_task_failures` groups failed tasks by type, error and
 status reason, so results a validator refused for one reason are one row;
 `pendenz_task_stuck` lists running tasks whose lock expired more than five
 minutes ago (the period is a parameter), with the time since then in
-`lock_overdue_duration`; `pendenz_task_on_hold` lists
+`lock_overdue_duration`, and at once those without `locked_until`, for
+which the duration is null
+([how to release one](#release-a-running-task-without-a-deadline));
+`pendenz_task_on_hold` lists
 every task that is `ON_HOLD`, with the reason in `status_reason`.
 Failed tasks are finished and appear in `pendenz_task_failures` only.
 

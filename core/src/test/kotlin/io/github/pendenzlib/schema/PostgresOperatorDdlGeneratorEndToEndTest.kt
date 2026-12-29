@@ -194,6 +194,40 @@ class PostgresOperatorDdlGeneratorEndToEndTest {
             }
 
         @Test
+        fun `stuck view - RUNNING without a deadline - is listed without a duration`() =
+            runBlocking<Unit> {
+                // Arrange
+                val id = pendenz.enqueue(greetType, Greeting("Ada"))
+                db.sql("UPDATE $t SET status = 'RUNNING', locked_by = 'w', locked_until = NULL WHERE id = $id")
+
+                // Act
+                val listed =
+                    db.count(
+                        """SELECT count(*) FROM "${table.name}_stuck" """ +
+                            "WHERE id = $id AND locked_until IS NULL AND lock_overdue_duration IS NULL",
+                    )
+
+                // Assert
+                assertThat(listed).isEqualTo(1)
+            }
+
+        @Test
+        fun `stuck view - PENDING without a deadline, RUNNING expired within the tolerance - lists neither`() =
+            runBlocking<Unit> {
+                // Arrange
+                pendenz.enqueue(greetType, Greeting("Ada"))
+                val recent = pendenz.enqueue(greetType, Greeting("Bob"))
+                db.sql(
+                    "UPDATE $t SET status = 'RUNNING', locked_by = 'w', " +
+                        "locked_until = now() - interval '1 minute' WHERE id = $recent",
+                )
+
+                val stuck = db.count("""SELECT count(*) FROM "${table.name}_stuck"""")
+
+                assertThat(stuck).isZero()
+            }
+
+        @Test
         fun `on_hold view - task held by the rule, with a preview - shows the preview and the reason`() =
             runBlocking<Unit> {
                 // Arrange
