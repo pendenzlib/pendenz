@@ -1,6 +1,6 @@
 # The pause of a queue
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-29
 
 ## Context
@@ -459,36 +459,18 @@ that needs the queue at rest uses `runPending`.
   while", the privileges, the recipe), `concepts.md`, `upgrading.md`, and
   notes in ADR 0057 and ADR 0063.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-29)
 
-Each with the proposal this draft follows.
+All as proposed.
 
-1. **Planned cycles of a paused type.** Not started (proposed), so that a
-   migration meets no query of the application and a cycle selects its
-   rows when they can run. Or started, with their tasks waiting.
-2. **What a pause covers.** The whole queue and single types in one table
-   (proposed), or only one of the two.
-3. **The mark for the whole queue.** `*` in the type column (proposed), or
-   a separate column or table.
-4. **The queue at rest.** A recipe in SQL (proposed), or a call such as
-   `pauses.awaitRest(timeout)`, which would need the table lock behind the
-   store interface and a meaning in memory.
-5. **A second pause.** The first row stays and the call returns false
-   (proposed), or the later reason and actor overwrite it, or several
-   named pauses per type that all have to be lifted.
-6. **An end time.** None (proposed), or an optional `paused_until` as a
-   block has. A pause that ends by itself during a migration that takes
-   longer starts the handlers in the middle of it.
-7. **A listener event for pause and resume.** None (proposed), as for
-   limits; the row names the actor while it exists. Or an event as for a
-   block, which a row written with SQL would not cause.
-8. **A gauge for paused types in `pendenz-micrometer`.** Not in this
-   decision (proposed), or together with it.
-9. **An unknown type in the table.** Not reported (proposed), or a `WARN`,
-   which would also appear for the types of another queue on the table.
-10. **The time in `paused_at`.** The clock of the queue for a pause through
-    the API (proposed), as for a block, or `now()` of the database for
-    every pause.
-11. **`pauseType` for a type that is not registered.** Refused (proposed),
-    as by `setExecutionTimeout`, or taken by its name, so that an operator
-    console without the types can call it.
+1. A planned cycle of a paused type is not started.
+2. A pause covers the whole queue or one type, in one table.
+3. `*` in the type column stands for the whole queue.
+4. The queue is brought to rest with a recipe in SQL; there is no call.
+5. A second pause leaves the first row as it is and returns false.
+6. A pause has no end time.
+7. The listener hears of neither pause nor resume.
+8. `pendenz-micrometer` gets no gauge for paused types.
+9. A type in the table that no queue registers is not reported.
+10. `paused_at` is the clock of the queue for a pause through the API.
+11. `pauseType` refuses a type that is not registered.

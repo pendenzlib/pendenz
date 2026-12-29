@@ -1050,3 +1050,7 @@ Amended with ADR 0074 (2026-12-23): a start also fails when the source
 answers with a query without a resource expression and the type derives
 its resource from the payload. The cycle stays `PLANNED` and is tried
 again, as for a source that throws.
+
+Note of 2026-12-29: [ADR 0087](0087-the-pause-of-a-queue.md) adds a pause
+of a task type and of the whole queue. The pass for cycles starts no
+planned cycle of a paused type; the cycle stays `PLANNED`.

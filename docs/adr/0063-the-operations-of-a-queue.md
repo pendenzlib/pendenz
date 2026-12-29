@@ -543,3 +543,6 @@ where this decision said "a block".
 
 Note of 2026-12-24: [ADR 0075](0075-the-list-of-cycles.md) adds the list
 of cycles this decision left out, `cycles.read(CycleQuery)`.
+
+Note of 2026-12-29: [ADR 0087](0087-the-pause-of-a-queue.md) adds a third
+property beside `cycles` and `resources`: `pauses`, a `PauseService`.
