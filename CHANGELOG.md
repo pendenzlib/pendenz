@@ -1244,9 +1244,11 @@ Before 1.0, a minor version may break the API; every break is named here.
   the preview, of a task whose type the server names neither with
   `tool(...)` nor with `readableType(...)`, such as a follow-up of
   another type. For the other types `get_task` shows the result only
-  while the task is `SUCCEEDED`, so no longer one the validator refused,
-  and no provenance. `readableType`, `AgentResultFilter.EVERYTHING` and
-  `AgentProvenanceFilter.EVERYTHING` bring back what was shown before.
+  while the task is `SUCCEEDED`, so no longer one the validator refused
+  unless an operator completes the task, and no provenance.
+  `readableType`, `AgentResultFilter.EVERYTHING` and
+  `AgentProvenanceFilter.EVERYTHING` bring back what was shown before, for
+  the types registered at the queue.
 - **`enqueue`, `cycles.start` and `cycles.plan` refuse a `createdBy`
   that starts with `recurrence:`** with an `IllegalArgumentException`, as
   they refuse `schedule:`; the prefix marks the cycles of a recurrence
@@ -1321,6 +1323,9 @@ Before 1.0, a minor version may break the API; every break is named here.
   quoted the refused row, or named the host and port of the database. The
   agent reads `the call failed on the server; the error is in its log`,
   as for any other failure, and the exception is logged at ERROR.
+- An MCP tool call in which the application's code throws an `Error`, such
+  as a preview with a forgotten `TODO()`, no longer hands the agent its
+  message. It is answered and logged like any other failure (ADR 0090).
 - A worker that was stopped after a running task had been cancelled
   and before its next heartbeat left the lock on the cancelled row
   when the stop ended the handler. The row kept its resource slot

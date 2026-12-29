@@ -55,7 +55,7 @@ internal object ToolJsonUtils {
             parentId?.let { put("parentId", it.toString()) }
         }
 
-    /** A stored result is JSON; should a filter return something else, it goes out as text. */
+    /** What PostgreSQL stored is JSON; what else a filter or the in-memory store returns goes out as text. */
     private fun toJsonElement(json: String): JsonElement =
         runCatching { Json.parseToJsonElement(json) }.getOrNull()?.takeIf(::isStrictJson) ?: JsonPrimitive(json)
 

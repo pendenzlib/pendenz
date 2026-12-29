@@ -302,7 +302,9 @@ internal class TaskToolFactory<ID : Any>(
      * reply that says nothing about the cause. That includes the checked
      * exceptions Kotlin does not declare, above all the SQLException of the
      * driver: past this point the SDK would answer with its message, which
-     * names tables and hosts and quotes rows.
+     * names tables and hosts and quotes rows. An `Error` is no exception to
+     * this: a filter or a preview of the application throws one with a
+     * forgotten `TODO()`.
      */
     @Suppress("TooGenericExceptionCaught")
     private fun runToolCall(block: () -> JsonObject): ToolReply =
@@ -314,8 +316,8 @@ internal class TaskToolFactory<ID : Any>(
             Thread.currentThread().interrupt()
             log.error("MCP tool call failed", exception)
             ToolReply.serverFailure()
-        } catch (exception: Exception) {
-            log.error("MCP tool call failed", exception)
+        } catch (failure: Throwable) {
+            log.error("MCP tool call failed", failure)
             ToolReply.serverFailure()
         }
 

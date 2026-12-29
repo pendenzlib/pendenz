@@ -613,6 +613,32 @@ class McpEndToEndTest {
         }
 
         @Test
+        fun `preview tool - preview that throws an Error - the general error without the message of the Error`() {
+            // Arrange
+            val brokenType =
+                TaskType.withJsonPayload<Reply>("broken-reply", preview = { throw NotImplementedError("host db-7") })
+            val pendenz =
+                Pendenz.create(table) {
+                    dataSource(db.dataSource)
+                    register(brokenType) { _, _ -> }
+                }
+            val client =
+                client(
+                    PendenzMcp
+                        .create(pendenz, IdType.BIGINT, AGENT) {
+                            tool(brokenType, "Sends a reply.", JsonSchemaGenerator.generate<Reply>())
+                        }.also { closeables += it },
+                )
+
+            // Act
+            val answer = client.call("preview_broken-reply", """{"payload": {"ticketId": 42, "text": "Hi"}}""")
+
+            // Assert
+            assertThat(answer.isError).isTrue()
+            assertThat(answer.text("error")).isEqualTo("the call failed on the server; the error is in its log")
+        }
+
+        @Test
         fun `preview tool - reason that quotes line breaks of the input - one line in the log, whole in the answer`() {
             // Arrange
             val client = clientOfQuotingPreview()

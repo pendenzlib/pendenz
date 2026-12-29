@@ -354,6 +354,39 @@ class TaskDisclosureEndToEndTest {
                 assertThat(answer.body["result"]).isEqualTo(JsonPrimitive(text))
             }
 
+        @ParameterizedTest
+        @ValueSource(strings = ["3", "-0.5e+3", "true", "false", "null", "\"done\"", """[1,"b",null]"""])
+        fun `get_task - resultFilter that returns a JSON value - that value, not a string`(text: String) =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val client = client(pendenz) { resultFilter { text } }
+                val id = reply(pendenz, client)
+
+                // Act
+                val answer = client.getTask(id)
+
+                // Assert
+                assertThat(answer.isError).isFalse()
+                assertThat(answer.body["result"].toString()).isEqualTo(text)
+            }
+
+        @Test
+        fun `get_task - resultFilter that throws an Error - the general error without the message of the Error`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val client = client(pendenz) { resultFilter { throw NotImplementedError("no key for CH93 0076") } }
+                val id = reply(pendenz, client)
+
+                // Act
+                val answer = client.getTask(id)
+
+                // Assert
+                assertThat(answer.isError).isTrue()
+                assertThat(answer.text("error")).isEqualTo("the call failed on the server; the error is in its log")
+            }
+
         @Test
         fun `get_task - resultFilter that throws - the general error without the message of the exception`() =
             runBlocking<Unit> {
