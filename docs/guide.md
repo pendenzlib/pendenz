@@ -1742,10 +1742,11 @@ on a view without the payload, instead of on the table.
   leaves that detail out, see
   [When the outcome cannot be written](#when-the-outcome-cannot-be-written).
   The reason of a hand-over is logged too, at `INFO`.
-- An agent: `get_task` of `pendenz-mcp` returns the result, the
-  provenance and the preview of the tasks the agent created and of their
-  follow-ups. `errorTextFilter` and `reasonTextFilter` do not apply to
-  these three, see [`agents.md`](agents.md).
+- An agent: `pendenz-mcp` shows it the preview of the tasks it created
+  and of their follow-ups, and their result once they succeeded, when the
+  server names their type. `resultFilter`, `provenanceFilter`,
+  `reasonTextFilter` and `errorTextFilter` change what it reads, see
+  [`agents.md`](agents.md#what-the-agent-reads-of-a-task).
 
 ## Payload versions
 

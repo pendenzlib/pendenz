@@ -310,3 +310,34 @@ All nine as proposed.
 9. The names are `AgentResultFilter`, `AgentProvenanceFilter`,
    `resultFilter`, `provenanceFilter`, `readableType` and
    `OF_SUCCEEDED_TASKS`.
+
+Noted during implementation (2026-12-29):
+
+- `AgentTextFilterPair`, the internal class of the two filters, is
+  replaced by `TaskDisclosureConfig`, which holds the four filters and the
+  names of the disclosed types. The constructor of `PendenzMcp` is at the
+  limit detekt sets, so the filters travel as one value.
+- A type named twice is refused with one message for every combination of
+  `tool` and `readableType`; it says to name the type once. The message for
+  a second `tool` was "is exposed twice" before.
+- `readableType` takes a `TaskType<*>`; it needs neither schema nor codec.
+- The description of `get_task` says that some types show no result or
+  preview. It says "a task you created or a follow-up of it" where it
+  said "a task you created".
+- Text a filter returns is checked before it is shown as JSON. The parser
+  of kotlinx-serialization takes a word without quotes, such as
+  `withheld`, for a value and writes it back without quotes, so the
+  answer would not have been JSON. A stored result cannot be such a text,
+  since the column is `jsonb`. It is shown as a JSON string now.
+- A restarted task that is held and completed before it runs again shows
+  the result of its earlier run, an accepted one as well: `complete` keeps
+  the result column.
+- `get_task` names `list_tasks` as a source of ids beside the enqueue
+  tools, since no enqueue tool returns the id of a follow-up.
+- The tests stand in `TaskDisclosureEndToEndTest`, apart from
+  `McpEndToEndTest`, and run the tasks with `runPending`. The refusals of
+  `readableType` are in `PendenzMcpTest`.
+- The answer of an enqueue tool did not change: the type of its task is
+  always exposed.
+- Not tested: a restarted task while it is `RUNNING`. The default filter
+  compares the status with `SUCCEEDED` and treats every other alike.
