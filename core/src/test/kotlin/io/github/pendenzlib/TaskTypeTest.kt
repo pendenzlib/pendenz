@@ -17,6 +17,20 @@ class TaskTypeTest {
     )
 
     @Test
+    fun `task type - name with half of a surrogate pair - throws IllegalArgumentException naming the surrogate`() {
+        assertThatThrownBy { TaskType.withJsonPayload<Greeting>("greet \ud83d") }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("surrogate")
+    }
+
+    @Test
+    fun `task type - name with a whole surrogate pair - keeps the name`() {
+        val taskType = TaskType.withJsonPayload<Greeting>("greet \ud83d\ude00")
+
+        assertThat(taskType.name).isEqualTo("greet \ud83d\ude00")
+    }
+
+    @Test
     fun `task type - execution timeout below a millisecond - throws IllegalArgumentException naming it`() {
         assertThatThrownBy { TaskType.withJsonPayload<Greeting>("greet", executionTimeout = Duration.ofNanos(999_999)) }
             .isInstanceOf(IllegalArgumentException::class.java)

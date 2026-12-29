@@ -24,7 +24,8 @@ import java.time.Duration
  * refused, because its hold rule and mapping are not the ones checked
  * at registration (ADR 0018).
  *
- * @property name stored in the type column; stable, part of the schema contract.
+ * @property name stored in the type column; stable, part of the schema contract. It must not be blank, nor contain
+ *   half of a surrogate pair: no database text can hold that.
  * @property payloadMapping how the payload is laid out in the table, see [PayloadMapping] and ADR 0013.
  * @property retryPolicy what happens after the handler throws.
  * @property version the payload schema version this type writes and its handler reads, starting at 1.
@@ -103,6 +104,10 @@ public class TaskType<P : Any>
 
         init {
             require(name.isNotBlank()) { "task type name must not be blank" }
+            // The driver would write a question mark, and the rows would belong to a type nobody registered
+            require(Charsets.UTF_8.newEncoder().canEncode(name)) {
+                "task type name must not contain an unpaired surrogate, it has no form in UTF-8"
+            }
             require(version >= 1) { "version must be at least 1" }
             require(claimBatchSize >= 1) { "claimBatchSize must be at least 1" }
             // Below a millisecond the handler would be cancelled before it could start

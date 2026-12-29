@@ -1283,6 +1283,10 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Fixed
 
+- **A task type whose name contains half of a surrogate pair is refused**
+  with an `IllegalArgumentException`. The driver stores the half as `?`,
+  so the tasks of the type were never run, and `runPending` ended at them
+  while tasks of other types were due.
 - **A fault of the database at the start no longer ends a worker**
   (ADR 0086). The insert of the limits and rates declared in code is
   repeated until it succeeds, and the worker claims no task before.
