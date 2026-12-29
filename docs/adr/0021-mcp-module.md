@@ -275,3 +275,9 @@ name ends at the second `:`. `created_by` holds the name as given.
 - Not chosen: refusing `:` in the name, which would turn away an
   application that calls its agent `support:mail`; and the length of the
   name in front of it, which would change the keys of every actor.
+
+Changed with ADR 0090 (2026-12-29): `get_task` shows the result and the
+preview of a task, and `list_tasks` the preview, only when the server
+names its type, with `tool(...)` or with `readableType(...)` for a type
+the agent does not enqueue. By default the result is shown while the task
+is `SUCCEEDED`, and the provenance is not shown.

@@ -1,6 +1,6 @@
 # What an agent reads of a task
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-29
 
 ## Context
@@ -40,7 +40,9 @@ Three things follow from this:
   asked.
 
 `docs/agents.md` describes the rules for `reason` and `lastError` and
-does not mention the three values.
+does not mention the three values. The section "Sensitive data" of the
+guide says that `get_task` returns them, for follow-ups as well, and that
+no filter applies to them.
 
 ### Measured before the decision
 
@@ -289,35 +291,22 @@ and provenance` states the default of today and changes with it.
 - `docs/agents.md` describes what `get_task` and `list_tasks` show and
   says that a validator's reason reaches the agent, so it should not
   quote what the agent may not read. The section "Sensitive data" of the
-  guide names agents as readers. ADR 0021 gets a note that refers here.
+  guide names the types and the filters that decide. ADR 0021 gets a note that refers here.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-29)
 
-Each with the proposal this draft follows.
+All nine as proposed.
 
-1. A type that is not named: its result, provenance and preview are not
-   shown, whatever the filters say (proposed); or the filters are asked
-   for it too; or only the documentation changes.
-2. The default for the result: shown while the task is `SUCCEEDED`
-   (proposed); everything, as today; or nothing.
-3. The default for the provenance: nothing (proposed); or everything, as
-   today.
-4. A refused result that an operator completed is shown (proposed); or
-   it stays hidden, which would need a mark in the row, since `complete`
-   removes the reason.
-5. The preview has no filter (proposed); or an `AgentPreviewFilter`,
-   which would matter for a follow-up of a named type, whose payload the
-   handler wrote.
-6. The reason of a type that is not named is shown as ADR 0056 decided
-   (proposed); or it is left out with the other three. A handler can
-   quote data in it, but the agent would no longer learn why its
-   follow-up is on hold.
+1. The result, the provenance and the preview of a task whose type is not
+   named are not shown, whatever the filters say.
+2. The result is shown by default while the task is `SUCCEEDED`.
+3. No provenance is shown by default.
+4. A refused result that an operator completed is shown.
+5. The preview has no filter.
+6. The reason of a type that is not named is shown as ADR 0056 decided.
 7. The validator's reason for a refused result is shown by default,
-   although the result is not (proposed); or it is left out with the
-   result, which would keep from the agent what to correct.
-8. `readableType(type)` for a type that is read and not enqueued
-   (proposed); or such a type is exposed and refused with `enqueueGate`,
-   with the disadvantages named above.
-9. The names `AgentResultFilter`, `AgentProvenanceFilter`, `resultFilter`,
-   `provenanceFilter`, `readableType` and `OF_SUCCEEDED_TASKS`
-   (proposed).
+   although the result is not.
+8. `readableType(type)` names a type that is read and not enqueued.
+9. The names are `AgentResultFilter`, `AgentProvenanceFilter`,
+   `resultFilter`, `provenanceFilter`, `readableType` and
+   `OF_SUCCEEDED_TASKS`.

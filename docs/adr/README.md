@@ -95,4 +95,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0087](0087-the-pause-of-a-queue.md) | The pause of a queue | accepted |
 | [0088](0088-the-names-of-fields-and-local-values.md) | The names of fields and local values | accepted |
 | [0089](0089-the-documentation-of-parameters.md) | The documentation of parameters | accepted |
-| [0090](0090-what-an-agent-reads-of-a-task.md) | What an agent reads of a task | proposed |
+| [0090](0090-what-an-agent-reads-of-a-task.md) | What an agent reads of a task | accepted |
