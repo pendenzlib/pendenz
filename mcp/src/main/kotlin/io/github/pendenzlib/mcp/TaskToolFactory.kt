@@ -303,8 +303,8 @@ internal class TaskToolFactory<ID : Any>(
      * exceptions Kotlin does not declare, above all the SQLException of the
      * driver: past this point the SDK would answer with its message, which
      * names tables and hosts and quotes rows. An `Error` is no exception to
-     * this: a filter or a preview of the application throws one with a
-     * forgotten `TODO()`.
+     * this: a filter or a preview of the application can throw one, such as
+     * a `NotImplementedError`.
      */
     @Suppress("TooGenericExceptionCaught")
     private fun runToolCall(block: () -> JsonObject): ToolReply =
