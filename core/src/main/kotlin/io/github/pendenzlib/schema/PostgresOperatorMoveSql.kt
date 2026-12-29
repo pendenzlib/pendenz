@@ -17,10 +17,12 @@ import io.github.pendenzlib.store.OperatorMoveUtils
  * A column that a clause reads is qualified with the table. A generated
  * function has parameters and variables, a mapping may give a column one
  * of their names, and PL/pgSQL refuses a name that can be either.
+ *
+ * @param columns the quoted names of the columns the clauses set and read.
+ * @param quotedTable what qualifies a column an expression reads: the quoted name of the task table, or its alias.
  */
 internal class PostgresOperatorMoveSql(
     private val columns: QuotedTaskColumnMapping,
-    /** What qualifies a column an expression reads: the quoted name of the task table, or its alias. */
     private val quotedTable: String,
 ) {
     private val statusColumn = "$quotedTable.${columns.status}"

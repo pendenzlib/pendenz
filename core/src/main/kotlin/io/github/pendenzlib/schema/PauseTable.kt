@@ -3,6 +3,9 @@ package io.github.pendenzlib.schema
 /**
  * Maps the pause table (ADR 0087): one row per paused task type, or one for the whole queue. The application owns
  * it and operators change it with SQL. Names are used exactly as given, see [TaskTable].
+ *
+ * @property name the table's name, with its schema where the search path does not find it; `pendenz_pause` by default.
+ * @property columnMapping the names of the table's columns; those of the generated DDL by default.
  */
 public class PauseTable
     @JvmOverloads

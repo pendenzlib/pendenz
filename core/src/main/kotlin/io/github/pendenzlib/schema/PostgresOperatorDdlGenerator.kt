@@ -22,6 +22,8 @@ public object PostgresOperatorDdlGenerator {
      * whose lock expired more than [stuckTolerance] ago, `_on_hold` lists every
      * task that is `ON_HOLD`, with the reason in its status reason column
      * (ADR 0054, ADR 0056).
+     *
+     * @param taskTable the table the views read; they are named after it.
      */
     @JvmStatic
     @JvmOverloads
@@ -74,6 +76,8 @@ public object PostgresOperatorDdlGenerator {
      * and none of them writes the error column (ADR 0056). The allowed
      * source states come from `TaskStatusTransitionUtils`, the single source
      * of truth.
+     *
+     * @param taskTable the table the functions change; they are named after it.
      */
     @JvmStatic
     @JvmOverloads
@@ -100,7 +104,11 @@ public object PostgresOperatorDdlGenerator {
         return restart + "\n\n" + f.createCompleteAndCancelFunctions() + "\n\n" + f.createHoldAndResumeFunctions()
     }
 
-    /** The pieces every generated function is built from, for one mapping. */
+    /**
+     * The pieces every generated function is built from, for one mapping.
+     *
+     * @param taskTable the table the functions change; they are named after it.
+     */
     private class OperatorFunctionSql(
         taskTable: TaskTable<*>,
     ) {

@@ -56,7 +56,12 @@ public object PostgresSchemaCheck {
     }
 }
 
-/** A column as the catalog reports it: its type, and its length where the type has one. */
+/**
+ * A column as the catalog reports it: its type, and its length where the type has one.
+ *
+ * @property dataType the name of the type as `information_schema` gives it, such as `character varying`.
+ * @property length the most characters the column takes; null for a type without a length and one that is unbounded.
+ */
 internal class CatalogColumn(
     val dataType: String,
     val length: Int?,
@@ -104,7 +109,14 @@ internal object PostgresCatalogReader {
     private const val LENGTH_COLUMN_INDEX = 3
 }
 
-/** A column that has to take a value of [length] characters; [valueName] names that value in a finding. */
+/**
+ * A column that has to take a value of a certain length.
+ *
+ * @property column the name of the column.
+ * @property length how many characters the value has.
+ * @property valueName what a finding calls the value.
+ * @property severity how a finding is reported; a warning for a value that is not certain to be written.
+ */
 internal class RequiredColumnWidth(
     val column: String,
     val length: Int,
@@ -116,6 +128,15 @@ internal class RequiredColumnWidth(
  * A table of the queue with what the check expects of it: its columns,
  * the widths some of them need, which hold a status and which a point in
  * time. [tableKind] and [ddl] are the words and the DDL function a finding names.
+ *
+ * @param tableKind what a finding calls the table, such as `task table`.
+ * @property name the table's name as it is mapped.
+ * @param ddl the function of [PostgresDdlGenerator] a finding names for creating the table.
+ * @param columns the names of the columns that have to exist.
+ * @param widths the columns that have to take a value of a certain length.
+ * @param statuses the columns that hold a status and are refused as `CHAR`, which pads the value.
+ * @param times the columns that hold a point in time and are refused without a time zone.
+ * @param intervals the columns that have to be of type `INTERVAL`.
  */
 @Suppress("LongParameterList") // one list per kind of column the check tells apart
 internal class ExpectedTable(

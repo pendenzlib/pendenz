@@ -1,6 +1,10 @@
 package io.github.pendenzlib.schema
 
-/** The mapped column names, quoted for use in SQL text. */
+/**
+ * The mapped column names, quoted for use in SQL text.
+ *
+ * @param taskTable the table whose mapping is quoted.
+ */
 internal class QuotedTaskColumnMapping(
     taskTable: TaskTable<*>,
 ) {
@@ -32,7 +36,11 @@ internal class QuotedTaskColumnMapping(
     val statusReason = SqlIdentifierQuoter.quoteColumn(plainColumns.statusReason)
 }
 
-/** The mapped cycle column names, quoted for use in SQL text. */
+/**
+ * The mapped cycle column names, quoted for use in SQL text.
+ *
+ * @param cycleTable the table whose mapping is quoted.
+ */
 internal class QuotedCycleColumnMapping(
     cycleTable: CycleTable<*>,
 ) {

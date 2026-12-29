@@ -5,7 +5,7 @@ package io.github.pendenzlib.schema
  * or column that is missing, or a column that does not take a value the
  * queue writes (ADR 0051).
  *
- * @property severity whether the queue cannot work with it or goes on without it.
+ * @property severity whether the queue fails because of the finding or works in spite of it.
  * @property tableName the table as the queue names it.
  * @property column the column, or null when the finding is about the table.
  * @property message what is missing or would not fit, for a log or a startup failure.

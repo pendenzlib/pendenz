@@ -25,7 +25,13 @@ public class CycleTable<ID : Any>
         public companion object {
             public const val DEFAULT_NAME: String = "pendenz_cycle"
 
-            /** A mapping with `bigint` ids, the default. */
+            /**
+             * A mapping with `bigint` ids, the default.
+             *
+             * @param name the table's name, with its schema where the search path does not find it; `pendenz_cycle` by
+             *   default.
+             * @param columnMapping the names of the table's columns; those of the generated DDL by default.
+             */
             public operator fun invoke(
                 name: String = DEFAULT_NAME,
                 columnMapping: CycleColumnMapping = CycleColumnMapping(),
@@ -40,7 +46,7 @@ public class CycleTable<ID : Any>
  * @property type the task type of the cycle's tasks.
  * @property status one of the [io.github.pendenzlib.cycle.CycleStatus] names.
  * @property description what the run is, for operators.
- * @property createdAt when the cycle was started, or planned.
+ * @property createdAt when the row was inserted: at the start of a cycle, or when a planned one was planned.
  * @property createdBy who or what started it.
  * @property finishedAt when it was finished or cancelled.
  * @property version optimistic lock, incremented on every write.
@@ -97,6 +103,8 @@ public class CycleColumnMapping(
      * arguments; every column not given keeps the name of the mapping it
      * started from, the defaults for [CycleColumnMapping.builder]. The names are
      * checked when [build] is called.
+     *
+     * @param columnMapping what the builder starts from; a name that is not set stays as it is.
      */
     @Suppress("TooManyFunctions") // one setter per mapped concept, the concepts dictate the count
     public class Builder internal constructor(
