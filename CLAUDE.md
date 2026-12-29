@@ -101,8 +101,20 @@ reasons, ADR 0082 the rules for nested types, files and first words, ADR
 
 ### KDoc
 
-The rules hold for new and changed KDoc.
-
+- Every parameter of a primary constructor is described, whatever the
+  visibility of the class: with `@property` when the property is visible
+  outside the class, with `@param` otherwise. Every parameter of a public
+  function is described, with `@param` or as a link `[name]` in a
+  sentence. Excepted are overrides, setters of a builder other than
+  `Pendenz.Builder`, `PendenzJava.Builder` and `PendenzMcp.Builder`, a
+  function of the facade that links to its counterpart, and `transaction`
+  in a store, which the interface describes once (ADR 0089).
+- A description says what the name and the type do not: what the value is
+  for, what null, zero or empty means, the unit and the bound, where the
+  value comes from, the default. `the task store` for `taskStore:
+  TaskStore` is none. `DocumentationRulesTest` finds one that is missing
+  or empty; one that is wrong or unclear is found by the blind reading of
+  the skill `name-review`, before the commit.
 - KDoc says what a caller needs to use the declaration: what it does, what
   it returns, when it refuses, the default. How it works inside belongs in a
   comment or in `docs/concepts.md`.

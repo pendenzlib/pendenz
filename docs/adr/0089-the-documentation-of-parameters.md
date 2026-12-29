@@ -267,3 +267,53 @@ The maintainer accepted the ADR with all of its proposals.
 7. The functions of the three entry builders are described, the setters of
    the other builders are not. Not taken: every builder, 212 descriptions
    more that repeat the `@property`.
+
+## Noted during implementation
+
+Deviations and additions:
+
+- A constructor parameter that is no property, and that a property of the
+  same name in the body takes up, may have `@property`: that is the value a
+  reader sees.
+- The sentence on the transaction is in eight store interfaces.
+  `TaskStore` had none that said who ends the transaction either. The rule
+  accepts a missing `transaction` only when the KDoc of the interface
+  contains the word.
+- A function of the facade is excepted when its KDoc links to any member of
+  a type, `[Pendenz.find]`; the check cannot tell whether that is the
+  counterpart.
+- A tag inside a code block does not count. The script that wrote the tags
+  had put those of two classes into an example, where the first version of
+  the rule found them.
+- The blind reader reported only the parameters that have a problem, with
+  the number it had read, instead of a line for each. The skill describes
+  it so.
+- The tests of all modules are one commit after the descriptions, not one
+  per module.
+
+The rules reported 1,059 findings on the sources before the work,
+in all eight modules.
+
+The blind reading of 1,852 parameters marked 130 of them, many in sentences
+that existed before:
+
+- texts that did not fit the code or each other were corrected, among them
+  what a maintenance sweep does, what a taken idempotency key returns, when
+  `openSince` is null and which limit a pattern sets: `maxRunning` and
+  `maxStarts` hold for each resource a pattern matches, not for all of them
+  together;
+- sentences that could be read in two ways were rewritten;
+- `provenance` in the outcomes stays described at `TaskRunOutcome`, which
+  the reader of a single class does not see; the functions of the facade
+  that link to their counterpart stay as short as they are.
+
+A second reading of `store`, `store.jdbc`, `resource`, `schedule` and
+`connection` marked 25. Twelve were changed. The others stay: `provenance`
+seven times, `ResourceBlock.name`, and five statements of `CycleSql`,
+`CycleRecurrenceSql` and `JdbcTaskStore`, whose text a writer of a dialect
+reads beside the statement.
+
+Found and not changed:
+
+- The build does not run Dokka, which reports links that lead nowhere; CI
+  does.

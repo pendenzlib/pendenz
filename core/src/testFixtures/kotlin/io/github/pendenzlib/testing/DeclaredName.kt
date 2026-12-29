@@ -8,6 +8,8 @@ class DeclaredName(
     val outerTypes: List<String>,
     /** The line of the name in its file, counted from 1. */
     val line: Int,
+    /** Where the name stands in the source. */
+    val offset: Int,
     val kind: DeclarationKind,
     /** What stands behind the colon of a type; empty for a function. */
     val supertypes: String,

@@ -1,6 +1,6 @@
 ---
 name: name-review
-description: Review the names of a package or a module of this repository against ADR 0070 (types and functions), ADR 0071 (properties, parameters and constants) and ADR 0088 (fields and local values), and the names outside the code against ADR 0072 (configuration keys, metrics, MCP tools) and ADR 0073 (the schema). Lists every name with its kind, the names that break a rule, and a proposal for each; renames nothing. Use when asked to check, review or look through the names, the naming or the API names of a package, a module or a change.
+description: Review the names of a package or a module of this repository against ADR 0070 (types and functions), ADR 0071 (properties, parameters and constants) and ADR 0088 (fields and local values), and the names outside the code against ADR 0072 (configuration keys, metrics, MCP tools) and ADR 0073 (the schema). Lists every name with its kind, the names that break a rule, and a proposal for each; renames nothing. Also describes the blind reading of the documentation of parameters (ADR 0089). Use when asked to check, review or look through the names, the naming or the API names of a package, a module or a change.
 ---
 
 # Reviewing names
@@ -91,6 +91,26 @@ the lines `git diff '*/names/*'` shows, or for a whole module:
 
 The reader does not find everything: a name it guesses right can still
 be poor. The questions above are asked as well.
+
+### The documentation of parameters
+
+The KDoc of the declarations a change adds or changes is read the same way
+(ADR 0089); `DocumentationRulesTest` finds only what is missing or empty.
+
+1. Write the KDoc and the signature of every class with constructor
+   parameters and of every public function with parameters, without bodies,
+   one package at a time.
+2. The task: decide for every parameter, from the text alone, what it is
+   for, what null, zero or empty means where the type allows it, and the
+   unit and the bound. Report `Declaration.parameter | PROBLEM | reason`
+   for each that has one: `UNCLEAR` when the purpose does not follow from
+   the text, `CONTRADICTION` when two statements do not fit each other,
+   `LANGUAGE` when a sentence can be read in two ways. At the end, the
+   number of parameters read.
+3. The same process as above, in an empty directory and without tools.
+4. Each finding is checked against the code before the text is changed. A
+   contradiction is often one with a KDoc the change did not touch; that
+   one is corrected as well.
 
 ## 5. Report
 
