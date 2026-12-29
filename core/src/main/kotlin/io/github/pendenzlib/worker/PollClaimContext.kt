@@ -21,6 +21,8 @@ import java.time.Instant
  * 0040). With limits or rates, it claims one task per statement, because a
  * statement cannot respect a limit for the rows it takes itself. Resources
  * an active block names are left out whatever their limit (ADR 0035).
+ *
+ * @param types the types that may be claimed: those of the worker that are not paused (ADR 0087).
  */
 internal class PollClaimContext<ID : Any>(
     private val store: TaskStore<ID>,
@@ -37,7 +39,12 @@ internal class PollClaimContext<ID : Any>(
         group: ClaimGroup,
         limit: Int,
     ): List<ClaimedTask<ID>> =
-        claimCounted(limit) { n -> store.claimFromGroup(transaction, group, n, createClaimRequest()) }
+        if (group.type in types) {
+            claimCounted(limit) { n -> store.claimFromGroup(transaction, group, n, createClaimRequest()) }
+        } else {
+            // A strategy may ask for a group it remembers from an earlier poll
+            emptyList()
+        }
 
     override fun claimOldest(limit: Int): List<ClaimedTask<ID>> =
         claimCounted(limit) { n -> store.claim(transaction, types, n, createClaimRequest()) }

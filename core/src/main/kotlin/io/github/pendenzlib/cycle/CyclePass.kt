@@ -2,6 +2,7 @@ package io.github.pendenzlib.cycle
 
 import io.github.pendenzlib.CancellationUtils.rethrowWhenStopped
 import io.github.pendenzlib.FailureLogLimiter
+import io.github.pendenzlib.PauseReader
 import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.WorkerOptions
 import io.github.pendenzlib.listener.QueueOperation
@@ -25,7 +26,8 @@ import java.time.Clock
  * behind a cancelled cycle are called off, on a queue with a rule (ADR
  * 0067), then the next cycle of every recurrence is planned (ADR 0059),
  * then the planned cycles that are due and whose type has a source on
- * this queue are started, each in a transaction of its own. A cycle
+ * this queue are started, each in a transaction of its own, unless the
+ * type is paused (ADR 0087). A cycle
  * that waits for another so starts in the pass that ended it, and so
  * does the successor a recurrence plans for it.
  */
@@ -39,6 +41,7 @@ internal class CyclePass<ID : Any>(
     private val store = TimeLimitedTaskStore.of(unlimitedStore, options)
     private val log = LoggerFactory.getLogger(CyclePass::class.java)
     private val failureLogLimiter = FailureLogLimiter(options.failureLogInterval)
+    private val pauseReader = PauseReader(store)
     private val recurrences = RecurringCyclePlanner(store, registry, clock, listener, failureLogLimiter)
 
     /**
@@ -141,7 +144,7 @@ internal class CyclePass<ID : Any>(
     }
 
     /**
-     * Starts every planned cycle that is due, one after the other. A start
+     * Starts every planned cycle that is due and whose type is not paused, one after the other. A start
      * that fails leaves its cycle PLANNED and the others are still started;
      * the failures of one pass make one line in the log.
      */
@@ -151,7 +154,8 @@ internal class CyclePass<ID : Any>(
         if (sources.isEmpty()) return
         val due =
             store.runInReadTransaction { transaction ->
-                cycles.readDueCycles(transaction, sources.keys, clock.instant())
+                val types = pauseReader.read(transaction, sources.keys).filterActive(sources.keys)
+                if (types.isEmpty()) emptyList() else cycles.readDueCycles(transaction, types, clock.instant())
             }
         var failed = 0
         var first: Pair<DueCycle<ID>, Exception>? = null
@@ -186,7 +190,8 @@ internal class CyclePass<ID : Any>(
     }
 
     /**
-     * Starts one planned cycle in a transaction of its own: locks its row
+     * Starts one planned cycle in a transaction of its own: reads the pauses again, since one may have been
+     * written after the due cycles were read (ADR 0087), locks its row
      * and reads its conditions again, asks the source, inserts the tasks
      * and makes the cycle ACTIVE. A cycle whose row another transaction
      * holds, or that is not due any more, is left alone. A worker that is
@@ -214,6 +219,8 @@ internal class CyclePass<ID : Any>(
             val started =
                 // The query of the source is the application's: no limit of the worker (ADR 0084)
                 unlimitedStore.runInTransaction { transaction ->
+                    val pauses = pauseReader.read(transaction, setOf(due.type))
+                    if (pauses.filterActive(setOf(due.type)).isEmpty()) return@runInTransaction null
                     cycles.runExclusiveCycleStart(transaction, due.id) {
                         val now = clock.instant()
                         val cycle = cycles.lockDueCycle(transaction, due.id, now) ?: return@runExclusiveCycleStart null

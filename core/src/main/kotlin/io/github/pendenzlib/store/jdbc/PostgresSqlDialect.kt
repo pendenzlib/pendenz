@@ -11,6 +11,7 @@ import io.github.pendenzlib.payload.SqlType
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ExecutionTimeoutTable
+import io.github.pendenzlib.schema.PauseTable
 import io.github.pendenzlib.schema.PostgresOperatorMoveSql
 import io.github.pendenzlib.schema.QuotedCycleColumnMapping
 import io.github.pendenzlib.schema.QuotedTaskColumnMapping
@@ -253,6 +254,22 @@ public object PostgresSqlDialect : SqlDialect {
                     "AS ${ExecutionTimeoutSql.TIMEOUT_MICROS_ALIAS}, " +
                     "COALESCE(extract(year FROM $timeout) * 12 + extract(month FROM $timeout), 0)::int " +
                     "AS ${ExecutionTimeoutSql.TIMEOUT_MONTHS_ALIAS} FROM $quotedTable ORDER BY $type",
+        )
+    }
+
+    override fun createPauseSql(pauseTable: PauseTable): PauseSql {
+        val quotedTable = SqlIdentifierQuoter.quoteTable(pauseTable.name)
+        val type = SqlIdentifierQuoter.quoteColumn(pauseTable.columnMapping.type)
+        val reason = SqlIdentifierQuoter.quoteColumn(pauseTable.columnMapping.reason)
+        val pausedBy = SqlIdentifierQuoter.quoteColumn(pauseTable.columnMapping.pausedBy)
+        val pausedAt = SqlIdentifierQuoter.quoteColumn(pauseTable.columnMapping.pausedAt)
+        return PauseSql(
+            pause =
+                "INSERT INTO $quotedTable ($type, $reason, $pausedBy, $pausedAt) VALUES (?, ?, ?, ?) " +
+                    "ON CONFLICT ($type) DO NOTHING",
+            resume = "DELETE FROM $quotedTable WHERE $type = ?",
+            readPauses = "SELECT $type, $reason, $pausedBy, $pausedAt FROM $quotedTable ORDER BY $type",
+            readPausedTypes = "SELECT $type FROM $quotedTable",
         )
     }
 

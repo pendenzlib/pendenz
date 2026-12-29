@@ -3,6 +3,8 @@ package io.github.pendenzlib.worker
 import io.github.pendenzlib.CancellationUtils.rethrowWhenStopped
 import io.github.pendenzlib.ExecutionTimeoutSetting
 import io.github.pendenzlib.FailureLogLimiter
+import io.github.pendenzlib.PauseReader
+import io.github.pendenzlib.PauseState
 import io.github.pendenzlib.RefusedWriteDetector
 import io.github.pendenzlib.TaskRegistry
 import io.github.pendenzlib.WorkerOptions
@@ -11,6 +13,8 @@ import io.github.pendenzlib.WorkerWakeUpStrategy
 import io.github.pendenzlib.claim.ClaimRequest
 import io.github.pendenzlib.cycle.CyclePass
 import io.github.pendenzlib.listener.TaskListener
+import io.github.pendenzlib.store.ClaimedTask
+import io.github.pendenzlib.store.StoreTransaction
 import io.github.pendenzlib.store.TaskStore
 import io.github.pendenzlib.store.TimeLimitedTaskStore
 import io.github.pendenzlib.toContext
@@ -39,6 +43,7 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 
 /**
  * The poll-claim-run loop. One instance per worker; several workers on several
@@ -90,6 +95,8 @@ internal class Worker<ID : Any>(
     private val promotionRepairPassFactory = PromotionRepairPassFactory(store, promoter, clock)
     private val expiredLockRecorder = ExpiredLockRecorder(workerId, store, registry, listener)
     private val timeoutReader = ExecutionTimeoutReader(workerId, store, registry)
+    private val pauseReader = PauseReader(store)
+    private val pauseLogWriter = PauseLogWriter(workerId)
 
     /** Whether the last poll promoted a full batch: more may be due, so the next poll follows at once (ADR 0050). */
     @Volatile
@@ -228,8 +235,8 @@ internal class Worker<ID : Any>(
 
     /**
      * One pass: promote due tasks, record expired locks as failed attempts,
-     * read the limits, the rates and the active blocks, then claim up to [limit] tasks and record the starts
-     * of rate-limited ones; a pass that claimed reads the execution timeouts of the types (ADR 0060).
+     * read which types are paused (ADR 0087), then claim up to [limit] tasks of the others;
+     * a pass that claimed reads the execution timeouts of the types (ADR 0060).
      * The transaction runs to its end even
      * when the worker is being cancelled, because its claim commits either
      * way; the caller gives the tasks back when it finds itself stopping.
@@ -239,43 +246,16 @@ internal class Worker<ID : Any>(
         promotedFullBatch = false
         var fullBatch = false
         var timeoutRows: List<ExecutionTimeoutSetting>? = null
+        var pauses = PauseState.NONE
         val (expired, claimed) =
             withContext(NonCancellable) {
                 store.runInTransaction { transaction ->
                     fullBatch = promoter.promote(transaction, now)
                     val expired = expiredLockRecorder.recordExpiredLocks(transaction, now)
-                    val limitTracker =
-                        store.resourceLimits?.let { limits ->
-                            limits.acquireClaimLock(transaction)
-                            ResourceLimitTracker(
-                                store.countRunningPerResource(transaction, now),
-                                limits.readLimits(transaction),
-                            )
-                        }
-                    // Rates count under the claim lock the limits take (ADR 0040)
-                    val rateStore = store.resourceRates?.takeIf { limitTracker != null }
-                    val rateTracker =
-                        rateStore?.let {
-                            ResourceRateTracker(
-                                it.countStartsPerResource(transaction, now),
-                                it.readRates(transaction),
-                            )
-                        }
-                    val blocked = store.resourceBlocks?.readActiveBlocks(transaction, now).orEmpty()
-                    val lockedUntil = now.plus(options.lockTimeout)
-                    val resourceState = PollResourceState(limitTracker, blocked, rateTracker)
-                    val claimContext =
-                        PollClaimContext(
-                            store,
-                            transaction,
-                            registry.typeNames,
-                            workerId,
-                            now,
-                            lockedUntil,
-                            resourceState,
-                        )
-                    val claimed = options.claimStrategy.claim(claimContext, ClaimRequest(registry.batchSizes, limit))
-                    rateStore?.recordStarts(transaction, resourceState.starts, now)
+                    pauses = pauseReader.read(transaction, registry.typeNames)
+                    val types = pauses.filterActive(registry.typeNames)
+                    // With nothing to claim, the poll does not wait for the claim lock of the limits either
+                    val claimed = if (types.isEmpty()) emptyList() else claimTasks(transaction, types, now, limit)
                     // Read with the claim, so the tasks run under what applied when they were claimed (ADR 0060)
                     if (claimed.isNotEmpty()) timeoutRows = timeoutReader.read(transaction)
                     expired to claimed
@@ -283,8 +263,43 @@ internal class Worker<ID : Any>(
             }
         promotedFullBatch = fullBatch
         expiredLockRecorder.report(expired)
+        pauseLogWriter.writeWhenChanged(pauses)
         claimed.forEach { listener.onClaimed(it.toContext()) }
         return PollClaimResult(claimed, timeoutRows?.let { timeoutReader.filterUsable(it) }.orEmpty())
+    }
+
+    /**
+     * Reads the limits, the rates and the active blocks, claims up to [limit] tasks of [types] and records the
+     * starts of rate-limited ones.
+     */
+    private fun claimTasks(
+        transaction: StoreTransaction,
+        types: Set<String>,
+        now: Instant,
+        limit: Int,
+    ): List<ClaimedTask<ID>> {
+        val limitTracker =
+            store.resourceLimits?.let { limits ->
+                limits.acquireClaimLock(transaction)
+                ResourceLimitTracker(
+                    store.countRunningPerResource(transaction, now),
+                    limits.readLimits(transaction),
+                )
+            }
+        // Rates count under the claim lock the limits take (ADR 0040)
+        val rateStore = store.resourceRates?.takeIf { limitTracker != null }
+        val rateTracker =
+            rateStore?.let {
+                ResourceRateTracker(it.countStartsPerResource(transaction, now), it.readRates(transaction))
+            }
+        val blocked = store.resourceBlocks?.readActiveBlocks(transaction, now).orEmpty()
+        val lockedUntil = now.plus(options.lockTimeout)
+        val resourceState = PollResourceState(limitTracker, blocked, rateTracker)
+        val claimContext = PollClaimContext(store, transaction, types, workerId, now, lockedUntil, resourceState)
+        val request = ClaimRequest(registry.batchSizes.filterKeys { it in types }, limit)
+        val claimed = options.claimStrategy.claim(claimContext, request)
+        rateStore?.recordStarts(transaction, resourceState.starts, now)
+        return claimed
     }
 
     /**

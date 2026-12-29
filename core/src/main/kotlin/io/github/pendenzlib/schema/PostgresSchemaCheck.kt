@@ -236,6 +236,13 @@ internal object ExpectedTableFactory {
                 val kind = "execution timeout table"
                 ExpectedTable(kind, it.name, ddl, columns.columnNames, widths, intervals = intervals)
             },
+            tables.pauses?.let {
+                val columns = it.columnMapping
+                // pauses.pauseType can write a row for every registered type; it may never be called
+                val widths = listOfNotNull(createTypeWidth(columns.type, checkInput, Severity.WARNING))
+                val times = listOf(columns.pausedAt)
+                ExpectedTable("pause table", it.name, "createPauseTable", columns.columnNames, widths, times = times)
+            },
             tables.cycleRecurrences?.let {
                 val columns = it.columnMapping
                 // cycles.setRecurrence can write a row for every type with a cycle source; it may never be called

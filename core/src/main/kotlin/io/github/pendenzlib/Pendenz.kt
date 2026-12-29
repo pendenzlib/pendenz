@@ -35,6 +35,7 @@ import io.github.pendenzlib.schedule.ScheduleState
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ExecutionTimeoutTable
+import io.github.pendenzlib.schema.PauseTable
 import io.github.pendenzlib.schema.QueueSchema
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
@@ -586,6 +587,12 @@ public class Pendenz<ID : Any> private constructor(
     public val resources: ResourceService =
         ResourceService(store, clock) { name, until, reason -> listener.onResourceBlocked(name, until, reason) }
 
+    /**
+     * Pauses the whole queue or one task type, for the workers of every process (ADR 0087). An operation throws an
+     * [IllegalStateException] when it is called on a queue without `enablePauses()`.
+     */
+    public val pauses: PauseService = PauseService(store, registry, clock, operationRunner)
+
     private val timeouts: ExecutionTimeoutStore
         get() =
             checkNotNull(
@@ -680,7 +687,8 @@ public class Pendenz<ID : Any> private constructor(
 
     /**
      * Runs every due task in the calling coroutine, one after the other, until
-     * nothing is due, and returns how many ran. Outcomes are recorded as a
+     * nothing is due, and returns how many ran. A task whose type is paused is
+     * left alone (ADR 0087). Outcomes are recorded as a
      * worker would record them; a throwing handler does not throw here.
      *
      * Meant for tests, with [Builder.inMemory] and a controlled [Clock], and
@@ -705,7 +713,7 @@ public class Pendenz<ID : Any> private constructor(
      * marked FINISHED, the successors of rules that wait behind a
      * cancelled cycle are called off (ADR 0067), the next cycle of every
      * recurrence is planned (ADR 0059), and planned cycles that are due
-     * are started. Workers
+     * and whose type is not paused (ADR 0087) are started. Workers
      * do the first on their own every [WorkerOptions.maintenanceInterval]
      * and the second every [WorkerOptions.cycleInterval], unless the
      * interval is zero; see ADR 0011, ADR 0029, ADR 0033 and ADR 0057.
@@ -748,6 +756,7 @@ public class Pendenz<ID : Any> private constructor(
         private var startTable: ResourceStartTable? = null
         private var recurrenceTable: CycleRecurrenceTable? = null
         private var timeoutTable: ExecutionTimeoutTable? = null
+        private var pauseTable: PauseTable? = null
         private val recurrences = LinkedHashMap<String, Pair<TaskType<*>, CycleRecurrenceSetting>>()
         private var clock: Clock = Clock.systemUTC()
         private var workerId: String = createDefaultWorkerId()
@@ -815,6 +824,16 @@ public class Pendenz<ID : Any> private constructor(
         @JvmOverloads
         public fun enableExecutionTimeouts(timeoutTable: ExecutionTimeoutTable = ExecutionTimeoutTable()): Builder<ID> =
             apply { this.timeoutTable = timeoutTable }
+
+        /**
+         * Enable pauses of the whole queue or of a task type, kept in [pauseTable]; `pendenz_pause` by default.
+         * Every poll reads the table, and so does every start of a planned cycle. A pause stops only the queues on
+         * the task table that enable it. No task type may be named `*`, which stands for the whole queue. See
+         * ADR 0087.
+         */
+        @JvmOverloads
+        public fun enablePauses(pauseTable: PauseTable = PauseTable()): Builder<ID> =
+            apply { this.pauseTable = pauseTable }
 
         /**
          * Enable recurring cycles, with one row per task type in [recurrenceTable]; `pendenz_cycle_recurrence`
@@ -986,6 +1005,7 @@ public class Pendenz<ID : Any> private constructor(
             val types = registrations.values.map { it.type }
             requireSchedulesOfRegisteredTypes()
             requireDatabaseStoreForTables()
+            requireNoTypeNamedAsWholeQueue()
             val store =
                 store ?: JdbcTaskStore(
                     taskTable,
@@ -1001,6 +1021,7 @@ public class Pendenz<ID : Any> private constructor(
                     startTable = startTable,
                     recurrenceTable = recurrenceTable,
                     timeoutTable = timeoutTable,
+                    pauseTable = pauseTable,
                 )
             val limited = types.filter { it.resource.defaultLimit != null }.map { it.name }
             require(limited.isEmpty() || store.resourceLimits != null) {
@@ -1021,32 +1042,40 @@ public class Pendenz<ID : Any> private constructor(
                 workerId = workerId,
                 listener = CompositeTaskListener(listeners.toList()),
                 callerContextProvider = callerContextProvider ?: CallerContextProvider.NONE,
-                schema =
-                    if (this.store == null) {
-                        QueueSchema(
-                            taskTable,
-                            cycleTable,
-                            limitTable,
-                            blockTable,
-                            rateTable,
-                            startTable,
-                            recurrenceTable,
-                            timeoutTable,
-                        )
-                    } else {
-                        null
-                    },
+                schema = if (this.store == null) createSchema() else null,
                 declaredRecurrences = recurrences.values.map { it.second },
             )
         }
 
+        private fun createSchema(): QueueSchema<ID> =
+            QueueSchema(
+                taskTable,
+                cycleTable,
+                limitTable,
+                blockTable,
+                rateTable,
+                startTable,
+                recurrenceTable,
+                timeoutTable,
+                pauseTable,
+            )
+
+        /** The type column of the pause table cannot tell such a type from the whole queue (ADR 0087). */
+        private fun requireNoTypeNamedAsWholeQueue() {
+            require(pauseTable == null || PauseSetting.WHOLE_QUEUE !in registrations) {
+                "a task type is named '${PauseSetting.WHOLE_QUEUE}', which stands for the whole queue in the pause " +
+                    "table; give the type another name"
+            }
+        }
+
         /** The optional tables belong to the database store, and some of them need another. */
         private fun requireDatabaseStoreForTables() {
-            val optional = listOf(cycleTable, limitTable, blockTable, rateTable, recurrenceTable, timeoutTable)
+            val optional =
+                listOf(cycleTable, limitTable, blockTable, rateTable, recurrenceTable, timeoutTable, pauseTable)
             require(store == null || optional.all { it == null }) {
                 "enableCycles(), enableResourceLimits(), enableResourceBlocks(), enableResourceRates(), " +
-                    "enableRecurringCycles() and enableExecutionTimeouts() configure the tables of the database " +
-                    "store; with store() or inMemory() the store brings its own"
+                    "enableRecurringCycles(), enableExecutionTimeouts() and enablePauses() configure the tables of " +
+                    "the database store; with store() or inMemory() the store brings its own"
             }
             require(recurrenceTable == null || cycleTable != null) {
                 "recurring cycles plan cycles; call enableCycles() as well"

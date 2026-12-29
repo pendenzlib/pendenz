@@ -1,0 +1,35 @@
+package io.github.pendenzlib.store
+
+import io.github.pendenzlib.PauseSetting
+import java.time.Instant
+
+/**
+ * The pause table (ADR 0087): one row per paused task type, and one named [PauseSetting.WHOLE_QUEUE] while the
+ * whole queue is paused. Every poll reads the paused types before it claims, and so does every start of a planned
+ * cycle.
+ */
+public interface PauseStore {
+    /**
+     * Inserts the pause of [type], stamped [now]; returns whether a row was inserted. An existing row stays as it
+     * is.
+     */
+    public fun pause(
+        transaction: StoreTransaction,
+        type: String,
+        reason: String,
+        pausedBy: String?,
+        now: Instant,
+    ): Boolean
+
+    /** Removes the pause of [type]; returns whether a row went. */
+    public fun resume(
+        transaction: StoreTransaction,
+        type: String,
+    ): Boolean
+
+    /** Every pause, by type. */
+    public fun readPauses(transaction: StoreTransaction): List<PauseSetting>
+
+    /** The type of every row, [PauseSetting.WHOLE_QUEUE] among them while the queue is paused. */
+    public fun readPausedTypes(transaction: StoreTransaction): Set<String>
+}
