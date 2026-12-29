@@ -12,6 +12,8 @@ import java.time.temporal.ChronoUnit
 /**
  * Compares the clock of a queue with the time of its database (ADR 0058).
  *
+ * @param taskStore asked for the time of its database; the in-memory store has none to give.
+ * @param clock the clock of the queue, read before and after the question.
  * @param onWritePath whether the database is asked in a transaction that may write, the path of a poll, and
  *   not in a read transaction. A worker asks there: its start then waits for nothing its first poll would not
  *   wait for, and every worker of a table measures against the same database.
@@ -55,6 +57,11 @@ internal class DatabaseClockReader(
 /**
  * The comparison as a worker runs it: at its start and every [interval], with one log line when a difference
  * beyond [tolerance] begins and one when it ends. It never stops the worker (ADR 0058).
+ *
+ * @param workerId names the worker in the log.
+ * @param clockReader measures the difference.
+ * @param tolerance the largest difference, in either direction, that is not logged.
+ * @param interval the time between two comparisons; zero leaves only the one at the start.
  */
 internal class DatabaseClockMonitor(
     private val workerId: String,

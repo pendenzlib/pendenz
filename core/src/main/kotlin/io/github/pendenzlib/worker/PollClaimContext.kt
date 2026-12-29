@@ -22,7 +22,13 @@ import java.time.Instant
  * statement cannot respect a limit for the rows it takes itself. Resources
  * an active block names are left out whatever their limit (ADR 0035).
  *
+ * @param taskStore runs the claim statements of the poll.
+ * @param transaction the transaction of the poll; the claims are visible to others once it commits.
  * @param taskTypes the types that may be claimed: those of the worker that are not paused (ADR 0087).
+ * @param workerId written to each claimed row as the owner of its lock.
+ * @param now the time the poll read once; a task is due when its run time is not after it.
+ * @param lockedUntil when the locks of the claimed tasks expire, unless a heartbeat extends them.
+ * @param resourceState the limits, rates and blocks read for this poll, with what it has claimed so far.
  */
 internal class PollClaimContext<ID : Any>(
     private val taskStore: TaskStore<ID>,
@@ -74,6 +80,11 @@ internal class PollClaimContext<ID : Any>(
  * tasks, when limits are enabled, the rates with their starts, when rates
  * are enabled, and the names of the active blocks (ADR 0029, ADR 0035,
  * ADR 0040).
+ *
+ * @param limitTracker counts running tasks against the limits; null when limits are not enabled.
+ * @param blockedNames the names of the active blocks, exact ones and `LIKE` patterns; empty when blocks are not
+ *   enabled.
+ * @param rateTracker counts starts against the rates; null when rates are not enabled.
  */
 internal class PollResourceState(
     private val limitTracker: ResourceLimitTracker?,
@@ -119,6 +130,9 @@ internal class PollResourceState(
 /**
  * Running tasks per resource against the limit rows, read once per poll
  * under the claim lock; the longest matching pattern wins (ADR 0017).
+ *
+ * @param running how many tasks run per resource value, read under the claim lock; a value without one is absent.
+ * @param limits every row of the limit table.
  */
 internal class ResourceLimitTracker(
     running: Map<String, Int>,
@@ -151,7 +165,8 @@ internal class ResourceLimitTracker(
  * per poll under the claim lock, and the starts this poll adds; the
  * longest matching name wins, ties by name, as for limits (ADR 0040).
  *
- * @param rates by name, as the store lists them.
+ * @param startCounts how many tasks started inside the window per resource value; a value without a start is absent.
+ * @param rates every row of the rate table, in the order of the names.
  */
 internal class ResourceRateTracker(
     startCounts: Map<String, Int>,

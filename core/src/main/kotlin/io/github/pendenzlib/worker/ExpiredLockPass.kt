@@ -25,6 +25,13 @@ import java.time.Instant
  * [setAsideFor] and reported to the listener. The time aside counts from
  * the end of the pass, so that a pass longer than a short [setAsideFor]
  * does not bring its first rows back into the poll that follows it.
+ *
+ * @param workerId names the worker in the log.
+ * @param taskStore opens a transaction for every row.
+ * @param expiredLockRecorder decides about a row and keeps the ones that are set aside.
+ * @param taskListener hears of every row that was recorded, and of those that could not be.
+ * @param setAsideFor how long a row that could not be recorded is left out of the polls.
+ * @param clock tells which locks have expired and until when a row is set aside.
  */
 internal class ExpiredLockPass<ID : Any>(
     private val workerId: String,
@@ -158,7 +165,12 @@ internal class ExpiredLockPass<ID : Any>(
     private suspend fun <T> runInTransaction(block: (StoreTransaction) -> T): T =
         withContext(NonCancellable) { taskStore.runInTransaction(block) }
 
-    /** A row as the pass read it, with what the retry policy and the description said about it. */
+    /**
+     * A row as the pass read it, with what the retry policy and the description said about it.
+     *
+     * @property task the task as it was read, with its lock still expired.
+     * @property nextAttempt when the task runs again and the text of the failure.
+     */
     private class DecidedExpiredLock<ID : Any>(
         val task: ClaimedTask<ID>,
         val nextAttempt: ExpiredLockRecorder.NextAttemptPlan,

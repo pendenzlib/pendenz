@@ -18,6 +18,10 @@ import java.time.Duration
  * The one thing kept between polls is that last wrong value per type,
  * read and written by the coroutine that polls and bounded by the number
  * of registered types. No timeout is kept.
+ *
+ * @param workerId names the worker in the log.
+ * @param taskStore the store with the timeout table; without one there is nothing to read.
+ * @param taskRegistry the types whose rows are used; a row of any other type is left out.
  */
 internal class ExecutionTimeoutReader<ID : Any>(
     private val workerId: String,
@@ -65,6 +69,9 @@ internal class ExecutionTimeoutReader<ID : Any>(
 /**
  * What one poll claimed, with the execution timeout the timeout table gives each task type at that moment
  * (ADR 0060); a type without an entry runs under the timeout from code.
+ *
+ * @property tasks the claimed tasks, in the order the claim strategy took them.
+ * @property timeouts the execution timeouts of the table, by the name of the task type.
  */
 internal class PollClaimResult<ID : Any>(
     val tasks: List<ClaimedTask<ID>>,

@@ -17,6 +17,13 @@ import java.time.Instant
 /**
  * One run of the handler of [task]: its payload, when it began, its [taskContext] and what it returned. A payload
  * the claim left out is read first, and the run begins, with its execution timeout, once it is there (ADR 0085).
+ *
+ * @param task the claimed task; its payload may have been left out.
+ * @param timeout the execution timeout, counted from the start of the handler and not from the claim.
+ * @param taskRegistry finds the handler and decodes the payload.
+ * @param clock gives the time the run began and its deadline.
+ * @param cycles where cycles the handler starts are stored; null when cycles are not enabled.
+ * @param payloadReader reads the payload the claim left out.
  */
 internal class HandlerRun<ID : Any>(
     private val task: ClaimedTask<ID>,

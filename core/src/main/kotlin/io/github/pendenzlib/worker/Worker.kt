@@ -52,6 +52,14 @@ import java.time.Instant
  * Handlers do not run as children of the loop. Cancelling the loop stops
  * claiming at once, but running handlers get [WorkerOptions.shutdownTimeout]
  * to finish before they are cancelled and their tasks released (ADR 0005).
+ *
+ * @param workerId written to each claimed row as the owner of its lock, and named in the log.
+ * @param storeWithoutTimeLimit the store of the queue as the builder has it; the parts of the worker that need a time
+ *   limit add that of the options.
+ * @param taskRegistry the task types the worker claims, with their handlers.
+ * @param clock decides when a task is due and when a lock expires.
+ * @param workerOptions how the worker polls, runs and cleans up.
+ * @param taskListener hears of what the worker does with a task.
  */
 internal class Worker<ID : Any>(
     private val workerId: String,

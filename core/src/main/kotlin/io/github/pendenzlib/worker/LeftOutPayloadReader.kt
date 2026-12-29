@@ -10,6 +10,10 @@ import org.slf4j.LoggerFactory
 /**
  * Reads the payload that a claim left out because of its size, once the claim is committed, so that a payload
  * that does not fit into the memory is a failed attempt and does not roll the claim back (ADR 0085).
+ *
+ * @param workerId names the worker in the log.
+ * @param taskStore reads the payload columns of the claimed row.
+ * @param workerOptions gives the lock timeout, half of which bounds the repeats of the read.
  */
 internal class LeftOutPayloadReader<ID : Any>(
     private val workerId: String,

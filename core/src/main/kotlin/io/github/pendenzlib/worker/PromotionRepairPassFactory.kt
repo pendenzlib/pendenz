@@ -18,6 +18,10 @@ import java.time.Instant
  *
  * A pass sets aside at most [TaskPromoter.MAX_PROMOTED_PER_PASS] rows and ends when the
  * worker has [TaskPromoter.MAX_SET_ASIDE] set aside.
+ *
+ * @param taskStore opens a transaction for every half that is tried.
+ * @param taskPromoter holds the batch of the failed poll and the rows that are set aside.
+ * @param clock gives the time a pass begins and the time until which a row is set aside.
  */
 internal class PromotionRepairPassFactory<ID : Any>(
     private val taskStore: TaskStore<ID>,
@@ -72,7 +76,11 @@ internal class PromotionRepairPassFactory<ID : Any>(
         }
     }
 
-    /** One pass over the batch of a failed poll. */
+    /**
+     * One pass over the batch of a failed poll.
+     *
+     * @param now the time the pass began; every half is promoted as of it.
+     */
     private inner class PromotionRepairPass(
         private val now: Instant,
     ) {

@@ -35,6 +35,14 @@ import java.time.Duration
 /**
  * Runs one claimed task: the handler with a heartbeat beside it, then records
  * the outcome. Shared by the polling [Worker] and by [Pendenz.runPending].
+ *
+ * @param workerId the owner of the locks that the heartbeat extends.
+ * @param storeWithoutTimeLimit the store of the queue as the builder has it; everything but the start of a cycle runs
+ *   with the time limit of the options.
+ * @param taskRegistry finds the handler, the interceptors and the retry policy.
+ * @param clock gives the time of a run and of the lock's next expiry.
+ * @param workerOptions gives the heartbeat interval, the lock timeout and the default of the execution timeout.
+ * @param taskListener hears of every outcome, after the commit.
  */
 internal class TaskRunner<ID : Any>(
     private val workerId: String,
@@ -376,6 +384,11 @@ internal class TaskRunner<ID : Any>(
  * The lock of a task an operator cancelled while this worker ran it: held
  * while the handler has not returned, so the task's resource slot stays
  * taken, and given up once it has (ADR 0031).
+ *
+ * @param workerId the owner of the lock; a lock of another worker is not touched.
+ * @param taskStore extends and clears the lock.
+ * @param clock gives the time the lock is extended from.
+ * @param workerOptions gives the heartbeat interval and the lock timeout.
  */
 private class CancelledTaskLockExtender<ID : Any>(
     private val workerId: String,

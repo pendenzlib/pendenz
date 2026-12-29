@@ -11,6 +11,10 @@ import org.slf4j.LoggerFactory
  * Inserts what code declares when a worker starts, and repeats each insert every [WorkerOptions.pollInterval]
  * until it succeeds or the worker is stopped (ADR 0086). A failure is logged at most once per
  * [WorkerOptions.failureLogInterval]; an [Error] is the caller's.
+ *
+ * @param workerId names the worker in the log.
+ * @param settingSeeder inserts what is missing.
+ * @param workerOptions gives the pause between two tries and the interval of the failure log.
  */
 internal class RuntimeSettingInsertRunner(
     private val workerId: String,

@@ -28,6 +28,13 @@ private const val SWEEP_STEP_NAME = "the sweep"
  * and retention runs over all registered task types (ADR 0011). Cycles
  * are finished by the [CyclePass] (ADR 0057). Rows go in batches of [WorkerOptions.retentionBatchSize]
  * so that a large backlog never holds one long lock.
+ *
+ * @param storeWithoutTimeLimit the store of the queue as the builder has it; the sweep adds the time limit of the
+ *   options.
+ * @param taskRegistry the schedules, and the types with their rules of retention.
+ * @param clock gives the time that decides what is old enough and what has expired.
+ * @param workerOptions gives the batch size, the interval of the sweep and of its failure log, and the time limit.
+ * @param taskListener hears of inserted occurrences and of removed rows, after the commit.
  */
 internal class MaintenancePass<ID : Any>(
     storeWithoutTimeLimit: TaskStore<ID>,
@@ -213,7 +220,12 @@ internal class MaintenancePass<ID : Any>(
     }
 }
 
-/** One rule that removes rows of some finished statuses once [retentionPeriod] has passed since they finished. */
+/**
+ * One rule that removes rows of some finished statuses once [retentionPeriod] has passed since they finished.
+ *
+ * @property retentionPeriod how long a finished row stays.
+ * @property remove deletes or archives up to `limit` rows that finished before `finishedBefore` and returns how many.
+ */
 private class RetentionRule(
     val retentionPeriod: Duration,
     val remove: (transaction: StoreTransaction, finishedBefore: Instant, limit: Int) -> Int,

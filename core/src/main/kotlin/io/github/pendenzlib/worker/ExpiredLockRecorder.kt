@@ -23,6 +23,11 @@ import java.util.concurrent.ConcurrentHashMap
  * The poll records expired locks in its own transaction. When a write
  * there throws, an [ExpiredLockPass] records them one by one, and a row
  * that cannot be recorded is set aside here (ADR 0049).
+ *
+ * @param workerId the worker that finds the expired locks, named in the text of the failure.
+ * @param taskStore finds and writes the rows.
+ * @param taskRegistry the types whose locks are looked at, with their retry policies.
+ * @param taskListener hears of each recorded row as a failed attempt.
  */
 internal class ExpiredLockRecorder<ID : Any>(
     private val workerId: String,
@@ -144,14 +149,26 @@ internal class ExpiredLockRecorder<ID : Any>(
             throw ExpiredLockWriteException(exception)
         }
 
-    /** A task whose expired lock was recorded as a failed attempt, and when it runs again, if at all. */
+    /**
+     * A task whose expired lock was recorded as a failed attempt, and when it runs again, if at all.
+     *
+     * @property task the task as it was before the write.
+     * @property cause names the worker whose lock expired; it is what the listener gets as the error.
+     * @property nextAttemptTime when the task runs again; null when the retry policy gave up and the task is FAILED.
+     */
     data class RecordedExpiredLock<ID : Any>(
         val task: ClaimedTask<ID>,
         val cause: LockExpiredException,
         val nextAttemptTime: Instant?,
     )
 
-    /** What the retry policy and the description said about an expired lock. */
+    /**
+     * What the retry policy and the description said about an expired lock.
+     *
+     * @property cause names the worker whose lock expired.
+     * @property attemptTime when the task runs again; null when the retry policy gave up.
+     * @property error the text for the error column.
+     */
     data class NextAttemptPlan(
         val cause: LockExpiredException,
         val attemptTime: Instant?,
@@ -164,7 +181,11 @@ internal class ExpiredLockRecorder<ID : Any>(
     }
 }
 
-/** A poll failed while it recorded expired locks; [failure] is what the store threw (ADR 0049). */
+/**
+ * A poll failed while it recorded expired locks; [failure] is what the store threw (ADR 0049).
+ *
+ * @property failure what the store threw.
+ */
 internal class ExpiredLockWriteException(
     val failure: Exception,
 ) : RuntimeException(failure) {

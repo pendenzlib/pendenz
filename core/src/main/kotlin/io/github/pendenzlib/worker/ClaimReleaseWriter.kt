@@ -8,7 +8,13 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 
-/** Gives back the tasks a worker claimed in the poll during which it was cancelled; nobody would run them. */
+/**
+ * Gives back the tasks a worker claimed in the poll during which it was cancelled; nobody would run them.
+ *
+ * @param workerId names the worker in the log.
+ * @param taskStore the store the tasks were claimed from.
+ * @param taskListener hears `onReleased` for every task given back, after the commit.
+ */
 internal class ClaimReleaseWriter<ID : Any>(
     private val workerId: String,
     private val taskStore: TaskStore<ID>,

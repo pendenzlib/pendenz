@@ -18,6 +18,11 @@ import java.util.concurrent.ConcurrentHashMap
  * When the write throws, a [PromotionRepairPassFactory] looks for the rows it is due
  * to. A row whose promotion throws is set aside here: it keeps its status
  * and is left out of the batches for [setAsideFor].
+ *
+ * @param workerId names the worker in the log.
+ * @param taskStore reads and promotes the due rows.
+ * @param batchSize how many rows one poll promotes at most, [io.github.pendenzlib.WorkerOptions.promotionBatchSize].
+ * @param setAsideFor how long a row whose promotion threw is left out of the batches.
  */
 internal class TaskPromoter<ID : Any>(
     private val workerId: String,
@@ -170,7 +175,11 @@ internal class TaskPromoter<ID : Any>(
     }
 }
 
-/** A poll failed while it promoted due tasks; [failure] is what the store threw (ADR 0050). */
+/**
+ * A poll failed while it promoted due tasks; [failure] is what the store threw (ADR 0050).
+ *
+ * @property failure what the store threw.
+ */
 internal class PromotionWriteException(
     val failure: Exception,
 ) : RuntimeException(failure) {
@@ -187,7 +196,11 @@ internal class PromotionWriteException(
     }
 }
 
-/** A poll failed at the promotion while the worker had [TaskPromoter.MAX_SET_ASIDE] rows set aside (ADR 0050). */
+/**
+ * A poll failed at the promotion while the worker had [TaskPromoter.MAX_SET_ASIDE] rows set aside (ADR 0050).
+ *
+ * @param cause what the store threw.
+ */
 internal class PromotionLimitException(
     cause: Exception,
 ) : RuntimeException(

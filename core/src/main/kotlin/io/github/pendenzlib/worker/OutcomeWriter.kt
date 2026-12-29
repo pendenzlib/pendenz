@@ -25,6 +25,11 @@ import java.time.Instant
 /**
  * How a run ended: the outcome to record, what the handler threw if it
  * threw, the block it asked for, and the reason it gave for a deferral.
+ *
+ * @property outcome what is recorded for the run.
+ * @property cause what the handler threw; null when it returned.
+ * @property resourceBlock the block written in the same transaction; null when the handler asked for none.
+ * @property reason the handler's words for a deferral, for the listener; null for any other end.
  */
 internal class EndedRun(
     val outcome: TaskRunOutcome,
@@ -36,6 +41,11 @@ internal class EndedRun(
 /**
  * What was written for a run: how it ended as far as the row says, when,
  * and the events of what was written with it, in their order.
+ *
+ * @property endedRun the run as it was recorded, which differs from how the handler ended when its outcome could not be
+ *   written.
+ * @property recordedAt the time the row was finished or deferred at.
+ * @param listenerCalls one call per follow-up, cycle and occurrence that was written with the outcome.
  */
 internal class RecordedRunOutcome<ID : Any>(
     val endedRun: EndedRun,
@@ -56,6 +66,13 @@ internal class RecordedRunOutcome<ID : Any>(
  * that the task leaves RUNNING with the cause instead of waiting for its
  * lock to expire (ADR 0048). When the write of the row alone is refused too, the row is
  * written a last time without the provenance of the handler.
+ *
+ * @param workerId names the worker in the log.
+ * @param storeWithoutTimeLimit the store of the queue as the builder has it; an outcome that starts a cycle runs in it
+ *   without a time limit, since a query of the application may run there (ADR 0084).
+ * @param taskRegistry the retry policies, the formatter of the error text and the schedules.
+ * @param clock gives the time an outcome is stamped with.
+ * @param workerOptions gives the time limit, and how long a refused write is repeated.
  */
 internal class OutcomeWriter<ID : Any>(
     private val workerId: String,
