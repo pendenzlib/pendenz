@@ -2041,10 +2041,14 @@ ends. The others have no worker that renews their lock:
 | `CANCELLED`, expired | with the next maintenance sweep; never when `maintenanceInterval` is zero on every worker |
 
 An operator who knows that the worker in `locked_by` is gone need not wait
-for them. The result does not show two things:
+for them. The result does not show three things:
 
 - a handler whose worker has lost its lock, say after a long halt of its
   process: its task waits again while the handler goes on;
+- a handler whose task was cancelled with SQL that also cleared
+  `locked_by`: the row says nothing of the handler any more. A cancel
+  before a migration leaves the lock in place, as the
+  [recipe](sql-recipes.md#cancel-a-task) and `cancel` do;
 - a `TaskListener`, which is called after the outcome was committed. An
   application whose listener writes to the tables of the migration stops
   the workers instead.

@@ -280,6 +280,9 @@ for them.
 
 - A handler whose worker has lost its lock, say after a long halt of its
   process: its task has gone back to waiting.
+- A handler whose task was cancelled with SQL that also cleared
+  `locked_by`, as `docs/sql-recipes.md` describes for freeing a resource
+  slot. A cancel before a migration leaves the lock in place.
 - A `TaskListener`. It is called after the commit of an outcome, so it can
   still run when the row is gone from the result. An application whose
   listener writes to the tables of the migration stops the workers
@@ -533,3 +536,8 @@ No case was found in which a paused task or cycle starts.
   `WorkerOptions.cycleInterval`, which did not mention the pause.
 - **Left: `runPending` logs the pause on every call.** Each call builds a
   worker that keeps nothing from the one before.
+- **Added after the general review: a case the recipe does not show.** A
+  cancel with SQL that clears `locked_by` hides a handler that still runs
+  from the query. The guide, the recipe for the cancel and this ADR name
+  it. The query stays as it is, since the row holds no trace of the
+  handler.

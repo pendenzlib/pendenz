@@ -131,7 +131,9 @@ held task was held for, the reason of a deferral or of a report that the
 resource is unavailable, or nothing.
 
 Clearing `locked_by` and `locked_until` as well frees the slot at once, while
-the handler may still be running.
+the handler may still be running. The query that
+[brings the queue to rest](guide.md#bring-the-queue-to-rest) does not find
+that handler any more, so a cancel before a migration leaves both in place.
 
 ## Hold a task and resume it
 
