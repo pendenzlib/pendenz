@@ -128,8 +128,27 @@ public class Pendenz<ID : Any> private constructor(
         type: TaskType<P>,
         payload: P,
         options: EnqueueOptions<ID> = EnqueueOptions(),
+    ): ID = enqueue(type, payload, options, callerContextProvider)
+
+    /**
+     * Like [enqueue], with [callerContextProvider] in place of the queue's own. For code that hands the call to
+     * another thread: it asks the provider of the queue on the caller's thread, puts the answers into [options] and
+     * gives [CallerContextProvider.NONE] here, so that nobody is asked again on the other thread (ADR 0036).
+     *
+     * @param type the task type, registered on this queue as this instance.
+     * @param payload what the handler receives, stored as the type's payload mapping writes it.
+     * @param callerContextProvider names the creator and the correlation id where [options] leave them out.
+     * @return the task's id; the id of the existing task when the idempotency key is taken.
+     * @throws IllegalArgumentException in the cases of the other [enqueue].
+     * @throws IllegalStateException when the [HoldOnEnqueueRule] of [type] returns a reason that cannot be used.
+     */
+    public suspend fun <P : Any> enqueue(
+        type: TaskType<P>,
+        payload: P,
+        options: EnqueueOptions<ID>,
+        callerContextProvider: CallerContextProvider,
     ): ID {
-        val definition = createTaskDefinition(options)
+        val definition = createTaskDefinition(options, callerContextProvider)
         return runWithEvents { transaction, events -> insert(transaction, events, type, payload, definition) }
     }
 
@@ -192,17 +211,20 @@ public class Pendenz<ID : Any> private constructor(
     ): ID = enqueue(connection, type, payload, EnqueueOptions<ID>().toBuilder().apply(configure).build())
 
     /** What [options] ask for, with the caller's identity where they leave it out; read on the caller's thread. */
-    private fun createTaskDefinition(options: EnqueueOptions<ID>): NewTaskDefinition<ID> =
+    private fun createTaskDefinition(
+        options: EnqueueOptions<ID>,
+        callerContextProvider: CallerContextProvider = this.callerContextProvider,
+    ): NewTaskDefinition<ID> =
         NewTaskDefinition(
             options.runAt,
             options.id,
             options.idempotencyKey,
-            resolveActor(options.createdBy),
+            options.createdBy ?: callerContextProvider.resolveActor(),
             options.lane,
             options.priority,
             options.resource,
             null,
-            resolveCorrelationId(options.correlationId),
+            options.correlationId ?: callerContextProvider.resolveCorrelationId(),
         )
 
     /**

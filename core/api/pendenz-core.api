@@ -188,6 +188,7 @@ public final class io/github/pendenzlib/Pendenz {
 	public static synthetic fun complete$default (Lio/github/pendenzlib/Pendenz;Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun create (Lio/github/pendenzlib/schema/TaskTable;Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/Pendenz;
 	public static final fun create (Lkotlin/jvm/functions/Function1;)Lio/github/pendenzlib/Pendenz;
+	public final fun enqueue (Lio/github/pendenzlib/TaskType;Ljava/lang/Object;Lio/github/pendenzlib/EnqueueOptions;Lio/github/pendenzlib/listener/CallerContextProvider;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun enqueue (Lio/github/pendenzlib/TaskType;Ljava/lang/Object;Lio/github/pendenzlib/EnqueueOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final synthetic fun enqueue (Lio/github/pendenzlib/TaskType;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun enqueue (Ljava/sql/Connection;Lio/github/pendenzlib/TaskType;Ljava/lang/Object;Lio/github/pendenzlib/EnqueueOptions;)Ljava/lang/Object;

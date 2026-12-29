@@ -274,3 +274,10 @@ Changed with ADR 0085 (2026-12-28): a payload of more than 100,000 bytes is
 read apart from the claim, before the execution timeout and the
 interceptors begin. An interceptor does not see a read that fails.
 Decoding stays inside both.
+
+Corrected on 2026-12-29: `PendenzJava.enqueueAsync` asked the provider on
+the calling thread, and the core asked it again on the thread of the write
+when the first answer was null. `Pendenz.enqueue` has an overload that takes
+the provider to ask; `enqueueAsync` gives it `CallerContextProvider.NONE`
+after asking. The coroutine is not started on the calling thread instead:
+the write would then join a transaction of Spring that is active there.

@@ -151,7 +151,8 @@ Before 1.0, a minor version may break the API; every break is named here.
 - `CallerContextProvider`, registered with `callerContextProvider` on either builder,
   supplies the actor and correlation id of `enqueue`, `cycles.start`
   and the operator and cycle actions when a call leaves them out
-  (ADR 0036).
+  (ADR 0036). An overload of `Pendenz.enqueue` takes the provider to ask,
+  for code that hands the call to another thread.
 - `pendenz-spring-boot-starter`: `TaskInterceptor`,
   `BlockingTaskInterceptor` and `CallerContextProvider` beans (ADR 0036).
 - `Pendenz.queueSchema` reports the task table and the optional cycle,

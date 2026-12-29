@@ -153,7 +153,7 @@ public class PendenzJava<ID : Any> private constructor(
     /**
      * Enqueues without blocking the caller. The write runs on another thread,
      * so it never joins the caller's transaction, a Spring one included.
-     * The caller context provider is asked on the calling thread first, and
+     * The caller context provider is asked on the calling thread only, and
      * what it throws is thrown here (ADR 0036).
      *
      * See [Pendenz.enqueue].
@@ -171,7 +171,8 @@ public class PendenzJava<ID : Any> private constructor(
                 .createdBy(options.createdBy ?: pendenz.callerContextProvider.resolveActor())
                 .correlationId(options.correlationId ?: pendenz.callerContextProvider.resolveCorrelationId())
                 .build()
-        return callScope.future { pendenz.enqueue(type, payload, optionsWithCreator) }
+        // Without a provider: a null answered here stays null instead of being asked for again on another thread
+        return callScope.future { pendenz.enqueue(type, payload, optionsWithCreator, CallerContextProvider.NONE) }
     }
 
     /** Reads a task back, empty when there is none. See [Pendenz.find]. */

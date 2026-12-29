@@ -189,6 +189,33 @@ class InterceptorsFromJavaTest {
         }
     }
 
+    @Test
+    void callerContextProvider_enqueueAsyncAndNobodyNamed_notAskedAgainOnAnotherThread() {
+        Thread callingThread = Thread.currentThread();
+        CallerContextProvider namesOtherThreads = new CallerContextProvider() {
+            @Override
+            public String resolveActor() {
+                return Thread.currentThread() == callingThread ? null : "somebody else";
+            }
+
+            @Override
+            public String resolveCorrelationId() {
+                return Thread.currentThread() == callingThread ? null : "another request";
+            }
+        };
+        try (PendenzJava<Long> pendenz = PendenzJava.builder()
+                .inMemory()
+                .callerContextProvider(namesOtherThreads)
+                .register(GREET_TYPE, (ctx, greeting) -> {})
+                .build()) {
+            Long id = pendenz.enqueueAsync(GREET_TYPE, new Greeting("Ada")).join();
+
+            TaskRecord<Long> task = pendenz.find(id).orElseThrow();
+            assertThat(task.getCreatedBy()).isNull();
+            assertThat(task.getCorrelationId()).isNull();
+        }
+    }
+
     /** Reads the user a request filter put on the thread; only the actor, the correlation id keeps its default. */
     static final class SignedInUser implements CallerContextProvider {
         @Override
