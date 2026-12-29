@@ -1,6 +1,11 @@
 package io.github.pendenzlib
 
+import io.github.pendenzlib.cycle.AwaitedPredecessorEnd
+import io.github.pendenzlib.cycle.CycleStatus
+import io.github.pendenzlib.cycle.CycleTaskDefinition
+import io.github.pendenzlib.cycle.PlanOptions
 import io.github.pendenzlib.resource.TaskResourceAssignment
+import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.TaskTable
@@ -47,9 +52,13 @@ class RunningWithoutDeadlineEndToEndTest {
         table = db.createTable()
         val limitTable = ResourceLimitTable(db.uniqueName("limit"))
         db.sql(PostgresDdlGenerator.createResourceLimitTable(limitTable))
+        val cycleTable = CycleTable(name = db.uniqueName("cycle"))
+        db.sql(PostgresDdlGenerator.createCycleTable(cycleTable))
         pendenz =
             Pendenz.create(table) {
                 dataSource(db.dataSource)
+                enableCycles(cycleTable)
+                cycleSource(greetType) { CycleTaskDefinition.of(listOf(Greeting("Bob"))) }
                 enableResourceLimits(limitTable)
                 register(greetType) { _, _ -> }
             }
@@ -133,14 +142,52 @@ class RunningWithoutDeadlineEndToEndTest {
             assertThat(pendenz.restart(stuck)).isTrue()
         }
 
+    @Test
+    fun `release recipe - CANCELLED without a lock - changes no row`() =
+        runBlocking<Unit> {
+            // Arrange
+            val cancelled = pendenz.enqueue(greetType, Greeting("Ada"))
+            pendenz.cancel(cancelled)
+
+            val changedRowCount = runRecipe(2, cancelled)
+
+            assertThat(changedRowCount).isZero()
+        }
+
+    @Test
+    fun `cancel a cycle - its task RUNNING without a deadline - holds the next cycle until the recipe ran`() =
+        runBlocking<Unit> {
+            // Arrange
+            val first = pendenz.cycles.start(greetType, CycleTaskDefinition.of(listOf(Greeting("Ada"))))
+            val stuck = db.long("SELECT id FROM \"${table.name}\"")
+            clearDeadline(stuck)
+            val behindFirst = PlanOptions(predecessorId = first, awaitedPredecessorEnd = AwaitedPredecessorEnd.ANY)
+            val next = pendenz.cycles.plan(greetType, behindFirst)
+            pendenz.cycles.cancel(first)
+            pendenz.runMaintenance()
+            val statusBefore = pendenz.cycles.find(next)!!.status
+
+            // Act
+            runRecipe(2, stuck)
+            pendenz.runMaintenance()
+
+            // Assert
+            assertThat(statusBefore).isEqualTo(CycleStatus.PLANNED)
+            assertThat(pendenz.cycles.find(next)!!.status).isEqualTo(CycleStatus.ACTIVE)
+        }
+
     /** A task as SQL leaves it that clears the deadline alone: the worker it names is gone. */
     private suspend fun enqueueStuck(): Long {
         val id = pendenz.enqueue(greetType, Greeting("Ada"))
+        clearDeadline(id)
+        return id
+    }
+
+    private fun clearDeadline(id: Long) {
         db.sql(
             "UPDATE \"${table.name}\" SET status = 'RUNNING', attempts = 1, locked_by = 'gone', locked_until = NULL " +
                 "WHERE id = $id",
         )
-        return id
     }
 
     /** Runs the statement at [position] in the section of the page on the task with this [id]; returns the rows. */

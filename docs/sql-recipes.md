@@ -221,9 +221,9 @@ Running tasks whose worker stopped sending heartbeats. Each claim and each
 heartbeat writes the lock's deadline into `locked_until`; once it has passed,
 one of the next polls of a worker for the task's type records the attempt as
 failed and the retry policy takes over. Rows with a deadline that stay here
-have no live worker for their type, or their table does not take the failed attempt: a worker then
-logs the exception of the write and reports the row to
-`TaskListener.onExpiredLockNotRecorded`
+have no live worker for their type, or their table does not take the failed
+attempt: a worker then logs the exception of the write and reports the row
+to `TaskListener.onExpiredLockNotRecorded`
 ([ADR 0049](adr/0049-an-expired-lock-that-cannot-be-recorded.md)).
 
 ```sql
@@ -270,15 +270,15 @@ SET status = 'PENDING', locked_by = NULL, locked_until = NULL, version = version
 WHERE id = 42 AND status = 'RUNNING' AND locked_until IS NULL;
 ```
 
-`cancel` is no way out while `locked_by` names a worker that is gone: the
-task is `CANCELLED` and keeps the lock, so `restart` refuses it, and a planned cycle behind
-its cycle does not start. For a task that was cancelled in this state,
-clear the lock:
+`cancel` is no way out while `locked_by` names a worker that is gone, nor
+is the cancel of its cycle: the task is `CANCELLED` and keeps the lock, so
+`restart` refuses it, and a planned cycle behind its cycle does not start.
+For a task that was cancelled in this state, clear the lock:
 
 ```sql
 UPDATE pendenz_task
 SET locked_by = NULL, version = version + 1
-WHERE id = 42 AND status = 'CANCELLED' AND locked_until IS NULL;
+WHERE id = 42 AND status = 'CANCELLED' AND locked_by IS NOT NULL AND locked_until IS NULL;
 ```
 
 ## Which open transactions hold back a vacuum?
@@ -974,8 +974,8 @@ minutes ago (the period is a parameter), with the time since then in
 `lock_overdue_duration`, and at once those without `locked_until`, for
 which the duration is null
 ([how to release one](#release-a-running-task-without-a-deadline));
-`pendenz_task_on_hold` lists
-every task that is `ON_HOLD`, with the reason in `status_reason`.
+`pendenz_task_on_hold` lists every task that is `ON_HOLD`, with the reason
+in `status_reason`.
 Failed tasks are finished and appear in `pendenz_task_failures` only.
 
 ```sql
