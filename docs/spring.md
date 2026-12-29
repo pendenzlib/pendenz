@@ -68,7 +68,9 @@ pendenz.worker.parallelism=8
   ([concepts](concepts.md#recurring-cycles)); the starter has no
   property for them. The same holds for the timeout table, with
   `it.enableExecutionTimeouts()`
-  ([ADR 0060](adr/0060-the-execution-timeout-of-a-task-type-at-runtime.md)).
+  ([ADR 0060](adr/0060-the-execution-timeout-of-a-task-type-at-runtime.md)),
+  and for the pause table, with `it.enablePauses()`
+  ([ADR 0087](adr/0087-the-pause-of-a-queue.md)).
 
   The source of a planned cycle is registered the same way; no bean
   type is picked up for it, and `cycles.plan` refuses a type without a

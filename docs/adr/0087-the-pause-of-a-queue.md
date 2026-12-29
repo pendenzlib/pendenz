@@ -474,3 +474,42 @@ All as proposed.
 9. A type in the table that no queue registers is not reported.
 10. `paused_at` is the clock of the queue for a pause through the API.
 11. `pauseType` refuses a type that is not registered.
+
+## Noted during implementation
+
+- **`PauseSetting.WHOLE_QUEUE` and `isWholeQueue` are public.** The draft
+  names the value `*` only. A caller that lists the pauses tells the row
+  of the queue by them.
+- **`pauseType` refuses a type named `*`.** The builder refuses it only
+  with `enablePauses()`; the in-memory store has pauses without that call,
+  and the pause of such a type would be one of the whole queue there.
+- **The in-memory store reads and writes pauses under a lock of their
+  own**, not under the one of its tasks.
+- **The log line has two forms**: for the paused queue without the names
+  of types, and for paused types with their names. A third line says that
+  none of the worker's types is paused any more.
+- **The pass that finds every type with a source paused reads no due
+  cycles.** The poll has the same rule in the decision.
+- **The reading of the table is in `PauseReader`**, an internal class of
+  the root package, because the worker and the pass for cycles both use
+  it.
+- **`PausesJava` and `PendenzJava.pauses` are excepted names** of the
+  facade; ADR 0070 has a note.
+- **The names were read blind.** Of the internal ones two were changed
+  after it: `insertPause` in `PauseService` and `writeWhenChanged` in
+  `PauseLogWriter`. `PauseStore.pause` and `resume` stay, as `block` and
+  `unblock` of the block store, and their KDoc says what a second pause
+  does.
+- **Two cases are tested on both stores**: the schedule during a pause,
+  and the pause between the read of the due cycles and a start.
+- **The recipe in the tests is a copy** of the one in the guide. The
+  statements of `docs/sql-recipes.md` run from the page.
+- **Counter-check.** With the read of the pauses switched off, 17 of the
+  27 tests in `PauseTest` and `PauseEndToEndTest` fail; the others are
+  those of the operations themselves, of the builder and of the query for
+  expired tasks. Without the check in `claimFromGroup` the test of the
+  claim strategy fails, without the second read those of the pause between
+  read and start, and with a log line per poll the test of the log. The
+  end-to-end test of the second read passed at first without it: its
+  source inserted the pause twice and failed on the key. It inserts the
+  pause once now.

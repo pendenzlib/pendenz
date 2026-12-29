@@ -10,6 +10,19 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Added
 
+- **The pause of a queue and of a task type** (ADR 0087). With
+  `Pendenz.Builder.enablePauses()` a row in the table `pendenz_pause`
+  keeps every worker from claiming tasks of a type, or of every type with
+  `*`, and from starting planned cycles of it; running handlers finish.
+  `Pendenz.pauses` has `pauseQueue`, `pauseType`, `resumeQueue`,
+  `resumeType` and `readPauses`, `PendenzJava.pauses()` the blocking
+  counterparts, and operators write the row with SQL.
+  `PostgresDdlGenerator.createPauseTable` generates the table, and the
+  schema check covers it. The guide has a recipe that brings a queue to
+  rest before a migration. With pauses enabled, the builder refuses a
+  task type named `*`. For stores and dialects: `TaskStore.pauses`
+  returns null by default, and `SqlDialect.createPauseSql` throws by
+  default.
 - `TaskStore.readPayload`, `ClaimedTask.isPayloadLeftOut`,
   `TaskSql.readPayload` with its builder method and
   `TaskSql.PAYLOAD_LEFT_OUT_ALIAS` (ADR 0085): how a worker reads a payload
@@ -401,6 +414,9 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Changed
 
+- `JdbcTaskStore` takes a `pauseTable` and `QueueSchema` a `pauses` as
+  their last constructor parameter (ADR 0087). Kotlin code that calls
+  these constructors with default values is compiled again.
 - **A payload that does not fit into the memory is a failed attempt** (ADR
   0085). Before, the `OutOfMemoryError` rolled the claim back and ended
   every worker that met the task. A claim leaves out a payload of more

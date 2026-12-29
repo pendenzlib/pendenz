@@ -237,7 +237,8 @@ Around that:
   resume and cancel. The API has the same actions, and lists tasks and
   cycles with filters and pages for a screen of your own. Limits, rates,
   execution timeouts and the rules of recurring cycles can live in tables
-  and change without a deploy. [SQL recipes](docs/sql-recipes.md),
+  and change without a deploy, and a row in a table pauses a task type or
+  the whole queue on every instance. [SQL recipes](docs/sql-recipes.md),
   [From code](docs/guide.md#read-and-steer-from-code)
 - **Whole datasets.** Cycles from a SQL query, started by the
   application or by a task's handler, or planned for a time or behind
@@ -323,7 +324,7 @@ the [changelog](CHANGELOG.md).
 | 0.3 | Control: human approval, permissions, chaining, result validation, provenance metadata, preview |
 | 0.4 | Agents: MCP server exposing registered task types as tools |
 | 0.5 | Examples and evidence: a demo service, an example agent, a catalogue cycle against a local model, Micrometer metrics, Spring Boot starter, recurring tasks |
-| 0.6 (unreleased) | Extension points and operation: decisions a handler reports by throwing, interceptors, settings per task type, rate limits per resource, planned, recurring and successor cycles, many tasks enqueued in one call, hold and resume, a restart of every finished task, a schema check, the health of a worker; the [changelog](CHANGELOG.md) has the full list |
+| 0.6 (unreleased) | Extension points and operation: decisions a handler reports by throwing, interceptors, settings per task type, rate limits per resource, planned, recurring and successor cycles, many tasks enqueued in one call, hold and resume, a restart of every finished task, a schema check, the health of a worker, the pause of a queue; the [changelog](CHANGELOG.md) has the full list |
 
 Next, when there is a need for them: adapters for Quarkus and Ktor,
 further databases through the dialect seam.

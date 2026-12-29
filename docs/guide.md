@@ -115,9 +115,9 @@ The other modules have packages of their own beside these:
 cycles, resource limits, resource blocks and resource rates come from
 `PostgresDdlGenerator.createCycleTable`, `createResourceLimitTable`,
 `createResourceBlockTable`, `createResourceRateTable` and
-`createResourceStartTable`; those for recurring cycles and for execution
-timeouts from `createCycleRecurrenceTable` and
-`createExecutionTimeoutTable`. Each takes the mapping of its table, the
+`createResourceStartTable`; those for recurring cycles, for execution
+timeouts and for pauses from `createCycleRecurrenceTable`,
+`createExecutionTimeoutTable` and `createPauseTable`. Each takes the mapping of its table, the
 one the `enable...()` call on the builder gets as well:
 `createResourceStartTable` takes a `ResourceStartTable`, and so on. A `main` that
 prints the schema of a queue with cycles and limits:
@@ -318,6 +318,9 @@ what the application uses.
 | timeout table (`enableExecutionTimeouts`) | `SELECT` | every poll that claimed a task |
 | | `INSERT`, `UPDATE` | `setExecutionTimeout` |
 | | `DELETE` | `removeExecutionTimeout` |
+| pause table (`enablePauses`) | `SELECT` | every poll; every start of a planned cycle |
+| | `INSERT` | `pauses.pauseQueue`, `pauses.pauseType` |
+| | `DELETE` | `pauses.resumeQueue`, `pauses.resumeType`; the table lock of [the queue at rest](#bring-the-queue-to-rest) |
 
 The ids of the generated tables are identity columns or
 `gen_random_uuid()`; neither needs a privilege on a sequence. A table
@@ -1949,10 +1952,32 @@ of the read, so the call can still return `false`.
 
 ### Stop work for a while
 
-There is no switch for a whole queue. What stops which work:
+With `enablePauses()` on the builder and its table
+([ADR 0087](adr/0087-the-pause-of-a-queue.md)) the whole queue or a task
+type is paused for the workers of every instance:
+
+```kotlin
+pendenz.pauses.pauseType(importOrdersType, reason = "wrong prices in the file", actor = "ada")
+pendenz.pauses.pauseQueue(reason = "migration", actor = "ada")
+pendenz.pauses.readPauses()      // what is paused, by whom, since when and why
+pendenz.pauses.resumeQueue()     // import-orders has a pause of its own and stays paused
+pendenz.pauses.resumeType("import-orders")
+```
+
+A pause has no end time. A second `pauseQueue` returns `false` and keeps
+the first reason and actor. An operator writes the same row with SQL
+([recipe](sql-recipes.md#pause-the-queue-or-a-task-type)). A worker logs
+at `INFO` when the paused types among its own have changed. While the
+queue is paused, tasks can be enqueued and due ones become `PENDING`, so
+the backlog grows and the health of the worker stays up; a schedule keeps
+one open occurrence, and after the resume one runs.
+
+What stops which work:
 
 | Means | Stops | Does not stop |
 |---|---|---|
+| `pauses.pauseQueue(reason)` | the claim of every task and the start of every planned cycle, until `pauses.resumeQueue` | running tasks; a queue on the same tables without `enablePauses()`; `cycles.start`, whose tasks are inserted and wait |
+| `pauses.pauseType(type, reason)` | the same for one task type, until `pauses.resumeType` | the same |
 | `resources.setLimit(name, 0)` | the claim of every task whose resource matches, until the limit is raised | running tasks; tasks without a resource; a resource for which a longer limit row matches, whose own value counts |
 | `resources.block(name, blockedUntil, reason)` | the same, until the time has passed | running tasks; tasks without a resource |
 | `cycles.pause(id)` | the waiting tasks of one cycle: they are `ON_HOLD` until `cycles.resume` | running tasks of the cycle; tasks that are held already keep their own reason |
@@ -1964,12 +1989,73 @@ There is no switch for a whole queue. What stops which work:
 Of several limit rows that match a resource the longest name wins:
 with `customer:%` at 0 and `customer:42` at 2, the tasks of customer 42
 go on. A block is not overridden that way; every row whose time lies
-ahead blocks. Limits and blocks need their tables
+ahead blocks. Limits, blocks and pauses need their tables
 ([resource limits](concepts.md#resource-limits),
-[blocks](concepts.md#decisions-a-handler-reports)). A task type has no
-pause of its own: a type whose tasks all name one resource is stopped
-through that resource, and otherwise by a worker that does not register
-the type.
+[blocks](concepts.md#decisions-a-handler-reports)).
+
+### Bring the queue to rest
+
+A migration of the tables the handlers write can need a moment in which no
+handler runs. The pause alone does not show it: a poll or the start of a
+cycle that read the pause table before the row was committed can still
+commit afterwards. **Every queue on the task table needs
+`enablePauses()`** with the same pause table; another one goes on
+claiming.
+
+1. Pause the queue, with `pauses.pauseQueue` or with SQL, and commit.
+2. Wait for the polls and starts that have read the table before. A lock
+   on the table is granted once their transactions have ended:
+
+   ```sql
+   BEGIN;
+   SET LOCAL lock_timeout = '5s';
+   LOCK TABLE pendenz_pause IN ACCESS EXCLUSIVE MODE;
+   COMMIT;
+   ```
+
+   When it ends in the timeout, run it again; the pause has committed, so
+   nothing new begins. The start of a planned cycle has no time limit, and
+   a running `pg_dump` holds a lock on every table it dumps. Polls wait
+   behind the lock, so `lock_timeout` stays below the
+   `transactionTimeout` of the workers, 20 s by default.
+3. Read the tasks that still have a worker, until none is left:
+
+   ```sql
+   SELECT id, task_type, status, locked_by, locked_until
+   FROM pendenz_task
+   WHERE status = 'RUNNING' OR (status = 'CANCELLED' AND locked_by IS NOT NULL)
+   ORDER BY locked_until;
+   ```
+
+4. Migrate, then `pauses.resumeQueue`.
+
+Behind the lock no row joins the result of step 3. A row whose
+`locked_until` lies ahead belongs to a handler that runs, and goes when it
+ends. The others have no worker that renews their lock:
+
+| Row | Goes |
+|---|---|
+| `RUNNING`, expired, of a type a worker registers | with one of the next polls, as a failed attempt |
+| `RUNNING`, expired, of a type no worker registers | never by itself |
+| `RUNNING` without `locked_until`, which only SQL writes | never by itself |
+| `CANCELLED`, expired | with the next maintenance sweep; never when `maintenanceInterval` is zero on every worker |
+
+An operator who knows that the worker in `locked_by` is gone need not wait
+for them. The result does not show two things:
+
+- a handler whose worker has lost its lock, say after a long halt of its
+  process: its task waits again while the handler goes on;
+- a `TaskListener`, which is called after the outcome was committed. An
+  application whose listener writes to the tables of the migration stops
+  the workers instead.
+
+A paused queue keeps writing to its own tables: due tasks are promoted,
+expired locks recorded, cycles finished and retention applied. A migration
+of these tables that allows no access stops the workers as well. The
+recipe rests on transactions at `READ COMMITTED`, which
+`DataSourceConnectionProvider` sets; on a provider at a higher level a
+poll can claim after the lock
+([isolation level](adr/0080-the-isolation-level-of-a-transaction.md)).
 
 ### Who may do what
 
@@ -2022,6 +2108,10 @@ suspend fun resume(taskId: Long, user: User) {
   the listener does not hear them either. Who may call them decides
   how long the runs of a type may take, in both directions
   ([ADR 0060](adr/0060-the-execution-timeout-of-a-task-type-at-runtime.md)).
+- `pauses.pauseQueue` and `pauses.pauseType` write the actor and the
+  reason into the row; the listener hears neither a pause nor a resume,
+  and a resume deletes the row with both. Who may call them stops the
+  work of every instance.
 - `task.statusReason` of a held task is the reason it is held for. A check
   that depends on why a task is held, for example that only a manager
   resumes what the rule of the type held, reads it there.
@@ -2106,7 +2196,7 @@ for a direct call of the handler, belongs to no queue: `ctx.enqueue` and
 `ctx.startCycle` throw an `IllegalStateException` on it.
 
 The in-memory store brings cycles, recurrences, resource limits, rates,
-blocks and execution timeouts with it. The `enable...()` calls configure
+blocks, execution timeouts and pauses with it. The `enable...()` calls configure
 the tables of the database store, and the builder refuses them beside
 `inMemory()`. What the application and its tests share, the handlers,
 schedules and listeners, goes into a function that takes the builder; the
@@ -2284,8 +2374,8 @@ and `\dv billing_*` in `psql` list what is there.
 archive: payload in JSON or plain columns, the status names as
 documented, no binary data. The indexes served the workers' queries;
 an archive keeps only those its readers use. The cycle, cycle
-recurrence, execution timeout, resource limit, resource block, resource
-rate and resource start tables hold queue state; drop them, or keep the
+recurrence, execution timeout, pause, resource limit, resource block,
+resource rate and resource start tables hold queue state; drop them, or keep the
 cycle table for its descriptions. Archive
 tables written by retention are ordinary tables of yours. With every
 feature enabled and the default names for all but the cycle table:
@@ -2293,5 +2383,5 @@ feature enabled and the default names for all but the cycle table:
 ```sql
 DROP TABLE billing_cycle, pendenz_cycle_recurrence, pendenz_execution_timeout,
     pendenz_resource_limit, pendenz_resource_block, pendenz_resource_rate,
-    pendenz_resource_start;
+    pendenz_resource_start, pendenz_pause;
 ```

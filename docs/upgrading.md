@@ -178,6 +178,28 @@ that failed at `ERROR`, once per `failureLogInterval` while it lasts
 that does not call `enableExecutionTimeouts()` needs no such table and
 runs as before.
 
+The pause of the queue and of a task type
+([ADR 0087](adr/0087-the-pause-of-a-queue.md)) needs a table as well,
+which `enablePauses()` turns on and
+`PostgresDdlGenerator.createPauseTable(PauseTable())` generates:
+
+```sql
+CREATE TABLE pendenz_pause (
+    task_type varchar(200) PRIMARY KEY,
+    reason text NOT NULL,
+    paused_by varchar(200),
+    paused_at timestamptz NOT NULL DEFAULT now()
+);
+```
+
+The table stays empty until something is paused. The user of the queue
+needs `SELECT` on it, and `INSERT` and `DELETE` when the application
+pauses and resumes. Every poll reads the table, so it is created
+**before** the build that calls `enablePauses()` is deployed: without it a
+worker claims nothing. While instances with and without `enablePauses()`
+run beside each other, a pause stops only those that have it. A queue
+that does not call it needs no such table and runs as before.
+
 A cycle table needs more, also in an application that plans no cycle
 ([ADR 0057](adr/0057-planned-cycles.md)): four columns, the status
 `PLANNED` in its check, and an index on the planned cycles. The
