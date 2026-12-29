@@ -15,13 +15,13 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * One run of the handler of [task]: its payload, when it began, its [context] and what it returned. A payload
+ * One run of the handler of [task]: its payload, when it began, its [taskContext] and what it returned. A payload
  * the claim left out is read first, and the run begins, with its execution timeout, once it is there (ADR 0085).
  */
 internal class HandlerRun<ID : Any>(
     private val task: ClaimedTask<ID>,
     private val timeout: Duration,
-    private val registry: TaskRegistry<ID>,
+    private val taskRegistry: TaskRegistry<ID>,
     private val clock: Clock,
     private val cycles: CycleStore<ID>?,
     private val payloadReader: LeftOutPayloadReader<ID>,
@@ -33,7 +33,7 @@ internal class HandlerRun<ID : Any>(
 
     /** What the handler gets, with the deadline of the run. */
     @Volatile
-    var context: TaskContext<ID> = createContext()
+    var taskContext: TaskContext<ID> = createContext()
         private set
 
     /**
@@ -51,15 +51,15 @@ internal class HandlerRun<ID : Any>(
             // Neither the read nor withTimeout has to notice a cancellation, and the handler must not begin after one
             currentCoroutineContext().ensureActive()
             startedAt = clock.instant()
-            context = createContext()
+            taskContext = createContext()
         }
         return withTimeout(timeout.toMillis()) {
-            registry.run(task, payload, context).also { validatedResult = it }
+            taskRegistry.run(task, payload, taskContext).also { validatedResult = it }
         }
     }
 
     private fun createContext(): TaskContext<ID> =
         task.toContext(startedAt.plus(timeout)).also {
-            it.followUpFactory = HandlerFollowUpFactory(registry, clock, cycles)
+            it.followUpFactory = HandlerFollowUpFactory(taskRegistry, clock, cycles)
         }
 }

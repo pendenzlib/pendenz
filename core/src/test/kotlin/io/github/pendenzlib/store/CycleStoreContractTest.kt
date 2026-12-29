@@ -533,7 +533,7 @@ abstract class CycleStoreContractTest : StoreContract() {
                     noneFailed to 0,
                 )
                 assertThat(finished).allSatisfy { cycle ->
-                    assertThat(cycle.type).isEqualTo("invoice-run")
+                    assertThat(cycle.taskType).isEqualTo("invoice-run")
                     assertThat(cycle.finishedAt).isEqualTo(t1)
                 }
             }
@@ -911,7 +911,7 @@ abstract class CycleStoreContractTest : StoreContract() {
 
                 // Assert
                 assertThat(listed.map { it.id }).containsExactly(invoices)
-                assertThat(listed.single().type).isEqualTo("invoice-run")
+                assertThat(listed.single().taskType).isEqualTo("invoice-run")
             }
 
         @Test
@@ -1211,7 +1211,7 @@ abstract class CycleStoreContractTest : StoreContract() {
                 val calledOff = store.runInTransaction { cycleStore.callOffSuccessors(it, "successor:", t1) }
 
                 // Assert
-                assertThat(calledOff.map { Triple(it.id, it.type, it.createdBy) }).containsExactlyInAnyOrder(
+                assertThat(calledOff.map { Triple(it.id, it.taskType, it.createdBy) }).containsExactlyInAnyOrder(
                     Triple(fits, "invoice-run", byRule),
                     Triple(withoutAnEnd, "reminder-run", byRule),
                 )
@@ -1589,8 +1589,8 @@ abstract class CycleStoreContractTest : StoreContract() {
                 val expectedIdsByQuery =
                     listOf(
                         CycleQuery() to listOf(unnamed, recurring, finished, paused, reminder, invoice),
-                        CycleQuery(types = setOf("reminder-run")) to listOf(reminder),
-                        CycleQuery(types = bothTypes) to
+                        CycleQuery(taskTypes = setOf("reminder-run")) to listOf(reminder),
+                        CycleQuery(taskTypes = bothTypes) to
                             listOf(unnamed, recurring, finished, paused, reminder, invoice),
                         CycleQuery(statuses = setOf(CycleStatus.PAUSED, CycleStatus.FINISHED)) to
                             listOf(finished, paused),
@@ -1607,7 +1607,7 @@ abstract class CycleStoreContractTest : StoreContract() {
                 expectedIdsByQuery.zip(foundIds).forEach { (case, found) ->
                     val (query, expected) = case
                     assertThat(found)
-                        .describedAs("types ${query.types}, statuses ${query.statuses}, creator ${query.createdBy}")
+                        .describedAs("types ${query.taskTypes}, statuses ${query.statuses}, creator ${query.createdBy}")
                         .isEqualTo(expected)
                 }
             }

@@ -54,7 +54,7 @@ class PausesFromJavaTest {
 
             // Assert
             assertThat(listed).hasSize(1);
-            assertThat(listed.get(0).getType()).isEqualTo("greet");
+            assertThat(listed.get(0).getTaskType()).isEqualTo("greet");
             assertThat(listed.get(0).getReason()).isEqualTo("partner is down");
             assertThat(listed.get(0).getPausedBy()).isNull();
             assertThat(listed.get(0).isWholeQueue()).isFalse();
@@ -103,7 +103,7 @@ class PausesFromJavaTest {
                 .register(GREET_TYPE, (ctx, greeting) -> {})
                 .build()) {
 
-            PauseTable table = pendenz.asKotlin().getSchema().getPauses();
+            PauseTable table = pendenz.asKotlin().getQueueSchema().getPauses();
 
             assertThat(table.getName()).isEqualTo("pendenz_pause");
         }

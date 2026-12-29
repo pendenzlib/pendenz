@@ -124,7 +124,7 @@ class WorkerResilienceTest {
 
         override fun deleteFinished(
             transaction: StoreTransaction,
-            type: String,
+            taskType: String,
             statuses: Set<TaskStatus>,
             finishedBefore: Instant,
             limit: Int,
@@ -136,7 +136,7 @@ class WorkerResilienceTest {
                 // Longer than any wait of a test, so a claim blocked behind the sweep shows as a failure
                 check(sweepMayFinish.await(30, TimeUnit.SECONDS)) { "the stalled sweep was never let go" }
             }
-            return inner.deleteFinished(transaction, type, statuses, finishedBefore, limit)
+            return inner.deleteFinished(transaction, taskType, statuses, finishedBefore, limit)
         }
 
         /** When set, the next lock of a schedule or retention statement throws a cancellation of the store's own. */
@@ -154,14 +154,14 @@ class WorkerResilienceTest {
         /** The first step of every poll under the default [FairClaimStrategy]; a stall here stalls the claim. */
         override fun readDueGroups(
             transaction: StoreTransaction,
-            types: Collection<String>,
+            taskTypes: Collection<String>,
             request: StoreClaimRequest,
         ): List<ClaimGroup> {
             if (stallClaims) {
                 claimStarted.countDown()
                 check(claimMayFinish.await(10, TimeUnit.SECONDS)) { "the stalled claim was never let go" }
             }
-            return inner.readDueGroups(transaction, types, request)
+            return inner.readDueGroups(transaction, taskTypes, request)
         }
     }
 

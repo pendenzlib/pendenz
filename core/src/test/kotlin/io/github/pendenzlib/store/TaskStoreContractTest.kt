@@ -2006,14 +2006,14 @@ abstract class TaskStoreContractTest : StoreContract() {
                 val backlog = store.runInTransaction { store.readBacklog(it, t0) }
 
                 // Assert
-                assertThat(backlog.map { it.type }).containsExactly("greet", "remind")
-                val greet = backlog.first { it.type == "greet" }
+                assertThat(backlog.map { it.taskType }).containsExactly("greet", "remind")
+                val greet = backlog.first { it.taskType == "greet" }
                 assertThat(greet.getCount(TaskStatus.PENDING)).isEqualTo(2)
                 assertThat(greet.getCount(TaskStatus.ON_HOLD)).isEqualTo(1)
                 assertThat(greet.getCount(TaskStatus.RUNNING)).isZero()
                 assertThat(greet.countByStatus.keys)
                     .doesNotContain(TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED)
-                assertThat(backlog.first { it.type == "remind" }.getCount(TaskStatus.ON_HOLD)).isEqualTo(1)
+                assertThat(backlog.first { it.taskType == "remind" }.getCount(TaskStatus.ON_HOLD)).isEqualTo(1)
             }
 
         @Test

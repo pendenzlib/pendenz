@@ -17,7 +17,7 @@ import java.time.temporal.ChronoUnit
  *   wait for, and every worker of a table measures against the same database.
  */
 internal class DatabaseClockReader(
-    private val store: TaskStore<*>,
+    private val taskStore: TaskStore<*>,
     private val clock: Clock,
     private val onWritePath: Boolean = false,
 ) {
@@ -28,11 +28,11 @@ internal class DatabaseClockReader(
      */
     suspend fun measureDifference(): Duration? =
         if (onWritePath) {
-            store.runInTransaction(
+            taskStore.runInTransaction(
                 ::measureInTransaction,
             )
         } else {
-            store.runInReadTransaction(::measureInTransaction)
+            taskStore.runInReadTransaction(::measureInTransaction)
         }
 
     /**
@@ -42,7 +42,7 @@ internal class DatabaseClockReader(
     private fun measureInTransaction(transaction: StoreTransaction): Duration? {
         // Cut to what a timestamptz holds: a clock that reads nanoseconds is not ahead by the part the database drops
         val before = clock.instant().truncatedTo(ChronoUnit.MICROS)
-        val database = store.readDatabaseTime(transaction) ?: return null
+        val database = taskStore.readDatabaseTime(transaction) ?: return null
         val after = clock.instant().truncatedTo(ChronoUnit.MICROS)
         return when {
             database.isBefore(before) -> Duration.between(database, before)
@@ -66,7 +66,7 @@ internal class DatabaseClockMonitor(
 
     /** Whether the last comparison that gave a value was beyond the tolerance; one coroutine at a time uses it. */
     @Volatile
-    private var beyond = false
+    private var wasBeyondTolerance = false
 
     /** Compares every [interval] until cancelled; zero means the comparison at the start is the only one. */
     suspend fun runRegularly() {
@@ -90,7 +90,7 @@ internal class DatabaseClockMonitor(
                 null
             } ?: return
         val nowBeyond = difference.abs() > tolerance
-        if (nowBeyond && !beyond) {
+        if (nowBeyond && !wasBeyondTolerance) {
             log.warn(
                 "the clock of worker {} is {} {} the database's, more than the tolerance of {}; a task may run " +
                     "twice when the clocks of workers differ by more than their lock timeout allows (ADR 0058)",
@@ -99,9 +99,9 @@ internal class DatabaseClockMonitor(
                 if (difference.isNegative) "behind" else "ahead of",
                 tolerance,
             )
-        } else if (!nowBeyond && beyond) {
+        } else if (!nowBeyond && wasBeyondTolerance) {
             log.info("the clock of worker {} is within {} of the database's again", workerId, tolerance)
         }
-        beyond = nowBeyond
+        wasBeyondTolerance = nowBeyond
     }
 }

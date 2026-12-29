@@ -9,7 +9,7 @@ import java.time.Instant
 @Suppress("LongParameterList") // one parameter per column, by design
 internal class InMemoryCycleRow<ID : Any>(
     val id: ID,
-    val type: String,
+    val taskType: String,
     val description: String?,
     val createdAt: Instant,
     val createdBy: String?,
@@ -26,7 +26,7 @@ internal class InMemoryCycleRow<ID : Any>(
     fun toRecord() =
         CycleRecord(
             id,
-            type,
+            taskType,
             status,
             description,
             createdAt,

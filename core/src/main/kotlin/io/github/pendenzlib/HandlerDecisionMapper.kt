@@ -11,13 +11,13 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** Turns a decision the handler threw into the outcome to record (ADR 0035). */
 internal class HandlerDecisionMapper<ID : Any>(
-    private val store: TaskStore<ID>,
+    private val taskStore: TaskStore<ID>,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(HandlerDecisionMapper::class.java)
 
     /** Resources whose block was asked for without `enableResourceBlocks()`, warned about once each. */
-    private val unblockable = ConcurrentHashMap.newKeySet<String>()
+    private val warnedResources = ConcurrentHashMap.newKeySet<String>()
 
     /**
      * The outcome of the decision in [cause] or its causes; null when there
@@ -95,8 +95,8 @@ internal class HandlerDecisionMapper<ID : Any>(
         decision: ResourceUnavailableException,
     ): RequestedResourceBlock? {
         val resource = decision.resource ?: task.resource ?: return null
-        if (store.resourceBlocks == null) {
-            if (unblockable.add(resource)) {
+        if (taskStore.resourceBlocks == null) {
+            if (warnedResources.add(resource)) {
                 log.warn(
                     "task {} reported resource {} unavailable, but resource blocks are not enabled; " +
                         "only the task is deferred. Call enableResourceBlocks() on the builder",

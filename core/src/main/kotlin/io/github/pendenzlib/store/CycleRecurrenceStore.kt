@@ -26,28 +26,28 @@ public interface CycleRecurrenceStore {
         setting: CycleRecurrenceSetting,
     )
 
-    /** Removes the row of [type]; returns whether a row went. */
+    /** Removes the row of [taskType]; returns whether a row went. */
     public fun removeRecurrence(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
     ): Boolean
 
     /** Every row, by type. */
     public fun readRecurrences(transaction: StoreTransaction): List<CycleRecurrenceSetting>
 
     /**
-     * Those of [types] that a pass has to plan for, by name: their row is switched on, and no cycle of the
+     * Those of [taskTypes] that a pass has to plan for, by name: their row is switched on, and no cycle of the
      * type with the creator [creatorPrefix] plus the type is PLANNED, ACTIVE or PAUSED. Locks nothing; the
      * planning reads again under the lock of the row.
      */
     public fun readTypesWithoutOpenCycle(
         transaction: StoreTransaction,
-        types: Collection<String>,
+        taskTypes: Collection<String>,
         creatorPrefix: String,
     ): List<String>
 
     /**
-     * Locks the row of [type] until the transaction ends and returns it, when it is switched on, read under
+     * Locks the row of [taskType] until the transaction ends and returns it, when it is switched on, read under
      * the lock; null for a row that is switched off or gone, and null without waiting when another
      * transaction holds the row. In a transaction that keeps one snapshot, as under `REPEATABLE READ`, it
      * throws when another transaction has locked the row through this function and committed since that
@@ -55,11 +55,11 @@ public interface CycleRecurrenceStore {
      */
     public fun lockEnabledRecurrence(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
     ): CycleRecurrenceSetting?
 
     /**
-     * Runs [plan], the planning of the next cycle of [type], as one step: [lockEnabledRecurrence], the read of the
+     * Runs [plan], the planning of the next cycle of [taskType], as one step: [lockEnabledRecurrence], the read of the
      * newest cycle and the insert of the planned one. No other planning for the type runs in between.
      *
      * A store on a database needs nothing for that: the lock of the row keeps others out until the
@@ -68,7 +68,7 @@ public interface CycleRecurrenceStore {
      */
     public fun <T> runExclusivePlanning(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
         plan: () -> T,
     ): T = plan()
 }

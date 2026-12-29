@@ -15,26 +15,26 @@ import java.time.Instant
  * an [IllegalStateException] when it is called (ADR 0063).
  */
 public class ResourceService internal constructor(
-    private val store: TaskStore<*>,
+    private val taskStore: TaskStore<*>,
     private val clock: Clock,
     private val onBlocked: (name: String, blockedUntil: Instant, reason: String) -> Unit,
 ) {
     private val limitStore: ResourceLimitStore
         get() =
             checkNotNull(
-                store.resourceLimits,
+                taskStore.resourceLimits,
             ) { "resource limits are not enabled; call enableResourceLimits() on the builder" }
 
     private val rateStore: ResourceRateStore
         get() =
             checkNotNull(
-                store.resourceRates,
+                taskStore.resourceRates,
             ) { "resource rates are not enabled; call enableResourceRates() on the builder" }
 
     private val blockStore: ResourceBlockStore
         get() =
             checkNotNull(
-                store.resourceBlocks,
+                taskStore.resourceBlocks,
             ) { "resource blocks are not enabled; call enableResourceBlocks() on the builder" }
 
     /**
@@ -46,13 +46,14 @@ public class ResourceService internal constructor(
     public suspend fun setLimit(
         name: String,
         maxRunning: Int,
-    ): Unit = store.runInTransaction { limitStore.setLimit(it, ResourceLimit(name, maxRunning)) }
+    ): Unit = taskStore.runInTransaction { limitStore.setLimit(it, ResourceLimit(name, maxRunning)) }
 
     /** Removes the limit for [name]; returns whether there was one. */
-    public suspend fun removeLimit(name: String): Boolean = store.runInTransaction { limitStore.removeLimit(it, name) }
+    public suspend fun removeLimit(name: String): Boolean =
+        taskStore.runInTransaction { limitStore.removeLimit(it, name) }
 
     /** Every resource limit, by name. */
-    public suspend fun readLimits(): List<ResourceLimit> = store.runInReadTransaction { limitStore.readLimits(it) }
+    public suspend fun readLimits(): List<ResourceLimit> = taskStore.runInReadTransaction { limitStore.readLimits(it) }
 
     /**
      * Sets how many tasks of [name], an exact resource or a `LIKE` pattern, may be claimed within any window of
@@ -64,14 +65,14 @@ public class ResourceService internal constructor(
         period: Duration,
     ) {
         val rate = ResourceRate(name, maxStarts, period)
-        store.runInTransaction { rateStore.setRate(it, rate) }
+        taskStore.runInTransaction { rateStore.setRate(it, rate) }
     }
 
     /** Removes the rate for [name]; returns whether there was one. */
-    public suspend fun removeRate(name: String): Boolean = store.runInTransaction { rateStore.removeRate(it, name) }
+    public suspend fun removeRate(name: String): Boolean = taskStore.runInTransaction { rateStore.removeRate(it, name) }
 
     /** Every resource rate, by name. */
-    public suspend fun readRates(): List<ResourceRate> = store.runInReadTransaction { rateStore.readRates(it) }
+    public suspend fun readRates(): List<ResourceRate> = taskStore.runInReadTransaction { rateStore.readRates(it) }
 
     /**
      * Blocks [name], an exact resource or a `LIKE` pattern, until [blockedUntil]:
@@ -91,8 +92,8 @@ public class ResourceService internal constructor(
         reason: String,
     ) {
         require(name.isNotBlank()) { "resource name must not be blank" }
-        store.runInTransaction { blockStore.block(it, name, blockedUntil, reason, clock.instant()) }
-        store.runAfterCommit { onBlocked(name, blockedUntil, reason) }
+        taskStore.runInTransaction { blockStore.block(it, name, blockedUntil, reason, clock.instant()) }
+        taskStore.runAfterCommit { onBlocked(name, blockedUntil, reason) }
     }
 
     /**
@@ -110,13 +111,13 @@ public class ResourceService internal constructor(
      */
     public suspend fun unblock(name: String): Boolean {
         val reportedName = createExactLikePattern(name)
-        val lifted = store.runInTransaction { blockStore.unblock(it, name) }
-        if (reportedName == name) return lifted
+        val isLifted = taskStore.runInTransaction { blockStore.unblock(it, name) }
+        if (reportedName == name) return isLifted
         // Not in one transaction: the sweep locks the same two rows, possibly in the other order
-        val liftedReported = store.runInTransaction { blockStore.unblock(it, reportedName) }
-        return lifted || liftedReported
+        val liftedReported = taskStore.runInTransaction { blockStore.unblock(it, reportedName) }
+        return isLifted || liftedReported
     }
 
     /** Every resource block, by name, including expired ones the maintenance sweep has not deleted yet. */
-    public suspend fun readBlocks(): List<ResourceBlock> = store.runInReadTransaction { blockStore.readBlocks(it) }
+    public suspend fun readBlocks(): List<ResourceBlock> = taskStore.runInReadTransaction { blockStore.readBlocks(it) }
 }

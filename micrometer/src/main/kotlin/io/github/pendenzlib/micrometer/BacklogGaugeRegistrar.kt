@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicReference
  * computed at the scrape and keeps growing between updates.
  */
 internal class BacklogGaugeRegistrar(
-    private val registry: MeterRegistry,
+    private val meterRegistry: MeterRegistry,
     private val tags: Tags,
     private val clock: Clock,
 ) {
@@ -34,40 +34,40 @@ internal class BacklogGaugeRegistrar(
 
     fun update(backlog: List<Backlog>) {
         backlog.forEach { ofType ->
-            ofType.countByStatus.forEach { (status, count) -> getCountValue(ofType.type, status).set(count) }
-            getOldestDueAtValue(ofType.type).set(ofType.oldestDueAt)
+            ofType.countByStatus.forEach { (status, count) -> getCountValue(ofType.taskType, status).set(count) }
+            getOldestDueAtValue(ofType.taskType).set(ofType.oldestDueAt)
         }
         // A type that drained reports 0 instead of its last value, so a dashboard shows the drain.
-        val present = backlog.map { it.type }.toSet()
+        val present = backlog.map { it.taskType }.toSet()
         countByTypeAndStatus.forEach { (key, count) -> if (key.first !in present) count.set(0) }
         oldestDueAtByType.forEach { (type, due) -> if (type !in present) due.set(null) }
     }
 
     private fun getCountValue(
-        type: String,
+        taskType: String,
         status: TaskStatus,
     ): AtomicLong =
-        countByTypeAndStatus.computeIfAbsent(type to status) {
+        countByTypeAndStatus.computeIfAbsent(taskType to status) {
             AtomicLong().also { state ->
                 Gauge
                     .builder(BACKLOG, state) { it.get().toDouble() }
                     .description("Tasks in a status that is not finished")
                     .baseUnit("tasks")
                     .tags(tags)
-                    .tags(TYPE, type, STATUS, status.name)
-                    .register(registry)
+                    .tags(TYPE, taskType, STATUS, status.name)
+                    .register(meterRegistry)
             }
         }
 
-    private fun getOldestDueAtValue(type: String): AtomicReference<Instant?> =
-        oldestDueAtByType.computeIfAbsent(type) {
+    private fun getOldestDueAtValue(taskType: String): AtomicReference<Instant?> =
+        oldestDueAtByType.computeIfAbsent(taskType) {
             AtomicReference<Instant?>().also { state ->
                 TimeGauge
                     .builder(BACKLOG_OLDEST, state, TimeUnit.MILLISECONDS) { calculateAgeMillis(it.get()) }
                     .description("How long the oldest due task has waited for a worker")
                     .tags(tags)
-                    .tag(TYPE, type)
-                    .register(registry)
+                    .tag(TYPE, taskType)
+                    .register(meterRegistry)
             }
         }
 

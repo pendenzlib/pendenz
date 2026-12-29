@@ -30,7 +30,7 @@ internal class JdbcCycleRecurrenceStore(
         bind: SqlParameterBinder,
         setting: CycleRecurrenceSetting,
     ) {
-        bind.setString(setting.type)
+        bind.setString(setting.taskType)
         bind.setBoolean(setting.enabled)
         bind.setLong(setting.interval?.toMillis())
         bind.setString(setting.cron)
@@ -40,8 +40,8 @@ internal class JdbcCycleRecurrenceStore(
 
     override fun removeRecurrence(
         transaction: StoreTransaction,
-        type: String,
-    ): Boolean = transaction.jdbc.update(sql.removeRecurrence) { bind -> bind.setString(type) } == 1
+        taskType: String,
+    ): Boolean = transaction.jdbc.update(sql.removeRecurrence) { bind -> bind.setString(taskType) } == 1
 
     override fun readRecurrences(transaction: StoreTransaction): List<CycleRecurrenceSetting> =
         transaction.jdbc.runQuery(sql.readRecurrences, {
@@ -49,31 +49,31 @@ internal class JdbcCycleRecurrenceStore(
 
     override fun readTypesWithoutOpenCycle(
         transaction: StoreTransaction,
-        types: Collection<String>,
+        taskTypes: Collection<String>,
         creatorPrefix: String,
     ): List<String> {
-        if (types.isEmpty()) return emptyList()
+        if (taskTypes.isEmpty()) return emptyList()
         val connection = transaction.jdbc
         return connection.runQuery(sql.readTypesWithoutOpenCycle, { bind ->
-            bind.setStringArray(connection, types)
+            bind.setStringArray(connection, taskTypes)
             bind.setString(creatorPrefix)
         }) { resultSet -> buildList { while (resultSet.next()) add(resultSet.getString(columns.type)) } }
     }
 
     override fun lockEnabledRecurrence(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
     ): CycleRecurrenceSetting? =
         transaction.jdbc.runQuery(
             sql.lockEnabledRecurrence,
-            { bind -> bind.setString(type) },
+            { bind -> bind.setString(taskType) },
         ) { resultSet -> if (resultSet.next()) resultSet.readSetting() else null }
 
     private fun ResultSet.readSetting(): CycleRecurrenceSetting {
         val millis = getLong(CycleRecurrenceSql.INTERVAL_MILLIS_ALIAS)
         val interval = if (wasNull()) null else Duration.ofMillis(millis)
         return CycleRecurrenceSetting(
-            type = getString(columns.type),
+            taskType = getString(columns.type),
             enabled = getBoolean(columns.enabled),
             interval = interval,
             cron = getString(columns.cron),

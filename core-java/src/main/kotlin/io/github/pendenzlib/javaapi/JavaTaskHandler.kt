@@ -69,13 +69,13 @@ internal suspend fun <T> runBlockingHandler(
     dispatcher: CoroutineDispatcher,
     block: () -> T,
 ): T {
-    val completed = AtomicReference<CompletedCallResult<T>?>(null)
+    val completedCall = AtomicReference<CompletedCallResult<T>?>(null)
     try {
         return runInterruptible(
             dispatcher,
-        ) { runUnwrappingInterrupt(block).also { completed.set(CompletedCallResult(it)) } }
+        ) { runUnwrappingInterrupt(block).also { completedCall.set(CompletedCallResult(it)) } }
     } catch (exception: CancellationException) {
-        return completed.get()?.value ?: throw exception
+        return completedCall.get()?.value ?: throw exception
     }
 }
 

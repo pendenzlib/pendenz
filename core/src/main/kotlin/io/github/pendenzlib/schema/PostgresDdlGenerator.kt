@@ -374,19 +374,23 @@ public object PostgresDdlGenerator {
         val running = createStatusCondition(TaskStatus.RUNNING)
         // Cancelled while running, the handler not yet returned (ADR 0031). `locked_by`, not `locked_until`, in
         // the predicate: the heartbeat writes only `locked_until` and stays a HOT update.
-        val held = "${createStatusCondition(TaskStatus.CANCELLED)} AND ${columns.lockedBy} IS NOT NULL"
-        val finished = createStatusCondition(FINISHED_STATUSES)
+        val cancelledLockCondition = "${createStatusCondition(
+            TaskStatus.CANCELLED,
+        )} AND ${columns.lockedBy} IS NOT NULL"
+        val finishedCondition = createStatusCondition(FINISHED_STATUSES)
         val creatorOrder = "${columns.createdBy}, ${columns.createdAt} DESC, ${columns.id} DESC"
         return """
             |CREATE INDEX ${quoteIndexName("_claim_idx")} ON $quotedTable ($claimColumns) INCLUDE (${columns.resource});
             |CREATE INDEX ${quoteIndexName("_due_idx")} ON $quotedTable (${columns.runAt}) WHERE $due;
             |CREATE INDEX ${quoteIndexName("_running_idx")} ON $quotedTable (${columns.resource}) WHERE $running;
-            |CREATE INDEX ${quoteIndexName("_held_idx")} ON $quotedTable (${columns.resource}) WHERE $held;
+            |CREATE INDEX ${quoteIndexName(
+            "_held_idx",
+        )} ON $quotedTable (${columns.resource}) WHERE $cancelledLockCondition;
             |CREATE INDEX ${quoteIndexName("_lane_idx")}
             |    ON $quotedTable (${columns.lane}, ${columns.status}) WHERE ${columns.lane} IS NOT NULL;
             |CREATE INDEX ${quoteIndexName(
             "_retention_idx",
-        )} ON $quotedTable (${columns.type}, ${columns.finishedAt}) WHERE $finished;
+        )} ON $quotedTable (${columns.type}, ${columns.finishedAt}) WHERE $finishedCondition;
             |CREATE INDEX ${quoteIndexName(
             "_creator_idx",
         )} ON $quotedTable ($creatorOrder) WHERE ${columns.createdBy} IS NOT NULL;
@@ -460,8 +464,8 @@ internal object SqlIdentifierQuoter {
         base: String,
         suffix: String,
     ): String {
-        val full = prefix + base + suffix
-        if (full.calculateUtf8Size() <= MAX_IDENTIFIER_BYTES) return full
+        val fullIdentifier = prefix + base + suffix
+        if (fullIdentifier.calculateUtf8Size() <= MAX_IDENTIFIER_BYTES) return fullIdentifier
         val hash = "_" + calculateSha256(base).take(HASH_LENGTH)
         val budget = MAX_IDENTIFIER_BYTES - prefix.calculateUtf8Size() - hash.length - suffix.calculateUtf8Size()
         require(budget > 0) { "prefix and suffix leave no room for the table name: $prefix...$suffix" }
@@ -474,9 +478,9 @@ internal object SqlIdentifierQuoter {
     private fun String.cutToBytes(bytes: Int): String {
         val cut = StringBuilder()
         for (codePoint in codePoints()) {
-            val next = String(Character.toChars(codePoint))
-            if ((cut.toString() + next).calculateUtf8Size() > bytes) break
-            cut.append(next)
+            val nextCharacter = String(Character.toChars(codePoint))
+            if ((cut.toString() + nextCharacter).calculateUtf8Size() > bytes) break
+            cut.append(nextCharacter)
         }
         return cut.toString()
     }

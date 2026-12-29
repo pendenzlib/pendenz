@@ -366,20 +366,21 @@ class RetentionTest {
                     object : TaskStore<Long> by store {
                         override fun deleteFinished(
                             transaction: StoreTransaction,
-                            type: String,
+                            taskType: String,
                             statuses: Set<TaskStatus>,
                             finishedBefore: Instant,
                             limit: Int,
-                        ): Int = super.deleteFinished(transaction, type, statuses, finishedBefore, limit)
+                        ): Int = super.deleteFinished(transaction, taskType, statuses, finishedBefore, limit)
 
                         override fun archiveFinished(
                             transaction: StoreTransaction,
-                            type: String,
+                            taskType: String,
                             statuses: Set<TaskStatus>,
                             finishedBefore: Instant,
                             limit: Int,
                             archiveTable: String,
-                        ): Int = super.archiveFinished(transaction, type, statuses, finishedBefore, limit, archiveTable)
+                        ): Int =
+                            super.archiveFinished(transaction, taskType, statuses, finishedBefore, limit, archiveTable)
                     }
                 val greetType = TaskType.withJsonPayload<Greeting>("greet", retention = Retention.delete(oneDay))
                 val pendenz =
@@ -418,13 +419,13 @@ class RetentionTest {
             object : TaskStore<Long> by store {
                 override fun deleteFinished(
                     transaction: StoreTransaction,
-                    type: String,
+                    taskType: String,
                     statuses: Set<TaskStatus>,
                     finishedBefore: Instant,
                     limit: Int,
                 ): Int {
-                    check(type != "broken") { "archive table missing" }
-                    return store.deleteFinished(transaction, type, statuses, finishedBefore, limit)
+                    check(taskType != "broken") { "archive table missing" }
+                    return store.deleteFinished(transaction, taskType, statuses, finishedBefore, limit)
                 }
             }
 

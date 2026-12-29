@@ -484,7 +484,7 @@ class OutcomeWriteEndToEndTest {
                             object : TaskListener<Long> {
                                 override fun onEnqueued(
                                     id: Long,
-                                    type: String,
+                                    taskType: String,
                                 ) {
                                     heard += id
                                 }

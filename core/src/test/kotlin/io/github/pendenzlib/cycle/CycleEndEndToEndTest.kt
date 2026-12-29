@@ -167,7 +167,7 @@ class CycleEndEndToEndTest {
                     assertThat(readByTheListener).isNotEmpty()
                 }
                 assertThat(
-                    ends.map { Triple(it.id, it.type, it.failedTaskCount) },
+                    ends.map { Triple(it.id, it.taskType, it.failedTaskCount) },
                 ).containsExactly(Triple(id, "send-invoice", 1))
                 assertThat(readByTheListener).containsExactly("FINISHED")
             }
@@ -200,7 +200,7 @@ class CycleEndEndToEndTest {
 
                 // Assert
                 assertThat(
-                    ends.map { Triple(it.id, it.type, it.failedTaskCount) },
+                    ends.map { Triple(it.id, it.taskType, it.failedTaskCount) },
                 ).containsExactly(Triple(id, "send-invoice", 1))
             }
 

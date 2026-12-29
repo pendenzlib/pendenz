@@ -43,7 +43,7 @@ import org.springframework.beans.factory.BeanFactory
  */
 public class TaskRegistration<ID : Any> private constructor(
     /** The name of the registered task type. */
-    public val type: String,
+    public val taskType: String,
     /** The handler's bean type, when the handler is looked up on its first run; null for an instance. */
     internal val handlerType: Class<*>?,
     private val register: (Pendenz.Builder<ID>, BeanFactory, List<BlockingTaskInterceptor<ID>>) -> Unit,
@@ -55,7 +55,7 @@ public class TaskRegistration<ID : Any> private constructor(
         interceptors: List<BlockingTaskInterceptor<ID>>,
     ) = register(builder, beanFactory, interceptors)
 
-    override fun toString(): String = "TaskRegistration($type)"
+    override fun toString(): String = "TaskRegistration($taskType)"
 
     public companion object {
         /** A Kotlin handler for [type]. */

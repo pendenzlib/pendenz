@@ -26,7 +26,7 @@ import io.github.pendenzlib.listener.TaskListener
 @Suppress("LongParameterList") // one parameter per aspect of the operation, by design
 public class CycleEvent<ID : Any>(
     public val id: ID,
-    public val type: String,
+    public val taskType: String,
     public val operation: QueueOperation,
     public val fromStatus: CycleStatus?,
     public val toStatus: CycleStatus,
@@ -35,6 +35,6 @@ public class CycleEvent<ID : Any>(
     public val heldTaskCount: Int,
 ) {
     override fun toString(): String =
-        "CycleEvent(id=$id, type=$type, operation=$operation, $fromStatus -> $toStatus, actor=$actor, " +
+        "CycleEvent(id=$id, taskType=$taskType, operation=$operation, $fromStatus -> $toStatus, actor=$actor, " +
             "taskCount=$taskCount)"
 }

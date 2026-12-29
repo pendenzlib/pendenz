@@ -26,17 +26,17 @@ internal class ListenerEventBuffer<ID : Any> {
  * delivered once that is safe (ADR 0032), and with the caller's identity where a call leaves it out (ADR 0036).
  */
 internal class QueueOperationRunner<ID : Any>(
-    private val store: TaskStore<ID>,
-    private val listener: TaskListener<ID>,
+    private val taskStore: TaskStore<ID>,
+    private val taskListener: TaskListener<ID>,
     val callerContextProvider: CallerContextProvider,
 ) {
     /** Runs [block] in a transaction of the store and reports its events once that has committed. */
     suspend fun <T> runWithEvents(block: (StoreTransaction, ListenerEventBuffer<ID>) -> T): T {
         val (result, events) =
-            store.runInTransaction { transaction ->
+            taskStore.runInTransaction { transaction ->
                 ListenerEventBuffer<ID>().let { block(transaction, it) to it }
             }
-        store.runAfterCommit { events.deliver(listener) }
+        taskStore.runAfterCommit { events.deliver(taskListener) }
         return result
     }
 
@@ -46,7 +46,7 @@ internal class QueueOperationRunner<ID : Any>(
         block: (StoreTransaction, ListenerEventBuffer<ID>) -> T,
     ): T {
         val events = ListenerEventBuffer<ID>()
-        return block(store.wrapConnection(connection), events).also { events.deliver(listener) }
+        return block(taskStore.wrapConnection(connection), events).also { events.deliver(taskListener) }
     }
 
     /** [given], or the caller's identity from the defaults when it is null; read on the caller's thread. */

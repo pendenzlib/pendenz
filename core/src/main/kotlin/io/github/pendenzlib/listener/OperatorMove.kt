@@ -18,7 +18,7 @@ import io.github.pendenzlib.TaskStatus
 @Suppress("LongParameterList") // one parameter per aspect of the move, by design
 public class OperatorMove<ID : Any>(
     public val id: ID,
-    public val type: String,
+    public val taskType: String,
     public val operation: QueueOperation,
     public val fromStatus: TaskStatus,
     public val toStatus: TaskStatus,
@@ -26,5 +26,5 @@ public class OperatorMove<ID : Any>(
     public val reason: String?,
 ) {
     override fun toString(): String =
-        "OperatorMove(id=$id, type=$type, operation=$operation, $fromStatus -> $toStatus, actor=$actor)"
+        "OperatorMove(id=$id, taskType=$taskType, operation=$operation, $fromStatus -> $toStatus, actor=$actor)"
 }

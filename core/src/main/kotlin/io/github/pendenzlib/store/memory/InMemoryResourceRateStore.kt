@@ -14,14 +14,14 @@ import java.util.TreeMap
  * it: the poll counts the starts and hands the resources that used their
  * rate to the claims in their [ResourceExclusion], as with the database.
  *
- * @param requireOwn refuses a transaction handle of another store.
+ * @param requireOwnTransaction refuses a transaction handle of another store.
  */
 internal class InMemoryResourceRateStore(
-    private val requireOwn: (StoreTransaction) -> Unit,
+    private val requireOwnTransaction: (StoreTransaction) -> Unit,
 ) : ResourceRateStore {
     private val rows = TreeMap<String, ResourceRate>()
     private val starts = ArrayList<ResourceStartRow>()
-    private val patterns = HashMap<String, Regex>()
+    private val regexByPattern = HashMap<String, Regex>()
 
     private class ResourceStartRow(
         val resource: String,
@@ -32,7 +32,7 @@ internal class InMemoryResourceRateStore(
         transaction: StoreTransaction,
         block: () -> T,
     ): T {
-        requireOwn(transaction)
+        requireOwnTransaction(transaction)
         return synchronized(rows, block)
     }
 
@@ -87,6 +87,6 @@ internal class InMemoryResourceRateStore(
     /** The longest matching rate, `LIKE` semantics with `%` and `_`, or null. */
     private fun findRate(resource: String): ResourceRate? =
         rows.values
-            .filter { patterns.getOrPut(it.name) { createLikeRegex(it.name) }.matches(resource) }
+            .filter { regexByPattern.getOrPut(it.name) { createLikeRegex(it.name) }.matches(resource) }
             .maxByOrNull { escapeTrailingBackslash(it.name).length }
 }

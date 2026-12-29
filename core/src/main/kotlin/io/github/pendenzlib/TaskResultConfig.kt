@@ -49,20 +49,26 @@ public fun interface TaskResultValidator<P : Any, R : Any> {
  * accepted. A rejected result moves the task to `FAILED` with the result
  * kept; the retry policy is not consulted.
  *
- * The [codec] must produce JSON, as the kotlinx and Jackson codecs do: the
+ * The [resultCodec] must produce JSON, as the kotlinx and Jackson codecs do: the
  * column is `jsonb`, and PostgreSQL refuses a value it cannot parse. The
  * result is then not stored and the attempt counts as failed, with an
  * [OutcomeNotRecordedException] as its cause; [ExponentialBackoffRetryPolicy]
  * gives up on it at once.
  *
- * @property codec turns the result into the JSON of the `result` column.
- * @property validator accepts or refuses a result; accepts every result by default.
+ * @property resultCodec turns the result into the JSON of the `result` column.
+ * @property resultValidator accepts or refuses a result; accepts every result by default.
  */
 public class TaskResultConfig<P : Any, R : Any>
     @JvmOverloads
     constructor(
-        public val codec: PayloadCodec<R>,
-        public val validator: TaskResultValidator<P, R> = TaskResultValidator { _, _ -> TaskResultVerdict.Accept },
+        public val resultCodec: PayloadCodec<R>,
+        public val resultValidator: TaskResultValidator<P, R> =
+            TaskResultValidator {
+                _,
+                _,
+                ->
+                TaskResultVerdict.Accept
+            },
     ) {
         public companion object {
             /** A `@Serializable` result stored as JSON, validated by [validator]. */

@@ -21,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 internal class TaskPromoter<ID : Any>(
     private val workerId: String,
-    private val store: TaskStore<ID>,
+    private val taskStore: TaskStore<ID>,
     private val batchSize: Int,
     private val setAsideFor: Duration,
 ) {
@@ -31,11 +31,11 @@ internal class TaskPromoter<ID : Any>(
     private val setAside = ConcurrentHashMap<ID, Instant>()
 
     /** Rows that were set aside, kept one time aside longer: one that refuses again is logged without its trace. */
-    private val refusedBefore = ConcurrentHashMap<ID, Instant>()
+    private val refusedAtById = ConcurrentHashMap<ID, Instant>()
 
     /** The ids of the batch whose write threw last, for the pass that follows. */
     @Volatile
-    private var failedBatch: List<ID> = emptyList()
+    private var failedBatchIds: List<ID> = emptyList()
 
     /** When a poll that ran into a statement timeout was last logged with its stack trace. */
     @Volatile
@@ -58,19 +58,19 @@ internal class TaskPromoter<ID : Any>(
         now: Instant,
     ): Boolean {
         setAside.values.removeIf { !it.isAfter(now) }
-        refusedBefore.values.removeIf { !it.isAfter(now) }
-        val ids = store.lockDueIds(transaction, now, batchSize, setAside.keys.toList())
+        refusedAtById.values.removeIf { !it.isAfter(now) }
+        val ids = taskStore.lockDueIds(transaction, now, batchSize, setAside.keys.toList())
         if (ids.isEmpty()) return false
-        val promoted =
+        val promotedRowCount =
             try {
-                store.promote(transaction, ids, now)
+                taskStore.promote(transaction, ids, now)
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
-                failedBatch = ids
+                failedBatchIds = ids
                 throw PromotionWriteException(exception)
             }
-        return promoted == batchSize
+        return promotedRowCount == batchSize
     }
 
     /**
@@ -78,7 +78,7 @@ internal class TaskPromoter<ID : Any>(
      * due first. They are handed out once and not kept: a batch is up to
      * [batchSize] ids.
      */
-    fun takeFailedBatch(): List<ID> = failedBatch.also { failedBatch = emptyList() }
+    fun takeFailedBatch(): List<ID> = failedBatchIds.also { failedBatchIds = emptyList() }
 
     /**
      * Leaves the row with this [id] out of the batches for [setAsideFor].
@@ -92,7 +92,7 @@ internal class TaskPromoter<ID : Any>(
     ) {
         val until = now.plus(setAsideFor)
         setAside[id] = until
-        if (refusedBefore.put(id, until.plus(setAsideFor)) == null) {
+        if (refusedAtById.put(id, until.plus(setAsideFor)) == null) {
             log.error(
                 "worker {} could not promote task {}, leaving it as it is and trying again after {}",
                 workerId,
@@ -124,7 +124,7 @@ internal class TaskPromoter<ID : Any>(
         val until = now.plus(setAsideFor)
         ids.forEach { id ->
             setAside[id] = until
-            refusedBefore[id] = until.plus(setAsideFor)
+            refusedAtById[id] = until.plus(setAsideFor)
         }
     }
 
@@ -146,8 +146,8 @@ internal class TaskPromoter<ID : Any>(
         val message =
             "worker {} had the promotion of {} due tasks cancelled, promoting them in halves; " +
                 "a smaller WorkerOptions.promotionBatchSize keeps a batch below the statement timeout"
-        val last = timeoutTraceLoggedAt
-        if (last == null || !last.plus(setAsideFor).isAfter(now)) {
+        val lastLoggedAt = timeoutTraceLoggedAt
+        if (lastLoggedAt == null || !lastLoggedAt.plus(setAsideFor).isAfter(now)) {
             timeoutTraceLoggedAt = now
             log.warn(message, workerId, batch, failure)
         } else {

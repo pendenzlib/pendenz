@@ -150,26 +150,26 @@ public class WorkerOptions(
      */
     @Suppress("TooManyFunctions") // one setter per option, the options dictate the count
     public class Builder internal constructor(
-        options: WorkerOptions,
+        workerOptions: WorkerOptions,
     ) {
-        private var parallelism = options.parallelism
-        private var pollInterval = options.pollInterval
-        private var heartbeatInterval = options.heartbeatInterval
-        private var lockTimeout = options.lockTimeout
-        private var executionTimeout = options.executionTimeout
-        private var shutdownTimeout = options.shutdownTimeout
-        private var maintenanceInterval = options.maintenanceInterval
-        private var retentionBatchSize = options.retentionBatchSize
-        private var wakeUpStrategy = options.wakeUpStrategy
-        private var claimStrategy = options.claimStrategy
-        private var promotionBatchSize = options.promotionBatchSize
-        private var cycleInterval = options.cycleInterval
-        private var clockTolerance = options.clockTolerance
-        private var failureLogInterval = options.failureLogInterval
-        private var transactionTimeout = options.transactionTimeout
+        private var parallelism = workerOptions.parallelism
+        private var pollInterval = workerOptions.pollInterval
+        private var heartbeatInterval = workerOptions.heartbeatInterval
+        private var lockTimeout = workerOptions.lockTimeout
+        private var executionTimeout = workerOptions.executionTimeout
+        private var shutdownTimeout = workerOptions.shutdownTimeout
+        private var maintenanceInterval = workerOptions.maintenanceInterval
+        private var retentionBatchSize = workerOptions.retentionBatchSize
+        private var wakeUpStrategy = workerOptions.wakeUpStrategy
+        private var claimStrategy = workerOptions.claimStrategy
+        private var promotionBatchSize = workerOptions.promotionBatchSize
+        private var cycleInterval = workerOptions.cycleInterval
+        private var clockTolerance = workerOptions.clockTolerance
+        private var failureLogInterval = workerOptions.failureLogInterval
+        private var transactionTimeout = workerOptions.transactionTimeout
 
         // Null unless given: the default follows the lock timeout this builder ends up with
-        private var refusedWriteRetryPeriod: Duration? = options.givenRefusedWriteRetryPeriod
+        private var refusedWriteRetryPeriod: Duration? = workerOptions.givenRefusedWriteRetryPeriod
 
         public fun parallelism(value: Int): Builder = apply { parallelism = value }
 

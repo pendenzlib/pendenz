@@ -33,7 +33,7 @@ internal class CronSchedule(
     private val daysOfWeek = parseField(DAY_OF_WEEK).also { if (it[DAYS_PER_WEEK]) it[0] = true }
 
     /** Both day fields restricted: either matching is enough, as in Vixie cron. */
-    private val eitherDay = listOf(DAY_OF_MONTH, DAY_OF_WEEK).none { fields[it.position].startsWith('*') }
+    private val matchesEitherDay = listOf(DAY_OF_MONTH, DAY_OF_WEEK).none { fields[it.position].startsWith('*') }
 
     init {
         require(canFire()) { "cron expression '$expression' names a day that does not exist" }
@@ -85,12 +85,12 @@ internal class CronSchedule(
         if (!months[date.monthValue]) return false
         val dayOfMonth = daysOfMonth[date.dayOfMonth]
         val dayOfWeek = daysOfWeek[date.dayOfWeek.value % DAYS_PER_WEEK]
-        return if (eitherDay) dayOfMonth || dayOfWeek else dayOfMonth && dayOfWeek
+        return if (matchesEitherDay) dayOfMonth || dayOfWeek else dayOfMonth && dayOfWeek
     }
 
     /** False when the day of month never occurs in the selected months, say 30 February. */
     private fun canFire(): Boolean =
-        eitherDay ||
+        matchesEitherDay ||
             Month.entries.any { month ->
                 months[month.value] && (1..month.maxLength()).any { day -> daysOfMonth[day] }
             }
@@ -104,18 +104,18 @@ internal class CronSchedule(
         val min: Int,
         val max: Int,
         val names: List<String> = emptyList(),
-        val nameOffset: Int = 0,
+        val firstNameValue: Int = 0,
     ) {
         /** Which values [text] selects, indexed by value; index 0 unused for fields starting at 1. */
         fun parse(text: String): BooleanArray {
-            val selected = BooleanArray(max + 1)
-            text.split(',').forEach { item -> parseItem(item, selected) }
-            return selected
+            val selectedValues = BooleanArray(max + 1)
+            text.split(',').forEach { item -> parseItem(item, selectedValues) }
+            return selectedValues
         }
 
         private fun parseItem(
             item: String,
-            selected: BooleanArray,
+            selectedValues: BooleanArray,
         ) {
             val (range, stepText) = item.split('/', limit = 2).let { it[0] to it.getOrNull(1) }
             val step = stepText?.let { parseNumber(it, 1, Int.MAX_VALUE) } ?: 1
@@ -127,12 +127,12 @@ internal class CronSchedule(
                     else -> parseValue(range).let { it to it }
                 }
             require(first <= last) { "$name: range '$range' runs backwards" }
-            for (value in first..last step step) selected[value] = true
+            for (value in first..last step step) selectedValues[value] = true
         }
 
         private fun parseValue(text: String): Int {
             val index = names.indexOf(text.uppercase())
-            return if (index >= 0) index + nameOffset else parseNumber(text, min, max)
+            return if (index >= 0) index + firstNameValue else parseNumber(text, min, max)
         }
 
         private fun parseNumber(
@@ -161,7 +161,7 @@ internal class CronSchedule(
         private val HOUR = CronFieldDefinition("hour", 1, 0, HOURS_PER_DAY - 1)
         private val DAY_OF_MONTH = CronFieldDefinition("day of month", 2, 1, 31)
         private val MONTH =
-            CronFieldDefinition("month", 3, 1, 12, Month.entries.map { it.name.take(3) }, nameOffset = 1)
+            CronFieldDefinition("month", 3, 1, 12, Month.entries.map { it.name.take(3) }, firstNameValue = 1)
         private val DAY_OF_WEEK =
             CronFieldDefinition(
                 "day of week",

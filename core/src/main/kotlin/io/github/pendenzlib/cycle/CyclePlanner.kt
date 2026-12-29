@@ -25,9 +25,9 @@ internal class CycleReplanRequest<ID : Any>(
  * as `onCycleMoved` (ADR 0032).
  */
 internal class CyclePlanner<ID : Any>(
-    private val registry: TaskRegistry<ID>,
+    private val taskRegistry: TaskRegistry<ID>,
     private val clock: Clock,
-    private val cycles: () -> CycleStore<ID>,
+    private val requireCycleStore: () -> CycleStore<ID>,
 ) {
     /** The row of a planned cycle, checked as far as that needs no read. */
     @Suppress("LongParameterList") // one parameter per aspect of a plan, by design
@@ -41,14 +41,14 @@ internal class CyclePlanner<ID : Any>(
         id: ID?,
         paused: Boolean,
     ): NewCycle<ID> {
-        registry.requireRegistered(type)
-        require(type.name in registry.cycleSources) {
+        taskRegistry.requireRegistered(type)
+        require(type.name in taskRegistry.cycleSources) {
             "task type '${type.name}' has no cycle source on this queue; register one with cycleSource()"
         }
         ReservedCreatorCheck.requireNotReserved(createdBy)
         return NewCycle(
             id = id,
-            type = type.name,
+            taskType = type.name,
             description = description,
             createdAt = clock.instant(),
             createdBy = createdBy,
@@ -67,8 +67,8 @@ internal class CyclePlanner<ID : Any>(
         plan: NewCycle<ID>,
     ): CycleEvent<ID> {
         requirePredecessor(transaction, plan.predecessorId, plan.awaitedPredecessorEnd)
-        val id = cycles().insertCycle(transaction, plan)
-        return CycleEvent(id, plan.type, QueueOperation.PLAN_CYCLE, null, CycleStatus.PLANNED, plan.createdBy, 0, 0)
+        val id = requireCycleStore().insertCycle(transaction, plan)
+        return CycleEvent(id, plan.taskType, QueueOperation.PLAN_CYCLE, null, CycleStatus.PLANNED, plan.createdBy, 0, 0)
     }
 
     /** The change of a plan, checked as far as that needs no read. */
@@ -96,22 +96,32 @@ internal class CyclePlanner<ID : Any>(
         change: CycleReplanRequest<ID>,
     ): CycleEvent<ID>? {
         val id = change.id
-        val cycle = cycles().findCycle(transaction, id)?.takeIf { it.status == CycleStatus.PLANNED } ?: return null
+        val cycle =
+            requireCycleStore().findCycle(transaction, id)?.takeIf { it.status == CycleStatus.PLANNED } ?: return null
         require(change.predecessorId != id) { "cycle $id cannot start after itself" }
         requirePredecessor(transaction, change.predecessorId, change.awaitedPredecessorEnd)?.let {
             requireNotWaitingFor(transaction, it, id)
         }
-        val changed =
-            cycles().replanCycle(
+        val isChanged =
+            requireCycleStore().replanCycle(
                 transaction,
                 id,
                 change.startsAt,
                 change.predecessorId,
                 change.awaitedPredecessorEnd,
             )
-        if (!changed) return null
-        val planned = CycleStatus.PLANNED
-        return CycleEvent(id, cycle.type, QueueOperation.REPLAN_CYCLE, planned, planned, change.actor, 0, 0)
+        if (!isChanged) return null
+        val plannedStatus = CycleStatus.PLANNED
+        return CycleEvent(
+            id,
+            cycle.taskType,
+            QueueOperation.REPLAN_CYCLE,
+            plannedStatus,
+            plannedStatus,
+            change.actor,
+            0,
+            0,
+        )
     }
 
     /** What is stored as the end asked of a predecessor: FINISHED unless given, nothing without a predecessor. */
@@ -138,7 +148,7 @@ internal class CyclePlanner<ID : Any>(
     ): CycleRecord<ID>? {
         if (predecessorId == null) return null
         val predecessor =
-            requireNotNull(cycles().lockPredecessor(transaction, predecessorId)) {
+            requireNotNull(requireCycleStore().lockPredecessor(transaction, predecessorId)) {
                 "there is no cycle $predecessorId to start after"
             }
         require(predecessor.status != CycleStatus.CANCELLED || awaitedPredecessorEnd == AwaitedPredecessorEnd.ANY) {
@@ -162,9 +172,11 @@ internal class CyclePlanner<ID : Any>(
         val seen = HashSet<ID>()
         var current: CycleRecord<ID>? = predecessor
         while (current != null && current.status == CycleStatus.PLANNED && seen.add(current.id)) {
-            val next = current.predecessorId ?: return
-            require(next != id) { "cycle ${predecessor.id} waits for cycle $id; the two would wait for each other" }
-            current = cycles().findCycle(transaction, next)
+            val nextPredecessorId = current.predecessorId ?: return
+            require(
+                nextPredecessorId != id,
+            ) { "cycle ${predecessor.id} waits for cycle $id; the two would wait for each other" }
+            current = requireCycleStore().findCycle(transaction, nextPredecessorId)
         }
     }
 }

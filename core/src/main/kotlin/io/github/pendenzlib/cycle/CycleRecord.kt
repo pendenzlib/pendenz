@@ -17,7 +17,7 @@ import java.time.Instant
 @Suppress("LongParameterList") // one parameter per mapped column, by design
 public class CycleRecord<ID : Any>(
     public val id: ID,
-    public val type: String,
+    public val taskType: String,
     public val status: CycleStatus,
     public val description: String?,
     public val createdAt: Instant,
@@ -30,7 +30,8 @@ public class CycleRecord<ID : Any>(
     public val startedAt: Instant?,
     public val paused: Boolean,
 ) {
-    override fun toString(): String = "CycleRecord(id=$id, type=$type, status=$status, description=$description)"
+    override fun toString(): String =
+        "CycleRecord(id=$id, taskType=$taskType, status=$status, description=$description)"
 
     public companion object {
         /**
@@ -41,16 +42,16 @@ public class CycleRecord<ID : Any>(
         @JvmStatic
         public fun <ID : Any> builder(
             id: ID,
-            type: String,
+            taskType: String,
             status: CycleStatus,
             createdAt: Instant,
-        ): Builder<ID> = Builder(id, type, status, createdAt)
+        ): Builder<ID> = Builder(id, taskType, status, createdAt)
     }
 
     /** Builds a [CycleRecord]; what is not set has the default named at [builder]. */
     public class Builder<ID : Any> internal constructor(
         private val id: ID,
-        private val type: String,
+        private val taskType: String,
         private val status: CycleStatus,
         private val createdAt: Instant,
     ) {
@@ -89,7 +90,7 @@ public class CycleRecord<ID : Any>(
         public fun build(): CycleRecord<ID> =
             CycleRecord(
                 id = id,
-                type = type,
+                taskType = taskType,
                 status = status,
                 description = description,
                 createdAt = createdAt,

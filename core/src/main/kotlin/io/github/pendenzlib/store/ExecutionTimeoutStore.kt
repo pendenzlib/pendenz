@@ -9,17 +9,17 @@ import java.time.Duration
  * their timeouts.
  */
 public interface ExecutionTimeoutStore {
-    /** Inserts or updates the timeout of [type]. */
+    /** Inserts or updates the timeout of [taskType]. */
     public fun setTimeout(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
         timeout: Duration,
     )
 
-    /** Removes the row of [type]; returns whether a row went. */
+    /** Removes the row of [taskType]; returns whether a row went. */
     public fun removeTimeout(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
     ): Boolean
 
     /** Every row, by type, also those a worker cannot use. */

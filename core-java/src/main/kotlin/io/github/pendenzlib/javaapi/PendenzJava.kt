@@ -92,12 +92,12 @@ public class PendenzJava<ID : Any> private constructor(
         }
 
     /** The scope of `*Async` calls; closing does not cancel it, a call that started finishes. */
-    private val calls = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val callScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     @Volatile
-    private var closed = false
+    private var isClosed = false
 
-    private fun checkOpen() = check(!closed) { "this PendenzJava is closed" }
+    private fun checkOpen() = check(!isClosed) { "this PendenzJava is closed" }
 
     /**
      * Enqueues through the connection provider and blocks until the task is
@@ -158,13 +158,13 @@ public class PendenzJava<ID : Any> private constructor(
         options: EnqueueOptions<ID> = EnqueueOptions(),
     ): CompletableFuture<ID> {
         checkOpen()
-        val identified =
+        val optionsWithCreator =
             options
                 .toBuilder()
                 .createdBy(options.createdBy ?: pendenz.callerContextProvider.resolveActor())
                 .correlationId(options.correlationId ?: pendenz.callerContextProvider.resolveCorrelationId())
                 .build()
-        return calls.future { pendenz.enqueue(type, payload, identified) }
+        return callScope.future { pendenz.enqueue(type, payload, optionsWithCreator) }
     }
 
     /** Reads a task back, empty when there is none. */
@@ -173,7 +173,7 @@ public class PendenzJava<ID : Any> private constructor(
     /** Reads a task back without blocking the caller, empty when there is none. See [Pendenz.find]. */
     public fun findAsync(id: ID): CompletableFuture<Optional<TaskRecord<ID>>> {
         checkOpen()
-        return calls.future { Optional.ofNullable(pendenz.find(id)) }
+        return callScope.future { Optional.ofNullable(pendenz.find(id)) }
     }
 
     /** The tasks matching [query], newest first. See [Pendenz.readTasks]. */
@@ -250,9 +250,9 @@ public class PendenzJava<ID : Any> private constructor(
         timeout: Duration,
     ): Unit = runBlockingUnchecked { pendenz.setExecutionTimeout(type, timeout) }
 
-    /** Removes the timeout of the task type named [type] from the table. See [Pendenz.removeExecutionTimeout]. */
-    public fun removeExecutionTimeout(type: String): Boolean =
-        runBlockingUnchecked { pendenz.removeExecutionTimeout(type) }
+    /** Removes the timeout of the task type named [taskType] from the table. See [Pendenz.removeExecutionTimeout]. */
+    public fun removeExecutionTimeout(taskType: String): Boolean =
+        runBlockingUnchecked { pendenz.removeExecutionTimeout(taskType) }
 
     /** Every row of the timeout table as it stands, by type. See [Pendenz.readExecutionTimeouts]. */
     public fun readExecutionTimeouts(): List<ExecutionTimeoutSetting> =
@@ -308,7 +308,7 @@ public class PendenzJava<ID : Any> private constructor(
         val job = pendenz.startWorker(scope + uncaughtExceptionHandler, options)
         val handle = WorkerHandle(job)
         job.invokeOnCompletion { exception ->
-            val isStopped = closed || handle.isStopRequested
+            val isStopped = isClosed || handle.isStopRequested
             if (!isStopped || exception !is CancellationException) {
                 log.error("a worker of this PendenzJava has ended by itself and is not started again", exception)
             }
@@ -324,7 +324,7 @@ public class PendenzJava<ID : Any> private constructor(
      * without waiting for them.
      */
     override fun close() {
-        closed = true
+        isClosed = true
         stopAndJoin(scope.coroutineContext.job)
     }
 

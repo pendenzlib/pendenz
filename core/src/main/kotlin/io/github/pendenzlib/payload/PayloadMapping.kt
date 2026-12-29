@@ -135,14 +135,14 @@ public class PayloadRow(
 public class JsonPayloadMapping<P : Any>
     @JvmOverloads
     constructor(
-        private val codec: PayloadCodec<P>,
+        private val payloadCodec: PayloadCodec<P>,
         public val column: String = DEFAULT_COLUMN,
     ) : PayloadMapping<P> {
         override val columns: List<PayloadColumn> = listOf(PayloadColumn(column, SqlType.JSONB))
 
-        override fun toColumnValues(payload: P): Map<String, Any?> = mapOf(column to codec.encode(payload))
+        override fun toColumnValues(payload: P): Map<String, Any?> = mapOf(column to payloadCodec.encode(payload))
 
-        override fun toPayload(row: PayloadRow): P = codec.decode(row.getJson(column))
+        override fun toPayload(row: PayloadRow): P = payloadCodec.decode(row.getJson(column))
 
         public companion object {
             public const val DEFAULT_COLUMN: String = "payload"

@@ -50,15 +50,15 @@ public class PostgresNotifyWorkerWakeUpStrategy private constructor(
     private val thread = Thread(::listenUntilStopped, "pendenz-notify-$channel").apply { isDaemon = true }
 
     private class WaitingWorker(
-        val types: Set<String>,
+        val taskTypes: Set<String>,
         val woken: CompletableDeferred<Unit> = CompletableDeferred(),
     )
 
     override suspend fun await(
-        types: Set<String>,
+        taskTypes: Set<String>,
         atMost: Duration,
     ) {
-        val waiter = WaitingWorker(types)
+        val waiter = WaitingWorker(taskTypes)
         waiters += waiter
         try {
             withTimeoutOrNull(atMost.toMillis()) { waiter.woken.await() }
@@ -136,9 +136,9 @@ public class PostgresNotifyWorkerWakeUpStrategy private constructor(
     }
 
     /** Wakes every waiter that handles the announced type; an empty payload wakes everyone. */
-    private fun wakeWaitingWorkers(type: String?) {
+    private fun wakeWaitingWorkers(taskType: String?) {
         waiters.forEach { waiter ->
-            if (type.isNullOrEmpty() || type in waiter.types) waiter.woken.complete(Unit)
+            if (taskType.isNullOrEmpty() || taskType in waiter.taskTypes) waiter.woken.complete(Unit)
         }
     }
 

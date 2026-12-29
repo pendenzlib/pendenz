@@ -21,33 +21,33 @@ import java.time.Duration
  */
 internal class ExecutionTimeoutReader<ID : Any>(
     private val workerId: String,
-    private val store: TaskStore<ID>,
-    private val registry: TaskRegistry<ID>,
+    private val taskStore: TaskStore<ID>,
+    private val taskRegistry: TaskRegistry<ID>,
 ) {
     private val log = LoggerFactory.getLogger(ExecutionTimeoutReader::class.java)
-    private val reported = HashMap<String, ExecutionTimeoutSetting>()
+    private val loggedSettingByType = HashMap<String, ExecutionTimeoutSetting>()
 
     /** The rows as the transaction of the poll sees them; empty for a store without the table. */
     fun read(transaction: StoreTransaction): List<ExecutionTimeoutSetting> =
-        store.executionTimeouts?.readTimeouts(transaction).orEmpty()
+        taskStore.executionTimeouts?.readTimeouts(transaction).orEmpty()
 
     /**
      * The timeout per type name from [rows], after the transaction that read them. Called for a poll that
      * read only: what it finds decides which wrong rows count as reported.
      */
     fun filterUsable(rows: List<ExecutionTimeoutSetting>): Map<String, Duration> {
-        val own = rows.filter { it.type in registry.typeNames }
+        val own = rows.filter { it.taskType in taskRegistry.typeNames }
         val (usable, wrong) = own.partition { it.isUsable }
-        reported.keys.retainAll(wrong.map { it.type }.toSet())
+        loggedSettingByType.keys.retainAll(wrong.map { it.taskType }.toSet())
         wrong.forEach { row ->
-            val last = reported.put(row.type, row)
-            if (last == null || last.timeout != row.timeout ||
-                last.isCalendarBased != row.isCalendarBased
+            val lastSetting = loggedSettingByType.put(row.taskType, row)
+            if (lastSetting == null || lastSetting.timeout != row.timeout ||
+                lastSetting.isCalendarBased != row.isCalendarBased
             ) {
                 logUnusableRow(row)
             }
         }
-        return usable.associate { it.type to it.timeout }
+        return usable.associate { it.taskType to it.timeout }
     }
 
     private fun logUnusableRow(row: ExecutionTimeoutSetting) {
@@ -55,7 +55,7 @@ internal class ExecutionTimeoutReader<ID : Any>(
         log.warn(
             "worker {} skips the execution timeout of task type {} in the table: {} {}; the timeout from code applies",
             workerId,
-            row.type,
+            row.taskType,
             row.timeout,
             why,
         )

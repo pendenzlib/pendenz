@@ -40,18 +40,18 @@ public class PendenzMcp<ID : Any> internal constructor(
     pendenz: Pendenz<ID>,
     idType: IdType<ID>,
     actor: String,
-    exposed: List<ExposedTaskType<*>>,
+    exposedTypes: List<ExposedTaskType<*>>,
     private val serverName: String,
     textFilterPair: AgentTextFilterPair,
     enqueueGate: EnqueueGate,
 ) : AutoCloseable {
-    private val mapper: McpJsonMapper = McpJsonDefaults.getMapper()
+    private val jsonMapper: McpJsonMapper = McpJsonDefaults.getMapper()
     private val tools: List<McpToolDefinition> =
         TaskToolFactory(
             pendenz,
             idType,
             actor,
-            exposed,
+            exposedTypes,
             textFilterPair,
             enqueueGate,
         ).createAll()
@@ -71,7 +71,7 @@ public class PendenzMcp<ID : Any> internal constructor(
         input: InputStream = System.`in`,
         output: OutputStream = System.out,
     ) {
-        val spec = McpServer.sync(StdioServerTransportProvider(mapper, input, output))
+        val spec = McpServer.sync(StdioServerTransportProvider(jsonMapper, input, output))
         configureServer(spec)
         servers += spec.build()
     }
@@ -96,7 +96,7 @@ public class PendenzMcp<ID : Any> internal constructor(
         val transport =
             HttpServletStreamableServerTransportProvider
                 .builder()
-                .jsonMapper(mapper)
+                .jsonMapper(jsonMapper)
                 .mcpEndpoint(endpoint)
                 .httpHeaderValidator(origins)
                 .build()
@@ -128,7 +128,7 @@ public class PendenzMcp<ID : Any> internal constructor(
             .builder()
             .tool(
                 McpSchema.Tool
-                    .builder(tool.name, mapper, tool.inputSchema.toString())
+                    .builder(tool.name, jsonMapper, tool.inputSchema.toString())
                     .description(tool.description)
                     .annotations(
                         McpSchema.ToolAnnotations
@@ -140,7 +140,7 @@ public class PendenzMcp<ID : Any> internal constructor(
             .build()
 
     private fun parseArguments(request: McpSchema.CallToolRequest): JsonObject =
-        Json.parseToJsonElement(mapper.writeValueAsString(request.arguments().orEmpty())).jsonObject
+        Json.parseToJsonElement(jsonMapper.writeValueAsString(request.arguments().orEmpty())).jsonObject
 
     private fun toCallToolResult(reply: ToolReply): McpSchema.CallToolResult {
         val text = reply.body.toString()
@@ -149,7 +149,7 @@ public class PendenzMcp<ID : Any> internal constructor(
                 .builder()
                 .addTextContent(text)
                 .isError(reply.isError)
-        if (!reply.isError) result.structuredContent(mapper, text)
+        if (!reply.isError) result.structuredContent(jsonMapper, text)
         return result.build()
     }
 
@@ -159,7 +159,7 @@ public class PendenzMcp<ID : Any> internal constructor(
         private val idType: IdType<ID>,
         private val actor: String,
     ) {
-        private val exposed = mutableListOf<ExposedTaskType<*>>()
+        private val exposedTypes = mutableListOf<ExposedTaskType<*>>()
         private var serverName = "pendenz"
         private var errorTextFilter = AgentErrorTextFilter.NOTHING
         private var reasonTextFilter = AgentReasonTextFilter.EVERYTHING
@@ -179,7 +179,9 @@ public class PendenzMcp<ID : Any> internal constructor(
             arguments: PayloadCodec<P>? = null,
         ): Builder<ID> =
             apply {
-                require(exposed.none { it.type.name == type.name }) { "task type '${type.name}' is exposed twice" }
+                require(
+                    exposedTypes.none { it.taskType.name == type.name },
+                ) { "task type '${type.name}' is exposed twice" }
                 val tool =
                     ExposedTaskType(
                         type,
@@ -191,7 +193,7 @@ public class PendenzMcp<ID : Any> internal constructor(
                     "task type '${type.name}' is not registered at the queue, or as another instance; " +
                         "register it on the queue's builder and expose the same instance"
                 }
-                exposed += tool
+                exposedTypes += tool
             }
 
         /** The name the server reports to clients; `pendenz` by default. */
@@ -231,7 +233,7 @@ public class PendenzMcp<ID : Any> internal constructor(
                 pendenz,
                 idType,
                 actor,
-                exposed.toList(),
+                exposedTypes.toList(),
                 serverName,
                 AgentTextFilterPair(errorTextFilter, reasonTextFilter),
                 enqueueGate,
@@ -299,7 +301,7 @@ public class PendenzMcp<ID : Any> internal constructor(
 
 /** A task type the application exposes, with what its tool needs. */
 internal class ExposedTaskType<P : Any>(
-    val type: TaskType<P>,
+    val taskType: TaskType<P>,
     val description: String,
     val payloadSchema: JsonObject,
     val decode: (String) -> P,

@@ -40,7 +40,7 @@ class SuccessorCyclesFromJavaTest {
 
             // Assert
             assertThat(planned.getStatus()).isEqualTo(CycleStatus.PLANNED);
-            assertThat(planned.getType()).isEqualTo("remind");
+            assertThat(planned.getTaskType()).isEqualTo("remind");
             assertThat(planned.getPredecessorId()).isEqualTo(invitations);
             assertThat(planned.getAwaitedPredecessorEnd()).isEqualTo(AwaitedPredecessorEnd.FINISHED);
             assertThat(planned.getCreatedBy()).isEqualTo("successor:invite");

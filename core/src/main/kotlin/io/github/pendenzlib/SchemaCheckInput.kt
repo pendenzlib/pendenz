@@ -10,10 +10,10 @@ import java.time.Instant
  * @property typeNames the registered task types.
  * @property payloadColumns the payload columns of the registered task types.
  * @property scheduleCreators the creator of every schedule's occurrences, `schedule:` and its name.
- * @property longestScheduleKey how long the longest idempotency key of a schedule's next occurrences is.
- * @property fixedResources the resource names fixed on registered task types; every task of such a type has one.
- * @property seededLimits the names of the limits the queue seeds when a worker starts, fixed names and patterns.
- * @property seededRates the names of the rates the queue seeds when a worker starts.
+ * @property maxScheduleKeyLength how long the longest idempotency key of a schedule's next occurrences is.
+ * @property fixedResourceNames the resource names fixed on registered task types; every task of such a type has one.
+ * @property seededLimitNames the names of the limits the queue seeds when a worker starts, fixed names and patterns.
+ * @property seededRateNames the names of the rates the queue seeds when a worker starts.
  * @property describesErrorsByDefault false when the application writes the error text itself (ADR 0043).
  * @property successorCreators the creator of the cycles each rule of `cycleAfter` plans, `successor:` and the
  *   type of the predecessor (ADR 0067).
@@ -24,12 +24,12 @@ internal class SchemaCheckInput(
     val typeNames: Set<String>,
     val payloadColumns: List<String>,
     val scheduleCreators: List<String>,
-    val longestScheduleKey: Int?,
-    val fixedResources: List<String>,
-    val seededLimits: List<String>,
-    val seededRates: List<String>,
+    val maxScheduleKeyLength: Int?,
+    val fixedResourceNames: List<String>,
+    val seededLimitNames: List<String>,
+    val seededRateNames: List<String>,
     val describesErrorsByDefault: Boolean,
-    val seededRecurrences: List<String> = emptyList(),
+    val seededRecurrenceTypes: List<String> = emptyList(),
     val recurringTypes: List<String> = emptyList(),
     val successorCreators: List<String> = emptyList(),
 ) {
@@ -39,7 +39,7 @@ internal class SchemaCheckInput(
      * the other worker. Its deadline is read from a `timestamptz` column,
      * which keeps microseconds.
      */
-    val expiredLockText: Int = LockExpiredException(workerId, SAMPLE_TIMESTAMP).toString().length
+    val expiredLockTextLength: Int = LockExpiredException(workerId, SAMPLE_TIMESTAMP).toString().length
 
     companion object {
         private val SAMPLE_TIMESTAMP: Instant = Instant.parse("2026-12-31T23:59:59.123456Z")

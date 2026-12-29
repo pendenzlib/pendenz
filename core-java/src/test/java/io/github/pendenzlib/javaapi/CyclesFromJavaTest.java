@@ -74,7 +74,7 @@ class CyclesFromJavaTest {
         TaskListener<Long> listener = new TaskListener<>() {
             @Override
             public void onCycleStarted(CycleEvent<Long> event) {
-                heard.add(event.getType() + " started with " + event.getTaskCount() + " tasks by " + event.getActor());
+                heard.add(event.getTaskType() + " started with " + event.getTaskCount() + " tasks by " + event.getActor());
             }
         };
         CycleEvent<Long> event =

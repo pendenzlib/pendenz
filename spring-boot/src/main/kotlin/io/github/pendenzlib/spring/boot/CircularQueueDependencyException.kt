@@ -15,10 +15,10 @@ import org.springframework.core.annotation.Order
  */
 internal class CircularQueueDependencyException(
     val bean: String,
-    val kind: String,
+    val beanKind: String,
     cause: Throwable,
 ) : IllegalStateException(
-        "the $kind bean '$bean' depends on a bean that needs the Pendenz queue, but the queue is built from it, " +
+        "the $beanKind bean '$bean' depends on a bean that needs the Pendenz queue, but the queue is built from it, " +
             "so neither can be created first. $WAYS_OUT",
         cause,
     ) {
@@ -57,7 +57,7 @@ internal class CircularQueueDependencyFailureAnalyzer : AbstractFailureAnalyzer<
         cause: CircularQueueDependencyException,
     ): FailureAnalysis =
         FailureAnalysis(
-            "The ${cause.kind} bean '${cause.bean}' depends on a bean that needs the Pendenz queue, " +
+            "The ${cause.beanKind} bean '${cause.bean}' depends on a bean that needs the Pendenz queue, " +
                 "and the queue is built from it.",
             CircularQueueDependencyException.WAYS_OUT,
             cause,

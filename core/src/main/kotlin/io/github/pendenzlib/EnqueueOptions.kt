@@ -48,47 +48,47 @@ public class EnqueueOptions<ID : Any>(
      * follow-up, [TaskContext.enqueue], the builder starts with the lane and the priority of the running task.
      */
     public class Builder<ID : Any> internal constructor(
-        options: EnqueueOptions<ID>,
+        enqueueOptions: EnqueueOptions<ID>,
     ) {
         /** When the task is due; now when null. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var runAt: Instant? = options.runAt
+        public var runAt: Instant? = enqueueOptions.runAt
 
         /** The id to store the task under; generated when null. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var id: ID? = options.id
+        public var id: ID? = enqueueOptions.id
 
         /** See [EnqueueOptions.idempotencyKey]. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var idempotencyKey: String? = options.idempotencyKey
+        public var idempotencyKey: String? = enqueueOptions.idempotencyKey
 
         /** See [EnqueueOptions.createdBy]. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var createdBy: String? = options.createdBy
+        public var createdBy: String? = enqueueOptions.createdBy
 
         /** See [EnqueueOptions.lane]. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var lane: String? = options.lane
+        public var lane: String? = enqueueOptions.lane
 
         /** Higher runs first, strictly; 0 by default. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var priority: Int = options.priority
+        public var priority: Int = enqueueOptions.priority
 
         /** See [EnqueueOptions.resource]. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var resource: String? = options.resource
+        public var resource: String? = enqueueOptions.resource
 
         /** See [EnqueueOptions.correlationId]. */
         @get:JvmSynthetic
         @set:JvmSynthetic
-        public var correlationId: String? = options.correlationId
+        public var correlationId: String? = enqueueOptions.correlationId
 
         /** Sets [EnqueueOptions.runAt]. */
         public fun runAt(runAt: Instant?): Builder<ID> = apply { this.runAt = runAt }

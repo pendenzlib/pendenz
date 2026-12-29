@@ -28,7 +28,7 @@ class BacklogFromJavaTest {
             List<Backlog> backlog = pendenz.readBacklog();
 
             // Assert
-            assertThat(backlog).extracting(Backlog::getType).containsExactly("greet");
+            assertThat(backlog).extracting(Backlog::getTaskType).containsExactly("greet");
             assertThat(backlog.get(0).getCount(TaskStatus.PENDING)).isEqualTo(2L);
         }
     }

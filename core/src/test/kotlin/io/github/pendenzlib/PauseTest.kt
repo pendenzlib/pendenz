@@ -158,7 +158,7 @@ class PauseTest {
             claimContext: ClaimContext<ID>,
             request: ClaimRequest,
         ): List<ClaimedTask<ID>> {
-            requestedTypes += request.types
+            requestedTypes += request.taskTypes
             return claimContext.claimOldest(request.limit)
         }
     }

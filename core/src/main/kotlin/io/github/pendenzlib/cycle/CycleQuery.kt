@@ -13,13 +13,13 @@ public class CycleQuery
     @JvmOverloads
     constructor(
         /** Only cycles of the task types with these names, which need not be registered on this queue. */
-        public val types: Set<String> = emptySet(),
+        public val taskTypes: Set<String> = emptySet(),
         public val statuses: Set<CycleStatus> = emptySet(),
         /**
          * Only cycles with exactly this creator. The cycles of a recurrence have `recurrence:` and the name of
          * their type (ADR 0059), those a rule of `cycleAfter` planned `successor:` and the type of the
          * predecessor (ADR 0067). A cycle that a handler starts has the creator of its task (ADR 0047), so the
-         * cycles started from such a cycle match too, of whatever type: give [types] as well. One of the same
+         * cycles started from such a cycle match too, of whatever type: give [taskTypes] as well. One of the same
          * type is not told apart.
          */
         public val createdBy: String? = null,
@@ -36,7 +36,7 @@ public class CycleQuery
          * been deleted since.
          */
         public fun continueAfter(lastCycle: CycleRecord<*>): CycleQuery =
-            CycleQuery(types, statuses, createdBy, limit, CycleCursor(lastCycle.createdAt, lastCycle.id))
+            CycleQuery(taskTypes, statuses, createdBy, limit, CycleCursor(lastCycle.createdAt, lastCycle.id))
 
         /** A builder that starts from this query, to change some of its filters. */
         public fun toBuilder(): Builder = Builder(this)
@@ -49,7 +49,7 @@ public class CycleQuery
         public class Builder internal constructor(
             query: CycleQuery,
         ) {
-            private var types = query.types
+            private var types = query.taskTypes
             private var statuses = query.statuses
             private var createdBy = query.createdBy
             private var limit = query.limit

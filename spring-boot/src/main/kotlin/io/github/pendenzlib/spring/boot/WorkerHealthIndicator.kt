@@ -19,11 +19,11 @@ import java.time.Duration
  */
 internal class WorkerHealthIndicator(
     private val pendenz: ObjectProvider<Pendenz<*>>,
-    private val lifecycle: ObjectProvider<PendenzWorkerLifecycle>,
+    private val workerLifecycle: ObjectProvider<PendenzWorkerLifecycle>,
     private val pollTolerance: Duration,
 ) : HealthIndicator {
     override fun health(): Health =
-        when (lifecycle.getObject().status) {
+        when (workerLifecycle.getObject().status) {
             WorkerLifecycleStatus.NOT_STARTED -> Health.unknown().withDetail(REASON, "not started").build()
             WorkerLifecycleStatus.STOPPED -> Health.unknown().withDetail(REASON, "stopped").build()
             WorkerLifecycleStatus.ENDED -> Health.down().withDetail(REASON, "worker ended").build()

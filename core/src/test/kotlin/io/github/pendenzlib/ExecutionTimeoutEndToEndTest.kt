@@ -279,7 +279,7 @@ class ExecutionTimeoutEndToEndTest {
                 val rows = pendenz.readExecutionTimeouts()
 
                 assertThat(
-                    rows.map { "${it.type} isCalendarBased=${it.isCalendarBased} isUsable=${it.isUsable}" },
+                    rows.map { "${it.taskType} isCalendarBased=${it.isCalendarBased} isUsable=${it.isUsable}" },
                 ).containsExactly(
                     "archive-orders isCalendarBased=false isUsable=false",
                     "export-orders isCalendarBased=false isUsable=false",

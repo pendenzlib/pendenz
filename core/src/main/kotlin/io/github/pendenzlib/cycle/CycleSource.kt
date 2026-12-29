@@ -64,14 +64,14 @@ public class CyclePlan<P : Any>
 
 /** A task type with the source of its planned cycles, as the builder registered them together. */
 internal class RegisteredCycleSource<ID : Any, P : Any>(
-    val type: TaskType<P>,
-    private val source: CycleSource<ID, P>,
+    val taskType: TaskType<P>,
+    private val cycleSource: CycleSource<ID, P>,
 ) {
     /** Asks the source for the tasks of [cycle]: a start with the row's id, description and creator. */
     fun createStartRequest(cycle: CycleRecord<ID>): CycleStartRequest<ID, P> {
-        val plan = source.createPlan(cycle)
+        val plan = cycleSource.createPlan(cycle)
         return CycleStartRequest(
-            type = type,
+            taskType = taskType,
             tasks = plan.tasks,
             description = cycle.description,
             createdBy = cycle.createdBy,

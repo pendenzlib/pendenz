@@ -10,10 +10,10 @@ import java.util.TreeMap
  * The pause half of [InMemoryTaskStore] (ADR 0087). It has a lock of its own: a poll that has read the pauses can
  * still claim after a pause was written, as on a database.
  *
- * @param requireOwn refuses a transaction handle of another store.
+ * @param requireOwnTransaction refuses a transaction handle of another store.
  */
 internal class InMemoryPauseStore(
-    private val requireOwn: (StoreTransaction) -> Unit,
+    private val requireOwnTransaction: (StoreTransaction) -> Unit,
 ) : PauseStore {
     private val rows = TreeMap<String, PauseSetting>()
 
@@ -21,22 +21,26 @@ internal class InMemoryPauseStore(
         transaction: StoreTransaction,
         block: () -> T,
     ): T {
-        requireOwn(transaction)
+        requireOwnTransaction(transaction)
         return synchronized(rows, block)
     }
 
     override fun pause(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
         reason: String,
         pausedBy: String?,
         now: Instant,
-    ): Boolean = runLocked(transaction) { rows.putIfAbsent(type, PauseSetting(type, reason, pausedBy, now)) == null }
+    ): Boolean =
+        runLocked(transaction) {
+            rows.putIfAbsent(taskType, PauseSetting(taskType, reason, pausedBy, now)) ==
+                null
+        }
 
     override fun resume(
         transaction: StoreTransaction,
-        type: String,
-    ): Boolean = runLocked(transaction) { rows.remove(type) != null }
+        taskType: String,
+    ): Boolean = runLocked(transaction) { rows.remove(taskType) != null }
 
     override fun readPauses(transaction: StoreTransaction): List<PauseSetting> =
         runLocked(transaction) { rows.values.toList() }

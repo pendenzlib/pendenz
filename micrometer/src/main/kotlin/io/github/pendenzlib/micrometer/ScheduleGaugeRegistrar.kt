@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicReference
  * every scrape, so an overdue occurrence keeps growing between updates.
  */
 internal class ScheduleGaugeRegistrar(
-    private val registry: MeterRegistry,
+    private val meterRegistry: MeterRegistry,
     private val tags: Tags,
     private val clock: Clock,
 ) {
@@ -30,7 +30,7 @@ internal class ScheduleGaugeRegistrar(
 
     fun update(schedules: List<ScheduleState<*>>) {
         schedules.forEach { schedule ->
-            val state = gauges.computeIfAbsent(schedule.name) { registerGauges(it, schedule.type) }
+            val state = gauges.computeIfAbsent(schedule.name) { registerGauges(it, schedule.taskType) }
             state.nextRunTime.set(schedule.nextRunTime)
             state.lastSucceededAt.set(schedule.lastSucceededOccurrence?.finishedAt)
         }
@@ -38,15 +38,15 @@ internal class ScheduleGaugeRegistrar(
 
     private fun registerGauges(
         name: String,
-        type: String,
+        taskType: String,
     ): ScheduleGaugeState {
         val state = ScheduleGaugeState()
         TimeGauge
             .builder(SCHEDULE_NEXT_RUN, state.nextRunTime, TimeUnit.MILLISECONDS) { calculateMillisUntil(it.get()) }
             .description("Time until the schedule's open occurrence is due; negative when overdue, NaN when none")
             .tags(tags)
-            .tags(SCHEDULE, name, TYPE, type)
-            .register(registry)
+            .tags(SCHEDULE, name, TYPE, taskType)
+            .register(meterRegistry)
         TimeGauge
             .builder(
                 SCHEDULE_LAST_SUCCESS,
@@ -55,16 +55,16 @@ internal class ScheduleGaugeRegistrar(
             ) { calculateMillisSince(it.get()) }
             .description("Time since an occurrence of the schedule last succeeded; NaN when none did")
             .tags(tags)
-            .tags(SCHEDULE, name, TYPE, type)
-            .register(registry)
+            .tags(SCHEDULE, name, TYPE, taskType)
+            .register(meterRegistry)
         return state
     }
 
-    private fun calculateMillisUntil(next: Instant?): Double =
-        next?.let { Duration.between(clock.instant(), it).toMillis().toDouble() } ?: Double.NaN
+    private fun calculateMillisUntil(nextRunTime: Instant?): Double =
+        nextRunTime?.let { Duration.between(clock.instant(), it).toMillis().toDouble() } ?: Double.NaN
 
-    private fun calculateMillisSince(finished: Instant?): Double =
-        finished?.let { Duration.between(it, clock.instant()).toMillis().toDouble() } ?: Double.NaN
+    private fun calculateMillisSince(finishedAt: Instant?): Double =
+        finishedAt?.let { Duration.between(it, clock.instant()).toMillis().toDouble() } ?: Double.NaN
 
     private class ScheduleGaugeState {
         val nextRunTime = AtomicReference<Instant?>()

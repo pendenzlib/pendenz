@@ -3,7 +3,7 @@ public final class io/github/pendenzlib/Backlog {
 	public final fun getCount (Lio/github/pendenzlib/TaskStatus;)J
 	public final fun getCountByStatus ()Ljava/util/Map;
 	public final fun getOldestDueAt ()Ljava/time/Instant;
-	public final fun getType ()Ljava/lang/String;
+	public final fun getTaskType ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -69,17 +69,17 @@ public final class io/github/pendenzlib/EnqueueRequest {
 	public fun <init> (Lio/github/pendenzlib/TaskType;Ljava/lang/Object;)V
 	public fun <init> (Lio/github/pendenzlib/TaskType;Ljava/lang/Object;Lio/github/pendenzlib/EnqueueOptions;)V
 	public synthetic fun <init> (Lio/github/pendenzlib/TaskType;Ljava/lang/Object;Lio/github/pendenzlib/EnqueueOptions;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getOptions ()Lio/github/pendenzlib/EnqueueOptions;
+	public final fun getEnqueueOptions ()Lio/github/pendenzlib/EnqueueOptions;
 	public final fun getPayload ()Ljava/lang/Object;
-	public final fun getType ()Lio/github/pendenzlib/TaskType;
+	public final fun getTaskType ()Lio/github/pendenzlib/TaskType;
 }
 
 public final class io/github/pendenzlib/ExecutionTimeoutSetting {
 	public fun <init> (Ljava/lang/String;Ljava/time/Duration;)V
 	public fun <init> (Ljava/lang/String;Ljava/time/Duration;Z)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/time/Duration;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getTaskType ()Ljava/lang/String;
 	public final fun getTimeout ()Ljava/time/Duration;
-	public final fun getType ()Ljava/lang/String;
 	public final fun isCalendarBased ()Z
 	public final fun isUsable ()Z
 	public fun toString ()Ljava/lang/String;
@@ -170,7 +170,7 @@ public final class io/github/pendenzlib/PauseSetting {
 	public final fun getPausedAt ()Ljava/time/Instant;
 	public final fun getPausedBy ()Ljava/lang/String;
 	public final fun getReason ()Ljava/lang/String;
-	public final fun getType ()Ljava/lang/String;
+	public final fun getTaskType ()Ljava/lang/String;
 	public final fun isWholeQueue ()Z
 	public fun toString ()Ljava/lang/String;
 }
@@ -202,8 +202,8 @@ public final class io/github/pendenzlib/Pendenz {
 	public final fun getCallerContextProvider ()Lio/github/pendenzlib/listener/CallerContextProvider;
 	public final fun getCycles ()Lio/github/pendenzlib/cycle/CycleService;
 	public final fun getPauses ()Lio/github/pendenzlib/PauseService;
+	public final fun getQueueSchema ()Lio/github/pendenzlib/schema/QueueSchema;
 	public final fun getResources ()Lio/github/pendenzlib/resource/ResourceService;
-	public final fun getSchema ()Lio/github/pendenzlib/schema/QueueSchema;
 	public final fun getWorkerStates ()Ljava/util/List;
 	public final fun hold (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun hold$default (Lio/github/pendenzlib/Pendenz;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -522,8 +522,8 @@ public final class io/github/pendenzlib/TaskResultConfig {
 	public fun <init> (Lio/github/pendenzlib/payload/PayloadCodec;)V
 	public fun <init> (Lio/github/pendenzlib/payload/PayloadCodec;Lio/github/pendenzlib/TaskResultValidator;)V
 	public synthetic fun <init> (Lio/github/pendenzlib/payload/PayloadCodec;Lio/github/pendenzlib/TaskResultValidator;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getCodec ()Lio/github/pendenzlib/payload/PayloadCodec;
-	public final fun getValidator ()Lio/github/pendenzlib/TaskResultValidator;
+	public final fun getResultCodec ()Lio/github/pendenzlib/payload/PayloadCodec;
+	public final fun getResultValidator ()Lio/github/pendenzlib/TaskResultValidator;
 }
 
 public final class io/github/pendenzlib/TaskResultConfig$Companion {
@@ -775,7 +775,7 @@ public final class io/github/pendenzlib/claim/ClaimRequest {
 	public final fun getBatchSizeByType ()Ljava/util/Map;
 	public final fun getBatchSizeOf (Ljava/lang/String;)I
 	public final fun getLimit ()I
-	public final fun getTypes ()Ljava/util/Set;
+	public final fun getTaskTypes ()Ljava/util/Set;
 }
 
 public abstract interface class io/github/pendenzlib/claim/ClaimStrategy {
@@ -838,8 +838,8 @@ public final class io/github/pendenzlib/cycle/CycleEvent {
 	public final fun getId ()Ljava/lang/Object;
 	public final fun getOperation ()Lio/github/pendenzlib/listener/QueueOperation;
 	public final fun getTaskCount ()I
+	public final fun getTaskType ()Ljava/lang/String;
 	public final fun getToStatus ()Lio/github/pendenzlib/cycle/CycleStatus;
-	public final fun getType ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -918,7 +918,7 @@ public final class io/github/pendenzlib/cycle/CycleQuery {
 	public final fun getCursor ()Lio/github/pendenzlib/cycle/CycleCursor;
 	public final fun getLimit ()I
 	public final fun getStatuses ()Ljava/util/Set;
-	public final fun getTypes ()Ljava/util/Set;
+	public final fun getTaskTypes ()Ljava/util/Set;
 	public final fun toBuilder ()Lio/github/pendenzlib/cycle/CycleQuery$Builder;
 }
 
@@ -952,7 +952,7 @@ public final class io/github/pendenzlib/cycle/CycleRecord {
 	public final fun getStartedAt ()Ljava/time/Instant;
 	public final fun getStartsAt ()Ljava/time/Instant;
 	public final fun getStatus ()Lio/github/pendenzlib/cycle/CycleStatus;
-	public final fun getType ()Ljava/lang/String;
+	public final fun getTaskType ()Ljava/lang/String;
 	public final fun getVersion ()J
 	public fun toString ()Ljava/lang/String;
 }
@@ -1022,7 +1022,7 @@ public final class io/github/pendenzlib/cycle/CycleRecurrenceSetting {
 	public final fun getCron ()Ljava/lang/String;
 	public final fun getEnabled ()Z
 	public final fun getInterval ()Ljava/time/Duration;
-	public final fun getType ()Ljava/lang/String;
+	public final fun getTaskType ()Ljava/lang/String;
 	public final fun getZone ()Ljava/lang/String;
 	public final fun isIntervalCalendarBased ()Z
 	public final fun toRecurrence ()Lio/github/pendenzlib/cycle/CycleRecurrence;
@@ -1141,7 +1141,7 @@ public final class io/github/pendenzlib/cycle/FinishedCycle {
 	public final fun getFailedTaskCount ()I
 	public final fun getFinishedAt ()Ljava/time/Instant;
 	public final fun getId ()Ljava/lang/Object;
-	public final fun getType ()Ljava/lang/String;
+	public final fun getTaskType ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -1217,8 +1217,8 @@ public final class io/github/pendenzlib/listener/OperatorMove {
 	public final fun getId ()Ljava/lang/Object;
 	public final fun getOperation ()Lio/github/pendenzlib/listener/QueueOperation;
 	public final fun getReason ()Ljava/lang/String;
+	public final fun getTaskType ()Ljava/lang/String;
 	public final fun getToStatus ()Lio/github/pendenzlib/TaskStatus;
-	public final fun getType ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -1380,7 +1380,7 @@ public final class io/github/pendenzlib/payload/UnsupportedPayloadVersionExcepti
 	public synthetic fun <init> (Ljava/lang/String;IILjava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getStoredVersion ()I
 	public final fun getSupportedVersion ()I
-	public final fun getType ()Ljava/lang/String;
+	public final fun getTaskType ()Ljava/lang/String;
 }
 
 public final class io/github/pendenzlib/resource/ResourceBlock {
@@ -1509,7 +1509,7 @@ public final class io/github/pendenzlib/schedule/ScheduleState {
 	public final fun getLatestOccurrence ()Lio/github/pendenzlib/TaskRecord;
 	public final fun getName ()Ljava/lang/String;
 	public final fun getNextRunTime ()Ljava/time/Instant;
-	public final fun getType ()Ljava/lang/String;
+	public final fun getTaskType ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -1835,7 +1835,7 @@ public final class io/github/pendenzlib/schema/SchemaFinding {
 	public final fun getColumn ()Ljava/lang/String;
 	public final fun getMessage ()Ljava/lang/String;
 	public final fun getSeverity ()Lio/github/pendenzlib/schema/SchemaFinding$Severity;
-	public final fun getTable ()Ljava/lang/String;
+	public final fun getTableName ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -1937,7 +1937,7 @@ public final class io/github/pendenzlib/store/CalledOffCycle {
 	public fun <init> (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)V
 	public final fun getCreatedBy ()Ljava/lang/String;
 	public final fun getId ()Ljava/lang/Object;
-	public final fun getType ()Ljava/lang/String;
+	public final fun getTaskType ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -1946,7 +1946,7 @@ public final class io/github/pendenzlib/store/ClaimGroup {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getLane ()Ljava/lang/String;
 	public final fun getPriority ()I
-	public final fun getType ()Ljava/lang/String;
+	public final fun getTaskType ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2016,7 +2016,7 @@ public final class io/github/pendenzlib/store/CycleStore$Companion {
 public final class io/github/pendenzlib/store/DueCycle {
 	public fun <init> (Ljava/lang/Object;Ljava/lang/String;)V
 	public final fun getId ()Ljava/lang/Object;
-	public final fun getType ()Ljava/lang/String;
+	public final fun getTaskType ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -2055,7 +2055,7 @@ public final class io/github/pendenzlib/store/NewCycle {
 	public final fun getStartedAt ()Ljava/time/Instant;
 	public final fun getStartsAt ()Ljava/time/Instant;
 	public final fun getStatus ()Lio/github/pendenzlib/cycle/CycleStatus;
-	public final fun getType ()Ljava/lang/String;
+	public final fun getTaskType ()Ljava/lang/String;
 	public static final fun started (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Ljava/lang/String;)Lio/github/pendenzlib/store/NewCycle;
 }
 

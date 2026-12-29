@@ -7,12 +7,12 @@ internal object LikePatternUtils {
      * backslash at the end that escapes nothing stands for itself, see [escapeTrailingBackslash].
      */
     fun createLikeRegex(pattern: String): Regex {
-        val resolved = escapeTrailingBackslash(pattern)
+        val escapedPattern = escapeTrailingBackslash(pattern)
         val regex = StringBuilder()
         var index = 0
-        while (index < resolved.length) {
-            when (val character = resolved[index]) {
-                '\\' -> regex.append(Regex.escape(resolved[++index].toString()))
+        while (index < escapedPattern.length) {
+            when (val character = escapedPattern[index]) {
+                '\\' -> regex.append(Regex.escape(escapedPattern[++index].toString()))
                 '%' -> regex.append(".*")
                 '_' -> regex.append('.')
                 else -> regex.append(Regex.escape(character.toString()))

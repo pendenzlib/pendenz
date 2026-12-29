@@ -10,21 +10,21 @@ import java.time.Instant
  */
 public interface PauseStore {
     /**
-     * Inserts the pause of [type], stamped [now]; returns whether a row was inserted. An existing row stays as it
+     * Inserts the pause of [taskType], stamped [now]; returns whether a row was inserted. An existing row stays as it
      * is.
      */
     public fun pause(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
         reason: String,
         pausedBy: String?,
         now: Instant,
     ): Boolean
 
-    /** Removes the pause of [type]; returns whether a row went. */
+    /** Removes the pause of [taskType]; returns whether a row went. */
     public fun resume(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
     ): Boolean
 
     /** Every pause, by type. */

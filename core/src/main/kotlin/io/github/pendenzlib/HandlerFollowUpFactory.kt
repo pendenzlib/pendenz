@@ -11,7 +11,7 @@ import java.time.Clock
 
 /** Builds the follow-ups a handler enqueues on its context (ADR 0019). */
 internal class HandlerFollowUpFactory<ID : Any>(
-    private val registry: TaskRegistry<ID>,
+    private val taskRegistry: TaskRegistry<ID>,
     private val clock: Clock,
     private val cycles: CycleStore<ID>? = null,
 ) {
@@ -27,7 +27,7 @@ internal class HandlerFollowUpFactory<ID : Any>(
         options: CycleOptions<ID>,
     ): CycleStartRequest<ID, P> {
         val cycles = checkNotNull(cycles) { "cycles are not enabled; call enableCycles() on the builder" }
-        registry.requireRegistered(type)
+        taskRegistry.requireRegistered(type)
         requireNotSet("a cycle started by a handler", "createdBy", options.createdBy, INHERITED)
         requireNotSet("a cycle started by a handler", "correlationId", options.correlationId, INHERITED)
         val start =
@@ -70,7 +70,7 @@ internal class HandlerFollowUpFactory<ID : Any>(
         payload: P,
         options: EnqueueOptions<ID>,
     ): NewTask<ID> {
-        registry.requireRegistered(type)
+        taskRegistry.requireRegistered(type)
         requireNotSet("a follow-up", "id", options.id, "its id is generated")
         requireNotSet("a follow-up", "createdBy", options.createdBy, INHERITED)
         requireNotSet("a follow-up", "correlationId", options.correlationId, INHERITED)

@@ -27,13 +27,13 @@ public class OutcomeNotRecordedException(
     cause: Throwable,
 ) : RuntimeException(message, cause) {
     internal companion object {
-        /** The exception for [intended], an outcome that is no failure, whose write ended with [failure]. */
+        /** The exception for [intendedOutcome], an outcome that is no failure, whose write ended with [failure]. */
         fun of(
-            intended: TaskRunOutcome,
+            intendedOutcome: TaskRunOutcome,
             failure: Throwable,
         ): OutcomeNotRecordedException {
             val what =
-                when (intended) {
+                when (intendedOutcome) {
                     is TaskRunOutcome.Succeeded -> TaskStatus.SUCCEEDED.name
                     is TaskRunOutcome.Rejected -> TaskStatus.FAILED.name
                     is TaskRunOutcome.HandedOver -> TaskStatus.ON_HOLD.name
@@ -41,13 +41,13 @@ public class OutcomeNotRecordedException(
                     is TaskRunOutcome.Retry -> TaskStatus.SCHEDULED.name
                     is TaskRunOutcome.Failed -> TaskStatus.FAILED.name
                 }
-            val reported = RefusedWriteDetector.resolveDatabaseFailure(failure)
+            val databaseFailure = RefusedWriteDetector.resolveDatabaseFailure(failure)
             val firstLine =
-                reported.message
+                databaseFailure.message
                     .orEmpty()
                     .lineSequence()
                     .first()
-            val message = "outcome $what could not be recorded: ${reported.javaClass.name}: $firstLine"
+            val message = "outcome $what could not be recorded: ${databaseFailure.javaClass.name}: $firstLine"
             return OutcomeNotRecordedException(message, RefusedWriteDetector.isRefused(failure), failure)
         }
     }

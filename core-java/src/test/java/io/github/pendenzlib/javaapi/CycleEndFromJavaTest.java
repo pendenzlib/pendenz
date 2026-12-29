@@ -24,7 +24,7 @@ class CycleEndFromJavaTest {
 
         @Override
         public void onCycleFinished(FinishedCycle<Long> cycle) {
-            lines.add(cycle.getType() + " #" + cycle.getId() + ": " + cycle.getFailedTaskCount() + " failed");
+            lines.add(cycle.getTaskType() + " #" + cycle.getId() + ": " + cycle.getFailedTaskCount() + " failed");
         }
     }
 

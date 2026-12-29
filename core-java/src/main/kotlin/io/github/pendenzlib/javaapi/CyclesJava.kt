@@ -135,8 +135,8 @@ public class CyclesJava<ID : Any> internal constructor(
         enabled: Boolean = true,
     ): Unit = runBlockingUnchecked { cycles.setRecurrence(type, recurrence, enabled) }
 
-    /** Removes the recurrence of the task type named [type]. See [CycleService.removeRecurrence]. */
-    public fun removeRecurrence(type: String): Boolean = runBlockingUnchecked { cycles.removeRecurrence(type) }
+    /** Removes the recurrence of the task type named [taskType]. See [CycleService.removeRecurrence]. */
+    public fun removeRecurrence(taskType: String): Boolean = runBlockingUnchecked { cycles.removeRecurrence(taskType) }
 
     /** Every recurrence as its row stands. See [CycleService.readRecurrences]. */
     public fun readRecurrences(): List<CycleRecurrenceSetting> = runBlockingUnchecked { cycles.readRecurrences() }

@@ -21,30 +21,30 @@ import io.github.pendenzlib.store.OperatorMoveUtils
 internal class PostgresOperatorMoveSql(
     private val columns: QuotedTaskColumnMapping,
     /** What qualifies a column an expression reads: the quoted name of the task table, or its alias. */
-    private val table: String,
+    private val quotedTable: String,
 ) {
-    private val status = "$table.${columns.status}"
-    private val runAt = "$table.${columns.runAt}"
-    private val now = "$ARGUMENTS_ALIAS.$NOW_ALIAS"
-    private val reason = "$ARGUMENTS_ALIAS.$REASON_ALIAS"
-    private val unlock = "${columns.lockedBy} = NULL, ${columns.lockedUntil} = NULL"
-    private val bump = "${columns.version} = $table.${columns.version} + 1"
+    private val statusColumn = "$quotedTable.${columns.status}"
+    private val runAtColumn = "$quotedTable.${columns.runAt}"
+    private val nowSql = "$ARGUMENTS_ALIAS.$NOW_ALIAS"
+    private val reasonSql = "$ARGUMENTS_ALIAS.$REASON_ALIAS"
+    private val clearLockSql = "${columns.lockedBy} = NULL, ${columns.lockedUntil} = NULL"
+    private val incrementVersionSql = "${columns.version} = $quotedTable.${columns.version} + 1"
 
     /** Moves the row to [toStatus]: finish time, lock, status reason and run time as `OperatorMoveUtils` describes. */
     fun createSetClause(toStatus: TaskStatus): String =
         listOfNotNull(
             "${columns.status} = '${toStatus.name}'",
-            "${columns.finishedAt} = ${if (toStatus.isFinished) now else "NULL"}",
-            unlock.takeUnless { OperatorMoveUtils.keepsLock(toStatus) },
+            "${columns.finishedAt} = ${if (toStatus.isFinished) nowSql else "NULL"}",
+            clearLockSql.takeUnless { OperatorMoveUtils.keepsLock(toStatus) },
             "${columns.statusReason} = ${createStatusReasonClause(toStatus)}",
-            "${columns.runAt} = LEAST($runAt, $now)".takeIf { toStatus == TaskStatus.PENDING },
-            bump,
+            "${columns.runAt} = LEAST($runAtColumn, $nowSql)".takeIf { toStatus == TaskStatus.PENDING },
+            incrementVersionSql,
         ).joinToString(", ")
 
     private fun createStatusReasonClause(toStatus: TaskStatus): String =
         when (toStatus) {
-            TaskStatus.ON_HOLD -> reason
-            TaskStatus.CANCELLED -> "COALESCE($reason, $table.${columns.statusReason})"
+            TaskStatus.ON_HOLD -> reasonSql
+            TaskStatus.CANCELLED -> "COALESCE($reasonSql, $quotedTable.${columns.statusReason})"
             else -> "NULL"
         }
 
@@ -53,7 +53,7 @@ internal class PostgresOperatorMoveSql(
      * stays, because its handler has not returned (ADR 0053).
      */
     fun createMovableCondition(): String =
-        "($status <> '${TaskStatus.CANCELLED.name}' OR $table.${columns.lockedBy} IS NULL)"
+        "($statusColumn <> '${TaskStatus.CANCELLED.name}' OR $quotedTable.${columns.lockedBy} IS NULL)"
 
     /**
      * Releases the row: PENDING when due, SCHEDULED when its run time lies ahead. The status reason is
@@ -61,12 +61,12 @@ internal class PostgresOperatorMoveSql(
      */
     fun createResumeClause(): String =
         listOf(
-            "${columns.status} = CASE WHEN $runAt > $now THEN '${TaskStatus.SCHEDULED.name}' " +
+            "${columns.status} = CASE WHEN $runAtColumn > $nowSql THEN '${TaskStatus.SCHEDULED.name}' " +
                 "ELSE '${TaskStatus.PENDING.name}' END",
             "${columns.statusReason} = NULL",
             "${columns.finishedAt} = NULL",
-            unlock,
-            bump,
+            clearLockSql,
+            incrementVersionSql,
         ).joinToString(", ")
 
     companion object {

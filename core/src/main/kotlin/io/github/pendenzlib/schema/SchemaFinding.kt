@@ -6,13 +6,13 @@ package io.github.pendenzlib.schema
  * queue writes (ADR 0051).
  *
  * @property severity whether the queue cannot work with it or goes on without it.
- * @property table the table as the queue names it.
+ * @property tableName the table as the queue names it.
  * @property column the column, or null when the finding is about the table.
  * @property message what is missing or would not fit, for a log or a startup failure.
  */
 public class SchemaFinding internal constructor(
     public val severity: Severity,
-    public val table: String,
+    public val tableName: String,
     public val column: String?,
     public val message: String,
 ) {

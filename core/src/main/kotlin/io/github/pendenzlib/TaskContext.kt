@@ -60,25 +60,25 @@ public class TaskContext<ID : Any>
             get() = CycleLaneCodec.decode(lane, id)
 
         internal var followUpFactory: HandlerFollowUpFactory<ID>? = null
-        private val collected = ArrayList<NewTask<ID>>()
+        private val collectedFollowUps = ArrayList<NewTask<ID>>()
         private val startedCycles = ArrayList<CycleStartRequest<ID, *>>()
-        private val attached = LinkedHashMap<String, String>()
+        private val addedProvenance = LinkedHashMap<String, String>()
 
         /** The provenance pairs attached so far. */
         internal val provenance: Map<String, String>
-            get() = attached
+            get() = addedProvenance
 
         /** Attaches what produced the result: a code, rule or model version. Stored with every outcome (ADR 0020). */
         public fun addProvenance(
             key: String,
             value: String,
         ) {
-            attached[key] = value
+            addedProvenance[key] = value
         }
 
         /** The follow-ups collected so far, in order. */
         internal val followUps: List<NewTask<ID>>
-            get() = collected
+            get() = collectedFollowUps
 
         /**
          * Enqueues a follow-up once this task's outcome is recorded, in the
@@ -130,7 +130,7 @@ public class TaskContext<ID : Any>
                     "follow-ups can only be enqueued from a running handler; elsewhere, call enqueue on the queue"
                 }
             val options = EnqueueOptions<ID>(lane = lane, priority = priority).toBuilder().also(set).build()
-            collected += factory.createFollowUp(this, type, payload, options)
+            collectedFollowUps += factory.createFollowUp(this, type, payload, options)
         }
 
         /** The cycle starts collected so far, in order. */

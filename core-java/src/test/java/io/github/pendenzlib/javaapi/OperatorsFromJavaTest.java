@@ -27,7 +27,7 @@ class OperatorsFromJavaTest {
         TaskListener<Long> listener = new TaskListener<>() {
             @Override
             public void onOperatorMove(OperatorMove<Long> move) {
-                heard.add(move.getOperation() + " of " + move.getType() + " by " + move.getActor());
+                heard.add(move.getOperation() + " of " + move.getTaskType() + " by " + move.getActor());
             }
         };
         OperatorMove<Long> move = new OperatorMove<>(

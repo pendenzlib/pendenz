@@ -51,10 +51,10 @@ public class ClaimRequest(
     public val limit: Int,
 ) {
     /** The task types the worker handles and that are not paused. */
-    public val types: Set<String> get() = batchSizeByType.keys
+    public val taskTypes: Set<String> get() = batchSizeByType.keys
 
-    /** The batch size of [type], 1 when unknown. */
-    public fun getBatchSizeOf(type: String): Int = batchSizeByType[type] ?: 1
+    /** The batch size of [taskType], 1 when unknown. */
+    public fun getBatchSizeOf(taskType: String): Int = batchSizeByType[taskType] ?: 1
 }
 
 /**
@@ -93,14 +93,14 @@ public class FairClaimStrategy : ClaimStrategy {
         claimContext: ClaimContext<ID>,
         request: ClaimRequest,
     ): List<ClaimedTask<ID>> {
-        if (request.limit <= 0 || request.types.isEmpty()) return emptyList()
+        if (request.limit <= 0 || request.taskTypes.isEmpty()) return emptyList()
         val poll = PollState<ID>(request.limit)
         val tiers = claimContext.readDueGroups().groupBy { it.priority }.toSortedMap(reverseOrder())
         for (tier in tiers.values) {
             claimRoundRobin(claimContext, request, tier, poll)
             if (poll.isDone) break
         }
-        return poll.claimed
+        return poll.claimedTasks
     }
 
     private fun <ID : Any> claimRoundRobin(
@@ -112,13 +112,13 @@ public class FairClaimStrategy : ClaimStrategy {
         val rotation = ArrayDeque(rotateAfterLastVisited(groups))
         while (!poll.isDone && rotation.isNotEmpty()) {
             val group = rotation.removeFirst()
-            val batch = minOf(request.getBatchSizeOf(group.type), poll.freeCount)
+            val batch = minOf(request.getBatchSizeOf(group.taskType), poll.freeCount)
             val taken = claimContext.claimFromGroup(group, batch)
             lastVisited = group
             if (taken.isEmpty()) {
                 poll.emptyVisits++
             } else {
-                poll.claimed += taken
+                poll.claimedTasks += taken
                 rotation.addLast(group)
             }
         }
@@ -128,10 +128,10 @@ public class FairClaimStrategy : ClaimStrategy {
     private class PollState<ID : Any>(
         private val limit: Int,
     ) {
-        val claimed = ArrayList<ClaimedTask<ID>>(limit)
+        val claimedTasks = ArrayList<ClaimedTask<ID>>(limit)
         var emptyVisits = 0
-        val freeCount get() = limit - claimed.size
-        val isDone get() = claimed.size >= limit || emptyVisits >= limit
+        val freeCount get() = limit - claimedTasks.size
+        val isDone get() = claimedTasks.size >= limit || emptyVisits >= limit
     }
 
     /**
@@ -149,6 +149,6 @@ public class FairClaimStrategy : ClaimStrategy {
 
     private companion object {
         /** The order of [ClaimContext.readDueGroups] within one tier: type, then lane with the singles last. */
-        val GROUP_ORDER: Comparator<ClaimGroup> = compareBy<ClaimGroup> { it.type }.thenBy(nullsLast()) { it.lane }
+        val GROUP_ORDER: Comparator<ClaimGroup> = compareBy<ClaimGroup> { it.taskType }.thenBy(nullsLast()) { it.lane }
     }
 }

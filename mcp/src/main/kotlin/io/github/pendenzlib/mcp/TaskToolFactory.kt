@@ -56,23 +56,23 @@ internal class TaskToolFactory<ID : Any>(
     private val pendenz: Pendenz<ID>,
     private val idType: IdType<ID>,
     private val actor: String,
-    private val exposed: List<ExposedTaskType<*>>,
+    private val exposedTypes: List<ExposedTaskType<*>>,
     private val textFilterPair: AgentTextFilterPair,
     private val enqueueGate: EnqueueGate,
 ) {
     fun createAll(): List<McpToolDefinition> =
-        exposed.map { createEnqueueTool(it) } +
-            exposed.filter { it.type.preview != null }.map { createPreviewTool(it) } +
+        exposedTypes.map { createEnqueueTool(it) } +
+            exposedTypes.filter { it.taskType.preview != null }.map { createPreviewTool(it) } +
             listOf(getTaskTool, listTasksTool)
 
-    private fun <P : Any> createEnqueueTool(exposed: ExposedTaskType<P>): McpToolDefinition =
+    private fun <P : Any> createEnqueueTool(exposedType: ExposedTaskType<P>): McpToolDefinition =
         McpToolDefinition(
-            name = exposed.type.name,
-            description = exposed.description + ENQUEUE_NOTE,
+            name = exposedType.taskType.name,
+            description = exposedType.description + ENQUEUE_NOTE,
             inputSchema =
                 createObjectSchema(
-                    required = listOf("payload"),
-                    "payload" to exposed.payloadSchema,
+                    requiredNames = listOf("payload"),
+                    "payload" to exposedType.payloadSchema,
                     "runAt" to
                         createStringSchema(
                             "When the task is due, ISO-8601 with offset; now when omitted.",
@@ -92,15 +92,15 @@ internal class TaskToolFactory<ID : Any>(
             isReadOnly = false,
         ) { args ->
             runToolCall {
-                val payload = decodePayload(exposed, args)
+                val payload = decodePayload(exposedType, args)
                 // Outside `runRefusingInput`: whatever the gate throws is a failure of the server, not of the input
-                if (!enqueueGate.allows(exposed.type.name)) {
-                    throw ToolInputException("task type '${exposed.type.name}' is not accepted at the moment")
+                if (!enqueueGate.allows(exposedType.taskType.name)) {
+                    throw ToolInputException("task type '${exposedType.taskType.name}' is not accepted at the moment")
                 }
                 val id =
                     runRefusingInput {
                         runBlocking {
-                            pendenz.enqueue(exposed.type, payload) {
+                            pendenz.enqueue(exposedType.taskType, payload) {
                                 runAt = args.getString("runAt")?.let(::parseInstant)
                                 idempotencyKey =
                                     args
@@ -143,16 +143,16 @@ internal class TaskToolFactory<ID : Any>(
         return this
     }
 
-    private fun <P : Any> createPreviewTool(exposed: ExposedTaskType<P>): McpToolDefinition =
+    private fun <P : Any> createPreviewTool(exposedType: ExposedTaskType<P>): McpToolDefinition =
         McpToolDefinition(
-            name = "preview_${exposed.type.name}",
-            description = "What a '${exposed.type.name}' task with this payload would do. Writes nothing.",
-            inputSchema = createObjectSchema(required = listOf("payload"), "payload" to exposed.payloadSchema),
+            name = "preview_${exposedType.taskType.name}",
+            description = "What a '${exposedType.taskType.name}' task with this payload would do. Writes nothing.",
+            inputSchema = createObjectSchema(requiredNames = listOf("payload"), "payload" to exposedType.payloadSchema),
             isReadOnly = true,
         ) { args ->
             runToolCall {
-                val preview = checkNotNull(exposed.type.preview)
-                val payload = decodePayload(exposed, args)
+                val preview = checkNotNull(exposedType.taskType.preview)
+                val payload = decodePayload(exposedType, args)
                 buildJsonObject { put("preview", runRefusingInput { preview(payload) }) }
             }
         }
@@ -166,7 +166,7 @@ internal class TaskToolFactory<ID : Any>(
                     "refused for, when there is one.",
             inputSchema =
                 createObjectSchema(
-                    required = listOf("id"),
+                    requiredNames = listOf("id"),
                     "id" to createStringSchema("The id an enqueue tool returned."),
                 ),
             isReadOnly = true,
@@ -185,7 +185,7 @@ internal class TaskToolFactory<ID : Any>(
             description = "The tasks you created and their follow-ups, newest first.",
             inputSchema =
                 createObjectSchema(
-                    required = emptyList(),
+                    requiredNames = emptyList(),
                     "type" to createStringSchema("Only tasks of this type."),
                     "status" to
                         buildJsonObject {
@@ -226,16 +226,19 @@ internal class TaskToolFactory<ID : Any>(
     }
 
     private fun <P : Any> decodePayload(
-        exposed: ExposedTaskType<P>,
+        exposedType: ExposedTaskType<P>,
         args: JsonObject,
     ): P {
         val payload = args["payload"] ?: throw ToolInputException("payload is missing")
         // Codecs throw whatever their library throws; all of it means "bad payload".
         @Suppress("TooGenericExceptionCaught")
         return try {
-            exposed.decode(payload.toString())
+            exposedType.decode(payload.toString())
         } catch (exception: RuntimeException) {
-            throw ToolInputException("the payload does not fit '${exposed.type.name}': ${exception.message}", exception)
+            throw ToolInputException(
+                "the payload does not fit '${exposedType.taskType.name}': ${exception.message}",
+                exception,
+            )
         }
     }
 

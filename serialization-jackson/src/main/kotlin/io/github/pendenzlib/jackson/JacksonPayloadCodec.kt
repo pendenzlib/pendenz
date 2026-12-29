@@ -20,12 +20,12 @@ import tools.jackson.databind.json.JsonMapper
  * name subtypes with `@JsonSubTypes` instead. See ADR 0012.
  */
 public class JacksonPayloadCodec<P : Any> private constructor(
-    private val mapper: ObjectMapper,
+    private val objectMapper: ObjectMapper,
     private val payloadType: JavaType,
 ) : PayloadCodec<P> {
-    override fun encode(payload: P): String = mapper.writeValueAsString(payload)
+    override fun encode(payload: P): String = objectMapper.writeValueAsString(payload)
 
-    override fun decode(text: String): P = mapper.readValue(text, payloadType)
+    override fun decode(text: String): P = objectMapper.readValue(text, payloadType)
 
     public companion object {
         /**

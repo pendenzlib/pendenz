@@ -79,7 +79,7 @@ class SpringConnectionProviderTest {
 
         override fun onEnqueued(
             id: Long,
-            type: String,
+            taskType: String,
         ) {
             ids += id
         }

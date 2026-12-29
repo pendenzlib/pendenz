@@ -153,7 +153,7 @@ public interface TaskStore<ID : Any> {
     ): Int
 
     /**
-     * Up to [limit] [TaskStatus.RUNNING] tasks of the given [types] whose
+     * Up to [limit] [TaskStatus.RUNNING] tasks of the given [taskTypes] whose
      * lock expired before [now] (ADR 0027), the longest expired first,
      * without the ids in [excludedIds]: the rows whose expired lock the worker
      * could not record and has set aside (ADR 0049, ADR 0050). The rows
@@ -164,7 +164,7 @@ public interface TaskStore<ID : Any> {
      */
     public fun lockTasksWithExpiredLock(
         transaction: StoreTransaction,
-        types: Collection<String>,
+        taskTypes: Collection<String>,
         now: Instant,
         limit: Int,
         excludedIds: Collection<ID>,
@@ -177,7 +177,7 @@ public interface TaskStore<ID : Any> {
      */
     public fun readDueGroups(
         transaction: StoreTransaction,
-        types: Collection<String>,
+        taskTypes: Collection<String>,
         request: StoreClaimRequest,
     ): List<ClaimGroup>
 
@@ -202,7 +202,7 @@ public interface TaskStore<ID : Any> {
      */
     public fun claim(
         transaction: StoreTransaction,
-        types: Collection<String>,
+        taskTypes: Collection<String>,
         limit: Int,
         request: StoreClaimRequest,
     ): List<ClaimedTask<ID>>
@@ -371,13 +371,13 @@ public interface TaskStore<ID : Any> {
     ): Int
 
     /**
-     * Deletes up to [limit] final tasks of [type] that finished before
+     * Deletes up to [limit] final tasks of [taskType] that finished before
      * [finishedBefore], counting from creation when they have no finish
      * time. Returns how many rows went.
      */
     public fun deleteFinished(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
         finishedBefore: Instant,
         limit: Int,
     ): Int
@@ -385,7 +385,7 @@ public interface TaskStore<ID : Any> {
     /** Like [deleteFinished], but moves the rows to [archiveTable] instead. */
     public fun archiveFinished(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
         finishedBefore: Instant,
         limit: Int,
         archiveTable: String,
@@ -397,13 +397,13 @@ public interface TaskStore<ID : Any> {
      */
     public fun deleteFinished(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
         statuses: Set<TaskStatus>,
         finishedBefore: Instant,
         limit: Int,
     ): Int {
         requireAllFinished(statuses)
-        return deleteFinished(transaction, type, finishedBefore, limit)
+        return deleteFinished(transaction, taskType, finishedBefore, limit)
     }
 
     /**
@@ -412,14 +412,14 @@ public interface TaskStore<ID : Any> {
      */
     public fun archiveFinished(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
         statuses: Set<TaskStatus>,
         finishedBefore: Instant,
         limit: Int,
         archiveTable: String,
     ): Int {
         requireAllFinished(statuses)
-        return archiveFinished(transaction, type, finishedBefore, limit, archiveTable)
+        return archiveFinished(transaction, taskType, finishedBefore, limit, archiveTable)
     }
 
     private fun requireAllFinished(statuses: Set<TaskStatus>) {
@@ -547,15 +547,15 @@ public class ResourceExclusion
 /** A group of due tasks the claim treats as one lane: same priority, type and lane. */
 public class ClaimGroup(
     public val priority: Int,
-    public val type: String,
+    public val taskType: String,
     public val lane: String?,
 ) {
     override fun equals(other: Any?): Boolean =
-        other is ClaimGroup && other.priority == priority && other.type == type && other.lane == lane
+        other is ClaimGroup && other.priority == priority && other.taskType == taskType && other.lane == lane
 
-    override fun hashCode(): Int = (priority * 31 + type.hashCode()) * 31 + lane.hashCode()
+    override fun hashCode(): Int = (priority * 31 + taskType.hashCode()) * 31 + lane.hashCode()
 
-    override fun toString(): String = "ClaimGroup(priority=$priority, type=$type, lane=$lane)"
+    override fun toString(): String = "ClaimGroup(priority=$priority, taskType=$taskType, lane=$lane)"
 }
 
 /**

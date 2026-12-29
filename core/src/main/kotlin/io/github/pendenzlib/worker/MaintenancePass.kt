@@ -30,16 +30,16 @@ private const val SWEEP_STEP_NAME = "the sweep"
  * so that a large backlog never holds one long lock.
  */
 internal class MaintenancePass<ID : Any>(
-    unlimitedStore: TaskStore<ID>,
-    private val registry: TaskRegistry<ID>,
+    storeWithoutTimeLimit: TaskStore<ID>,
+    private val taskRegistry: TaskRegistry<ID>,
     private val clock: Clock,
-    private val options: WorkerOptions,
-    private val listener: TaskListener<ID>,
+    private val workerOptions: WorkerOptions,
+    private val taskListener: TaskListener<ID>,
 ) {
-    private val store = TimeLimitedTaskStore.of(unlimitedStore, options)
+    private val taskStore = TimeLimitedTaskStore.of(storeWithoutTimeLimit, workerOptions)
     private val log = LoggerFactory.getLogger(MaintenancePass::class.java)
-    private val occurrences = ScheduleOccurrencePlanner(store, registry.schedules)
-    private val failureLogLimiter = FailureLogLimiter(options.failureLogInterval)
+    private val occurrencePlanner = ScheduleOccurrencePlanner(taskStore, taskRegistry.schedules)
+    private val failureLogLimiter = FailureLogLimiter(workerOptions.failureLogInterval)
 
     /**
      * Runs the sweep every [WorkerOptions.maintenanceInterval], the first
@@ -48,9 +48,9 @@ internal class MaintenancePass<ID : Any>(
      */
     @Suppress("TooGenericExceptionCaught")
     suspend fun runRegularly(workerId: String) {
-        if (options.maintenanceInterval.isZero) return
+        if (workerOptions.maintenanceInterval.isZero) return
         while (true) {
-            delay(options.maintenanceInterval.toMillis())
+            delay(workerOptions.maintenanceInterval.toMillis())
             try {
                 run()
             } catch (exception: Exception) {
@@ -59,7 +59,7 @@ internal class MaintenancePass<ID : Any>(
                     log.error(
                         "worker {} could not run maintenance, retrying after {}{}",
                         workerId,
-                        options.maintenanceInterval,
+                        workerOptions.maintenanceInterval,
                         FailureLogLimiter.formatLeftOut(leftOut),
                         exception,
                     )
@@ -77,7 +77,7 @@ internal class MaintenancePass<ID : Any>(
         runAndLogFailure("clearing expired locks of cancelled tasks") { unlockExpiredCancelled() }
         runAndLogFailure("deleting expired resource blocks") { deleteExpiredBlocks() }
         runAndLogFailure("deleting old resource starts") { deleteOldResourceStarts() }
-        return registry.types.sumOf { type ->
+        return taskRegistry.taskTypes.sumOf { type ->
             runAndLogFailure("retention of type ${type.name}") {
                 applyRetention(type)
             } ?: 0
@@ -119,31 +119,34 @@ internal class MaintenancePass<ID : Any>(
      * is logged and the others still get theirs.
      */
     suspend fun checkSchedules() {
-        occurrences.schedules.forEach { scheduled ->
+        occurrencePlanner.schedules.forEach { scheduled ->
             runAndLogFailure("checking schedule ${scheduled.name}") {
                 val occurrence =
-                    store.runInTransaction { transaction ->
-                        occurrences.ensureOpenOccurrence(transaction, scheduled, clock.instant())
+                    taskStore.runInTransaction { transaction ->
+                        occurrencePlanner.ensureOpenOccurrence(transaction, scheduled, clock.instant())
                     }
-                store.runAfterCommit { occurrence?.report(listener) }
+                taskStore.runAfterCommit { occurrence?.report(taskListener) }
             }
         }
     }
 
     /** Clears locks a dead worker left on tasks cancelled while it ran them (ADR 0031). */
     private suspend fun unlockExpiredCancelled() {
-        val cleared =
-            store.runInTransaction { transaction ->
-                store.unlockExpiredCancelled(transaction, clock.instant())
+        val clearedLockCount =
+            taskStore.runInTransaction { transaction ->
+                taskStore.unlockExpiredCancelled(transaction, clock.instant())
             }
-        if (cleared > 0) log.info("{} expired lock(s) of cancelled tasks cleared", cleared)
+        if (clearedLockCount > 0) log.info("{} expired lock(s) of cancelled tasks cleared", clearedLockCount)
     }
 
     /** Deletes blocks whose time has passed (ADR 0035); the listener event of each block is its history. */
     private suspend fun deleteExpiredBlocks() {
-        val blocks = store.resourceBlocks ?: return
-        val deleted = store.runInTransaction { transaction -> blocks.deleteExpired(transaction, clock.instant()) }
-        if (deleted > 0) log.info("{} expired resource block(s) deleted", deleted)
+        val blocks = taskStore.resourceBlocks ?: return
+        val deletedBlockCount =
+            taskStore.runInTransaction { transaction ->
+                blocks.deleteExpired(transaction, clock.instant())
+            }
+        if (deletedBlockCount > 0) log.info("{} expired resource block(s) deleted", deletedBlockCount)
     }
 
     /**
@@ -151,14 +154,14 @@ internal class MaintenancePass<ID : Any>(
      * of them when there is no rate (ADR 0040); no poll counts them any more.
      */
     private suspend fun deleteOldResourceStarts() {
-        val rates = store.resourceRates ?: return
-        val deleted =
-            store.runInTransaction { transaction ->
+        val rates = taskStore.resourceRates ?: return
+        val deletedStartCount =
+            taskStore.runInTransaction { transaction ->
                 val now = clock.instant()
-                val longest = rates.readRates(transaction).maxOfOrNull { it.period }
-                rates.deleteStartsBefore(transaction, if (longest == null) now else now.minus(longest))
+                val longestPeriod = rates.readRates(transaction).maxOfOrNull { it.period }
+                rates.deleteStartsBefore(transaction, if (longestPeriod == null) now else now.minus(longestPeriod))
             }
-        if (deleted > 0) log.debug("{} old resource start(s) deleted", deleted)
+        if (deletedStartCount > 0) log.debug("{} old resource start(s) deleted", deletedStartCount)
     }
 
     /**
@@ -168,35 +171,45 @@ internal class MaintenancePass<ID : Any>(
      * counted, the listener hears of tasks.
      */
     private suspend fun applyRetention(type: TaskType<*>): Int {
-        val rules = store.createRetentionRules(type.name, type.retention, FINISHED_STATUSES)
+        val rules = taskStore.createRetentionRules(type.name, type.retention, FINISHED_STATUSES)
         if (rules.isEmpty()) return 0
-        val removed = rules.sumOf { rule -> removeInBatches(type.name, rule.retentionPeriod, "task(s)", rule.remove) }
-        if (removed > 0) listener.onRetentionApplied(type.name, removed)
-        store.cycles?.let { cycles ->
+        val removedTaskCount =
+            rules.sumOf { rule ->
+                removeInBatches(type.name, rule.retentionPeriod, "task(s)", rule.remove)
+            }
+        if (removedTaskCount > 0) taskListener.onRetentionApplied(type.name, removedTaskCount)
+        taskStore.cycles?.let { cycles ->
             removeInBatches(
                 type.name,
                 rules.minOf { it.retentionPeriod },
                 "cycle(s)",
             ) { transaction, before, limit -> cycles.deleteFinishedCycles(transaction, type.name, before, limit) }
         }
-        return removed
+        return removedTaskCount
     }
 
     private suspend fun removeInBatches(
-        type: String,
+        taskType: String,
         retentionPeriod: Duration,
         stepName: String,
         batch: (transaction: StoreTransaction, finishedBefore: Instant, limit: Int) -> Int,
     ): Int {
-        val limit = options.retentionBatchSize
-        var total = 0
+        val limit = workerOptions.retentionBatchSize
+        var totalRemovedRowCount = 0
         do {
             val finishedBefore = clock.instant().minus(retentionPeriod)
-            val removed = store.runInTransaction { transaction -> batch(transaction, finishedBefore, limit) }
-            total += removed
-        } while (removed == limit)
-        if (total > 0) log.info("retention removed {} finished {} of type {}", total, stepName, type)
-        return total
+            val removedRowCount =
+                taskStore.runInTransaction { transaction ->
+                    batch(transaction, finishedBefore, limit)
+                }
+            totalRemovedRowCount += removedRowCount
+        } while (removedRowCount == limit)
+        if (totalRemovedRowCount >
+            0
+        ) {
+            log.info("retention removed {} finished {} of type {}", totalRemovedRowCount, stepName, taskType)
+        }
+        return totalRemovedRowCount
     }
 }
 
@@ -206,9 +219,9 @@ private class RetentionRule(
     val remove: (transaction: StoreTransaction, finishedBefore: Instant, limit: Int) -> Int,
 )
 
-/** The rules of [retention] over the finished [statuses] of [type]; none for rows that are kept (ADR 0045). */
+/** The rules of [retention] over the finished [statuses] of [taskType]; none for rows that are kept (ADR 0045). */
 private fun TaskStore<*>.createRetentionRules(
-    type: String,
+    taskType: String,
     retention: Retention,
     statuses: Set<TaskStatus>,
 ): List<RetentionRule> =
@@ -221,21 +234,21 @@ private fun TaskStore<*>.createRetentionRules(
             listOf(
                 RetentionRule(
                     retention.retentionPeriod,
-                ) { transaction, before, limit -> deleteFinished(transaction, type, statuses, before, limit) },
+                ) { transaction, before, limit -> deleteFinished(transaction, taskType, statuses, before, limit) },
             )
         }
 
         is Retention.Archive -> {
             listOf(
                 RetentionRule(retention.retentionPeriod) { transaction, before, limit ->
-                    archiveFinished(transaction, type, statuses, before, limit, retention.archiveTable)
+                    archiveFinished(transaction, taskType, statuses, before, limit, retention.archiveTable)
                 },
             )
         }
 
         is Retention.ByStatus -> {
-            createRetentionRules(type, retention.succeeded, setOf(TaskStatus.SUCCEEDED)) +
-                createRetentionRules(type, retention.failed, setOf(TaskStatus.FAILED)) +
-                createRetentionRules(type, retention.cancelled, setOf(TaskStatus.CANCELLED))
+            createRetentionRules(taskType, retention.succeeded, setOf(TaskStatus.SUCCEEDED)) +
+                createRetentionRules(taskType, retention.failed, setOf(TaskStatus.FAILED)) +
+                createRetentionRules(taskType, retention.cancelled, setOf(TaskStatus.CANCELLED))
         }
     }

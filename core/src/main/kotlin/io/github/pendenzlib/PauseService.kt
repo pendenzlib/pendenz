@@ -16,13 +16,13 @@ import java.time.Clock
  * permission for these calls (ADR 0052).
  */
 public class PauseService internal constructor(
-    private val store: TaskStore<*>,
-    private val registry: TaskRegistry<*>,
+    private val taskStore: TaskStore<*>,
+    private val taskRegistry: TaskRegistry<*>,
     private val clock: Clock,
     private val operationRunner: QueueOperationRunner<*>,
 ) {
     private val pauseStore: PauseStore
-        get() = checkNotNull(store.pauses) { "pauses are not enabled; call enablePauses() on the builder" }
+        get() = checkNotNull(taskStore.pauses) { "pauses are not enabled; call enablePauses() on the builder" }
 
     /**
      * Pauses every task type until [resumeQueue].
@@ -53,7 +53,7 @@ public class PauseService internal constructor(
         reason: String,
         actor: String? = null,
     ): Boolean {
-        registry.requireRegistered(type)
+        taskRegistry.requireRegistered(type)
         require(type.name != PauseSetting.WHOLE_QUEUE) {
             "a pause of the task type '${type.name}' would pause the whole queue; call pauseQueue() for that"
         }
@@ -61,13 +61,13 @@ public class PauseService internal constructor(
     }
 
     private suspend fun insertPause(
-        type: String,
+        taskType: String,
         reason: String,
         actor: String?,
     ): Boolean {
         require(reason.isNotBlank()) { "the reason of a pause must not be blank" }
         val pausedBy = operationRunner.resolveActor(actor)
-        return store.runInTransaction { pauseStore.pause(it, type, reason, pausedBy, clock.instant()) }
+        return taskStore.runInTransaction { pauseStore.pause(it, taskType, reason, pausedBy, clock.instant()) }
     }
 
     /**
@@ -77,22 +77,22 @@ public class PauseService internal constructor(
      * @return whether the queue was paused.
      */
     public suspend fun resumeQueue(): Boolean =
-        store.runInTransaction { pauseStore.resume(it, PauseSetting.WHOLE_QUEUE) }
+        taskStore.runInTransaction { pauseStore.resume(it, PauseSetting.WHOLE_QUEUE) }
 
     /**
-     * Ends the pause of the task type named [type], also of one this queue does not know. While the queue is
+     * Ends the pause of the task type named [taskType], also of one this queue does not know. While the queue is
      * paused, its tasks go on waiting.
      *
      * @return whether the type had a pause of its own.
-     * @throws IllegalArgumentException when [type] is [PauseSetting.WHOLE_QUEUE]; [resumeQueue] ends that pause.
+     * @throws IllegalArgumentException when [taskType] is [PauseSetting.WHOLE_QUEUE]; [resumeQueue] ends that pause.
      */
-    public suspend fun resumeType(type: String): Boolean {
-        require(type != PauseSetting.WHOLE_QUEUE) {
-            "'$type' stands for the pause of the whole queue; call resumeQueue() to end it"
+    public suspend fun resumeType(taskType: String): Boolean {
+        require(taskType != PauseSetting.WHOLE_QUEUE) {
+            "'$taskType' stands for the pause of the whole queue; call resumeQueue() to end it"
         }
-        return store.runInTransaction { pauseStore.resume(it, type) }
+        return taskStore.runInTransaction { pauseStore.resume(it, taskType) }
     }
 
     /** Every pause as it stands, by type, also of types this queue does not know. */
-    public suspend fun readPauses(): List<PauseSetting> = store.runInReadTransaction { pauseStore.readPauses(it) }
+    public suspend fun readPauses(): List<PauseSetting> = taskStore.runInReadTransaction { pauseStore.readPauses(it) }
 }

@@ -70,13 +70,13 @@ internal object ToolJsonUtils {
 
     /** The schema of a tool's arguments: an object with exactly these properties. */
     fun createObjectSchema(
-        required: List<String>,
+        requiredNames: List<String>,
         vararg properties: Pair<String, JsonObject>,
     ): JsonObject =
         buildJsonObject {
             put("type", "object")
             put("properties", JsonObject(properties.toMap()))
-            if (required.isNotEmpty()) put("required", JsonArray(required.map(::JsonPrimitive)))
+            if (requiredNames.isNotEmpty()) put("required", JsonArray(requiredNames.map(::JsonPrimitive)))
             put("additionalProperties", false)
         }
 }

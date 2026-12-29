@@ -13,13 +13,13 @@ internal class JdbcPauseStore(
 ) : PauseStore {
     override fun pause(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
         reason: String,
         pausedBy: String?,
         now: Instant,
     ): Boolean =
         transaction.jdbc.update(sql.pause) { bind ->
-            bind.setString(type)
+            bind.setString(taskType)
             bind.setString(reason)
             bind.setString(pausedBy)
             bind.setInstant(now)
@@ -27,8 +27,8 @@ internal class JdbcPauseStore(
 
     override fun resume(
         transaction: StoreTransaction,
-        type: String,
-    ): Boolean = transaction.jdbc.update(sql.resume) { bind -> bind.setString(type) } == 1
+        taskType: String,
+    ): Boolean = transaction.jdbc.update(sql.resume) { bind -> bind.setString(taskType) } == 1
 
     override fun readPauses(transaction: StoreTransaction): List<PauseSetting> =
         transaction.jdbc.runQuery(sql.readPauses, {}) { resultSet ->

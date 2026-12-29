@@ -54,11 +54,11 @@ class IsolationLevelCheckTest {
 
         override fun readDueGroups(
             transaction: StoreTransaction,
-            types: Collection<String>,
+            taskTypes: Collection<String>,
             request: StoreClaimRequest,
         ): List<ClaimGroup> {
             calls += CLAIM
-            return inner.readDueGroups(transaction, types, request)
+            return inner.readDueGroups(transaction, taskTypes, request)
         }
     }
 

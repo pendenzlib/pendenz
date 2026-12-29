@@ -43,12 +43,12 @@ public fun interface PayloadMigrator {
 public class UnsupportedPayloadVersionException
     @JvmOverloads
     constructor(
-        public val type: String,
+        public val taskType: String,
         public val storedVersion: Int,
         public val supportedVersion: Int,
         cause: Throwable? = null,
     ) : RuntimeException(
-            "task type '$type' handles payload version $supportedVersion, the task carries version $storedVersion" +
+            "task type '$taskType' handles payload version $supportedVersion, the task carries version $storedVersion" +
                 (cause?.let { "; migrating it failed: ${it.message}" }.orEmpty()),
             cause,
         )

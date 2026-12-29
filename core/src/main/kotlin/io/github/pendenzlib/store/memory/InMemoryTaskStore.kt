@@ -85,7 +85,7 @@ public class InMemoryTaskStore<ID : Any>(
                 formatForeignTransactionMessage(transaction)
             }
         }) { type, createdBy ->
-            cycleRows.values.any { it.type == type && it.createdBy == createdBy && !it.status.isFinal }
+            cycleRows.values.any { it.taskType == type && it.createdBy == createdBy && !it.status.isFinal }
         }
     private val timeouts =
         InMemoryExecutionTimeoutStore { transaction ->
@@ -101,7 +101,7 @@ public class InMemoryTaskStore<ID : Any>(
     private val cycleSequence = AtomicLong()
 
     /** Compiled once per limit name; the claim matches them under the lock. */
-    private val patterns = HashMap<String, Regex>()
+    private val regexByPattern = HashMap<String, Regex>()
 
     /** Limits are always available in memory; one process needs no lock to make them exact. */
     override val resourceLimits: ResourceLimitStore
@@ -149,13 +149,13 @@ public class InMemoryTaskStore<ID : Any>(
     private fun formatForeignTransactionMessage(transaction: StoreTransaction) =
         "transaction ${transaction::class.simpleName} is not from this store"
 
-    private val archive = ArrayList<TaskRecord<ID>>()
+    private val archivedTasks = ArrayList<TaskRecord<ID>>()
 
     /** Every task in the store, in insertion order, as it is right now. */
     public fun getTasks(): List<TaskRecord<ID>> = synchronized(lock) { rows.values.map { it.toRecord() } }
 
     /** Every task that retention archived, whatever the archive table was called. */
-    public fun getArchivedTasks(): List<TaskRecord<ID>> = synchronized(lock) { archive.toList() }
+    public fun getArchivedTasks(): List<TaskRecord<ID>> = synchronized(lock) { archivedTasks.toList() }
 
     override fun insert(
         transaction: StoreTransaction,
@@ -207,25 +207,25 @@ public class InMemoryTaskStore<ID : Any>(
 
     override fun lockTasksWithExpiredLock(
         transaction: StoreTransaction,
-        types: Collection<String>,
+        taskTypes: Collection<String>,
         now: Instant,
         limit: Int,
         excludedIds: Collection<ID>,
     ): List<ExpiredLock<ID>> =
         runLocked(transaction) {
             rows.values
-                .findWithExpiredLock(types, now, limit, excludedIds)
+                .findWithExpiredLock(taskTypes, now, limit, excludedIds)
                 .map { ExpiredLock(it.toClaimedTask(it.runAt, now), it.lockedBy, it.lockedUntil!!) }
         }
 
     override fun claim(
         transaction: StoreTransaction,
-        types: Collection<String>,
+        taskTypes: Collection<String>,
         limit: Int,
         request: StoreClaimRequest,
     ): List<ClaimedTask<ID>> =
         runLocked(transaction) {
-            findDueRows(request) { it.type in types }
+            findDueRows(request) { it.type in taskTypes }
                 .sortedWith(
                     compareByDescending<InMemoryRow<ID>> { it.priority }.thenBy { it.runAt }.thenBy { it.sequence },
                 ).claimWithinLimits(limit, request)
@@ -236,16 +236,16 @@ public class InMemoryTaskStore<ID : Any>(
         limit: Int,
         request: StoreClaimRequest,
     ): List<ClaimedTask<ID>> {
-        val claimed = ArrayList<ClaimedTask<ID>>()
-        val wanted = limit.coerceAtLeast(0)
+        val claimedTasks = ArrayList<ClaimedTask<ID>>()
+        val claimLimit = limit.coerceAtLeast(0)
         for (row in this) {
-            if (claimed.size >= wanted) break
+            if (claimedTasks.size >= claimLimit) break
             if (row.isWithinResourceLimit(request.now)) {
-                claimed +=
+                claimedTasks +=
                     row.claimForWorker(request.workerId, request.now, request.lockedUntil)
             }
         }
-        return claimed
+        return claimedTasks
     }
 
     /** Whether one more task of the row's resource may run; this store counts exactly, under its lock. */
@@ -279,22 +279,24 @@ public class InMemoryTaskStore<ID : Any>(
     /** The longest matching limit, `LIKE` semantics with `%` and `_`; unlimited without a match. */
     private fun resolveLimit(resource: String): Int =
         limits.entries
-            .filter { (pattern, _) -> patterns.getOrPut(pattern) { createLikeRegex(pattern) }.matches(resource) }
+            .filter { (pattern, _) -> regexByPattern.getOrPut(pattern) { createLikeRegex(pattern) }.matches(resource) }
             .maxByOrNull { escapeTrailingBackslash(it.key).length }
             ?.value ?: Int.MAX_VALUE
 
     override fun readDueGroups(
         transaction: StoreTransaction,
-        types: Collection<String>,
+        taskTypes: Collection<String>,
         request: StoreClaimRequest,
     ): List<ClaimGroup> =
         runLocked(transaction) {
-            findDueRows(request) { it.type in types && it.isWithinResourceLimit(request.now) }
+            findDueRows(request) { it.type in taskTypes && it.isWithinResourceLimit(request.now) }
                 .map { ClaimGroup(it.priority, it.type, it.lane) }
                 .distinct()
                 // Same order as PostgreSQL: nulls last, so the singles come after the lanes.
                 .sortedWith(
-                    compareByDescending<ClaimGroup> { it.priority }.thenBy { it.type }.thenBy(nullsLast()) { it.lane },
+                    compareByDescending<ClaimGroup> { it.priority }.thenBy { it.taskType }.thenBy(
+                        nullsLast(),
+                    ) { it.lane },
                 )
         }
 
@@ -305,7 +307,7 @@ public class InMemoryTaskStore<ID : Any>(
         request: StoreClaimRequest,
     ): List<ClaimedTask<ID>> =
         runLocked(transaction) {
-            findDueRows(request) { it.type == group.type && it.lane == group.lane && it.priority == group.priority }
+            findDueRows(request) { it.type == group.taskType && it.lane == group.lane && it.priority == group.priority }
                 .sortedWith(compareBy<InMemoryRow<ID>> { it.runAt }.thenBy { it.sequence })
                 .claimWithinLimits(limit, request)
         }
@@ -325,7 +327,7 @@ public class InMemoryTaskStore<ID : Any>(
     /** Whether a block pattern of [filter] matches the row's resource (ADR 0035). */
     private fun InMemoryRow<ID>.isBlockedBy(filter: ResourceExclusion): Boolean {
         val resource = resource ?: return false
-        return filter.blockedPatterns.any { patterns.getOrPut(it) { createLikeRegex(it) }.matches(resource) }
+        return filter.blockedPatterns.any { regexByPattern.getOrPut(it) { createLikeRegex(it) }.matches(resource) }
     }
 
     private fun InMemoryRow<ID>.claimForWorker(
@@ -548,9 +550,9 @@ public class InMemoryTaskStore<ID : Any>(
         runLocked(transaction) {
             val row = rows[id]?.takeIf { it.status in fromStatuses } ?: return null
             if (!OperatorMoveUtils.isMovable(row.status, row.lockedBy)) return null
-            val left = row.status
+            val previousStatus = row.status
             row.moveTo(toStatus, reason, now)
-            left
+            previousStatus
         }
 
     override fun resume(
@@ -611,54 +613,54 @@ public class InMemoryTaskStore<ID : Any>(
 
     override fun deleteFinished(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
         finishedBefore: Instant,
         limit: Int,
-    ): Int = deleteFinished(transaction, type, FINISHED_STATUSES, finishedBefore, limit)
+    ): Int = deleteFinished(transaction, taskType, FINISHED_STATUSES, finishedBefore, limit)
 
     override fun deleteFinished(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
         statuses: Set<TaskStatus>,
         finishedBefore: Instant,
         limit: Int,
     ): Int =
         runLocked(transaction) {
-            findRowsPastRetention(type, statuses, finishedBefore, limit).onEach { rows.remove(it.id) }.size
+            findRowsPastRetention(taskType, statuses, finishedBefore, limit).onEach { rows.remove(it.id) }.size
         }
 
     override fun archiveFinished(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
         finishedBefore: Instant,
         limit: Int,
         archiveTable: String,
-    ): Int = archiveFinished(transaction, type, FINISHED_STATUSES, finishedBefore, limit, archiveTable)
+    ): Int = archiveFinished(transaction, taskType, FINISHED_STATUSES, finishedBefore, limit, archiveTable)
 
     override fun archiveFinished(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
         statuses: Set<TaskStatus>,
         finishedBefore: Instant,
         limit: Int,
         archiveTable: String,
     ): Int =
         runLocked(transaction) {
-            findRowsPastRetention(type, statuses, finishedBefore, limit)
+            findRowsPastRetention(taskType, statuses, finishedBefore, limit)
                 .onEach {
                     rows.remove(it.id)
-                    archive += it.toRecord()
+                    archivedTasks += it.toRecord()
                 }.size
         }
 
     private fun findRowsPastRetention(
-        type: String,
+        taskType: String,
         statuses: Set<TaskStatus>,
         finishedBefore: Instant,
         limit: Int,
     ): List<InMemoryRow<ID>> =
         rows.values
-            .filter { it.type == type && it.status.isFinished && it.status in statuses }
+            .filter { it.type == taskType && it.status.isFinished && it.status in statuses }
             .filter { (it.finishedAt ?: it.createdAt).isBefore(finishedBefore) }
             .take(limit.coerceAtLeast(0))
 
@@ -673,7 +675,7 @@ public class InMemoryTaskStore<ID : Any>(
             cycleRows[id] =
                 InMemoryCycleRow(
                     id,
-                    cycle.type,
+                    cycle.taskType,
                     cycle.description,
                     cycle.createdAt,
                     cycle.createdBy,
@@ -695,7 +697,7 @@ public class InMemoryTaskStore<ID : Any>(
             val cursor = query.cursor
             cycleRows.values
                 .asSequence()
-                .filter { query.types.isEmpty() || it.type in query.types }
+                .filter { query.taskTypes.isEmpty() || it.taskType in query.taskTypes }
                 .filter { query.statuses.isEmpty() || it.status in query.statuses }
                 .filter { query.createdBy == null || it.createdBy == query.createdBy }
                 .filter {
@@ -716,12 +718,12 @@ public class InMemoryTaskStore<ID : Any>(
      */
     override fun findNewestCycle(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
         createdBy: String,
     ): CycleRecord<ID>? =
         runLocked(transaction) {
             cycleRows.values
-                .filter { it.type == type && it.createdBy == createdBy }
+                .filter { it.taskType == taskType && it.createdBy == createdBy }
                 .reversed()
                 .maxWithOrNull(compareBy<InMemoryCycleRow<ID>> { !it.status.isFinal }.thenBy { it.createdAt })
                 ?.toRecord()
@@ -729,26 +731,26 @@ public class InMemoryTaskStore<ID : Any>(
 
     override fun findLatestCycleEnd(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
         createdBy: String,
     ): Instant? =
         runLocked(transaction) {
             cycleRows.values
-                .filter { it.type == type && it.createdBy == createdBy && it.status.isFinal }
+                .filter { it.taskType == taskType && it.createdBy == createdBy && it.status.isFinal }
                 .mapNotNull { it.finishedAt }
                 .maxOrNull()
         }
 
     override fun readDueCycles(
         transaction: StoreTransaction,
-        types: Collection<String>,
+        taskTypes: Collection<String>,
         now: Instant,
     ): List<DueCycle<ID>> =
         runLocked(transaction) {
             cycleRows.values
-                .filter { it.type in types && it.isDue(now) }
+                .filter { it.taskType in taskTypes && it.isDue(now) }
                 .sortedBy { it.id.asComparable() }
-                .map { DueCycle(it.id, it.type) }
+                .map { DueCycle(it.id, it.taskType) }
         }
 
     /**
@@ -769,11 +771,11 @@ public class InMemoryTaskStore<ID : Any>(
             val lane = CycleLaneCodec.encode(id)
             val before = rows.values.filter { it.lane == lane }.mapTo(HashSet()) { it.id }
             val behind = cycleRows.values.filter { it.predecessorId == id }.mapTo(HashSet()) { it.id }
-            var started = false
+            var isStarted = false
             try {
-                start().also { started = true }
+                start().also { isStarted = true }
             } finally {
-                if (!started) {
+                if (!isStarted) {
                     rows.values.removeIf { it.lane == lane && it.id !in before }
                     // The successors a rule planned behind the cycle in this start (ADR 0067)
                     cycleRows.values.removeIf {
@@ -799,7 +801,7 @@ public class InMemoryTaskStore<ID : Any>(
                     it.status = CycleStatus.CANCELLED
                     it.finishedAt = now
                     it.version++
-                    CalledOffCycle(it.id, it.type, it.createdBy.orEmpty())
+                    CalledOffCycle(it.id, it.taskType, it.createdBy.orEmpty())
                 }
         }
 
@@ -866,10 +868,10 @@ public class InMemoryTaskStore<ID : Any>(
     private fun InMemoryCycleRow<ID>.isDue(now: Instant): Boolean {
         if (status != CycleStatus.PLANNED || paused || startsAt?.isAfter(now) == true) return false
         val after = predecessorId ?: return true
-        val ended = cycleRows[after]?.status
+        val predecessorStatus = cycleRows[after]?.status
         val asAsked =
-            ended == CycleStatus.FINISHED ||
-                (ended == CycleStatus.CANCELLED && awaitedPredecessorEnd == AwaitedPredecessorEnd.ANY)
+            predecessorStatus == CycleStatus.FINISHED ||
+                (predecessorStatus == CycleStatus.CANCELLED && awaitedPredecessorEnd == AwaitedPredecessorEnd.ANY)
         return asAsked && !hasRunningHandler(after)
     }
 
@@ -950,11 +952,11 @@ public class InMemoryTaskStore<ID : Any>(
     ): CycleStatus? =
         runLocked(transaction) {
             val row = cycleRows[id]?.takeIf { it.status in fromStatuses } ?: return null
-            val left = row.status
+            val previousStatus = row.status
             row.status = toStatus
             row.finishedAt = now.takeIf { toStatus.isFinal }
             row.version++
-            left
+            previousStatus
         }
 
     override fun holdLane(
@@ -1023,21 +1025,22 @@ public class InMemoryTaskStore<ID : Any>(
                     cycle.finishedAt = now
                     cycle.version++
                     val lane = CycleLaneCodec.encode(cycle.id)
-                    val failed = rows.values.count { it.lane == lane && it.status == TaskStatus.FAILED }
-                    FinishedCycle(cycle.id, cycle.type, now, failed)
+                    val failedTaskCount = rows.values.count { it.lane == lane && it.status == TaskStatus.FAILED }
+                    FinishedCycle(cycle.id, cycle.taskType, now, failedTaskCount)
                 }
         }
 
     override fun deleteFinishedCycles(
         transaction: StoreTransaction,
-        type: String,
+        taskType: String,
         finishedBefore: Instant,
         limit: Int,
     ): Int =
         runLocked(transaction) {
             cycleRows.values
                 .filter { cycle ->
-                    cycle.type == type && cycle.status.isFinal && cycle.finishedAt?.isBefore(finishedBefore) == true &&
+                    cycle.taskType == taskType && cycle.status.isFinal &&
+                        cycle.finishedAt?.isBefore(finishedBefore) == true &&
                         rows.values.none { it.lane == CycleLaneCodec.encode(cycle.id) } &&
                         cycleRows.values.none { it.status == CycleStatus.PLANNED && it.predecessorId == cycle.id }
                 }.take(limit.coerceAtLeast(0))

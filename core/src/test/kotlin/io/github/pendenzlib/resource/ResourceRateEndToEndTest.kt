@@ -201,7 +201,7 @@ class ResourceRateEndToEndTest {
 
         @Test
         fun `schema - rates enabled - reports the rate table and the start table`() {
-            val tables = pendenz().schema!!
+            val tables = pendenz().queueSchema!!
 
             // Assert
             assertThat(tables.resourceRates).isSameAs(rateTable)

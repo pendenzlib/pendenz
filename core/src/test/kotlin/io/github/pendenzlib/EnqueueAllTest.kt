@@ -363,17 +363,17 @@ class EnqueueAllTest {
                 object : TaskListener<Long> {
                     override fun onEnqueued(
                         id: Long,
-                        type: String,
+                        taskType: String,
                     ) {
-                        events += "enqueued $id $type"
+                        events += "enqueued $id $taskType"
                     }
 
                     override fun onHeld(
                         id: Long,
-                        type: String,
+                        taskType: String,
                         reason: String,
                     ) {
-                        events += "held $id $type: $reason"
+                        events += "held $id $taskType: $reason"
                     }
                 },
             )

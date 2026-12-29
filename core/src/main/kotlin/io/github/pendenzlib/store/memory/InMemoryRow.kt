@@ -151,17 +151,17 @@ internal fun Collection<InMemoryRow<*>>.promoteDueRows(now: Instant): Int =
     toSet().filter { it.isDueForPromotion(now) }.onEach { it.promote() }.size
 
 /**
- * Up to [limit] running rows of these [types] whose lock expired before
+ * Up to [limit] running rows of these [taskTypes] whose lock expired before
  * [now], the longest expired first, without the ids in [excludedIds].
  */
 internal fun <ID : Any> Collection<InMemoryRow<ID>>.findWithExpiredLock(
-    types: Collection<String>,
+    taskTypes: Collection<String>,
     now: Instant,
     limit: Int,
     excludedIds: Collection<ID>,
 ): List<InMemoryRow<ID>> {
     val leftOut = excludedIds.toSet()
-    return filter { it.status == TaskStatus.RUNNING && it.type in types && it.lockedUntil?.isBefore(now) == true }
+    return filter { it.status == TaskStatus.RUNNING && it.type in taskTypes && it.lockedUntil?.isBefore(now) == true }
         .filter { it.id !in leftOut }
         .sortedBy { it.lockedUntil }
         .take(limit.coerceAtLeast(0))

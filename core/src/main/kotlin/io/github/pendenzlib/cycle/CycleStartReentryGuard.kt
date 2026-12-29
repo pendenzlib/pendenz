@@ -18,12 +18,12 @@ package io.github.pendenzlib.cycle
  */
 internal object CycleStartReentryGuard {
     private class StartingCycle(
-        val store: Any,
+        val taskStore: Any,
         val id: Any,
     )
 
     /** More than one when a source runs a pass that asks another source. */
-    private val current = ThreadLocal<List<StartingCycle>>()
+    private val startingCycles = ThreadLocal<List<StartingCycle>>()
 
     /** Runs [sourceCall], the call of the source of cycle [id] of [store], with the cycle marked for this thread. */
     fun <T> runSourceCall(
@@ -31,12 +31,12 @@ internal object CycleStartReentryGuard {
         id: Any,
         sourceCall: () -> T,
     ): T {
-        val before = current.get()
-        current.set(before.orEmpty() + StartingCycle(store, id))
+        val before = startingCycles.get()
+        startingCycles.set(before.orEmpty() + StartingCycle(store, id))
         try {
             return sourceCall()
         } finally {
-            if (before == null) current.remove() else current.set(before)
+            if (before == null) startingCycles.remove() else startingCycles.set(before)
         }
     }
 
@@ -44,7 +44,7 @@ internal object CycleStartReentryGuard {
     fun isStarting(
         store: Any,
         id: Any,
-    ): Boolean = current.get().orEmpty().any { it.store === store && it.id == id }
+    ): Boolean = startingCycles.get().orEmpty().any { it.taskStore === store && it.id == id }
 
     /**
      * Refuses [operationName] when it needs the row of the cycle [id] of [store] and this thread is asking its

@@ -20,7 +20,7 @@ internal class JdbcDueGroupReader(
     private val filtersResources: Boolean,
 ) {
     private val log = LoggerFactory.getLogger(JdbcDueGroupReader::class.java)
-    private val names = taskTable.columnMapping
+    private val taskColumns = taskTable.columnMapping
 
     /** Null until the catalog has answered; a query that fails leaves it so, and the next read asks again. */
     @Volatile
@@ -29,15 +29,15 @@ internal class JdbcDueGroupReader(
 
     fun readDueGroups(
         connection: Connection,
-        types: Collection<String>,
+        taskTypes: Collection<String>,
         request: StoreClaimRequest,
     ): List<ClaimGroup> {
         val walk = sql.readFirstDueGroups
         if (walk != null && readClaimIndexPresence(connection)) {
-            val first = connection.readGroups(walk, types, request, MAX_WALKED_GROUPS + 1)
-            if (first.size <= MAX_WALKED_GROUPS) return first
+            val walkedGroups = connection.readGroups(walk, taskTypes, request, MAX_WALKED_GROUPS + 1)
+            if (walkedGroups.size <= MAX_WALKED_GROUPS) return walkedGroups
         }
-        return connection.readGroups(sql.readDueGroups, types, request, limit = null)
+        return connection.readGroups(sql.readDueGroups, taskTypes, request, limit = null)
     }
 
     private fun readClaimIndexPresence(connection: Connection): Boolean {
@@ -56,28 +56,29 @@ internal class JdbcDueGroupReader(
                 "the first two of type text or varchar; " +
                 "every poll reads all due tasks to find their groups, so a long backlog slows the polls",
             taskTable.name,
-            names.status,
-            names.type,
-            names.lane,
-            names.priority,
+            taskColumns.status,
+            taskColumns.type,
+            taskColumns.lane,
+            taskColumns.priority,
         )
     }
 
     private fun Connection.readGroups(
         statement: String,
-        types: Collection<String>,
+        taskTypes: Collection<String>,
         request: StoreClaimRequest,
         limit: Int?,
     ): List<ClaimGroup> =
         runQuery(statement, { bind ->
             bind.setString(TaskStatus.PENDING.name)
             bind.setInstant(request.now)
-            bind.setStringArray(this, types)
+            bind.setStringArray(this, taskTypes)
             if (filtersResources) bind.setResourceExclusion(this, request.resourceExclusion)
             if (limit != null) bind.setInt(limit)
         }) { resultSet -> buildList { while (resultSet.next()) add(resultSet.readGroup()) } }
 
-    private fun ResultSet.readGroup() = ClaimGroup(getInt(names.priority), getString(names.type), getString(names.lane))
+    private fun ResultSet.readGroup() =
+        ClaimGroup(getInt(taskColumns.priority), getString(taskColumns.type), getString(taskColumns.lane))
 
     private companion object {
         /** Above this number of groups the read of every due row is the faster one for short backlogs (ADR 0076). */

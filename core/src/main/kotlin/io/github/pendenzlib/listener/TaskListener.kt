@@ -43,7 +43,7 @@ public interface TaskListener<ID : Any> {
      */
     public fun onEnqueued(
         id: ID,
-        type: String,
+        taskType: String,
     ) {
     }
 
@@ -120,9 +120,9 @@ public interface TaskListener<ID : Any> {
     ) {
     }
 
-    /** A maintenance sweep removed or archived [taskCount] finished tasks of [type] (ADR 0011). */
+    /** A maintenance sweep removed or archived [taskCount] finished tasks of [taskType] (ADR 0011). */
     public fun onRetentionApplied(
-        type: String,
+        taskType: String,
         taskCount: Int,
     ) {
     }
@@ -135,7 +135,7 @@ public interface TaskListener<ID : Any> {
      */
     public fun onHeld(
         id: ID,
-        type: String,
+        taskType: String,
         reason: String,
     ) {
     }
@@ -215,8 +215,8 @@ internal class CompositeTaskListener<ID : Any>(
 
     override fun onEnqueued(
         id: ID,
-        type: String,
-    ) = notifyEach { it.onEnqueued(id, type) }
+        taskType: String,
+    ) = notifyEach { it.onEnqueued(id, taskType) }
 
     override fun onClaimed(task: TaskContext<ID>) = notifyEach { it.onClaimed(task) }
 
@@ -251,15 +251,15 @@ internal class CompositeTaskListener<ID : Any>(
     ) = notifyEach { it.onExpiredLockNotRecorded(task, error) }
 
     override fun onRetentionApplied(
-        type: String,
+        taskType: String,
         taskCount: Int,
-    ) = notifyEach { it.onRetentionApplied(type, taskCount) }
+    ) = notifyEach { it.onRetentionApplied(taskType, taskCount) }
 
     override fun onHeld(
         id: ID,
-        type: String,
+        taskType: String,
         reason: String,
-    ) = notifyEach { it.onHeld(id, type, reason) }
+    ) = notifyEach { it.onHeld(id, taskType, reason) }
 
     override fun onOperatorMove(move: OperatorMove<ID>) = notifyEach { it.onOperatorMove(move) }
 

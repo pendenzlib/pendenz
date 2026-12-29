@@ -49,12 +49,12 @@ class SuccessorCycleTest {
     private val recording =
         object : TaskListener<Long> {
             override fun onCycleStarted(event: CycleEvent<Long>) {
-                events += "START_CYCLE #${event.id} ${event.type}"
+                events += "START_CYCLE #${event.id} ${event.taskType}"
             }
 
             override fun onCycleMoved(event: CycleEvent<Long>) {
                 events +=
-                    "${event.operation} #${event.id} ${event.type} ${event.fromStatus} -> ${event.toStatus} " +
+                    "${event.operation} #${event.id} ${event.taskType} ${event.fromStatus} -> ${event.toStatus} " +
                     "by ${event.actor}"
             }
         }
@@ -81,7 +81,7 @@ class SuccessorCycleTest {
     private suspend fun Pendenz<Long>.allCycles(): List<CycleRecord<Long>> = (1L..20L).mapNotNull { cycles.find(it) }
 
     private suspend fun Pendenz<Long>.cyclesOf(type: TaskType<*>): List<CycleRecord<Long>> =
-        allCycles().filter { it.type == type.name }
+        allCycles().filter { it.taskType == type.name }
 
     private suspend fun Pendenz<Long>.statusOf(id: Long): CycleStatus = cycles.find(id)!!.status
 
@@ -120,7 +120,7 @@ class SuccessorCycleTest {
 
                 pendenz.cycles.start(reportType, CycleTaskDefinition.of(repositories))
 
-                assertThat(pendenz.allCycles().map { it.type }).containsExactly("publish-report")
+                assertThat(pendenz.allCycles().map { it.taskType }).containsExactly("publish-report")
             }
 
         @Test
@@ -149,7 +149,7 @@ class SuccessorCycleTest {
 
                 // Assert
                 val successors = pendenz.allCycles().filter { it.predecessorId == started }
-                assertThat(successors.map { it.type }).containsExactly("compute-trends", "publish-report")
+                assertThat(successors.map { it.taskType }).containsExactly("compute-trends", "publish-report")
                 assertThat(successors).allSatisfy { assertThat(it.createdBy).isEqualTo(bySuccessor) }
             }
 
@@ -362,7 +362,7 @@ class SuccessorCycleTest {
 
                 // Assert
                 val others = pendenz.allCycles().filter { it.id != started }
-                assertThat(others.map { it.type }).containsExactly("publish-report")
+                assertThat(others.map { it.taskType }).containsExactly("publish-report")
                 assertThat(others.single().createdBy).isEqualTo("successor:compute-trends")
             }
 

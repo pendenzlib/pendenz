@@ -35,19 +35,19 @@ public fun interface BlockingTaskInterceptorChain {
 /** Runs one blocking handler through the interceptors, outermost first, and checks each calls proceed once. */
 internal class BlockingTaskInterceptorRunner<ID : Any, R>(
     private val interceptors: List<BlockingTaskInterceptor<ID>>,
-    private val context: TaskContext<ID>,
-    private val handler: () -> R,
+    private val taskContext: TaskContext<ID>,
+    private val handlerCall: () -> R,
 ) {
-    private var completed: CompletedCallResult<R>? = null
+    private var completedCall: CompletedCallResult<R>? = null
     private var thrown: Throwable? = null
 
     fun run(): R {
-        if (interceptors.isEmpty()) return handler()
+        if (interceptors.isEmpty()) return handlerCall()
         callInterceptor(0)
-        completed?.let { return it.value }
+        completedCall?.let { return it.value }
         // An interceptor caught what the handler threw and returned: the run still failed
         thrown?.let { throw it }
-        error("the handler of task ${context.id} produced nothing")
+        error("the handler of task ${taskContext.id} produced nothing")
     }
 
     private fun callInterceptor(index: Int) {
@@ -57,24 +57,24 @@ internal class BlockingTaskInterceptorRunner<ID : Any, R>(
         }
         val interceptor = interceptors[index]
         var calls = 0
-        interceptor.intercept(context) {
+        interceptor.intercept(taskContext) {
             calls++
             check(
                 calls == 1,
-            ) { "${formatInterceptorName(interceptor)} called proceed more than once for task ${context.id}" }
+            ) { "${formatInterceptorName(interceptor)} called proceed more than once for task ${taskContext.id}" }
             callInterceptor(index + 1)
         }
         // Also when the interceptor caught the exception of a second call
         check(calls == 1) {
             val what = if (calls == 0) "returned without calling proceed" else "called proceed more than once"
-            "${formatInterceptorName(interceptor)} $what for task ${context.id}"
+            "${formatInterceptorName(interceptor)} $what for task ${taskContext.id}"
         }
     }
 
     @Suppress("TooGenericExceptionCaught") // kept to be rethrown should an interceptor swallow it
     private fun runHandler() {
         try {
-            completed = CompletedCallResult(handler())
+            completedCall = CompletedCallResult(handlerCall())
         } catch (exception: Throwable) {
             thrown = exception
             throw exception

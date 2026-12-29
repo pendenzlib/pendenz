@@ -155,23 +155,23 @@ internal class PostgresDueGroupSql(
          */
         fun createResourceCondition(
             resource: String,
-            full: String,
+            fullResourcesSql: String,
             paused: String,
-            other: String,
-            blocked: String,
+            otherPatternsSql: String,
+            blockedPatternsSql: String,
         ): String =
             """
             |(candidate.$resource IS NULL OR (
-            |    candidate.$resource <> ALL ($full)
+            |    candidate.$resource <> ALL ($fullResourcesSql)
             |    AND NOT EXISTS (
             |        SELECT 1 FROM unnest($paused) AS paused(pattern)
             |        WHERE candidate.$resource LIKE paused.pattern AND NOT EXISTS (
-            |            SELECT 1 FROM unnest($other) AS other(pattern)
+            |            SELECT 1 FROM unnest($otherPatternsSql) AS other(pattern)
             |            WHERE length(other.pattern) > length(paused.pattern) AND candidate.$resource LIKE other.pattern
             |        )
             |    )
             |    AND NOT EXISTS (
-            |        SELECT 1 FROM unnest($blocked) AS blocked(pattern) WHERE candidate.$resource LIKE blocked.pattern
+            |        SELECT 1 FROM unnest($blockedPatternsSql) AS blocked(pattern) WHERE candidate.$resource LIKE blocked.pattern
             |    )
             |))
             """.trimMargin()

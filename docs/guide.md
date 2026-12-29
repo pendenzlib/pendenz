@@ -178,7 +178,7 @@ An existing table is brought to a new version of the status model with
 the statements under
 [A table created by an earlier version](upgrading.md#a-table-created-by-an-earlier-version).
 
-`pendenz.schema` reports which of these tables a queue on the database
+`pendenz.queueSchema` reports which of these tables a queue on the database
 store uses: the task table, and each optional table only when its
 `enable...()` call turned it on; it is null for `inMemory()` and for a
 `store(...)` of the application.

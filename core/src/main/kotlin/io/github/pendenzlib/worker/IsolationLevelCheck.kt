@@ -11,7 +11,7 @@ import java.sql.Connection
  */
 internal class IsolationLevelCheck(
     private val workerId: String,
-    private val store: TaskStore<*>,
+    private val taskStore: TaskStore<*>,
 ) {
     private val log = LoggerFactory.getLogger(IsolationLevelCheck::class.java)
 
@@ -20,7 +20,7 @@ internal class IsolationLevelCheck(
     suspend fun check() {
         val level =
             try {
-                store.runInTransaction { store.readIsolationLevel(it) }
+                taskStore.runInTransaction { taskStore.readIsolationLevel(it) }
             } catch (exception: Exception) {
                 // Only the worker's own stop ends its start; a timeout of the store is a failure like any other
                 rethrowWhenStopped(exception)

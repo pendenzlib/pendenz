@@ -26,10 +26,10 @@ import java.time.Clock
  * transaction.
  */
 internal class RecurringCyclePlanner<ID : Any>(
-    private val store: TaskStore<ID>,
-    private val registry: TaskRegistry<ID>,
+    private val taskStore: TaskStore<ID>,
+    private val taskRegistry: TaskRegistry<ID>,
     private val clock: Clock,
-    private val listener: TaskListener<ID>,
+    private val taskListener: TaskListener<ID>,
     private val failureLogLimiter: FailureLogLimiter,
 ) {
     private val log = LoggerFactory.getLogger(RecurringCyclePlanner::class.java)
@@ -42,25 +42,25 @@ internal class RecurringCyclePlanner<ID : Any>(
      */
     @Suppress("TooGenericExceptionCaught") // a row is written by operators and the database may refuse anything
     suspend fun run(cycles: CycleStore<ID>) {
-        val recurrences = store.cycleRecurrences ?: return
-        val sources = registry.cycleSources.keys
+        val recurrences = taskStore.cycleRecurrences ?: return
+        val sources = taskRegistry.cycleSources.keys
         if (sources.isEmpty()) return
         val types =
-            store.runInReadTransaction { transaction ->
+            taskStore.runInReadTransaction { transaction ->
                 recurrences.readTypesWithoutOpenCycle(transaction, sources, RecurrenceCreatorUtils.CREATOR_PREFIX)
             }
-        var failed = 0
-        var first: Pair<String, Exception>? = null
+        var failedTypeCount = 0
+        var firstFailure: Pair<String, Exception>? = null
         types.forEach { type ->
             try {
                 plan(recurrences, cycles, type)
             } catch (exception: Exception) {
                 rethrowWhenStopped(exception)
-                failed++
-                if (first == null) first = type to exception
+                failedTypeCount++
+                if (firstFailure == null) firstFailure = type to exception
             }
         }
-        val failure = first
+        val failure = firstFailure
         if (failure == null) {
             failureLogLimiter.recordSuccess(PLANNING_STEP_NAME)?.let { leftOut ->
                 log.info("no recurrence of cycles failed in this pass; ${FailureLogLimiter.RUNS_AGAIN}", leftOut)
@@ -71,7 +71,7 @@ internal class RecurringCyclePlanner<ID : Any>(
             log.error(
                 "{} recurrence(s) of cycles could not be planned for, the first is that of type {}; " +
                     "the next pass tries again{}",
-                failed,
+                failedTypeCount,
                 failure.first,
                 FailureLogLimiter.formatLeftOut(leftOut),
                 failure.second,
@@ -87,20 +87,20 @@ internal class RecurringCyclePlanner<ID : Any>(
     private suspend fun plan(
         recurrences: CycleRecurrenceStore,
         cycles: CycleStore<ID>,
-        type: String,
+        taskType: String,
     ) {
         currentCoroutineContext().ensureActive()
         withContext(NonCancellable) {
-            val planned =
-                store.runInTransaction { transaction ->
+            val planEvent =
+                taskStore.runInTransaction { transaction ->
                     recurrences.runExclusivePlanning(
                         transaction,
-                        type,
-                    ) { planNextCycle(transaction, recurrences, cycles, type) }
+                        taskType,
+                    ) { planNextCycle(transaction, recurrences, cycles, taskType) }
                 }
                     ?: return@withContext
-            store.runAfterCommit { listener.onCycleMoved(planned) }
-            log.info("cycle {} of type {} planned by its recurrence", planned.id, planned.type)
+            taskStore.runAfterCommit { taskListener.onCycleMoved(planEvent) }
+            log.info("cycle {} of type {} planned by its recurrence", planEvent.id, planEvent.taskType)
         }
     }
 
@@ -113,35 +113,35 @@ internal class RecurringCyclePlanner<ID : Any>(
         transaction: StoreTransaction,
         recurrences: CycleRecurrenceStore,
         cycles: CycleStore<ID>,
-        type: String,
+        taskType: String,
     ): CycleEvent<ID>? {
-        val setting = recurrences.lockEnabledRecurrence(transaction, type) ?: return null
+        val setting = recurrences.lockEnabledRecurrence(transaction, taskType) ?: return null
         val recurrence = setting.toRecurrence()
-        val creator = RecurrenceCreatorUtils.formatCreator(type)
-        val last = cycles.findNewestCycle(transaction, type, creator)
-        if (last != null && !last.status.isFinal) return null
+        val creator = RecurrenceCreatorUtils.formatCreator(taskType)
+        val newestCycle = cycles.findNewestCycle(transaction, taskType, creator)
+        if (newestCycle != null && !newestCycle.status.isFinal) return null
         val now = clock.instant()
         // Only the rule that counts from an end needs it, and not for the first cycle
-        val counts = last != null && recurrence is CycleRecurrence.AfterEnd
-        val lastEnd = if (counts) cycles.findLatestCycleEnd(transaction, type, creator) else null
+        val counts = newestCycle != null && recurrence is CycleRecurrence.AfterEnd
+        val lastEnd = if (counts) cycles.findLatestCycleEnd(transaction, taskType, creator) else null
         // A predecessor that retention has deleted since the read is not named
-        val predecessor = last?.let { cycles.lockPredecessor(transaction, it.id) }
+        val predecessor = newestCycle?.let { cycles.lockPredecessor(transaction, it.id) }
         val plan =
             NewCycle(
                 id = null,
-                type = type,
+                taskType = taskType,
                 description = null,
                 createdAt = now,
                 createdBy = creator,
                 status = CycleStatus.PLANNED,
-                startsAt = recurrence.calculateNextStart(last, lastEnd, now),
+                startsAt = recurrence.calculateNextStart(newestCycle, lastEnd, now),
                 predecessorId = predecessor?.id,
                 awaitedPredecessorEnd = predecessor?.let { AwaitedPredecessorEnd.ANY },
                 startedAt = null,
                 paused = false,
             )
         val id = cycles.insertCycle(transaction, plan)
-        return CycleEvent(id, type, QueueOperation.PLAN_CYCLE, null, CycleStatus.PLANNED, creator, 0, 0)
+        return CycleEvent(id, taskType, QueueOperation.PLAN_CYCLE, null, CycleStatus.PLANNED, creator, 0, 0)
     }
 
     private companion object {
