@@ -225,3 +225,22 @@ All four as proposed.
 4. A `CANCELLED` task whose lock has no deadline, which `cancel` on a
    listed row leads to, is left out of the view; the recipe has a warning
    and a statement for it.
+
+## Noted during implementation (2026-12-29)
+
+- The query under "What is stuck?" in `docs/sql-recipes.md` left these
+  rows out as the view did. It lists them now.
+- The recipe is a section of its own after that query, "Release a running
+  task without a deadline", and the text about the views links to it.
+- Every statement of the recipe has `locked_until IS NULL` in its
+  condition, also the one that sets `locked_until = now()`. On a task
+  whose worker has written a deadline meanwhile it changes nothing.
+- `RunningWithoutDeadlineEndToEndTest` reads the statements from the page
+  and runs them on a task, so that the page and the test do not differ.
+- Of the new tests only the one for the row in the view fails against the
+  old view. The others show what stays, and that the recipe works.
+- The text of the recipe was compared with the code. It differs from the
+  decision in one place: after `locked_until = now()` a worker that is
+  alive does not always cancel its handler. When its heartbeat comes before
+  a poll, it writes a new deadline and goes on, since that statement leaves
+  `version` alone.

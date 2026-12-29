@@ -2039,7 +2039,7 @@ ends. The others have no worker that renews their lock:
 |---|---|
 | `RUNNING`, expired, of a type a worker registers | with one of the next polls, as a failed attempt |
 | `RUNNING`, expired, of a type no worker registers | never by itself |
-| `RUNNING` without `locked_until`, which only SQL writes | never by itself |
+| `RUNNING` without `locked_until`, which only SQL writes | never by itself; the [recipe](sql-recipes.md#release-a-running-task-without-a-deadline) releases it |
 | `CANCELLED`, expired | with the next maintenance sweep; never when `maintenanceInterval` is zero on every worker |
 
 An operator who knows that the worker in `locked_by` is gone need not wait
