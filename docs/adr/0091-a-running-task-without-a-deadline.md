@@ -72,8 +72,8 @@ was set to null, `version` left alone.
 | ignored, as today | a deadline again after 5,001 to 5,021 ms; one start |
 | treated as expired, in a prototype of the statement | a second start within 45 to 521 ms; two handlers at once in each round |
 
-Not measured: what a row in the state of the first line does to a planned
-cycle. By the statement that starts cycles, a `CANCELLED` task with
+Not measured before the decision: what a row in the state of the first
+line does to a planned cycle (see the review at the end). By the statement that starts cycles, a `CANCELLED` task with
 `locked_by` in the predecessor keeps its successor `PLANNED`.
 
 ## Decision
@@ -244,3 +244,22 @@ All four as proposed.
   alive does not always cancel its handler. When its heartbeat comes before
   a poll, it writes a new deadline and goes on, since that statement leaves
   `version` alone.
+
+## Noted in the review of the implementation (2026-12-29)
+
+No fault in the view. Three gaps in the documentation, corrected:
+
+- `cycles.cancel` leads to the state that the recipe warned of for
+  `cancel` alone. A planned cycle behind the cancelled one stayed
+  `PLANNED` through three runs of `runMaintenance` and started with the
+  first one after the recipe; behind a task whose deadline had expired it
+  started by itself. A test covers it.
+- The statement that clears the lock of a `CANCELLED` task also changed
+  one without a lock, raised its version and reported a row. It asks for
+  `locked_by IS NOT NULL` now.
+- The table of rows that hold up a migration in `docs/guide.md` left out
+  the `CANCELLED` task without a deadline, which its query lists.
+
+Seen with a live worker, once for each of the two statements on a
+`RUNNING` task: two handlers ran at once, and one of them was cancelled.
+The recipe says so.
