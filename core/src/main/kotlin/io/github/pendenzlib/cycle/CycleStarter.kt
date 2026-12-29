@@ -19,6 +19,16 @@ import java.time.Instant
  * A cycle about to be started: what `Cycles.start` takes, or what a
  * handler collected on its context (ADR 0047). [parentId] is the task whose
  * handler started the cycle, null for a start from outside a handler.
+ *
+ * @property taskType the type whose payloads the tasks have; it is registered on the queue.
+ * @property tasks the tasks to insert, as a list of payloads or a query.
+ * @property description a text for people, stored in the cycle row; null for none.
+ * @property createdBy who or what starts the cycle, written to the cycle and its tasks; null when nobody is named.
+ * @property priority the priority of every task; higher runs first.
+ * @property id the id the caller chose; null lets the database generate one.
+ * @property resource the resource of the tasks, or that the task type chooses it.
+ * @property correlationId the chain the tasks belong to; null for none.
+ * @property parentId the task whose handler started the cycle; null for a start from outside a handler.
  */
 @Suppress("LongParameterList") // one field per aspect of a cycle, by design
 internal class CycleStartRequest<ID : Any, P : Any>(
@@ -51,6 +61,9 @@ internal class CycleStartRequest<ID : Any, P : Any>(
 /**
  * What a start wrote: the event of the cycle that started, and one event for every cycle a rule planned
  * behind it (ADR 0067).
+ *
+ * @property startEvent reported first, as `onCycleStarted`.
+ * @property planEvents reported after it, as `onCycleMoved`; empty when no rule names the type as predecessor.
  */
 internal class CycleStartResult<ID : Any>(
     val startEvent: CycleEvent<ID>,
@@ -69,6 +82,10 @@ internal class CycleStartResult<ID : Any>(
  * (ADR 0057), and behind either the planned cycle of every rule of its
  * type in [successors] (ADR 0067). The caller has checked the type and
  * the creator, and reports what is returned after the commit (ADR 0032).
+ *
+ * @param taskStore inserts the tasks.
+ * @param cycles inserts the cycle row, and its tasks when they come from a query.
+ * @param successors the rules of the queue by the name of the predecessor's task type.
  */
 internal class CycleStarter<ID : Any>(
     private val taskStore: TaskStore<ID>,

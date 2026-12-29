@@ -36,6 +36,8 @@ public class CycleOptions<ID : Any>(
      * Collects the attributes of a cycle. In Kotlin the properties are assigned, usually in the block of
      * `cycles.start(type, tasks) { ... }`; in Java the functions of the same names are chained. In the block of
      * `TaskContext.startCycle` the builder starts with the priority of the running task.
+     *
+     * @param cycleOptions what the builder starts from; an attribute that is not set keeps its value.
      */
     public class Builder<ID : Any> internal constructor(
         cycleOptions: CycleOptions<ID>,

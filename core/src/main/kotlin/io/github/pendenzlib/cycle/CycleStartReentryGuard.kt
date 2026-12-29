@@ -17,6 +17,11 @@ package io.github.pendenzlib.cycle
  * outer one does, has that work refused too while it runs there.
  */
 internal object CycleStartReentryGuard {
+    /**
+     * @property taskStore the store the cycle is in, compared by identity; two queues may have a cycle with the same
+     *   id.
+     * @property id the cycle whose source is asked.
+     */
     private class StartingCycle(
         val taskStore: Any,
         val id: Any,

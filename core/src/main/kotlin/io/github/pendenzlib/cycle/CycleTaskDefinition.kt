@@ -13,7 +13,11 @@ public sealed class CycleResource {
      */
     public object Default : CycleResource()
 
-    /** Every task of the cycle runs against [name]. */
+    /**
+     * Every task of the cycle runs against [name].
+     *
+     * @property name the name of the resource; not blank.
+     */
     public class Fixed(
         public val name: String,
     ) : CycleResource()
@@ -25,6 +29,11 @@ public sealed class CycleResource {
         @JvmStatic
         public fun none(): CycleResource = None
 
+        /**
+         * Every task of the cycle runs against one resource, whatever its type says.
+         *
+         * @param name the name of the resource; not blank.
+         */
         @JvmStatic
         public fun fixed(name: String): CycleResource = Fixed(name)
     }
@@ -42,11 +51,12 @@ public sealed class CycleTaskDefinition<P : Any> {
      * in `INSERT ... SELECT`, so the rows never leave the database.
      * Which cycles to read is a [CycleQuery].
      *
-     * @property resource a SQL expression over the query's columns, aliased
-     *   `q`, for each task's resource, such as `'customer:' || q.customer_id`;
-     *   null leaves the resource to the cycle and the task type. A type that derives its resource from the
-     *   payload needs the expression or [CycleResource.none], else the start throws an
-     *   [IllegalArgumentException] (ADR 0074).
+     * @property sql the text of the query, not blank and without parameters; it is inserted into the statement as it
+     *   is.
+     * @property resource a SQL expression over the query's columns, aliased `q`, for each task's resource, such as
+     *   `'customer:' || q.customer_id`; null leaves the resource to the cycle and the task type. For a type that
+     *   derives its resource from the payload, the start throws an [IllegalArgumentException] when neither this
+     *   expression nor a [CycleResource] of the cycle decides (ADR 0074).
      */
     public class Query<P : Any>(
         public val sql: String,
@@ -57,7 +67,11 @@ public sealed class CycleTaskDefinition<P : Any> {
         }
     }
 
-    /** Payloads given by the application, inserted one by one in the same transaction. */
+    /**
+     * Payloads given by the application, inserted one by one in the same transaction.
+     *
+     * @property payloads one task per payload; an empty list gives a cycle without tasks.
+     */
     public class Payloads<P : Any>(
         public val payloads: List<P>,
     ) : CycleTaskDefinition<P>()
@@ -71,6 +85,11 @@ public sealed class CycleTaskDefinition<P : Any> {
             resource: String? = null,
         ): CycleTaskDefinition<P> = Query(sql, resource)
 
+        /**
+         * One task for each payload of a list.
+         *
+         * @param payloads the payloads; an empty list gives a cycle without tasks.
+         */
         @JvmStatic
         public fun <P : Any> of(payloads: List<P>): CycleTaskDefinition<P> = Payloads(payloads)
 

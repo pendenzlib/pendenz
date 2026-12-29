@@ -24,6 +24,14 @@ import java.time.Clock
  * of the recurrence is open, counted from the last one that has ended.
  * One read finds the types without an open cycle; only those get a
  * transaction.
+ *
+ * @param taskStore the store with the table of recurrences; without one nothing is planned.
+ * @param taskRegistry the types with a cycle source on this queue; only for those a cycle is planned.
+ * @param clock gives the creation time of the plan, and the time from which the next start is searched where the
+ *   recurrence does not count from an end.
+ * @param taskListener hears of every plan as `onCycleMoved`, after the commit.
+ * @param failureLogLimiter decides whether a failed pass writes its log entry; shared with the pass this one is part
+ *   of.
  */
 internal class RecurringCyclePlanner<ID : Any>(
     private val taskStore: TaskStore<ID>,

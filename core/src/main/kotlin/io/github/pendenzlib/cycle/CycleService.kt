@@ -21,6 +21,11 @@ import java.time.Instant
  * them, and the rules by which they recur (ADR 0016, ADR 0057, ADR 0059). Read from
  * [io.github.pendenzlib.Pendenz.cycles]; an operation throws an [IllegalStateException] when it is called on
  * a queue without `enableCycles()`, or without `enableRecurringCycles()` for a recurrence (ADR 0063).
+ *
+ * @param taskStore the store with the cycle table; without one every operation throws.
+ * @param taskRegistry refuses a type this queue does not know, and holds the rules for successors.
+ * @param clock gives the time an operation is stamped with.
+ * @param operationRunner runs an operation in its own transaction or the caller's, and reports its events.
  */
 @Suppress("TooManyFunctions") // one function per operation on a cycle
 public class CycleService<ID : Any> internal constructor(
@@ -45,6 +50,7 @@ public class CycleService<ID : Any> internal constructor(
      * transaction inserts a planned cycle of the rule's type behind this
      * one; the listener hears of each plan after the start (ADR 0067).
      *
+     * @param tasks the tasks to insert, as a list of payloads or a query.
      * @param options the optional attributes of the cycle; see [CycleOptions].
      * @return the cycle's id.
      * @throws IllegalArgumentException for a type that is not registered, and for a query without a resource
@@ -60,7 +66,12 @@ public class CycleService<ID : Any> internal constructor(
         return operationRunner.runWithEvents { transaction, events -> startInTransaction(transaction, events, start) }
     }
 
-    /** Starts a cycle with the attributes [configure] sets on the builder of [CycleOptions]. */
+    /**
+     * Starts a cycle with the attributes [configure] sets on the builder of [CycleOptions].
+     *
+     * @param type the type of the cycle's tasks, registered on this queue as this instance.
+     * @param tasks the tasks to insert, as a list of payloads or a query.
+     */
     @JvmSynthetic
     public suspend inline fun <P : Any> start(
         type: TaskType<P>,
@@ -73,6 +84,10 @@ public class CycleService<ID : Any> internal constructor(
      * too. The listener hears of it when this returns, before the caller's
      * commit (ADR 0032).
      *
+     * @param connection the caller's connection, in a transaction the caller commits or rolls back.
+     * @param type the type of the cycle's tasks, registered on this queue as this instance.
+     * @param tasks the tasks to insert, as a list of payloads or a query.
+     * @param options the optional attributes of the cycle, see [CycleOptions]; none by default.
      * @throws IllegalArgumentException as for the overload without a connection, before anything is written.
      */
     public fun <P : Any> start(
@@ -90,6 +105,10 @@ public class CycleService<ID : Any> internal constructor(
     /**
      * Starts a cycle inside the caller's transaction, with the attributes [configure] sets on the builder of
      * [CycleOptions].
+     *
+     * @param connection the caller's connection, in a transaction the caller commits or rolls back.
+     * @param type the type of the cycle's tasks, registered on this queue as this instance.
+     * @param tasks the tasks to insert, as a list of payloads or a query.
      */
     @JvmSynthetic
     public inline fun <P : Any> start(
@@ -168,7 +187,11 @@ public class CycleService<ID : Any> internal constructor(
         }
     }
 
-    /** Plans a cycle with the attributes [configure] sets on the builder of [PlanOptions]. */
+    /**
+     * Plans a cycle with the attributes [configure] sets on the builder of [PlanOptions].
+     *
+     * @param type the type of the cycle's tasks, registered on this queue and with a cycle source.
+     */
     @JvmSynthetic
     public suspend inline fun plan(
         type: TaskType<*>,
@@ -178,6 +201,10 @@ public class CycleService<ID : Any> internal constructor(
     /**
      * Plans a cycle inside the caller's transaction. The listener hears of
      * it when this returns, before the caller's commit (ADR 0032).
+     *
+     * @param connection the caller's connection, in a transaction the caller commits or rolls back.
+     * @param type the type of the cycle's tasks, registered on this queue and with a cycle source.
+     * @param options when the cycle starts and what it waits for, see [PlanOptions]; with none it is due at once.
      */
     public fun plan(
         connection: Connection,
@@ -197,6 +224,9 @@ public class CycleService<ID : Any> internal constructor(
     /**
      * Plans a cycle inside the caller's transaction, with the attributes [configure] sets on the builder of
      * [PlanOptions].
+     *
+     * @param connection the caller's connection, in a transaction the caller commits or rolls back.
+     * @param type the type of the cycle's tasks, registered on this queue and with a cycle source.
      */
     @JvmSynthetic
     public inline fun plan(
@@ -234,6 +264,10 @@ public class CycleService<ID : Any> internal constructor(
      * any more or does not exist. The listener hears [QueueOperation.REPLAN_CYCLE]
      * with [CallerContextProvider.resolveActor] as the actor.
      *
+     * @param id the planned cycle.
+     * @param startsAt the time before which the cycle does not start; null, the default, for no such condition.
+     * @param awaitedPredecessorEnd how the predecessor has to have ended; null, the default, stands for
+     *   [AwaitedPredecessorEnd.FINISHED] when there is one.
      * @throws IllegalArgumentException for what [plan] refuses about a predecessor, and for a
      *   [predecessorId] that is the cycle itself or a cycle that waits for it.
      */
@@ -263,6 +297,13 @@ public class CycleService<ID : Any> internal constructor(
      * Changes the plan of a cycle inside the caller's transaction. The
      * listener hears of it when this returns, before the caller's commit
      * (ADR 0032).
+     *
+     * @param connection the caller's connection, in a transaction the caller commits or rolls back.
+     * @param id the planned cycle.
+     * @param startsAt the time before which the cycle does not start; null, the default, for no such condition.
+     * @param predecessorId the cycle it waits for; null, the default, for no such condition.
+     * @param awaitedPredecessorEnd how the predecessor has to have ended; null, the default, stands for
+     *   [AwaitedPredecessorEnd.FINISHED] when there is one.
      */
     public fun replan(
         connection: Connection,
@@ -305,6 +346,7 @@ public class CycleService<ID : Any> internal constructor(
      *
      * The core checks no permission and records no actor for this call (ADR 0052).
      *
+     * @param recurrence when the next cycle starts, see [CycleRecurrence].
      * @throws IllegalArgumentException when [type] is not registered or has no cycle source on this queue.
      */
     public suspend fun setRecurrence(
@@ -335,7 +377,11 @@ public class CycleService<ID : Any> internal constructor(
         }
     }
 
-    /** Reads a cycle back. */
+    /**
+     * Reads a cycle back.
+     *
+     * @param id the cycle to read; the result is null when there is none with this id.
+     */
     public suspend fun find(id: ID): CycleRecord<ID>? = taskStore.runInReadTransaction { cycleStore.findCycle(it, id) }
 
     /**
@@ -353,7 +399,11 @@ public class CycleService<ID : Any> internal constructor(
     public suspend fun read(query: CycleQuery = CycleQuery()): List<CycleRecord<ID>> =
         taskStore.runInReadTransaction { cycleStore.searchCycles(it, query) }
 
-    /** How many tasks of the cycle are in each status; statuses without tasks are absent. */
+    /**
+     * How many tasks of the cycle are in each status; statuses without tasks are absent.
+     *
+     * @param id the cycle whose tasks are counted; the result is empty when there is none with this id.
+     */
     public suspend fun readProgress(id: ID): Map<TaskStatus, Int> =
         taskStore.runInReadTransaction { cycleStore.countTasksByStatus(it, CycleLaneCodec.encode(id)) }
 
@@ -370,6 +420,8 @@ public class CycleService<ID : Any> internal constructor(
      * pauses the started cycle; the listener's event says which it was by
      * the status before.
      *
+     * @param id the cycle to pause.
+     * @param actor who pauses the cycle, for the event; null, the default, asks the caller context.
      * @throws IllegalStateException when called from the cycle source of this cycle while it is started.
      */
     public suspend fun pause(
@@ -390,6 +442,9 @@ public class CycleService<ID : Any> internal constructor(
      * paused loses the mark and is due when its conditions hold, at the
      * next pass at the earliest (ADR 0064). Returns false when nothing
      * changed: the cycle is not paused or does not exist.
+     *
+     * @param id the paused cycle.
+     * @param actor who resumes the cycle, for the event; null, the default, asks the caller context.
      */
     public suspend fun resume(
         id: ID,
@@ -419,6 +474,9 @@ public class CycleService<ID : Any> internal constructor(
      * A cycle a rule of `cycleAfter` planned behind this one is not cancelled by this call. The next pass for
      * cycles of a queue with a rule calls it off, unless the rule says [AwaitedPredecessorEnd.ANY] or the successor
      * is paused (ADR 0067).
+     *
+     * @param id the cycle to cancel.
+     * @param actor who cancels the cycle, for the event; null, the default, asks the caller context.
      */
     public suspend fun cancel(
         id: ID,
@@ -435,6 +493,8 @@ public class CycleService<ID : Any> internal constructor(
      * [reason], of whatever type, in one statement, records [actor] and
      * returns how many; a cycle in another status gets 0. Tasks held for
      * another reason stay held (ADR 0054).
+     *
+     * @param id the active cycle.
      */
     public suspend fun resumeHeldTasks(
         id: ID,

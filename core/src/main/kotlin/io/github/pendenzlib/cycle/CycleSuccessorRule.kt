@@ -7,6 +7,10 @@ import io.github.pendenzlib.schedule.ScheduleCreatorUtils
  * A rule of `Builder.cycleAfter` (ADR 0067): after every cycle of the task type [predecessor] a cycle of
  * [taskType] is planned, which waits until its predecessor has ended as
  * [awaitedPredecessorEnd] asks.
+ *
+ * @property predecessor the name of the task type whose cycles are followed.
+ * @property taskType the name of the task type whose cycle is planned.
+ * @property awaitedPredecessorEnd how the cycle of the predecessor has to end before the planned one starts.
  */
 internal class CycleSuccessorRule(
     val predecessor: String,
@@ -14,7 +18,13 @@ internal class CycleSuccessorRule(
     val awaitedPredecessorEnd: AwaitedPredecessorEnd,
 )
 
-/** A rule as the builder took it, before the queue is built: the two types as instances. */
+/**
+ * A rule as the builder took it, before the queue is built: the two types as instances.
+ *
+ * @property predecessor the type whose cycles are followed.
+ * @property taskType the type whose cycle is planned.
+ * @property awaitedPredecessorEnd how the cycle of the predecessor has to end before the planned one starts.
+ */
 internal class DeclaredCycleSuccessorRule(
     val predecessor: TaskType<*>,
     val taskType: TaskType<*>,

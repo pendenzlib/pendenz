@@ -9,7 +9,15 @@ import io.github.pendenzlib.store.StoreTransaction
 import java.time.Clock
 import java.time.Instant
 
-/** The new plan of a planned cycle: the whole of it, as `Cycles.replan` takes it, and who changes it. */
+/**
+ * The new plan of a planned cycle: the whole of it, as `Cycles.replan` takes it, and who changes it.
+ *
+ * @property id the planned cycle.
+ * @property startsAt the time before which the cycle does not start; null removes the condition.
+ * @property predecessorId the cycle it waits for; null removes the condition.
+ * @property awaitedPredecessorEnd how that cycle has to have ended; null for the default, and without a predecessor.
+ * @property actor who changes the plan, for the event; null when nobody is named.
+ */
 internal class CycleReplanRequest<ID : Any>(
     val id: ID,
     val startsAt: Instant?,
@@ -23,6 +31,10 @@ internal class CycleReplanRequest<ID : Any>(
  * `Cycles.plan` and `Cycles.replan` and their writes, inside
  * the transaction of the caller. The caller reports the returned event
  * as `onCycleMoved` (ADR 0032).
+ *
+ * @param taskRegistry refuses a cycle of a type this queue does not know or has no source for.
+ * @param clock gives the creation time of a planned cycle.
+ * @param requireCycleStore returns the store of the cycles; throws when cycles are not enabled.
  */
 internal class CyclePlanner<ID : Any>(
     private val taskRegistry: TaskRegistry<ID>,

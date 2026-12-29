@@ -38,6 +38,8 @@ public class PlanOptions<ID : Any>(
     /**
      * Collects the attributes of a plan. In Kotlin the properties are assigned, usually in the block of
      * `cycles.plan(type) { ... }`; in Java the functions of the same names are chained.
+     *
+     * @param planOptions what the builder starts from; an attribute that is not set keeps its value.
      */
     public class Builder<ID : Any> internal constructor(
         planOptions: PlanOptions<ID>,

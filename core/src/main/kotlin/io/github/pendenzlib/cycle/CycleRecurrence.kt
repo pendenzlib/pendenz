@@ -70,7 +70,12 @@ public sealed interface CycleRecurrence {
         override fun toString(): String = "CycleRecurrence.atInterval($interval, $anchor)"
     }
 
-    /** Cycles start at the fire times of [expression], read in [zone]; the five fields of [Schedule.cron]. */
+    /**
+     * Cycles start at the fire times of [expression], read in [zone]; the five fields of [Schedule.cron].
+     *
+     * @property expression minute, hour, day of month, month and day of week, separated by whitespace.
+     * @property zone the time zone the expression is meant in.
+     */
     public class Cron internal constructor(
         public val expression: String,
         public val zone: ZoneId,
@@ -188,6 +193,10 @@ public class CycleRecurrenceSetting
                 "cron=$cron, zone=$zone)"
 
         internal companion object {
+            /**
+             * The row for [recurrence], the rule by which the cycles of [taskType] recur; the pass plans by it while
+             * [enabled].
+             */
             fun of(
                 taskType: String,
                 recurrence: CycleRecurrence,

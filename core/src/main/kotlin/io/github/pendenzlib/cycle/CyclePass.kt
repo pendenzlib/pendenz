@@ -30,6 +30,14 @@ import java.time.Clock
  * type is paused (ADR 0087). A cycle
  * that waits for another so starts in the pass that ended it, and so
  * does the successor a recurrence plans for it.
+ *
+ * @param storeWithoutTimeLimit the store of the queue as the builder has it; the start of a planned cycle runs in it
+ *   without a time limit, since a query of the application may run there (ADR 0084).
+ * @param taskRegistry the cycle sources and the rules for successors; a type without a source on this queue is left
+ *   alone.
+ * @param clock gives the time a planned cycle is compared with and a finish is stamped with.
+ * @param workerOptions gives the time limit of the other transactions and the interval of the failure log.
+ * @param taskListener hears of every cycle that finished, started, was planned or called off, after the commit.
  */
 internal class CyclePass<ID : Any>(
     private val storeWithoutTimeLimit: TaskStore<ID>,

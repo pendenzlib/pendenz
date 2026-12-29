@@ -51,6 +51,7 @@ public object CycleStatusTransitionUtils {
             CycleStatus.FINISHED to setOf(CycleStatus.ACTIVE),
         ).mapValues { (_, targets) -> Collections.unmodifiableSet(targets) }
 
+    /** The statuses a cycle can be moved to from [fromStatus]; empty for one it cannot leave. */
     @JvmStatic
     public fun getTargetsFrom(fromStatus: CycleStatus): Set<CycleStatus> = allowedTargets.getValue(fromStatus)
 
@@ -59,6 +60,7 @@ public object CycleStatusTransitionUtils {
     public fun getSourcesOf(toStatus: CycleStatus): Set<CycleStatus> =
         Collections.unmodifiableSet(CycleStatus.entries.filterTo(LinkedHashSet()) { isAllowed(it, toStatus) })
 
+    /** Whether a cycle can be moved from [fromStatus] to [toStatus]. */
     @JvmStatic
     public fun isAllowed(
         fromStatus: CycleStatus,
