@@ -113,8 +113,9 @@ reasons, ADR 0082 the rules for nested types, files and first words, ADR
   for, what null, zero or empty means, the unit and the bound, where the
   value comes from, the default. `the task store` for `taskStore:
   TaskStore` is none. `DocumentationRulesTest` finds one that is missing
-  or empty; one that is wrong or unclear is found by the blind reading of
-  the skill `name-review`, before the commit.
+  or empty. Before the commit, one that is unclear is found by the blind
+  reading, one that is wrong by comparing each sentence with the code, both
+  as the skill `name-review` describes.
 - KDoc says what a caller needs to use the declaration: what it does, what
   it returns, when it refuses, the default. How it works inside belongs in a
   comment or in `docs/concepts.md`.

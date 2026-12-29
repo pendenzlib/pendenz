@@ -317,3 +317,18 @@ Found and not changed:
 
 - The build does not run Dokka, which reports links that lead nowhere; CI
   does.
+
+## Noted in the review of the implementation (2026-12-29)
+
+- **About 70 descriptions were wrong or only partly true**, of more than
+  1,000 that four readers compared with the code. Some were new, such as
+  that the attempt of a task given back does not count, others older. The
+  blind reading had passed them: it finds what is unclear, not what is
+  false. They are corrected.
+- The skills `name-review`, `adr-implement` and `implementation-review` now
+  have a second reading that compares each sentence with the code.
+- `CycleResource.fixed` documented a name that is not blank and took a blank
+  one. It is refused, as `TaskResourceAssignment.fixed` refuses it.
+- The corrected sentences were read the same way again. Of about 119, nine
+  were still imprecise; a blind reading of 310 descriptions marked eight.
+  All were changed.

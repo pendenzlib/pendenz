@@ -1,6 +1,6 @@
 ---
 name: name-review
-description: Review the names of a package or a module of this repository against ADR 0070 (types and functions), ADR 0071 (properties, parameters and constants) and ADR 0088 (fields and local values), and the names outside the code against ADR 0072 (configuration keys, metrics, MCP tools) and ADR 0073 (the schema). Lists every name with its kind, the names that break a rule, and a proposal for each; renames nothing. Also describes the blind reading of the documentation of parameters (ADR 0089). Use when asked to check, review or look through the names, the naming or the API names of a package, a module or a change.
+description: Review the names of a package or a module of this repository against ADR 0070 (types and functions), ADR 0071 (properties, parameters and constants) and ADR 0088 (fields and local values), and the names outside the code against ADR 0072 (configuration keys, metrics, MCP tools) and ADR 0073 (the schema). Lists every name with its kind, the names that break a rule, and a proposal for each; renames nothing. Also describes how the documentation of parameters is read blind and compared with the code (ADR 0089). Use when asked to check, review or look through the names, the naming or the API names of a package, a module or a change.
 ---
 
 # Reviewing names
@@ -111,6 +111,22 @@ The KDoc of the declarations a change adds or changes is read the same way
 4. Each finding is checked against the code before the text is changed. A
    contradiction is often one with a KDoc the change did not touch; that
    one is corrected as well.
+
+The blind reader finds what is unclear, not what is wrong: a sentence can
+be understood at once and be false. So the descriptions are read a second
+time, by a reader who has the code.
+
+1. An agent without the conversation gets the commits or the diff, one
+   agent for about 300 descriptions, and the task to compare every added or
+   changed sentence with the code: the class, its callers, the statements
+   and both stores. It looks above all at defaults, bounds, what null, zero
+   and empty mean, who calls and when, and at the words `only`, `always`
+   and `every`.
+2. It reports `file:line | sentence | what the code does, with file:line |
+   corrected sentence`, marks what it could not confirm as a suspicion, and
+   says how many statements it read. It changes nothing.
+3. Each report is checked at the line it names before the text is changed.
+   The corrected sentences are read the same way once more.
 
 ## 5. Report
 

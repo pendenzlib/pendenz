@@ -250,7 +250,7 @@ val latestRecurringRun =
         .firstOrNull()
 ```
 
-`CycleQuery` filters by `types`, `statuses` and `createdBy`, all
+`CycleQuery` filters by `taskTypes`, `statuses` and `createdBy`, all
 optional; `limit` is 50 by default and at most 1000, and
 `query.continueAfter(lastCycle)` asks for the next page. The order is by
 creation, and a planned cycle counts by the time it was planned: the

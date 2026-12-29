@@ -118,7 +118,8 @@ Each criterion is answered, also when the answer is "nothing found".
   exception the caller can cause have a `@throws`?
 - The descriptions of the parameters the change adds or changes were read
   blind, or are now, as the skill `name-review` describes (ADR 0089).
-- Each statement of that KDoc is compared with the code. The KDoc of
+- Each statement of that KDoc was compared with the code by a reader of its
+  own, or is now, as the same section describes. The KDoc of
   declarations the diff does not touch is searched for the behaviour
   the change replaces.
 

@@ -363,3 +363,11 @@ Found and not changed:
   allows, and splitting it is another change.
 - Local values are read by the test for participles alone. `rows`,
   `result` and similar short names were not reviewed one by one.
+
+## Noted in the review of the implementation (2026-12-29)
+
+- The rule for participles went by the ending `ed` and so refused nouns and
+  numbers such as `seed`, `speed` and `hundred`. No name of the sources was
+  affected. `feed`, `hundred`, `need`, `seed` and `speed` are excepted; the
+  list is `NameRules.NOUNS_IN_ED`.
+- `docs/concepts.md` still called the property of `CycleQuery` `types`.
