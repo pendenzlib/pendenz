@@ -275,6 +275,10 @@ public class PendenzMcp<ID : Any> internal constructor(
          * What `get_task` shows of the result of a task whose type is named with [tool] or [readableType];
          * [AgentResultFilter.OF_SUCCEEDED_TASKS] by default. See ADR 0090.
          *
+         * The filter replaces the default and its condition on the status: one that returns a part of
+         * [io.github.pendenzlib.TaskRecord.result] shows that part of a refused result too. A filter that keeps the
+         * condition starts from what `OF_SUCCEEDED_TASKS.filter(task)` returns.
+         *
          * @param resultFilter gets the stored task and returns the JSON to show, or null for none.
          */
         public fun resultFilter(resultFilter: AgentResultFilter): Builder<ID> =

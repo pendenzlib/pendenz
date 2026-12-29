@@ -72,6 +72,14 @@ class TaskDisclosureEndToEndTest {
         }
     private val checkResult = TaskResultConfig.forJson<AccountCheck, Score> { _, _ -> TaskResultVerdict.accept() }
 
+    /** Removes a field and keeps the condition of the default, as `docs/agents.md` shows it. */
+    private val withoutIban =
+        AgentResultFilter { task ->
+            AgentResultFilter.OF_SUCCEEDED_TASKS.filter(task)?.let { result ->
+                JsonObject(Json.parseToJsonElement(result).jsonObject - "iban").toString()
+            }
+        }
+
     private lateinit var table: TaskTable<Long>
     private val closeables = mutableListOf<AutoCloseable>()
 
@@ -323,10 +331,6 @@ class TaskDisclosureEndToEndTest {
             runBlocking<Unit> {
                 // Arrange
                 val pendenz = pendenz()
-                val withoutIban =
-                    AgentResultFilter { task ->
-                        task.result?.let { JsonObject(Json.parseToJsonElement(it).jsonObject - "iban").toString() }
-                    }
                 val client = client(pendenz) { resultFilter(withoutIban) }
                 val id = reply(pendenz, client)
 
@@ -335,6 +339,22 @@ class TaskDisclosureEndToEndTest {
 
                 // Assert
                 assertThat(answer.body["result"]).isEqualTo(Json.parseToJsonElement("""{"risk": 3}"""))
+            }
+
+        @Test
+        fun `get_task - result refused, resultFilter over the default that removes a field - no result`() =
+            runBlocking<Unit> {
+                // Arrange
+                val pendenz = pendenz()
+                val client = client(pendenz) { resultFilter(withoutIban) }
+                val id = reply(pendenz, client, text = "")
+
+                // Act
+                val answer = client.getTask(id)
+
+                // Assert
+                assertThat(answer.text("status")).isEqualTo("FAILED")
+                assertThat(answer.body).doesNotContainKey("result")
             }
 
         @ParameterizedTest

@@ -7,6 +7,9 @@ import io.github.pendenzlib.TaskStatus
  * What `get_task` tells the agent of a task's result (ADR 0090). It is asked
  * only for a task whose type the server names, with [PendenzMcp.Builder.tool]
  * or [PendenzMcp.Builder.readableType]; of any other task no result is shown.
+ *
+ * It is asked in every status. A filter that only removes fields starts from
+ * what [OF_SUCCEEDED_TASKS] returns, so that a refused result stays hidden.
  */
 public fun interface AgentResultFilter {
     /**

@@ -99,10 +99,20 @@ agent reads and does not enqueue; it adds no tool:
 val mcp = PendenzMcp.create(pendenz, IdType.BIGINT, actor = "ticket-agent") {
     tool(escalateTicketType, "Escalates a ticket to second level.", JsonSchemaGenerator.generate<Escalation>())
     readableType(sendInvoiceType)
-    resultFilter(AgentResultFilter.EVERYTHING)
+    resultFilter { task ->
+        AgentResultFilter.OF_SUCCEEDED_TASKS.filter(task)?.let { result ->
+            JsonObject(Json.parseToJsonElement(result).jsonObject - "iban").toString()
+        }
+    }
     provenanceFilter { task -> task.provenance.filterKeys { it == "rules" } }
 }
 ```
+
+A `resultFilter` replaces the default and its condition on the status.
+The one above removes a field and starts from what the default returns,
+so a result the validator refused stays hidden. One that reads
+`task.result` shows its part of a refused result as well, and
+`AgentResultFilter.EVERYTHING` shows refused results whole.
 
 For a type that is named:
 

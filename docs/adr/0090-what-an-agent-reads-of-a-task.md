@@ -369,3 +369,11 @@ Noted during implementation (2026-12-29):
   `complete` makes visible.
 - Left as it is: a filter written in Java that returns null for the
   provenance is answered with the general error. An empty map shows none.
+- The general review of the diff found no fault in the code and two in the
+  documentation. A filter of the application replaces the default and its
+  condition on the status, so one that only removes a field showed the
+  rest of a refused result; the KDoc and `docs/agents.md` say so now and
+  show a filter that starts from the default. The example for
+  `readableType` set `AgentResultFilter.EVERYTHING` without need and no
+  longer does. Not chosen: asking a filter only while the task is
+  `SUCCEEDED`, since none could show a refused result then.
