@@ -1,9 +1,16 @@
 CircularQueueDependencyException
+CircularQueueDependencyException.bean: String
+CircularQueueDependencyException.beanKind: String
+CircularQueueDependencyException.cause: Throwable
 CircularQueueDependencyException.from
 CircularQueueDependencyFailureAnalyzer
 HandlerBeanCheck
+HandlerBeanCheck.beanFactory: ListableBeanFactory
 LazyBean
+LazyBean.bean: T
+LazyBean.beanFactory: BeanFactory
 LazyBean.get
+LazyBean.type: Class<out T>
 PendenzAutoConfiguration
 PendenzAutoConfiguration.BigintQueueConfiguration
 PendenzAutoConfiguration.BigintQueueConfiguration.pendenz
@@ -36,40 +43,100 @@ PendenzNotifyConfiguration
 PendenzNotifyConfiguration.pendenzNotify
 PendenzProperties
 PendenzProperties.HealthProperties
+PendenzProperties.HealthProperties.pollTolerance: Duration
 PendenzProperties.IdType
 PendenzProperties.MetricsProperties
+PendenzProperties.MetricsProperties.backlogInterval: Duration?
 PendenzProperties.ScheduleProperties
+PendenzProperties.ScheduleProperties.cron: String?
+PendenzProperties.ScheduleProperties.enabled: Boolean
+PendenzProperties.ScheduleProperties.zone: String?
 PendenzProperties.WakeUpStrategyType
 PendenzProperties.WorkerProperties
+PendenzProperties.WorkerProperties.clockTolerance: Duration?
+PendenzProperties.WorkerProperties.cycleInterval: Duration?
+PendenzProperties.WorkerProperties.enabled: Boolean
+PendenzProperties.WorkerProperties.executionTimeout: Duration
+PendenzProperties.WorkerProperties.failureLogInterval: Duration
+PendenzProperties.WorkerProperties.heartbeatInterval: Duration
+PendenzProperties.WorkerProperties.lockTimeout: Duration
+PendenzProperties.WorkerProperties.maintenanceInterval: Duration
+PendenzProperties.WorkerProperties.parallelism: Int
+PendenzProperties.WorkerProperties.pollInterval: Duration
+PendenzProperties.WorkerProperties.promotionBatchSize: Int
+PendenzProperties.WorkerProperties.refusedWriteRetryPeriod: Duration?
+PendenzProperties.WorkerProperties.retentionBatchSize: Int
+PendenzProperties.WorkerProperties.shutdownTimeout: Duration
 PendenzProperties.WorkerProperties.toOptions
+PendenzProperties.WorkerProperties.transactionTimeout: Duration?
+PendenzProperties.WorkerProperties.wakeUpStrategy: WakeUpStrategyType
+PendenzProperties.health: HealthProperties
+PendenzProperties.idType: IdType
+PendenzProperties.metrics: MetricsProperties
+PendenzProperties.schedules: MutableMap<String, ScheduleProperties>
+PendenzProperties.schemaCheck: Boolean
+PendenzProperties.taskTable: String
+PendenzProperties.transactionManager: String?
+PendenzProperties.worker: WorkerProperties
 PendenzQueueFactory
+PendenzQueueFactory.beanFactory: ListableBeanFactory
 PendenzQueueFactory.build
 PendenzQueueFactory.castTableToIdType
 PendenzQueueFactory.findBeansOfIdType
 PendenzQueueFactory.findCallerContextProvider
 PendenzQueueFactory.findLastErrorFormatter
 PendenzQueueFactory.findSingleBean
+PendenzQueueFactory.idClass: Class<ID>
+PendenzQueueFactory.idType: IdType<ID>
+PendenzQueueFactory.idTypeProperty: PendenzProperties.IdType
 PendenzQueueFactory.runExplainingCircularDependencies
+PendenzQueueFactory.scheduleSettings: Map<String, PendenzProperties.ScheduleProperties>
 PendenzWorkerLifecycle
 PendenzWorkerLifecycle.StartedWorker
+PendenzWorkerLifecycle.StartedWorker.isStopped
+PendenzWorkerLifecycle.StartedWorker.scope: CoroutineScope
+PendenzWorkerLifecycle.StartedWorker.workerJob: Job
+PendenzWorkerLifecycle.backgroundJobs: List<WorkerBackgroundJob>
 PendenzWorkerLifecycle.createExceptionHandler
+PendenzWorkerLifecycle.log
 PendenzWorkerLifecycle.markStopped
+PendenzWorkerLifecycle.pendenz: Pendenz<*>
+PendenzWorkerLifecycle.startedWorker: StartedWorker?
+PendenzWorkerLifecycle.status: WorkerLifecycleStatus
+PendenzWorkerLifecycle.workerOptions: WorkerOptions
 ScheduleBeanRegistrar
+ScheduleBeanRegistrar.beanFactory: ListableBeanFactory
 ScheduleBeanRegistrar.createExplainedFailure
 ScheduleBeanRegistrar.createSchedule
 ScheduleBeanRegistrar.formatDisabledSetting
+ScheduleBeanRegistrar.log
 ScheduleBeanRegistrar.registerOn
+ScheduleBeanRegistrar.registrations: Map<String, ScheduleRegistration>
+ScheduleBeanRegistrar.settings: Map<String, PendenzProperties.ScheduleProperties>
 ScheduleRegistration
+ScheduleRegistration.name: String
 ScheduleRegistration.of
+ScheduleRegistration.register: (Pendenz.Builder<*>, Schedule) -> Unit
 ScheduleRegistration.registerOn
+ScheduleRegistration.schedule: Schedule
+ScheduleRegistration.taskType: String
 SchemaCheck
+SchemaCheck.dataSource: DataSource
+SchemaCheck.log
+SchemaCheck.pendenz: ObjectProvider<Pendenz<*>>
 TaskRegistration
+TaskRegistration.handlerType: Class<*>?
 TaskRegistration.of
 TaskRegistration.ofBlocking
+TaskRegistration.register: (Pendenz.Builder<ID>, BeanFactory, List<BlockingTaskInterceptor<ID>>) -> Unit
 TaskRegistration.registerOn
+TaskRegistration.taskType: String
 WorkerBackgroundJob
 WorkerBackgroundJob.start
 WorkerHealthIndicator
 WorkerHealthIndicator.createPollHealth
 WorkerHealthIndicator.isOverdue
+WorkerHealthIndicator.pendenz: ObjectProvider<Pendenz<*>>
+WorkerHealthIndicator.pollTolerance: Duration
+WorkerHealthIndicator.workerLifecycle: ObjectProvider<PendenzWorkerLifecycle>
 WorkerLifecycleStatus

@@ -314,3 +314,52 @@ The maintainer accepted the ADR with all of its proposals.
 6. The names in the tables are taken as listed, and those that are not
    public are chosen during the implementation. Not taken: the full list is
    accepted first.
+
+## Noted during implementation
+
+Deviations and additions:
+
+- The parameter of `equals(other: Any?)` is excepted from the rule for
+  participles and adjectives. The standard library names it.
+- The rules reported 418 names on the sources before the renames, eight of
+  them that parameter of `equals`. All names of the report that led to
+  this ADR are among them.
+- `unlimitedStore` is `storeWithoutTimeLimit` in every class that holds
+  one, not in `MaintenancePass` alone.
+
+Names chosen without asking:
+
+- Values that hold an SQL fragment end in `Sql`, a mapping or list of
+  column names in `Columns`: `setPayloadSql`, `statusColumn`,
+  `taskColumns`.
+- A map says its key: `registrationByTaskType`, `scheduleByCreator`,
+  `regexByPattern`.
+- The outcome in `OutcomeNotRecordedException` is `intendedOutcome`, the
+  failure behind it `databaseFailure`; the status before a move is
+  `previousStatus` throughout.
+
+The blind reading of the 1,623 field lines marked 231. Of these
+
+- about 80 internal names were changed, among them the ones whose name
+  and type disagreed: `SchemaCheckInput.expiredLockText`, a number, is
+  `expiredLockTextLength`, and `JdbcCycleStore.task`, a column mapping,
+  is `taskColumns`. A second reading of the changed lines guessed their
+  meaning, apart from two that were changed again;
+- the public names stay. They are words this project explains in
+  `docs/concepts.md` or that an earlier ADR fixed, such as `lane`,
+  `preview`, `awaitedPredecessorEnd`, `clockTolerance` and
+  `refusedWriteRetryPeriod`, and the names of the statements in `TaskSql`
+  and `CycleSql`;
+- the other internal names stay because the type or the class settles the
+  doubt for a reader of the source, such as `cyclePass: CyclePass`, whose
+  type the list cannot show where it is inferred.
+
+Found and not changed:
+
+- The reader was asked for the unclear lines only. A name it guesses wrong
+  with confidence is not among the 231.
+- `ExpectedTable.statuses`, `times` and `intervals` hold names of columns.
+  The longer names take `createExpectedTables` over the length detekt
+  allows, and splitting it is another change.
+- Local values are read by the test for participles alone. `rows`,
+  `result` and similar short names were not reviewed one by one.

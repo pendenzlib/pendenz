@@ -3,9 +3,15 @@ AgentErrorTextFilter.filter
 AgentReasonTextFilter
 AgentReasonTextFilter.filter
 AgentTextFilterPair
+AgentTextFilterPair.errorTextFilter: AgentErrorTextFilter
+AgentTextFilterPair.reasonTextFilter: AgentReasonTextFilter
 EnqueueGate
 EnqueueGate.allows
 ExposedTaskType
+ExposedTaskType.decode: (String) -> P
+ExposedTaskType.description: String
+ExposedTaskType.payloadSchema: JsonObject
+ExposedTaskType.taskType: TaskType<P>
 JsonSchemaGenerator
 JsonSchemaGenerator.createMapSchema
 JsonSchemaGenerator.createPlainSchema
@@ -14,38 +20,71 @@ JsonSchemaGenerator.createSchema
 JsonSchemaGenerator.createStructureSchema
 JsonSchemaGenerator.createTypeSchema
 JsonSchemaGenerator.generate
+JsonSchemaGenerator.kind
 JsonSchemaGenerator.throwUnsupported
 McpToolDefinition
+McpToolDefinition.call: (JsonObject) -> ToolReply
+McpToolDefinition.description: String
+McpToolDefinition.inputSchema: JsonObject
+McpToolDefinition.isReadOnly: Boolean
+McpToolDefinition.name: String
 PendenzMcp
 PendenzMcp.Builder
+PendenzMcp.Builder.actor: String
 PendenzMcp.Builder.build
 PendenzMcp.Builder.createPayloadDecoder
 PendenzMcp.Builder.enqueueGate
 PendenzMcp.Builder.errorTextFilter
+PendenzMcp.Builder.exposedTypes
+PendenzMcp.Builder.idType: IdType<ID>
 PendenzMcp.Builder.parseSchemaObject
+PendenzMcp.Builder.pendenz: Pendenz<ID>
 PendenzMcp.Builder.reasonTextFilter
 PendenzMcp.Builder.serverName
 PendenzMcp.Builder.tool
+PendenzMcp.actor: String
 PendenzMcp.builder
 PendenzMcp.configureServer
 PendenzMcp.create
 PendenzMcp.createServlet
 PendenzMcp.createToolSpecification
+PendenzMcp.enqueueGate: EnqueueGate
+PendenzMcp.exposedTypes: List<ExposedTaskType<*>>
+PendenzMcp.idType: IdType<ID>
+PendenzMcp.jsonMapper: McpJsonMapper
 PendenzMcp.parseArguments
+PendenzMcp.pendenz: Pendenz<ID>
 PendenzMcp.serveStdio
+PendenzMcp.serverName: String
+PendenzMcp.servers
+PendenzMcp.textFilterPair: AgentTextFilterPair
 PendenzMcp.toCallToolResult
+PendenzMcp.toolNames: List<String>
+PendenzMcp.tools: List<McpToolDefinition>
 TaskToolFactory
+TaskToolFactory.actor: String
 TaskToolFactory.createAll
 TaskToolFactory.createEnqueueTool
 TaskToolFactory.createPreviewTool
 TaskToolFactory.decodePayload
+TaskToolFactory.enqueueGate: EnqueueGate
+TaskToolFactory.exposedTypes: List<ExposedTaskType<*>>
+TaskToolFactory.getTaskTool
+TaskToolFactory.idType: IdType<ID>
+TaskToolFactory.listTasksTool
+TaskToolFactory.log: Logger
+TaskToolFactory.maxKeyLength
 TaskToolFactory.parseInstant
 TaskToolFactory.parseStatus
+TaskToolFactory.pendenz: Pendenz<ID>
 TaskToolFactory.requireLengthAtMost
 TaskToolFactory.runRefusingInput
 TaskToolFactory.runToolCall
+TaskToolFactory.textFilterPair: AgentTextFilterPair
 TaskToolFactory.toActorKey
 ToolInputException
+ToolInputException.cause: Throwable?
+ToolInputException.message: String
 ToolJsonUtils
 ToolJsonUtils.createObjectSchema
 ToolJsonUtils.createStringSchema
@@ -55,7 +94,9 @@ ToolJsonUtils.toDetailsJson
 ToolJsonUtils.toJsonElement
 ToolJsonUtils.toSummaryJson
 ToolReply
+ToolReply.body: JsonObject
 ToolReply.error
+ToolReply.isError: Boolean
 ToolReply.ok
 ToolReply.serverFailure
 createIdempotencyKeyPrefix

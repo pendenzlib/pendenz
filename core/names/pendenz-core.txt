@@ -1,35 +1,83 @@
 AwaitedPredecessorEnd
 Backlog
 Backlog.BacklogCountRow
+Backlog.BacklogCountRow.count: Long
+Backlog.BacklogCountRow.oldestDueAt: Instant?
+Backlog.BacklogCountRow.status: TaskStatus
+Backlog.BacklogCountRow.taskType: String
+Backlog.countByStatus: Map<TaskStatus, Long>
 Backlog.countOf
 Backlog.getCount
 Backlog.of
+Backlog.oldestDueAt: Instant?
+Backlog.taskType: String
 CalledOffCycle
+CalledOffCycle.createdBy: String
+CalledOffCycle.id: ID
+CalledOffCycle.taskType: String
 CallerContextProvider
 CallerContextProvider.resolveActor
 CallerContextProvider.resolveCorrelationId
 CancellationUtils
 CancellationUtils.rethrowWhenStopped
 CancelledTaskLockExtender
+CancelledTaskLockExtender.clock: Clock
 CancelledTaskLockExtender.extendLock
 CancelledTaskLockExtender.extendWhileRunning
+CancelledTaskLockExtender.log
 CancelledTaskLockExtender.releaseLock
+CancelledTaskLockExtender.taskStore: TaskStore<ID>
+CancelledTaskLockExtender.workerId: String
+CancelledTaskLockExtender.workerOptions: WorkerOptions
 CatalogColumn
+CatalogColumn.dataType: String
+CatalogColumn.length: Int?
 ClaimContext
 ClaimContext.claimFromGroup
 ClaimContext.claimOldest
 ClaimContext.readDueGroups
 ClaimGroup
+ClaimGroup.lane: String?
+ClaimGroup.priority: Int
+ClaimGroup.taskType: String
 ClaimReleaseWriter
+ClaimReleaseWriter.lockWaitRetryRunner
+ClaimReleaseWriter.log
 ClaimReleaseWriter.release
 ClaimReleaseWriter.releaseInOneTransaction
+ClaimReleaseWriter.taskListener: TaskListener<ID>
+ClaimReleaseWriter.taskStore: TaskStore<ID>
+ClaimReleaseWriter.workerId: String
 ClaimRequest
+ClaimRequest.batchSizeByType: Map<String, Int>
 ClaimRequest.getBatchSizeOf
+ClaimRequest.limit: Int
+ClaimRequest.taskTypes: Set<String>
 ClaimStrategy
 ClaimStrategy.claim
 ClaimedTask
+ClaimedTask.attempt: Int
+ClaimedTask.claimedAt: Instant
+ClaimedTask.correlationId: String?
+ClaimedTask.createdAt: Instant
+ClaimedTask.createdBy: String?
+ClaimedTask.id: ID
+ClaimedTask.isPayloadLeftOut: Boolean
+ClaimedTask.lane: String?
+ClaimedTask.parentId: ID?
+ClaimedTask.payload: Map<String, Any?>
+ClaimedTask.payloadVersion: Int
+ClaimedTask.priority: Int
+ClaimedTask.resource: String?
+ClaimedTask.runAt: Instant
+ClaimedTask.type: String
+ClaimedTask.version: Long
 ColumnPayloadMapping
+ColumnPayloadMapping.convertToColumnValues: (P) -> Map<String, Any?>
+ColumnPayloadMapping.convertToPayload: (PayloadRow) -> P
 CompositeTaskListener
+CompositeTaskListener.listeners: List<TaskListener<ID>>
+CompositeTaskListener.log
 CompositeTaskListener.notifyEach
 ConnectionProvider
 ConnectionProvider.runAfterCommit
@@ -37,8 +85,13 @@ ConnectionProvider.runInReadTransaction
 ConnectionProvider.runInTransaction
 ConnectionTimeLimiter
 ConnectionTimeLimiter.TransactionTimeoutConfig
+ConnectionTimeLimiter.TransactionTimeoutConfig.idleMillis: Long
+ConnectionTimeLimiter.TransactionTimeoutConfig.lockMillis: Long
+ConnectionTimeLimiter.TransactionTimeoutConfig.statementMillis: Long
 ConnectionTimeLimiter.TransactionTimeoutConfig.toSql
 ConnectionTimeLimiter.applyNetworkTimeout
+ConnectionTimeLimiter.isMissingSupportLogged
+ConnectionTimeLimiter.log
 ConnectionTimeLimiter.markLockWaitAtLimit
 ConnectionTimeLimiter.parseTimeoutMillis
 ConnectionTimeLimiter.readShowResults
@@ -48,18 +101,34 @@ ConnectionTimeLimiter.restoreNetworkTimeout
 ConnectionTimeLimiter.startLimitedTransaction
 CronSchedule
 CronSchedule.CronFieldDefinition
+CronSchedule.CronFieldDefinition.firstNameValue: Int
+CronSchedule.CronFieldDefinition.max: Int
+CronSchedule.CronFieldDefinition.min: Int
+CronSchedule.CronFieldDefinition.name: String
+CronSchedule.CronFieldDefinition.names: List<String>
 CronSchedule.CronFieldDefinition.parse
 CronSchedule.CronFieldDefinition.parseItem
 CronSchedule.CronFieldDefinition.parseNumber
 CronSchedule.CronFieldDefinition.parseValue
+CronSchedule.CronFieldDefinition.position: Int
 CronSchedule.canFire
+CronSchedule.daysOfMonth
+CronSchedule.daysOfWeek
+CronSchedule.expression: String
+CronSchedule.fields: List<String>
 CronSchedule.findFirstFireTimeOn
+CronSchedule.hours
 CronSchedule.matches
+CronSchedule.matchesEitherDay
+CronSchedule.minutes
+CronSchedule.months
 CronSchedule.parseField
+CronSchedule.zone: ZoneId
 CycleColumnMapping
 CycleColumnMapping.Builder
 CycleColumnMapping.Builder.awaitedPredecessorEnd
 CycleColumnMapping.Builder.build
+CycleColumnMapping.Builder.columnMapping: CycleColumnMapping
 CycleColumnMapping.Builder.createdAt
 CycleColumnMapping.Builder.createdBy
 CycleColumnMapping.Builder.description
@@ -72,10 +141,34 @@ CycleColumnMapping.Builder.startsAt
 CycleColumnMapping.Builder.status
 CycleColumnMapping.Builder.type
 CycleColumnMapping.Builder.version
+CycleColumnMapping.awaitedPredecessorEnd: String
 CycleColumnMapping.builder
+CycleColumnMapping.columnNames: List<String>
+CycleColumnMapping.createdAt: String
+CycleColumnMapping.createdBy: String
+CycleColumnMapping.description: String
+CycleColumnMapping.finishedAt: String
+CycleColumnMapping.id: String
+CycleColumnMapping.paused: String
+CycleColumnMapping.predecessorId: String
+CycleColumnMapping.startedAt: String
+CycleColumnMapping.startsAt: String
+CycleColumnMapping.status: String
 CycleColumnMapping.toBuilder
+CycleColumnMapping.type: String
+CycleColumnMapping.version: String
 CycleCursor
+CycleCursor.createdAt: Instant
+CycleCursor.id: Any
 CycleEvent
+CycleEvent.actor: String?
+CycleEvent.fromStatus: CycleStatus?
+CycleEvent.heldTaskCount: Int
+CycleEvent.id: ID
+CycleEvent.operation: QueueOperation
+CycleEvent.taskCount: Int
+CycleEvent.taskType: String
+CycleEvent.toStatus: CycleStatus
 CycleLaneCodec
 CycleLaneCodec.createLaneSql
 CycleLaneCodec.decode
@@ -85,69 +178,157 @@ CycleOptions
 CycleOptions.Builder
 CycleOptions.Builder.build
 CycleOptions.Builder.correlationId
+CycleOptions.Builder.correlationId: String?
 CycleOptions.Builder.createdBy
+CycleOptions.Builder.createdBy: String?
+CycleOptions.Builder.cycleOptions: CycleOptions<ID>
 CycleOptions.Builder.description
+CycleOptions.Builder.description: String?
 CycleOptions.Builder.id
+CycleOptions.Builder.id: ID?
 CycleOptions.Builder.priority
+CycleOptions.Builder.priority: Int
 CycleOptions.Builder.resource
+CycleOptions.Builder.resource: CycleResource
 CycleOptions.builder
+CycleOptions.correlationId: String?
+CycleOptions.createdBy: String?
+CycleOptions.description: String?
+CycleOptions.id: ID?
+CycleOptions.priority: Int
+CycleOptions.resource: CycleResource
 CycleOptions.toBuilder
 CyclePass
 CyclePass.callOffSuccessors
+CyclePass.clock: Clock
 CyclePass.createStarter
+CyclePass.failureLogLimiter
 CyclePass.finishCycles
+CyclePass.log
+CyclePass.pauseReader
+CyclePass.recurringCyclePlanner
 CyclePass.run
 CyclePass.runAndLogFailure
 CyclePass.runRegularly
 CyclePass.start
 CyclePass.startDueCycles
+CyclePass.storeWithoutTimeLimit: TaskStore<ID>
+CyclePass.taskListener: TaskListener<ID>
+CyclePass.taskRegistry: TaskRegistry<ID>
+CyclePass.taskStore
+CyclePass.workerOptions: WorkerOptions
 CyclePlan
 CyclePlan.of
+CyclePlan.priority: Int
+CyclePlan.resource: CycleResource
+CyclePlan.tasks: CycleTaskDefinition<P>
 CyclePlanner
+CyclePlanner.clock: Clock
 CyclePlanner.createPlannedCycle
 CyclePlanner.createReplanRequest
 CyclePlanner.insert
 CyclePlanner.replan
+CyclePlanner.requireCycleStore: () -> CycleStore<ID>
 CyclePlanner.requireNotWaitingFor
 CyclePlanner.requirePredecessor
 CyclePlanner.resolveAwaitedPredecessorEnd
+CyclePlanner.taskRegistry: TaskRegistry<ID>
 CycleQuery
 CycleQuery.Builder
 CycleQuery.Builder.build
 CycleQuery.Builder.createdBy
 CycleQuery.Builder.cursor
 CycleQuery.Builder.limit
+CycleQuery.Builder.query: CycleQuery
 CycleQuery.Builder.statuses
 CycleQuery.Builder.types
 CycleQuery.builder
 CycleQuery.continueAfter
+CycleQuery.createdBy: String?
+CycleQuery.cursor: CycleCursor?
+CycleQuery.limit: Int
+CycleQuery.statuses: Set<CycleStatus>
+CycleQuery.taskTypes: Set<String>
 CycleQuery.toBuilder
 CycleRecord
 CycleRecord.Builder
 CycleRecord.Builder.awaitedPredecessorEnd
+CycleRecord.Builder.awaitedPredecessorEnd: AwaitedPredecessorEnd?
 CycleRecord.Builder.build
+CycleRecord.Builder.createdAt: Instant
 CycleRecord.Builder.createdBy
+CycleRecord.Builder.createdBy: String?
 CycleRecord.Builder.description
+CycleRecord.Builder.description: String?
 CycleRecord.Builder.finishedAt
+CycleRecord.Builder.finishedAt: Instant?
+CycleRecord.Builder.id: ID
 CycleRecord.Builder.paused
+CycleRecord.Builder.paused: Boolean
 CycleRecord.Builder.predecessorId
+CycleRecord.Builder.predecessorId: ID?
 CycleRecord.Builder.startedAt
+CycleRecord.Builder.startedAt: Instant?
 CycleRecord.Builder.startsAt
+CycleRecord.Builder.startsAt: Instant?
+CycleRecord.Builder.status: CycleStatus
+CycleRecord.Builder.taskType: String
 CycleRecord.Builder.version
+CycleRecord.Builder.version: Long
+CycleRecord.awaitedPredecessorEnd: AwaitedPredecessorEnd?
 CycleRecord.builder
+CycleRecord.createdAt: Instant
+CycleRecord.createdBy: String?
+CycleRecord.description: String?
+CycleRecord.finishedAt: Instant?
+CycleRecord.id: ID
+CycleRecord.paused: Boolean
+CycleRecord.predecessorId: ID?
+CycleRecord.startedAt: Instant?
+CycleRecord.startsAt: Instant?
+CycleRecord.status: CycleStatus
+CycleRecord.taskType: String
+CycleRecord.version: Long
 CycleRecurrence
 CycleRecurrence.AfterEnd
+CycleRecurrence.AfterEnd.interval: Duration
 CycleRecurrence.AtInterval
+CycleRecurrence.AtInterval.anchor: Instant
 CycleRecurrence.AtInterval.calculateNextStart
+CycleRecurrence.AtInterval.grid: Schedule
+CycleRecurrence.AtInterval.interval: Duration
 CycleRecurrence.Cron
+CycleRecurrence.Cron.expression: String
+CycleRecurrence.Cron.schedule: Schedule
+CycleRecurrence.Cron.zone: ZoneId
 CycleRecurrence.afterEnd
 CycleRecurrence.atInterval
 CycleRecurrence.cron
 CycleRecurrenceColumnMapping
+CycleRecurrenceColumnMapping.anchor: String
+CycleRecurrenceColumnMapping.columnNames: List<String>
+CycleRecurrenceColumnMapping.cron: String
+CycleRecurrenceColumnMapping.enabled: String
+CycleRecurrenceColumnMapping.interval: String
+CycleRecurrenceColumnMapping.type: String
+CycleRecurrenceColumnMapping.zone: String
 CycleRecurrenceSetting
+CycleRecurrenceSetting.anchor: Instant?
+CycleRecurrenceSetting.cron: String?
+CycleRecurrenceSetting.enabled: Boolean
+CycleRecurrenceSetting.interval: Duration?
+CycleRecurrenceSetting.isIntervalCalendarBased: Boolean
 CycleRecurrenceSetting.of
+CycleRecurrenceSetting.taskType: String
 CycleRecurrenceSetting.toRecurrence
+CycleRecurrenceSetting.zone: String?
 CycleRecurrenceSql
+CycleRecurrenceSql.lockEnabledRecurrence: String
+CycleRecurrenceSql.readRecurrences: String
+CycleRecurrenceSql.readTypesWithoutOpenCycle: String
+CycleRecurrenceSql.removeRecurrence: String
+CycleRecurrenceSql.seedRecurrence: String
+CycleRecurrenceSql.setRecurrence: String
 CycleRecurrenceStore
 CycleRecurrenceStore.lockEnabledRecurrence
 CycleRecurrenceStore.readRecurrences
@@ -157,24 +338,37 @@ CycleRecurrenceStore.runExclusivePlanning
 CycleRecurrenceStore.seedRecurrence
 CycleRecurrenceStore.setRecurrence
 CycleRecurrenceTable
+CycleRecurrenceTable.columnMapping: CycleRecurrenceColumnMapping
+CycleRecurrenceTable.name: String
 CycleReplanRequest
+CycleReplanRequest.actor: String?
+CycleReplanRequest.awaitedPredecessorEnd: AwaitedPredecessorEnd?
+CycleReplanRequest.id: ID
+CycleReplanRequest.predecessorId: ID?
+CycleReplanRequest.startsAt: Instant?
 CycleResource
 CycleResource.Default
 CycleResource.Fixed
+CycleResource.Fixed.name: String
 CycleResource.None
 CycleResource.fixed
 CycleResource.none
 CycleService
 CycleService.cancel
+CycleService.clock: Clock
 CycleService.createPlannedCycle
 CycleService.createStartRequest
+CycleService.cyclePlanner
+CycleService.cycleStore: CycleStore<ID>
 CycleService.find
 CycleService.moveCycle
+CycleService.operationRunner: QueueOperationRunner<ID>
 CycleService.pause
 CycleService.plan
 CycleService.read
 CycleService.readProgress
 CycleService.readRecurrences
+CycleService.recurrenceStore: CycleRecurrenceStore
 CycleService.removeRecurrence
 CycleService.replan
 CycleService.requireCycleSource
@@ -184,53 +378,125 @@ CycleService.setPausedMark
 CycleService.setRecurrence
 CycleService.start
 CycleService.startInTransaction
+CycleService.taskRegistry: TaskRegistry<ID>
+CycleService.taskStore: TaskStore<ID>
 CycleSource
 CycleSource.createPlan
 CycleSql
 CycleSql.Builder
 CycleSql.Builder.build
 CycleSql.Builder.callOffSuccessors
+CycleSql.Builder.callOffSuccessors: String
 CycleSql.Builder.cancelLane
+CycleSql.Builder.cancelLane: String
 CycleSql.Builder.countTasksByStatus
+CycleSql.Builder.countTasksByStatus: String
+CycleSql.Builder.cycleSql: CycleSql
 CycleSql.Builder.deleteFinishedCycles
+CycleSql.Builder.deleteFinishedCycles: String
 CycleSql.Builder.findCycle
+CycleSql.Builder.findCycle: String
 CycleSql.Builder.findLatestCycleEnd
+CycleSql.Builder.findLatestCycleEnd: String?
 CycleSql.Builder.findNewestCycle
+CycleSql.Builder.findNewestCycle: String?
 CycleSql.Builder.finishCycles
+CycleSql.Builder.finishCycles: String
 CycleSql.Builder.finishedCycles
+CycleSql.Builder.finishedCycles: String
 CycleSql.Builder.holdLane
+CycleSql.Builder.holdLane: String
 CycleSql.Builder.insertCycle
+CycleSql.Builder.insertCycle: String
 CycleSql.Builder.insertCycleWithId
+CycleSql.Builder.insertCycleWithId: String
 CycleSql.Builder.insertTasksFromQuery
+CycleSql.Builder.insertTasksFromQuery: (querySql: String, columns: List<PayloadColumn>, resourceSql: String?) -> String
 CycleSql.Builder.lockCycle
+CycleSql.Builder.lockCycle: String
 CycleSql.Builder.lockDueCycle
+CycleSql.Builder.lockDueCycle: String
 CycleSql.Builder.lockExpiredCycles
+CycleSql.Builder.lockExpiredCycles: String
 CycleSql.Builder.lockFinishableCycles
+CycleSql.Builder.lockFinishableCycles: String
 CycleSql.Builder.lockPredecessor
+CycleSql.Builder.lockPredecessor: String
 CycleSql.Builder.readDueCycles
+CycleSql.Builder.readDueCycles: String
 CycleSql.Builder.replanCycle
+CycleSql.Builder.replanCycle: String
 CycleSql.Builder.resumeLaneAfterPause
+CycleSql.Builder.resumeLaneAfterPause: String
 CycleSql.Builder.searchCycles
+CycleSql.Builder.searchCycles: (query: CycleQuery) -> String
 CycleSql.Builder.startPlannedCycle
+CycleSql.Builder.startPlannedCycle: String
 CycleSql.Builder.updateCycleStatus
+CycleSql.Builder.updateCycleStatus: String
 CycleSql.Builder.updatePausedMark
+CycleSql.Builder.updatePausedMark: String
+CycleSql.callOffSuccessors: String
+CycleSql.cancelLane: String
+CycleSql.countTasksByStatus: String
+CycleSql.deleteFinishedCycles: String
+CycleSql.findCycle: String
+CycleSql.findLatestCycleEnd: String?
+CycleSql.findNewestCycle: String?
+CycleSql.finishCycles: String
+CycleSql.finishedCycles: String
+CycleSql.holdLane: String
+CycleSql.insertCycle: String
+CycleSql.insertCycleWithId: String
+CycleSql.insertTasksFromQuery: (querySql: String, columns: List<PayloadColumn>, resourceSql: String?) -> String
+CycleSql.lockCycle: String
+CycleSql.lockDueCycle: String
+CycleSql.lockExpiredCycles: String
+CycleSql.lockFinishableCycles: String
+CycleSql.lockPredecessor: String
+CycleSql.readDueCycles: String
+CycleSql.replanCycle: String
+CycleSql.resumeLaneAfterPause: String
+CycleSql.searchCycles: (query: CycleQuery) -> String
+CycleSql.startPlannedCycle: String
 CycleSql.toBuilder
+CycleSql.updateCycleStatus: String
+CycleSql.updatePausedMark: String
 CycleStartReentryGuard
 CycleStartReentryGuard.StartingCycle
+CycleStartReentryGuard.StartingCycle.id: Any
+CycleStartReentryGuard.StartingCycle.taskStore: Any
 CycleStartReentryGuard.isStarting
 CycleStartReentryGuard.requireNotStarting
 CycleStartReentryGuard.runSourceCall
+CycleStartReentryGuard.startingCycles
 CycleStartRequest
+CycleStartRequest.correlationId: String?
+CycleStartRequest.createdBy: String?
+CycleStartRequest.description: String?
+CycleStartRequest.id: ID?
+CycleStartRequest.parentId: ID?
+CycleStartRequest.priority: Int
 CycleStartRequest.requireDecidedResource
+CycleStartRequest.resource: CycleResource
+CycleStartRequest.taskType: TaskType<P>
+CycleStartRequest.tasks: CycleTaskDefinition<P>
 CycleStartResult
+CycleStartResult.planEvents: List<CycleEvent<ID>>
 CycleStartResult.report
+CycleStartResult.startEvent: CycleEvent<ID>
 CycleStarter
+CycleStarter.cycles: CycleStore<ID>
 CycleStarter.insertTasks
 CycleStarter.planSuccessors
 CycleStarter.start
 CycleStarter.startPlanned
+CycleStarter.successors: Map<String, List<CycleSuccessorRule>>
+CycleStarter.taskStore: TaskStore<ID>
 CycleStatus
+CycleStatus.isFinal: Boolean
 CycleStatusTransitionUtils
+CycleStatusTransitionUtils.allowedTargets: Map<CycleStatus, Set<CycleStatus>>
 CycleStatusTransitionUtils.getSourcesOf
 CycleStatusTransitionUtils.getTargetsFrom
 CycleStatusTransitionUtils.isAllowed
@@ -246,6 +512,7 @@ CycleStore.finishCycles
 CycleStore.holdLane
 CycleStore.insertCycle
 CycleStore.insertTasksFromQuery
+CycleStore.isQueryInsertSupported: Boolean
 CycleStore.lockCycle
 CycleStore.lockDueCycle
 CycleStore.lockPredecessor
@@ -258,59 +525,136 @@ CycleStore.startPlannedCycle
 CycleStore.updateCycleStatus
 CycleStore.updatePausedMark
 CycleSuccessorRule
+CycleSuccessorRule.awaitedPredecessorEnd: AwaitedPredecessorEnd
+CycleSuccessorRule.predecessor: String
+CycleSuccessorRule.taskType: String
 CycleSuccessorRuleCheck
 CycleSuccessorRuleCheck.checkRules
 CycleSuccessorRuleCheck.requireNoCircle
 CycleTable
+CycleTable.columnMapping: CycleColumnMapping
+CycleTable.idType: IdType<ID>
 CycleTable.invoke
+CycleTable.name: String
 CycleTaskDefinition
 CycleTaskDefinition.Payloads
+CycleTaskDefinition.Payloads.payloads: List<P>
 CycleTaskDefinition.Query
+CycleTaskDefinition.Query.resource: String?
+CycleTaskDefinition.Query.sql: String
 CycleTaskDefinition.of
 CycleTaskDefinition.query
 CycleTaskDefinition.requireAtMostOneResource
 DailySchedule
+DailySchedule.timeOfDay: LocalTime
+DailySchedule.zone: ZoneId
 DataSourceConnectionProvider
+DataSourceConnectionProvider.dataSource: DataSource
+DataSourceConnectionProvider.dispatcher: CoroutineDispatcher
+DataSourceConnectionProvider.timeLimiter
 DatabaseClockMonitor
 DatabaseClockMonitor.check
+DatabaseClockMonitor.clockReader: DatabaseClockReader
+DatabaseClockMonitor.interval: Duration
+DatabaseClockMonitor.log
 DatabaseClockMonitor.runRegularly
+DatabaseClockMonitor.tolerance: Duration
+DatabaseClockMonitor.wasBeyondTolerance
+DatabaseClockMonitor.workerId: String
 DatabaseClockReader
+DatabaseClockReader.clock: Clock
 DatabaseClockReader.measureDifference
 DatabaseClockReader.measureInTransaction
+DatabaseClockReader.onWritePath: Boolean
+DatabaseClockReader.taskStore: TaskStore<*>
 DeclaredCycleSuccessorRule
+DeclaredCycleSuccessorRule.awaitedPredecessorEnd: AwaitedPredecessorEnd
+DeclaredCycleSuccessorRule.predecessor: TaskType<*>
+DeclaredCycleSuccessorRule.taskType: TaskType<*>
 DueCycle
+DueCycle.id: ID
+DueCycle.taskType: String
 DuplicateKeyAction
 EndedRun
+EndedRun.cause: Throwable?
+EndedRun.outcome: TaskRunOutcome
+EndedRun.reason: String?
+EndedRun.resourceBlock: RequestedResourceBlock?
 EnqueueOptions
 EnqueueOptions.Builder
 EnqueueOptions.Builder.build
 EnqueueOptions.Builder.correlationId
+EnqueueOptions.Builder.correlationId: String?
 EnqueueOptions.Builder.createdBy
+EnqueueOptions.Builder.createdBy: String?
+EnqueueOptions.Builder.enqueueOptions: EnqueueOptions<ID>
 EnqueueOptions.Builder.id
+EnqueueOptions.Builder.id: ID?
 EnqueueOptions.Builder.idempotencyKey
+EnqueueOptions.Builder.idempotencyKey: String?
 EnqueueOptions.Builder.lane
+EnqueueOptions.Builder.lane: String?
 EnqueueOptions.Builder.priority
+EnqueueOptions.Builder.priority: Int
 EnqueueOptions.Builder.resource
+EnqueueOptions.Builder.resource: String?
 EnqueueOptions.Builder.runAt
+EnqueueOptions.Builder.runAt: Instant?
 EnqueueOptions.builder
+EnqueueOptions.correlationId: String?
+EnqueueOptions.createdBy: String?
+EnqueueOptions.id: ID?
+EnqueueOptions.idempotencyKey: String?
+EnqueueOptions.lane: String?
+EnqueueOptions.priority: Int
+EnqueueOptions.resource: String?
+EnqueueOptions.runAt: Instant?
 EnqueueOptions.toBuilder
 EnqueueRequest
+EnqueueRequest.enqueueOptions: EnqueueOptions<ID>
+EnqueueRequest.payload: P
+EnqueueRequest.taskType: TaskType<P>
 ExecutionTimeoutColumnMapping
+ExecutionTimeoutColumnMapping.columnNames: List<String>
+ExecutionTimeoutColumnMapping.timeout: String
+ExecutionTimeoutColumnMapping.type: String
 ExecutionTimeoutReader
 ExecutionTimeoutReader.filterUsable
+ExecutionTimeoutReader.log
 ExecutionTimeoutReader.logUnusableRow
+ExecutionTimeoutReader.loggedSettingByType
 ExecutionTimeoutReader.read
+ExecutionTimeoutReader.taskRegistry: TaskRegistry<ID>
+ExecutionTimeoutReader.taskStore: TaskStore<ID>
+ExecutionTimeoutReader.workerId: String
 ExecutionTimeoutSetting
+ExecutionTimeoutSetting.isCalendarBased: Boolean
+ExecutionTimeoutSetting.isUsable: Boolean
+ExecutionTimeoutSetting.taskType: String
+ExecutionTimeoutSetting.timeout: Duration
 ExecutionTimeoutSql
+ExecutionTimeoutSql.readTimeouts: String
+ExecutionTimeoutSql.removeTimeout: String
+ExecutionTimeoutSql.setTimeout: String
 ExecutionTimeoutStore
 ExecutionTimeoutStore.readTimeouts
 ExecutionTimeoutStore.removeTimeout
 ExecutionTimeoutStore.setTimeout
 ExecutionTimeoutTable
+ExecutionTimeoutTable.columnMapping: ExecutionTimeoutColumnMapping
+ExecutionTimeoutTable.name: String
 ExpectedTable
 ExpectedTable.checkColumns
+ExpectedTable.columns: List<String>
+ExpectedTable.ddl: String
 ExpectedTable.findTooNarrowColumns
 ExpectedTable.findWrongTypes
+ExpectedTable.intervals: List<String>
+ExpectedTable.name: String
+ExpectedTable.statuses: List<String>
+ExpectedTable.tableKind: String
+ExpectedTable.times: List<String>
+ExpectedTable.widths: List<RequiredColumnWidth>
 ExpectedTableFactory
 ExpectedTableFactory.createCreatorWidth
 ExpectedTableFactory.createCycleTable
@@ -323,53 +667,126 @@ ExpectedTableFactory.createSuccessorCreatorWidth
 ExpectedTableFactory.createTaskTable
 ExpectedTableFactory.createTypeWidth
 ExpiredLock
+ExpiredLock.lockedBy: String?
+ExpiredLock.lockedUntil: Instant
+ExpiredLock.task: ClaimedTask<ID>
 ExpiredLockPass
 ExpiredLockPass.DecidedExpiredLock
+ExpiredLockPass.DecidedExpiredLock.nextAttempt: ExpiredLockRecorder.NextAttemptPlan
+ExpiredLockPass.DecidedExpiredLock.task: ClaimedTask<ID>
+ExpiredLockPass.clock: Clock
+ExpiredLockPass.expiredLockRecorder: ExpiredLockRecorder<ID>
+ExpiredLockPass.log
 ExpiredLockPass.recordErrorClassOnly
 ExpiredLockPass.recordNextExpiredLock
 ExpiredLockPass.run
 ExpiredLockPass.runInTransaction
 ExpiredLockPass.setAside
+ExpiredLockPass.setAsideFor: Duration
+ExpiredLockPass.setAsideInPass
+ExpiredLockPass.taskListener: TaskListener<ID>
+ExpiredLockPass.taskStore: TaskStore<ID>
+ExpiredLockPass.workerId: String
 ExpiredLockRecorder
 ExpiredLockRecorder.NextAttemptPlan
+ExpiredLockRecorder.NextAttemptPlan.attemptTime: Instant?
+ExpiredLockRecorder.NextAttemptPlan.cause: LockExpiredException
+ExpiredLockRecorder.NextAttemptPlan.error: String
 ExpiredLockRecorder.RecordedExpiredLock
+ExpiredLockRecorder.RecordedExpiredLock.cause: LockExpiredException
+ExpiredLockRecorder.RecordedExpiredLock.nextAttemptTime: Instant?
+ExpiredLockRecorder.RecordedExpiredLock.task: ClaimedTask<ID>
 ExpiredLockRecorder.decideNextAttempt
 ExpiredLockRecorder.lockTasksWithExpiredLock
+ExpiredLockRecorder.log
 ExpiredLockRecorder.recordExpiredLocks
 ExpiredLockRecorder.recordFailedAttempt
 ExpiredLockRecorder.report
 ExpiredLockRecorder.runWrappingFailure
 ExpiredLockRecorder.setAside
+ExpiredLockRecorder.taskListener: TaskListener<ID>
+ExpiredLockRecorder.taskRegistry: TaskRegistry<ID>
+ExpiredLockRecorder.taskStore: TaskStore<ID>
+ExpiredLockRecorder.workerId: String
 ExpiredLockWriteException
+ExpiredLockWriteException.failure: Exception
 ExpiredLockWriteException.findFailure
 ExponentialBackoffRetryPolicy
+ExponentialBackoffRetryPolicy.initialDelay: Duration
+ExponentialBackoffRetryPolicy.jitter: Double
+ExponentialBackoffRetryPolicy.maxAttempts: Int
+ExponentialBackoffRetryPolicy.maxDelay: Duration
+ExponentialBackoffRetryPolicy.multiplier: Double
+ExponentialBackoffRetryPolicy.random: Random
 FailedAttempt
+FailedAttempt.attempt: Int
+FailedAttempt.cause: Throwable
+FailedAttempt.failedAt: Instant
+FailedAttempt.task: TaskContext<*>
 FailureLogLimiter
 FailureLogLimiter.StepLogState
+FailureLogLimiter.StepLogState.leftOutCount: Long
+FailureLogLimiter.StepLogState.loggedAtNanos: Long
 FailureLogLimiter.formatLeftOut
+FailureLogLimiter.interval: Duration
+FailureLogLimiter.nanoTime: () -> Long
 FailureLogLimiter.recordFailure
 FailureLogLimiter.recordSuccess
+FailureLogLimiter.stateByStep
 FairClaimStrategy
 FairClaimStrategy.PollState
+FairClaimStrategy.PollState.claimedTasks
+FairClaimStrategy.PollState.emptyVisits
+FairClaimStrategy.PollState.freeCount
+FairClaimStrategy.PollState.isDone
+FairClaimStrategy.PollState.limit: Int
 FairClaimStrategy.claimRoundRobin
+FairClaimStrategy.lastVisited: ClaimGroup?
 FairClaimStrategy.rotateAfterLastVisited
 FifoClaimStrategy
 FinishedCycle
+FinishedCycle.failedTaskCount: Int
+FinishedCycle.finishedAt: Instant
+FinishedCycle.id: ID
+FinishedCycle.taskType: String
 HandOverException
+HandOverException.cause: Throwable?
+HandOverException.reason: String
 HandlerDecisionException
+HandlerDecisionException.cause: Throwable?
+HandlerDecisionException.message: String
 HandlerDecisionMapper
+HandlerDecisionMapper.clock: Clock
 HandlerDecisionMapper.createUnavailableResult
 HandlerDecisionMapper.isDeferrable
+HandlerDecisionMapper.log
 HandlerDecisionMapper.resolveOutcome
 HandlerDecisionMapper.resolveResourceBlock
+HandlerDecisionMapper.taskStore: TaskStore<ID>
+HandlerDecisionMapper.warnedResources
 HandlerDecisionResult
+HandlerDecisionResult.outcome: TaskRunOutcome
+HandlerDecisionResult.reason: String?
+HandlerDecisionResult.resourceBlock: RequestedResourceBlock?
 HandlerFollowUpFactory
+HandlerFollowUpFactory.clock: Clock
 HandlerFollowUpFactory.createCycleStart
 HandlerFollowUpFactory.createFollowUp
+HandlerFollowUpFactory.cycles: CycleStore<ID>?
 HandlerFollowUpFactory.requireNotSet
+HandlerFollowUpFactory.taskRegistry: TaskRegistry<ID>
 HandlerRun
+HandlerRun.clock: Clock
 HandlerRun.createContext
+HandlerRun.cycles: CycleStore<ID>?
+HandlerRun.payloadReader: LeftOutPayloadReader<ID>
 HandlerRun.run
+HandlerRun.startedAt: Instant
+HandlerRun.task: ClaimedTask<ID>
+HandlerRun.taskContext: TaskContext<ID>
+HandlerRun.taskRegistry: TaskRegistry<ID>
+HandlerRun.timeout: Duration
+HandlerRun.validatedResult: ValidatedTaskResult?
 HoldOnEnqueueRule
 HoldOnEnqueueRule.always
 HoldOnEnqueueRule.evaluate
@@ -378,34 +795,100 @@ HoldOnEnqueueRule.requireUsable
 IdType
 IdType.Bigint
 IdType.Uuid
+IdType.Uuid.canonicalPattern
+IdType.columnDefinition: String
 IdType.createFromSequence
 IdType.generate
+IdType.javaType: Class<ID>
+IdType.maxTextLength: Int
 IdType.parse
+IdType.sqlType: String
 InMemoryCycleRecurrenceStore
+InMemoryCycleRecurrenceStore.hasOpenCycle: (type: String, createdBy: String) -> Boolean
+InMemoryCycleRecurrenceStore.lock: Any
+InMemoryCycleRecurrenceStore.requireOwnTransaction: (StoreTransaction) -> Unit
+InMemoryCycleRecurrenceStore.rows
 InMemoryCycleRecurrenceStore.runLocked
 InMemoryCycleRow
+InMemoryCycleRow.awaitedPredecessorEnd: AwaitedPredecessorEnd?
+InMemoryCycleRow.createdAt: Instant
+InMemoryCycleRow.createdBy: String?
+InMemoryCycleRow.description: String?
+InMemoryCycleRow.finishedAt: Instant?
+InMemoryCycleRow.id: ID
+InMemoryCycleRow.paused: Boolean
+InMemoryCycleRow.predecessorId: ID?
+InMemoryCycleRow.startedAt: Instant?
+InMemoryCycleRow.startsAt: Instant?
+InMemoryCycleRow.status: CycleStatus
+InMemoryCycleRow.taskType: String
 InMemoryCycleRow.toRecord
+InMemoryCycleRow.version: Long
 InMemoryExecutionTimeoutStore
+InMemoryExecutionTimeoutStore.requireOwnTransaction: (StoreTransaction) -> Unit
+InMemoryExecutionTimeoutStore.rows
 InMemoryExecutionTimeoutStore.runLocked
 InMemoryPauseStore
+InMemoryPauseStore.requireOwnTransaction: (StoreTransaction) -> Unit
+InMemoryPauseStore.rows
 InMemoryPauseStore.runLocked
 InMemoryResourceBlockStore
+InMemoryResourceBlockStore.requireOwnTransaction: (StoreTransaction) -> Unit
+InMemoryResourceBlockStore.rows
 InMemoryResourceBlockStore.runLocked
 InMemoryResourceRateStore
 InMemoryResourceRateStore.ResourceStartRow
+InMemoryResourceRateStore.ResourceStartRow.resource: String
+InMemoryResourceRateStore.ResourceStartRow.startedAt: Instant
 InMemoryResourceRateStore.findRate
+InMemoryResourceRateStore.regexByPattern
+InMemoryResourceRateStore.requireOwnTransaction: (StoreTransaction) -> Unit
+InMemoryResourceRateStore.rows
 InMemoryResourceRateStore.runLocked
+InMemoryResourceRateStore.starts
 InMemoryRow
+InMemoryRow.attempts: Int
+InMemoryRow.correlationId: String?
+InMemoryRow.createdAt: Instant
+InMemoryRow.createdBy: String?
+InMemoryRow.finishedAt: Instant?
+InMemoryRow.id: ID
+InMemoryRow.idempotencyKey: String?
+InMemoryRow.lane: String?
+InMemoryRow.lastError: String?
+InMemoryRow.lockedBy: String?
+InMemoryRow.lockedUntil: Instant?
+InMemoryRow.ordinal
+InMemoryRow.parentId: ID?
+InMemoryRow.payload: Map<String, Any?>
+InMemoryRow.payloadVersion: Int
+InMemoryRow.preview: String?
+InMemoryRow.priority: Int
 InMemoryRow.promote
+InMemoryRow.provenance: Map<String, String>
 InMemoryRow.replaceIfWaiting
+InMemoryRow.resource: String?
+InMemoryRow.result: String?
+InMemoryRow.resumedAt: Instant?
+InMemoryRow.resumedBy: String?
+InMemoryRow.runAt: Instant
+InMemoryRow.sequence: Long
+InMemoryRow.status: TaskStatus
+InMemoryRow.statusReason: String?
 InMemoryRow.toRecord
+InMemoryRow.type: String
 InMemoryRow.unlock
+InMemoryRow.version: Long
 InMemoryRow.writeOutcome
 InMemoryTaskStore
 InMemoryTaskStore.NoTransaction
+InMemoryTaskStore.archivedTasks
+InMemoryTaskStore.blocks
 InMemoryTaskStore.claimForWorker
 InMemoryTaskStore.claimWithinLimits
 InMemoryTaskStore.countRunning
+InMemoryTaskStore.cycleRows
+InMemoryTaskStore.cycleSequence
 InMemoryTaskStore.findCancelledRow
 InMemoryTaskStore.findDueRows
 InMemoryTaskStore.findRowsPastRetention
@@ -415,84 +898,173 @@ InMemoryTaskStore.getArchivedTasks
 InMemoryTaskStore.getTasks
 InMemoryTaskStore.hasRunningHandler
 InMemoryTaskStore.holdsSlot
+InMemoryTaskStore.idType: IdType<ID>
 InMemoryTaskStore.isBlockedBy
 InMemoryTaskStore.isDue
 InMemoryTaskStore.isWithinResourceLimit
+InMemoryTaskStore.limits
+InMemoryTaskStore.lock
 InMemoryTaskStore.moveTo
+InMemoryTaskStore.pauseStore
+InMemoryTaskStore.rates
+InMemoryTaskStore.recurrences
+InMemoryTaskStore.regexByPattern
 InMemoryTaskStore.requirePredecessor
 InMemoryTaskStore.resolveLimit
 InMemoryTaskStore.resume
 InMemoryTaskStore.resumeRow
+InMemoryTaskStore.rows
 InMemoryTaskStore.runLocked
+InMemoryTaskStore.sequence
+InMemoryTaskStore.timeouts
 InMemoryTaskStore.toClaimedTask
 InsertedScheduleOccurrence
+InsertedScheduleOccurrence.id: ID
 InsertedScheduleOccurrence.report
+InsertedScheduleOccurrence.task: NewTask<ID>
 InsertedTask
+InsertedTask.id: ID
+InsertedTask.isNew: Boolean
+InsertedTask.isReplacement: Boolean
 IntervalSchedule
+IntervalSchedule.anchor: Instant
+IntervalSchedule.interval: Duration
 IsolationLevelCheck
 IsolationLevelCheck.check
+IsolationLevelCheck.log
+IsolationLevelCheck.taskStore: TaskStore<*>
 IsolationLevelCheck.warn
+IsolationLevelCheck.workerId: String
 JdbcCycleRecurrenceStore
 JdbcCycleRecurrenceStore.bindSetting
+JdbcCycleRecurrenceStore.columns: CycleRecurrenceColumnMapping
 JdbcCycleRecurrenceStore.readSetting
+JdbcCycleRecurrenceStore.sql: CycleRecurrenceSql
 JdbcCycleStore
+JdbcCycleStore.cycleColumns: CycleColumnMapping
+JdbcCycleStore.idType: IdType<ID>
 JdbcCycleStore.parseAwaitedPredecessorEnd
 JdbcCycleStore.parseCycleId
 JdbcCycleStore.readCycle
 JdbcCycleStore.readId
+JdbcCycleStore.sql: CycleSql
+JdbcCycleStore.taskColumns: TaskColumnMapping
 JdbcDueGroupReader
+JdbcDueGroupReader.filtersResources: Boolean
+JdbcDueGroupReader.hasClaimIndex: Boolean?
+JdbcDueGroupReader.log
 JdbcDueGroupReader.logMissingIndex
+JdbcDueGroupReader.missingIndexLogged
 JdbcDueGroupReader.readClaimIndexPresence
 JdbcDueGroupReader.readDueGroups
 JdbcDueGroupReader.readGroup
 JdbcDueGroupReader.readGroups
+JdbcDueGroupReader.sql: TaskSql
+JdbcDueGroupReader.taskColumns
+JdbcDueGroupReader.taskTable: TaskTable<*>
 JdbcExecutionTimeoutStore
+JdbcExecutionTimeoutStore.columns: ExecutionTimeoutColumnMapping
+JdbcExecutionTimeoutStore.sql: ExecutionTimeoutSql
 JdbcPauseStore
+JdbcPauseStore.columns: PauseColumnMapping
+JdbcPauseStore.sql: PauseSql
 JdbcResourceBlockStore
+JdbcResourceBlockStore.columns: ResourceBlockColumnMapping
+JdbcResourceBlockStore.sql: ResourceBlockSql
 JdbcResourceLimitStore
+JdbcResourceLimitStore.columns: ResourceLimitColumnMapping
+JdbcResourceLimitStore.sql: ResourceLimitSql
 JdbcResourceRateStore
 JdbcResourceRateStore.bindRate
+JdbcResourceRateStore.columns: ResourceRateColumnMapping
+JdbcResourceRateStore.sql: ResourceRateSql
+JdbcResourceRateStore.startColumns: ResourceStartColumnMapping
 JdbcStoreTransaction
+JdbcStoreTransaction.connection: Connection
 JdbcTaskInserter
 JdbcTaskInserter.assignReturnedIds
 JdbcTaskInserter.bindInsert
+JdbcTaskInserter.idType: IdType<ID>
 JdbcTaskInserter.insert
 JdbcTaskInserter.insertAll
 JdbcTaskInserter.insertBatch
+JdbcTaskInserter.payloadColumns: List<PayloadColumn>
 JdbcTaskInserter.readId
 JdbcTaskInserter.replaceWaitingTask
 JdbcTaskInserter.requireKnownPayload
 JdbcTaskInserter.resolveTakenIdempotencyKey
+JdbcTaskInserter.sql: TaskSql
+JdbcTaskInserter.taskColumns: TaskColumnMapping
 JdbcTaskStore
 JdbcTaskStore.Builder
 JdbcTaskStore.Builder.blockTable
+JdbcTaskStore.Builder.blockTable: ResourceBlockTable?
 JdbcTaskStore.Builder.build
+JdbcTaskStore.Builder.connectionProvider: ConnectionProvider
 JdbcTaskStore.Builder.cycleTable
+JdbcTaskStore.Builder.cycleTable: CycleTable<ID>?
 JdbcTaskStore.Builder.dialect
 JdbcTaskStore.Builder.limitTable
+JdbcTaskStore.Builder.limitTable: ResourceLimitTable?
 JdbcTaskStore.Builder.pauseTable
+JdbcTaskStore.Builder.pauseTable: PauseTable?
+JdbcTaskStore.Builder.payloadColumns: List<PayloadColumn>
 JdbcTaskStore.Builder.rateTable
+JdbcTaskStore.Builder.rateTable: ResourceRateTable?
 JdbcTaskStore.Builder.recurrenceTable
+JdbcTaskStore.Builder.recurrenceTable: CycleRecurrenceTable?
+JdbcTaskStore.Builder.sqlDialect: SqlDialect
 JdbcTaskStore.Builder.startTable
+JdbcTaskStore.Builder.startTable: ResourceStartTable?
+JdbcTaskStore.Builder.taskTable: TaskTable<ID>
 JdbcTaskStore.Builder.timeoutTable
+JdbcTaskStore.Builder.timeoutTable: ExecutionTimeoutTable?
+JdbcTaskStore.blockTable: ResourceBlockTable?
 JdbcTaskStore.builder
+JdbcTaskStore.connections: ConnectionProvider
+JdbcTaskStore.cycleTable: CycleTable<ID>?
+JdbcTaskStore.databaseTimeSql: String?
+JdbcTaskStore.dueGroupReader
+JdbcTaskStore.filtersResources
 JdbcTaskStore.finishAttempt
 JdbcTaskStore.finishWithoutAttempt
+JdbcTaskStore.idType: IdType<ID>
+JdbcTaskStore.limitTable: ResourceLimitTable?
+JdbcTaskStore.pauseTable: PauseTable?
+JdbcTaskStore.payloadColumns: List<PayloadColumn>
+JdbcTaskStore.rateTable: ResourceRateTable?
 JdbcTaskStore.readClaimedTask
 JdbcTaskStore.readClaimedTasks
 JdbcTaskStore.readId
 JdbcTaskStore.readIdOrNull
 JdbcTaskStore.readRecord
+JdbcTaskStore.recurrenceTable: CycleRecurrenceTable?
 JdbcTaskStore.setClaimRequest
 JdbcTaskStore.setRetentionParameters
+JdbcTaskStore.sql: TaskSql
+JdbcTaskStore.sqlDialect: SqlDialect
+JdbcTaskStore.startTable: ResourceStartTable?
+JdbcTaskStore.taskColumns: TaskColumnMapping
+JdbcTaskStore.taskInserter
+JdbcTaskStore.taskTable: TaskTable<ID>
+JdbcTaskStore.timeoutTable: ExecutionTimeoutTable?
 JsonPayloadMapping
+JsonPayloadMapping.column: String
+JsonPayloadMapping.payloadCodec: PayloadCodec<P>
 KotlinxJsonPayloadCodec
+KotlinxJsonPayloadCodec.json: Json
 KotlinxJsonPayloadCodec.of
+KotlinxJsonPayloadCodec.serializer: KSerializer<P>
 LastErrorFormatter
 LastErrorFormatter.format
 LeftOutPayloadReader
 LeftOutPayloadReader.isCausedByOutOfMemory
+LeftOutPayloadReader.lockWaitRetryRunner
+LeftOutPayloadReader.log
 LeftOutPayloadReader.read
+LeftOutPayloadReader.taskStore: TaskStore<ID>
+LeftOutPayloadReader.workerId: String
+LeftOutPayloadReader.workerOptions: WorkerOptions
 LikePatternUtils
 LikePatternUtils.createExactLikePattern
 LikePatternUtils.createLikeRegex
@@ -502,71 +1074,176 @@ ListenerEventBuffer
 ListenerEventBuffer.add
 ListenerEventBuffer.addCycleMoved
 ListenerEventBuffer.deliver
+ListenerEventBuffer.pending
 LockExpiredException
+LockExpiredException.lockedBy: String?
+LockExpiredException.lockedUntil: Instant
 LockWaitLimitException
 LockWaitRetryRunner
+LockWaitRetryRunner.log
 LockWaitRetryRunner.runWithRetries
+LockWaitRetryRunner.workerId: String
 MaintenancePass
 MaintenancePass.applyRetention
 MaintenancePass.checkSchedules
+MaintenancePass.clock: Clock
 MaintenancePass.deleteExpiredBlocks
 MaintenancePass.deleteOldResourceStarts
+MaintenancePass.failureLogLimiter
+MaintenancePass.log
+MaintenancePass.occurrencePlanner
 MaintenancePass.removeInBatches
 MaintenancePass.run
 MaintenancePass.runAndLogFailure
 MaintenancePass.runRegularly
+MaintenancePass.storeWithoutTimeLimit: TaskStore<ID>
+MaintenancePass.taskListener: TaskListener<ID>
+MaintenancePass.taskRegistry: TaskRegistry<ID>
+MaintenancePass.taskStore
 MaintenancePass.unlockExpiredCancelled
+MaintenancePass.workerOptions: WorkerOptions
 NewCycle
+NewCycle.awaitedPredecessorEnd: AwaitedPredecessorEnd?
+NewCycle.createdAt: Instant
+NewCycle.createdBy: String?
+NewCycle.description: String?
+NewCycle.id: ID?
+NewCycle.paused: Boolean
+NewCycle.predecessorId: ID?
 NewCycle.started
+NewCycle.startedAt: Instant?
+NewCycle.startsAt: Instant?
+NewCycle.status: CycleStatus
+NewCycle.taskType: String
 NewTask
+NewTask.correlationId: String?
+NewTask.createdAt: Instant
+NewTask.createdBy: String?
+NewTask.id: ID?
+NewTask.idempotencyKey: String?
+NewTask.isReplacingWaiting: Boolean
+NewTask.lane: String?
+NewTask.parentId: ID?
+NewTask.payload: Map<String, Any?>
+NewTask.payloadVersion: Int
+NewTask.preview: String?
+NewTask.priority: Int
+NewTask.resource: String?
+NewTask.runAt: Instant
+NewTask.status: TaskStatus
+NewTask.statusReason: String?
+NewTask.type: String
 NewTaskDefinition
+NewTaskDefinition.correlationId: String?
+NewTaskDefinition.createdBy: String?
+NewTaskDefinition.id: ID?
+NewTaskDefinition.idempotencyKey: String?
+NewTaskDefinition.isWithoutResource: Boolean
+NewTaskDefinition.lane: String?
+NewTaskDefinition.parentId: ID?
+NewTaskDefinition.priority: Int
+NewTaskDefinition.resource: String?
+NewTaskDefinition.runAt: Instant?
 NoRetryPolicy
 OperatorMove
+OperatorMove.actor: String?
+OperatorMove.fromStatus: TaskStatus
+OperatorMove.id: ID
+OperatorMove.operation: QueueOperation
+OperatorMove.reason: String?
+OperatorMove.taskType: String
+OperatorMove.toStatus: TaskStatus
 OperatorMoveUtils
+OperatorMoveUtils.cancellableStatuses: Set<TaskStatus>
 OperatorMoveUtils.isMovable
 OperatorMoveUtils.keepsLock
+OperatorMoveUtils.pausableStatuses: Set<TaskStatus>
 OperatorMoveUtils.resolveResumeStatus
 OperatorMoveUtils.resolveRunTime
 OperatorMoveUtils.resolveStatusReason
+OperatorMoveUtils.unfinishedStatuses: Set<TaskStatus>
 OutcomeNotRecordedException
+OutcomeNotRecordedException.cause: Throwable
+OutcomeNotRecordedException.isRefused: Boolean
+OutcomeNotRecordedException.message: String
 OutcomeNotRecordedException.of
 OutcomeWriter
+OutcomeWriter.clock: Clock
 OutcomeWriter.createFallbackRun
 OutcomeWriter.createFollowUpEvents
+OutcomeWriter.cycleStarter
 OutcomeWriter.finishDroppingRefusedProvenance
 OutcomeWriter.insertNextOccurrence
+OutcomeWriter.lockWaitRetryRunner
+OutcomeWriter.log
+OutcomeWriter.occurrencePlanner
+OutcomeWriter.storeWithoutTimeLimit: TaskStore<ID>
+OutcomeWriter.taskRegistry: TaskRegistry<ID>
+OutcomeWriter.taskStore
 OutcomeWriter.tryWrite
+OutcomeWriter.workerId: String
+OutcomeWriter.workerOptions: WorkerOptions
 OutcomeWriter.write
 OutcomeWriter.writeInOneTransaction
 OutcomeWriter.writeRowWithoutFollowUps
 OutcomeWriter.writeWithRetries
 PauseColumnMapping
+PauseColumnMapping.columnNames: List<String>
+PauseColumnMapping.pausedAt: String
+PauseColumnMapping.pausedBy: String
+PauseColumnMapping.reason: String
+PauseColumnMapping.type: String
 PauseLogWriter
+PauseLogWriter.lastState
+PauseLogWriter.log
+PauseLogWriter.workerId: String
 PauseLogWriter.writeWhenChanged
 PauseReader
 PauseReader.read
+PauseReader.taskStore: TaskStore<*>
 PauseService
+PauseService.clock: Clock
 PauseService.insertPause
+PauseService.operationRunner: QueueOperationRunner<*>
 PauseService.pauseQueue
+PauseService.pauseStore: PauseStore
 PauseService.pauseType
 PauseService.readPauses
 PauseService.resumeQueue
 PauseService.resumeType
+PauseService.taskRegistry: TaskRegistry<*>
+PauseService.taskStore: TaskStore<*>
 PauseSetting
+PauseSetting.isWholeQueue: Boolean
+PauseSetting.pausedAt: Instant
+PauseSetting.pausedBy: String?
+PauseSetting.reason: String
+PauseSetting.taskType: String
 PauseSql
+PauseSql.pause: String
+PauseSql.readPausedTypes: String
+PauseSql.readPauses: String
+PauseSql.resume: String
 PauseState
 PauseState.filterActive
+PauseState.isQueuePaused: Boolean
+PauseState.pausedTypes: Set<String>
 PauseStore
 PauseStore.pause
 PauseStore.readPausedTypes
 PauseStore.readPauses
 PauseStore.resume
 PauseTable
+PauseTable.columnMapping: PauseColumnMapping
+PauseTable.name: String
 PayloadCodec
 PayloadCodec.decode
 PayloadCodec.encode
 PayloadColumn
+PayloadColumn.name: String
+PayloadColumn.sqlType: SqlType
 PayloadMapping
+PayloadMapping.columns: List<PayloadColumn>
 PayloadMapping.toColumnValues
 PayloadMapping.toPayload
 PayloadMigrator
@@ -594,18 +1271,25 @@ PayloadRow.getStringOrNull
 PayloadRow.getUuid
 PayloadRow.getUuidOrNull
 PayloadRow.toMap
+PayloadRow.values: Map<String, Any?>
 Pendenz
 Pendenz.Builder
+Pendenz.Builder.blockTable: ResourceBlockTable?
 Pendenz.Builder.build
 Pendenz.Builder.callerContextProvider
+Pendenz.Builder.callerContextProvider: CallerContextProvider?
 Pendenz.Builder.clock
+Pendenz.Builder.clock: Clock
 Pendenz.Builder.connectionProvider
+Pendenz.Builder.connections: ConnectionProvider?
 Pendenz.Builder.createDefaultWorkerId
 Pendenz.Builder.createRegistry
 Pendenz.Builder.createSchema
 Pendenz.Builder.cycleAfter
 Pendenz.Builder.cycleRecurrence
 Pendenz.Builder.cycleSource
+Pendenz.Builder.cycleSources
+Pendenz.Builder.cycleTable: CycleTable<ID>?
 Pendenz.Builder.dataSource
 Pendenz.Builder.enableCycles
 Pendenz.Builder.enableExecutionTimeouts
@@ -616,24 +1300,49 @@ Pendenz.Builder.enableResourceLimits
 Pendenz.Builder.enableResourceRates
 Pendenz.Builder.inMemory
 Pendenz.Builder.interceptor
+Pendenz.Builder.interceptors
 Pendenz.Builder.lastErrorFormatter
+Pendenz.Builder.lastErrorFormatter: LastErrorFormatter?
+Pendenz.Builder.limitTable: ResourceLimitTable?
 Pendenz.Builder.listener
+Pendenz.Builder.listeners
+Pendenz.Builder.pauseTable: PauseTable?
+Pendenz.Builder.rateTable: ResourceRateTable?
+Pendenz.Builder.recurrenceTable: CycleRecurrenceTable?
+Pendenz.Builder.recurrences
 Pendenz.Builder.register
+Pendenz.Builder.registrations
 Pendenz.Builder.requireDatabaseStoreForTables
 Pendenz.Builder.requireNoTypeNamedAsWholeQueue
 Pendenz.Builder.requireSchedulesOfRegisteredTypes
 Pendenz.Builder.requireUsableCycleSources
 Pendenz.Builder.requireUsableRecurrences
 Pendenz.Builder.schedule
+Pendenz.Builder.schedules
+Pendenz.Builder.startTable: ResourceStartTable?
 Pendenz.Builder.store
+Pendenz.Builder.successors
+Pendenz.Builder.taskStore: TaskStore<ID>?
+Pendenz.Builder.taskTable: TaskTable<ID>
+Pendenz.Builder.timeoutTable: ExecutionTimeoutTable?
 Pendenz.Builder.workerId
+Pendenz.Builder.workerId: String
 Pendenz.EnqueuedTaskResult
+Pendenz.EnqueuedTaskResult.heldFor: String?
+Pendenz.EnqueuedTaskResult.id: ID
+Pendenz.EnqueuedTaskResult.isNew: Boolean
+Pendenz.EnqueuedTaskResult.isReplacement: Boolean
 Pendenz.builder
+Pendenz.callerContextProvider: CallerContextProvider
 Pendenz.cancel
+Pendenz.clock: Clock
 Pendenz.complete
 Pendenz.create
 Pendenz.createNewTask
 Pendenz.createTaskDefinition
+Pendenz.cycleStore: CycleStore<ID>
+Pendenz.cycles: CycleService<ID>
+Pendenz.declaredRecurrences: List<CycleRecurrenceSetting>
 Pendenz.enqueue
 Pendenz.enqueueAll
 Pendenz.find
@@ -644,6 +1353,9 @@ Pendenz.insertAll
 Pendenz.insertWithoutChecks
 Pendenz.isRegistered
 Pendenz.measureClockDifference
+Pendenz.operationRunner
+Pendenz.pauses: PauseService
+Pendenz.queueSchema: QueueSchema<ID>?
 Pendenz.readBacklog
 Pendenz.readExecutionTimeouts
 Pendenz.readSchedules
@@ -652,6 +1364,7 @@ Pendenz.removeExecutionTimeout
 Pendenz.requireRegistered
 Pendenz.resolveActor
 Pendenz.resolveCorrelationId
+Pendenz.resources: ResourceService
 Pendenz.restart
 Pendenz.resume
 Pendenz.runMaintenance
@@ -660,31 +1373,74 @@ Pendenz.runPending
 Pendenz.runWithEvents
 Pendenz.runWithEventsOnConnection
 Pendenz.runWorker
+Pendenz.runningWorkers
+Pendenz.schemaFacts: SchemaCheckInput
 Pendenz.setExecutionTimeout
+Pendenz.settingSeeder
 Pendenz.startWorker
+Pendenz.taskListener: TaskListener<ID>
+Pendenz.taskRegistry: TaskRegistry<ID>
+Pendenz.taskStore: TaskStore<ID>
+Pendenz.timeouts: ExecutionTimeoutStore
+Pendenz.workerId: String
 PlanOptions
 PlanOptions.Builder
 PlanOptions.Builder.awaitedPredecessorEnd
+PlanOptions.Builder.awaitedPredecessorEnd: AwaitedPredecessorEnd?
 PlanOptions.Builder.build
 PlanOptions.Builder.createdBy
+PlanOptions.Builder.createdBy: String?
 PlanOptions.Builder.description
+PlanOptions.Builder.description: String?
 PlanOptions.Builder.id
+PlanOptions.Builder.id: ID?
 PlanOptions.Builder.paused
+PlanOptions.Builder.paused: Boolean
+PlanOptions.Builder.planOptions: PlanOptions<ID>
 PlanOptions.Builder.predecessorId
+PlanOptions.Builder.predecessorId: ID?
 PlanOptions.Builder.startsAt
+PlanOptions.Builder.startsAt: Instant?
+PlanOptions.awaitedPredecessorEnd: AwaitedPredecessorEnd?
 PlanOptions.builder
+PlanOptions.createdBy: String?
+PlanOptions.description: String?
+PlanOptions.id: ID?
+PlanOptions.paused: Boolean
+PlanOptions.predecessorId: ID?
+PlanOptions.startsAt: Instant?
 PlanOptions.toBuilder
 PollClaimContext
 PollClaimContext.claimCounted
 PollClaimContext.createClaimRequest
+PollClaimContext.lockedUntil: Instant
+PollClaimContext.now: Instant
+PollClaimContext.resourceState: PollResourceState
+PollClaimContext.taskStore: TaskStore<ID>
+PollClaimContext.taskTypes: Set<String>
+PollClaimContext.transaction: StoreTransaction
+PollClaimContext.workerId: String
 PollClaimResult
 PollClaimResult.nothing
+PollClaimResult.tasks: List<ClaimedTask<ID>>
+PollClaimResult.timeouts: Map<String, Duration>
 PollResourceState
 PollResourceState.addClaim
+PollResourceState.blockedNames: List<String>
+PollResourceState.blockedPatterns: List<String>
 PollResourceState.createExclusion
+PollResourceState.exactlyBlockedNames: Set<String>
+PollResourceState.isCounting: Boolean
+PollResourceState.limitTracker: ResourceLimitTracker?
+PollResourceState.rateTracker: ResourceRateTracker?
+PollResourceState.resourcesPerStart: List<String>
 PollTracker
 PollTracker.WorkerPollState
+PollTracker.WorkerPollState.lastSucceededAt: Instant?
+PollTracker.WorkerPollState.openSince: Long?
+PollTracker.clock: Clock
 PollTracker.createWorkerState
+PollTracker.pollState
 PollTracker.recordStart
 PollTracker.recordStop
 PollTracker.recordSuccess
@@ -705,12 +1461,22 @@ PostgresDdlGenerator.createResourceStartTable
 PostgresDdlGenerator.createTable
 PostgresDdlGenerator.resolveNotifyChannel
 PostgresDueGroupSql
+PostgresDueGroupSql.columns
 PostgresDueGroupSql.createLiteral
 PostgresDueGroupSql.createNameArraySql
 PostgresDueGroupSql.createNextGroupSql
 PostgresDueGroupSql.createResourceCondition
+PostgresDueGroupSql.filtersResources: Boolean
+PostgresDueGroupSql.findClaimIndex
+PostgresDueGroupSql.quotedTable
+PostgresDueGroupSql.readFirstDueGroups
+PostgresDueGroupSql.resourceArguments
+PostgresDueGroupSql.taskTable: TaskTable<*>
+PostgresDueGroupSql.withinLimit
 PostgresOperatorDdlGenerator
 PostgresOperatorDdlGenerator.OperatorFunctionSql
+PostgresOperatorDdlGenerator.OperatorFunctionSql.argumentsAlias
+PostgresOperatorDdlGenerator.OperatorFunctionSql.columns
 PostgresOperatorDdlGenerator.OperatorFunctionSql.createArguments
 PostgresOperatorDdlGenerator.OperatorFunctionSql.createCompleteAndCancelFunctions
 PostgresOperatorDdlGenerator.OperatorFunctionSql.createHoldAndResumeFunctions
@@ -719,63 +1485,241 @@ PostgresOperatorDdlGenerator.OperatorFunctionSql.createRestartFunction
 PostgresOperatorDdlGenerator.OperatorFunctionSql.createRestartInCycleFunction
 PostgresOperatorDdlGenerator.OperatorFunctionSql.formatLiteral
 PostgresOperatorDdlGenerator.OperatorFunctionSql.formatStatusList
+PostgresOperatorDdlGenerator.OperatorFunctionSql.givenReasonSql
+PostgresOperatorDdlGenerator.OperatorFunctionSql.guardSql
+PostgresOperatorDdlGenerator.OperatorFunctionSql.idSqlType
+PostgresOperatorDdlGenerator.OperatorFunctionSql.identityArguments
+PostgresOperatorDdlGenerator.OperatorFunctionSql.operatorMoveSql
 PostgresOperatorDdlGenerator.OperatorFunctionSql.quoteFunctionName
+PostgresOperatorDdlGenerator.OperatorFunctionSql.quotedTable
+PostgresOperatorDdlGenerator.OperatorFunctionSql.statusColumn
+PostgresOperatorDdlGenerator.OperatorFunctionSql.tableName
+PostgresOperatorDdlGenerator.OperatorFunctionSql.taskTable: TaskTable<*>
 PostgresOperatorDdlGenerator.createCycleCancelFunction
 PostgresOperatorDdlGenerator.createFunctions
 PostgresOperatorDdlGenerator.createTaskFunctions
 PostgresOperatorDdlGenerator.createViews
 PostgresOperatorMoveSql
+PostgresOperatorMoveSql.clearLockSql
+PostgresOperatorMoveSql.columns: QuotedTaskColumnMapping
 PostgresOperatorMoveSql.createFunctionArguments
 PostgresOperatorMoveSql.createMovableCondition
 PostgresOperatorMoveSql.createResumeClause
 PostgresOperatorMoveSql.createSetClause
 PostgresOperatorMoveSql.createStatusReasonClause
+PostgresOperatorMoveSql.incrementVersionSql
+PostgresOperatorMoveSql.nowSql
+PostgresOperatorMoveSql.quotedTable: String
+PostgresOperatorMoveSql.reasonSql
+PostgresOperatorMoveSql.runAtColumn
+PostgresOperatorMoveSql.statusColumn
 PostgresSchemaCheck
 PostgresSchemaCheck.check
 PostgresSqlDialect
 PostgresSqlDialect.CycleStatementSql
+PostgresSqlDialect.CycleStatementSql.allCycleColumns
+PostgresSqlDialect.CycleStatementSql.callOffSuccessors
+PostgresSqlDialect.CycleStatementSql.cancelLane
+PostgresSqlDialect.CycleStatementSql.countTasksByStatus
 PostgresSqlDialect.CycleStatementSql.createCycleSearchSql
 PostgresSqlDialect.CycleStatementSql.createInsertFromQuerySql
+PostgresSqlDialect.CycleStatementSql.cycleColumnList
+PostgresSqlDialect.CycleStatementSql.cycleColumns
+PostgresSqlDialect.CycleStatementSql.cycleTable: CycleTable<*>
+PostgresSqlDialect.CycleStatementSql.deleteFinishedCycles
+PostgresSqlDialect.CycleStatementSql.dueCondition
+PostgresSqlDialect.CycleStatementSql.findCycle
+PostgresSqlDialect.CycleStatementSql.findLatestCycleEnd
+PostgresSqlDialect.CycleStatementSql.findNewestCycle
+PostgresSqlDialect.CycleStatementSql.finishCycles
+PostgresSqlDialect.CycleStatementSql.finishedCycles
+PostgresSqlDialect.CycleStatementSql.holdLane
+PostgresSqlDialect.CycleStatementSql.idSqlType
+PostgresSqlDialect.CycleStatementSql.insertCycle
+PostgresSqlDialect.CycleStatementSql.insertCycleWithId
+PostgresSqlDialect.CycleStatementSql.lockCycle
+PostgresSqlDialect.CycleStatementSql.lockDueCycle
+PostgresSqlDialect.CycleStatementSql.lockExpiredCycles
+PostgresSqlDialect.CycleStatementSql.lockFinishableCycles
+PostgresSqlDialect.CycleStatementSql.lockPredecessor
+PostgresSqlDialect.CycleStatementSql.operatorArgumentsSql
+PostgresSqlDialect.CycleStatementSql.operatorMoveSql
+PostgresSqlDialect.CycleStatementSql.plannedStatusSql
+PostgresSqlDialect.CycleStatementSql.qualifiedCycleColumns
+PostgresSqlDialect.CycleStatementSql.quotedCycleTable
+PostgresSqlDialect.CycleStatementSql.quotedTable
+PostgresSqlDialect.CycleStatementSql.readDueCycles
+PostgresSqlDialect.CycleStatementSql.replanCycle
+PostgresSqlDialect.CycleStatementSql.resumeLaneAfterPause
+PostgresSqlDialect.CycleStatementSql.startPlannedCycle
+PostgresSqlDialect.CycleStatementSql.taskColumns
+PostgresSqlDialect.CycleStatementSql.taskTable: TaskTable<*>
+PostgresSqlDialect.CycleStatementSql.unusedCycleCondition
+PostgresSqlDialect.CycleStatementSql.updateCycleStatus
+PostgresSqlDialect.CycleStatementSql.updatePausedMark
 PostgresSqlDialect.TaskStatementSql
+PostgresSqlDialect.TaskStatementSql.claim
+PostgresSqlDialect.TaskStatementSql.claimFromLane
+PostgresSqlDialect.TaskStatementSql.claimWithoutLane
+PostgresSqlDialect.TaskStatementSql.claimedColumns
+PostgresSqlDialect.TaskStatementSql.claimedColumnsSql
+PostgresSqlDialect.TaskStatementSql.claimedColumnsWithoutPayloadSql
+PostgresSqlDialect.TaskStatementSql.countRunningPerResource
 PostgresSqlDialect.TaskStatementSql.createArchiveSql
 PostgresSqlDialect.TaskStatementSql.createClaimedSelect
 PostgresSqlDialect.TaskStatementSql.createGroupClaimSql
 PostgresSqlDialect.TaskStatementSql.createMoveSql
 PostgresSqlDialect.TaskStatementSql.createTaskSearchSql
+PostgresSqlDialect.TaskStatementSql.defer
+PostgresSqlDialect.TaskStatementSql.deleteFinished
+PostgresSqlDialect.TaskStatementSql.extendCancelledTaskLock
+PostgresSqlDialect.TaskStatementSql.extendLock
+PostgresSqlDialect.TaskStatementSql.filtersResources: Boolean
+PostgresSqlDialect.TaskStatementSql.find
+PostgresSqlDialect.TaskStatementSql.findIdByKey
+PostgresSqlDialect.TaskStatementSql.finish
+PostgresSqlDialect.TaskStatementSql.insert
+PostgresSqlDialect.TaskStatementSql.insertColumns
+PostgresSqlDialect.TaskStatementSql.insertWithId
+PostgresSqlDialect.TaskStatementSql.lockDueIds
+PostgresSqlDialect.TaskStatementSql.lockTasksWithExpiredLock
+PostgresSqlDialect.TaskStatementSql.onDuplicateKey
+PostgresSqlDialect.TaskStatementSql.operatorArgumentsSql
+PostgresSqlDialect.TaskStatementSql.operatorMoveSql
+PostgresSqlDialect.TaskStatementSql.payloadColumns: List<PayloadColumn>
+PostgresSqlDialect.TaskStatementSql.payloadColumnsSql
+PostgresSqlDialect.TaskStatementSql.payloadNames
+PostgresSqlDialect.TaskStatementSql.payloadTextColumnsSql
+PostgresSqlDialect.TaskStatementSql.payloadValues
+PostgresSqlDialect.TaskStatementSql.promote
+PostgresSqlDialect.TaskStatementSql.quotedTable
+PostgresSqlDialect.TaskStatementSql.readBacklog
+PostgresSqlDialect.TaskStatementSql.readDueGroups
+PostgresSqlDialect.TaskStatementSql.readPayload
+PostgresSqlDialect.TaskStatementSql.releaseClaim
+PostgresSqlDialect.TaskStatementSql.replaceWaiting
+PostgresSqlDialect.TaskStatementSql.resume
+PostgresSqlDialect.TaskStatementSql.resumeLane
+PostgresSqlDialect.TaskStatementSql.selectClaimed
+PostgresSqlDialect.TaskStatementSql.selectPastRetentionSql
+PostgresSqlDialect.TaskStatementSql.selectRecord
+PostgresSqlDialect.TaskStatementSql.setPayloadSql
+PostgresSqlDialect.TaskStatementSql.setResumedSql
+PostgresSqlDialect.TaskStatementSql.taskColumns
+PostgresSqlDialect.TaskStatementSql.taskTable: TaskTable<*>
+PostgresSqlDialect.TaskStatementSql.unlockCancelled
+PostgresSqlDialect.TaskStatementSql.unlockExpiredCancelled
+PostgresSqlDialect.TaskStatementSql.withinLimit
 PostgresSqlDialect.createClaimLockSql
 PostgresSqlDialect.createScheduleLockSql
 PromotionLimitException
+PromotionLimitException.cause: Exception
 PromotionRepairPassFactory
 PromotionRepairPassFactory.PromotionRepairPass
+PromotionRepairPassFactory.PromotionRepairPass.isStopped
+PromotionRepairPassFactory.PromotionRepairPass.now: Instant
 PromotionRepairPassFactory.PromotionRepairPass.promote
 PromotionRepairPassFactory.PromotionRepairPass.promoteInTransaction
 PromotionRepairPassFactory.PromotionRepairPass.promoteWithinLimits
+PromotionRepairPassFactory.PromotionRepairPass.promotedRowCount
+PromotionRepairPassFactory.PromotionRepairPass.setAsideIds
 PromotionRepairPassFactory.PromotionRepairPassRunner
+PromotionRepairPassFactory.PromotionRepairPassRunner.lastPromotedRowCount
+PromotionRepairPassFactory.PromotionRepairPassRunner.passCount
 PromotionRepairPassFactory.PromotionRepairPassRunner.runPass
+PromotionRepairPassFactory.PromotionRepairPassRunner.setAsideIds
+PromotionRepairPassFactory.clock: Clock
 PromotionRepairPassFactory.createRunner
+PromotionRepairPassFactory.taskPromoter: TaskPromoter<ID>
+PromotionRepairPassFactory.taskStore: TaskStore<ID>
 PromotionWriteException
+PromotionWriteException.failure: Exception
 PromotionWriteException.findFailure
 ProvenanceJsonCodec
 ProvenanceJsonCodec.decode
 ProvenanceJsonCodec.encode
+ProvenanceJsonCodec.serializer
 QueueOperation
 QueueOperationRunner
+QueueOperationRunner.callerContextProvider: CallerContextProvider
 QueueOperationRunner.resolveActor
 QueueOperationRunner.resolveCorrelationId
 QueueOperationRunner.runWithEvents
 QueueOperationRunner.runWithEventsOnConnection
+QueueOperationRunner.taskListener: TaskListener<ID>
+QueueOperationRunner.taskStore: TaskStore<ID>
 QueueSchema
+QueueSchema.cycleRecurrences: CycleRecurrenceTable?
+QueueSchema.cycles: CycleTable<ID>?
+QueueSchema.executionTimeouts: ExecutionTimeoutTable?
+QueueSchema.pauses: PauseTable?
+QueueSchema.resourceBlocks: ResourceBlockTable?
+QueueSchema.resourceLimits: ResourceLimitTable?
+QueueSchema.resourceRates: ResourceRateTable?
+QueueSchema.resourceStarts: ResourceStartTable?
+QueueSchema.tasks: TaskTable<ID>
 QuotedCycleColumnMapping
+QuotedCycleColumnMapping.awaitedPredecessorEnd
+QuotedCycleColumnMapping.createdAt
+QuotedCycleColumnMapping.createdBy
+QuotedCycleColumnMapping.cycleTable: CycleTable<*>
+QuotedCycleColumnMapping.description
+QuotedCycleColumnMapping.finishedAt
+QuotedCycleColumnMapping.id
+QuotedCycleColumnMapping.paused
+QuotedCycleColumnMapping.plainColumns
+QuotedCycleColumnMapping.predecessorId
+QuotedCycleColumnMapping.startedAt
+QuotedCycleColumnMapping.startsAt
+QuotedCycleColumnMapping.status
+QuotedCycleColumnMapping.type
+QuotedCycleColumnMapping.version
 QuotedTaskColumnMapping
+QuotedTaskColumnMapping.attempts
+QuotedTaskColumnMapping.correlationId
+QuotedTaskColumnMapping.createdAt
+QuotedTaskColumnMapping.createdBy
+QuotedTaskColumnMapping.finishedAt
+QuotedTaskColumnMapping.id
+QuotedTaskColumnMapping.idempotencyKey
+QuotedTaskColumnMapping.lane
+QuotedTaskColumnMapping.lastError
+QuotedTaskColumnMapping.lockedBy
+QuotedTaskColumnMapping.lockedUntil
+QuotedTaskColumnMapping.parentId
+QuotedTaskColumnMapping.payloadVersion
+QuotedTaskColumnMapping.plainColumns
+QuotedTaskColumnMapping.preview
+QuotedTaskColumnMapping.priority
+QuotedTaskColumnMapping.provenance
+QuotedTaskColumnMapping.resource
+QuotedTaskColumnMapping.result
+QuotedTaskColumnMapping.resumedAt
+QuotedTaskColumnMapping.resumedBy
+QuotedTaskColumnMapping.runAt
+QuotedTaskColumnMapping.status
+QuotedTaskColumnMapping.statusReason
+QuotedTaskColumnMapping.taskTable: TaskTable<*>
+QuotedTaskColumnMapping.type
+QuotedTaskColumnMapping.version
 RecordedRunOutcome
+RecordedRunOutcome.endedRun: EndedRun
+RecordedRunOutcome.listenerCalls: List<(TaskListener<ID>) -> Unit>
+RecordedRunOutcome.recordedAt: Instant
 RecordedRunOutcome.reportTo
 RecurrenceCreatorUtils
 RecurrenceCreatorUtils.formatCreator
 RecurrenceCreatorUtils.requireUnreservedPrefix
 RecurringCyclePlanner
+RecurringCyclePlanner.clock: Clock
+RecurringCyclePlanner.failureLogLimiter: FailureLogLimiter
+RecurringCyclePlanner.log
 RecurringCyclePlanner.plan
 RecurringCyclePlanner.planNextCycle
 RecurringCyclePlanner.run
+RecurringCyclePlanner.taskListener: TaskListener<ID>
+RecurringCyclePlanner.taskRegistry: TaskRegistry<ID>
+RecurringCyclePlanner.taskStore: TaskStore<ID>
 RefusedWriteDetector
 RefusedWriteDetector.findSqlExceptions
 RefusedWriteDetector.hasSqlState
@@ -786,16 +1730,44 @@ RefusedWriteDetector.markLockWait
 RefusedWriteDetector.resolveDatabaseFailure
 RegisteredCycleSource
 RegisteredCycleSource.createStartRequest
+RegisteredCycleSource.cycleSource: CycleSource<ID, P>
+RegisteredCycleSource.taskType: TaskType<P>
 RegisteredSchedule
 RegisteredSchedule.calculateLongestIdempotencyKeyLength
 RegisteredSchedule.createOccurrence
+RegisteredSchedule.creator: String
+RegisteredSchedule.name: String
+RegisteredSchedule.payload: P
+RegisteredSchedule.schedule: Schedule
+RegisteredSchedule.taskType: TaskType<P>
 RequestedResourceBlock
+RequestedResourceBlock.blockedUntil: Instant
+RequestedResourceBlock.name: String
+RequestedResourceBlock.reason: String
 RequiredColumnWidth
+RequiredColumnWidth.column: String
+RequiredColumnWidth.length: Int
+RequiredColumnWidth.severity: Severity
+RequiredColumnWidth.valueName: String
 ReservedCreatorCheck
 ReservedCreatorCheck.requireNotReserved
 ResourceBlock
+ResourceBlock.blockedAt: Instant
+ResourceBlock.blockedUntil: Instant
+ResourceBlock.name: String
+ResourceBlock.reason: String
 ResourceBlockColumnMapping
+ResourceBlockColumnMapping.blockedAt: String
+ResourceBlockColumnMapping.blockedUntil: String
+ResourceBlockColumnMapping.columnNames: List<String>
+ResourceBlockColumnMapping.name: String
+ResourceBlockColumnMapping.reason: String
 ResourceBlockSql
+ResourceBlockSql.block: String
+ResourceBlockSql.deleteExpired: String
+ResourceBlockSql.readActiveBlocks: String
+ResourceBlockSql.readBlocks: String
+ResourceBlockSql.unblock: String
 ResourceBlockStore
 ResourceBlockStore.block
 ResourceBlockStore.deleteExpired
@@ -803,10 +1775,26 @@ ResourceBlockStore.readActiveBlocks
 ResourceBlockStore.readBlocks
 ResourceBlockStore.unblock
 ResourceBlockTable
+ResourceBlockTable.columnMapping: ResourceBlockColumnMapping
+ResourceBlockTable.name: String
 ResourceExclusion
+ResourceExclusion.blockedPatterns: List<String>
+ResourceExclusion.fullResources: Set<String>
+ResourceExclusion.otherPatterns: List<String>
+ResourceExclusion.pausedPatterns: List<String>
 ResourceLimit
+ResourceLimit.maxRunning: Int
+ResourceLimit.name: String
 ResourceLimitColumnMapping
+ResourceLimitColumnMapping.columnNames: List<String>
+ResourceLimitColumnMapping.maxRunning: String
+ResourceLimitColumnMapping.name: String
 ResourceLimitSql
+ResourceLimitSql.acquireClaimLock: String
+ResourceLimitSql.readLimits: String
+ResourceLimitSql.removeLimit: String
+ResourceLimitSql.seedLimit: String
+ResourceLimitSql.setLimit: String
 ResourceLimitStore
 ResourceLimitStore.acquireClaimLock
 ResourceLimitStore.readLimits
@@ -814,13 +1802,35 @@ ResourceLimitStore.removeLimit
 ResourceLimitStore.seedLimit
 ResourceLimitStore.setLimit
 ResourceLimitTable
+ResourceLimitTable.columnMapping: ResourceLimitColumnMapping
+ResourceLimitTable.name: String
 ResourceLimitTracker
 ResourceLimitTracker.addClaim
 ResourceLimitTracker.createExclusion
+ResourceLimitTracker.fullResources
 ResourceLimitTracker.isAtLimit
+ResourceLimitTracker.limits
+ResourceLimitTracker.limits: List<ResourceLimit>
+ResourceLimitTracker.patterns
+ResourceLimitTracker.running
+ResourceLimitTracker.running: Map<String, Int>
 ResourceRate
+ResourceRate.maxStarts: Int
+ResourceRate.name: String
+ResourceRate.period: Duration
 ResourceRateColumnMapping
+ResourceRateColumnMapping.columnNames: List<String>
+ResourceRateColumnMapping.maxStarts: String
+ResourceRateColumnMapping.name: String
+ResourceRateColumnMapping.period: String
 ResourceRateSql
+ResourceRateSql.countStartsPerResource: String
+ResourceRateSql.deleteStartsBefore: String
+ResourceRateSql.readRates: String
+ResourceRateSql.recordStarts: String
+ResourceRateSql.removeRate: String
+ResourceRateSql.seedRate: String
+ResourceRateSql.setRate: String
 ResourceRateStore
 ResourceRateStore.countStartsPerResource
 ResourceRateStore.deleteStartsBefore
@@ -830,13 +1840,28 @@ ResourceRateStore.removeRate
 ResourceRateStore.seedRate
 ResourceRateStore.setRate
 ResourceRateTable
+ResourceRateTable.columnMapping: ResourceRateColumnMapping
+ResourceRateTable.name: String
 ResourceRateTracker
 ResourceRateTracker.addClaim
+ResourceRateTracker.addedStarts
+ResourceRateTracker.exhaustedResources
 ResourceRateTracker.findRate
 ResourceRateTracker.getExhaustedResources
 ResourceRateTracker.isExhausted
+ResourceRateTracker.patterns
+ResourceRateTracker.rates
+ResourceRateTracker.rates: List<ResourceRate>
+ResourceRateTracker.resourcesPerStart: List<String>
+ResourceRateTracker.startCountByResource
+ResourceRateTracker.startCounts: Map<String, Int>
 ResourceService
 ResourceService.block
+ResourceService.blockStore: ResourceBlockStore
+ResourceService.clock: Clock
+ResourceService.limitStore: ResourceLimitStore
+ResourceService.onBlocked: (name: String, blockedUntil: Instant, reason: String) -> Unit
+ResourceService.rateStore: ResourceRateStore
 ResourceService.readBlocks
 ResourceService.readLimits
 ResourceService.readRates
@@ -844,34 +1869,66 @@ ResourceService.removeLimit
 ResourceService.removeRate
 ResourceService.setLimit
 ResourceService.setRate
+ResourceService.taskStore: TaskStore<*>
 ResourceService.unblock
 ResourceStartColumnMapping
+ResourceStartColumnMapping.columnNames: List<String>
+ResourceStartColumnMapping.resource: String
+ResourceStartColumnMapping.startedAt: String
 ResourceStartTable
+ResourceStartTable.columnMapping: ResourceStartColumnMapping
+ResourceStartTable.name: String
 ResourceUnavailableException
+ResourceUnavailableException.cause: Throwable?
+ResourceUnavailableException.reason: String
+ResourceUnavailableException.resource: String?
+ResourceUnavailableException.unavailableUntil: Instant
 ResultProducingTaskHandler
 ResultProducingTaskHandler.handle
 Retention
 Retention.Archive
+Retention.Archive.archiveTable: String
+Retention.Archive.retentionPeriod: Duration
 Retention.ByStatus
+Retention.ByStatus.cancelled: Retention
+Retention.ByStatus.failed: Retention
+Retention.ByStatus.succeeded: Retention
 Retention.Delete
+Retention.Delete.retentionPeriod: Duration
 Retention.Keep
 Retention.archive
 Retention.byStatus
 Retention.delete
 Retention.keep
 RetentionRule
+RetentionRule.remove: (transaction: StoreTransaction, finishedBefore: Instant, limit: Int) -> Int
+RetentionRule.retentionPeriod: Duration
 RetryLaterException
+RetryLaterException.cause: Throwable?
+RetryLaterException.nextRunTime: Instant
+RetryLaterException.reason: String
 RetryPolicy
 RetryPolicy.calculateNextAttemptTime
 RuntimeSettingInsertRunner
+RuntimeSettingInsertRunner.failureLogLimiter
 RuntimeSettingInsertRunner.insertLimitsAndRates
 RuntimeSettingInsertRunner.insertRecurrences
+RuntimeSettingInsertRunner.log
 RuntimeSettingInsertRunner.runUntilSuccess
+RuntimeSettingInsertRunner.settingSeeder: RuntimeSettingSeeder<*>
+RuntimeSettingInsertRunner.workerId: String
+RuntimeSettingInsertRunner.workerOptions: WorkerOptions
 RuntimeSettingSeeder
+RuntimeSettingSeeder.declaredRecurrences: List<CycleRecurrenceSetting>
 RuntimeSettingSeeder.insertAll
 RuntimeSettingSeeder.insertLimitsAndRates
 RuntimeSettingSeeder.insertRecurrences
 RuntimeSettingSeeder.insertRecurrencesAndLogFailure
+RuntimeSettingSeeder.limitsSeeded
+RuntimeSettingSeeder.log
+RuntimeSettingSeeder.recurrencesSeeded
+RuntimeSettingSeeder.taskRegistry: TaskRegistry<ID>
+RuntimeSettingSeeder.taskStore: TaskStore<ID>
 Schedule
 Schedule.calculateNextFireTime
 Schedule.cron
@@ -883,10 +1940,35 @@ ScheduleOccurrencePlanner
 ScheduleOccurrencePlanner.ensureOpenOccurrence
 ScheduleOccurrencePlanner.ensureOpenOccurrenceAfterOutcome
 ScheduleOccurrencePlanner.readState
+ScheduleOccurrencePlanner.scheduleByCreator
+ScheduleOccurrencePlanner.schedules: List<RegisteredSchedule<*>>
+ScheduleOccurrencePlanner.taskStore: TaskStore<ID>
 ScheduleState
+ScheduleState.lastSucceededOccurrence: TaskRecord<ID>?
+ScheduleState.latestOccurrence: TaskRecord<ID>?
+ScheduleState.name: String
+ScheduleState.nextRunTime: Instant?
+ScheduleState.taskType: String
 SchemaCheckInput
+SchemaCheckInput.describesErrorsByDefault: Boolean
+SchemaCheckInput.expiredLockTextLength: Int
+SchemaCheckInput.fixedResourceNames: List<String>
+SchemaCheckInput.maxScheduleKeyLength: Int?
+SchemaCheckInput.payloadColumns: List<String>
+SchemaCheckInput.recurringTypes: List<String>
+SchemaCheckInput.scheduleCreators: List<String>
+SchemaCheckInput.seededLimitNames: List<String>
+SchemaCheckInput.seededRateNames: List<String>
+SchemaCheckInput.seededRecurrenceTypes: List<String>
+SchemaCheckInput.successorCreators: List<String>
+SchemaCheckInput.typeNames: Set<String>
+SchemaCheckInput.workerId: String
 SchemaFinding
 SchemaFinding.Severity
+SchemaFinding.column: String?
+SchemaFinding.message: String
+SchemaFinding.severity: Severity
+SchemaFinding.tableName: String
 SqlDialect
 SqlDialect.createCycleRecurrenceSql
 SqlDialect.createCycleSql
@@ -896,6 +1978,7 @@ SqlDialect.createResourceBlockSql
 SqlDialect.createResourceLimitSql
 SqlDialect.createResourceRateSql
 SqlDialect.createTaskSql
+SqlDialect.databaseTimeSql: String?
 SqlIdentifierQuoter
 SqlIdentifierQuoter.calculateSha256
 SqlIdentifierQuoter.calculateUtf8Size
@@ -906,6 +1989,7 @@ SqlIdentifierQuoter.quoteColumn
 SqlIdentifierQuoter.quoteDerivedName
 SqlIdentifierQuoter.quoteTable
 SqlParameterBinder
+SqlParameterBinder.lastParameterIndex
 SqlParameterBinder.setBoolean
 SqlParameterBinder.setId
 SqlParameterBinder.setIdArray
@@ -916,8 +2000,15 @@ SqlParameterBinder.setLong
 SqlParameterBinder.setPayload
 SqlParameterBinder.setString
 SqlParameterBinder.setStringArray
+SqlParameterBinder.stmt: PreparedStatement
 SqlType
+SqlType.ddl: String
+SqlType.javaType: Class<*>
 StoreClaimRequest
+StoreClaimRequest.lockedUntil: Instant
+StoreClaimRequest.now: Instant
+StoreClaimRequest.resourceExclusion: ResourceExclusion
+StoreClaimRequest.workerId: String
 StoreTransaction
 SuccessorCreatorUtils
 SuccessorCreatorUtils.formatCreator
@@ -926,6 +2017,7 @@ TaskColumnMapping
 TaskColumnMapping.Builder
 TaskColumnMapping.Builder.attempts
 TaskColumnMapping.Builder.build
+TaskColumnMapping.Builder.columnMapping: TaskColumnMapping
 TaskColumnMapping.Builder.correlationId
 TaskColumnMapping.Builder.createdAt
 TaskColumnMapping.Builder.createdBy
@@ -950,28 +2042,90 @@ TaskColumnMapping.Builder.status
 TaskColumnMapping.Builder.statusReason
 TaskColumnMapping.Builder.type
 TaskColumnMapping.Builder.version
+TaskColumnMapping.attempts: String
 TaskColumnMapping.builder
+TaskColumnMapping.columnNames: List<String>
+TaskColumnMapping.correlationId: String
+TaskColumnMapping.createdAt: String
+TaskColumnMapping.createdBy: String
+TaskColumnMapping.finishedAt: String
+TaskColumnMapping.id: String
+TaskColumnMapping.idempotencyKey: String
+TaskColumnMapping.lane: String
+TaskColumnMapping.lastError: String
+TaskColumnMapping.lockedBy: String
+TaskColumnMapping.lockedUntil: String
+TaskColumnMapping.parentId: String
+TaskColumnMapping.payloadVersion: String
+TaskColumnMapping.preview: String
+TaskColumnMapping.priority: String
+TaskColumnMapping.provenance: String
+TaskColumnMapping.resource: String
+TaskColumnMapping.result: String
+TaskColumnMapping.resumedAt: String
+TaskColumnMapping.resumedBy: String
+TaskColumnMapping.runAt: String
+TaskColumnMapping.status: String
+TaskColumnMapping.statusReason: String
 TaskColumnMapping.toBuilder
+TaskColumnMapping.type: String
+TaskColumnMapping.version: String
 TaskContext
 TaskContext.Builder
 TaskContext.Builder.attempt
+TaskContext.Builder.attempt: Int
 TaskContext.Builder.build
+TaskContext.Builder.claimedAt: Instant
 TaskContext.Builder.correlationId
+TaskContext.Builder.correlationId: String?
 TaskContext.Builder.createdAt
+TaskContext.Builder.createdAt: Instant
 TaskContext.Builder.createdBy
+TaskContext.Builder.createdBy: String?
 TaskContext.Builder.deadline
+TaskContext.Builder.deadline: Instant?
 TaskContext.Builder.dueAt
+TaskContext.Builder.dueAt: Instant
+TaskContext.Builder.id: ID
 TaskContext.Builder.lane
+TaskContext.Builder.lane: String?
 TaskContext.Builder.parentId
+TaskContext.Builder.parentId: ID?
 TaskContext.Builder.priority
+TaskContext.Builder.priority: Int
 TaskContext.Builder.resource
+TaskContext.Builder.resource: String?
+TaskContext.Builder.type: String
 TaskContext.addCycleStart
 TaskContext.addFollowUp
 TaskContext.addProvenance
+TaskContext.addedProvenance
+TaskContext.attempt: Int
 TaskContext.builder
+TaskContext.claimedAt: Instant
+TaskContext.collectedFollowUps
+TaskContext.correlationId: String?
+TaskContext.createdAt: Instant
+TaskContext.createdBy: String?
+TaskContext.cycleId: ID?
+TaskContext.cycleStarts: List<CycleStartRequest<ID, *>>
+TaskContext.deadline: Instant?
+TaskContext.dueAt: Instant
 TaskContext.enqueue
+TaskContext.followUpFactory: HandlerFollowUpFactory<ID>?
+TaskContext.followUps: List<NewTask<ID>>
+TaskContext.id: ID
+TaskContext.lane: String?
+TaskContext.parentId: ID?
+TaskContext.priority: Int
+TaskContext.provenance: Map<String, String>
+TaskContext.resource: String?
 TaskContext.startCycle
+TaskContext.startedCycles
+TaskContext.type: String
 TaskCursor
+TaskCursor.createdAt: Instant
+TaskCursor.id: Any
 TaskHandler
 TaskHandler.handle
 TaskInterceptor
@@ -979,8 +2133,13 @@ TaskInterceptor.intercept
 TaskInterceptorRunner
 TaskInterceptorRunner.callInterceptor
 TaskInterceptorRunner.formatInterceptorName
+TaskInterceptorRunner.handlerCall: suspend () -> ValidatedTaskResult
+TaskInterceptorRunner.handlerException: Throwable?
+TaskInterceptorRunner.interceptors: List<TaskInterceptor<ID>>
 TaskInterceptorRunner.run
 TaskInterceptorRunner.runHandler
+TaskInterceptorRunner.taskContext: TaskContext<ID>
+TaskInterceptorRunner.validatedResult: ValidatedTaskResult?
 TaskListener
 TaskListener.onClaimed
 TaskListener.onCycleFinished
@@ -1001,11 +2160,20 @@ TaskListener.onRetentionApplied
 TaskListener.onRetryScheduled
 TaskListener.onSucceeded
 TaskPromoter
+TaskPromoter.batchSize: Int
+TaskPromoter.failedBatchIds: List<ID>
+TaskPromoter.isAtBound: Boolean
+TaskPromoter.log
 TaskPromoter.logFailedPoll
 TaskPromoter.promote
+TaskPromoter.refusedAtById
 TaskPromoter.restartTimeAside
 TaskPromoter.setAside
+TaskPromoter.setAsideFor: Duration
 TaskPromoter.takeFailedBatch
+TaskPromoter.taskStore: TaskStore<ID>
+TaskPromoter.timeoutTraceLoggedAt: Instant?
+TaskPromoter.workerId: String
 TaskQuery
 TaskQuery.Builder
 TaskQuery.Builder.build
@@ -1016,80 +2184,190 @@ TaskQuery.Builder.cycle
 TaskQuery.Builder.lane
 TaskQuery.Builder.limit
 TaskQuery.Builder.parentId
+TaskQuery.Builder.query: TaskQuery
 TaskQuery.Builder.statuses
 TaskQuery.Builder.types
 TaskQuery.builder
 TaskQuery.continueAfter
+TaskQuery.correlationId: String?
+TaskQuery.createdBy: String?
+TaskQuery.cursor: TaskCursor?
+TaskQuery.lane: String?
+TaskQuery.limit: Int
+TaskQuery.parentId: Any?
+TaskQuery.statuses: Set<TaskStatus>
 TaskQuery.toBuilder
+TaskQuery.types: Set<String>
 TaskRecord
 TaskRecord.Builder
 TaskRecord.Builder.attempts
+TaskRecord.Builder.attempts: Int
 TaskRecord.Builder.build
 TaskRecord.Builder.correlationId
+TaskRecord.Builder.correlationId: String?
+TaskRecord.Builder.createdAt: Instant
 TaskRecord.Builder.createdBy
+TaskRecord.Builder.createdBy: String?
 TaskRecord.Builder.finishedAt
+TaskRecord.Builder.finishedAt: Instant?
+TaskRecord.Builder.id: ID
 TaskRecord.Builder.idempotencyKey
+TaskRecord.Builder.idempotencyKey: String?
 TaskRecord.Builder.lane
+TaskRecord.Builder.lane: String?
 TaskRecord.Builder.lastError
+TaskRecord.Builder.lastError: String?
 TaskRecord.Builder.lockedBy
+TaskRecord.Builder.lockedBy: String?
 TaskRecord.Builder.lockedUntil
+TaskRecord.Builder.lockedUntil: Instant?
 TaskRecord.Builder.parentId
+TaskRecord.Builder.parentId: ID?
 TaskRecord.Builder.payload
+TaskRecord.Builder.payload: Map<String, Any?>
 TaskRecord.Builder.payloadVersion
+TaskRecord.Builder.payloadVersion: Int
 TaskRecord.Builder.preview
+TaskRecord.Builder.preview: String?
 TaskRecord.Builder.priority
+TaskRecord.Builder.priority: Int
 TaskRecord.Builder.provenance
+TaskRecord.Builder.provenance: Map<String, String>
 TaskRecord.Builder.resource
+TaskRecord.Builder.resource: String?
 TaskRecord.Builder.result
+TaskRecord.Builder.result: String?
 TaskRecord.Builder.resumedAt
+TaskRecord.Builder.resumedAt: Instant?
 TaskRecord.Builder.resumedBy
+TaskRecord.Builder.resumedBy: String?
 TaskRecord.Builder.runAt
+TaskRecord.Builder.runAt: Instant
+TaskRecord.Builder.status: TaskStatus
 TaskRecord.Builder.statusReason
+TaskRecord.Builder.statusReason: String?
+TaskRecord.Builder.type: String
 TaskRecord.Builder.version
+TaskRecord.Builder.version: Long
+TaskRecord.attempts: Int
 TaskRecord.builder
+TaskRecord.correlationId: String?
+TaskRecord.createdAt: Instant
+TaskRecord.createdBy: String?
+TaskRecord.finishedAt: Instant?
+TaskRecord.id: ID
+TaskRecord.idempotencyKey: String?
+TaskRecord.lane: String?
+TaskRecord.lastError: String?
+TaskRecord.lockedBy: String?
+TaskRecord.lockedUntil: Instant?
+TaskRecord.parentId: ID?
+TaskRecord.payload: Map<String, Any?>
+TaskRecord.payloadVersion: Int
+TaskRecord.preview: String?
+TaskRecord.priority: Int
+TaskRecord.provenance: Map<String, String>
+TaskRecord.resource: String?
+TaskRecord.result: String?
+TaskRecord.resumedAt: Instant?
+TaskRecord.resumedBy: String?
+TaskRecord.runAt: Instant
+TaskRecord.status: TaskStatus
+TaskRecord.statusReason: String?
+TaskRecord.type: String
+TaskRecord.version: Long
 TaskRegistry
 TaskRegistry.HandlerRegistration
 TaskRegistry.HandlerRegistration.createResultRunner
 TaskRegistry.HandlerRegistration.run
+TaskRegistry.HandlerRegistration.run: suspend (TaskContext<ID>, P) -> ValidatedTaskResult
+TaskRegistry.HandlerRegistration.taskType: TaskType<P>
+TaskRegistry.batchSizeByTaskType: Map<String, Int>
 TaskRegistry.calculateNextAttemptTime
+TaskRegistry.cycleSources: Map<String, RegisteredCycleSource<ID, *>>
+TaskRegistry.cycleSuccessors: Map<String, List<CycleSuccessorRule>>
+TaskRegistry.describesErrorsByDefault: Boolean
 TaskRegistry.formatLastError
 TaskRegistry.getRegistration
+TaskRegistry.interceptors: List<TaskInterceptor<ID>>
 TaskRegistry.isRegistered
+TaskRegistry.lastErrorFormatter: LastErrorFormatter
+TaskRegistry.log
+TaskRegistry.registrationByTaskType: Map<String, HandlerRegistration<ID, *>>
 TaskRegistry.requireRegistered
 TaskRegistry.requireSufficientLockTimeout
 TaskRegistry.resolveExecutionTimeout
 TaskRegistry.resolveRefusedWriteRetryPeriod
 TaskRegistry.run
+TaskRegistry.schedules: List<RegisteredSchedule<*>>
+TaskRegistry.taskTypes: List<TaskType<*>>
+TaskRegistry.typeNames: Set<String>
 TaskResourceAssignment
 TaskResourceAssignment.Fixed
+TaskResourceAssignment.Fixed.maxRunning: Int?
+TaskResourceAssignment.Fixed.maxStarts: Int?
+TaskResourceAssignment.Fixed.name: String
+TaskResourceAssignment.Fixed.period: Duration?
 TaskResourceAssignment.FromPayload
+TaskResourceAssignment.FromPayload.deriveResource: (P) -> String?
+TaskResourceAssignment.FromPayload.maxRunning: Int?
+TaskResourceAssignment.FromPayload.maxStarts: Int?
+TaskResourceAssignment.FromPayload.pattern: String?
+TaskResourceAssignment.FromPayload.period: Duration?
+TaskResourceAssignment.FromPayload.resolveResource: (P) -> String?
 TaskResourceAssignment.None
+TaskResourceAssignment.defaultLimit: ResourceLimit?
+TaskResourceAssignment.defaultRate: ResourceRate?
 TaskResourceAssignment.fixed
 TaskResourceAssignment.fromPayload
 TaskResourceAssignment.none
 TaskResourceAssignment.resolveResource
 TaskResultConfig
 TaskResultConfig.forJson
+TaskResultConfig.resultCodec: PayloadCodec<R>
+TaskResultConfig.resultValidator: TaskResultValidator<P, R>
 TaskResultValidator
 TaskResultValidator.validate
 TaskResultVerdict
 TaskResultVerdict.Accept
 TaskResultVerdict.Reject
+TaskResultVerdict.Reject.reason: String
 TaskResultVerdict.accept
 TaskResultVerdict.reject
 TaskRunOutcome
 TaskRunOutcome.Blocked
+TaskRunOutcome.Blocked.reason: String
 TaskRunOutcome.Deferred
+TaskRunOutcome.Deferred.reason: String
+TaskRunOutcome.Deferred.runAt: Instant
 TaskRunOutcome.Failed
+TaskRunOutcome.Failed.error: String
 TaskRunOutcome.HandedOver
+TaskRunOutcome.HandedOver.reason: String
 TaskRunOutcome.Rejected
+TaskRunOutcome.Rejected.reason: String
+TaskRunOutcome.Rejected.result: String?
 TaskRunOutcome.Retry
+TaskRunOutcome.Retry.error: String
+TaskRunOutcome.Retry.runAt: Instant
 TaskRunOutcome.Succeeded
+TaskRunOutcome.Succeeded.result: String?
+TaskRunOutcome.provenance: Map<String, String>
 TaskRunner
 TaskRunner.HeartbeatState
 TaskRunner.HeartbeatState.cancel
+TaskRunner.HeartbeatState.heartbeatJob: Job
+TaskRunner.HeartbeatState.isRecordingOutcome: Boolean
+TaskRunner.HeartbeatState.isTaskTakenAway: Boolean
+TaskRunner.cancelledTaskLockExtender
+TaskRunner.clock: Clock
+TaskRunner.decisionMapper
 TaskRunner.evaluateFailure
 TaskRunner.evaluateResult
+TaskRunner.leftOutPayloadReader
+TaskRunner.lockWaitRetryRunner
+TaskRunner.log
+TaskRunner.outcomeWriter
 TaskRunner.recordOutcome
 TaskRunner.refreshLock
 TaskRunner.release
@@ -1098,53 +2376,132 @@ TaskRunner.reportOutcome
 TaskRunner.runAndLogFailure
 TaskRunner.runWithHeartbeat
 TaskRunner.startHeartbeat
+TaskRunner.storeWithoutTimeLimit: TaskStore<ID>
+TaskRunner.taskListener: TaskListener<ID>
+TaskRunner.taskRegistry: TaskRegistry<ID>
+TaskRunner.taskStore
+TaskRunner.workerId: String
+TaskRunner.workerOptions: WorkerOptions
 TaskSql
 TaskSql.Builder
 TaskSql.Builder.archiveFinished
+TaskSql.Builder.archiveFinished: (archiveTable: String) -> String
 TaskSql.Builder.build
 TaskSql.Builder.claim
+TaskSql.Builder.claim: String
 TaskSql.Builder.claimFromLane
+TaskSql.Builder.claimFromLane: String
 TaskSql.Builder.claimWithoutLane
+TaskSql.Builder.claimWithoutLane: String
 TaskSql.Builder.countRunningPerResource
+TaskSql.Builder.countRunningPerResource: String
 TaskSql.Builder.defer
+TaskSql.Builder.defer: String
 TaskSql.Builder.deleteFinished
+TaskSql.Builder.deleteFinished: String
 TaskSql.Builder.extendCancelledTaskLock
+TaskSql.Builder.extendCancelledTaskLock: String
 TaskSql.Builder.extendLock
+TaskSql.Builder.extendLock: String
 TaskSql.Builder.find
+TaskSql.Builder.find: String
 TaskSql.Builder.findClaimIndex
+TaskSql.Builder.findClaimIndex: String?
 TaskSql.Builder.findIdByKey
+TaskSql.Builder.findIdByKey: String
 TaskSql.Builder.finish
+TaskSql.Builder.finish: String
 TaskSql.Builder.insert
+TaskSql.Builder.insert: String
 TaskSql.Builder.insertWithId
+TaskSql.Builder.insertWithId: String
 TaskSql.Builder.lockDueIds
+TaskSql.Builder.lockDueIds: String
 TaskSql.Builder.lockSchedule
+TaskSql.Builder.lockSchedule: String
 TaskSql.Builder.lockTasksWithExpiredLock
+TaskSql.Builder.lockTasksWithExpiredLock: String
 TaskSql.Builder.move
+TaskSql.Builder.move: (toStatus: TaskStatus) -> String
 TaskSql.Builder.promote
+TaskSql.Builder.promote: String
 TaskSql.Builder.readBacklog
+TaskSql.Builder.readBacklog: String
 TaskSql.Builder.readDueGroups
+TaskSql.Builder.readDueGroups: String
 TaskSql.Builder.readFirstDueGroups
+TaskSql.Builder.readFirstDueGroups: String?
 TaskSql.Builder.readPayload
+TaskSql.Builder.readPayload: String
 TaskSql.Builder.releaseClaim
+TaskSql.Builder.releaseClaim: String
 TaskSql.Builder.replaceWaiting
+TaskSql.Builder.replaceWaiting: String?
 TaskSql.Builder.resume
+TaskSql.Builder.resume: String
 TaskSql.Builder.resumeLane
+TaskSql.Builder.resumeLane: String
 TaskSql.Builder.search
+TaskSql.Builder.search: (query: TaskQuery) -> String
+TaskSql.Builder.taskSql: TaskSql
 TaskSql.Builder.unlockCancelled
+TaskSql.Builder.unlockCancelled: String
 TaskSql.Builder.unlockExpiredCancelled
+TaskSql.Builder.unlockExpiredCancelled: String
+TaskSql.archiveFinished: (archiveTable: String) -> String
+TaskSql.claim: String
+TaskSql.claimFromLane: String
+TaskSql.claimWithoutLane: String
+TaskSql.countRunningPerResource: String
+TaskSql.defer: String
+TaskSql.deleteFinished: String
+TaskSql.extendCancelledTaskLock: String
+TaskSql.extendLock: String
+TaskSql.find: String
+TaskSql.findClaimIndex: String?
+TaskSql.findIdByKey: String
+TaskSql.finish: String
+TaskSql.insert: String
+TaskSql.insertWithId: String
+TaskSql.lockDueIds: String
+TaskSql.lockSchedule: String
+TaskSql.lockTasksWithExpiredLock: String
+TaskSql.move: (toStatus: TaskStatus) -> String
+TaskSql.promote: String
+TaskSql.readBacklog: String
+TaskSql.readDueGroups: String
+TaskSql.readFirstDueGroups: String?
+TaskSql.readPayload: String
+TaskSql.releaseClaim: String
+TaskSql.replaceWaiting: String?
+TaskSql.resume: String
+TaskSql.resumeLane: String
+TaskSql.search: (query: TaskQuery) -> String
 TaskSql.toBuilder
+TaskSql.unlockCancelled: String
+TaskSql.unlockExpiredCancelled: String
 TaskStatus
 TaskStatus.Kind
+TaskStatus.isFinished: Boolean
+TaskStatus.kind: Kind
 TaskStatusTransitionUtils
+TaskStatusTransitionUtils.allowedTransitions: Map<TaskStatus, Set<TaskStatus>>
+TaskStatusTransitionUtils.cancellableStatuses: Set<TaskStatus>
+TaskStatusTransitionUtils.completableStatuses: Set<TaskStatus>
 TaskStatusTransitionUtils.getTargetsFrom
+TaskStatusTransitionUtils.holdableStatuses: Set<TaskStatus>
 TaskStatusTransitionUtils.isAllowed
+TaskStatusTransitionUtils.restartableStatuses: Set<TaskStatus>
 TaskStatusTransitionUtils.toUnmodifiableSet
 TaskStore
 TaskStore.archiveFinished
 TaskStore.claim
 TaskStore.claimFromGroup
 TaskStore.countRunningPerResource
+TaskStore.cycleRecurrences: CycleRecurrenceStore?
+TaskStore.cycles: CycleStore<ID>?
 TaskStore.deleteFinished
+TaskStore.executionTimeouts: ExecutionTimeoutStore?
 TaskStore.extendCancelledTaskLock
 TaskStore.extendLock
 TaskStore.find
@@ -1155,6 +2512,7 @@ TaskStore.lockDueIds
 TaskStore.lockSchedule
 TaskStore.lockTasksWithExpiredLock
 TaskStore.move
+TaskStore.pauses: PauseStore?
 TaskStore.promote
 TaskStore.readBacklog
 TaskStore.readDatabaseTime
@@ -1163,6 +2521,9 @@ TaskStore.readIsolationLevel
 TaskStore.readPayload
 TaskStore.releaseClaim
 TaskStore.requireAllFinished
+TaskStore.resourceBlocks: ResourceBlockStore?
+TaskStore.resourceLimits: ResourceLimitStore?
+TaskStore.resourceRates: ResourceRateStore?
 TaskStore.resume
 TaskStore.resumeLane
 TaskStore.runAfterCommit
@@ -1173,46 +2534,113 @@ TaskStore.unlockCancelled
 TaskStore.unlockExpiredCancelled
 TaskStore.wrapConnection
 TaskTable
+TaskTable.columnMapping: TaskColumnMapping
+TaskTable.idType: IdType<ID>
 TaskTable.invoke
+TaskTable.name: String
 TaskType
 TaskType.Builder
 TaskType.Builder.build
 TaskType.Builder.claimBatchSize
+TaskType.Builder.claimBatchSize: Int
 TaskType.Builder.duplicateKeyAction
+TaskType.Builder.duplicateKeyAction: DuplicateKeyAction
 TaskType.Builder.executionTimeout
+TaskType.Builder.executionTimeout: Duration?
 TaskType.Builder.holdOnEnqueueRule
+TaskType.Builder.holdOnEnqueueRule: HoldOnEnqueueRule<P>
 TaskType.Builder.name
+TaskType.Builder.name: String
+TaskType.Builder.payloadMapping: PayloadMapping<P>
 TaskType.Builder.payloadMigrator
 TaskType.Builder.payloadMigrators
 TaskType.Builder.preview
+TaskType.Builder.preview: ((P) -> String)?
 TaskType.Builder.refusedWriteRetryPeriod
+TaskType.Builder.refusedWriteRetryPeriod: Duration?
 TaskType.Builder.resource
+TaskType.Builder.resource: TaskResourceAssignment<P>
 TaskType.Builder.retention
+TaskType.Builder.retention: Retention
 TaskType.Builder.retryPolicy
+TaskType.Builder.retryPolicy: RetryPolicy
 TaskType.Builder.version
+TaskType.Builder.version: Int
 TaskType.builder
+TaskType.claimBatchSize: Int
+TaskType.columnNames: Set<String>
 TaskType.decode
+TaskType.duplicateKeyAction: DuplicateKeyAction
 TaskType.encode
+TaskType.executionTimeout: Duration?
+TaskType.holdOnEnqueueRule: HoldOnEnqueueRule<P>
 TaskType.migratePayload
+TaskType.name: String
+TaskType.payloadMapping: PayloadMapping<P>
+TaskType.payloadMigrators: Map<Int, PayloadMigrator>
+TaskType.preview: ((P) -> String)?
+TaskType.refusedWriteRetryPeriod: Duration?
+TaskType.resource: TaskResourceAssignment<P>
+TaskType.retention: Retention
+TaskType.retryPolicy: RetryPolicy
 TaskType.toBuilder
+TaskType.version: Int
 TaskType.withColumnPayload
 TaskType.withJsonPayload
 TimeLimitedTaskStore
+TimeLimitedTaskStore.inner: TaskStore<ID>
+TimeLimitedTaskStore.limit: TransactionTimeLimit
 TimeLimitedTaskStore.of
 TransactionTimeLimit
+TransactionTimeLimit.duration: Duration
 UnsupportedPayloadVersionException
+UnsupportedPayloadVersionException.cause: Throwable?
+UnsupportedPayloadVersionException.storedVersion: Int
+UnsupportedPayloadVersionException.supportedVersion: Int
+UnsupportedPayloadVersionException.taskType: String
 ValidatedTaskResult
+ValidatedTaskResult.result: String?
+ValidatedTaskResult.verdict: TaskResultVerdict
 Worker
 Worker.awaitWork
+Worker.claimReleaseWriter
 Worker.claimTasks
+Worker.clock: Clock
+Worker.clockMonitor
+Worker.cyclePass
+Worker.expiredLockPass
+Worker.expiredLockRecorder
+Worker.failureLogLimiter
+Worker.handlerEndSignal
+Worker.handlerPermits
+Worker.hasPromotedFullBatch
+Worker.isolationLevelCheck
+Worker.log
+Worker.maintenancePass
+Worker.pauseLogWriter
+Worker.pauseReader
 Worker.pollAndLogFailure
 Worker.pollInOneTransaction
+Worker.pollInterval
+Worker.pollTracker
 Worker.pollWithRepeats
+Worker.promotionRepairPassFactory
 Worker.reservePermits
 Worker.run
 Worker.runClaimLoop
 Worker.runPending
+Worker.startedAt
+Worker.state: WorkerState
 Worker.stopHandlers
+Worker.storeWithoutTimeLimit: TaskStore<ID>
+Worker.taskListener: TaskListener<ID>
+Worker.taskPromoter
+Worker.taskRegistry: TaskRegistry<ID>
+Worker.taskRunner
+Worker.taskStore
+Worker.timeoutReader
+Worker.workerId: String
+Worker.workerOptions: WorkerOptions
 WorkerOptions
 WorkerOptions.Builder
 WorkerOptions.Builder.build
@@ -1228,14 +2656,42 @@ WorkerOptions.Builder.parallelism
 WorkerOptions.Builder.pollInterval
 WorkerOptions.Builder.promotionBatchSize
 WorkerOptions.Builder.refusedWriteRetryPeriod
+WorkerOptions.Builder.refusedWriteRetryPeriod: Duration?
 WorkerOptions.Builder.retentionBatchSize
 WorkerOptions.Builder.shutdownTimeout
 WorkerOptions.Builder.transactionTimeout
 WorkerOptions.Builder.wakeUpStrategy
+WorkerOptions.Builder.workerOptions: WorkerOptions
+WorkerOptions.allowedClockDifference: Duration
 WorkerOptions.builder
+WorkerOptions.claimStrategy: ClaimStrategy
+WorkerOptions.clockTolerance: Duration?
+WorkerOptions.cycleInterval: Duration?
+WorkerOptions.cyclePassInterval: Duration
+WorkerOptions.executionTimeout: Duration
+WorkerOptions.failureLogInterval: Duration
+WorkerOptions.givenRefusedWriteRetryPeriod: Duration?
+WorkerOptions.heartbeatInterval: Duration
+WorkerOptions.lockTimeout: Duration
+WorkerOptions.maintenanceInterval: Duration
+WorkerOptions.parallelism: Int
+WorkerOptions.pollInterval: Duration
+WorkerOptions.promotionBatchSize: Int
+WorkerOptions.refusedWriteRetryPeriod: Duration
+WorkerOptions.refusedWriteRetryPeriod: Duration?
 WorkerOptions.resolveDefaultTransactionTimeout
+WorkerOptions.retentionBatchSize: Int
+WorkerOptions.shutdownTimeout: Duration
 WorkerOptions.toBuilder
+WorkerOptions.transactionTimeLimit: TransactionTimeLimit?
+WorkerOptions.transactionTimeout: Duration?
+WorkerOptions.wakeUpStrategy: WorkerWakeUpStrategy
 WorkerState
+WorkerState.lastPollSucceededAt: Instant?
+WorkerState.openPollDuration: Duration
+WorkerState.pollInterval: Duration
+WorkerState.startedAt: Instant
+WorkerState.workerId: String
 WorkerWakeUpStrategy
 WorkerWakeUpStrategy.await
 asComparable
@@ -1253,6 +2709,7 @@ formatForLog
 getInstant
 isDueForPromotion
 isFinalOutcome
+jdbc: Connection
 logFailure
 promoteDueRows
 readPayload

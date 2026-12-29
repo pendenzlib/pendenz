@@ -15,9 +15,14 @@ class DeclaredName(
     val modifiers: Set<String>,
     /** Whether a function stands directly in a companion object. */
     val isInCompanion: Boolean,
-    /** The parameters of the primary constructor when it has no modifier or `public`; 0 for a function. */
-    val openConstructorSize: Int,
+    /** The parameters of the primary constructor or of the function, in their order. */
+    val parameters: List<DeclaredParameter>,
+    /** Whether the primary constructor has no modifier or `public`; false for a function. */
+    val isConstructorOpen: Boolean,
 ) {
+    /** The number of parameters of a primary constructor that has no modifier or `public`; 0 otherwise. */
+    val openConstructorSize: Int get() = if (isConstructorOpen) parameters.size else 0
+
     val isType: Boolean get() = kind != DeclarationKind.FUNCTION
 
     val isTopLevel: Boolean get() = outerTypes.isEmpty()

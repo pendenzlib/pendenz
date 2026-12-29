@@ -44,7 +44,8 @@ with `git add -f`. Versioned files never link to anything in it.
 
 The rules hold for every visibility. ADR 0070 (types and functions) and
 ADR 0071 (properties, parameters and constants) give the lists and the
-reasons, ADR 0082 the rules for nested types, files and first words;
+reasons, ADR 0082 the rules for nested types, files and first words, ADR
+0088 those for fields and local values;
 `NameRulesTest` checks what the source text shows exactly.
 
 - A type name is a noun phrase in the singular. Its last word comes from
@@ -70,7 +71,7 @@ reasons, ADR 0082 the rules for nested types, files and first words;
   `@Bean` functions. The verbs are listed in `NameRules.VERBS`; a new one
   is added there and to the table of ADR 0070. `Or` joins no two
   behaviours; the only `Or` is `...OrNull`.
-- `names/<module>.txt` lists the types and functions of a module.
+- `names/<module>.txt` lists the types, functions and fields of a module.
   `./gradlew namesDump` writes it. Before a commit adds lines to it, they
   are read blind, as the skill `name-review` describes.
 - A public yes/no begins with `is`. A point in time is a participle with
@@ -78,8 +79,18 @@ reasons, ADR 0082 the rules for nested types, files and first words;
   `Count`, `Size` or `Limit` or begins with `max`/`min`. No preposition
   or question word alone (`from`, `to`, `at`, `what`), no abbreviation
   (`transaction`, not `tx`; `exception`, not `e`).
-- A field that holds something that does something has the name of its
-  type: `failureLogLimiter`, `operationRunner`.
+- A field says of what it is, not only its role: `taskStore`,
+  `workerOptions`, `failureLogLimiter`, not `store`, `options`,
+  `limiter`. The words in front come from the type; two fields of one
+  type say what tells them apart. A parameter of a function may be
+  `store`.
+- No participle and no adjective alone, for fields, parameters and local
+  values: `deletedBlockCount`, `claimedTasks`, `isReplaced`, not
+  `deleted`, `claimed`, `replaced`. The name agrees with the type.
+- A field that holds a task type or its name is `taskType`, several are
+  `taskTypes`; so is a function parameter that holds the name as a
+  `String`. `type` stays where it is the type of the task itself, as in
+  `TaskRecord` and `TaskContext`.
 - A name outside the code follows the same rules in the form of its
   medium (ADR 0072, ADR 0073): a configuration key in kebab-case with
   the name of its option, a meter name with dots, a tool and a column

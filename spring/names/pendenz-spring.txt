@@ -1,5 +1,10 @@
 SpringConnectionProvider
+SpringConnectionProvider.dataSource: DataSource
+SpringConnectionProvider.dataSourceConnectionProvider
+SpringConnectionProvider.dispatcher: CoroutineDispatcher
 SpringConnectionProvider.runInActiveTransaction
+SpringConnectionProvider.transactionManager: PlatformTransactionManager
+SpringConnectionProvider.transactionalDataSource: DataSource
 SpringConnectionProvider.unwrapTransactionAwareness
 TransactionManagerCheck
 TransactionManagerCheck.JpaUtils
@@ -7,4 +12,5 @@ TransactionManagerCheck.JpaUtils.getDataSource
 TransactionManagerCheck.JpaUtils.isJpa
 TransactionManagerCheck.check
 TransactionManagerCheck.findManagedDataSource
+TransactionManagerCheck.isJpaPresent
 TransactionManagerCheck.resolveTargetDataSource

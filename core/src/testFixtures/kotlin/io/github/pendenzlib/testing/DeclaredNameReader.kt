@@ -1,13 +1,14 @@
 package io.github.pendenzlib.testing
 
 /**
- * Reads the types and functions of a source file with the types around them. What stands in the body of a
- * function, of a property or of an anonymous object is local and left out.
+ * Reads the types, functions and properties of a source file with the types around them. A type
+ * or function in the body of a function, of a property or of an anonymous object is local and left out.
  */
 object DeclaredNameReader {
     private val typeHeader =
         Regex("""(?<!:)\b(companion\s+object|class|interface|object|typealias)\b[ \t]*([A-Za-z_]\w*)?""")
     private val functionHeader = Regex("""\bfun\s+(?!interface\b)""")
+    private val propertyHeader = Regex("""\b(val|var)\s+(?!\()""")
     private val fileClassName = Regex("""@file:JvmName\("(\w+)"\)""")
     private val identifier = Regex("""[A-Za-z_]\w*""")
     private val constructorStart =
@@ -16,7 +17,8 @@ object DeclaredNameReader {
         Regex(
             """@[\w.:]+(\s*\(([^()]|\([^()]*\))*\))?|\b(public|internal|private|protected|""" +
                 """override|suspend|inline|open|""" +
-                """abstract|final|operator|infix|tailrec|external|data|sealed|enum|annotation|value|inner|fun)\b""",
+                """abstract|final|operator|infix|tailrec|external|data|sealed|enum|annotation|value|inner|fun|""" +
+                """const|lateinit)\b""",
         )
     private val modifiersAtEnd = Regex("""((${modifierWord.pattern})\s+)+$""")
 
@@ -27,6 +29,41 @@ object DeclaredNameReader {
         val code = KotlinCodeText(source.lines.joinToString("\n"))
         val types = readTypes(code.text)
         return (createTypeNames(code, types) + createFunctionNames(code, types)).sortedBy { it.line }
+    }
+
+    /** The properties and local values declared with `val` or `var`, without parameters and destructured ones. */
+    fun readProperties(source: SourceFile): List<DeclaredProperty> {
+        val text = KotlinCodeText(source.lines.joinToString("\n")).text
+        val types = readTypes(text)
+        val parameterOffsets = types.flatMap { it.parameters }.map { it.offset }.toSet()
+        return propertyHeader
+            .findAll(text)
+            .mapNotNull { match ->
+                val (offset, name) = readPropertyName(text, match.range.last + 1) ?: return@mapNotNull null
+                val typeStart = offset + name.length
+                val hasType = text.startsWith(":", typeStart)
+                DeclaredProperty(
+                    name = name,
+                    type = if (hasType) ParameterListReader.readType(text, typeStart + 1, text.length) else "",
+                    outerTypes = getOuterTypes(types, offset).filter { !it.isCompanion }.mapNotNull { it.name },
+                    offset = offset,
+                    modifiers = readModifiers(text, match.range.first),
+                    isLocal = isLocal(text, types, offset),
+                )
+            }.filter { it.offset !in parameterOffsets }
+            .toList()
+    }
+
+    /** The name of the property declared from [start], after `val` or `var`, and where it stands. */
+    private fun readPropertyName(
+        text: String,
+        start: Int,
+    ): Pair<Int, String>? {
+        val end = text.indexOfAny(charArrayOf(':', '=', '\n', '{'), start).takeIf { it >= 0 } ?: text.length
+        val header = text.substring(start, end).substringBefore(" by ").substringBefore(" get()")
+        val withoutTypeParameters = if (header.trimStart().startsWith("<")) header.substringAfter(">") else header
+        val name = identifier.findAll(withoutTypeParameters).lastOrNull() ?: return null
+        return start + (header.length - withoutTypeParameters.length) + name.range.first to name.value
     }
 
     /** The name `@file:JvmName` gives the class of the top-level functions, with its line; null without one. */
@@ -43,7 +80,8 @@ object DeclaredNameReader {
         val supertypes: String,
         val body: IntRange,
         val modifiers: Set<String>,
-        val openConstructorSize: Int,
+        val parameters: List<DeclaredParameter>,
+        val isConstructorOpen: Boolean,
     ) {
         val isCompanion: Boolean = keyword.startsWith("companion")
     }
@@ -56,6 +94,7 @@ object DeclaredNameReader {
                 val afterConstructor = findHeaderEnd(text, match.range.last + 1)
                 val end = findSupertypesEnd(text, afterConstructor)
                 val body = if (text.getOrNull(end) == '{') end..findClose(text, end) else IntRange.EMPTY
+                val constructor = findPrimaryConstructor(text, match.range.last + 1)
                 TypeDeclaration(
                     keyword = match.groupValues[1],
                     name = match.groupValues[2].ifEmpty { null },
@@ -63,7 +102,13 @@ object DeclaredNameReader {
                     supertypes = text.substring(afterConstructor, end),
                     body = body,
                     modifiers = readModifiers(text, match.range.first),
-                    openConstructorSize = countOpenConstructorParameters(text, match.range.last + 1),
+                    parameters =
+                        constructor
+                            ?.let { ParameterListReader.readParameters(text, it.range.last + 1) }
+                            .orEmpty(),
+                    isConstructorOpen =
+                        constructor != null &&
+                            listOf("internal", "private", "protected").none { it in constructor.value },
                 )
             }.toList()
             .let { types -> types.filter { !isLocal(text, types, it.nameOffset) } }
@@ -81,7 +126,8 @@ object DeclaredNameReader {
                 supertypes = type.supertypes,
                 modifiers = type.modifiers,
                 isInCompanion = false,
-                openConstructorSize = type.openConstructorSize,
+                parameters = type.parameters,
+                isConstructorOpen = type.isConstructorOpen,
             )
         }
 
@@ -103,7 +149,8 @@ object DeclaredNameReader {
                     supertypes = "",
                     modifiers = readModifiers(code.text, match.range.first),
                     isInCompanion = outer.lastOrNull()?.isCompanion == true,
-                    openConstructorSize = 0,
+                    parameters = readFunctionParameters(code.text, match.range.last + 1),
+                    isConstructorOpen = false,
                 )
             }.toList()
 
@@ -175,32 +222,20 @@ object DeclaredNameReader {
         return depth != 0
     }
 
-    /** The parameters of the primary constructor behind [start]; 0 without one or when it is not public. */
-    private fun countOpenConstructorParameters(
+    /** The header of the primary constructor behind [start], up to its `(`; null without one. */
+    private fun findPrimaryConstructor(
         text: String,
         start: Int,
-    ): Int {
+    ): MatchResult? {
         val index = if (text.startsWith("<", start)) findClose(text, start) + 1 else start
-        val header = constructorStart.matchAt(text, index)
-        if (header == null || listOf("internal", "private", "protected").any { it in header.value }) return 0
-        return countParameters(text.substring(header.range.last + 1, findClose(text, header.range.last)))
+        return constructorStart.matchAt(text, index)
     }
 
-    private fun countParameters(parameters: String): Int {
-        var depth = 0
-        var count = 0
-        var isBlank = true
-        parameters.forEachIndexed { index, char ->
-            if (char in "([{<") depth++
-            if (char in ")]}" || (char == '>' && parameters[index - 1] != '-')) depth--
-            if (char == ',' && depth == 0) isBlank = true
-            if (isBlank && char != ',' && !char.isWhitespace()) {
-                isBlank = false
-                count++
-            }
-        }
-        return count
-    }
+    private fun readFunctionParameters(
+        text: String,
+        start: Int,
+    ): List<DeclaredParameter> =
+        findParameterList(text, start)?.let { ParameterListReader.readParameters(text, it + 1) }.orEmpty()
 
     /** Where the header of a type ends behind its type parameters and its constructor. */
     private fun findHeaderEnd(

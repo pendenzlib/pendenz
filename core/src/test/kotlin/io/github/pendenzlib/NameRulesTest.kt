@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 
-/** The naming rules the source text shows exactly (ADR 0070, ADR 0071 and ADR 0082). */
+/** The naming rules the source text shows exactly (ADR 0070, ADR 0071, ADR 0082 and ADR 0088). */
 class NameRulesTest {
     /** A file whose types begin on line 3; the type behind them, on the last line, has the name of the file. */
     private fun sample(vararg body: String) =
@@ -495,6 +495,133 @@ class NameRulesTest {
     }
 
     @Nested
+    inner class Fields {
+        @ParameterizedTest
+        @ValueSource(
+            strings = [
+                "internal class TaskPromoter(private val store: TaskStore)",
+                "internal class TaskPromoter(options: WorkerOptions)",
+                "internal class TaskPromoter { private val registry = createRegistry() }",
+                "internal class TaskPromoter { lateinit var context: TaskContext }",
+            ],
+        )
+        fun `field - named by its role alone - one finding`(declaration: String) {
+            // Act
+            val findings = NameRules.findViolations(listOf(sample(declaration)))
+
+            // Assert
+            assertThat(findings)
+                .describedAs(declaration)
+                .singleElement()
+                .asString()
+                .contains("is named by its role alone")
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+            strings = [
+                "internal class TaskPromoter(private val taskStore: TaskStore, clock: Clock)",
+                "internal class TaskPromoter { fun promoteDueRows(store: TaskStore) { val listener = store } }",
+                "class PendenzProperties { val worker: WorkerProperties = WorkerProperties() }",
+            ],
+        )
+        fun `field - of what in front, a function's own name, or a configuration key - no finding`(
+            declaration: String,
+        ) {
+            // Act
+            val findings = NameRules.findViolations(listOf(sample(declaration)))
+
+            // Assert
+            assertThat(findings).describedAs(declaration).isEmpty()
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+            strings = [
+                "internal class CycleEvent(val type: String)",
+                "internal class ClaimRequest(val types: Set<String>)",
+                "internal class DueCycle(val type: TaskType<*>?)",
+                "internal class CycleRecord { class Builder(type: String) }",
+                "internal class CycleTable { val types: List<TaskType<*>> = emptyList() }",
+                "internal fun findCycle(type: String) {}",
+                "internal fun readGroups(types: Collection<String>) {}",
+            ],
+        )
+        fun `task type - a type or a function of something else - one finding`(declaration: String) {
+            // Act
+            val findings = NameRules.findViolations(listOf(sample(declaration)))
+
+            // Assert
+            assertThat(findings)
+                .describedAs(declaration)
+                .singleElement()
+                .asString()
+                .contains("holds a task type and is not named taskType")
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+            strings = [
+                "internal class CycleEvent(val taskType: String)",
+                "internal class TaskRecord(val type: String) { class Builder(type: String) }",
+                "internal class TaskContext { companion object { fun builder(type: String) {} } }",
+                "internal class PauseColumnMapping(val type: String)",
+                "internal class LazyBean<T : Any>(private val type: Class<out T>)",
+                "internal fun findCycle(type: TaskType<*>) {}",
+                "internal class CycleQuery { class Builder { fun types(types: Set<String>) {} } }",
+            ],
+        )
+        fun `task type - one task, a mapping, another type or a setter - no finding`(declaration: String) {
+            // Act
+            val findings = NameRules.findViolations(listOf(sample(declaration)))
+
+            // Assert
+            assertThat(findings.filter { "task type" in it }).describedAs(declaration).isEmpty()
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+            strings = [
+                "internal class PollResult(val claimed: List<String>)",
+                "internal class PollResult { private var next = 0 }",
+                "internal fun releaseTasks(claimed: List<String>) {}",
+                "internal fun deleteBlocks() { val deleted = 1 }",
+                "internal fun deleteBlocks() { listOf(1).forEach { var last: Int? = it } }",
+            ],
+        )
+        fun `participle - alone, for a field, a parameter or a local value - one finding`(declaration: String) {
+            // Act
+            val findings = NameRules.findViolations(listOf(sample(declaration)))
+
+            // Assert
+            assertThat(findings)
+                .describedAs(declaration)
+                .singleElement()
+                .asString()
+                .contains("is a participle or an adjective alone")
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+            strings = [
+                "internal fun deleteBlocks() { val deletedBlockCount = 1 }",
+                "internal class CycleRecord(val paused: Boolean, val enabled: Boolean)",
+                "internal fun interceptTask(proceed: () -> Unit) {}",
+                "class Retention { companion object { fun byStatus(succeeded: Retention, failed: Retention) {} } }",
+                "internal class ResourceRate { override fun equals(other: Any?): Boolean = false }",
+                "internal fun releaseTasks() { val (released, changed) = 1 to 2 }",
+            ],
+        )
+        fun `participle - with a noun, a column, an excepted word or destructured - no finding`(declaration: String) {
+            // Act
+            val findings = NameRules.findViolations(listOf(sample(declaration)))
+
+            // Assert
+            assertThat(findings).describedAs(declaration).isEmpty()
+        }
+    }
+
+    @Nested
     inner class ListOfNames {
         private val source =
             SourceFile(
@@ -516,7 +643,59 @@ class NameRulesTest {
             val lines = NameList.createLines(listOf(source))
 
             // Assert
-            assertThat(lines).containsExactly("PollTracker", "PollTracker.createWorkerState", "PollTracker.of")
+            assertThat(lines).containsExactly(
+                "PollTracker",
+                "PollTracker.createWorkerState",
+                "PollTracker.of",
+                "PollTracker.pollState",
+            )
+        }
+
+        @Test
+        fun `list - fields - with the declared type, without overrides, constants and local values`() {
+            // Arrange
+            val sweep =
+                SourceFile(
+                    "MaintenancePass.kt",
+                    listOf(
+                        "internal class MaintenancePass<ID : Any>(",
+                        "    private val taskStore: TaskStore<ID>,",
+                        "    onEnd: (Int, String) -> Unit = {},",
+                        "    override val columns: List<String>,",
+                        ") {",
+                        "    private val planner = createPlanner()",
+                        "    val status: String get() = \"\"",
+                        "    override val length: Int = 1",
+                        "    fun run() { val rules = 1 }",
+                        "    companion object { const val MAX_ROWS = 1 }",
+                        "}",
+                    ),
+                )
+
+            // Act
+            val lines = NameList.createLines(listOf(sweep))
+
+            // Assert
+            assertThat(lines).containsExactly(
+                "MaintenancePass",
+                "MaintenancePass.onEnd: (Int, String) -> Unit",
+                "MaintenancePass.planner",
+                "MaintenancePass.run",
+                "MaintenancePass.status: String",
+                "MaintenancePass.taskStore: TaskStore<ID>",
+            )
+        }
+
+        @Test
+        fun `list - the type of a field has changed - one difference per line`() {
+            // Arrange
+            val sweep = SourceFile("PollState.kt", listOf("class PollState(val limit: Int)"))
+
+            // Act
+            val differences = NameList.findDifferences(listOf(sweep), listOf("PollState", "PollState.limit: Long"))
+
+            // Assert
+            assertThat(differences).hasSize(2)
         }
 
         @Test
@@ -537,7 +716,11 @@ class NameRulesTest {
         @Test
         fun `list - a name of the sources is missing - one difference`() {
             // Act
-            val differences = NameList.findDifferences(listOf(source), listOf("PollTracker", "PollTracker.of"))
+            val differences =
+                NameList.findDifferences(
+                    listOf(source),
+                    listOf("PollTracker", "PollTracker.of", "PollTracker.pollState"),
+                )
 
             // Assert
             assertThat(differences).containsExactly(
