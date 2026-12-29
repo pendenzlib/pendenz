@@ -6,8 +6,8 @@ import io.github.pendenzlib.store.ResourceBlockStore
  * The statements behind [ResourceBlockStore], with `?` placeholders in the
  * order listed per statement. Instants are bound as `OffsetDateTime` in UTC.
  *
- * @property block binds name, blockedUntil, reason, blockedAt; inserts, or keeps the later of the two
- *   times and writes the reason and blockedAt.
+ * @property block binds name, blockedUntil, reason, blockedAt; inserts, or changes the row of the name unless the
+ *   stored blockedUntil is later than the new one.
  * @property unblock binds name.
  * @property readBlocks binds nothing; returns the name, blockedUntil, reason and blockedAt columns, by name.
  * @property readActiveBlocks binds now; returns the name column of the blocks that last beyond it.

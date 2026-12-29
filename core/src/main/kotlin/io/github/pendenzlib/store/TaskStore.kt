@@ -15,6 +15,8 @@ import java.time.Instant
  *
  * This is the seam for other databases and for in-memory testing (ADR 0006).
  *
+ * Every operation runs in the transaction it is given and ends none: whoever opened it commits it or rolls it back.
+ *
  * @param ID the id type of the table, see [io.github.pendenzlib.schema.IdType].
  */
 @Suppress("TooManyFunctions") // one function per thing the queue does to the table; splitting would hide that
@@ -75,6 +77,8 @@ public interface TaskStore<ID : Any> {
     /**
      * Wraps a JDBC connection the caller owns. The caller commits or rolls
      * back; the store never does. A store without a database ignores it.
+     *
+     * @param connection the caller's connection, whose transaction the operations then join.
      */
     public fun wrapConnection(connection: Connection): StoreTransaction
 
@@ -93,10 +97,11 @@ public interface TaskStore<ID : Any> {
     public fun readIsolationLevel(transaction: StoreTransaction): Int? = null
 
     /**
-     * Inserts a task and returns its id, generated unless [NewTask.id] was
-     * given. With an idempotency key that already exists for the type,
-     * nothing is inserted and the existing task's id is returned, marked
-     * as not new (ADR 0009, ADR 0032).
+     * Inserts a task and returns its id, generated unless [NewTask.id] was given. With an idempotency key that already
+     * exists for the type, nothing is inserted and the existing task's id is returned, marked as not new; a waiting
+     * task takes the new values when [NewTask.isReplacingWaiting] asks for it (ADR 0009, ADR 0032).
+     *
+     * @param task the row to insert, checked by the queue before.
      */
     public fun insert(
         transaction: StoreTransaction,
@@ -131,6 +136,8 @@ public interface TaskStore<ID : Any> {
      * due first, without the ids in [excludedIds]. The rows stay locked for this transaction and are
      * skipped by every other one, but are not changed: [promote] moves
      * them (ADR 0050).
+     *
+     * @param now a task is due when its run time is not after it.
      */
     public fun lockDueIds(
         transaction: StoreTransaction,
@@ -153,14 +160,11 @@ public interface TaskStore<ID : Any> {
     ): Int
 
     /**
-     * Up to [limit] [TaskStatus.RUNNING] tasks of the given [taskTypes] whose
-     * lock expired before [now] (ADR 0027), the longest expired first,
-     * without the ids in [excludedIds]: the rows whose expired lock the worker
-     * could not record and has set aside (ADR 0049, ADR 0050). The rows
-     * stay locked for this transaction and are skipped by every other one,
-     * but are not changed: the worker records each as a failed attempt
-     * through [finish] (ADR 0026). It does not use their payload, and the
-     * store may leave that out ([ClaimedTask.isPayloadLeftOut]).
+     * Up to [limit] [TaskStatus.RUNNING] tasks of the given [taskTypes] whose lock expired before [now] (ADR 0027), the
+     * longest expired first, without the ids in [excludedIds]: those the worker could not record and has set aside (ADR
+     * 0049, ADR 0050). The rows stay locked for this transaction and are skipped by every other one, but are not
+     * changed: the worker records each as a failed attempt through [finish] (ADR 0026). It does not use their payload,
+     * and the store may leave that out ([ClaimedTask.isPayloadLeftOut]).
      */
     public fun lockTasksWithExpiredLock(
         transaction: StoreTransaction,
@@ -174,6 +178,8 @@ public interface TaskStore<ID : Any> {
      * The `(priority, type, lane)` groups that have due pending tasks of
      * the given types, highest priority first, leaving out tasks whose
      * resource [request] excludes. See ADR 0015 and ADR 0029.
+     *
+     * @param taskTypes the names of the types the worker may claim.
      */
     public fun readDueGroups(
         transaction: StoreTransaction,
@@ -199,6 +205,8 @@ public interface TaskStore<ID : Any> {
      * their lane, on [request]; tasks due at the same instant come in no promised order. Every claim clears
      * the status reason, which a task has while it waits behind the block it reported (ADR 0078). The store may
      * leave out a large payload and says so with [ClaimedTask.isPayloadLeftOut]; the worker then calls [readPayload].
+     *
+     * @param taskTypes the names of the types the worker may claim.
      */
     public fun claim(
         transaction: StoreTransaction,
@@ -219,6 +227,8 @@ public interface TaskStore<ID : Any> {
     /**
      * Moves the lock of a running task on to [lockedUntil], if [expectedVersion] still matches.
      * Returns false if the row moved on without us.
+     *
+     * @param id the running task.
      */
     public fun extendLock(
         transaction: StoreTransaction,
@@ -232,6 +242,8 @@ public interface TaskStore<ID : Any> {
      * on to [lockedUntil], so its resource slot stays taken while the
      * handler has not returned (ADR 0031). Returns false when the row is no
      * such task any more.
+     *
+     * @param id the cancelled task.
      */
     public fun extendCancelledTaskLock(
         transaction: StoreTransaction,
@@ -240,7 +252,11 @@ public interface TaskStore<ID : Any> {
         lockedUntil: Instant,
     ): Boolean
 
-    /** Clears the lock [workerId] kept on a cancelled task, once its handler has returned (ADR 0031). */
+    /**
+     * Clears the lock [workerId] kept on a cancelled task, once its handler has returned (ADR 0031).
+     *
+     * @param id the cancelled task.
+     */
     public fun unlockCancelled(
         transaction: StoreTransaction,
         id: ID,
@@ -271,6 +287,9 @@ public interface TaskStore<ID : Any> {
      *
      * `Rejected`, `Deferred`, `Blocked` and `HandedOver` write their reason to
      * the status reason column; every other outcome clears it (ADR 0056).
+     *
+     * @param id the claimed task.
+     * @param outcome how the run ended; it decides the status and the columns that are written.
      */
     public fun finish(
         transaction: StoreTransaction,
@@ -283,6 +302,9 @@ public interface TaskStore<ID : Any> {
     /**
      * Gives a claimed task back as [TaskStatus.PENDING] without an outcome,
      * because the worker is stopping. Same version check as [finish].
+     *
+     * @param id the claimed task.
+     * @param expectedVersion the version the claim returned; a row with another one is left alone.
      */
     public fun releaseClaim(
         transaction: StoreTransaction,
@@ -294,6 +316,8 @@ public interface TaskStore<ID : Any> {
      * The payload columns of a task this worker claimed, by column name; null when the row is no longer `RUNNING`
      * with [expectedVersion]. The worker asks for a task whose claim left the payload out, see
      * [ClaimedTask.isPayloadLeftOut]; a store that returns every payload with the claim is not asked.
+     *
+     * @param id the claimed task.
      */
     public fun readPayload(
         transaction: StoreTransaction,
@@ -301,7 +325,11 @@ public interface TaskStore<ID : Any> {
         expectedVersion: Long,
     ): Map<String, Any?>?
 
-    /** Reads one task, mainly for operations and tests. */
+    /**
+     * Reads one task, mainly for operations and tests.
+     *
+     * @param id the task to read; the result is null when there is none with this id.
+     */
     public fun find(
         transaction: StoreTransaction,
         id: ID,
@@ -314,8 +342,8 @@ public interface TaskStore<ID : Any> {
     ): List<TaskRecord<ID>>
 
     /**
-     * One [Backlog] per task type that has rows in a status that is not finished, sorted by type; due means
-     * by [now].
+     * One [Backlog] per task type that has rows in a status that is not finished, sorted by type; a task is due when
+     * its run time is not after [now].
      */
     public fun readBacklog(
         transaction: StoreTransaction,
@@ -323,17 +351,16 @@ public interface TaskStore<ID : Any> {
     ): List<Backlog>
 
     /**
-     * An operator's move: from one of [fromStatuses] to [toStatus], clearing the lock
-     * unless [toStatus] is CANCELLED (a running handler holds its slot until it
-     * returns, ADR 0031), setting the finish time for a finished [toStatus] and clearing it otherwise,
-     * and writing the status reason column: [reason] for a move to ON_HOLD,
-     * [reason] when given for one to CANCELLED, null for every other. The
-     * error column is left as it is (ADR 0056). A move to
-     * PENDING runs the task now: a run time after [now] becomes [now].
-     * A CANCELLED row that still has its lock is not moved: its handler
-     * has not returned (ADR 0053).
-     * Returns the status the row left, read from the row it changed, or
-     * null when no row changed. See ADR 0018, ADR 0031 and ADR 0032.
+     * An operator's move: from one of [fromStatuses] to [toStatus], clearing the lock unless [toStatus] is CANCELLED (a
+     * running handler holds its slot until it returns, ADR 0031), setting the finish time for a finished [toStatus] and
+     * clearing it otherwise, and writing the status reason column: [reason], null included, for a move to ON_HOLD;
+     * [reason] for one to CANCELLED, which leaves the column as it is when [reason] is null; null for every other. The
+     * error column is left as it is (ADR 0056). A move to PENDING runs the task now: a run time after [now] becomes
+     * [now]. A CANCELLED row that still has its lock is not moved: its handler has not returned (ADR 0053). Returns the
+     * status the row left, read from the row it changed, or null when no row changed. See ADR 0018, ADR 0031 and ADR
+     * 0032.
+     *
+     * @param id the task to move.
      */
     @Suppress("LongParameterList") // one parameter per aspect of the move, by design
     public fun move(
@@ -350,6 +377,8 @@ public interface TaskStore<ID : Any> {
      * and when, clears the status reason column, and moves the task
      * to PENDING, or to SCHEDULED when its run time is still ahead.
      * Returns whether the row changed. See ADR 0054.
+     *
+     * @param id the task to resume.
      */
     public fun resume(
         transaction: StoreTransaction,
@@ -361,6 +390,9 @@ public interface TaskStore<ID : Any> {
     /**
      * Resumes every ON_HOLD task in [lane] that is held with exactly
      * [reason], of whatever type, as [resume] does one; returns how many.
+     *
+     * @param actor who resumes the tasks, written to each of them.
+     * @param now the time of the resume, written to each of them; a task whose run time is after it is SCHEDULED.
      */
     public fun resumeLane(
         transaction: StoreTransaction,
@@ -382,7 +414,13 @@ public interface TaskStore<ID : Any> {
         limit: Int,
     ): Int
 
-    /** Like [deleteFinished], but moves the rows to [archiveTable] instead. */
+    /**
+     * Like [deleteFinished], but moves the rows to [archiveTable] instead.
+     *
+     * @param taskType the name of the type whose tasks are moved.
+     * @param finishedBefore only tasks that finished before this time.
+     * @param limit how many rows are moved at most.
+     */
     public fun archiveFinished(
         transaction: StoreTransaction,
         taskType: String,
@@ -394,6 +432,10 @@ public interface TaskStore<ID : Any> {
     /**
      * Like [deleteFinished], for the finished [statuses] only: SUCCEEDED, FAILED, CANCELLED or several of
      * them (ADR 0045, ADR 0053). The default handles all three through [deleteFinished] and refuses fewer.
+     *
+     * @param taskType the name of the type whose tasks are deleted.
+     * @param finishedBefore only tasks that finished before this time.
+     * @param limit how many rows are deleted at most.
      */
     public fun deleteFinished(
         transaction: StoreTransaction,
@@ -409,6 +451,11 @@ public interface TaskStore<ID : Any> {
     /**
      * Like [archiveFinished], for the finished [statuses] only (ADR 0045, ADR 0053). The default handles all
      * three through [archiveFinished] and refuses fewer.
+     *
+     * @param taskType the name of the type whose tasks are moved.
+     * @param finishedBefore only tasks that finished before this time.
+     * @param limit how many rows are moved at most.
+     * @param archiveTable the table the rows are moved to.
      */
     public fun archiveFinished(
         transaction: StoreTransaction,
@@ -458,12 +505,15 @@ public class InsertedTask<ID : Any>
  * A task about to be inserted.
  *
  * @property id the id the caller chose, or null to let the id type generate one.
+ * @property type the name of the task type.
+ * @property payload column values, see [io.github.pendenzlib.payload.PayloadMapping].
+ * @property runAt the time before which the task does not run.
+ * @property status PENDING when it may run at once, SCHEDULED when [runAt] is ahead, ON_HOLD when a rule holds it.
  * @property createdAt the queue's clock at the time of enqueuing.
  * @property idempotencyKey the caller's key, unique per type, or null.
  * @property createdBy who or what enqueued the task, or null.
- * @property payload column values, see [io.github.pendenzlib.payload.PayloadMapping].
  * @property payloadVersion the schema version of [payload].
- * @property lane the fairness group within the type, or null for the singles. See ADR 0015.
+ * @property lane the fairness group within the type, or null for a task of no group. See ADR 0015.
  * @property priority higher runs first; 0 by default.
  * @property resource what the task runs against, or null. See ADR 0017.
  * @property parentId the task whose handler enqueued this one, or null. See ADR 0019.
@@ -544,7 +594,13 @@ public class ResourceExclusion
         }
     }
 
-/** A group of due tasks the claim treats as one lane: same priority, type and lane. */
+/**
+ * A group of due tasks the claim treats as one lane: same priority, type and lane.
+ *
+ * @property priority the priority of every task in the group; higher is claimed first.
+ * @property taskType the name of their type.
+ * @property lane their lane, or null for the tasks without one.
+ */
 public class ClaimGroup(
     public val priority: Int,
     public val taskType: String,
@@ -561,13 +617,26 @@ public class ClaimGroup(
 /**
  * A task a worker has just claimed.
  *
- * @property runAt the run time the task was due at, as it stood before the claim.
- * @property claimedAt the `now` the claim was made with.
+ * @property id the task's id, with which the outcome is written.
+ * @property type the name of the task type, which finds the handler.
  * @property payload the column values, see [io.github.pendenzlib.payload.PayloadMapping]; empty when
  *   [isPayloadLeftOut].
- * @property isPayloadLeftOut whether the store left out the payload because of its size, or because nobody
- *   needs it. The worker then reads it with [TaskStore.readPayload] before it calls the handler. False for a store
- *   that returns every payload. See ADR 0085.
+ * @property attempt the number of this attempt, 1 for the first; the claim has counted it.
+ * @property version the version of the row after the claim; a write with it fails once somebody else has changed the
+ *   row.
+ * @property createdBy who or what enqueued the task, or null.
+ * @property payloadVersion the schema version the payload was written with.
+ * @property lane the fairness group within the type, or null for none.
+ * @property priority higher runs first.
+ * @property resource what the task runs against, or null for none; it counts against the limit of its name.
+ * @property parentId the task whose handler enqueued this one, or null.
+ * @property correlationId the chain this task belongs to, or null.
+ * @property runAt the run time the task was due at, as it stood before the claim.
+ * @property claimedAt the `now` the claim was made with.
+ * @property createdAt when the task was enqueued.
+ * @property isPayloadLeftOut whether the store left out the payload: because of its size, or in a row of
+ *   [TaskStore.lockTasksWithExpiredLock], whose payload is not used. After a claim the worker reads it with
+ *   [TaskStore.readPayload] before it calls the handler. False for a store that returns every payload. See ADR 0085.
  */
 @Suppress("LongParameterList") // one parameter per column the handler may need, by design
 public class ClaimedTask<ID : Any>(
@@ -604,13 +673,18 @@ public class ExpiredLock<ID : Any>(
 )
 
 /**
- * How a claimed task ended. Every outcome carries the provenance pairs
- * the handler attached (ADR 0020).
+ * How a claimed task ended. Every outcome carries the provenance the
+ * handler attached, names and values that say what produced the result,
+ * such as a model and its version; empty when it attached none (ADR 0020).
  */
 public sealed interface TaskRunOutcome {
     public val provenance: Map<String, String>
 
-    /** The handler returned and the result, if any, was accepted. */
+    /**
+     * The handler returned and the result, if any, was accepted.
+     *
+     * @property result the encoded result for the result column; null when the handler returned none.
+     */
     public class Succeeded
         @JvmOverloads
         constructor(
@@ -621,6 +695,9 @@ public sealed interface TaskRunOutcome {
     /**
      * The handler returned, but the validator refused the result: FAILED with [reason] in the status reason
      * column and no error (ADR 0056).
+     *
+     * @property result the encoded result that was refused, stored for people; null when there is none.
+     * @property reason what the validator said.
      */
     public class Rejected
         @JvmOverloads
@@ -630,7 +707,12 @@ public sealed interface TaskRunOutcome {
             override val provenance: Map<String, String> = emptyMap(),
         ) : TaskRunOutcome
 
-    /** The handler threw and the retry policy wants another attempt at [runAt]. */
+    /**
+     * The handler threw and the retry policy wants another attempt at [runAt].
+     *
+     * @property runAt when the task is due again.
+     * @property error the text for the error column.
+     */
     public class Retry
         @JvmOverloads
         constructor(
@@ -643,6 +725,9 @@ public sealed interface TaskRunOutcome {
      * The handler reported that the task cannot run before [runAt] (ADR 0035): like [Retry], but the attempt
      * the claim counted is taken back. [reason] goes into the status reason column as given; the error column
      * keeps what an earlier attempt left (ADR 0056).
+     *
+     * @property runAt when the task is due again.
+     * @property reason why it cannot run before.
      */
     public class Deferred
         @JvmOverloads
@@ -658,6 +743,8 @@ public sealed interface TaskRunOutcome {
      * [TaskStore.finish], so it stands behind what was due before, and the attempt the claim counted is taken
      * back. [reason] goes into the status reason column, which the next claim clears; the error column keeps
      * what an earlier attempt left.
+     *
+     * @property reason why the resource is unavailable.
      */
     public class Blocked
         @JvmOverloads
@@ -666,7 +753,11 @@ public sealed interface TaskRunOutcome {
             override val provenance: Map<String, String> = emptyMap(),
         ) : TaskRunOutcome
 
-    /** The handler handed the task over to an operator: ON_HOLD with [reason] (ADR 0035, ADR 0054). */
+    /**
+     * The handler handed the task over to an operator: ON_HOLD with [reason] (ADR 0035, ADR 0054).
+     *
+     * @property reason what the operator is told.
+     */
     public class HandedOver
         @JvmOverloads
         constructor(
@@ -674,7 +765,11 @@ public sealed interface TaskRunOutcome {
             override val provenance: Map<String, String> = emptyMap(),
         ) : TaskRunOutcome
 
-    /** The handler threw and the retry policy gave up, or the failure is not one to retry. */
+    /**
+     * The handler threw and the retry policy gave up, or the failure is not one to retry.
+     *
+     * @property error the text for the error column.
+     */
     public class Failed
         @JvmOverloads
         constructor(

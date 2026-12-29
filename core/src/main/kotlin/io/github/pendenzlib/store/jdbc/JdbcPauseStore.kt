@@ -6,7 +6,12 @@ import io.github.pendenzlib.store.PauseStore
 import io.github.pendenzlib.store.StoreTransaction
 import java.time.Instant
 
-/** The [PauseStore] half of [JdbcTaskStore] (ADR 0087). */
+/**
+ * The [PauseStore] half of [JdbcTaskStore] (ADR 0087).
+ *
+ * @param sql the statements of the dialect for the table.
+ * @param columns the names of the table's columns, to read them from a result.
+ */
 internal class JdbcPauseStore(
     private val sql: PauseSql,
     private val columns: PauseColumnMapping,

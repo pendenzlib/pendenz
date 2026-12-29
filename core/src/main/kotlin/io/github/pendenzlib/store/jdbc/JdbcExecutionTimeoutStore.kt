@@ -7,7 +7,12 @@ import io.github.pendenzlib.store.StoreTransaction
 import java.time.Duration
 import java.time.temporal.ChronoUnit
 
-/** The [ExecutionTimeoutStore] half of [JdbcTaskStore] (ADR 0060). */
+/**
+ * The [ExecutionTimeoutStore] half of [JdbcTaskStore] (ADR 0060).
+ *
+ * @param sql the statements of the dialect for the table.
+ * @param columns the names of the table's columns, to read them from a result.
+ */
 internal class JdbcExecutionTimeoutStore(
     private val sql: ExecutionTimeoutSql,
     private val columns: ExecutionTimeoutColumnMapping,

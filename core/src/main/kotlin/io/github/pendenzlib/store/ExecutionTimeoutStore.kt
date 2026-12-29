@@ -9,7 +9,11 @@ import java.time.Duration
  * their timeouts.
  */
 public interface ExecutionTimeoutStore {
-    /** Inserts or updates the timeout of [taskType]. */
+    /**
+     * Inserts or updates the timeout of [taskType].
+     *
+     * @param timeout how long a run of the type may take; longer than zero.
+     */
     public fun setTimeout(
         transaction: StoreTransaction,
         taskType: String,

@@ -328,7 +328,12 @@ public object PostgresSqlDialect : SqlDialect {
         )
     }
 
-    /** The cycle statements, one per property. */
+    /**
+     * The cycle statements, one per property.
+     *
+     * @param taskTable the table with the tasks of the cycles.
+     * @param cycleTable the table with one row per cycle, which the lanes of the tasks refer to.
+     */
     private class CycleStatementSql(
         taskTable: TaskTable<*>,
         cycleTable: CycleTable<*>,
@@ -617,7 +622,13 @@ public object PostgresSqlDialect : SqlDialect {
             """.trimIndent()
     }
 
-    /** One statement per property, so each reads as a whole. */
+    /**
+     * One statement per property, so each reads as a whole.
+     *
+     * @param taskTable the table the statements read and write.
+     * @param payloadColumns the payload columns of all registered types, inserted and returned with a task.
+     * @param filtersResources whether the claim leaves out resources, with parameters for their names.
+     */
     private class TaskStatementSql(
         taskTable: TaskTable<*>,
         payloadColumns: List<PayloadColumn>,

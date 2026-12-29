@@ -27,13 +27,13 @@ import io.github.pendenzlib.store.CycleStore
  *   transaction holds, and returns all mapped cycle columns (ADR 0053).
  * @property lockPredecessor binds the id; returns all mapped cycle columns and keeps the row from being
  *   deleted until the transaction ends, without keeping a change of its other columns waiting (ADR 0057).
- * @property updateCycleStatus binds the new status, finishedAt or null, id, the expected statuses as an array;
- *   returns the status the row left under [MOVED_FROM_ALIAS], read from the row it locked (ADR 0032).
- * @property readDueCycles binds the task types as a string array, then now; returns the id and the type column of
- *   the PLANNED cycles of those types that are due, ordered by id. A cycle whose mark is true is not due
- *   (ADR 0064). The statuses it compares with are
- *   literals in the statement, so that an index on the planned cycles can serve it (ADR 0057). A cycle
- *   is not due while a task of its predecessor is CANCELLED and still has a lock (ADR 0061).
+ * @property updateCycleStatus binds the new status, finishedAt or null, id, the expected statuses as an array; returns,
+ *   under [MOVED_FROM_ALIAS], the status the row had before, read from the row it locked (ADR 0032).
+ * @property readDueCycles binds the task types as a string array, then now; returns the id and the type column of the
+ *   PLANNED cycles of those types that are due, ordered by id. A cycle whose paused column is true is not due (ADR
+ *   0064). The statuses it compares with are literals in the statement, so that an index on the planned cycles can
+ *   serve it (ADR 0057). A cycle is not due while a task of its predecessor is CANCELLED and still has a lock (ADR
+ *   0061).
  * @property lockDueCycle binds the id, then now; locks the cycle row until the transaction ends if the cycle
  *   is PLANNED and due by the same condition as [readDueCycles], skipping a row another transaction holds, and
  *   returns all mapped cycle columns.
@@ -46,33 +46,33 @@ import io.github.pendenzlib.store.CycleStore
  * @property holdLane binds now, the reason, lane, then the statuses to hold from as a string array.
  * @property resumeLaneAfterPause binds now (for the SCHEDULED or PENDING decision), the reason the tasks are held
  *   with, lane.
- * @property cancelLane binds now, null, lane, then the statuses to cancel as a string array.
+ * @property cancelLane binds now, null as the reason, which leaves the status reason column as it is, lane, then the
+ *   statuses to cancel as a string array.
  * @property countTasksByStatus binds lane; returns the task status column and a count column named `count`.
- * @property lockFinishableCycles binds the cycle statuses a cycle may finish from as an array, then the task
- *   statuses that keep a cycle from finishing as an array; locks the rows of the cycles in those statuses
- *   that have no such task until the transaction ends, skipping rows another transaction holds, and returns
- *   their ids in the id column (ADR 0053).
+ * @property lockFinishableCycles binds the cycle statuses a cycle may finish from as an array, then the task statuses
+ *   that keep a cycle from finishing as an array; locks, until the transaction ends, the rows of the cycles in those
+ *   statuses that have no such task, skipping rows another transaction holds, and returns their ids in the id column
+ *   (ADR 0053).
  * @property finishCycles binds the FINISHED status, finishedAt, the ids [lockFinishableCycles] returned as an
  *   array of the cycle id's SQL type, then the task statuses that keep a cycle from finishing as an array.
  * @property finishedCycles binds the FAILED task status, the ids [lockFinishableCycles] returned as an array
  *   of the cycle id's SQL type, then the FINISHED cycle status; returns, for those of the cycles that are
  *   FINISHED, the id column, the type column and under [FAILED_COUNT_ALIAS] the number of the cycle's tasks in the
  *   bound status. Run after [finishCycles] in its transaction, when that changed a row (ADR 0068).
- * @property lockExpiredCycles binds type, the FINISHED and CANCELLED cycle statuses, the instant before which a
- *   cycle counts as expired, the limit; locks the rows of such cycles that have no task left in their lane and
- *   that no PLANNED cycle names as its predecessor until the transaction ends, skipping rows another
- *   transaction holds, and returns their ids in the id column (ADR 0057).
+ * @property lockExpiredCycles binds type, the FINISHED and CANCELLED cycle statuses, the instant before which a cycle
+ *   counts as expired, the limit; locks, until the transaction ends, the rows of such cycles that have no task left in
+ *   their lane and that no PLANNED cycle names as its predecessor, skipping rows another transaction holds, and returns
+ *   their ids in the id column (ADR 0057).
  * @property deleteFinishedCycles binds the ids [lockExpiredCycles] returned as an array of the cycle id's SQL
  *   type; deletes those that still have no task in their lane and that no PLANNED cycle names, read after the
  *   locks were taken (ADR 0057).
- * @property callOffSuccessors binds the CANCELLED status, finishedAt, then the prefix of the creator; cancels
- *   the PLANNED cycles that are not paused, whose creator starts with the prefix, whose end asked of the
- *   predecessor is not ANY and whose predecessor is CANCELLED, skipping rows another transaction holds, and
- *   returns the id, the type and the creator column of each (ADR 0067).
- * @property findNewestCycle binds type, then createdBy; returns all mapped cycle columns of one cycle of that type
- *   and creator: one that has not ended before those that are FINISHED or CANCELLED, then the one created
- *   last, the larger id first among cycles of one creation time. Null for a
- *   dialect without recurring cycles (ADR 0059).
+ * @property callOffSuccessors binds the CANCELLED status, finishedAt, then the prefix of the creator; cancels the
+ *   PLANNED cycles that are not paused, whose creator starts with the prefix, whose awaitedPredecessorEnd column is not
+ *   ANY and whose predecessor is CANCELLED, skipping rows another transaction holds, and returns the id, the type and
+ *   the creator column of each (ADR 0067).
+ * @property findNewestCycle binds type, then createdBy; returns all mapped cycle columns of one cycle of that type and
+ *   creator: open cycles sort before those that are FINISHED or CANCELLED, then the one created last, the larger id
+ *   first among cycles of one creation time. Null for a dialect without recurring cycles (ADR 0059).
  * @property findLatestCycleEnd binds type, then createdBy; returns, as [LATEST_END_ALIAS], the latest finish time of
  *   the cycles of that type and creator that are FINISHED or CANCELLED, null when there is none. Null for a
  *   dialect without recurring cycles (ADR 0059).
@@ -108,7 +108,11 @@ public class CycleSql(
     /** A builder that starts with these statements, for a dialect that replaces some of another one (ADR 0083). */
     public fun toBuilder(): Builder = Builder(this)
 
-    /** Replaces single statements of a [CycleSql]; built with [toBuilder]. */
+    /**
+     * Replaces single statements of a [CycleSql]; built with [toBuilder].
+     *
+     * @param cycleSql what the builder starts from; a statement that is not set stays as it is.
+     */
     @Suppress("TooManyFunctions") // one setter per statement, by design
     public class Builder internal constructor(
         cycleSql: CycleSql,

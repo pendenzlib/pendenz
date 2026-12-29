@@ -6,21 +6,26 @@ import io.github.pendenzlib.cycle.CycleRecurrenceSetting
  * The recurrence table of the cycles (ADR 0059): one row per task type.
  * The pass for cycles reads the rows that are switched on and plans the
  * next cycle of each under the lock of its row.
+ *
+ * Every operation runs in the transaction it is given and ends none: whoever opened it commits it or rolls it back.
  */
 public interface CycleRecurrenceStore {
     /**
-     * Inserts or updates the row of [setting].type. The row then holds every value of [setting], the ones
-     * that are null included: a setting without an anchor clears the anchor of a row that had one. A store
-     * that keeps the anchor of the old row turns a rule so long after the end into one at a fixed interval,
-     * and one that keeps no anchor at all turns every rule at a fixed interval into one after the end
-     * (ADR 0069).
+     * Inserts or updates the row of [setting].type. The row then holds every value of [setting], the ones that are null
+     * included: a setting without an anchor clears the anchor of a row that had one. A store that keeps the anchor of
+     * the old row turns a rule that counts from the end of a cycle into one at a fixed interval, and a store that keeps
+     * no anchor at all turns every rule at a fixed interval into one that counts from the end (ADR 0069).
      */
     public fun setRecurrence(
         transaction: StoreTransaction,
         setting: CycleRecurrenceSetting,
     )
 
-    /** Inserts the row only where its type has none; an operator's change survives a restart. */
+    /**
+     * Inserts the row only where its type has none; an operator's change survives a restart.
+     *
+     * @param setting the row to insert, by the name of its task type.
+     */
     public fun seedRecurrence(
         transaction: StoreTransaction,
         setting: CycleRecurrenceSetting,

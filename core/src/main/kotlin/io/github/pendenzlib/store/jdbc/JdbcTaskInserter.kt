@@ -12,6 +12,11 @@ import java.sql.Statement
 /**
  * The inserts of [JdbcTaskStore]: one task, or a list as JDBC batches, and
  * what follows when a key is taken (ADR 0009, ADR 0044, ADR 0046).
+ *
+ * @param sql the statements of the dialect for the task table.
+ * @param payloadColumns the payload columns of all registered types, in the order the insert binds them.
+ * @param idType generates an id where the application does that, and binds and reads it.
+ * @param taskColumns the names of the task table's columns, to read them from a result.
  */
 internal class JdbcTaskInserter<ID : Any>(
     private val sql: TaskSql,

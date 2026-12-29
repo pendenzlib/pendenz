@@ -7,7 +7,12 @@ import io.github.pendenzlib.store.StoreTransaction
 import java.sql.ResultSet
 import java.time.Duration
 
-/** The [CycleRecurrenceStore] half of [JdbcTaskStore] (ADR 0059). */
+/**
+ * The [CycleRecurrenceStore] half of [JdbcTaskStore] (ADR 0059).
+ *
+ * @param sql the statements of the dialect for the table.
+ * @param columns the names of the table's columns, to read them from a result.
+ */
 internal class JdbcCycleRecurrenceStore(
     private val sql: CycleRecurrenceSql,
     private val columns: CycleRecurrenceColumnMapping,

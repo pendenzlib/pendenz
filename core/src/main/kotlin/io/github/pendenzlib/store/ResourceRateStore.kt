@@ -8,6 +8,8 @@ import java.time.Instant
  * effect in the claims of [TaskStore]: the poll counts the starts once
  * under the claim lock of [ResourceLimitStore] and leaves resources that
  * used their rate out through [ResourceExclusion].
+ *
+ * Every operation runs in the transaction it is given and ends none: whoever opened it commits it or rolls it back.
  */
 public interface ResourceRateStore {
     /** Inserts or updates the rate for [rate].name. */
@@ -16,7 +18,11 @@ public interface ResourceRateStore {
         rate: ResourceRate,
     )
 
-    /** Inserts the rate only where no row for its name exists; an operator's change survives a restart. */
+    /**
+     * Inserts the rate only where no row for its name exists; an operator's change survives a restart.
+     *
+     * @param rate the row to insert, by its name.
+     */
     public fun seedRate(
         transaction: StoreTransaction,
         rate: ResourceRate,
@@ -35,6 +41,8 @@ public interface ResourceRateStore {
      * The starts per resource value inside the window of the rate that
      * matches it, the longest name winning: those after `now - per`. Values
      * without a rate, or without starts inside their window, are left out.
+     *
+     * @param now the end of every window.
      */
     public fun countStartsPerResource(
         transaction: StoreTransaction,

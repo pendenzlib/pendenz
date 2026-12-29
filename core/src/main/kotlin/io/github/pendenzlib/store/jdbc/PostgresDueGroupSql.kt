@@ -7,6 +7,9 @@ import io.github.pendenzlib.schema.TaskTable
 /**
  * The statements that find the due groups by walking the claim index from one group to the next, and the
  * question to the catalog whether the table has an index for it (ADR 0076).
+ *
+ * @param taskTable the table the statements read, and its claim index.
+ * @param filtersResources whether the statements leave out resources, with parameters for their names.
  */
 internal class PostgresDueGroupSql(
     private val taskTable: TaskTable<*>,

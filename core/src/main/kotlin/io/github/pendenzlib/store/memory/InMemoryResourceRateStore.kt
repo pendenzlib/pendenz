@@ -23,6 +23,10 @@ internal class InMemoryResourceRateStore(
     private val starts = ArrayList<ResourceStartRow>()
     private val regexByPattern = HashMap<String, Regex>()
 
+    /**
+     * @property resource the resource of the task that was claimed, not the name of the rate.
+     * @property startedAt the time of the claim, which says how long it counts.
+     */
     private class ResourceStartRow(
         val resource: String,
         val startedAt: Instant,

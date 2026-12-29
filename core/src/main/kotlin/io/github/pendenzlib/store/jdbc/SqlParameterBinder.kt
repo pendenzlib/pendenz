@@ -12,7 +12,11 @@ import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 
-/** The unit of work of the JDBC stores: a connection the caller or the provider owns. */
+/**
+ * The unit of work of the JDBC stores: a connection the caller or the provider owns.
+ *
+ * @property connection the connection every statement of the transaction runs on.
+ */
 internal class JdbcStoreTransaction(
     val connection: Connection,
 ) : StoreTransaction
@@ -23,7 +27,11 @@ internal val StoreTransaction.jdbc: Connection
         (this as? JdbcStoreTransaction)?.connection
             ?: throw IllegalArgumentException("transaction ${this::class.simpleName} is not from this store")
 
-/** Binds parameters in order, so SQL text and binding read the same way. */
+/**
+ * Binds parameters in order, so SQL text and binding read the same way.
+ *
+ * @param stmt the statement whose parameters are bound, from the first to the last.
+ */
 internal class SqlParameterBinder(
     private val stmt: PreparedStatement,
 ) {

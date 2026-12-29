@@ -718,6 +718,9 @@ public class JdbcTaskStore<ID : Any>
             /**
              * A builder for the optional tables and the dialect (ADR 0083); [payloadColumns] are the columns of every
              * task type that uses the table. Unless set, the dialect is that of PostgreSQL and every table is null.
+             *
+             * @param taskTable the task table with its column names.
+             * @param connectionProvider where the store gets the connections for its own transactions.
              */
             @JvmStatic
             public fun <ID : Any> builder(
@@ -727,7 +730,13 @@ public class JdbcTaskStore<ID : Any>
             ): Builder<ID> = Builder(taskTable, connectionProvider, payloadColumns)
         }
 
-        /** Builds a [JdbcTaskStore]; what is not set has the default named at [builder]. */
+        /**
+         * Builds a [JdbcTaskStore]; what is not set has the default named at [builder].
+         *
+         * @param taskTable the task table with its column names.
+         * @param connectionProvider where the store gets the connections for its own transactions.
+         * @param payloadColumns the columns of every task type that uses the table.
+         */
         public class Builder<ID : Any> internal constructor(
             private val taskTable: TaskTable<ID>,
             private val connectionProvider: ConnectionProvider,

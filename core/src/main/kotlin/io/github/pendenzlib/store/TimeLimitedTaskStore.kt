@@ -7,6 +7,9 @@ import kotlinx.coroutines.withContext
 /**
  * [inner] as a worker uses it for its own transactions: each runs with [limit] in the coroutine context
  * (ADR 0084). The limit is set around the one call, so a handler and what it calls never see it.
+ *
+ * @param inner the store whose transactions are limited; every other call goes to it as it is.
+ * @param limit how long a statement of such a transaction may take, a wait for a lock included.
  */
 internal class TimeLimitedTaskStore<ID : Any> private constructor(
     private val inner: TaskStore<ID>,

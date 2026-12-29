@@ -9,9 +9,9 @@ import io.github.pendenzlib.store.ExecutionTimeoutStore
  * @property setTimeout binds type, then the timeout; inserts or updates.
  * @property removeTimeout binds type.
  * @property readTimeouts binds nothing; returns the type column, the timeout in microseconds as [TIMEOUT_MICROS_ALIAS]
- *   and the months of the interval, years counted as twelve, as [TIMEOUT_MONTHS_ALIAS], by type. An interval too
- *   long for a `bigint` of microseconds is returned as one of [MAX_TIMEOUT_SECONDS], with its sign, so that
- *   no row makes the statement fail, and a timeout that is NULL as zero, which no worker uses.
+ *   and the months of the interval, years counted as twelve, as [TIMEOUT_MONTHS_ALIAS], by type. An interval too long
+ *   for a `bigint` of microseconds is returned as an interval of [MAX_TIMEOUT_SECONDS], with its sign, so that no row
+ *   makes the statement fail, and a timeout that is NULL as zero, which no worker uses.
  */
 public class ExecutionTimeoutSql(
     public val setTimeout: String,

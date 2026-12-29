@@ -13,6 +13,11 @@ import java.util.concurrent.atomic.AtomicBoolean
  * The read of the due groups for [JdbcTaskStore] (ADR 0076): by walking the claim index while there are at
  * most [MAX_WALKED_GROUPS] groups, and by [TaskSql.readDueGroups] above that, on a table without an index for
  * the walk, and with a dialect that has no statements for it.
+ *
+ * @param sql the statements of the walk, null in a dialect without them, and the one read of all groups.
+ * @param taskTable the table that is asked for its claim index, and its column names.
+ * @param filtersResources whether the statements have parameters for the resources to leave out: with limits, rates or
+ *   blocks.
  */
 internal class JdbcDueGroupReader(
     private val sql: TaskSql,
