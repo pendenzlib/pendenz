@@ -34,6 +34,12 @@ JavaResultHandler
 JavaResultHandler.handle
 JavaTaskHandler
 JavaTaskHandler.handle
+PausesJava
+PausesJava.pauseQueue
+PausesJava.pauseType
+PausesJava.readPauses
+PausesJava.resumeQueue
+PausesJava.resumeType
 PendenzJava
 PendenzJava.Builder
 PendenzJava.Builder.build
@@ -46,6 +52,7 @@ PendenzJava.Builder.cycleSource
 PendenzJava.Builder.dataSource
 PendenzJava.Builder.enableCycles
 PendenzJava.Builder.enableExecutionTimeouts
+PendenzJava.Builder.enablePauses
 PendenzJava.Builder.enableRecurringCycles
 PendenzJava.Builder.enableResourceBlocks
 PendenzJava.Builder.enableResourceLimits
@@ -73,6 +80,7 @@ PendenzJava.findAsync
 PendenzJava.getWorkerStates
 PendenzJava.hold
 PendenzJava.measureClockDifference
+PendenzJava.pauses
 PendenzJava.readBacklog
 PendenzJava.readExecutionTimeouts
 PendenzJava.readSchedules
