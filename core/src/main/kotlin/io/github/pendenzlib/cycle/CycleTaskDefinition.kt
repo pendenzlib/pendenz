@@ -17,10 +17,15 @@ public sealed class CycleResource {
      * Every task of the cycle runs against [name].
      *
      * @property name the name of the resource; not blank.
+     * @throws IllegalArgumentException when [name] is blank.
      */
     public class Fixed(
         public val name: String,
-    ) : CycleResource()
+    ) : CycleResource() {
+        init {
+            require(name.isNotBlank()) { "resource name must not be blank" }
+        }
+    }
 
     /** No task of the cycle has a resource, whatever the task type decides: no limit, rate or block applies. */
     public object None : CycleResource()
@@ -33,6 +38,7 @@ public sealed class CycleResource {
          * Every task of the cycle runs against one resource, whatever its type says.
          *
          * @param name the name of the resource; not blank.
+         * @throws IllegalArgumentException when [name] is blank.
          */
         @JvmStatic
         public fun fixed(name: String): CycleResource = Fixed(name)

@@ -415,6 +415,9 @@ Before 1.0, a minor version may break the API; every break is named here.
 
 ### Changed
 
+- `CycleResource.fixed` refuses a blank name with an
+  `IllegalArgumentException`, as `TaskResourceAssignment.fixed` does.
+  Before, the tasks of the cycle got a blank resource.
 - `JdbcTaskStore` takes a `pauseTable` and `QueueSchema` a `pauses` as
   their last constructor parameter (ADR 0087). Kotlin code that calls
   these constructors with default values is compiled again.

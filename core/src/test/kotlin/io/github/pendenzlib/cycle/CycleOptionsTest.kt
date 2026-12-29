@@ -8,8 +8,11 @@ import io.github.pendenzlib.testing.MutableClock
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.catchThrowable
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import java.time.Duration
 
 /** The optional attributes of a cycle and of a plan as an object and as a block (ADR 0063), in memory. */
@@ -83,6 +86,19 @@ class CycleOptionsTest {
                     assertThat(task.correlationId).isEqualTo("run-october")
                 }
             }
+    }
+
+    @Nested
+    inner class Resource {
+        @ParameterizedTest
+        @ValueSource(strings = ["", "  "])
+        fun `fixed resource - blank name - IllegalArgumentException`(name: String) {
+            val thrown = catchThrowable { CycleResource.fixed(name) }
+
+            assertThat(thrown)
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessage("resource name must not be blank")
+        }
     }
 
     @Nested
