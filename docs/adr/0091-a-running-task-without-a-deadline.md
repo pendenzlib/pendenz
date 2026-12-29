@@ -1,6 +1,6 @@
 # A running task without a deadline
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-29
 
 ## Context
@@ -215,17 +215,13 @@ worker that is gone:
   costs what it did.
 - The row still needs a person. The view shows it, nothing repairs it.
 
-## Open decisions
+## Decisions taken with the acceptance (2026-12-29)
 
-Each with the proposal this draft follows.
+All four as proposed.
 
-1. What a worker does with the row: nothing (proposed), or treat it as
-   expired.
-2. The tolerance for a row without a deadline: listed at once (proposed),
-   or listed only when `run_at` is older than the tolerance, which hides a
-   task that was due recently and not one that waited long.
-3. A `CHECK` in the generated table: none (proposed), none but named in
-   the documentation as something to add, or generated.
-4. `CANCELLED` tasks whose lock has no deadline, which `cancel` on a
-   listed row leads to: left out of the view, with a warning and a
-   statement in the recipe (proposed), or listed in the view as well.
+1. A worker does nothing with a `RUNNING` task without a deadline.
+2. The view lists it at once, without a tolerance.
+3. The generated table has no `CHECK` for it.
+4. A `CANCELLED` task whose lock has no deadline, which `cancel` on a
+   listed row leads to, is left out of the view; the recipe has a warning
+   and a statement for it.
