@@ -485,9 +485,9 @@ All as proposed.
   and the pause of such a type would be one of the whole queue there.
 - **The in-memory store reads and writes pauses under a lock of their
   own**, not under the one of its tasks.
-- **The log line has two forms**: for the paused queue without the names
-  of types, and for paused types with their names. A third line says that
-  none of the worker's types is paused any more.
+- **The log line names what has changed**: that the queue is paused, with
+  the types that have a pause of their own, or the paused types alone. A
+  further line says that none of the worker's types is paused any more.
 - **The pass that finds every type with a source paused reads no due
   cycles.** The poll has the same rule in the decision.
 - **The reading of the table is in `PauseReader`**, an internal class of
@@ -504,7 +504,7 @@ All as proposed.
   and the pause between the read of the due cycles and a start.
 - **The recipe in the tests is a copy** of the one in the guide. The
   statements of `docs/sql-recipes.md` run from the page.
-- **Counter-check.** With the read of the pauses switched off, 17 of the
+- **Counter-check.** With the read of the pauses switched off, 17 of the then
   27 tests in `PauseTest` and `PauseEndToEndTest` fail; the others are
   those of the operations themselves, of the builder and of the query for
   expired tasks. Without the check in `claimFromGroup` the test of the
@@ -513,3 +513,23 @@ All as proposed.
   end-to-end test of the second read passed at first without it: its
   source inserted the pause twice and failed on the key. It inserts the
   pause once now.
+
+## Noted in the review of the implementation (2026-12-29)
+
+No case was found in which a paused task or cycle starts.
+
+- **Fixed: the log line repeated itself.** A pause of a type added while the
+  queue was paused wrote the line of the paused queue a second time, word
+  for word. It names the types with a pause of their own now.
+- **Decided: `resumeType` refuses `*`.** It ended the pause of the whole
+  queue, which `pauseType` does not start. An application that checks a
+  permission per type and passes the name on would have resumed the queue
+  that way.
+- **Added: tests for two rules that had none.** With every type paused a
+  poll does not take the claim lock and does not call the strategy, and
+  the strategy is asked only for types that are not paused. Before, the
+  tests passed with either rule switched off.
+- **Corrected: KDoc** of `ClaimRequest`, `ClaimContext.claimOldest` and
+  `WorkerOptions.cycleInterval`, which did not mention the pause.
+- **Left: `runPending` logs the pause on every call.** Each call builds a
+  worker that keeps nothing from the one before.
