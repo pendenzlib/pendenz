@@ -1239,6 +1239,10 @@ Before 1.0, a minor version may break the API; every break is named here.
   task. The reason of a deferral is shown as well. An application that
   hid the reason of a hold with an `ErrorText` of its own sets an
   `AgentReasonTextFilter`.
+- The generated view `_stuck` also lists `RUNNING` tasks without
+  `locked_until`, with a null `lock_overdue_duration` (ADR 0091). Only SQL
+  writes such a row, and no worker takes it up. An existing view lists
+  them once it is created again.
 - **`pendenz-mcp` shows an agent less of a task** (ADR 0090). `get_task`
   leaves out the result, the provenance and the preview, and `list_tasks`
   the preview, of a task whose type the server names neither with

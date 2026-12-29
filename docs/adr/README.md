@@ -96,3 +96,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0088](0088-the-names-of-fields-and-local-values.md) | The names of fields and local values | accepted |
 | [0089](0089-the-documentation-of-parameters.md) | The documentation of parameters | accepted |
 | [0090](0090-what-an-agent-reads-of-a-task.md) | What an agent reads of a task | accepted |
+| [0091](0091-a-running-task-without-a-deadline.md) | A running task without a deadline | accepted |
