@@ -731,6 +731,45 @@ class PostgresSchemaCheckTest {
     }
 
     @Nested
+    inner class PausesOfTheQueue {
+        private val pauses = PauseTable(db.uniqueName("checked_pause"))
+
+        private fun withPauses(): Pendenz<Long> = queue { enablePauses(pauses) }
+
+        @Test
+        fun `check - pause table as the generated DDL creates it - no finding`() {
+            db.sql(PostgresDdlGenerator.createPauseTable(pauses))
+
+            val findings = PostgresSchemaCheck.check(db.dataSource, withPauses())
+
+            assertThat(findings).isEmpty()
+        }
+
+        @Test
+        fun `check - pause table that does not exist - one error naming its DDL`() {
+            val findings = PostgresSchemaCheck.check(db.dataSource, withPauses())
+
+            // Assert
+            assertThat(findings.map { it.severity }).containsExactly(Severity.ERROR)
+            assertThat(findings.single().message).contains(pauses.name, "createPauseTable")
+        }
+
+        @Test
+        fun `check - pause table without the reason column - one error naming the column`() {
+            // Arrange
+            db.sql(PostgresDdlGenerator.createPauseTable(pauses))
+            db.sql("ALTER TABLE \"${pauses.name}\" DROP COLUMN reason")
+
+            // Act
+            val findings = PostgresSchemaCheck.check(db.dataSource, withPauses())
+
+            // Assert
+            assertThat(findings.map { it.severity }).containsExactly(Severity.ERROR)
+            assertThat(findings.single().column).isEqualTo("reason")
+        }
+    }
+
+    @Nested
     inner class ExecutionTimeouts {
         private val timeouts = ExecutionTimeoutTable(db.uniqueName("checked_timeout"))
 

@@ -6,6 +6,7 @@ import io.github.pendenzlib.resource.TaskResourceAssignment
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ExecutionTimeoutTable
+import io.github.pendenzlib.schema.PauseTable
 import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
@@ -21,6 +22,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.catchThrowable
 import org.awaitility.kotlin.atMost
 import org.awaitility.kotlin.await
 import org.awaitility.kotlin.untilAsserted
@@ -58,6 +60,7 @@ class DatabasePrivilegesEndToEndTest {
     private lateinit var startTable: ResourceStartTable
     private lateinit var blockTable: ResourceBlockTable
     private lateinit var timeoutTable: ExecutionTimeoutTable
+    private lateinit var pauseTable: PauseTable
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val workers = mutableListOf<Job>()
 
@@ -71,6 +74,7 @@ class DatabasePrivilegesEndToEndTest {
         startTable = ResourceStartTable("${table.name}_start")
         blockTable = ResourceBlockTable("${table.name}_block")
         timeoutTable = ExecutionTimeoutTable("${table.name}_timeout")
+        pauseTable = PauseTable("${table.name}_pause")
         db.sql(PostgresDdlGenerator.createCycleTable(cycleTable))
         db.sql(PostgresDdlGenerator.createCycleRecurrenceTable(recurrenceTable))
         db.sql(PostgresDdlGenerator.createResourceLimitTable(limitTable))
@@ -78,6 +82,7 @@ class DatabasePrivilegesEndToEndTest {
         db.sql(PostgresDdlGenerator.createResourceStartTable(startTable))
         db.sql(PostgresDdlGenerator.createResourceBlockTable(blockTable))
         db.sql(PostgresDdlGenerator.createExecutionTimeoutTable(timeoutTable))
+        db.sql(PostgresDdlGenerator.createPauseTable(pauseTable))
     }
 
     @AfterEach
@@ -386,6 +391,50 @@ class DatabasePrivilegesEndToEndTest {
             }
     }
 
+    @Nested
+    inner class Pauses {
+        @Test
+        fun `worker - role that may SELECT from the pause table - runs an enqueued task to SUCCEEDED`() =
+            runBlocking<Unit> {
+                // Arrange
+                val asRole = roleWith(table.name to "SELECT, INSERT, UPDATE", pauseTable.name to "SELECT")
+                val pendenz =
+                    queue(asRole) {
+                        enablePauses(pauseTable)
+                        register(sendInvoiceType) { _, _ -> }
+                    }
+
+                // Act
+                val id = pendenz.enqueue(sendInvoiceType, Invoice(4711))
+                startWorker(pendenz)
+
+                // Assert
+                await atMost Duration.ofSeconds(10) untilAsserted {
+                    assertThat(rows(table.name, "id = $id AND status = 'SUCCEEDED'")).isEqualTo(1)
+                }
+            }
+
+        @Test
+        fun `table lock of the recipe for a queue at rest - role that may resume a pause - is granted`() {
+            // Arrange
+            val asRole = roleWith(pauseTable.name to REMOVE)
+
+            // Act
+            val refusal =
+                catchThrowable {
+                    asRole.connection.use { connection ->
+                        connection.autoCommit = false
+                        connection.createStatement().use {
+                            it.execute("""LOCK TABLE "${pauseTable.name}" IN ACCESS EXCLUSIVE MODE""")
+                        }
+                        connection.commit()
+                    }
+                }
+
+            assertThat(refusal).isNull()
+        }
+    }
+
     /** The tables of one test, for the calls of [SettingsCall]. */
     class Settings(
         val limits: String,
@@ -393,6 +442,7 @@ class DatabasePrivilegesEndToEndTest {
         val blocks: String,
         val timeouts: String,
         val recurrences: String,
+        val pauses: String,
     )
 
     /**
@@ -461,6 +511,8 @@ class DatabasePrivilegesEndToEndTest {
             0,
             { queue, _ -> queue.removeExecutionTimeout("send-invoice") },
         ),
+        PAUSE_QUEUE({ it.pauses }, INSERT, null, 1, { queue, _ -> queue.pauses.pauseQueue("migration") }),
+        RESUME_QUEUE({ it.pauses }, REMOVE, "('*', 'migration')", 0, { queue, _ -> queue.pauses.resumeQueue() }),
         SET_CYCLE_RECURRENCE(
             { it.recurrences },
             SET,
@@ -486,7 +538,14 @@ class DatabasePrivilegesEndToEndTest {
         ) = runBlocking<Unit> {
             // Arrange
             val settings =
-                Settings(limitTable.name, rateTable.name, blockTable.name, timeoutTable.name, recurrenceTable.name)
+                Settings(
+                    limitTable.name,
+                    rateTable.name,
+                    blockTable.name,
+                    timeoutTable.name,
+                    recurrenceTable.name,
+                    pauseTable.name,
+                )
             val written = case.table(settings)
             case.before?.let { db.sql("""INSERT INTO "$written" VALUES $it""") }
             val asRole = roleWith(written to case.privileges)
@@ -498,6 +557,7 @@ class DatabasePrivilegesEndToEndTest {
                     enableResourceRates(rateTable, startTable)
                     enableResourceBlocks(blockTable)
                     enableExecutionTimeouts(timeoutTable)
+                    enablePauses(pauseTable)
                     register(sendInvoiceType) { _, _ -> }
                     cycleSource(sendInvoiceType) { CycleTaskDefinition.of(listOf(Invoice(4711))) }
                 }
@@ -516,6 +576,7 @@ class DatabasePrivilegesEndToEndTest {
         val db = PostgresDatabase()
 
         const val SET = "SELECT, INSERT, UPDATE"
+        const val INSERT = "SELECT, INSERT"
         const val REMOVE = "SELECT, DELETE"
     }
 }

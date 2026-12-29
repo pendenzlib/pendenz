@@ -27,6 +27,7 @@ import io.github.pendenzlib.schedule.ScheduleState
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ExecutionTimeoutTable
+import io.github.pendenzlib.schema.PauseTable
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.ResourceRateTable
@@ -237,6 +238,9 @@ public class PendenzJava<ID : Any> private constructor(
     /** The operations on resources: limits, rates and blocks. See [Pendenz.resources]. */
     public fun resources(): ResourcesJava = ResourcesJava(pendenz.resources)
 
+    /** The pauses of the whole queue and of its task types. See [Pendenz.pauses]. */
+    public fun pauses(): PausesJava = PausesJava(pendenz.pauses)
+
     /**
      * Sets how long one run of a handler of [type] may take, in place of the timeouts in code; it holds for
      * tasks claimed after the call. See [Pendenz.setExecutionTimeout] and ADR 0060.
@@ -386,6 +390,12 @@ public class PendenzJava<ID : Any> private constructor(
 
         /** Enable execution timeouts per task type as data, kept in the default table (ADR 0060). */
         public fun enableExecutionTimeouts(): Builder<ID> = apply { inner.enableExecutionTimeouts() }
+
+        /** Enable pauses of the queue and of task types, kept in [pauseTable] (ADR 0087). */
+        public fun enablePauses(pauseTable: PauseTable): Builder<ID> = apply { inner.enablePauses(pauseTable) }
+
+        /** Enable pauses of the queue and of task types, kept in the default table (ADR 0087). */
+        public fun enablePauses(): Builder<ID> = apply { inner.enablePauses() }
 
         /** Enable recurring cycles with their rules in [recurrenceTable] (ADR 0059); needs [enableCycles]. */
         public fun enableRecurringCycles(recurrenceTable: CycleRecurrenceTable): Builder<ID> =

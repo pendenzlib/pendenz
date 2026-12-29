@@ -29,6 +29,7 @@ import io.github.pendenzlib.store.LikePatternUtils.escapeTrailingBackslash
 import io.github.pendenzlib.store.NewCycle
 import io.github.pendenzlib.store.NewTask
 import io.github.pendenzlib.store.OperatorMoveUtils
+import io.github.pendenzlib.store.PauseStore
 import io.github.pendenzlib.store.ResourceBlockStore
 import io.github.pendenzlib.store.ResourceExclusion
 import io.github.pendenzlib.store.ResourceLimitStore
@@ -90,6 +91,10 @@ public class InMemoryTaskStore<ID : Any>(
         InMemoryExecutionTimeoutStore { transaction ->
             require(transaction === NoTransaction) { formatForeignTransactionMessage(transaction) }
         }
+    private val pauseStore =
+        InMemoryPauseStore { transaction ->
+            require(transaction === NoTransaction) { formatForeignTransactionMessage(transaction) }
+        }
     private val sequence = AtomicLong()
 
     /** Cycles count on their own, as the cycle table's identity column does. */
@@ -113,6 +118,10 @@ public class InMemoryTaskStore<ID : Any>(
     /** Execution timeouts are always available in memory (ADR 0060). */
     override val executionTimeouts: ExecutionTimeoutStore
         get() = timeouts
+
+    /** Pauses are always available in memory (ADR 0087). */
+    override val pauses: PauseStore
+        get() = pauseStore
 
     /** Recurrences are always available in memory, under the lock of the store (ADR 0059). */
     override val cycleRecurrences: CycleRecurrenceStore

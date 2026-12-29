@@ -6,6 +6,7 @@ import io.github.pendenzlib.payload.PayloadColumn
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ExecutionTimeoutTable
+import io.github.pendenzlib.schema.PauseTable
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.ResourceRateTable
@@ -74,6 +75,12 @@ public interface SqlDialect {
         throw UnsupportedOperationException(
             "${this::class.simpleName} does not support execution timeouts; " +
                 "override createExecutionTimeoutSql in the dialect",
+        )
+
+    /** The statements for the pause table (ADR 0087). The default refuses: a dialect written before pauses has none. */
+    public fun createPauseSql(pauseTable: PauseTable): PauseSql =
+        throw UnsupportedOperationException(
+            "${this::class.simpleName} does not support pauses; override createPauseSql in the dialect",
         )
 
     /** The statements for cycles over [taskTable], kept in [cycleTable]. See ADR 0016. */

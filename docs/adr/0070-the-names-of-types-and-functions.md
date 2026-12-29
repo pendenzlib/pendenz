@@ -1168,3 +1168,7 @@ table above:
 Note of 2026-12-26: [ADR 0079](0079-the-health-of-a-worker.md) adds
 `Indicator` to the last words, for an implementation of Spring Boot's
 `HealthIndicator`.
+
+Note of 2026-12-29: [ADR 0087](0087-the-pause-of-a-queue.md) adds
+`PausesJava` and `PendenzJava.pauses` to the excepted names of the facade,
+beside `ResourcesJava` and `PendenzJava.resources`.

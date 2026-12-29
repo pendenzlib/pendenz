@@ -67,6 +67,21 @@ class QueueSchemaTest {
     }
 
     @Test
+    fun `schema - pauses turned on - reports the pause table as the builder got it`() {
+        // Arrange
+        val pauses = PauseTable("billing.invoice_pause")
+
+        // Act
+        val pendenz =
+            Pendenz.create(invoices) {
+                connectionProvider(noConnections)
+                enablePauses(pauses)
+            }
+
+        assertThat(pendenz.schema!!.pauses).isSameAs(pauses)
+    }
+
+    @Test
     fun `schema - recurring cycles turned on - reports the recurrence table as the builder got it`() {
         // Arrange
         val recurrences = CycleRecurrenceTable("billing.invoice_recurrence")

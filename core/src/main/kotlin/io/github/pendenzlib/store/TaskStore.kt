@@ -27,6 +27,10 @@ public interface TaskStore<ID : Any> {
     public val executionTimeouts: ExecutionTimeoutStore?
         get() = null
 
+    /** The pause table, or null when pauses are not enabled (ADR 0087). */
+    public val pauses: PauseStore?
+        get() = null
+
     /** The recurrence table of the cycles, or null when recurring cycles are not enabled (ADR 0059). */
     public val cycleRecurrences: CycleRecurrenceStore?
         get() = null

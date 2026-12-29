@@ -11,6 +11,7 @@ import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ExecutionTimeoutTable
 import io.github.pendenzlib.schema.IdType
+import io.github.pendenzlib.schema.PauseTable
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
 import io.github.pendenzlib.schema.ResourceRateTable
@@ -26,6 +27,7 @@ import io.github.pendenzlib.store.ExecutionTimeoutStore
 import io.github.pendenzlib.store.ExpiredLock
 import io.github.pendenzlib.store.InsertedTask
 import io.github.pendenzlib.store.NewTask
+import io.github.pendenzlib.store.PauseStore
 import io.github.pendenzlib.store.ResourceBlockStore
 import io.github.pendenzlib.store.ResourceLimitStore
 import io.github.pendenzlib.store.ResourceRateStore
@@ -58,6 +60,7 @@ import java.time.OffsetDateTime
  *   (ADR 0060).
  * @param recurrenceTable the recurrence table mapping of the cycles, or null when recurring cycles are not
  *   enabled (ADR 0059); needs [cycleTable].
+ * @param pauseTable the pause table mapping, or null when pauses are not enabled (ADR 0087).
  * @throws IllegalArgumentException when a payload column has the name of a column of the queue, or a column
  *   of either kind the name `payload_left_out`, which the claim returns itself.
  */
@@ -76,6 +79,7 @@ public class JdbcTaskStore<ID : Any>
         startTable: ResourceStartTable? = null,
         recurrenceTable: CycleRecurrenceTable? = null,
         timeoutTable: ExecutionTimeoutTable? = null,
+        pauseTable: PauseTable? = null,
     ) : TaskStore<ID> {
         private val sql: TaskSql = dialect.createTaskSql(taskTable, payloadColumns, limitTable, blockTable)
         private val idType: IdType<ID> = taskTable.idType
@@ -130,6 +134,9 @@ public class JdbcTaskStore<ID : Any>
 
         override val executionTimeouts: ExecutionTimeoutStore? =
             timeoutTable?.let { JdbcExecutionTimeoutStore(dialect.createExecutionTimeoutSql(it), it.columnMapping) }
+
+        override val pauses: PauseStore? =
+            pauseTable?.let { JdbcPauseStore(dialect.createPauseSql(it), it.columnMapping) }
 
         override val cycleRecurrences: CycleRecurrenceStore? =
             recurrenceTable?.let {
@@ -729,6 +736,7 @@ public class JdbcTaskStore<ID : Any>
             private var startTable: ResourceStartTable? = null
             private var recurrenceTable: CycleRecurrenceTable? = null
             private var timeoutTable: ExecutionTimeoutTable? = null
+            private var pauseTable: PauseTable? = null
 
             public fun dialect(value: SqlDialect): Builder<ID> = apply { dialect = value }
 
@@ -746,6 +754,8 @@ public class JdbcTaskStore<ID : Any>
 
             public fun timeoutTable(value: ExecutionTimeoutTable?): Builder<ID> = apply { timeoutTable = value }
 
+            public fun pauseTable(value: PauseTable?): Builder<ID> = apply { pauseTable = value }
+
             /** @throws IllegalArgumentException as the constructor does, for a table without the one it needs. */
             public fun build(): JdbcTaskStore<ID> =
                 JdbcTaskStore(
@@ -760,6 +770,7 @@ public class JdbcTaskStore<ID : Any>
                     startTable = startTable,
                     recurrenceTable = recurrenceTable,
                     timeoutTable = timeoutTable,
+                    pauseTable = pauseTable,
                 )
         }
     }

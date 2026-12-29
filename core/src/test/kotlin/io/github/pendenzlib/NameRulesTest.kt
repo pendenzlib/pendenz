@@ -201,7 +201,7 @@ class NameRulesTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = ["Pendenz", "PendenzMcp", "PendenzJava", "CyclesJava", "ResourcesJava"])
+        @ValueSource(strings = ["Pendenz", "PendenzMcp", "PendenzJava", "CyclesJava", "ResourcesJava", "PausesJava"])
         fun `last word - each of the five excepted names - no finding`(name: String) {
             // Act
             val findings = NameRules.findViolations(listOf(sample("public class $name")))

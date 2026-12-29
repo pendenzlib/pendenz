@@ -5,8 +5,8 @@ change a task or a cycle are safe to run while workers are active,
 because each of them guards on the current status and bumps the version
 column. A worker that finishes a task after you changed it finds a
 different version and drops its outcome instead of overwriting yours.
-The tables of limits, rates, blocks, recurrences and execution timeouts
-have no version column; their statements change the row directly.
+The tables of limits, rates, blocks, recurrences, execution timeouts and
+pauses have no version column; their statements change the row directly.
 
 The statements and the generated functions run at `READ COMMITTED`, the
 default of PostgreSQL. In a session at `REPEATABLE READ` or
@@ -131,7 +131,9 @@ held task was held for, the reason of a deferral or of a report that the
 resource is unavailable, or nothing.
 
 Clearing `locked_by` and `locked_until` as well frees the slot at once, while
-the handler may still be running.
+the handler may still be running. The query that
+[brings the queue to rest](guide.md#bring-the-queue-to-rest) does not find
+that handler any more, so a cancel before a migration leaves both in place.
 
 ## Hold a task and resume it
 
@@ -691,6 +693,35 @@ SELECT task_type, execution_timeout FROM pendenz_execution_timeout ORDER BY task
 
 A day counts as 24 hours. The generated table refuses a timeout below
 one millisecond and one with months or years.
+
+## Pause the queue or a task type
+
+With `enablePauses()` ([ADR 0087](adr/0087-the-pause-of-a-queue.md)) a row
+of `pendenz_pause` keeps every worker that reads the table from claiming
+tasks of the type and from starting its planned cycles. `*` in place of
+the type pauses every type. Running tasks finish.
+
+```sql
+-- One type, until the row is deleted; an existing pause keeps its reason:
+INSERT INTO pendenz_pause (task_type, reason, paused_by)
+VALUES ('import-orders', 'wrong prices in the file', 'ada')
+ON CONFLICT (task_type) DO NOTHING;
+
+-- The whole queue:
+INSERT INTO pendenz_pause (task_type, reason, paused_by) VALUES ('*', 'migration', 'ada')
+ON CONFLICT (task_type) DO NOTHING;
+
+-- What is paused, by whom and why:
+SELECT task_type, reason, paused_by, paused_at FROM pendenz_pause ORDER BY task_type;
+
+-- Resume the queue; a type with a row of its own stays paused:
+DELETE FROM pendenz_pause WHERE task_type = '*';
+```
+
+The type is compared as it stands, without a pattern; a name no worker
+registers has no effect. A poll that read the table before the row was
+committed can still claim once. The guide says
+[how to wait for it](guide.md#bring-the-queue-to-rest).
 
 ## Which resources are blocked?
 

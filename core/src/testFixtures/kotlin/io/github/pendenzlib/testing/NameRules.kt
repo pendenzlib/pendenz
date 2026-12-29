@@ -125,7 +125,7 @@ object NameRules {
 
     /** The entry points of the library and its facade, excepted from the last word (ADR 0070). */
     val EXCEPTED_TYPE_NAMES: Set<String> =
-        setOf("Pendenz", "PendenzMcp", "PendenzJava", "CyclesJava", "ResourcesJava")
+        setOf("Pendenz", "PendenzMcp", "PendenzJava", "CyclesJava", "ResourcesJava", "PausesJava")
 
     /** The nested types that keep one word (ADR 0082), beside `Builder` and the variants of an outer type. */
     val EXCEPTED_NESTED_TYPE_NAMES: Set<String> = setOf("TaskStatus.Kind", "SchemaFinding.Severity")
@@ -241,8 +241,9 @@ object NameRules {
             "write",
         )
 
-    /** The two functions of the facade that stand for the properties of the same name of `Pendenz`. */
-    val EXCEPTED_FUNCTION_NAMES: Set<String> = setOf("PendenzJava.cycles", "PendenzJava.resources")
+    /** The functions of the facade that stand for the properties of the same name of `Pendenz`. */
+    val EXCEPTED_FUNCTION_NAMES: Set<String> =
+        setOf("PendenzJava.cycles", "PendenzJava.resources", "PendenzJava.pauses")
 
     /** The first words of a conversion and of a callback, two of the five forms without a verb (ADR 0070). */
     private val WORDS_WITHOUT_VERB = setOf("to", "as", "on")

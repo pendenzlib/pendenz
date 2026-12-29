@@ -92,3 +92,4 @@ consecutively, never deleted. A superseded decision gets the status
 | [0084](0084-the-time-limit-of-a-workers-transaction.md) | The time limit of a worker's transaction | accepted |
 | [0085](0085-a-payload-larger-than-the-memory.md) | A payload larger than the memory | accepted |
 | [0086](0086-the-start-of-a-worker.md) | The start of a worker | accepted |
+| [0087](0087-the-pause-of-a-queue.md) | The pause of a queue | accepted |

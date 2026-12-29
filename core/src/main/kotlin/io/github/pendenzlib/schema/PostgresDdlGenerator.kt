@@ -133,6 +133,24 @@ public object PostgresDdlGenerator {
     }
 
     /**
+     * `CREATE TABLE` for the pause table (ADR 0087): one row per paused task type, or one with `*` for the whole
+     * queue. Every poll reads it whole, so it needs no index beyond its key.
+     */
+    @JvmStatic
+    public fun createPauseTable(table: PauseTable): String {
+        val columns = table.columnMapping
+        val quotedTable = SqlIdentifierQuoter.quoteTable(table.name)
+        return """
+            |CREATE TABLE $quotedTable (
+            |    ${SqlIdentifierQuoter.quoteColumn(columns.type)} varchar(200) PRIMARY KEY,
+            |    ${SqlIdentifierQuoter.quoteColumn(columns.reason)} text NOT NULL,
+            |    ${SqlIdentifierQuoter.quoteColumn(columns.pausedBy)} varchar(200),
+            |    ${SqlIdentifierQuoter.quoteColumn(columns.pausedAt)} timestamptz NOT NULL DEFAULT now()
+            |);
+            """.trimMargin()
+    }
+
+    /**
      * `CREATE TABLE` for the recurrence table of the cycles (ADR 0059, ADR 0069): one row per task type with
      * either an interval of a fixed length, alone or with an anchor, or a cron expression.
      */

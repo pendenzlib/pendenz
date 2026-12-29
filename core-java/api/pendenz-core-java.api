@@ -68,6 +68,18 @@ public abstract interface class io/github/pendenzlib/javaapi/JavaTaskHandler {
 	public abstract fun handle (Lio/github/pendenzlib/TaskContext;Ljava/lang/Object;)V
 }
 
+public final class io/github/pendenzlib/javaapi/PausesJava {
+	public final fun pauseQueue (Ljava/lang/String;)Z
+	public final fun pauseQueue (Ljava/lang/String;Ljava/lang/String;)Z
+	public static synthetic fun pauseQueue$default (Lio/github/pendenzlib/javaapi/PausesJava;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Z
+	public final fun pauseType (Lio/github/pendenzlib/TaskType;Ljava/lang/String;)Z
+	public final fun pauseType (Lio/github/pendenzlib/TaskType;Ljava/lang/String;Ljava/lang/String;)Z
+	public static synthetic fun pauseType$default (Lio/github/pendenzlib/javaapi/PausesJava;Lio/github/pendenzlib/TaskType;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Z
+	public final fun readPauses ()Ljava/util/List;
+	public final fun resumeQueue ()Z
+	public final fun resumeType (Ljava/lang/String;)Z
+}
+
 public final class io/github/pendenzlib/javaapi/PendenzJava : java/lang/AutoCloseable {
 	public static final field Companion Lio/github/pendenzlib/javaapi/PendenzJava$Companion;
 	public synthetic fun <init> (Lio/github/pendenzlib/Pendenz;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -105,6 +117,7 @@ public final class io/github/pendenzlib/javaapi/PendenzJava : java/lang/AutoClos
 	public final fun hold (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)Z
 	public static synthetic fun hold$default (Lio/github/pendenzlib/javaapi/PendenzJava;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Z
 	public final fun measureClockDifference ()Ljava/util/Optional;
+	public final fun pauses ()Lio/github/pendenzlib/javaapi/PausesJava;
 	public final fun readBacklog ()Ljava/util/List;
 	public final fun readExecutionTimeouts ()Ljava/util/List;
 	public final fun readSchedules ()Ljava/util/List;
@@ -148,6 +161,8 @@ public final class io/github/pendenzlib/javaapi/PendenzJava$Builder {
 	public final fun enableCycles (Lio/github/pendenzlib/schema/CycleTable;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun enableExecutionTimeouts ()Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun enableExecutionTimeouts (Lio/github/pendenzlib/schema/ExecutionTimeoutTable;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
+	public final fun enablePauses ()Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
+	public final fun enablePauses (Lio/github/pendenzlib/schema/PauseTable;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun enableRecurringCycles ()Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun enableRecurringCycles (Lio/github/pendenzlib/schema/CycleRecurrenceTable;)Lio/github/pendenzlib/javaapi/PendenzJava$Builder;
 	public final fun enableResourceBlocks ()Lio/github/pendenzlib/javaapi/PendenzJava$Builder;

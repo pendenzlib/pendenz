@@ -30,6 +30,7 @@ class PostgresDdlGeneratorEndToEndTest {
                 PostgresDdlGenerator.createResourceRateTable(ResourceRateTable(names.getValue("rate"))),
                 PostgresDdlGenerator.createResourceStartTable(ResourceStartTable(names.getValue("start"))),
                 PostgresDdlGenerator.createExecutionTimeoutTable(ExecutionTimeoutTable(names.getValue("timeout"))),
+                PostgresDdlGenerator.createPauseTable(PauseTable(names.getValue("pause"))),
                 PostgresDdlGenerator.createCycleRecurrenceTable(CycleRecurrenceTable(names.getValue("recurrence"))),
             )
         ddl.forEach(db::sql)
@@ -40,6 +41,7 @@ class PostgresDdlGeneratorEndToEndTest {
         insert("rate", "(name, max_starts, period) VALUES ('partner-api', 1, '1 millisecond')")
         insert("start", "(resource, started_at) VALUES ('partner-api', now())")
         insert("timeout", "(task_type, execution_timeout) VALUES ('greet', '1 minute')")
+        insert("pause", "(task_type, reason) VALUES ('greet', 'migration')")
         insert("recurrence", "(task_type, \"interval\") VALUES ('invoice-run', '1 day')")
     }
 
@@ -67,6 +69,8 @@ class PostgresDdlGeneratorEndToEndTest {
         "start, resource",
         "start, started_at",
         "timeout, execution_timeout",
+        "pause, reason",
+        "pause, paused_at",
         "recurrence, enabled",
     )
     fun `generated table - column the queue always writes set to NULL - the database refuses it`(
@@ -108,7 +112,8 @@ class PostgresDdlGeneratorEndToEndTest {
         catchThrowableOfType(SQLException::class.java) { db.sql(statement) }
 
     companion object {
-        private val TABLES = listOf("task", "cycle", "limit", "block", "rate", "start", "timeout", "recurrence")
+        private val TABLES =
+            listOf("task", "cycle", "limit", "block", "rate", "start", "timeout", "pause", "recurrence")
         private const val NOT_NULL_VIOLATION = "23502"
         private const val CHECK_VIOLATION = "23514"
 

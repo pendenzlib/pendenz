@@ -264,6 +264,12 @@ try (PendenzJava<Long> pendenz = PendenzJava.builder(new TaskTable<>(IdType.BIGI
   code, `readExecutionTimeouts()` lists the rows. The builder has
   `enableExecutionTimeouts()`
   ([ADR 0060](adr/0060-the-execution-timeout-of-a-task-type-at-runtime.md)).
+- `pauses().pauseQueue("migration", "ada")` and
+  `pauses().pauseType(IMPORT_ORDERS_TYPE, "partner is down")` keep every
+  worker from claiming until `resumeQueue()` and
+  `resumeType("import-orders")`; `readPauses()` lists the rows. The
+  builder has `enablePauses()`
+  ([ADR 0087](adr/0087-the-pause-of-a-queue.md)).
 - A handler enqueues follow-ups with `ctx.enqueue(type, payload)`; the
   follow-up inherits the handler's lane, priority, creator and
   correlation. A lambda on the builder of the options sets what

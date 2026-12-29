@@ -79,6 +79,14 @@ instead of running forever. When the table does not take that failed
 attempt, the worker sets the row aside and reports it, see
 [the guide](guide.md#when-an-expired-lock-cannot-be-recorded).
 
+With `enablePauses()` a poll reads a further table before it claims: a row
+per paused task type, or one named `*` for the whole queue. It claims no
+task of a paused type, and the pass for cycles starts no planned cycle of
+it. Expired locks, retention, recurrences and the end of cycles go on, and
+so does enqueuing ([ADR 0087](adr/0087-the-pause-of-a-queue.md),
+[the guide](guide.md#stop-work-for-a-while)). The in-memory store keeps
+pauses in memory.
+
 ## Handlers that run twice for the same row
 
 A task runs at least once. Its handler can run again for the same row

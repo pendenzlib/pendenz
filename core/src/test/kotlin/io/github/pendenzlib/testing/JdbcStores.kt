@@ -7,6 +7,7 @@ import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ExecutionTimeoutTable
 import io.github.pendenzlib.schema.IdType
+import io.github.pendenzlib.schema.PauseTable
 import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.ResourceBlockTable
 import io.github.pendenzlib.schema.ResourceLimitTable
@@ -18,7 +19,7 @@ import io.github.pendenzlib.store.jdbc.JdbcTaskStore
 /**
  * A [JdbcTaskStore] on [table] with every sub-store, for the contract tests of the stores. Creates the table of
  * each sub-store beside [table], named after it with the suffix `_limit`, `_cycle`, `_block`, `_rate`, `_start`,
- * `_recurrence` or `_timeout`.
+ * `_recurrence`, `_timeout` or `_pause`.
  */
 fun PostgresDatabase.createJdbcStore(
     table: TaskTable<Long> = createTable(),
@@ -38,6 +39,8 @@ fun PostgresDatabase.createJdbcStore(
     sql(PostgresDdlGenerator.createCycleRecurrenceTable(recurrences))
     val timeouts = ExecutionTimeoutTable(name = "${table.name}_timeout")
     sql(PostgresDdlGenerator.createExecutionTimeoutTable(timeouts))
+    val pauses = PauseTable(name = "${table.name}_pause")
+    sql(PostgresDdlGenerator.createPauseTable(pauses))
     return JdbcTaskStore(
         table,
         DataSourceConnectionProvider(dataSource),
@@ -49,5 +52,6 @@ fun PostgresDatabase.createJdbcStore(
         startTable = starts,
         recurrenceTable = recurrences,
         timeoutTable = timeouts,
+        pauseTable = pauses,
     )
 }

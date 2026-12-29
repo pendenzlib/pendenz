@@ -3,6 +3,7 @@ package io.github.pendenzlib
 import io.github.pendenzlib.schema.CycleRecurrenceTable
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.ExecutionTimeoutTable
+import io.github.pendenzlib.schema.PauseTable
 import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.PostgresOperatorDdlGenerator
 import io.github.pendenzlib.schema.ResourceBlockTable
@@ -188,6 +189,7 @@ class SqlRecipesEndToEndTest {
                 PostgresDdlGenerator.createResourceRateTable(ResourceRateTable()),
                 PostgresDdlGenerator.createResourceStartTable(ResourceStartTable()),
                 PostgresDdlGenerator.createExecutionTimeoutTable(ExecutionTimeoutTable()),
+                PostgresDdlGenerator.createPauseTable(PauseTable()),
                 PostgresDdlGenerator.createCycleProgressView(task, cycle),
                 PostgresOperatorDdlGenerator.createViews(task),
                 PostgresOperatorDdlGenerator.createFunctions(task, cycle),
