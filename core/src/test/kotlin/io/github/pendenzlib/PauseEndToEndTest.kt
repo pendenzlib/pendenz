@@ -6,12 +6,14 @@ import io.github.pendenzlib.claim.ClaimStrategy
 import io.github.pendenzlib.claim.FairClaimStrategy
 import io.github.pendenzlib.cycle.CycleStatus
 import io.github.pendenzlib.cycle.CycleTaskDefinition
+import io.github.pendenzlib.schedule.Schedule
 import io.github.pendenzlib.schema.CycleTable
 import io.github.pendenzlib.schema.PauseTable
 import io.github.pendenzlib.schema.PostgresDdlGenerator
 import io.github.pendenzlib.schema.TaskTable
 import io.github.pendenzlib.store.ClaimedTask
 import io.github.pendenzlib.testing.LogRecorder
+import io.github.pendenzlib.testing.MutableClock
 import io.github.pendenzlib.testing.PostgresDatabase
 import io.github.pendenzlib.testing.awaitStatus
 import kotlinx.coroutines.CompletableDeferred
@@ -197,6 +199,35 @@ class PauseEndToEndTest {
                 // Assert
                 assertThat(statusWithoutTable).isEqualTo(TaskStatus.PENDING)
                 awaitStatus(pendenz, id, TaskStatus.SUCCEEDED)
+            }
+    }
+
+    @Nested
+    inner class Schedules {
+        @Test
+        fun `schedule - three fire times pass while the queue is paused - one occurrence waits`() =
+            runBlocking<Unit> {
+                // Arrange
+                val clock = MutableClock()
+                val hourly = Schedule.every(Duration.ofHours(1))
+                val pendenz =
+                    queue {
+                        clock(clock)
+                        schedule("hourly-reminder", sendReminderType, Invoice(1), hourly)
+                    }
+                pendenz.runMaintenance()
+                insertPause("*")
+
+                // Act
+                repeat(3) {
+                    clock.advance(Duration.ofHours(1))
+                    pendenz.runPending()
+                    pendenz.runMaintenance()
+                }
+
+                // Assert
+                assertThat(db.count("""SELECT count(*) FROM "${table.name}"""")).isEqualTo(1)
+                assertThat(db.string("""SELECT status FROM "${table.name}"""")).isEqualTo("PENDING")
             }
     }
 
